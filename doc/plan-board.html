@@ -176,35 +176,35 @@ code { font-family: var(--mono); font-size: 0.92em }
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-11-28, 18:50 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-11-28, 21:15 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>33</b><span>items built, 8 with open parts</span></div>
-    <div class="stat"><b>2</b><span>rows in flight, of 30 open (36 pieces of work)</span></div>
-    <div class="stat"><b>0</b><span>questions open with the owner</span></div>
+    <div class="stat"><b>0</b><span>rows in flight, of 30 open (37 pieces of work)</span></div>
+    <div class="stat"><b>1</b><span>question open with the owner</span></div>
     <div class="stat"><b>34%</b><span>of kernel C lines are emitted from proofs</span></div>
   </div>
 </header>
 
 <section class="decide" aria-labelledby="h-decide">
   <div class="sechead"><h2 id="h-decide">Waiting on the owner (27 November)</h2>
-    <p>0 questions open. Nothing in flight is blocked on either. Open one for the choices.</p></div>
+    <p>1 question open. Nothing in flight is blocked on either. Open one for the choices.</p></div>
   <div class="declist">
-
+<details class="dec"><summary><span class="dtitle">The priority-lending proof, stage two: go?</span><span class="drec"><b>Suggested:</b> go, in the plan&#x27;s order: after the futex requeue bug, the hand-counted terms and the cheap lock-order checker. The one cheap piece, the theorem joining the bounded program to the bodies behind the contract, can go first</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-Y2">Y2</a> stage 2 starts on the owner&#x27;s word</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Stage one landed on 28 November: the real lending lock fits behind the present contract, so the lock&#x27;s users need not be proved again. Stage two keeps the present promise, that a wanted lock is taken within a bound, and is the large one: the session that did stage one estimates two to three weeks of sessions as one line of work, perhaps one week if the mechanical part is spread over several sessions once the hard middle is done. Stage three, the new promise, is about a week after that middle and needs two things of the scheduler first. Each stage ends with a report; this is the report after the first.</p><ul class="dopts"><li>Go now, as one line of work beside the queued core items.</li><li>Go in the plan&#x27;s order, after the three queued core items.</li><li>Hold: stage one stands by itself and changes nothing in the kernel.</li></ul></div></details>
   </div>
   <h3>Coming to you soon, not yet decisions</h3>
   <div class="declist">
-<details class="dec"><summary><span class="dtitle">The interrupt-off bound will come out near twice the documented figure</span><span class="drec"><b>Coming:</b> It is now a theorem of the running program (28 November): 12,012 model steps at four CPUs in the default build and 6,141 with the lock-order checker off, where the theorem for the older scheduler said 6,924. Some of its terms are still counted by hand (PEB-1128)</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-S1">S1</a> proves the pass&#x27;s bound</li><li><a href="#row-I1">I1</a> the whole chain follows it</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Most of the growth is the lock-order checker: before each of a pass&#x27;s 22 queue operations it scans what the CPU already holds, and that scan is bounded for a CPU holding fifteen locks. If a CPU in the pass provably holds nothing or one lock there, the bound falls by thousands.</p><ul class="dopts"><li>Accept the larger figure, with the checker&#x27;s share stated beside it.</li><li>Make the lock-order checker cheaper inside a scheduler pass.</li><li>Bound the build without the checker instead, if it is kept.</li></ul></div></details>
+<details class="dec"><summary><span class="dtitle">The interrupt-off bound will come out near twice the documented figure</span><span class="drec"><b>Coming:</b> It is now a theorem of the running program (28 November): 12,012 model steps at four CPUs in the default build and 6,141 with the lock-order checker off, where the theorem for the older scheduler said 6,924. Some of its terms are still counted by hand (PEB-1128)</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-S1">S1</a> proved the pass&#x27;s bound</li><li><a href="#row-I1">I1</a> the whole chain followed it</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Most of the growth is the lock-order checker: before each of a pass&#x27;s 22 queue operations it scans what the CPU already holds, and that scan is bounded for a CPU holding fifteen locks. If a CPU in the pass provably holds nothing or one lock there, the bound falls by thousands.</p><ul class="dopts"><li>Accept the larger figure, with the checker&#x27;s share stated beside it.</li><li>Make the lock-order checker cheaper inside a scheduler pass.</li><li>Bound the build without the checker instead, if it is kept.</li></ul></div></details>
   </div>
   <h3>Answered by you, 24 to 27 November, newest first</h3>
   <div class="declist">
-<details class="dec"><summary><span class="dtitle">Did &quot;1095 should panic&quot; mean the address-space hardening?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-28: yes, the address-space case is the one that should panic. Landed the same day (PEB-1112)</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-A1">A1</a> starts when the restatement lands, as a panic</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>On 27 November the open question was whether the two address-space functions should panic or return an error when they find an entry that names no frame. The answer came with the number of a different issue.</p><ul class="dopts"><li>Yes: nothing to do.</li><li>No: say which thing should panic.</li></ul></div></details>
+<details class="dec"><summary><span class="dtitle">Did &quot;1095 should panic&quot; mean the address-space hardening?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-28: yes, the address-space case is the one that should panic. Landed the same day (PEB-1112)</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-A1">A1</a> landed 28 November, as a panic</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>On 27 November the open question was whether the two address-space functions should panic or return an error when they find an entry that names no frame. The answer came with the number of a different issue.</p><ul class="dopts"><li>Yes: nothing to do.</li><li>No: say which thing should panic.</li></ul></div></details>
 <details class="dec"><summary><span class="dtitle">One commit on main does not build: squash it into its successor, or leave it? (PEB-812)</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-28: &quot;Leave the broken build point in main history.&quot; Closed (PEB-812)</span><ul class="dholds" aria-label="Rows that wait on this"></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Commit 17a1079 of 24 November holds only three deletions of the &quot;one kernel&quot; work; its other paths were left unstaged by a failed add. The next commit is the rest. Filed on 24 November and never answered.</p><ul class="dopts"><li>Leave it: the commit after it is whole, and the plan&#x27;s handoff says which one does not build.</li><li>Squash: main&#x27;s history is rewritten once, by the owner or on his word.</li></ul></div></details>
-<details class="dec"><summary><span class="dtitle">Does a guarantee that holds given named hardware assumptions count as backed?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-28: yes, hardware assumptions count as backed. The scheduler&#x27;s scorecard is to be re-tallied against one named list of them</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-S1">S1</a> the scheduler&#x27;s scorecard reads 0 of 16 fully backed, and will after the port</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>After the scheduler proof port, five of the scheduler&#x27;s sixteen guarantees will rest only on the running program. Each still keeps one last gap that is not a theorem about the program: a hardware assumption or a line read by hand. Four have no theorem at all: fairness, the poll wait queue, bounded preemption, and interrupt threads preempting. Not urgent.</p><ul class="dopts"><li>Yes: a row is backed when its only gaps are assumptions from a short named list.</li><li>No: keep &quot;backed&quot; for rows with no assumption at all, and accept that the scheduler&#x27;s tally stays at zero.</li></ul></div></details>
+<details class="dec"><summary><span class="dtitle">Does a guarantee that holds given named hardware assumptions count as backed?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-28: yes, hardware assumptions count as backed. The scheduler&#x27;s scorecard is to be re-tallied against one named list of them</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-S1">S1</a> the re-tally is part of what the port left (PEB-1130)</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>After the scheduler proof port, five of the scheduler&#x27;s sixteen guarantees will rest only on the running program. Each still keeps one last gap that is not a theorem about the program: a hardware assumption or a line read by hand. Four have no theorem at all: fairness, the poll wait queue, bounded preemption, and interrupt threads preempting. Not urgent.</p><ul class="dopts"><li>Yes: a row is backed when its only gaps are assumptions from a short named list.</li><li>No: keep &quot;backed&quot; for rows with no assumption at all, and accept that the scheduler&#x27;s tally stays at zero.</li></ul></div></details>
 <details class="dec"><summary><span class="dtitle">Is the kernel built without the lock-order checker a second kernel?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-28: &quot;Make the lock-order checker cheap and live with it.&quot; It is a permanent part of the kernel; its lookup is to be made constant-time and the unchecked build, which nothing uses, removed (PEB-1129, ready, not started)</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-I2">I2</a> the audit lists every site the checker wraps</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>The checker is linked around every core-lock call in the default build and is absent when the build is run with it switched off. You chose the default, checked build as the one whose bounds are proved.</p><ul class="dopts"><li>Remove the unchecked build: the checker is part of the kernel and of its bounds.</li><li>Keep it as a measurement only, built by no test and shipped by nothing.</li></ul></div></details>
 <details class="dec"><summary><span class="dtitle">A kernel state that is not understood: panic, or carry on with an error?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-27: panic. &quot;More broadly, we&#x27;d prefer to panic/assert than to try to forge boldly forward into misunderstood kernel states.&quot; Recorded in the plan and in the working rules. Beside it, as before: what a user program can cause is an error to that program and never a panic</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-A1">A1</a> the first use of the rule</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Nothing more to explain: the answer above is the whole of it.</p></div></details>
-<details class="dec"><summary><span class="dtitle">The priority-lending proof: go, and how?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-27: go, as planned. Three stages with a report after each: the lending code meets the present contract; the present bound is kept; a holder lent priority runs within a bound. The C that lands is emitted from the proved model</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-Y2">Y2</a> stage 1 starts when the restatement lands; stage 3 waits for the scheduler proof port</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Nothing more to explain: the answer above is the whole of it.</p></div></details>
+<details class="dec"><summary><span class="dtitle">The priority-lending proof: go, and how?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-27: go, as planned. Three stages with a report after each: the lending code meets the present contract; the present bound is kept; a holder lent priority runs within a bound. The C that lands is emitted from the proved model</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-Y2">Y2</a> stage 1 landed 28 November; stage 2 waits for the owner&#x27;s go</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Nothing more to explain: the answer above is the whole of it.</p></div></details>
 <details class="dec"><summary><span class="dtitle">May the pinned contract of the lock gain declarations without asking?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-27: yes. An addition needs no further word; a pinned statement that changes still needs his</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-Y1">Y1</a> adds a forward map beside the existing one</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>The pin is a file holding the exact text of the lock&#x27;s contract. Every build regenerates that text and compares; if they differ the build fails.</p></div></details>
-<details class="dec"><summary><span class="dtitle">Whose is the scheduler proof port?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-27: &quot;The scheduler proof port is yours, not mine. Please plan accordingly.&quot; Taken up the same day</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-S1">S1</a> in flight</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Nothing more to explain: the answer above is the whole of it.</p></div></details>
+<details class="dec"><summary><span class="dtitle">Whose is the scheduler proof port?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-27: &quot;The scheduler proof port is yours, not mine. Please plan accordingly.&quot; Taken up the same day</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-S1">S1</a> done 28 November</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Nothing more to explain: the answer above is the whole of it.</p></div></details>
 <details class="dec"><summary><span class="dtitle">Restate the theorems that name a program counter by number?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-27: &quot;Let&#x27;s do 1.&quot; The meaning of each statement is kept; its text changes form</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-Y1">Y1</a> in flight</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Nothing more to explain: the answer above is the whole of it.</p></div></details>
 <details class="dec"><summary><span class="dtitle">Seal the adaptive lock?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-26: &quot;Please seal the adaptive lock.&quot; Done the same day: three tests the build runs</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-Y1">Y1</a> what the seal left</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>No proof above the lock looks at its instructions; a change to its code rebuilds the lock and a short named list; the contract&#x27;s statements are pinned.</p></div></details>
 <details class="dec"><summary><span class="dtitle">What comes first: the core, or more of the system above it?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-25: the core. &quot;Let&#x27;s mentally define a core set of primitives (synch, scheduling, interrupt delivery) and a UNIX core (address spaces, threads, processes, signals, the file abstraction distinct from real filesystems), and try to *really* nail them before opening wide into the universe of higher level things opened up by UDP, tmpfs, etc.&quot;</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-X1">X1</a> and every row of that lane: held</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Nothing more to explain: the answer above is the whole of it.</p></div></details>
@@ -284,7 +284,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <li class="tile done"><span class="num">7b</span><span class="tname">Loop composed</span><span class="twhat">Proved of its real run queue and wake list</span><span class="sr">built</span></li>
 <li class="tile done"><span class="num">7c</span><span class="tname">Adaptive lock</span><span class="twhat">With turnstiles, under SC and TSO</span><span class="sr">built</span></li>
 <li class="tile done"><span class="num">7d</span><span class="tname">Procedure specs</span><span class="twhat">Prove against an abstract body, link by check</span><span class="sr">built</span></li>
-<li class="tile part"><span class="num">7e</span><span class="tname">Scheduler&#x27;s bounds</span><span class="twhat">Proved of the run queue before 17 November; the port is in flight</span><span class="sr">built, with open parts</span></li>
+<li class="tile part"><span class="num">7e</span><span class="tname">Scheduler&#x27;s bounds</span><span class="twhat">Proved of the scheduler the kernel runs since 28 November; some terms still counted by hand</span><span class="sr">built, with open parts</span></li>
 <li class="tile done"><span class="num">8</span><span class="tname">Memory</span><span class="twhat">Frame allocator proved, slab over it</span><span class="sr">built</span></li>
 <li class="tile done"><span class="num">8b</span><span class="tname">Dynamic threads</span><span class="twhat">Records from the slab, exit, a reaper</span><span class="sr">built</span></li>
 <li class="tile part"><span class="num">9</span><span class="tname">Virtual memory</span><span class="twhat">TLB model, shootdown, address spaces, copy-on-write</span><span class="sr">built, with open parts</span></li>
@@ -327,23 +327,23 @@ code { font-family: var(--mono); font-size: 0.92em }
 
   <div class="lanes" style="margin-top:14px">
 <section class="lane" aria-labelledby="lane-Y">
-<div class="lanehead"><h3 id="lane-Y">Synchronisation</h3><p>The adaptive lock is called by a written contract (PEB-1115) and sealed (PEB-1124, 26 November): a change to its code proves no client&#x27;s invariant again. Since 28 November it also breaks no hand-written line above the lock.</p><span class="lanecount">6 rows</span></div>
+<div class="lanehead"><h3 id="lane-Y">Synchronisation</h3><p>The adaptive lock is called by a written contract (PEB-1115) and sealed (PEB-1124, 26 November): a change to its code proves no client&#x27;s invariant again. Since 28 November it also breaks no hand-written line above the lock, and the real priority-lending lock is proved to fit behind the same contract.</p><span class="lanecount">6 rows</span></div>
 <div class="rows">
 <div class="row wide" id="row-Y1"><span class="code">Y1</span><ol class="chain">
-<li class="card ready"><h4>Theorems that name a program counter by number, restated through the contract&#x27;s map (PEB-1125, first piece)</h4><p>LANDED 28 November. Every statement that named a pc of a client&#x27;s program by its number is restated through the contract&#x27;s map. Measured against three changes to the lock&#x27;s code (the head of acquire, inside its loop, the release): no hand-written line above the lock breaks, and four generated files are rewritten by one command. The contract&#x27;s pin gained one declaration and changed none.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span><span class="start">can start</span></div></li>
-<li class="card"><h4>x86-TSO theorems from the abstract listing (PEB-1125, second piece)</h4><p>Each client&#x27;s x86-TSO theorem is checked today by evaluating its whole listing with the lock&#x27;s code inside it. One statement about the lock&#x27;s code, proved once, would give every client&#x27;s. Sized at three to four days. Not started.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span></div></li>
+<li class="card landed"><h4>Theorems that name a program counter by number, restated through the contract&#x27;s map (PEB-1125, first piece)</h4><p>LANDED 28 November. Every statement that named a pc of a client&#x27;s program by its number is restated through the contract&#x27;s map. Measured against three changes to the lock&#x27;s code (the head of acquire, inside its loop, the release): no hand-written line above the lock breaks, and four generated files are rewritten by one command. The contract&#x27;s pin gained one declaration and changed none.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span><span class="fly">landed</span></div></li>
+<li class="card ready"><h4>x86-TSO theorems from the abstract listing (PEB-1125, second piece)</h4><p>Each client&#x27;s x86-TSO theorem is checked today by evaluating its whole listing with the lock&#x27;s code inside it. One statement about the lock&#x27;s code, proved once, would give every client&#x27;s. Sized at three to four days. Not started.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span><span class="start">can start</span></div></li>
 </ol></div>
 <div class="row wide" id="row-Y2"><span class="code">Y2</span><ol class="chain">
-<li class="card ready"><h4>Priority lending, stage 1: the lending lock&#x27;s code meets the present contract (PEB-1098)</h4><p>In flight since 28 November. First answer: the real lending lock fits the contract after one rename. As written it misses by one instruction in acquire and one in release, where its block and wake routines reload the current thread into a name the contract reserves. The fit is proved in a scratch build. Next: the same measurement as the restatement&#x27;s, with the lending lock put in place of the present one, and a report to the owner before stage 2.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span><span class="fly">in flight</span></div></li>
-<li class="card"><h4>Stage 2: the present bound on acquiring is kept</h4><p>A wanted lock is still taken within ACQ_MAX.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span></div></li>
-<li class="card"><h4>Stage 3: a holder that has been lent priority runs within a bound</h4><p>The new guarantee. It rests on the scheduler&#x27;s liveness, so it waits for the scheduler proof port (S1).</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span></div></li>
-<li class="card"><h4>The lending switch (PEB-1099)</h4><p>The lending lock&#x27;s C, emitted from the proved model, replaces today&#x27;s. The C written by hand on a side branch on 16 November is not what lands.</p><div class="tags"><span class="kind k-feature">Feature</span><span class="hz hz-lock">adaptive lock, its clients</span></div></li>
+<li class="card landed"><h4>Priority lending, stage 1: the lending lock&#x27;s code meets the present contract (PEB-1098)</h4><p>LANDED 28 November. It is a theorem (lending_behind) that the real lending acquire and release, 229 and 115 instructions, do to a caller exactly what the contract says: they change the owner word at three instructions, which are the contract&#x27;s own, everything else they do touches only state that is the lock&#x27;s, and they never touch the interrupt flag. As written the model missed by one instruction in each body and shared variable names with every one of the lock&#x27;s fourteen users; both were mended by renaming on the lock&#x27;s side, with no change to the contract or its pin. Thirteen users pass the one mechanical check as they are; the fourteenth needs two lines at the switch. The build&#x27;s seal check now lists 50 modules that can see the present lock&#x27;s code, where it listed 86. No C changed and the kernel image is identical; lending is still off. Not run: the build of everything above the lock with the lending lock in its place.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span><span class="fly">landed</span></div></li>
+<li class="card waits"><h4>Stage 2: the present bound on acquiring is kept</h4><p>A wanted lock is still taken within ACQ_MAX. The large stage. The older lending model&#x27;s 35 proof modules (about 29,000 lines) are carried to the newer model, whose middle cannot be carried piece by piece; the bound has to run from the moment the lock is wanted, which is proved for neither model; and a theorem must join the program the bounds are about to the bodies stage 1 put behind the contract (a day or two). The session&#x27;s estimate: two to three weeks of sessions as one line of work.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span><span class="after">after the owner&#x27;s go</span></div></li>
+<li class="card"><h4>Stage 3: a holder that has been lent priority runs within a bound</h4><p>The new guarantee: while someone sleeps on a lock, its holder is not kept off a CPU by threads of lower priority than the sleeper. The scheduler&#x27;s liveness it rests on was ported on 28 November. Still needed from the scheduler: a bound that counts only threads at or above a thread&#x27;s priority, and either a reschedule interrupt when a loan raises a queued thread above what a CPU runs, or the timer tick stated in the bound. Then the lock&#x27;s model and the scheduler&#x27;s are joined. About a week, after stage 2&#x27;s middle.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span></div></li>
+<li class="card"><h4>The lending switch (PEB-1099)</h4><p>The lending lock&#x27;s C, emitted from the proved model, replaces today&#x27;s. The C written by hand on a side branch on 16 November is not what lands. Two things it must carry: the lending walk takes a run-queue lock while holding sleep-queue chain locks, which has to be measured against the lock-order checker&#x27;s panic of 28 November before lending is on; and the scheduler&#x27;s bounds take the lock&#x27;s hold time as a parameter, which lending changes (63 steps where the longest today is 53). The lock&#x27;s users&#x27; x86-TSO proofs are where the switch costs work unless that argument is first moved to the lock&#x27;s side (Y1&#x27;s second piece).</p><div class="tags"><span class="kind k-feature">Feature</span><span class="hz hz-lock">adaptive lock, its clients</span></div></li>
 </ol></div>
 <div class="row" id="row-Y3"><span class="code">Y3</span><ol class="chain">
 <li class="card ready"><h4>Contracts for vnode_get and vnode_put (PEB-1123)</h4><p>The owner&#x27;s first question about modularity. &quot;The real put refines the decrement loop&quot; already goes through the contract theorem. &quot;The loop is one atomic step&quot; needs a second form of contract, about the size of the first. What a caller needs of the two is written down from a real client, the tmpfs count of uses.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="start">can start</span></div></li>
 </ol></div>
 <div class="row" id="row-Y4"><span class="code">Y4</span><ol class="chain">
-<li class="card waits"><h4>A thread&#x27;s identity, joined to the scheduler (PEB-1123)</h4><p>The lock&#x27;s model takes &quot;CPU c runs thread c + 1&quot; on trust. The scheduler proves a thread is on one CPU or one queue, which is the fact needed. No theorem joins the two.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="after">after the scheduler proof port (S1)</span></div></li>
+<li class="card ready"><h4>A thread&#x27;s identity, joined to the scheduler (PEB-1123)</h4><p>The lock&#x27;s model takes &quot;CPU c runs thread c + 1&quot; on trust. The scheduler proves a thread is on one CPU or one queue, which is the fact needed. No theorem joins the two. The scheduler proof port it waited for is done.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="start">can start</span></div></li>
 </ol></div>
 <div class="row" id="row-Y5"><span class="code">Y5</span><ol class="chain">
 <li class="card ready"><h4>Locks taken on a condition, and one declaration of a lock&#x27;s words (PEB-1123)</h4><p>The pipe and the tmpfs hand-out take a lock only on a condition, inside a loop, so each proves exclusion by its own clause and not by the contract&#x27;s. Not needed for the seal; two real clients would use it.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="start">can start</span></div></li>
@@ -353,13 +353,14 @@ code { font-family: var(--mono); font-size: 0.92em }
 </ol></div>
 </div></section>
 <section class="lane" aria-labelledby="lane-S">
-<div class="lanehead"><h3 id="lane-S">Scheduling</h3><p>Since 17 November the kernel enqueues by a newer run queue than the one its bounds and liveness were proved of. The port that fixes that is in flight: safety and the bounds are now theorems of the running program; liveness is next. Of the scheduler&#x27;s sixteen stated guarantees the build counts none as fully backed, twelve in part and four not; after the port five will rest only on the running program, each still with a hardware assumption or a hand-read line as its last gap.</p><span class="lanecount">3 rows</span></div>
+<div class="lanehead"><h3 id="lane-S">Scheduling</h3><p>Since 17 November the kernel enqueues by a newer run queue than the one its bounds and liveness were proved of. The port that fixes that is done (28 November): safety, the bounds and liveness are theorems of the running program. Of the scheduler&#x27;s sixteen stated guarantees the build still counts none as fully backed, twelve in part and four not; the re-tally under the owner&#x27;s rule of 28 November, that a named hardware assumption does not stop a guarantee counting as backed, is queued with what else the port left.</p><span class="lanecount">3 rows</span></div>
 <div class="rows">
-<div class="row" id="row-S1"><span class="code">S1</span><ol class="chain">
-<li class="card ready"><h4>The scheduler proof port (PEB-1095)</h4><p>Four landings are in (28 November). The scheduler program the kernel runs refines the older one, so its safety theorems are carried across one simulation. A whole scheduler pass is bounded by a theorem of the running program, with the lock&#x27;s hold time a parameter: 10,383 model steps at four CPUs in the default build, 4,883 of them the scheduler&#x27;s own. The timer code&#x27;s share, the whole interrupt-off chain and liveness followed: a starved thread is picked within 9,993 steps plus a time slice at four CPUs, where the older scheduler&#x27;s bound was 11,756. Still to land: the qualifying sentences come out of the documents, with the page of what a layer above may rely on. Two guarantees (starvation freedom among equals; part of the wake lists&#x27; drain) stay tied to the older scheduler: moving them needs the refinement step by step, estimated at 8 to 11 hours and cut as its own piece.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="fly">in flight</span></div></li>
+<div class="row wide" id="row-S1"><span class="code">S1</span><ol class="chain">
+<li class="card landed"><h4>The scheduler proof port (PEB-1095)</h4><p>DONE 28 November, in six landings. The scheduler program the kernel runs refines the older one, so its safety theorems are carried across one simulation. A whole scheduler pass is bounded by a theorem of the running program, with the lock&#x27;s hold time a parameter: 10,383 model steps at four CPUs in the default build, 4,883 of them the scheduler&#x27;s own. The timer code&#x27;s share, the whole interrupt-off chain and liveness followed: a starved thread is picked within 9,993 steps plus a time slice at four CPUs, where the older scheduler&#x27;s bound was 11,756. The qualifying sentences are out of the documents, and the scheduler&#x27;s page now says what a layer above may rely on.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="fly">landed</span></div></li>
+<li class="card ready"><h4>What the port left (PEB-1130)</h4><p>Two guarantees (starvation freedom among equals; part of the wake lists&#x27; drain) stay tied to the older scheduler: moving them needs the refinement step by step, estimated at 8 to 11 hours. The scorecard re-tallied against one named list of hardware assumptions. The simulator and the older proof families. An assertion that the preemption count covers held locks. Ready, not started.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="start">can start</span></div></li>
 </ol></div>
 <div class="row wide" id="row-S2"><span class="code">S2</span><ol class="chain">
-<li class="card waits"><h4>Placement at creation (PEB-724)</h4><p>A new thread goes to the next online CPU in turn.</p><div class="tags"><span class="kind k-feature">Feature</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="after">after the scheduler proof port (S1)</span></div></li>
+<li class="card ready"><h4>Placement at creation (PEB-724)</h4><p>A new thread goes to the next online CPU in turn.</p><div class="tags"><span class="kind k-feature">Feature</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="start">can start</span></div></li>
 <li class="card"><h4>Pull by level (PEB-726)</h4><p>An idle or a busy CPU takes a better head from another queue.</p><div class="tags"><span class="kind k-feature">Feature</span><span class="hz hz-sched">scheduler/, interrupt chain</span></div></li>
 </ol></div>
 <div class="row" id="row-S3"><span class="code">S3</span><ol class="chain">
@@ -386,7 +387,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <div class="lanehead"><h3 id="lane-A">Address spaces</h3><p>One mm a space (25 November) closed a fault on main that could map a frame nobody owned into a process. The mm&#x27;s reference count is emitted and proved.</p><span class="lanecount">3 rows</span></div>
 <div class="rows">
 <div class="row" id="row-A1"><span class="code">A1</span><ol class="chain">
-<li class="card ready"><h4>Address-space hardening: two proved functions refuse an entry that names no frame (PEB-1112)</h4><p>LANDED 28 November. &quot;Change protection&quot; and &quot;unmap a range&quot; now panic, by name, when handed a reserved, unbacked entry. The test came first: on main as it was, the first returned having mapped a physical frame that is nobody&#x27;s, writable for user mode, and the second handed that frame to its caller to free. No caller did that since 25 November; it is what one broken lock above would have produced. No instruction of the proved program moved and no caller changed. The kinds of entry are written as exact bit patterns, and the small piece of trusted code that tells them apart has a host test over every combination in the build. Eight new boot checks.</p><div class="tags"><span class="kind k-feature">Feature</span><span class="hz hz-space">vm/space family</span><span class="start">can start</span></div></li>
+<li class="card landed"><h4>Address-space hardening: two proved functions refuse an entry that names no frame (PEB-1112)</h4><p>LANDED 28 November. &quot;Change protection&quot; and &quot;unmap a range&quot; now panic, by name, when handed a reserved, unbacked entry. The test came first: on main as it was, the first returned having mapped a physical frame that is nobody&#x27;s, writable for user mode, and the second handed that frame to its caller to free. No caller did that since 25 November; it is what one broken lock above would have produced. No instruction of the proved program moved and no caller changed. The kinds of entry are written as exact bit patterns, and the small piece of trusted code that tells them apart has a host test over every combination in the build. Eight new boot checks.</p><div class="tags"><span class="kind k-feature">Feature</span><span class="hz hz-space">vm/space family</span><span class="fly">landed</span></div></li>
 </ol></div>
 <div class="row" id="row-A2"><span class="code">A2</span><ol class="chain">
 <li class="card ready"><h4>The memory calls emitted from their model (PEB-1111)</h4><p>The proof that the memory calls never reach a panic is about a model read by hand out of 945 lines of trusted C. Three pieces: emit each call&#x27;s locking skeleton from the model; model the break and the mmap bookkeeping (one address handed out once a space); prove the x86-TSO form.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-proc">proc/</span><span class="start">can start</span></div></li>
@@ -467,9 +468,9 @@ code { font-family: var(--mono); font-size: 0.92em }
       <th scope="col">Emitted files</th><th scope="col">Largest trusted</th><th scope="col">Row that retires it</th></tr></thead>
     <tbody>
 <tr><th scope="row"><code>arch/x86_64</code></th><td class="n">2,060</td><td class="n">5,982</td><td class="n">26%</td><td class="n">19,504</td><td>entry.S, fpu.c, intr.c, sigframe.c, sigreturn.c, trap.c, uaccess_fixup.c, uaccess_site.S, uaccess_wrap.c</td><td>start.c (the boot exercise), mmu.c, user.c, entry.S</td><td>Hardware facts stay axioms.</td></tr>
-<tr><th scope="row"><code>concurrency</code></th><td class="n">381</td><td class="n">1,017</td><td class="n">27%</td><td class="n">94,619</td><td>adaptive.c, corelock.c, lend.c, turnstile.c, xcall.c</td><td>headers, the lock and cross-call primitives, xcall_handlers.c, lockorder.c (the run-time order check)</td><td>I2: the lock-order checker&#x27;s cost in the bounds. The rest is emitted but for primitives and the handlers.</td></tr>
+<tr><th scope="row"><code>concurrency</code></th><td class="n">381</td><td class="n">1,017</td><td class="n">27%</td><td class="n">95,144</td><td>adaptive.c, corelock.c, lend.c, turnstile.c, xcall.c</td><td>headers, the lock and cross-call primitives, xcall_handlers.c, lockorder.c (the run-time order check)</td><td>I2: the lock-order checker&#x27;s cost in the bounds. The rest is emitted but for primitives and the handlers.</td></tr>
 <tr><th scope="row"><code>threads</code></th><td class="n">233</td><td class="n">610</td><td class="n">28%</td><td class="n">17,691</td><td>thread.c, thread_alloc.c, thread_life.c</td><td>thread_alloc.c (the cache); exit and the reaper are emitted</td><td>No open row.</td></tr>
-<tr><th scope="row"><code>scheduler</code></th><td class="n">748</td><td class="n">1,018</td><td class="n">42%</td><td class="n">70,844</td><td>loop.c, runqueue.c, runqueue3.c, sleepq.c, wakelist.c</td><td>sched.c (glue around the loop), pollwait.c</td><td>S1 for the proofs. No row for sched.c.</td></tr>
+<tr><th scope="row"><code>scheduler</code></th><td class="n">748</td><td class="n">1,018</td><td class="n">42%</td><td class="n">70,850</td><td>loop.c, runqueue.c, runqueue3.c, sleepq.c, wakelist.c</td><td>sched.c (glue around the loop), pollwait.c</td><td>S1 for the proofs. No row for sched.c.</td></tr>
 <tr><th scope="row"><code>time</code></th><td class="n">410</td><td class="n">291</td><td class="n">58%</td><td class="n">10,913</td><td>callout.c, epoch.c, handoff.c, tick.c</td><td>callout_glue.c and headers; callout.c and tick.c are emitted</td><td>I2 (the timer lock under the checker)</td></tr>
 <tr><th scope="row"><code>memory_management</code></th><td class="n">474</td><td class="n">460</td><td class="n">51%</td><td class="n">13,504</td><td>boot_alloc.c, frame.c, share.c, slab.c</td><td>boot_map.c, the tables, headers; the slab and the boot allocator are emitted</td><td>No open row.</td></tr>
 <tr><th scope="row"><code>vm</code></th><td class="n">547</td><td class="n">1,961</td><td class="n">22%</td><td class="n">28,158</td><td>kva.c, kva_region.c, slot_arena.c, space_switch.c, space_vm.c</td><td>space.c, kstack.c; the region allocator is emitted</td><td>A1 to A3</td></tr>
@@ -480,7 +481,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <tr><th scope="row"><code>lib</code></th><td class="n">122</td><td class="n">61</td><td class="n">67%</td><td class="n">893</td><td>string.c</td><td>strstr.c, panic.c; string.c&#x27;s five functions are emitted</td><td>No row.</td></tr>
     </tbody>
     <tfoot><tr><th scope="row">All</th><td class="n">16,576</td><td class="n">32,672</td>
-      <td class="n">34%</td><td class="n">448,432</td>
+      <td class="n">34%</td><td class="n">448,963</td>
       <td colspan="3">Lines count less than what they guard: the emitted share is the locks, the scheduler, the queues, the shootdown, the cross-call, the allocators of frames and regions, the reference counts of files and vnodes, and every user pointer the dispatcher takes.</td></tr></tfoot>
   </table>
   </div>
@@ -489,479 +490,81 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (472 lines)</summary>
-  <pre class="handoff">HANDOFF, 2026-11-17 (written by the session that coordinated the
-work to this day, for whoever takes it up next, with any tool). Read
-CLAUDE.md, README.md, INVARIANTS.md and HACKING.md first, as CLAUDE.md
-says; this section is where things stand. A page with the same
-content and the older board is doc/plan-board.html (written by
-tools/planboard.py).
-FOR THE NEXT COORDINATOR, 2026-11-28 (written at the owner&#x27;s word:
-&quot;quiesce in-flight work, to the point that a separate coordinator
-running on main can safely progress&quot;). Read this first; the older
-paragraphs below it are the record.
-WHERE MAIN IS. Gated whole, twice on the same commit by different
-sessions, at acad7db (2026-11-28 07:04 UTC): `make` with no warning
-and 88 &quot;matches&quot; lines, then the census, the stub check, the
-core-lock site audit, the seal check, the contract pin and the
-generated tables&#x27; check; test/boot 237 checks; test/diff 47 of 47.
-Whatever landed after acad7db says so in its own LANDED line.
-WHAT WAS BEING FINISHED WHEN THIS WAS WRITTEN, two sessions told to
-land what they had built and stop: G8p part 2&#x27;s last landing (the
-&quot;until the port lands&quot; sentences out, Conservation and Stealing
-re-pointed, scheduler/INVARIANTS.md&#x27;s page of what a layer above
-may cite; Linear PEB-1095) and the lending proof&#x27;s stage one (the
-lending bodies meet the adaptive lock&#x27;s contract after one rename:
-concurrency/lendlock2_apart.lean, adaptive_lending.lean; Linear
-PEB-1098). If their LANDED lines are not above, they did not land:
-their entries&#x27; LEFT and the Linear issues say what was built.
-THE OWNER&#x27;S DIRECTION, in force. The core is nailed before anything
-above it is opened (2026-11-25): synchronisation, scheduling,
-interrupt delivery; address spaces, threads, processes, signals,
-the file abstraction apart from any real filesystem. Nothing above
-the core is started. A kernel state not understood is a panic or
-an assertion; what a user program can cause is never a panic
-(2026-11-27). Talk to him with the name of the thing first and the
-Linear number in brackets; he does not hold the grain codes in his
-head, and a term of this tree&#x27;s (pin, seal, carry) is explained
-when used. The plan board (tools/planboard.py, doc/plan-board.html,
-published at one fixed link) is kept current at each landing and
-decision; he reads it.
-DECIDED BY HIM ON 2026-11-28. (a) The address-space hardening
-panics (confirmed; landed, aa1c253). (b) The commit on main that
-does not build (17a1079) stays in history; no force-push (Linear
-PEB-812, closed). (c) A guarantee that holds given named hardware
-assumptions counts as backed: the scheduler&#x27;s scorecard is to be
-re-tallied against one named list of assumptions. (d) The
-lock-order checker is a permanent part of the kernel: &quot;Make the
-lock-order checker cheap and live with it.&quot; Its class lookup is to
-be made constant-time and the unchecked build (LOCKORDER_CHECK=0,
-used by nothing) removed (Linear PEB-1129).
-NEXT, IN ORDER, all core, none started unless a LANDED line says
-so. (1) The futex requeue from a word to itself (Linear PEB-1127):
-a user&#x27;s call that answers wrongly and can run for two thousand
-million trips; the failing test first, the fix preferably in
-scheduler/sleepq.lean&#x27;s scan. (2) The interrupt-off bound&#x27;s
-hand-counted terms re-derived (Linear PEB-1128): one was wrong by
-a factor of three. (3) The lock-order checker made cheap (PEB-1129).
-(4) What the scheduler port left: the two guarantees that need the
-refinement step by step, the scorecard&#x27;s re-tally, the assertion
-that the preemption count covers the locks held. (5) The lending
-proof&#x27;s stages two and three and the switch (PEB-1098, PEB-1099),
-each stage with a report to the owner before the next; stage two
-needs his go. (6) The seal&#x27;s remaining pieces, x86-TSO from the
-abstract listing first (PEB-1125). (7) vnode_get and vnode_put by
-contract, the thread-identity join (PEB-1123); the memory calls
-emitted from their model (PEB-1111).
-HOW TO RUN SESSIONS HERE, learned this week. A new cloud container
-is cloned days behind main: every brief says fetch, fast-forward
-and state HEAD first. A container restarts when its turn goes
-idle, and a detached process (`setsid nohup make`) dies with it;
-the disk and the build cache survive: long jobs run as
-harness-tracked background commands with a wake-up beside them,
-and a status file is trusted only after `uptime` and the process
-are checked. A whole `make` from an empty cache is over two hours.
-Sessions read cross-session messages late: a hold is not reliable;
-put limits in the brief. A session takes a follow-up only if it is
-phrased as part of its grain. Ask each for a first report BEFORE
-the long proofs (the statements as they are and as they will be
-changed, or the proof as a sum of named terms): two wrong forms
-and one false lemma of the coordinator&#x27;s own were caught that way.
-Ask for the judge first and for what it shows on main. Two sessions
-that both change kernel.bin compare against main&#x27;s at their own
-base. The account has a spend limit; a session over it fails with
-its work unpushed, so land in small gated commits. A long-lived
-coordinating session is the costliest to run a turn of: keep it
-short-lived and hand off through this file.
-MAIN IS GATED AND WHOLE. The gate, from the root: `make` (no
-warning; one &quot;X matches Y&quot; line an emitted file, 88 of them since
-x-tmpfs-held-emit&#x27;s tmpfs_held.c, 87 since p7&#x27;s mm.c and n2f.2&#x27;s
-unixname.c, the census at the end and, since
-x-tmpfs-busy, the stub check&#x27;s line after it), then
-`test/boot/run.sh build/kernel.bin` (229
-checks since w2f), then `test/diff/run.sh
-build/kernel.bin` (47 programs agreeing with the reference kernel
-since x-exec-two-threads&#x27; t_execrace; 46 since x-tmpfs-busy&#x27;s
-t_fusehold; 45 since n2f.2&#x27;s t_unixname; 44 before it, and
-43 was written here before n2c&#x27;s t_udp was counted). The whole gate
-was run once more on 6524ff6, with every grain of 2026-11-25 under
-it, by the coordinating session: 85, 229 and 44, no warning, each at
-its first run.
-A whole `make` from an empty .lake is over two hours on four cores
-and 16 GB; with the cache, minutes to half an hour by what changed.
-One heavy Lean job at a time (HACKING.md, &quot;Memory&quot;).
-LANDED 2026-11-17, each gated, newest last: v7c2&#x27;s step 4 (09e3025:
-the address-space switch, eviction, last put and handler emitted
-from vm/space_switch.lean); G8p&#x27;s flip (47465d1: the kernel enqueues
-by scheduler/runqueue3&#x27;s sched_enqueue_lent, lending off); p4
-(00b1e82: the pipe freed outside its lock, `lock_outlives` proved, a
-fault on main mended, the judge kernel build/pipeclose/); m3b
-(06075e2: empty page tables go back, vm/space.lean&#x27;s `trim`); w2c
-(a073639: tmpfs attributes, umask, pread64 and pwrite64, statfs,
-truncation; the dispatcher&#x27;s step theorem split into
-syscall/dispatch.lean and dispatch_step.lean); and w2d&#x27;s directories,
-the proved family and the calls, below. g6e corrected the census&#x27;s C
-prototype table and reviewed all 28 calls whose classification changed.
-LANDED 2026-11-20, gated: p3 (a pipe read whose copy out faults
-counts and keeps as the reference kernel&#x27;s, by its page buffers: the
-generic layer&#x27;s peek and commit, files/pipe.c emitted from
-files/pipe2.lean and its proofs, the first pipe family deleted,
-t_rdfault&#x27;s pipe read lines judged; its entries below, &quot;p3, step 1&quot;
-to &quot;p3, step 3&quot;).
-LANDED 2026-11-22, gated: pw1 (a group&#x27;s record outlives every wake
-of it: the wakes after a release made in the section, or, the
-exit&#x27;s of the parent, across a counted reference; the judge, a
-commit kept by the tag judge/pw1 and not in the tree, bit at all six
-wakes it drives before, none after; its entry below, &quot;pw1 done&quot;).
-LANDED 2026-11-24, gated: j3 (one kernel: the judges built in the
-tree as flags and second kernels left it, kept by tags on 43ad62f,
-the last commit that built them; its entry below, &quot;j3 done&quot;). Two
-commits: 17a1079 holds only j3&#x27;s three deletions, its other paths
-left unstaged by a failed `git add`, and does not build (its
-Makefile still names the files); the commit after it is the rest.
-LANDED 2026-11-24, gated: pw2 (a vfork parent&#x27;s wait reads its
-child&#x27;s record across a reference it takes where the child is made,
-so another thread&#x27;s reap cannot free it first; the judge, kept by
-the tag judge/pw2, read a freed record in every round before, none
-after; its entry below, &quot;pw2 done&quot;).
-LANDED 2026-11-25, gated: x-delete-fd-lean (the first descriptor
-table&#x27;s twenty modules and its three scripts deleted, the twins
-fdg* and calls_fdg* the only account; no emitted byte changed; its
-entry below, &quot;x-delete-fd-lean done&quot;).
-LANDED 2026-11-25, gated: w2g (mount(2) of &quot;tmpfs&quot; with its
-options, files/tmpfs_opts.c emitted from tmpfs_opts.lean with its
-two theorems; nr_inodes counted; a tmpfs unmounted; the judge
-user/t_tmpmount.c&#x27;s 326 lines; its entry below, &quot;w2g done&quot;).
-LANDED 2026-11-25, gated: w2f (links on the tmpfs: link, linkat,
-symlink and symlinkat, O_CREAT through a dangling link, a hard
-link&#x27;s name charged to nr_inodes as Linux&#x27;s; the judge
-user/t_tmplink.c&#x27;s 73 lines; its entry below, &quot;w2f done&quot;).
-LANDED 2026-11-25, gated: x-getcwd-vnode-path (getcwd at and under
-a mount&#x27;s root answers the path, where it answered ENOENT: vfs.c&#x27;s
-name_in looks for the covered vnode&#x27;s number, trusted, its axiom
-line new; vnode_path&#x27;s PathOK of sys_getcwd&#x27;s own vfs_path_of,
-files/calls_vn_path.lean; the judge user/t_getcwd.c&#x27;s 79 lines; its
-entry below, &quot;x-getcwd-vnode-path done&quot;).
-LANDED 2026-11-25, gated: x-tmpfs-rdonly (a tmpfs mounted with
-MS_RDONLY or ro refuses every writing call with EROFS in the
-reference kernel&#x27;s order, by a word on the mount the core&#x27;s trusted
-EROFS sites ask; the data&#x27;s ro, sync and mand kept by the emitted
-parser; t_tmpmount&#x27;s 447 lines; its entry below, &quot;x-tmpfs-rdonly
-done&quot;).
-LANDED 2026-11-25, gated: m6 (one mm a space: two thread groups on
-one address space, clone with CLONE_VM and without CLONE_THREAD,
-share one mm lock, one break, one mmap area and its reservations,
-proc/mm.c; each had its own, and main panicked under the judge
-user/t_vmshare.c in nine boots of ten; proc/mm_calls.lean, the
-callers&#x27; discipline as a model, safe with one lock and refuted
-with two; vm/space.lean untouched; the mm&#x27;s count trusted, its
-invariant stated and run by proc/mm_ref_sim.py, its proof p7&#x27;s;
-its entry below, &quot;m6 DONE&quot;).
-LANDED 2026-11-25, gated: x-requeue-boot-check (the requeue case&#x27;s
-7% of boots over two rounds was init&#x27;s level-1 processes outranking
-the yielders, priority the starvation bound excludes; the case boots
-init=/bin/hello, 1 in 1000 over two, and test/boot/requeue_rate.sh
-counts it; its entry below, &quot;x-requeue-boot-check done&quot;).
-LANDED 2026-11-25, gated: n2c (UDP and names through netd: the
-wire&#x27;s 1.1, datagram sockets, bind, sendto and recvfrom with
-addresses, msg_name, getsockname, getpeername, the two options;
-the dispatcher&#x27;s address copies proved, 2134 instructions and 154
-sites; netd&#x27;s DNS on 127.0.0.1:53; the judge user/t_udp.c&#x27;s 46
-lines, and test/netd&#x27;s names; its entry below, &quot;n2c done&quot;).
-LANDED 2026-11-25, gated: x-gate-chance-failures (four ways the
-gate failed by chance, each closed by its cause, no check loosened:
-this kernel&#x27;s whole messages taken out of a judge&#x27;s line, which a
-writev an iovec at a time let them into; t_fusebad&#x27;s one line that
-was a race of the reference kernel&#x27;s; the line a quit cut left out
-of every boot test check; t_vmshare&#x27;s settle of its own, its rounds
-kept; its entry below, &quot;x-gate-chance-failures done&quot;).
-LANDED 2026-11-25, gated: p7 (the mm&#x27;s reference count emitted and
-proved: proc/mm.c&#x27;s mm_new, mm_fork, mm_get and mm_put printed from
-proc/mm.lean; the count is its holders, freed once at zero with
-the space put once, a group&#x27;s mm and its space live, and the mm&#x27;s
-lock outlives its holders and waiters, at the lock&#x27;s real bodies
-too; x86-TSO, the program having no plain store; the simulator
-reads the emitted listing, twelve mutants; found by the model and
-not mended, shown on a boot: two threads of one group in execve
-at once wait for ever; its entry below, &quot;p7 DONE&quot;).
-LANDED 2026-11-25, gated: n2f.2 (local sockets with abstract names
-in the kernel: socket(AF_UNIX), bind, autobind, listen, connect,
-accept and accept4, the names of every local socket; the pool of
-names and listeners&#x27; queues emitted from files/unixname.lean with
-its invariant, step theorem and theorems, 245 instructions; the
-dispatcher&#x27;s three new arms and second connect arm, 2240
-instructions and 161 sites; the judge user/t_unixname.c&#x27;s 59 lines;
-its entry below, &quot;n2f.2 done&quot;).
-LANDED 2026-11-25, gated: x-tmpfs-busy, part 1 (no lock above the
-core is touched masked and nothing in interrupt context resolves a
-file: files/unmasked.lean&#x27;s theorems of the emitted programs, the
-build&#x27;s check of every stub&#x27;s call graph, tools/stubcheck.py, and
-the assertion at every adaptive acquire, which fired on main at
-boot until its one exemption was made exact; its entry below,
-&quot;x-tmpfs-busy, PART 1 DONE&quot;).
-LANDED 2026-11-25, gated: x-tmpfs-busy, part 2 (a tmpfs&#x27;s busy
-answer is a count, two loads and no walk: a node&#x27;s public vnode
-counts the references from outside the filesystem, the mount
-counts the nodes so held; trusted C beside the emitted programs,
-no emitted byte changed; its invariant run on executions,
-files/tmpfs_held_sim.py, eight mutants; 22 new hold lines in
-t_tmpmount and the judge t_fusehold, a walk parked in a FUSE
-daemon, every line the reference kernel&#x27;s; its entry below,
-&quot;x-tmpfs-busy, PART 2 DONE&quot;).
-LANDED 2026-11-25, gated: x-exec-two-threads (PEB-1114: one exec a
-group. p7&#x27;s finding mended: an exec&#x27;s point of no return takes a
-mark under proc_lock, and a second thread of the group that
-reaches it exits there instead of waiting, as on the reference
-kernel; the image&#x27;s thread has the pid as its id; the judge
-user/t_execrace.c, seven races, on which the kernel before hung in
-15 boots of 15; proc/mm.lean&#x27;s test follows the protocol, 201
-instructions, and `one_exec` is the theorem that one thread of a
-group at most is past the mark; mm.c emitted again, unchanged; its
-entry below, &quot;x-exec-two-threads DONE&quot;).
-LANDED 2026-11-26, gated: x-tmpfs-held-emit (PEB-1120: a tmpfs&#x27;s
-count of its nodes in use is emitted and proved. tmpfs_hand_out,
-tmpfs_held_release and tmpfs_held_busy printed from
-files/tmpfs_held.lean, 279 instructions with the callers as their
-test; the invariant by sums and its step theorem, any number of
-CPUs, x86-TSO, the name lock&#x27;s lifetime at the lock&#x27;s real bodies;
-the hand-out that meets a count of zero while a release has not
-ended is a theorem; no hand-out between &quot;not busy&quot; and the
-teardown&#x27;s end; the simulator reads the emitted listing, ten
-mutants; nothing found against the landed C; the storage node and
-the vnode are the words now; its entry below, &quot;x-tmpfs-held-emit
-DONE&quot;).
-LANDED 2026-11-26, gated: x-calls-by-contract (PEB-1115: the
-adaptive lock is called by its contract. model/Call.lean&#x27;s
-composition theorem, proved once for any client and any callee
-with a contract: the client with the real bodies refines the
-client with the abstract ones, its pc map constructed from its
-statement, with a check of the bodies alone and a pass over the
-client&#x27;s abstract program and no check of the inlined program;
-the lock&#x27;s contract as a page and as Lean structures; exclusion
-proved once for declared sections, nested ones included; the
-counter and the frame allocator moved, the second in place; what
-the lending bodies owe to stand behind it, stated; the sizing of
-the eleven clients not moved and of vnode_get and vnode_put; no
-emitted byte changed and kernel.bin is main&#x27;s; its entry below,
-&quot;x-calls-by-contract DONE&quot;).
-LANDED 2026-11-26, gated: x-seal-lock (PEB-1124: the adaptive lock
-is sealed. What a client imports has nothing of the real lock: the
-abstract bodies, the lock&#x27;s names and the contract&#x27;s statements
-(adaptive_spec, adaptive_outlive, adaptive_contract) do not import
-concurrency/adaptive.lean, and the real bodies meet them in two
-leaves (adaptive_call, adaptive_present). Every client is carried
-by the contract, the twelve left among them, each carry apart from
-its invariant. `make` checks it twice at its end:
-tools/sealcheck.py, that the contract&#x27;s modules do not import the
-real bodies and every module that does is named with its reason;
-tools/contractpin.py, that the contract&#x27;s statements and their
-axioms are what concurrency/adaptive_contract.pin records.
-MEASURED: a one-instruction edit of the real acquire built 281
-modules again and builds 84 (the lock&#x27;s 9, the lending family&#x27;s
-39, 36 named); with the bodies changed behind the unchanged
-contract no invariant is proved again, 5 of the 36 build as they
-are and 10 fail, each where it names a pc of the inlined listing
-by number. No emitted byte changed and kernel.bin is main&#x27;s; its
-entry below, &quot;x-seal-lock&quot;).
-LANDED 2026-11-28, gated: x-seal-lock-2, piece 1 (PEB-1125: no statement
-names a pc of a client&#x27;s inlined program by its number. The ten modules
-of kind `pc` and the counter are restated through the contract&#x27;s map,
-with eight more that the last reading had not found (kva_c, kva_tso,
-cow_ref_tlb, space_tso, space_walk_tso, ldisc_tso, slab_tso,
-fscontext_tso) and four rows of Guarantees.lean; the forward map `psi`,
-model/CallAt.lean, is one declaration more in the contract&#x27;s pin.
-MEASURED, three changes of the real bodies behind the unchanged contract
-(an instruction more at the acquire&#x27;s head, in the release, in the
-middle of the acquire&#x27;s loop): A CHANGE OF THE LOCK&#x27;S BODIES BREAKS NO
-HAND-WRITTEN LINE ABOVE THE LOCK. Of the 38 modules outside the lock&#x27;s
-and the lending families 28 build as they stand under each; the
-descriptor table&#x27;s and the joined calls&#x27; listings and tries written out,
-cut into modules of their own, and the two checks cut by their lengths
-are GENERATED and are written again by one command (tools/ctab.py),
-after which they, the six modules below them and Guarantees build under
-each. No emitted byte changed and kernel.bin is main&#x27;s; its entry below,
-&quot;x-seal-lock-2, piece 1&quot;).
-LANDED 2026-11-28, gated: x-space-entry-kinds, piece (a) (PEB-1112:
-the emitted space_protect and space_unmap_run panic, by name and
-kind, on an entry that names no frame, where they took an untouched
-word to name the frame of physical 0x1000. The entry&#x27;s kind is read
-through one trusted primitive, space_entry, checked on the host
-against the table of kinds over every combination of the bits; the
-test is folded into the branch that tested zero, so no pc of
-vm/space&#x27;s program moved and no statement above it changed; judged
-by two boot exercises, kernel code that makes the state no program
-can; three mutants of the new tests each caught by them. No caller
-changed. Its entry below, &quot;x-space-entry-kinds, PIECE (a) DONE&quot;).
-COORDINATION. The Linear project &quot;Punix: the proved kernel
-(pebblebed/unix)&quot; in the PEB team (linear.app/pebblebed/project/
-punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
-plan as of 8d21723 (2026-11-24): area epics over the board&#x27;s rows and
-series, every grain an issue titled with its id (&quot;[pw2] ...&quot;), the
-dependencies stated here as blocks relations, HANDOFF&#x27;s queue as
-Todo (ready-for-agent where nothing blocks it), the questions below
-as ready-for-human. The workspace&#x27;s free plan caps active issues, so
-finished subtrees are archived (search with archived shown). This
-file stays the record: write the grain&#x27;s entry here, then the issue.
-A grain that has passed the gate is committed and pushed to main
-without waiting for a further word (the owner, 2026-11-24; the
-project&#x27;s rules said &quot;only on kma&#x27;s word&quot; until then; HACKING.md,
-&quot;Landing&quot;).
-Agents write to Linear without asking first (the owner, 2026-11-25:
-&quot;You have full command of our Linear instance&quot;): issues are opened,
-moved, relabelled and commented on as the work needs. What w2g and
-x-delete-fd-lean left is filed there (PEB-1100 to PEB-1104).
-IN FLIGHT, in order of how near each is.
-(1) G8p, part 2 (PEB-1095; taken 2026-11-27, its cut and entry under
-G8p&#x27;s heading): the scheduler&#x27;s liveness and INTR_OFF_MAX as theorems of
-the running text. L1 LANDED 2026-11-28: the loop the kernel runs
-(whole4) refines the loop before it, so where a thread is holds of it
-(whole4_r, whole4_thm); a whole pass is bounded for any build&#x27;s costs
-(whole4_live, whole4_pass). THE DEPTH ASSERTION LANDED 2026-11-28: the
-checker panics where a queue&#x27;s lock is taken over more than one core
-lock and where a finish serves a lock not held alone, so in the default
-checked build SCHED_MAX_C n = DRAIN_BATCH * (96 + 93 n) + 663 + 558 n,
-10 383 at four CPUs, with no hypothesis on what the CPU holds; 4 883
-with no checker. L2a LANDED 2026-11-28: the callout heads&#x27; checker
-terms counted and bounded (the lock&#x27;s wait with the record and the
-drop charged, time/callout_wait_c.lean; the admission, 201). L2
-LANDED 2026-11-28: INTR_OFF_MAX&#x27;s chain is of the running text in the
-default build, 12 012 at four CPUs (6 141 with no checker), the
-return to ring 3 re-read and corrected from 40 to 122
-(arch/x86_64/hal/intr_off_max.lean, chain_bounded). L3 LANDED
-2026-11-28: the liveness family is of the running text (the pass&#x27;s
-ranking, drain, tenure and fairness; the tick&#x27;s, the root&#x27;s, the
-reschedule interrupt&#x27;s and the x86-TSO theorems: whole4_fair,
-loop_irq4, loop_mark4, root_live4, loop_ipi4, loop_tso4,
-whole4_live_tso), but for starvation freedom among peers, the wake
-list&#x27;s count of passes and the drain&#x27;s takes, which stay theorems
-of the loop before: L3b, CUT (8 to 11 hours; the ghost carried step
-by step through the refinement). LEFT: L4 (the sentences).
-(2) THE LENDING SWITCH IS HELD (the coordinating session&#x27;s hold,
-which the owner may lift): priority lending is proved of a model
-whose locks and thread records are never freed or reused
-(concurrency/lendlock.lean); G8s found by reading that the kernel
-does both, wrote the protocol that closes it, and prepared the
-switch on the side branch origin/wip/G8s (not for main as it is);
-G8t built the twin model with those steps
-(concurrency/lendlock2.lean, 412 instructions) and proved its first
-layer (about a tenth of the family); G8u, the rest, was not begun.
-The switch lands when lendlock2&#x27;s family is proved, or on the
-owner&#x27;s word to take it on the simulator&#x27;s evidence alone.
-DECIDED (the owner, 2026-11-25): the basic lock, the adaptive lock on
-which the rest of the system rests, is to be a priority-lending
-lock (&quot;yes, we need to have that be a priority-lending lock&quot;). So
-the switch is wanted, and it lands on lendlock2&#x27;s proof, not on the
-simulator. With it, his second word: &quot;lock acquisition seems like
-one of the strongest possible examples of something where we need
-&quot;calls&quot; of the primitive to reuse proven results, instead of
-inlining&quot;: the lock is the first callee to be proved against by
-its contract and not by its inlined body (x-calls-by-contract,
-Linear PEB-1115), so that the lending bodies replace the present
-ones behind one contract and no client is proved again. (&quot;Core
-lock&quot; in this tree&#x27;s words is the scheduler&#x27;s ticket spin lock,
-concurrency/INVARIANTS.md; the lock meant here is the adaptive
-lock.) His direction of the same day: the core (synchronisation,
-scheduling, interrupt delivery; address spaces, threads,
-processes, signals, the file abstraction apart from any real
-filesystem) is nailed before work above it is opened.
-DECIDED (the owner, 2026-11-26): the adaptive lock is sealed
-(&quot;Please seal the adaptive lock.&quot;; x-seal-lock, Linear PEB-1124).
-Sealed is three tests, each one something `make` runs. (1) No proof
-above the lock mentions the lock&#x27;s instructions: a client sees the
-contract and the lock&#x27;s abstract bodies (absAcquire, absRelease) and
-nothing of concurrency/adaptive.lean&#x27;s real ones. (2) Changing the
-lock&#x27;s real bodies rebuilds only the lock, and a short named list of
-modules whose theorems are of the real bodies by what they say.
-(3) The contract&#x27;s statements are pinned: the build fails if one
-changes without a recorded decision; bodies may change behind it.
-That is what lets the lending bodies (PEB-1098) replace the present
-ones with no client proved again. DONE the same day (LANDED,
-above); what a change of the bodies still breaks, by name, is in
-its entry below, &quot;x-seal-lock&quot;.
-DECIDED (the owner, 2026-11-27), four things.
-(a) A kernel state that is not understood is a panic or an
-assertion, not an error handed on: &quot;we&#x27;d prefer to panic/assert
-than to try to forge boldly forward into misunderstood kernel
-states.&quot; It is the rule for every check added to the core: where
-the kernel finds one of its own invariants broken, it stops
-(HACKING.md, &quot;Rules that follow&quot;). What a user program can cause
-is still an error to that program and never a panic.
-(b) x-space-entry-kinds, piece (a) (Linear PEB-1112): the emitted
-space_protect and space_unmap_run PANIC on an entry that names no
-frame, as the cut below has it. Taken when x-seal-lock-2&#x27;s piece
-1 (Linear PEB-1125) has landed: both touch vm/space&#x27;s family.
-DONE 2026-11-28 (LANDED, above).
-(c) The lending proof (G8u, Linear PEB-1098) is to go, in three
-stages with a report to the owner after each: the lending bodies
-behind the present contract (`LendingOwes.behind`); the present
-bound kept (`taken`); the holder&#x27;s bound (`lent`), which waits
-for G8p&#x27;s port (IN FLIGHT (1)). Stage one starts when
-x-seal-lock-2&#x27;s piece 1 has landed. The C that lands is emitted
-from the proved model; the side branch wip/G8s is not what lands.
-(d) concurrency/adaptive_contract.pin may GAIN declarations with
-no further word (the coordinating session accepts an addition and
-tells the owner); a pinned statement that CHANGES still needs
-his.
-(e) Statements that name a pc of a client&#x27;s inlined program are restated
-through the contract&#x27;s map (&quot;Let&#x27;s do 1. (PEB-1125 pt. 1)&quot;;
-x-seal-lock-2, piece 1, Linear PEB-1125). Where a public statement said
-a pc of the program with the lock&#x27;s real bodies by its number, or a
-length of it, or held its listing or its map written out, it says the
-pcs whose image under the constructed map is the abstract program&#x27;s pc
-or section, as the five modules of kind `carry` already did; where it
-says a CPU IS AT or GETS TO a pc, it says the abstract pc sent forward
-(`psi`, model/CallAt.lean). The meaning is kept and the text changes
-form; for each the old set of pcs and the new were compared by
-evaluation at the present bodies, in a scratch copy and not in a module
-`make` builds, since that comparison names the old numbers. DONE
-2026-11-28 (LANDED, above); its entry below, &quot;x-seal-lock-2, piece 1&quot;.
-The same day, of G8p&#x27;s port: &quot;The scheduler proof port is yours,
-not mine.&quot; It is agent work and was taken again that day.
-SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
-wip/w2c and wip/w2d are on main in substance (squashed) and can be
-deleted. wip/G8s is the only one holding work that is not on main.
-QUEUE, each cut from something a done grain left owed (its entry
-below has the detail): n2f.3 (local sockets at
-paths, and a datagram socket&#x27;s names: its needs in n2f.2&#x27;s entry,
-&quot;LEFT&quot;; no proved program changes; it waited on x-tmpfs-busy&#x27;s
-landing in files/tmpfs.c, which has landed: a tmpfs node now has
-two nodes, the storage node and the vnode, and a vnode leaves the
-filesystem only by the emitted tmpfs_hand_out); a reference to
-the file a program runs from (exec&#x27;s: the reference kernel&#x27;s
-umount is EBUSY while it runs, this kernel&#x27;s 0; x-tmpfs-busy,
-part 2, &quot;FOUND, NOT MENDED&quot;);
-sp2 (thread placement at creation, doc/sched-survey.md); w2e
-(rename); u1f and u1g (FUSE&#x27;s
-writes, after w2d and w2e); c25 (the three-module join, after the
-lending switch); the space-set shrink as a proved step (j2&#x27;s
-finding); getcwd under a mount made over a directory above the cwd
-(ENOENT; a change to vnode.lean&#x27;s pathOf) and the walk up&#x27;s bound of
-the joined calls program (x-getcwd-vnode-path&#x27;s cuts 1 and 2);
-what a change of the lock&#x27;s bodies still breaks above it (x86-TSO
-from the abstract listing, which deletes the four generated modules
-of kind `table`: x-seal-lock-2&#x27;s &quot;LEFT&quot;), and the
-second form of contract for vnode_put (x-calls-by-contract&#x27;s
-&quot;LEFT&quot; and its sizing).
-OPEN WITH THE OWNER, none blocking: the lending hold above and the
-exponential-in-nesting wake bound; doc/sched-survey.md&#x27;s five
-questions on placement; the hardware line &quot;a not-present entry is
-never cached&quot; (cited from memory in m5b, to be checked against the
-manual); w2a&#x27;s questions (file mmap of tmpfs later; size half of
-memory; no writable /; hard links yes); t2&#x27;s three constants for
-the thread cap; s3&#x27;s choice that a fault in init exits rather than
-panics; n2f&#x27;s ETOOMANYREFS for an AF_UNIX socket passed over
-AF_UNIX; whether the findings by reading go ahead of new
-features (pw1 and pw2 did, on the owner&#x27;s word, 2026-11-22 and 24,
-and m6, 2026-11-25); LOCKORDER_CHECK=0
-under &quot;One kernel&quot; (Decisions): the checker always on and the switch
-gone, or the switch kept as the one exception.
-HOW THE WORK WAS RUN, for what it is worth to the next hand. One
-grain a commit on main, gated; a statement tried on executions (a
-simulator with mutants) before it is proved; a judge (a test that
-fails on the fault) before a mend; trusted C named in
-arch/x86_64/INVARIANTS.md; and nothing emitted into the kernel
-ahead of its invariant and step theorem. The cloud sessions that
-did the grains are stopped and hold nothing that is not on origin.</pre>
+  <details class="archive"><summary>Show the handoff (74 lines)</summary>
+  <pre class="handoff">HANDOFF, 2026-11-28
+-------------------
+
+**Focus (owner direction, 2026-11-25)**: nail the **core**—
+synchronisation, scheduling, interrupt delivery, address spaces,
+threads, processes, signals, and the file abstraction—before starting
+new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
+local socket paths, more networking) are filed in Linear and held.
+
+**Main is gated and whole** (whole gate last run on `39e4d8e`,
+2026-11-28 21:11 UTC; later commits that day are documents and the
+board only). The gate from the root:
+1. `make` — zero warnings, 88 emitted-file match checks, census,
+   `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`, and
+   `Guarantees.lean`.
+2. `test/boot/run.sh build/kernel.bin` — 237 boot checks across SMP
+   QEMU boots.
+3. `test/diff/run.sh build/kernel.bin` — 47 differential programs
+   agreeing line-for-line with Alpine Linux 6.12.115.
+
+Work that passes the gate is committed and pushed directly to
+`origin/main` (owner rule, 2026-11-24; see `HACKING.md`, &quot;Working in
+parallel&quot;). When communicating with the owner, lead with the plain
+name of the item and its Linear ID in brackets (`[PEB-XXXX]`), not
+internal grain codes, and explain repo-specific terms (pin, seal,
+carry) when used.
+
+**Recent core completions (2026-11-28)**:
+- **Scheduler proof port (`[PEB-1095]`, `whole4*`) — DONE**: safety,
+  pass bounds (`SCHED_MAX_C 4 = 10,383` checked / `4,883` unchecked),
+  `INTR_OFF_MAX` (`12,012` checked / `6,141` unchecked at 4 CPUs),
+  liveness, tick/IPI, TSO, and doc restatements (`L1`–`L4`) all landed.
+- **Sealed adaptive lock (`[PEB-1115]`, `[PEB-1124]`, `[PEB-1125]`
+  pt. 1) — DONE**: clients prove against the pinned contract
+  (`concurrency/adaptive_contract.pin`) with no hardcoded client PCs;
+  lock-body changes break 0 hand-written lines above the lock.
+- **Address-space hardening (`[PEB-1112]`) — DONE**: emitted
+  `space_protect` and `space_unmap_run` panic on non-frame entries.
+- **Priority lending, Stage 1 (`[PEB-1098]`) — DONE**: the lending
+  lock&#x27;s bodies (`lendlock2`) meet the sealed contract after one
+  rename (`lending_behind`, `concurrency/adaptive_lending.lean`); the
+  seal&#x27;s list of modules that see the present lock&#x27;s code went from 86
+  to 50. Lending stays off; the build of everything above the lock
+  with the lending contract in place is not yet run (detail in
+  Linear). Stage 2 awaits owner go.
+
+**Next, in priority order** (all core; full detail and status in
+Linear and `doc/plan-board.html`):
+1. **Futex self-requeue bug (`[PEB-1127]`)**: `uaddr == uaddr2` loops
+   up to `count` (up to ~2B trips); write failing judge first, fix in
+   `scheduler/sleepq.lean`.
+2. **Audit hand-counted `INTR_OFF_MAX` terms (`[PEB-1128]`)**:
+   return-to-ring-3 was off by 3x (40 -&gt; 122); re-derive the remaining
+   5–6 hand-counted terms.
+3. **Make lock-order checker cheap (`[PEB-1129]`)**: constant-time
+   class lookup and remove `LOCKORDER_CHECK=0` (owner decision,
+   2026-11-28). The 16-class cap (`[PEB-1118]`) is the same code.
+4. **Scheduler port follow-ups (`[PEB-1130]`)**: `L3b` (peer
+   starvation-freedom and wake-list pass count on `whole4`), re-tally
+   `Guarantees` scorecard under the named hardware-assumptions list,
+   assert preemption count covers held locks, and port `life2` onto
+   `whole4`.
+5. **Priority lending Stages 2–3 and switch (`[PEB-1098]`,
+   `[PEB-1099]`)**: `ACQ_MAX` kept, lent-holder bound, then emit and
+   switch (never `origin/wip/G8s`); owner report after each stage.
+6. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
+   proofs from the abstract lock contract rather than inlined listings;
+   a precondition of the lending switch (the lending lock stores
+   plainly, see `[PEB-1099]`).
+7. **More contracts &amp; core emission (`[PEB-1123]`, `[PEB-1111]`,
+   `[PEB-1118]`)**: contracts for `vnode_get`/`vnode_put`, thread
+   identity join, emit `mm` locking skeletons from `proc/mm_calls.lean`,
+   expand the 16-class lock-order cap, space-set shrink (`[PEB-730]`),
+   signals (`[PEB-1086]`/`[PEB-1087]`), proc wait channel (`[PEB-1091]`).</pre>
   </details>
 </section>
 

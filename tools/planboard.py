@@ -31,7 +31,7 @@ ROAD = [
     ("7b", "Loop composed", "Proved of its real run queue and wake list", "done"),
     ("7c", "Adaptive lock", "With turnstiles, under SC and TSO", "done"),
     ("7d", "Procedure specs", "Prove against an abstract body, link by check", "done"),
-    ("7e", "Scheduler's bounds", "Proved of the run queue before 17 November; the port is in flight", "part"),
+    ("7e", "Scheduler's bounds", "Proved of the scheduler the kernel runs since 28 November; some terms still counted by hand", "part"),
     ("8", "Memory", "Frame allocator proved, slab over it", "done"),
     ("8b", "Dynamic threads", "Records from the slab, exit, a reaper", "done"),
     ("9", "Virtual memory", "TLB model, shootdown, address spaces, copy-on-write", "part"),
@@ -65,33 +65,35 @@ HZ = {
 
 # card: (kind, title, detail, hazard or None, waits-on or None)
 LANES = [
-    ("Y", "Synchronisation", "The adaptive lock is called by a written contract (PEB-1115) and sealed (PEB-1124, 26 November): a change to its code proves no client's invariant again. Since 28 November it also breaks no hand-written line above the lock.", [
+    ("Y", "Synchronisation", "The adaptive lock is called by a written contract (PEB-1115) and sealed (PEB-1124, 26 November): a change to its code proves no client's invariant again. Since 28 November it also breaks no hand-written line above the lock, and the real priority-lending lock is proved to fit behind the same contract.", [
         [("Proof", "Theorems that name a program counter by number, restated through the contract's map (PEB-1125, first piece)",
           "LANDED 28 November. Every statement that named a pc of a client's program by its number is restated through the contract's map. Measured against three changes to the lock's code (the head of acquire, inside its loop, the release): no hand-written line above the lock breaks, and four generated files are rewritten by one command. The contract's pin gained one declaration and changed none.", "lock", None),
          ("Proof", "x86-TSO theorems from the abstract listing (PEB-1125, second piece)",
           "Each client's x86-TSO theorem is checked today by evaluating its whole listing with the lock's code inside it. One statement about the lock's code, proved once, would give every client's. Sized at three to four days. Not started.", "lock", None)],
         [("Proof", "Priority lending, stage 1: the lending lock's code meets the present contract (PEB-1098)",
-          "In flight since 28 November. First answer: the real lending lock fits the contract after one rename. As written it misses by one instruction in acquire and one in release, where its block and wake routines reload the current thread into a name the contract reserves. The fit is proved in a scratch build. Next: the same measurement as the restatement's, with the lending lock put in place of the present one, and a report to the owner before stage 2.", "lock", None),
+          "LANDED 28 November. It is a theorem (lending_behind) that the real lending acquire and release, 229 and 115 instructions, do to a caller exactly what the contract says: they change the owner word at three instructions, which are the contract's own, everything else they do touches only state that is the lock's, and they never touch the interrupt flag. As written the model missed by one instruction in each body and shared variable names with every one of the lock's fourteen users; both were mended by renaming on the lock's side, with no change to the contract or its pin. Thirteen users pass the one mechanical check as they are; the fourteenth needs two lines at the switch. The build's seal check now lists 50 modules that can see the present lock's code, where it listed 86. No C changed and the kernel image is identical; lending is still off. Not run: the build of everything above the lock with the lending lock in its place.", "lock", None),
          ("Proof", "Stage 2: the present bound on acquiring is kept",
-          "A wanted lock is still taken within ACQ_MAX.", "lock", None),
+          "A wanted lock is still taken within ACQ_MAX. The large stage. The older lending model's 35 proof modules (about 29,000 lines) are carried to the newer model, whose middle cannot be carried piece by piece; the bound has to run from the moment the lock is wanted, which is proved for neither model; and a theorem must join the program the bounds are about to the bodies stage 1 put behind the contract (a day or two). The session's estimate: two to three weeks of sessions as one line of work.", "lock", "the owner's go"),
          ("Proof", "Stage 3: a holder that has been lent priority runs within a bound",
-          "The new guarantee. It rests on the scheduler's liveness, so it waits for the scheduler proof port (S1).", "lock", None),
+          "The new guarantee: while someone sleeps on a lock, its holder is not kept off a CPU by threads of lower priority than the sleeper. The scheduler's liveness it rests on was ported on 28 November. Still needed from the scheduler: a bound that counts only threads at or above a thread's priority, and either a reschedule interrupt when a loan raises a queued thread above what a CPU runs, or the timer tick stated in the bound. Then the lock's model and the scheduler's are joined. About a week, after stage 2's middle.", "lock", None),
          ("Feature", "The lending switch (PEB-1099)",
-          "The lending lock's C, emitted from the proved model, replaces today's. The C written by hand on a side branch on 16 November is not what lands.", "lock", None)],
+          "The lending lock's C, emitted from the proved model, replaces today's. The C written by hand on a side branch on 16 November is not what lands. Two things it must carry: the lending walk takes a run-queue lock while holding sleep-queue chain locks, which has to be measured against the lock-order checker's panic of 28 November before lending is on; and the scheduler's bounds take the lock's hold time as a parameter, which lending changes (63 steps where the longest today is 53). The lock's users' x86-TSO proofs are where the switch costs work unless that argument is first moved to the lock's side (Y1's second piece).", "lock", None)],
         [("Proof", "Contracts for vnode_get and vnode_put (PEB-1123)",
           "The owner's first question about modularity. \"The real put refines the decrement loop\" already goes through the contract theorem. \"The loop is one atomic step\" needs a second form of contract, about the size of the first. What a caller needs of the two is written down from a real client, the tmpfs count of uses.", None, None)],
         [("Proof", "A thread's identity, joined to the scheduler (PEB-1123)",
-          "The lock's model takes \"CPU c runs thread c + 1\" on trust. The scheduler proves a thread is on one CPU or one queue, which is the fact needed. No theorem joins the two.", None, "the scheduler proof port (S1)")],
+          "The lock's model takes \"CPU c runs thread c + 1\" on trust. The scheduler proves a thread is on one CPU or one queue, which is the fact needed. No theorem joins the two. The scheduler proof port it waited for is done.", None, None)],
         [("Proof", "Locks taken on a condition, and one declaration of a lock's words (PEB-1123)",
           "The pipe and the tmpfs hand-out take a lock only on a condition, inside a loop, so each proves exclusion by its own clause and not by the contract's. Not needed for the seal; two real clients would use it.", None, None)],
         [("Feature", "The lock-order checker has no free class (PEB-1118)",
           "All sixteen classes of sleeping lock are taken. A new lock must share one, as the local sockets' name lock shares the pipe's.", None, None)],
     ]),
-    ("S", "Scheduling", "Since 17 November the kernel enqueues by a newer run queue than the one its bounds and liveness were proved of. The port that fixes that is in flight: safety and the bounds are now theorems of the running program; liveness is next. Of the scheduler's sixteen stated guarantees the build counts none as fully backed, twelve in part and four not; after the port five will rest only on the running program, each still with a hardware assumption or a hand-read line as its last gap.", [
+    ("S", "Scheduling", "Since 17 November the kernel enqueues by a newer run queue than the one its bounds and liveness were proved of. The port that fixes that is done (28 November): safety, the bounds and liveness are theorems of the running program. Of the scheduler's sixteen stated guarantees the build still counts none as fully backed, twelve in part and four not; the re-tally under the owner's rule of 28 November, that a named hardware assumption does not stop a guarantee counting as backed, is queued with what else the port left.", [
         [("Proof", "The scheduler proof port (PEB-1095)",
-          "Four landings are in (28 November). The scheduler program the kernel runs refines the older one, so its safety theorems are carried across one simulation. A whole scheduler pass is bounded by a theorem of the running program, with the lock's hold time a parameter: 10,383 model steps at four CPUs in the default build, 4,883 of them the scheduler's own. The timer code's share, the whole interrupt-off chain and liveness followed: a starved thread is picked within 9,993 steps plus a time slice at four CPUs, where the older scheduler's bound was 11,756. Still to land: the qualifying sentences come out of the documents, with the page of what a layer above may rely on. Two guarantees (starvation freedom among equals; part of the wake lists' drain) stay tied to the older scheduler: moving them needs the refinement step by step, estimated at 8 to 11 hours and cut as its own piece.", "sched", None)],
+          "DONE 28 November, in six landings. The scheduler program the kernel runs refines the older one, so its safety theorems are carried across one simulation. A whole scheduler pass is bounded by a theorem of the running program, with the lock's hold time a parameter: 10,383 model steps at four CPUs in the default build, 4,883 of them the scheduler's own. The timer code's share, the whole interrupt-off chain and liveness followed: a starved thread is picked within 9,993 steps plus a time slice at four CPUs, where the older scheduler's bound was 11,756. The qualifying sentences are out of the documents, and the scheduler's page now says what a layer above may rely on.", "sched", None),
+         ("Proof", "What the port left (PEB-1130)",
+          "Two guarantees (starvation freedom among equals; part of the wake lists' drain) stay tied to the older scheduler: moving them needs the refinement step by step, estimated at 8 to 11 hours. The scorecard re-tallied against one named list of hardware assumptions. The simulator and the older proof families. An assertion that the preemption count covers held locks. Ready, not started.", "sched", None)],
         [("Feature", "Placement at creation (PEB-724)",
-          "A new thread goes to the next online CPU in turn.", "sched", "the scheduler proof port (S1)"),
+          "A new thread goes to the next online CPU in turn.", "sched", None),
          ("Feature", "Pull by level (PEB-726)",
           "An idle or a busy CPU takes a better head from another queue.", "sched", None)],
         [("Measure", "A thread made, or ended, waits a tick before the other side runs",
@@ -160,9 +162,16 @@ LANES = [
 # starts "EXPECTED" is coming to the owner and is not yet a decision;
 # any other is open.
 DECISIONS = [
+    ("The priority-lending proof, stage two: go?",
+     "go, in the plan's order: after the futex requeue bug, the hand-counted terms and the cheap lock-order checker. The one cheap piece, the theorem joining the bounded program to the bodies behind the contract, can go first",
+     [("Y2", "stage 2 starts on the owner's word")],
+     ["Go now, as one line of work beside the queued core items.",
+      "Go in the plan's order, after the three queued core items.",
+      "Hold: stage one stands by itself and changes nothing in the kernel."],
+     "Stage one landed on 28 November: the real lending lock fits behind the present contract, so the lock's users need not be proved again. Stage two keeps the present promise, that a wanted lock is taken within a bound, and is the large one: the session that did stage one estimates two to three weeks of sessions as one line of work, perhaps one week if the mechanical part is spread over several sessions once the hard middle is done. Stage three, the new promise, is about a week after that middle and needs two things of the scheduler first. Each stage ends with a report; this is the report after the first."),
     ("Did \"1095 should panic\" mean the address-space hardening?",
      "DECIDED by the owner, 2026-11-28: yes, the address-space case is the one that should panic. Landed the same day (PEB-1112)",
-     [("A1", "starts when the restatement lands, as a panic")],
+     [("A1", "landed 28 November, as a panic")],
      ["Yes: nothing to do.",
       "No: say which thing should panic."],
      "On 27 November the open question was whether the two address-space functions should panic or return an error when they find an entry that names no frame. The answer came with the number of a different issue."),
@@ -174,14 +183,14 @@ DECISIONS = [
      "Commit 17a1079 of 24 November holds only three deletions of the \"one kernel\" work; its other paths were left unstaged by a failed add. The next commit is the rest. Filed on 24 November and never answered."),
     ("The interrupt-off bound will come out near twice the documented figure",
      "EXPECTED: it is now a theorem of the running program (28 November): 12,012 model steps at four CPUs in the default build and 6,141 with the lock-order checker off, where the theorem for the older scheduler said 6,924. Some of its terms are still counted by hand (PEB-1128)",
-     [("S1", "proves the pass's bound"), ("I1", "the whole chain follows it")],
+     [("S1", "proved the pass's bound"), ("I1", "the whole chain followed it")],
      ["Accept the larger figure, with the checker's share stated beside it.",
       "Make the lock-order checker cheaper inside a scheduler pass.",
       "Bound the build without the checker instead, if it is kept."],
      "Most of the growth is the lock-order checker: before each of a pass's 22 queue operations it scans what the CPU already holds, and that scan is bounded for a CPU holding fifteen locks. If a CPU in the pass provably holds nothing or one lock there, the bound falls by thousands."),
     ("Does a guarantee that holds given named hardware assumptions count as backed?",
      "DECIDED by the owner, 2026-11-28: yes, hardware assumptions count as backed. The scheduler's scorecard is to be re-tallied against one named list of them",
-     [("S1", "the scheduler's scorecard reads 0 of 16 fully backed, and will after the port")],
+     [("S1", "the re-tally is part of what the port left (PEB-1130)")],
      ["Yes: a row is backed when its only gaps are assumptions from a short named list.",
       "No: keep \"backed\" for rows with no assumption at all, and accept that the scheduler's tally stays at zero."],
      "After the scheduler proof port, five of the scheduler's sixteen guarantees will rest only on the running program. Each still keeps one last gap that is not a theorem about the program: a hardware assumption or a line read by hand. Four have no theorem at all: fairness, the poll wait queue, bounded preemption, and interrupt threads preempting. Not urgent."),
@@ -196,14 +205,14 @@ DECISIONS = [
      [("A1", "the first use of the rule")], [], ""),
     ("The priority-lending proof: go, and how?",
      "DECIDED by the owner, 2026-11-27: go, as planned. Three stages with a report after each: the lending code meets the present contract; the present bound is kept; a holder lent priority runs within a bound. The C that lands is emitted from the proved model",
-     [("Y2", "stage 1 starts when the restatement lands; stage 3 waits for the scheduler proof port")], [], ""),
+     [("Y2", "stage 1 landed 28 November; stage 2 waits for the owner's go")], [], ""),
     ("May the pinned contract of the lock gain declarations without asking?",
      "DECIDED by the owner, 2026-11-27: yes. An addition needs no further word; a pinned statement that changes still needs his",
      [("Y1", "adds a forward map beside the existing one")], [],
      "The pin is a file holding the exact text of the lock's contract. Every build regenerates that text and compares; if they differ the build fails."),
     ("Whose is the scheduler proof port?",
      "DECIDED by the owner, 2026-11-27: \"The scheduler proof port is yours, not mine. Please plan accordingly.\" Taken up the same day",
-     [("S1", "in flight")], [], ""),
+     [("S1", "done 28 November")], [], ""),
     ("Restate the theorems that name a program counter by number?",
      "DECIDED by the owner, 2026-11-27: \"Let's do 1.\" The meaning of each statement is kept; its text changes form",
      [("Y1", "in flight")], [], ""),
@@ -248,7 +257,7 @@ CALLS = [
      "Each brief now asks for a first report within the hour: the statements as they are and as they will be changed, or the proof's plan as a sum of named terms. A restated theorem that would have been weaker than the one it replaced was caught that way on 27 November."),
 ]
 
-FLYING = {"Y2", "S1"}
+FLYING = set()
 e = html.escape
 # directory, emitted files, emitted lines, trusted lines, Lean lines, largest trusted, what retires them
 import subprocess, collections, os
@@ -367,20 +376,26 @@ for code, name, note, rows in LANES:
     for i, r in enumerate(rows, 1):
         wide = ' wide' if len(r) > 1 else ''
         out.append(f'<div class="row{wide}" id="row-{code}{i}"><span class="code">{code}{i}</span><ol class="chain">')
+        landed = [c[2].startswith(("LANDED", "DONE")) for c in r]
+        head = landed.index(False) if False in landed else len(r)
         for j, (kind, title, detail, hz, waits) in enumerate(r):
             cls = "card"
-            if waits:
+            if landed[j]:
+                cls += " landed"
+            elif waits:
                 cls += " waits"
-            elif j == 0:
+            elif j == head:
                 cls += " ready"
             tags = [f'<span class="kind k-{kind.lower()}">{e(kind)}</span>']
             if hz:
                 tags.append(f'<span class="hz hz-{hz}">{e(HZ[hz])}</span>')
-            if waits:
+            if landed[j]:
+                tags.append('<span class="fly">landed</span>')
+            elif waits:
                 tags.append(f'<span class="after">after {e(waits)}</span>')
-            elif j == 0 and f"{code}{i}" in FLYING:
+            elif j == head and f"{code}{i}" in FLYING:
                 tags.append('<span class="fly">in flight</span>')
-            elif j == 0:
+            elif j == head:
                 tags.append('<span class="start">can start</span>')
             d = f'<p>{e(detail)}</p>' if detail else ''
             out.append(f'<li class="{cls}"><h4>{e(title)}</h4>{d}<div class="tags">{"".join(tags)}</div></li>')
@@ -570,7 +585,7 @@ code {{ font-family: var(--mono); font-size: 0.92em }}
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-11-28, 18:50 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-11-28, 21:15 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>{len(ROAD)}</b><span>items built, {sum(1 for r in ROAD if r[3] == "part")} with open parts</span></div>
     <div class="stat"><b>{len(FLYING)}</b><span>rows in flight, of {rows_total} open ({cards_total} pieces of work)</span></div>

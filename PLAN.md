@@ -33,8 +33,9 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (verified twice on `acad7db`, followed by
-doc-only landings `7d3db10` and `d77a4e7`). The gate from the root:
+**Main is gated and whole** (whole gate last run on `39e4d8e`,
+2026-11-28 21:11 UTC; later commits that day are documents and the
+board only). The gate from the root:
 1. `make` — zero warnings, 88 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`, and
    `Guarantees.lean`.
@@ -79,16 +80,19 @@ Linear and `doc/plan-board.html`):
    5–6 hand-counted terms.
 3. **Make lock-order checker cheap (`[PEB-1129]`)**: constant-time
    class lookup and remove `LOCKORDER_CHECK=0` (owner decision,
-   2026-11-28).
-4. **Scheduler port follow-ups**: `L3b` (peer starvation-freedom and
-   wake-list pass count on `whole4`), re-tally `Guarantees` scorecard
-   under the named hardware-assumptions list, assert preemption count
-   covers held locks, and port `life2` onto `whole4`.
+   2026-11-28). The 16-class cap (`[PEB-1118]`) is the same code.
+4. **Scheduler port follow-ups (`[PEB-1130]`)**: `L3b` (peer
+   starvation-freedom and wake-list pass count on `whole4`), re-tally
+   `Guarantees` scorecard under the named hardware-assumptions list,
+   assert preemption count covers held locks, and port `life2` onto
+   `whole4`.
 5. **Priority lending Stages 2–3 and switch (`[PEB-1098]`,
    `[PEB-1099]`)**: `ACQ_MAX` kept, lent-holder bound, then emit and
    switch (never `origin/wip/G8s`); owner report after each stage.
 6. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
-   proofs from the abstract lock contract rather than inlined listings.
+   proofs from the abstract lock contract rather than inlined listings;
+   a precondition of the lending switch (the lending lock stores
+   plainly, see `[PEB-1099]`).
 7. **More contracts & core emission (`[PEB-1123]`, `[PEB-1111]`,
    `[PEB-1118]`)**: contracts for `vnode_get`/`vnode_put`, thread
    identity join, emit `mm` locking skeletons from `proc/mm_calls.lean`,
@@ -121,7 +125,7 @@ What runs
 Verification snapshot
 ---------------------
 
-- **Footprint**: 798 Lean files (~469k lines); 0 custom axioms
+- **Footprint**: 801 Lean files (~469k lines); 0 custom axioms
   (`propext`, `Classical.choice`, `Quot.sound` only, pinned via
   `#guard_msgs`), no active `sorry`s.
 - **Emitted vs. trusted**: ~34% of kernel C/S/H lines (88 gated
