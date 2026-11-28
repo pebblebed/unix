@@ -256,8 +256,10 @@ theorem phi_tso : ∀ p, p < 249 →
     (((177 ≤ p ∧ p ≤ 181) ∨ p = 184 ∨ (186 ≤ p ∧ p ≤ 192)) → 41 ≤ phi p ∧ phi p ≤ 90) ∧
     (p = 28 → phi p = 28) := by decide +kernel
 
-/-- A step keeps its CPU's index. -/
-theorem step_id (P : List Instr) (s : Sys n) (k : Fin n) (v : Nat) :
+/-- A step keeps its CPU's index. Private since G8p's L3: nothing
+outside this file used it, and root_live3.lean declares the same name
+for its own program, which kept any file from importing both. -/
+private theorem step_id (P : List Instr) (s : Sys n) (k : Fin n) (v : Nat) :
     ((step P s k v).cpu k).id = (s.cpu k).id := by
   rcases hins : P[(s.cpu k).pc]? with _ | ins
   · have : step P s k v = s := by unfold step; rw [hins]

@@ -843,6 +843,22 @@ Map of the source tree:
                          (checked_pass_bounded), 10 383 at four
                          CPUs; what it needs of the locks held
                          the checker asserts
+      whole4_fair.lean   the pass's ranking as a Ranked; the
+                         drain's and a tenure's bounds; someone is
+                         always waited on, so the pass under a
+                         scheduler (schedule_fair)
+      loop_irq4.lean     the tick brings a CPU of this loop to its
+                         drain (enter_bounded); loop_mark4.lean, a
+                         marked CPU within one arrival
+      root_live4.lean    the root liveness guarantee of this loop
+                         (claim_bounded, pick_best)
+      loop_ipi4.lean     the reschedule interrupt brings a CPU with
+                         a listed thread to its pass
+      loop_tso4.lean     this loop under x86-TSO with a switch's
+                         save buffered; whole4_live_tso.lean, the
+                         pass's bounds on that machine
+      whole4_renum.py    the map from whole3's pcs to this
+                         program's, and a first draft of a twin
       whole4_sim.py      the two listings side by side, and the
                          pass's ranking with the checker's
                          charges, on executions
@@ -2372,9 +2388,11 @@ term the pass (10 389, `pass_max_4`), whose drain is a batch of
 DRAIN_BATCH = 16: no term has THREADS_MAX. With no checker
 (LOCKORDER_CHECK=0, which nothing builds) it is 6 141. The 6 924 this
 note carried was of the enqueue before 2026-11-16 and of no checker.
-The scheduler's liveness family is being moved onto the same loop
-(G8p's L3; scheduler/INVARIANTS.md, "What the kernel runs", says
-which statements are of it today).
+The scheduler's liveness family is of the same loop since that day
+(G8p's L3), but for starvation freedom among peers and the wake
+list's count of passes, which are still theorems of the loop before
+(scheduler/INVARIANTS.md, "What the kernel runs", has the list and
+the reason).
 
 Known gaps, in progress as of 2026-11-16 in other sessions: the walk's
 arrival theorem restated for links (F4e: walk_arrives and walk_names are

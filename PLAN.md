@@ -255,9 +255,15 @@ drop charged, time/callout_wait_c.lean; the admission, 201). L2
 LANDED 2026-11-28: INTR_OFF_MAX's chain is of the running text in the
 default build, 12 012 at four CPUs (6 141 with no checker), the
 return to ring 3 re-read and corrected from 40 to 122
-(arch/x86_64/hal/intr_off_max.lean, chain_bounded). LEFT: L3 (the
-tick's, the root's, the passes' and the x86-TSO theorems on whole4),
-L4 (the sentences).
+(arch/x86_64/hal/intr_off_max.lean, chain_bounded). L3 LANDED
+2026-11-28: the liveness family is of the running text (the pass's
+ranking, drain, tenure and fairness; the tick's, the root's, the
+reschedule interrupt's and the x86-TSO theorems: whole4_fair,
+loop_irq4, loop_mark4, root_live4, loop_ipi4, loop_tso4,
+whole4_live_tso), but for starvation freedom among peers, the wake
+list's count of passes and the drain's takes, which stay theorems
+of the loop before: L3b, CUT (8 to 11 hours; the ghost carried step
+by step through the refinement). LEFT: L4 (the sentences).
 (2) THE LENDING SWITCH IS HELD (the coordinating session's hold,
 which the owner may lift): priority lending is proved of a model
 whose locks and thread records are never freed or reused
@@ -424,9 +430,10 @@ DRAIN_BATCH * (96 + 93 n) + 663 + 558 n in the default checked build,
 panicked, which since the same day asserts what the count needs of the
 locks a CPU holds; 4 883 with no checker), and so is the interrupt
 chain (INTR_OFF_MAX 4 = 12 012 in the default build, G8p's L2; its
-terms by reading are named in INVARIANTS.md). The tick's, the root's
-and the x86-TSO theorems are still of the enqueue before it: G8p's
-L3. The cap on
+terms by reading are named in INVARIANTS.md), and so are the tick's,
+the root's, the reschedule interrupt's and the x86-TSO theorems
+(G8p's L3). Still of the loop before it: starvation freedom among
+peers and the wake list's count of passes (L3b, cut). The cap on
 threads is a word fixed at boot
 from memory, at most the compile-time THREADS_MAX, and
 thread_alloc's theorems are of every cap (t2, done 2026-11-16).
@@ -23467,6 +23474,135 @@ SHORT_MAX, CALLOUT_ENTER_MAX, USER_FAULT_MAX, ENTRY_ASM_MAX's callee
 convention). The corelocksites line of `make`, agreed by the
 coordinating session (05:13 UTC): it lands with L3, whose gate is
 the first to run after the word came.
+G8p, Part 2, L3 LANDED 2026-11-28: LIVENESS, OF THE TEXT THE KERNEL
+RUNS. Said first, what is NOT: starvation freedom among peers, the
+wake list's count of passes and what the drain takes and leaves are
+still theorems of the loop before (whole3), and stay so: L3b is CUT
+(below, with the estimate). Everything else whole3_live,
+whole3_live_tso, loop_irq3, loop_mark3, loop_ipi3, root_live3 and
+loop_tso3 state is now stated and proved of scheduler/whole4.lean's
+program, the loop with the kernel's enqueue, at its pcs.
+build/kernel.bin is byte for byte the depth assertion's
+(9dc71111...): no program changed. The gate, whole: make with no
+warning, 88 "matches", census, stubcheck, corelocksites (new),
+sealcheck and contractpin passing; test/boot/run.sh 229 checks,
+PASS; test/diff/run.sh 47 of 47.
+THE THEOREMS, each the statement of the same name over whole3 with
+this program's pcs (the pass's entry 83, the claim 173, the switch
+216), in the model's own steps (the costs PLAIN: nothing charged for
+the lock-order checker; the checked pass is L1's and the depth
+assertion's theorem). n <= NCPU throughout.
+scheduler/whole4_fair.lean (new, 502 lines):
+  ranked d : Ranked prog (init n) (InSched d) (Aw d) (Meas d)
+  drain_bounded : (s.cpu d).pc = 83 -> Awaited prog (InDrain d)
+      (Aw d) s σ c -> c <= DRAIN_MAX n         [DRAIN_BATCH * (6 +
+      53 n) + 11; 3 499 at n = 4]
+  tenure_bounded : Awaited prog (Holding d) (Aw d) s σ c ->
+      c <= n * CORE                             [212 at n = 4]
+  waits d : Waits prog (init n) (InSched d) (Aw d)
+  schedule_fair : (s.cpu d).pc = 83 -> Fair F σ -> F * SCHED_MAX n
+      <= σ.length -> the pass is over within σ
+scheduler/loop_irq4.lean (new, 638), on the tick's schedules:
+  enter_bounded : Awaited prog (Out d) (Aw d) s σ c ->
+      c <= ENTER_MAX n TS                       [SCHED_MAX n + TS +
+      WORK n + 1; 5 110 + TS at n = 4]
+  arrival_bounded (loop_irq3's work_bounded; the name was taken by
+      whole4_live's one enqueue) : from the thread's own code,
+      c <= TS + WORK n + 1                      [WORK 4 = 226]
+  enter_fair; lax_runs_on (off the discipline there is no bound)
+scheduler/loop_mark4.lean (new, 61): marked_bounded, c <= WORK n.
+scheduler/root_live4.lean (new, 1 142), on `sched TS`:
+  claim_bounded : Awaited prog (Starved d (qOf d pin)) (Aw d) s σ c
+      -> c <= LIVE_MAX n TS                     [2 * SCHED_MAX n + TS
+      + WORK n + 1; 9 993 + TS at n = 4]
+  claim_from_work, claim_in_pass (c <= SCHED_MAX n), claim_fair,
+  claimed_running, pick_best (at pc 173 the thread taken is the head
+  of the best non-empty level of its queue)
+scheduler/loop_ipi4.lean (new, 557), on `resched IPI`:
+  wake_enter_bounded, listed_enter_bounded : c <= SCHED_MAX n + IPI
+      + WORK n + 1; wake_enter_fair
+scheduler/loop_tso4.lean (new, 660), on model/Switch.lean's machine:
+  loop_tso (the lagging state is a reachable SC state), resume_saved,
+  pending_running, and the twelve _tso twins of whole4_thm's
+  statements (context_running_tso ... lock_exclusive_tso)
+scheduler/whole4_live_tso.lean (new, 111), on model/SwitchRun.lean:
+  schedule_bounded_tso, drain_bounded_tso, tenure_bounded_tso,
+  schedule_fair_tso
+AT n = 4 these are below the loop before's (SCHED_MAX 4 883 for
+5 748, DRAIN_MAX 3 499 for 4 059, a tenure 212 for 265, WORK 226 for
+259, ENTER_MAX 5 110 + TS for 6 008 + TS, LIVE_MAX 9 993 + TS for
+11 756 + TS) although the program is 35 instructions longer: L1's
+ranking budgets the n - 1 tenures there can be ahead of a ticket
+where whole3_live's budgeted n.
+HOW. Two things, kept apart. (1) The rankings are PROVED AGAIN on
+whole4's pcs: a bound in awaited steps does not cross the refinement
+(the enqueue's added instructions are steps of an awaited CPU that
+the loop before does not have). tools: scheduler/whole4_renum.py
+(new) is the map from whole3's pcs to this program's and writes a
+first draft of a twin, which was then mended by hand. (2) The FACTS
+OF A STATE that those proofs take from whole3's invariants (the
+ghost's `Good`, the queue facts at the pick, the switch's
+apartness) are READ ACROSS whole4_r's refinement at each reachable
+state, through decide-tables of the pc map over the 284 pcs
+(root_live4's PhiQ, loop_tso4's PhiT): no invariant of whole3_j or
+whole3_w is proved again.
+ONE CHANGE TO AN OLD FILE: scheduler/loop_tso3.lean's `step_id` is
+now `private`. Nothing used it outside the file, and it had the
+name of root_live3's lemma, which kept any one file from importing
+both: scheduler/Guarantees.lean said "this index under-claims by
+them". It imports both now and restates the TSO statements.
+scheduler/Guarantees.lean, row by row: Liveness, Wakeup latency, The
+scheduler is bounded (tenure, drain, schedule_fair), The tick brings
+a CPU to the scheduler: every restated theorem is whole4's, the
+instance `whole4`; whole3's of the same names stand in the tree and
+are no longer cited (no theorem was deleted or weakened). Switches
+publish late: resume_saved and pending_running of whole4 restated,
+the twins named. Wake lists are drained: the entry's bound and the
+drain's are whole4's; the takes, unlisted_runnable and
+passes_bounded are still whole3's, with the reason in the row.
+Starvation freedom among peers: still whole3's, with the reason.
+Still "16; backed 0, backed in part 12, not backed 4": what stands
+between each row and "backed" was sent to the coordinating session
+(the scorecard, 04:47 UTC).
+L3b, CUT, with the estimate asked for. The theorems left behind
+speak of the ghost queue or the ghost lists ALONG A TRACE
+(root_fair3: peers_bounded, peers_fair, leaves_by_pop; whole3_pass:
+passes_bounded, unlisted_runnable; whole3_live: drain_takes_rest,
+drain_takes, drained, drain_leaves, chain_out). whole4_r states
+that at each reachable state some related whole3 state exists. They
+need (a) the simulation per step: the loop before moves by none or
+one step of the same CPU, and its ghost's step (defined by the
+abstract pc) commutes with that and stutters on the added
+instructions: 2 to 3 hours; (b) each ranking proved again on whole4
+with the ghost read through the relation, as (1) above: root_fair3
+(18 uses of the witness) 2 to 3 hours, whole3_pass (68) 3 to 4, the
+takes an hour. 8 to 11 hours, more than this session had; the
+coordinating session's word (04:48 UTC) was to cut it past "a few
+hours". Nothing blocks it: whole4_renum.py and the two decide-tables
+are the tools.
+OLD FAMILIES, NOT DELETED (a cut, listed): whole3_live,
+whole3_live_tso, loop_irq3, loop_mark3, loop_ipi3, root_live3,
+loop_tso3 are now cited by no Guarantee row (root_fair3 and
+whole3_pass still are, and import some of them; whole3_j, whole3_w,
+whole3_thm and whole3_r are what the refinement reads). Deleting the
+uncited ones would save their build time and must wait for L3b,
+whose proofs import root_live3 and whole3_live.
+RUN ON EXECUTIONS beside the proofs: scheduler/whole4_sim.py ranks
+both builds' passes at every step of 3 529 passes (L1's entry); the
+tick's and the root's compositions have no simulator of their own on
+whole4 (loop_irq3_sim.py is of the loop before) and that is LEFT.
+ALSO IN THIS LANDING, the coordinating session's yes of 05:13 UTC:
+tools/corelocksites.py is a step of `make`, after the stub check. A
+call of a core lock that the tool finds masked (its function's own
+mask, or reach from a stub or the pass) in a function
+tools/corelocksites.allow does not name with its link fails the
+build. Its header and HACKING.md say what a passing run proves and
+what it only over-approximates (a `called` row is to be read; a
+`-` row is not shown unmasked), and its line: "corelocksites: 177
+calls of a core lock in 52 functions; 10 can run masked, each in a
+link named in tools/corelocksites.allow".
+LEFT: L3b (above; the coordinating session files it). L4 (the
+sentences, the page of what the scheduler promises upward).
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;
 taken, 2026-11-16)
 THE PIPE'S FREE UNDER ITS OWN LOCK (G8s, 2026-11-16, 21:20 UTC; a

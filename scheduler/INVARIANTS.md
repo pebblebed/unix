@@ -155,20 +155,53 @@ Of it, since G8p's second part (2026-11-28):
   whole4_pass.lean, `checked_pass_bounded`; "The scheduler is
   bounded", below). (4) One enqueue outside a pass is bounded the
   same way (`work_bounded`): make_runnable_here's.
-  NOT YET OF THE RUNNING TEXT, theorems of whole3.lean's program,
-  which has runqueue2.lean's enqueue at its three sites: every
-  guarantee below that cites loop_irq3, loop_ipi3, loop_tso3,
-  whole3_live_tso, whole3_pass, root_live3 or root_fair3 (Liveness,
-  Starvation freedom among peers, Wake lists are drained in their
-  count of passes, The bounds under x86-TSO, The tick brings a CPU
-  to the scheduler), and whole3_q's family, which is of
-  sched_requeue, a function nothing calls any more. These are
-  bounds, or are built on a ranking of whole3's pcs, and a bound
-  does not cross the refinement: a lock holder's scan is a step the
-  loop before it does not have. Their port is G8p's landing L3
-  (PLAN.md). INTR_OFF_MAX's chain is restated since L2 (2026-11-28):
-  its pass is (3), its enqueue outside a pass is (4), and the heads
-  that take the callout lock have the checker's terms
+  (5) Since G8p's L3 (2026-11-28) the liveness family is of it too,
+  each statement as whole3's was and at this program's pcs, in the
+  model's own steps (nothing charged for the checker; the checked
+  pass is (3)): the pass's ranking, the drain's and a tenure's
+  bounds, that someone is always waited on, and the pass under a
+  scheduler (whole4_fair.lean: `ranked`, `drain_bounded`,
+  `tenure_bounded`, `waits`, `schedule_fair`); the tick brings a CPU
+  to its drain (loop_irq4.lean: `enter_bounded`, `arrival_bounded`,
+  `enter_fair`; loop_mark4.lean, `marked_bounded`); the root
+  guarantee (root_live4.lean: `claim_bounded`, `claim_from_work`,
+  `claim_in_pass`, `claim_fair`, `claimed_running`, `pick_best`);
+  the reschedule interrupt (loop_ipi4.lean: `wake_enter_bounded`,
+  `listed_enter_bounded`, `wake_enter_fair`); and x86-TSO with a
+  switch's save buffered (loop_tso4.lean: `loop_tso`,
+  `resume_saved`, `pending_running` and the twelve twins;
+  whole4_live_tso.lean: the three bounds and `schedule_fair_tso`).
+  At n = 4: SCHED_MAX 4 = 4 883, DRAIN_MAX 4 = 3 499, a tenure 212,
+  WORK 4 = 226, ENTER_MAX 4 TS = 5 110 + TS, LIVE_MAX 4 TS = 9 993 +
+  TS (the loop before's were 5 748, 4 059, 265, 259, 6 008 + TS and
+  11 756 + TS: this ranking is the tighter). The facts of the loop
+  before that these proofs need (the ghost's invariants at a state)
+  are read across the refinement; the rankings are proved again on
+  this program's pcs. The sections below still give the loop
+  before's module names and expressions beside these; where a
+  paragraph cites loop_irq3, loop_ipi3, loop_mark3, root_live3,
+  loop_tso3, whole3_live or whole3_live_tso, the statement of the
+  same name in the module above is the one of the running text.
+  NOT OF THE RUNNING TEXT, and why (G8p's L3b, cut): the theorems
+  that speak of the ghost queue or the ghost lists ALONG A TRACE:
+  Starvation freedom among peers (root_fair3.lean: peers_bounded,
+  peers_fair, leaves_by_pop), the wake list's count of passes and
+  what leaves a list (whole3_pass.lean: passes_bounded,
+  unlisted_runnable), and the drain's takes (whole3_live.lean:
+  drain_takes_rest, drain_takes, drained, drain_leaves, chain_out).
+  The refinement says that at each reachable state SOME related
+  state of the loop before exists; these need the ghost carried step
+  by step (the loop before moving by none or one step of the same
+  CPU, its ghost's step commuting), and a bound in awaited steps
+  does not cross even then, a lock holder's scan being a step of an
+  awaited CPU that the loop before does not have: each ranking is
+  proved again with the ghost read through the relation. Estimated
+  at 8 to 11 hours with whole3_j's and whole3_w's invariants
+  untouched beneath; not done. Also whole3_q's family, which is of
+  sched_requeue, a function nothing calls any more.
+  INTR_OFF_MAX's chain is restated since L2 (2026-11-28): its pass
+  is (3), its enqueue outside a pass is (4), and the heads that
+  take the callout lock have the checker's terms
   (arch/x86_64/INVARIANTS.md, INTR_OFF_MAX).
 With lending off, as the tree is: no lock lends and nothing calls
 sched_requeue_lent but the boot test's exercise. (1) and (2) hold
@@ -228,7 +261,9 @@ pick. From the CPU's thread's own code the bound is TS + INTR_OFF_MAX
 + CORE_MAX + S; the second S is the pass a CPU may be finishing,
 having picked already, when the count begins. The thread claimed is
 the oldest of the best level of the queue it is taken from. This
-holds regardless of priority. Proved (scheduler/root_live3.lean:
+holds regardless of priority. Proved (scheduler/root_live4.lean, of
+the loop the kernel runs since 2026-11-28; root_live3.lean of the
+loop before:
 claim_bounded, claim_from_work, claim_in_pass, claim_fair;
 claimed_running, pick_best) of the scheduler's program on n CPUs (n
 at most NCPU), on the schedules of "The tick brings a CPU to the
@@ -390,7 +425,9 @@ requeue (`lock_exclusive`); and a requeue that returns 1 has its
 thread RUNNABLE on the list of the level asked, `qof` and `qlv`
 saying so (`requeue_moves`). Of sequentially consistent memory, and
 without the bounds: a requeue's tenure of a queue lock is a wait the
-rankings of whole3_live do not count (PLAN.md, row B1b). Under x86-TSO (loop_tso3.lean, on model/Switch.lean:
+rankings of whole3_live do not count (PLAN.md, row B1b). Under
+x86-TSO (loop_tso4.lean, of the loop the kernel runs since
+2026-11-28; loop_tso3.lean of the loop before; on model/Switch.lean:
 the store buffer stays with the CPU across the switch and the
 switch's save is an entry in it) the same theorems hold of that
 program's state with the buffers drained and the pending saves in the
@@ -439,7 +476,9 @@ switch and finish under it and the serve the lock's real release, is
 owed: `wake_blocked` under x86-TSO is of the queues' own program
 until then.
 
-The bounds under x86-TSO (whole3_live_tso.lean, on
+The bounds under x86-TSO (whole4_live_tso.lean, of the loop the
+kernel runs since 2026-11-28, a tenure n * CORE there;
+whole3_live_tso.lean of the loop before; on
 model/SwitchRun.lean). Along any run of the machine the lagging
 states are an SC run made of steps of the CPUs whose instructions and
 flushes they are, and in it the CPUs waited on take at most
@@ -498,8 +537,10 @@ the kernel runs" above). And the entry
 comes: a CPU with a thread on its wake list or left as its remainder
 is at its pass's entry within SCHED_MAX n + IPI_MAX + WORK n + 1
 steps of the CPUs it waits on, IPI_MAX + WORK n + 1 from its
-thread's own code (scheduler/loop_ipi3.lean: listed_enter_bounded,
-wake_enter_bounded, wake_work_bounded, wake_enter_fair); the pass's
+thread's own code (scheduler/loop_ipi4.lean, of the loop the kernel
+runs since 2026-11-28: listed_enter_bounded, wake_enter_bounded,
+wake_enter_fair; loop_ipi3.lean of the loop before, with
+wake_work_bounded); the pass's
 first exchange takes the whole remainder and, with none, its second
 the whole list (whole3_live.lean: drain_takes_rest, drain_takes),
 the drain has at most a batch of that chain RUNNABLE on a FIFO
@@ -563,7 +604,9 @@ CPU's need-resched word (runqueue3_mark.lean, mark_set; in that
 program the releaser is at its enqueue within RELEASE_MAX = 8 of
 its own steps, release_rank), and of the scheduler's loop a CPU in
 its thread's own code with need-resched set is at its pass's entry
-within WORK n steps of those it waits on (loop_mark3.lean,
+within WORK n steps of those it waits on (loop_mark4.lean, of the
+loop the kernel runs since 2026-11-28; loop_mark3.lean of the loop
+before;
 marked_bounded: the tick's discipline with the clock at the slice),
 the pass enqueuing the thread at its level and claiming the best of
 the queue. Read, not proved: that preempt_enable at the release of
@@ -577,9 +620,11 @@ Not yet: sched_enqueue_home calls sched_enqueue_lent (G8p), and
 lend_changed is still empty, there being no lender. The loop with
 this enqueue at its three sites is whole4.lean's; what is proved of
 it and what is still of whole3.lean's text is "What the kernel
-runs" at the head of these Guarantees (the pass's bound and where a
-thread is are of the running text; the tick's, the root's and the
-x86-TSO theorems are not yet, PLAN.md, G8p, L3).
+runs" at the head of these Guarantees (the pass's bound, where a
+thread is, and since G8p's L3 the tick's, the root's, the
+reschedule interrupt's and the x86-TSO theorems are of the running
+text; starvation freedom among peers and the wake list's count of
+passes are not, PLAN.md, G8p, L3b).
 On a boot (test/boot's case "requeue"; arch/x86_64/INVARIANTS.md,
 "boot/start.c's requeue exercise"): movers on every CPU count a
 loan to a yielding thread, requeue it, count the loan back and
@@ -722,6 +767,17 @@ differential program, 110 boots, before the assertion was placed): no
 run-queue-class lock was taken over more than one core lock, the one
 a sleep-queue lock; every serve was of the one lock held; every drop
 of every class found its lock the newest.
+The parts of the pass, of the running text since G8p's L3
+(whole4_fair.lean, in the model's own steps): a ticket at a run
+queue lock is released within n * CORE of being taken
+(`tenure_bounded`: the n - 1 ahead and its own, where the loop
+before's ranking had n + 1); the drain is over within DRAIN_MAX n =
+DRAIN_BATCH * (6 + 53 * n) + 11 (`drain_bounded`), 3 499 at n = 4;
+someone is always waited on (`waits`), so where every CPU steps in
+every F steps the pass is over within F * SCHED_MAX n steps of all
+CPUs (`schedule_fair`). What the drain takes and leaves
+(drain_takes_rest, drain_takes, drained, drain_leaves, chain_out)
+is still of the loop before: "What the kernel runs", above.
 
 What the cap on threads bounds. At most THREADS_MAX threads are
 alive (threads/INVARIANTS.md, "Threads are capped": at most
@@ -888,7 +944,10 @@ code is at its drain's exchange within TS + WORK n + 1 steps, and a
 CPU anywhere within ENTER_MAX n TS = SCHED_MAX n + TS + WORK n + 1:
 the rest of the pass it is in, the slice, and the stretch the tick
 finds it in, which it finishes. Proved of the same program (n at most
-NCPU) on the schedules the tick allows (scheduler/loop_irq3.lean,
+NCPU) on the schedules the tick allows (scheduler/loop_irq4.lean, of
+the loop the kernel runs since 2026-11-28: enter_bounded,
+arrival_bounded, enter_fair; scheduler/loop_irq3.lean of the loop
+before:
 enter_bounded, work_bounded; enter_fair, F times as many steps of all
 CPUs where every CPU steps in every F). The tick is a discipline on
 the schedules, since the program has no interrupt: each CPU has a

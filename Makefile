@@ -190,7 +190,7 @@ LOCKORDER_GLOBAL := vm/kstack.o
 endif
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
-all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck sealcheck contractpin
+all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck corelocksites sealcheck contractpin
 
 $(LOCKORDER_STAMP):
 	@mkdir -p build
@@ -339,6 +339,19 @@ census: guarantees
 stubcheck: build/kernel.elf | census
 	python3 -I tools/stubcheck.py --objdump $(OBJDUMP)
 
+# Every masked caller of a core lock has a term of INTR_OFF_MAX
+# (tools/corelocksites.py; PLAN.md, G8p, Part 2): the default build
+# binds each caller of corelock_acquire, corelock_release and
+# corelock_serve to the lock-order checker's wrappers, whose work
+# runs where the caller runs. A call the tool finds masked, by the
+# function's own mask or by reach from a stub or the scheduler's
+# pass, in a function tools/corelocksites.allow does not name with
+# the link whose bound counts it, fails the build. It reads the
+# object code, so it runs under NOCHECK=1 too; after the stub check,
+# one line.
+corelocksites: build/kernel.elf | stubcheck
+	python3 -I tools/corelocksites.py --objdump $(OBJDUMP)
+
 # The seal of the adaptive lock (PLAN.md, "x-seal-lock"), two checks,
 # each one line, after the stub check. tools/sealcheck.py reads the
 # import lines of every .lean file: the contract's modules do not
@@ -352,7 +365,7 @@ stubcheck: build/kernel.elf | census
 # as the census), and compares them with
 # concurrency/adaptive_contract.pin: a statement changed without the
 # recorded file changed with it fails the build.
-sealcheck: | stubcheck
+sealcheck: | corelocksites
 	python3 -I tools/sealcheck.py
 
 contractpin: guarantees | sealcheck
@@ -410,4 +423,4 @@ clean:
 	$(MAKE) -C user clean
 
 FORCE:
-.PHONY: all run run-gui test disasm clean guarantees census stubcheck sealcheck contractpin lean user-progs $(GEN_DIRS) FORCE
+.PHONY: all run run-gui test disasm clean guarantees census stubcheck corelocksites sealcheck contractpin lean user-progs $(GEN_DIRS) FORCE

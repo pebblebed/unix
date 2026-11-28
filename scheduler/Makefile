@@ -88,6 +88,8 @@ SIM_LEAN := loop_bound.lean fifo.lean whole_defs.lean \
             $(ROOT)/threads/threads_max.lean dlist.lean \
             whole4.lean whole4_bound.lean whole4_tickets.lean whole4_wait.lean whole4_checked.lean \
             whole4_r.lean whole4_thm.lean whole4_live.lean whole4_pass.lean \
+            whole4_fair.lean whole4_live_tso.lean loop_irq4.lean loop_mark4.lean \
+            loop_ipi4.lean loop_tso4.lean root_live4.lean \
             whole3.lean whole3_w.lean whole3_j.lean whole3_r.lean whole3_thm.lean whole3_cap.lean \
             whole3_live.lean whole3_live_tso.lean whole3_dw.lean whole3_d.lean whole3_df.lean \
             whole3_jf.lean whole3_rf.lean whole3_qa.lean whole3_qp.lean whole3_qs.lean whole3_q.lean \
@@ -106,7 +108,8 @@ $(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue2.lean wakelist.lean
 	cd $(ROOT) && $(LAKE) build loop_gen \
 	  scheduler.whole3_live_tso scheduler.loop_tso3 scheduler.root_fair3 scheduler.whole3_q \
 	  scheduler.whole3_d scheduler.whole3_pass scheduler.whole3_cap scheduler.whole3_qf \
-	  scheduler.whole4_checked scheduler.whole4_thm scheduler.whole4_pass
+	  scheduler.whole4_checked scheduler.whole4_thm scheduler.whole4_pass \
+	  scheduler.whole4_live_tso scheduler.loop_ipi4 scheduler.loop_mark4
 
 $(SQ_GEN): $(SQ_LEAN) $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Count.lean \
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)

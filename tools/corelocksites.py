@@ -43,6 +43,19 @@ line a function, `function link`, the link of the interrupt chain
 whose bound counts the wrapper's work there. A masked site in a
 function not named fails; so does a line that matches nothing.
 
+A step of `make` since G8p's L3 (the root Makefile, after the stub
+check). What a passing run proves: every call of a core lock that is
+masked by its own function's text or reached from a stub or the
+scheduler's pass is in a function the allow-list names with a link.
+What it does not: that the link named counts the work (that is the
+line's reading, and the theorem it cites); that a `called` or `-`
+row is unmasked (above); and a function that newly masks before a
+call it already made shows as `own` and fails, which is the point.
+Its one line when it passes:
+
+  corelocksites: N calls of a core lock in M functions; K can run
+  masked, each in a link named in tools/corelocksites.allow
+
 Usage: python3 -I tools/corelocksites.py [--objdump llvm-objdump]
            [--elf build/kernel.elf] [-v]
 """

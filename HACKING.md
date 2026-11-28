@@ -633,9 +633,16 @@ their lines here say: "Slow step theorems", below):
     scheduler/whole4 .. whole4_pass  the loop the kernel runs (G8p),
                                        2026-11-28, each built alone
                                        on a warm cache: whole4_r 13,
-                                       whole4_thm 1, whole4_tickets
-                                       20, whole4_live about 90,
-                                       whole4_pass about 10
+                                       whole4_thm 1, whole4_bound
+                                       10, whole4_tickets 25,
+                                       whole4_wait 7, whole4_checked
+                                       4, whole4_live 26, whole4_pass
+                                       2; and its liveness family
+                                       (G8p's L3): whole4_fair 5,
+                                       loop_irq4 6, loop_mark4 <1,
+                                       root_live4 41, loop_ipi4 12,
+                                       loop_tso4 6, whole4_live_tso
+                                       <1
     memory_management/.../frame  35
     concurrency/turnstile        21
     concurrency/turnstile_fifo   <10  (each lock's FIFO after each
@@ -1096,6 +1103,22 @@ Rules that follow:
     whose targets were read (say which, in the line) and for a
     function that never returns. A new stub needs nothing: its
     registration is found in the C's text.
+  - After the stub check `make` runs `python3 -I
+    tools/corelocksites.py` (a second; NOCHECK=1 too: it reads
+    build/kernel.elf). Every call of corelock_acquire,
+    corelock_release or corelock_serve that its function's own text
+    masks before, or that a stub or the scheduler's pass reaches,
+    must be in a function tools/corelocksites.allow names with the
+    link of INTR_OFF_MAX's chain whose bound counts the lock-order
+    wrapper's work there (PLAN.md, G8p, Part 2). When it fails it
+    names the function: a new masked caller of a core lock needs a
+    term in arch/x86_64/hal/intr_off_max.lean first, then its line.
+    It proves that much and no more: a row it prints as `called`
+    (reached from a call made after a mask in some function's
+    listing; -v prints the chain) is to be read, and a row with `-`
+    is not shown unmasked. Its line when it passes: "corelocksites:
+    177 calls of a core lock in 52 functions; 10 can run masked,
+    each in a link named in tools/corelocksites.allow".
 - While iterating on one module, build it directly from the root:
 
       ~/.elan/bin/lake build scheduler.loop_step
