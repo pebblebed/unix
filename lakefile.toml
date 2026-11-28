@@ -295,6 +295,7 @@ roots = [
   "concurrency.lendlock2_data",
   "concurrency.lendlock2_step",
   "concurrency.lendlock2_apart",
+  "concurrency.lendlock2_equiv",
   "concurrency.adaptive_lending",
   "concurrency.lendlock_text",
   "concurrency.turnstile",
