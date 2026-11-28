@@ -1627,6 +1627,10 @@ Map of the source tree:
                          (the table made again by a reserve), and a
                          destroyed space's root,
                          table and frames likewise with no flush;
+                         an entry is none, untouched or mapped, and
+                         space_unmap_run and space_protect panic on
+                         one that names no frame (paths proved dead
+                         of the test; the boot judges the panics);
                          space_gen.lean prints space_vm.c
       space_trim_sim.py  freeing an empty page table on executions:
                          three levels of tables, a frame allocator
@@ -1635,7 +1639,10 @@ Map of the source tree:
                          walker listed with what it holds; two
                          groups on the space's one mm (m6); eight
                          mutants, `twomm` the kernel before m6, and
-                         one schedule by hand
+                         two schedules by hand, which end in the
+                         emitted functions' panics for an untouched
+                         entry under two locks and cannot be made
+                         under one
       space_token_sim.py the rounds of a space's thread, the eviction
                          and the leave of space.lean's test on
                          executions, the invariant's new clauses
@@ -1645,7 +1652,8 @@ Map of the source tree:
                          the footprint keyed by the CPU's id); the
                          walker's reads owed
       space_vm.c         generated; space_prims.h (the user entry
-                         encodings and the destroy's check, trusted)
+                         encodings, an entry's word by its kind and
+                         the destroy's check, trusted)
       space.h            a space's root and CPU set, as the HAL keeps
                          them; the kernel space and kernel_cpus
    files/                the file layer (item 13). INVARIANTS.md: the

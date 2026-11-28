@@ -53,18 +53,66 @@ static inline struct frame *space_frame(pte_t x)
     return frame_at((x & PTE_ADDR) >> FRAME_SHIFT);
 }
 
+/* An entry's word by its kind, for the two emitted functions that need
+ * a frame (space_unmap_run, space_protect; vm/space.lean, `untouched`,
+ * `entryCall`). A leaf entry of the user half is, by its bits
+ * (hal/mmu.h; vm/INVARIANTS.md, "The kinds of an entry", has the
+ * table and who writes each):
+ *   none       the word is zero;
+ *   mapped     PTE_P or PTE_KEPT set and PTE_LAZY clear: it names the
+ *              frame of its address bits, present or kept;
+ *   untouched  PTE_LAZY set, PTE_P and PTE_KEPT clear: it names no
+ *              frame;
+ *   no kind    any other word, which nothing in the kernel writes.
+ * space_entry reads the entry once and answers 0 for none, the word
+ * itself for mapped, and SPACE_UNTOUCHED for every other word: so
+ * `x == 0 || x == SPACE_UNTOUCHED` is "x names no frame", and
+ * space_frame and space_prot are applied to mapped words alone. A
+ * mapped word is never answered as anything but itself (a kept page
+ * is mapped: PTE_KEPT), and SPACE_UNTOUCHED, which is PTE_LAZY, is
+ * not a mapped word, so the answer for a mapped word is never
+ * SPACE_UNTOUCHED. test/space_kind/run.py compiles this function for
+ * the host and checks it against the table over every combination of
+ * the flag bits (vm/Makefile, check). The model's value for
+ * SPACE_UNTOUCHED is 1, below every frame of its test
+ * (tools/census.allow). */
+#define SPACE_UNTOUCHED PTE_LAZY
+
+static inline pte_t space_entry(pte_t *e)
+{
+    pte_t x = __atomic_load_n(&e[0], __ATOMIC_RELAXED);
+    if (x == 0)
+        return 0;
+    if ((x & PTE_MAPPED) != 0 && (x & PTE_LAZY) == 0)
+        return x;
+    return SPACE_UNTOUCHED;
+}
+
 static inline void space_bad_map(void)
 {
     panic("space_map: page is mapped already");
 }
 
-static inline void space_bad_protect(void)
+/* The panics of the two on an entry that names no frame; x is
+ * space_entry's answer, so the second text is also that of a word of
+ * no kind. No caller reaches either: each looks the
+ * entry up first and sorts out the pages that are not mapped, and
+ * the space's one mm lock keeps a mapped page mapped until the call
+ * (vm/INVARIANTS.md, "Untouched pages"; proc/mm_calls.lean,
+ * one_lock_never_bad, one_lock_never_untouched). One that does has a
+ * broken lock, a kernel state not understood: the kernel stops
+ * (HACKING.md, "Rules that follow"). No user program can cause it. */
+static inline void space_bad_protect(pte_t x)
 {
+    if (x == SPACE_UNTOUCHED)
+        panic("space_protect: page is untouched, its entry names no frame");
     panic("space_protect: page is not mapped");
 }
 
-static inline void space_bad_unmap(void)
+static inline void space_bad_unmap(pte_t x)
 {
+    if (x == SPACE_UNTOUCHED)
+        panic("space_unmap_run: page is untouched, its entry names no frame");
     panic("space_unmap_run: page is not mapped");
 }
 

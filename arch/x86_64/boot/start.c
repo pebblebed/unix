@@ -510,6 +510,11 @@ static void kthread_busy(void *arg)
 }
 
 static bool stop_requested;
+/* "selftest=untouched-protect" and "selftest=untouched-unmap": which of
+ * the two emitted functions the exercise below runs on an untouched
+ * entry; 0 for neither. */
+enum { UNTOUCHED_NONE, UNTOUCHED_PROTECT, UNTOUCHED_UNMAP };
+static int untouched_requested;
 /* The image pid 1 execs: "init" unless the command line says
  * "init=NAME" (an embedded image, user/images.S). */
 static char init_image[64] = "/bin/init";   /* the image init execs: a path in the initramfs; init=PATH on the command line */
@@ -839,6 +844,55 @@ static void user_selftest(void)
            (uint64_t)USER_TEST_PAGES, root, user_test_nframes);
 }
 
+/* An untouched entry handed to the emitted space_protect or
+ * space_unmap_run (vm/space_vm.c; PLAN.md, x-space-entry-kinds, piece
+ * (a)): the judge of their test of an entry's kind. No program can
+ * reach this: every caller sorts an untouched entry out first, under
+ * the space's one mm lock (vm/INVARIANTS.md, "Untouched pages"), so
+ * the state is made here, in a scratch space no thread runs in. One
+ * page is reserved and made untouched (space_map_zero: PTE_LAZY and
+ * the permission, no frame), its word printed, and the emitted
+ * function called on it. The function must panic, by name and kind;
+ * the lines after the call are what a kernel that goes on shows: the
+ * entry space_protect left (a frame that is nobody's, mapped for the
+ * user) or the frame space_unmap_run handed back to be dropped. The
+ * space is left as it is: its destroy would drop that frame. */
+static pte_t untouched_word(struct space *S, uintptr_t va)
+{
+    adaptive_acquire(&S->lock);
+    pte_t *e = mmu_upte_look(S, va);
+    pte_t x = e != NULL ? pte_read(e) : 0;
+    adaptive_release(&S->lock);
+    return x;
+}
+
+static void untouched_selftest(void)
+{
+    if (untouched_requested == UNTOUCHED_NONE)
+        return;
+    struct space *S = space_create();
+    if (S == NULL || !space_reserve(S, USER_TEST_VA, 1) || !space_map_zero(S, USER_TEST_VA, 1, SPACE_PROT_W))
+        panic("selftest: no scratch space with an untouched page");
+    pte_t x = untouched_word(S, USER_TEST_VA);
+    if ((x & PTE_HELD) != PTE_LAZY)
+        panic("selftest: the page's entry %lx is not an untouched one", x);
+    printk("selftest: page %lx of a scratch space is untouched, its entry %lx names no frame\n", USER_TEST_VA, x);
+    if (untouched_requested == UNTOUCHED_PROTECT) {
+        printk("selftest: calling space_protect on it\n");
+        space_protect(S, USER_TEST_VA, SPACE_PROT_W);
+        pte_t y = untouched_word(S, USER_TEST_VA);
+        printk("selftest: FAILED, space_protect returned: the entry is %lx, which maps the frame of physical %lx, "
+               "nobody's, %s for the user\n",
+               y, y & PTE_ADDR, (y & PTE_P) && (y & PTE_US) ? (y & PTE_RW ? "present and writable" : "present") : "not present");
+    } else {
+        printk("selftest: calling space_unmap_run on it\n");
+        struct frame *chain = space_unmap_run(S, USER_TEST_VA, 1);
+        printk("selftest: FAILED, space_unmap_run returned: its chain is the frame of physical %lx, nobody's, "
+               "for its caller to drop; the entry is %lx\n",
+               chain != FRAME_NONE ? frame_phys(chain) : 0, untouched_word(S, USER_TEST_VA));
+    }
+}
+
 /* Ring 3 (PLAN.md, item 10): a space with the test program
  * (boot/user_test.S) in an executable page and a stack page per
  * thread, two user threads of it, one that exits and one that faults.
@@ -1085,6 +1139,7 @@ static void kthread_vmtest(void *arg)
     mount_selftest();                        /* a mount and an unmount beside walks (files/mtabd*) */
     user_selftest();
     ring3_selftest();
+    untouched_selftest();                    /* "selftest=untouched-*": ends in the emitted function's panic */
     proc_start_init(init_image);             /* pid 1: the processes exercise (user/init.c), or the
                                                 image "init=" named (test/diff/run.sh) */
 
@@ -1669,6 +1724,10 @@ static void selftest(const char *cmdline)
         printk("selftest: dividing by zero\n");
         printk("selftest: %d\n", one / zero);   /* #DE */
         printk("selftest: FAILED, divide returned\n");
+    } else if (strncmp(p, "untouched-protect", 17) == 0) {
+        untouched_requested = UNTOUCHED_PROTECT;   /* the vmtest thread calls space_protect later */
+    } else if (strncmp(p, "untouched-unmap", 15) == 0) {
+        untouched_requested = UNTOUCHED_UNMAP;     /* the vmtest thread calls space_unmap_run later */
     } else if (strncmp(p, "kbd", 3) == 0) {
         kbd_selftest();
     } else {

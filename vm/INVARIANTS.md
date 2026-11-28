@@ -998,6 +998,68 @@ its flush, is one section of S's lock, so whoever holds the lock
 and reads an untouched word knows no CPU has the page cached. That
 the kernel's by-hand stores are those steps is read, as for the
 rest of space.c.
+The kinds of an entry (PLAN.md, x-space-entry-kinds, piece (a)). A
+leaf entry of a space's user half, the word mmu_upte and
+mmu_upte_look return a pointer to, is of one kind by its bits
+(hal/mmu.h); an entry of a table above the leaves is a table's
+(present, with the table's frame) or zero, and is none of this
+section's business: no function below is handed one.
+  none            the word is zero. Written by every unmap (the
+                  emitted space_unmap_run; unmap_shared_run, the
+                  fault's copying path, space_zero_run and
+                  space_remap_zero before their second store) and
+                  left by a table's zeroing.
+  mapped, present PTE_P set, PTE_LAZY clear: the frame of the
+                  address bits, with US and the permission's RW, NX
+                  and COW. Written as space_word(f, prot) for prot
+                  R, W, X or COW: the emitted space_map and
+                  space_protect, the fault (the first touch, the
+                  widening of a sole page, the copy), the fork's
+                  narrowing. The hardware adds A and D and nothing
+                  else.
+  mapped, kept    PTE_KEPT set, PTE_P and PTE_LAZY clear: the frame
+                  of the address bits, no access. Written as
+                  space_word(f, SPACE_PROT_NONE) by the emitted
+                  space_map (the fork's kept page into the child)
+                  and space_protect (mprotect's PROT_NONE).
+  untouched       PTE_LAZY set, PTE_P and PTE_KEPT clear: no frame;
+                  bits 12 to 14 are the permission the page takes
+                  at its first touch. Written as lazy_word(prot) by
+                  space_map_zero, space_zero_run, space_remap_zero
+                  and space_protect_user, and copied as it stands
+                  to the child by the fork (vm/space.c).
+  no kind         any other word: not zero with P, KEPT and LAZY all
+                  clear, or LAZY with P or KEPT. Nothing writes one.
+Exclusive, by the bits: the three tests are of disjoint patterns.
+Exhaustive over what the kernel writes, by reading the stores of a
+leaf entry, which are those named above and no others (every
+pte_write and emitted store of vm/space.c and vm/space_vm.c;
+hal/mmu.c writes table entries and the kernel half): space_word
+sets P or KEPT and never bit 11, a frame's address having bits 0 to
+11 clear (frame_phys) and no permission's flag being bit 11;
+lazy_word sets bit 11 and bits 12 to 14 and so neither P (bit 0)
+nor KEPT (bit 9). PTE_MAPPED is P or KEPT and PTE_HELD is that or
+LAZY, so on these words the kernel's tests agree with the table:
+is_lazy, (x & PTE_HELD) == PTE_LAZY, is "untouched", and x &
+PTE_MAPPED is "mapped".
+space_entry (vm/space_prims.h), through which the emitted
+space_unmap_run and space_protect read their entry, answers 0 for
+none, the word itself for mapped of either sort, and
+SPACE_UNTOUCHED (PTE_LAZY) for untouched and for a word of no kind;
+the two panic on 0 and on SPACE_UNTOUCHED. So a mapped page, kept
+ones included, is never taken for untouched: an mprotect or munmap
+of a page with a frame cannot reach the panic through a
+misreading, the answer for a word with P or KEPT and no LAZY being
+that word, which is not PTE_LAZY. A word of no kind is a kernel
+state not understood and ends in the same panic as an untouched
+one. test/space_kind/run.py (vm/Makefile, check: `make` runs it)
+compiles space_entry, space_word, space_prot, space_frame and
+lazy_word for the host, unchanged, and checks the answer against
+this table for each word the kernel writes (and that space_frame
+and space_prot of a mapped answer are the frame and the code it
+was made from) and for every combination of bits 0 to 14 and 63 at
+four addresses. Assumed still: that the stores read are every
+store of a leaf entry, and the hardware's A and D.
 What each operation does with an untouched page:
   space_lookup answers the zero frame and the page's permission (to
     the callers above vm it is a zero page, as before m5b);
@@ -1017,7 +1079,18 @@ What each operation does with an untouched page:
   the destroy frees no frame for it (mmu_user_free: the word goes
     with its table's zeroing);
   the emitted space_map, space_unmap_run and space_protect are never
-    called on one: each takes a nonzero word to name a frame.
+    called on one, and each stops the kernel if it is: space_map
+    panics on any word that is not zero; space_unmap_run and
+    space_protect, which need a frame, read their entry by its kind
+    (space_prims.h, space_entry: none, untouched, or mapped) and
+    panic on one that names no frame, by name and kind
+    ("space_protect: page is untouched, its entry names no frame";
+    PLAN.md, x-space-entry-kinds, piece (a)). So neither maps, nor
+    hands to its caller to drop, a frame its entry did not name,
+    whatever its callers do: that is the emitted functions' own, by
+    the test in their text (vm/space.lean, `noFrame`) and the trust
+    of space_entry (arch/x86_64/INVARIANTS.md, "vm/space_prims.h").
+    What stays the callers' is that the panic is never reached.
     space_map's callers map pages they know empty (exec's own
     frames, after an unmap; the fork's mapped pages into a child
     nothing else writes), space_unmap_run's the pages
@@ -1041,9 +1114,14 @@ What each operation does with an untouched page:
     bodies in proc/mm_calls_c.lean); with a lock a group both are
     reached (proc/mm_calls_two.lean). That is a theorem of a model
     read from proc/sys.c, under sequential consistency; that the
-    model is the kernel's callers is read. The emitted two
-    themselves still take an untouched word to name a frame
-    (PLAN.md, x-space-entry-kinds, piece (a)).
+    model is the kernel's callers is read. The two panics are
+    judged by the boot: test/boot/run.sh's selftest=untouched-protect
+    and selftest=untouched-unmap, kernel code that makes an
+    untouched page in a scratch space and calls the function
+    (boot/start.c, untouched_selftest; no program can make the
+    state). In vm/space.lean both are paths proved dead of its
+    test, whose owner maps frames and makes no untouched entry
+    (`Inv.no_untouched`).
 MAP_NORESERVE changes nothing of this: it is proc/sys.c's refusal at
 the call and is not remembered.
 Private anonymous memory therefore takes a frame when it is first

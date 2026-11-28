@@ -17,7 +17,11 @@
 # space_switch.c; its generator imports the invariant, the stores,
 # the step theorem, space_switch_thm and space_switch_masked;
 # space_switch_prims.h is trusted; PLAN.md, v7c and v7c2)
-# (HACKING.md, "Build times").
+# (HACKING.md, "Build times"). The check also runs
+# test/space_kind/run.py: space_prims.h's space_entry, which sorts an
+# entry's word by its kind for the emitted space_unmap_run and
+# space_protect, compiled for the host and run against the table of
+# kinds over every combination of the flag bits (no Lean).
 ROOT := ..
 include $(ROOT)/mk/flags.mk
 
@@ -130,6 +134,7 @@ check: $(KGEN) $(SGEN) $(WGEN) $(RGEN) $(AGEN)
 	@echo "kva.c matches kva.lean"
 	$(SGEN) | diff -u space_vm.c -
 	@echo "space_vm.c matches space.lean"
+	python3 -I $(ROOT)/test/space_kind/run.py
 	$(WGEN) | diff -u space_switch.c -
 	@echo "space_switch.c matches space_switch.lean"
 	$(RGEN) | diff -u kva_region.c -

@@ -6,6 +6,14 @@ between a lookup and removal: only the exact removed node's ctime
 may change, while the name's reference still holds it. The old glue
 fails; files/Makefile's check runs it with the emitted-source checks.
 
+test/space_kind/run.py compiles vm/space_prims.h's space_entry, the
+trusted reading of a user entry's kind (none, untouched, mapped) on
+which the emitted space_unmap_run and space_protect panic, for the
+host, with the functions that make and read entry words, and checks
+its answer against vm/INVARIANTS.md's table for every word the
+kernel writes and every combination of the flag bits; vm/Makefile's
+check runs it.
+
 Two kinds. Boot tests run the kernel under QEMU and check output.
 Differential tests run the same static Linux binary on a real Linux
 kernel and on this one, and diff the observable behaviour: exit status,

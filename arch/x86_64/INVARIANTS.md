@@ -1806,10 +1806,45 @@ establishes is taken as an axiom by everything that runs after it.
     the model's `fill` is the refill. The emitted entry accesses are
     relaxed `__atomic_load_n` and `__atomic_store_n` on `e[0]`, one
     aligned 64-bit access each, the record and the chain links plain
-    assignments under the space's lock. space_bad_map,
+    assignments under the space's lock, but for the one load of
+    space_unmap_run's loop body and of space_protect, which is
+    space_entry(e) (CHANGED 2026-11-28, PLAN.md,
+    x-space-entry-kinds, piece (a)): the same relaxed load of
+    `e[0]`, its word answered by kind: 0 for an entry that is none,
+    the word itself where PTE_MAPPED is set (P or KEPT: it names a
+    frame), and SPACE_UNTOUCHED, which is PTE_LAZY, for every other
+    word, an untouched page's whatever permission it carries, so
+    that the emitted test `x == 0 || x == SPACE_UNTOUCHED` is "the
+    entry names no frame" and space_frame and space_prot are
+    applied to mapped words alone. A word with PTE_LAZY and P or
+    KEPT, which nothing writes, is answered SPACE_UNTOUCHED too.
+    The kinds by their bits, who writes each, and why they are
+    exclusive and cover every word the kernel writes are in
+    vm/INVARIANTS.md, "The kinds of an entry"; that space_entry
+    answers by that table is run, not only read:
+    test/space_kind/run.py compiles it for the host with
+    space_word, space_prot, space_frame and lazy_word, unchanged,
+    and checks every combination of bits 0 to 14 and 63 at four
+    addresses and every word the kernel writes (vm/Makefile,
+    check). Assumed, by reading: that the stores of a leaf entry
+    are those the table names, and that the model's one
+    load of `pte[e]`, an entry 0, the reserved value or a frame, is
+    this call (the census sorts it as a call whose argument is the
+    callee's by name and whose result the body writes; in
+    tools/census.allow one `sym` line, the model's value being 1
+    where the macro is bit 11).
+    space_bad_unmap(x) and space_bad_protect(x) panic on that test,
+    with one text for an entry that is none and another for one
+    that is untouched; test/boot/run.sh judges the second of each
+    (selftest=untouched-unmap, selftest=untouched-protect). With
+    them the two emitted functions never take a word that names no
+    frame for one that does, whatever their callers do; that no
+    caller reaches the panic is still the callers' (proc/sys.c and
+    vm/space.c, below; proc/mm_calls.lean). space_bad_map,
     space_bad_unmap, space_bad_protect and space_bad_run panic on
     paths the model proves dead for pages with one owner, a page
-    mapped for the protect, and batches within SPACE_RUN_MAX;
+    mapped for the protect and for the batch, and batches within
+    SPACE_RUN_MAX;
     the callers keep the last: space_unmap_pages (vm/space.c), whose
     runs stop at SPACE_RUN_MAX, and the boot's user-half selftest
     (boot/start.c, USER_TEST_PAGES), and nothing else calls
@@ -3144,7 +3179,10 @@ establishes is taken as an axiom by everything that runs after it.
     looked up under the lock (space_lookup, unmap_kind, the walks)
     stands until the vm call that takes it on trust, the emitted
     space_unmap_run and space_protect, which panic on a page not
-    mapped, and space_map_zero, which panics on one that is; and
+    mapped and on one that is untouched (since x-space-entry-kinds,
+    piece (a): they test the entry's kind themselves, so a caller
+    that broke this would stop the kernel and map nothing), and
+    space_map_zero, which panics on one that is; and
     the fork's walk and a trim never meet. proc/mm_calls.lean is
     (2) as a program, an entry none, untouched or mapped, and
     proves that consequence of it under sequential consistency: no

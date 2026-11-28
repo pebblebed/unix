@@ -220,6 +220,17 @@ are GENERATED and are written again by one command (tools/ctab.py),
 after which they, the six modules below them and Guarantees build under
 each. No emitted byte changed and kernel.bin is main's; its entry below,
 "x-seal-lock-2, piece 1").
+LANDED 2026-11-28, gated: x-space-entry-kinds, piece (a) (PEB-1112:
+the emitted space_protect and space_unmap_run panic, by name and
+kind, on an entry that names no frame, where they took an untouched
+word to name the frame of physical 0x1000. The entry's kind is read
+through one trusted primitive, space_entry, checked on the host
+against the table of kinds over every combination of the bits; the
+test is folded into the branch that tested zero, so no pc of
+vm/space's program moved and no statement above it changed; judged
+by two boot exercises, kernel code that makes the state no program
+can; three mutants of the new tests each caught by them. No caller
+changed. Its entry below, "x-space-entry-kinds, PIECE (a) DONE").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -318,6 +329,7 @@ is still an error to that program and never a panic.
 space_protect and space_unmap_run PANIC on an entry that names no
 frame, as the cut below has it. Taken when x-seal-lock-2's piece
 1 (Linear PEB-1125) has landed: both touch vm/space's family.
+DONE 2026-11-28 (LANDED, above).
 (c) The lending proof (G8u, Linear PEB-1098) is to go, in three
 stages with a report to the owner after each: the lending bodies
 behind the present contract (`LendingOwes.behind`); the present
@@ -348,10 +360,7 @@ SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
 wip/w2c and wip/w2d are on main in substance (squashed) and can be
 deleted. wip/G8s is the only one holding work that is not on main.
 QUEUE, each cut from something a done grain left owed (its entry
-below has the detail): x-space-entry-kinds, piece (a) (the emitted
-space_protect and space_unmap_run take an untouched entry to name a
-frame; no caller reaches them so since m6, proved of the callers'
-model in piece (b), done; PEB-1112); n2f.3 (local sockets at
+below has the detail): n2f.3 (local sockets at
 paths, and a datagram socket's names: its needs in n2f.2's entry,
 "LEFT"; no proved program changes; it waited on x-tmpfs-busy's
 landing in files/tmpfs.c, which has landed: a tmpfs node now has
@@ -8989,7 +8998,8 @@ its last line, and the gate's).
 (x-space-entry-kinds, larger model; Linear PEB-1112; cut
 2026-11-25 from m6's third fault; piece (b) taken and done,
 2026-11-25, by m6's session on the coordinating session's word;
-piece (a) not taken)
+piece (a) done 2026-11-28, its entry below, "x-space-entry-kinds,
+PIECE (a) DONE")
 An entry of a space's user half is of three kinds: none (the word
 is zero), untouched (PTE_LAZY: a word that is not zero and names no
 frame; m5b) and mapped (on a frame, present or kept). The emitted
@@ -9156,7 +9166,164 @@ of the kernel, whose C is what n2c's own gate tested.
 LEFT of x-space-entry-kinds: piece (a), as cut above (the emitted
 two refusing an untouched entry; vm/space.lean; never beside
 PEB-730), now defence in depth for a path proved dead of the
-callers' model.
+callers' model. DONE 2026-11-28, next.
+x-space-entry-kinds, PIECE (a) DONE, 2026-11-28 (PEB-1112): THE
+EMITTED space_protect AND space_unmap_run PANIC ON AN ENTRY THAT
+NAMES NO FRAME. The owner's words (2026-11-27), asked whether the
+two should panic or return an error: they "should panic. More
+broadly, we'd prefer to panic/assert than to try to forge boldly
+forward into misunderstood kernel states." Until this grain each
+took any word that is not zero to name a frame; no caller reached
+them so since m6, by piece (b)'s theorem of the callers' model, but
+the two did not check.
+THE JUDGE FIRST (boot/start.c, untouched_selftest; test/boot/run.sh,
+two cases, a boot each, four checks each; one kernel, a word on the
+command line). No program can make the state, so kernel code does:
+a scratch space, one page reserved and made untouched
+(space_map_zero, SPACE_PROT_W: the entry 0x1800), and the emitted
+function called on it. On main as it was (2090d3f with the
+exercise alone, built NOCHECK=1 in a worktree), neither stops:
+  selftest: FAILED, space_protect returned: the entry is
+  8000000000001007, which maps the frame of physical 1000,
+  nobody's, present and writable for the user
+  selftest: FAILED, space_unmap_run returned: its chain is the
+  frame of physical 1000, nobody's, for its caller to drop; the
+  entry is 0
+and the kernel goes on (init starts, the busy threads run until
+the quit). Mended, each boot ends where the call is made:
+  panic: space_protect: page is untouched, its entry names no frame
+  panic: space_unmap_run: page is untouched, its entry names no
+  frame
+and the harness judges the text and that no FAILED line follows.
+THE MEND, BY THE CUT'S SECOND WAY: NO PC MOVES. vm/space.lean: an
+entry of the model is 0 for none, `untouched` (a reserved value,
+`.sym "SPACE_UNTOUCHED" 1`) or the frame; the branch at pc 57
+(space_unmap_run) and at pc 171 (space_protect) tests `noFrame`,
+x zero or x untouched, where it tested x zero, one instruction
+each as before, and falls through to the same panic's primitive,
+now space_bad_unmap(x) and space_bad_protect(x), whose text is by
+the kind. Two things the cut did not have.
+(1) The condition could not be printed as a predicate: model/Lang's
+Cond has no call, and a change there or in the printer is every
+module's. So the load before each test (pc 56, pc 170), the same
+single instruction, prints as a trusted primitive,
+`x = space_entry(e)` (a `.call` whose body is the load), which
+reads the entry once and answers its word by kind: 0; the word
+itself where P or KEPT is set and LAZY clear; SPACE_UNTOUCHED
+(PTE_LAZY) for every other word. The emitted condition is then
+plain C over that answer, `x == 0 || x == SPACE_UNTOUCHED`. The
+kind's classification is therefore trusted C: see THE TRUSTED LINE.
+(2) The reserved value has to be no frame, and the test's frames
+were its pages, id * 4 + 1 + j, which is every positive number. The
+test's pages move up by one: pg id j = id * 4 + 2 + j, spaceOf v =
+(v - 2) / 4 + 1, the text of pc 3 `run = cpu * K + 2`; 1 is the
+untouched word, below every frame (`pg_ne_untouched`). Approved by
+the coordinating session on the first report.
+WHAT CHANGED IN THE PROOF, AND WHAT DID NOT. Sources edited: five.
+vm/space.lean (the program; `pg`, `spaceOf` and three literal
+clauses of the invariant, `run`, `unVa`, `tVa`; one lemma's
+statement of the scan's entry); vm/space_step_c.lean and
+vm/space_step_g.lean (at pc 57 and pc 171 a second case split, on
+x = 1, closed by the closer that closed the first:
+the invariant has x the page at the branch, and no page is 0 or
+1, so the fall-through is absurd as before); vm/space_step.lean
+(NEW theorem `Inv.no_untouched`: no entry of a reachable state is
+the untouched word, the test's owner mapping frames and making no
+untouched entry, so the abstraction's reading of a nonzero entry
+as a frame is of mapped entries alone); vm/space_gen.lean (the two
+panics' spelling, the header's sentence). NOT edited, re-checked
+as they stand: windows a, b, d, e, f, h, i, vm/space_thr.lean,
+vm/space_sim.lean (2959 lines, every use of spaceOf), vm/space_c,
+vm/space_tso, vm/space_walk_tso, Guarantees.lean. The invariant
+has no new clause: the dead pcs (58, 59, 172, 173) are the same
+numbers and are dead by the same clauses (`unX`, `pX`). No pc of
+vm/space's program moved, so no number in space_c's, space_tso's
+or space_walk_tso's statements and no row of Guarantees.lean
+moved; m3b's five theorems stand as stated (trim_clean_c's 493
+too). No `sorry`. Build, each module alone on two threads beside
+the rest of a whole `make`: space 43 s, the nine windows 20 to
+59 s, space_sim 137 s, space_tso 19 s, space_walk_tso 30 s.
+THE EMITTED TEXT (vm/space_vm.c), the whole difference: in each of
+the two, `x = __atomic_load_n(&e[0], __ATOMIC_RELAXED); if (x ==
+0) { space_bad_...(); }` is `x = space_entry(e); if (x == 0 || x
+== SPACE_UNTOUCHED) { space_bad_...(x); }`. space_map is as it
+was: it panics on any word that is not zero, an untouched one
+included, by its old text. The trusted callers do nothing new:
+space_protect_user and unmap_kind sort untouched entries out
+before the call as before; nothing in proc/sys.c or vm/space.c
+changed.
+THE TRUSTED LINE, NARROWED AND WIDENED. Narrowed: "no page becomes
+untouched between the look and the call" was all that stood
+between a broken caller and a frame that is nobody's mapped for a
+program; now the emitted two guarantee by themselves that they
+map, and hand back to be dropped, only a frame their entry names,
+and what is still the callers' is that the panic is never reached
+(piece (b)'s theorem of their model; read of the kernel).
+Widened, and said: the kind is sorted by space_entry, trusted C
+(arch/x86_64/INVARIANTS.md, "vm/space_prims.h"; one line more in
+tools/census.allow, the symbol's: the model's 1 for the C's bit
+11). On the coordinating session's asks:
+vm/INVARIANTS.md, "The kinds of an entry", has the kinds by their
+bits (none; mapped, present or kept; untouched; no kind), who
+writes each, that they are exclusive by the bits and exhaustive
+over the words the kernel writes, and why a kept or present page
+is never read as untouched (the answer for a word with P or KEPT
+and no LAZY is the word, which is not PTE_LAZY), which is what
+would make a panic a program could reach by mprotect or munmap;
+and test/space_kind/run.py, NEW, run by vm/'s check in `make`,
+compiles space_entry, space_word, space_prot, space_frame and
+vm/space.c's lazy_word for the host, unchanged, and checks the
+answer against that table: 77 words the kernel writes and all
+262 144 combinations of bits 0 to 14 and 63 at four addresses.
+ON EXECUTIONS. vm/space_trim_sim.py: the protect's and the unmap
+batch's meeting with an untouched entry are the emitted panics'
+texts now (the simulator's own check stood for the mapping
+before); `directed` is two schedules, for the protect and for the
+batch; each ends in its panic under `twomm` and `twolock` and
+cannot be made under one mm; 20 000 runs of 400 steps PASS, the
+eight mutants each fail as before. MUTANTS OF THE NEW TESTS,
+three, each a kernel built from the mended C with one piece out
+and judged by the two boots: `|| x == SPACE_UNTOUCHED` out of
+space_protect (its boot shows FAILED, the other panics as it
+should); out of space_unmap_run (the same, the other way round);
+space_entry answering the raw word (both FAILED: 0x1800 is not
+PTE_LAZY). Each is caught by THE JUDGE, none by the simulator,
+which under one mm cannot reach the state: that is the point of
+the lock, and why the judge is kernel code.
+A USER PROGRAM CANNOT REACH THE NEW PANIC, by the same argument
+as before the mend and no new one: piece (b)'s theorem of the
+callers' model under one mm lock, and the reading that the model
+is the callers. The mend adds no path to it: a mapped page is
+never sorted as untouched (above), so the callers that reached
+the emitted two before reach the same branch of them now.
+GATE, whole, on the tree pushed, each step at its first run there
+(main moved four times under the grain, 8caff64, 382e127, 884164a
+and 60f939d, the scheduler port's and the callout heads'; the gate
+was run whole again after each of the first three rebases, and
+after the fourth, which brought Lean and Makefiles and no C, the
+whole `make` alone, kernel.bin and the initramfs then compared and
+found the bytes the boots and the differential test had just
+passed on, 7851573b... and c2d71af6...): `make` with no warning, 88
+"matches" lines, vm/'s check with the host test's line ("space_entry
+answers as the table of kinds: 77 words the kernel writes ... and
+262144 bit patterns"), the census (82 listings, 7349 instructions;
+13 sym where main has 12), stubcheck, sealcheck, contractpin;
+test/boot/run.sh 237 checks, PASS (main's 229 and the judge's 8,
+two boots more); test/diff/run.sh 47 of 47. One stumble on the way:
+the first `make` proved everything and failed in the C compiler,
+the emitted functions not declaring `x`: the printer does not
+collect a `.call`'s result local, which is named in the function's
+extraLocals (vm/space_gen.lean). kernel.bin changes with this grain
+and with main's; it is compared with none. BOOTS, beside the
+gate's: 2 of main with the exercise, 2 of the mended C written by
+hand as the printer was to print it (the emitted text differs from
+it in the order of two declarations and a comment), 6 of the three
+mutants.
+FOUND, NOT MENDED: none. LEFT: the callers emitted from a model
+and not read into one (m6's LEFT, unchanged); space_entry's
+table proved of hal/mmu.h's bits in Lean, not run (it is run
+exhaustively over the bits that matter; a proof would need the
+word's bits in the model, where it is a frame number).
 p7 DONE, 2026-11-25 (PEB-1090): THE MM'S REFERENCE COUNT IS EMITTED
 AND PROVED. proc/mm.c's four functions, mm_new, mm_fork, mm_get and
 mm_put, are printed from proc/mm.lean; the count's invariant, which

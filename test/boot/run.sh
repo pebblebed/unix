@@ -156,8 +156,9 @@ expect() {
 # no_fault -> 0 unless the serial log has this kernel's panic, an
 # exception report or a halt anywhere in a line (a panic's text can
 # land inside a line another CPU began); prints each such line. Every
-# case runs it but the three that provoke a panic, selftest=div0,
-# selftest=stop and selftest=overrun, which check theirs by name.
+# case runs it but the five that provoke a panic, selftest=div0,
+# selftest=stop, selftest=overrun and the two selftest=untouched-*,
+# which check theirs by name.
 kfault='panic:|unhandled|halt'
 no_fault() {
     if cat "$serial" "${cut:-/dev/null}" | grep -Eq "$kfault"; then
@@ -650,6 +651,32 @@ expect serial "#DF on the reserved stack" grep -q "panic: exception 8 (#DF doubl
 expect serial "rsp in the guard page" grep -q "^rsp=ffff8080[0-9a-f]* ss=" "$serial"
 expect serial "halted in panic"    grep -q "panic: unhandled exception" "$serial"
 expect serial "did not return"     sh -c "! grep -q 'selftest: FAILED' '$serial'"
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+
+# The emitted space_protect and space_unmap_run on an entry that names
+# no frame (PLAN.md, x-space-entry-kinds, piece (a)): kernel code makes
+# an untouched page in a scratch space and calls the function, which
+# must panic by its name and the entry's kind. A kernel that goes on
+# prints what the call left ("selftest: FAILED": a frame that is
+# nobody's mapped for the user, or handed back to be dropped).
+echo "case: selftest=untouched-protect (the emitted space_protect panics on an untouched entry)"
+fail=0
+boot "selftest=untouched-protect" "panic:\|selftest: FAILED" || fail=1
+expect serial "an untouched entry made" grep -q "^selftest: page 400000 of a scratch space is untouched, its entry 1800 names no frame$" "$serial"
+expect serial "space_protect called on it" grep -q "^selftest: calling space_protect on it$" "$serial"
+expect serial "the emitted function's panic, by kind" grep -q "panic: space_protect: page is untouched, its entry names no frame" "$serial"
+expect serial "did not return"    sh -c "! grep -q 'selftest: FAILED' '$serial'"
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+
+echo "case: selftest=untouched-unmap (the emitted space_unmap_run panics on an untouched entry)"
+fail=0
+boot "selftest=untouched-unmap" "panic:\|selftest: FAILED" || fail=1
+expect serial "an untouched entry made" grep -q "^selftest: page 400000 of a scratch space is untouched, its entry 1800 names no frame$" "$serial"
+expect serial "space_unmap_run called on it" grep -q "^selftest: calling space_unmap_run on it$" "$serial"
+expect serial "the emitted function's panic, by kind" grep -q "panic: space_unmap_run: page is untouched, its entry names no frame" "$serial"
+expect serial "did not return"    sh -c "! grep -q 'selftest: FAILED' '$serial'"
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
 

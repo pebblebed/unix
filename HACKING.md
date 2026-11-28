@@ -330,7 +330,10 @@ What builds what
                                 kva_table.c, kva_region_table.c,
                                 slot_arena_table.c, kstack.c,
                                 space.c and space_switch_prims.h
-                                are trusted
+                                are trusted; its check also runs
+                                test/space_kind/run.py (space_prims.h's
+                                space_entry on the host against the
+                                table of an entry's kinds; no Lean)
       syscall/Makefile          proves dispatch.lean (the second
                                 half of its step theorem and the
                                 theorems of its runs in

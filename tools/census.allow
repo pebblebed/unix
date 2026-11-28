@@ -98,6 +98,14 @@ read kva_gen kva_unmap_run: va `e = mmu_kpte(va + (i << PAGE_SHIFT))`
   is the text's va + (i << PAGE_SHIFT).
 read space_gen space_unmap_run: va `e = mmu_upte(S, va + (i << PAGE_SHIFT))`
   vm/space.lean:59: as kva's, e = va + i, in pages.
+sym space_gen SPACE_UNTOUCHED 1
+  vm/space.lean (untouched): the model's word of an entry that is not
+  zero and names no frame is 1, below every frame of its test
+  (pg_ne_untouched); the C's is PTE_LAZY, bit 11, which no mapped
+  word is. The theorems read only that it is neither zero nor a
+  frame; space_entry answers it for every word of that kind
+  (vm/space_prims.h; test/space_kind/run.py checks the answer on the
+  host against vm/INVARIANTS.md's table, "The kinds of an entry").
 read space_gen space_protect: prot `word = space_word(f, prot & ~(uint64_t)(SPACE_PROT_W | SPACE_PROT_X))`
   vm/space.lean:61: the body's word is floorProt, the text's mask of
   W and X.

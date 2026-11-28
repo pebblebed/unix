@@ -49,9 +49,12 @@ Checked at every step:
   a mapper finds the table it reserved, and its page unmapped; an
     unmap's batch and a protect find mapped the page their caller
     looked up (the kernel's panics: space_map_zero, space_unmap_run,
-    space_protect), and a protect finds it still mapped on a frame,
-    not untouched again (the emitted call would map a frame that is
-    not the page's);
+    space_protect), and each finds it still mapped on a frame, not
+    untouched again: the emitted two panic on an entry that names no
+    frame, by its kind (vm/space_prims.h, space_bad_unmap and
+    space_bad_protect; PLAN.md, x-space-entry-kinds, piece (a).
+    Until then they took the word to name a frame, and this check
+    stood for the mapping of one that is nobody's);
   a fault on a page that stayed mapped through it is not refused.
 At the end, with everything unmapped: no table is left but the
 root, and every frame is free, in a space of two groups too.
@@ -77,8 +80,11 @@ refused on a page its group holds mapped (the other group unmapped
 it), and 1404 reach none. Under `twolock`, of as many: 40 078,
 1673, 497, 16 and 17 736. Neither reached the protect of a page
 made untouched again, which main's kernel did reach (3 boots of 16,
-traced); `directed` is that schedule by hand, and `mutant` runs it
-under both and under one mm, where it cannot be made.
+traced); `directed` is that schedule by hand, for the protect and
+for the unmap's batch, and `mutant` runs each under both, where it
+ends in the emitted function's panic for the kind, and under one
+mm, where it cannot be made. (The counts above are of the simulator
+before the batch's panic for an untouched entry was in it.)
   keep     the first write keeping its entry pointer across the lock
 
     python3 -B vm/space_trim_sim.py mutant
@@ -344,6 +350,11 @@ class Sim:
             if x[0] == 'P':
                 gone.append(x[1])
                 hit.append(va)
+            elif kind == 'P':
+                # Looked up on a frame, untouched now: the emitted
+                # batch, which is what unmaps a page that has a
+                # frame of its own, stops the kernel.
+                raise Fail('panic: space_unmap_run: page is untouched, its entry names no frame')
             self.wr('the unmap', *e, 0)
             yield
         if hit:
@@ -377,12 +388,13 @@ class Sim:
             if x == 0:
                 raise Fail('panic: space_protect: page is not mapped')
             if x[0] != 'P':
-                # The emitted call takes any nonzero word to name a
-                # frame: of an untouched word it makes a mapping of
-                # a frame that is nobody's (on main, physical page
-                # 0x1000, freed by the next unmap: "frame_free:
-                # frame is not owned"; PLAN.md, m6).
-                raise Fail('space_protect on an untouched page: a frame that is not its own is mapped')
+                # The emitted call's panic for the kind. Until
+                # x-space-entry-kinds (a) it took any nonzero word
+                # to name a frame and of an untouched word made a
+                # mapping of a frame that is nobody's (on main,
+                # physical page 0x1000, freed by the next unmap:
+                # "frame_free: frame is not owned"; PLAN.md, m6).
+                raise Fail('panic: space_protect: page is untouched, its entry names no frame')
             self.wr('the protect', *e, x)
             self.release(me)
             yield
@@ -591,13 +603,14 @@ def run(runs, steps, seed, mutant=None):
     return None
 
 
-def directed(mutant):
+def directed(mutant, call='protect'):
     """One schedule by hand, which the random ones did not find in
     60 000 runs of either two-lock mutant: a thread of one group
-    looks a page up for a protect; a thread of the other unmaps the
-    page and maps it again, untouched; the first thread's call finds
-    a word that is not zero and names no frame. The failure's text,
-    or None: with one mm the second thread waits for the lock."""
+    looks a page up for a protect (or, with call 'unmap', for an
+    unmap); a thread of the other unmaps the page and maps it again,
+    untouched; the first thread's call finds a word that is not zero
+    and names no frame. The failure's text, or None: with one mm the
+    second thread waits for the lock."""
     s = Sim(2, random.Random(1), mutant, 2)
 
     def whole(c, op, limit=10000):
@@ -612,7 +625,7 @@ def directed(mutant):
     try:
         whole(0, s.op_mmap(0, [0]))
         whole(0, s.op_fault(0, 0))                          # page 0 mapped on a frame
-        a = s.op_mprotect(0, [0])
+        a = s.op_mprotect(0, [0]) if call == 'protect' else s.op_munmap(0, [0])
         next(a)                                             # the lookup's section, to its release
         if whole(1, s.op_munmap(1, [0])):
             whole(1, s.op_mmap(1, [0]))
@@ -625,13 +638,15 @@ def directed(mutant):
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == 'mutant':
         bad = 0
-        for m in ['twomm', 'twolock']:
-            got = directed(m)
-            print('directed %-8s %s' % (m, got if got else 'NOT CAUGHT'))
-            bad += got is None
-        got = directed(None)
-        print('directed %-8s %s' % ('one mm', 'passes' if got is None else got))
-        bad += got is not None
+        for call, text in [('protect', 'panic: space_protect: page is untouched, its entry names no frame'),
+                           ('unmap', 'panic: space_unmap_run: page is untouched, its entry names no frame')]:
+            for m in ['twomm', 'twolock']:
+                got = directed(m, call)
+                print('directed %-7s %-8s %s' % (call, m, got if got else 'NOT CAUGHT'))
+                bad += got != text
+            got = directed(None, call)
+            print('directed %-7s %-8s %s' % (call, 'one mm', 'passes' if got is None else got))
+            bad += got is not None
         for m in ['early', 'noflush', 'leaf', 'lazy', 'shared', 'twomm', 'twolock', 'keep']:
             got = run(4000, 400, 1, m)
             print('mutant %-8s %s' % (m, got if got else 'NOT CAUGHT'))

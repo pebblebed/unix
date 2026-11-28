@@ -41,7 +41,9 @@ CPU, and the set changes as CPUs switch spaces, which the test program
 does; the spaces themselves come and go, which it does too.
 
 The words. `pte[e]` is the leaf entry `e` names (`pte_t *` in the C,
-`e[0]`): 0, or the frame it maps. A space's in-flight record is
+`e[0]`): 0 for none, `untouched` (a reserved value that is no frame:
+the entry of a page not yet touched, which names none; vm/space.c)
+or the frame it maps. A space's in-flight record is
 `opn[S]` (`S->op.n`) and `opframe[S * SPACE_RUN_MAX + i]` for
 `i < opn[S]` (`S->op.frame[i]`): the frames the space's batch has
 detached so far; tlb.lean's `detached` status for the user half,
@@ -63,9 +65,17 @@ text and modelled by the statement inside the call (arch/x86_64/
 INVARIANTS.md, "vm/space_prims.h"): `l = &S->lock` names the space's
 lock, lock `S` of the model; `e = mmu_upte(S, va)` returns the leaf
 entry of `va` in `S`, making the tables above it, and the model names
-the entry by its page (`e = va`); `word = space_word(f, prot)` and `f =
+the entry by its page (`e = va`); `x = space_entry(e)` reads the entry
+and answers its word by kind (0, `SPACE_UNTOUCHED` for any word that
+is not zero and names no frame, else the word), one load to the
+model; `word = space_word(f, prot)` and `f =
 space_frame(x)` are the encoding of a present user entry and its
 inverse, and the model identifies the word with the frame;
+`space_bad_unmap(x)` and `space_bad_protect(x)` panic, by the kind of
+`x`, on an entry that names no frame, paths the proof shows dead of
+the test (its owner maps frames and never makes an untouched entry;
+that no caller in the kernel reaches either so is proc/mm_calls.lean's
+theorem of the callers' model);
 `tlb_unmap_fence()` is the HAL's fence; `xcall2(XCALL_TLB_FLUSH, va,
 n, S->cpus)` reads the space's set and flushes the `n` pages from `va`
 on every member, returning when each has acknowledged
@@ -116,7 +126,8 @@ done.
 
 The test program: CPU `c` makes space `c + 1` (space 0 is the kernel
 space, whose user half is empty) and owns a run of `K` pages of it,
-page and frame `c * K + 1 + j` for `j < K`; at random it maps the run
+page and frame `c * K + 2 + j` for `j < K` (0 is no frame and 1 the
+untouched word, so neither is a page); at random it maps the run
 page by page (with the code its last protection chose, read-only
 before the first, so every code is a map's `prot` in some run),
 unmaps it as one batch, or does one of the rounds of a space's
@@ -204,6 +215,27 @@ def map (acq rel : Stmt) : Stmt :=
                 (.store (pteOf (.var "e")) (.var "word"))))
         (releaseCall rel)))))
 
+/-- The model's word of an untouched page: an entry that is not zero
+and names no frame (PTE_LAZY in the C, with the permission the page
+takes at its first touch; vm/space.c, "Untouched pages"). An entry is
+of three kinds: none (0), untouched (this value) and mapped (the
+frame). `space_entry` reads the entry and sorts its word: 0 for none,
+`SPACE_UNTOUCHED` for every word that is not zero and names no frame,
+else the word, which names a frame (vm/space_prims.h). The value is
+below every frame of the test program (`pg`), so no frame is taken for
+it; the C's macro is PTE_LAZY, a word no mapped entry is. -/
+def untouched : Expr := .sym "SPACE_UNTOUCHED" 1
+
+/-- `x = space_entry(e)`: the entry's word by its kind, one load. -/
+def entryCall : Stmt := .call "x = space_entry(e)" (.load "x" (pteOf (.var "e")))
+
+/-- The entry just read names no frame: none or untouched. The two
+emitted functions that need a frame panic on it, each kind with its
+own text (`space_bad_unmap(x)`, `space_bad_protect(x)`): a caller that
+gets here has a broken lock (PLAN.md, x-space-entry-kinds, piece
+(a)). -/
+def noFrame : Cond := .or (.eq (.var "x") (.lit 0)) (.eq (.var "x") untouched)
+
 /-- One page of the batch: record the frame, grow the record, clear
 the entry, link the frame on the chain. -/
 def unmapOne : Stmt :=
@@ -215,11 +247,11 @@ def unmapOne : Stmt :=
         (.assign "head" (.var "f"))))))
 
 /-- The batch's loop body: the entry of page `va + i`, which must be
-mapped. -/
+mapped: the panic on an entry that is none or untouched. -/
 def unmapBody : Stmt :=
   .seq (.call "e = mmu_upte(S, va + (i << PAGE_SHIFT))" (.assign "e" (.add (.var "va") (.var "i"))))
-  (.seq (.load "x" (pteOf (.var "e")))
-  (.seq (.ite (.eq (.var "x") (.lit 0)) (.prim "space_bad_unmap") unmapOne)
+  (.seq entryCall
+  (.seq (.ite noFrame (.prim "space_bad_unmap") unmapOne)
         (.assign "i" (.add (.var "i") (.lit 1)))))
 
 /-- `head = space_unmap_run(S, va, n)`: the protocol over a batch.
@@ -319,8 +351,8 @@ def protect (acq rel : Stmt) : Stmt :=
   .seq lockCall
   (.seq (acquireCall acq)
   (.seq (.call "e = mmu_upte(S, va)" (.assign "e" (.var "va")))
-  (.seq (.load "x" (pteOf (.var "e")))
-  (.seq (.ite (.eq (.var "x") (.lit 0))
+  (.seq entryCall
+  (.seq (.ite noFrame
           (.prim "space_bad_protect")
           (.seq (.call "f = space_frame(x)" (.assign "f" (.var "x")))
           (.seq (.call "old = space_prot(x)" (.load "old" (prmOf (.var "e"))))
@@ -492,7 +524,7 @@ def trimHarness (acq rel : Stmt) : Stmt :=
 
 /-- What every CPU in the proof runs: it makes its space, `cpu + 1`
 (`space_create`, the machine's `create` and the `map` of the space's
-table); its run starts at page `cpu * K + 1` and its frames are its
+table); its run starts at page `cpu * K + 2` and its frames are its
 pages; then at random it maps the run page by page, unmaps it as a
 batch, switches to its space or to the kernel space, or, when it has
 the kernel space loaded, destroys its space, populated or not, and
@@ -500,7 +532,7 @@ halts; and, while the run is mapped, protects its first page. -/
 def test (acq rel : Stmt) : Stmt :=
   .seq initCpu
   (.seq (.ghost (.assign "held" (.lit 1)))
-  (.seq (.assign "run" (.add (.mul .cpu (.lit K)) (.lit 1)))
+  (.seq (.assign "run" (.add (.mul .cpu (.lit K)) (.lit 2)))
   (.seq (.call "S = space_create()" (.assign "S" (.add .cpu (.lit 1))))
   (.«while» (.eq (.var "dead") (.lit 0))
     (.seq (dispatch acq rel) (.seq (protectHarness acq rel) (trimHarness acq rel)))))))
@@ -514,7 +546,7 @@ theorem progA_eq : progA =
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
       .assign "held" (.lit 1),   -- 2
-      .assign "run" (.add (.mul .cpu (.lit 4)) (.lit 1)),   -- 3
+      .assign "run" (.add (.mul .cpu (.lit 4)) (.lit 2)),   -- 3
       .assign "S" (.add .cpu (.lit 1)),   -- 4
       .br (.eq (.var "dead") (.lit 0)) 229,   -- 5
       .choose "op" (.lit 9),   -- 6
@@ -568,7 +600,7 @@ theorem progA_eq : progA =
       .br (.lt (.var "i") (.var "n")) 68,   -- 54
       .assign "e" (.add (.var "va") (.var "i")),   -- 55
       .load "x" (Ref.at "pte" (.var "e")),   -- 56
-      .br (.eq (.var "x") (.lit 0)) 60,   -- 57
+      .br (.or (.eq (.var "x") (.lit 0)) (.eq (.var "x") (.sym "SPACE_UNTOUCHED" 1))) 60,   -- 57
       .prim "space_bad_unmap",   -- 58
       .jmp 66,   -- 59
       .assign "f" (.var "x"),   -- 60
@@ -682,7 +714,7 @@ theorem progA_eq : progA =
       .jmp 163,   -- 168
       .assign "e" (.var "va"),   -- 169
       .load "x" (Ref.at "pte" (.var "e")),   -- 170
-      .br (.eq (.var "x") (.lit 0)) 174,   -- 171
+      .br (.or (.eq (.var "x") (.lit 0)) (.eq (.var "x") (.sym "SPACE_UNTOUCHED" 1))) 174,   -- 171
       .prim "space_bad_protect",   -- 172
       .jmp 188,   -- 173
       .assign "f" (.var "x"),   -- 174
@@ -766,10 +798,10 @@ these predicates on the `pte`, `opframe` and `next` words, structures
 so that a step that writes other words leaves each clause's statement
 textually the same (kva.lean). -/
 
-def pg (id j : Nat) : Nat := id * 4 + 1 + j
+def pg (id j : Nat) : Nat := id * 4 + 2 + j
 
 /-- The space a page of the test program belongs to, off its number. -/
-def spaceOf (v : Nat) : Nat := (v - 1) / 4 + 1
+def spaceOf (v : Nat) : Nat := (v - 2) / 4 + 1
 
 theorem spaceOf_pg (id j : Nat) (hj : j < 4) : spaceOf (pg id j) = id + 1 := by
   unfold spaceOf pg; omega
@@ -796,6 +828,10 @@ structure chainBelow (next : Nat → Nat) (id m : Nat) : Prop where
   h : ∀ j, j < m → next (pg id j) = prevOf id j
 
 theorem pg_pos (id j : Nat) : pg id j ≠ 0 := by unfold pg; omega
+
+/-- No page of the test program, and so no frame of it, is the
+untouched word. -/
+theorem pg_ne_untouched (id j : Nat) : pg id j ≠ 1 := by unfold pg; omega
 
 theorem pg_inj {id j id' j' : Nat} (hj : j < 4) (hj' : j' < 4) (h : pg id j = pg id' j') : id = id' ∧ j = j' := by
   unfold pg at h; omega
@@ -881,7 +917,7 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   lS : ((14 ≤ c.pc ∧ c.pc ≤ 32) ∨ (44 ≤ c.pc ∧ c.pc ≤ 73) ∨ (105 ≤ c.pc ∧ c.pc ≤ 117) ∨
         (161 ≤ c.pc ∧ c.pc ≤ 189) ∨ (197 ≤ c.pc ∧ c.pc ≤ 222)) → c.l "l" = c.id + 1
   holds : holdsL c → g "owner" (c.id + 1) = c.id + 1
-  run : 4 ≤ c.pc → c.l "run" = c.id * 4 + 1
+  run : 4 ≤ c.pc → c.l "run" = c.id * 4 + 2
   sp : 5 ≤ c.pc → c.l "S" = c.id + 1
   heldInit : c.pc ≤ 2 → c.l "held" = 0
   held3 : (c.pc = 3 ∨ c.pc = 4) → c.l "held" = 1
@@ -931,7 +967,7 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   mapW : (c.pc = 28 ∨ c.pc = 29) → c.l "word" = pg c.id (c.l "i")
   -- the batch
   unHeld0 : (38 ≤ c.pc ∧ c.pc ≤ 72) → c.l "held" = 0
-  unVa : (39 ≤ c.pc ∧ c.pc ≤ 72) → c.l "va" = c.id * 4 + 1
+  unVa : (39 ≤ c.pc ∧ c.pc ≤ 72) → c.l "va" = c.id * 4 + 2
   unN : (40 ≤ c.pc ∧ c.pc ≤ 72) → c.l "n" = 4
   unI : (55 ≤ c.pc ∧ c.pc ≤ 66) → c.l "i" < 4
   unI4 : (c.pc = 54 ∨ c.pc = 67) → c.l "i" ≤ 4
@@ -1019,7 +1055,7 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   tGone0 : (195 ≤ c.pc ∧ c.pc ≤ 215) → c.l "gone" = 0
   tGone2 : (216 ≤ c.pc ∧ c.pc ≤ 218) → c.l "gone" = 2
   tGone1 : (219 ≤ c.pc ∧ c.pc ≤ 220) → c.l "gone" = 1
-  tVa : (196 ≤ c.pc ∧ c.pc ≤ 221) → c.l "va" = c.id * 4 + 1
+  tVa : (196 ≤ c.pc ∧ c.pc ≤ 221) → c.l "va" = c.id * 4 + 2
   tJ : (208 ≤ c.pc ∧ c.pc ≤ 212) → c.l "j" < 4
   tKj : (207 ≤ c.pc ∧ c.pc ≤ 208) → c.l "held" = 1 ∨ c.l "k" = 0 ∨ c.l "j" = 0
   tX : c.pc = 209 → c.l "held" = 1 ∨ c.l "x" ≠ 0 ∨ c.l "k" = 0
@@ -1864,7 +1900,7 @@ theorem Inv.loadXTrim (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 208
   have hidk := h.ids k
   have hva := hk.tVa (by omega)
   have hj := hk.tJ (by omega)
-  have hx : (s.cpu k).l "held" = 1 ∨ s.g "pte" ((s.cpu k).id * 4 + 1 + (s.cpu k).l "j") ≠ 0 := by
+  have hx : (s.cpu k).l "held" = 1 ∨ s.g "pte" ((s.cpu k).id * 4 + 2 + (s.cpu k).l "j") ≠ 0 := by
     rcases hk.heldVal with h0 | h1
     · right
       have := (hk.ownM (by omega) (by omega) (by omega) h0).h _ (Nat.zero_le _) hj

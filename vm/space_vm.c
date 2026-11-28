@@ -10,7 +10,10 @@
  * lost, a table space_trim detached is in no TLB at any path and no
  * table before its frame goes back, and a destroyed space's tables and
  * frames likewise, with no
- * flush: its set is empty), and the printer that produced this text. The lock is the
+ * flush: its set is empty), and the printer that produced this text.
+ * space_unmap_run and space_protect need a frame: each reads its entry
+ * by kind (space_entry) and panics on one that names none, be it empty
+ * or untouched (space_bad_unmap, space_bad_protect). The lock is the
  * space's adaptive lock through its specification
  * (concurrency/adaptive_spec.lean); the record is the space's; the
  * primitives are space_prims.h.
@@ -52,9 +55,9 @@ struct frame * space_unmap_run(struct space *S, uintptr_t va, uint64_t n)
     struct adaptive *l;
     pte_t *e;
     struct frame *f;
+    pte_t x;
     struct frame *head;
     uint64_t i;
-    pte_t x;
     if (SPACE_RUN_MAX < n) {
         space_bad_run();
     }
@@ -64,9 +67,9 @@ struct frame * space_unmap_run(struct space *S, uintptr_t va, uint64_t n)
     i = 0;
     while (i < n) {
         e = mmu_upte(S, va + (i << PAGE_SHIFT));
-        x = __atomic_load_n(&e[0], __ATOMIC_RELAXED);
-        if (x == 0) {
-            space_bad_unmap();
+        x = space_entry(e);
+        if (x == 0 || x == SPACE_UNTOUCHED) {
+            space_bad_unmap(x);
         } else {
             f = space_frame(x);
             S->op.frame[i] = f;
@@ -95,9 +98,9 @@ void space_protect(struct space *S, uintptr_t va, uint64_t prot)
     l = &S->lock;
     adaptive_acquire(l);
     e = mmu_upte(S, va);
-    x = __atomic_load_n(&e[0], __ATOMIC_RELAXED);
-    if (x == 0) {
-        space_bad_protect();
+    x = space_entry(e);
+    if (x == 0 || x == SPACE_UNTOUCHED) {
+        space_bad_protect(x);
     } else {
         f = space_frame(x);
         old = space_prot(x);

@@ -57,7 +57,9 @@ theorem inv_step_g (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 155 ≤ 
   · exact Inv.loadXProt k v h hp   -- pc 170
   · by_cases hc : (s.cpu k).l "x" = 0   -- pc 171
     · sp_branch hp hc
-    · sp_branch hp hc
+    · by_cases hc2 : (s.cpu k).l "x" = 1
+      · sp_branch2 hp hc hc2
+      · sp_branch2 hp hc hc2
   · exact absurd hp hk.dead2.2.1   -- pc 172
   · exact absurd hp hk.dead2.2.2   -- pc 173
   · sp_local hp   -- pc 174

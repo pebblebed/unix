@@ -94,4 +94,18 @@ theorem Inv.pte_unique (h : Inv s) (v f : Nat) (hv : s.g "pte" v = f) (hf : f �
   · rw [h0] at hv; exact absurd hv.symm hf
   · rw [h1] at hv; exact hv
 
+/-- No entry is untouched: the test's owner maps frames and never
+makes an untouched entry (vm/space.lean, `untouched`), so every entry
+is none or mapped, the two tests of an entry's kind fall through on
+none of them, and the abstraction's reading of an entry that is not
+zero as a frame (vm/space_sim.lean, `memOf`) is of mapped entries
+alone. -/
+theorem Inv.no_untouched (h : Inv s) (v : Nat) : s.g "pte" v ≠ 1 := by
+  intro hv
+  have hne : s.g "pte" v ≠ 0 := by omega
+  obtain ⟨c, j, _, rfl⟩ := h.pteCpu v hne
+  rcases h.pte_diag (pg c.val j) with h0 | h1
+  · omega
+  · rw [h1] at hv; exact pg_ne_untouched _ _ hv
+
 end VM.Space

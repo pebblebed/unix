@@ -27,6 +27,8 @@ def ctx : Ctx where
                       else if p = "space_flush_one" then "xcall2(XCALL_TLB_FLUSH, va, 1, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE))"
                       else if p = "space_flush_all" then "xcall2(XCALL_TLB_FLUSH, 0, TLB_FLUSH_RUN_MAX + 1, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE))"
                       else if p = "space_destroy_check" ∨ p = "space_root_free" ∨ p = "space_tables_free" then s!"{p}(S)"
+                      -- the panic's text is by the kind of the word just read (space_prims.h)
+                      else if p = "space_bad_unmap" ∨ p = "space_bad_protect" then s!"{p}(x)"
                       else s!"{p}()"
   cpu     := "cpu_id()"
   localType := fun x =>
@@ -55,11 +57,11 @@ def mapFn : Fn :=
 def protectFn : Fn :=
   { name := "space_protect", params := "struct space *S, uintptr_t va, uint64_t prot",
     paramNames := ["S", "va", "prot"],
-    body := protect absAcquire absRelease, extraLocals := ["l", "e", "f", "old", "word"] }
+    body := protect absAcquire absRelease, extraLocals := ["l", "e", "f", "old", "word", "x"] }
 def unmapRunFn : Fn :=
   { name := "space_unmap_run", params := "struct space *S, uintptr_t va, uint64_t n", paramNames := ["S", "va", "n"],
     body := unmapRun absAcquire absRelease, retType := "struct frame *", retVal := some (.var "head"),
-    extraLocals := ["l", "e", "f"] }
+    extraLocals := ["l", "e", "f", "x"] }
 def destroyFn : Fn :=
   { name := "space_destroy", params := "struct space *S", paramNames := ["S"],
     body := destroy absAcquire absRelease, extraLocals := ["l"] }
@@ -80,7 +82,10 @@ def header : String :=
  * lost, a table space_trim detached is in no TLB at any path and no
  * table before its frame goes back, and a destroyed space's tables and
  * frames likewise, with no
- * flush: its set is empty), and the printer that produced this text. The lock is the
+ * flush: its set is empty), and the printer that produced this text.
+ * space_unmap_run and space_protect need a frame: each reads its entry
+ * by kind (space_entry) and panics on one that names none, be it empty
+ * or untouched (space_bad_unmap, space_bad_protect). The lock is the
  * space's adaptive lock through its specification
  * (concurrency/adaptive_spec.lean); the record is the space's; the
  * primitives are space_prims.h.
