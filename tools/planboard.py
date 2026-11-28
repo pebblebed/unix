@@ -65,13 +65,13 @@ HZ = {
 
 # card: (kind, title, detail, hazard or None, waits-on or None)
 LANES = [
-    ("Y", "Synchronisation", "The adaptive lock is called by a written contract (PEB-1115) and sealed (PEB-1124, 26 November): a change to its code rebuilds 84 modules where it rebuilt 281, and proves no client's invariant again.", [
+    ("Y", "Synchronisation", "The adaptive lock is called by a written contract (PEB-1115) and sealed (PEB-1124, 26 November): a change to its code proves no client's invariant again. Since 28 November it also breaks no hand-written line above the lock.", [
         [("Proof", "Theorems that name a program counter by number, restated through the contract's map (PEB-1125, first piece)",
-          "A test change to the lock's code broke ten modules, each at a statement such as \"the section is pcs 67 to 413\". They are being restated so that a change to the lock breaks nothing above it. Where the set of pcs is a hypothesis its image under the map is used, and the theorem gets a little stronger. Where it is a conclusion a forward map gives the exact pc. When done it is measured against three changes to the lock's code, not one.", "lock", None),
+          "LANDED 28 November. Every statement that named a pc of a client's program by its number is restated through the contract's map. Measured against three changes to the lock's code (the head of acquire, inside its loop, the release): no hand-written line above the lock breaks, and four generated files are rewritten by one command. The contract's pin gained one declaration and changed none.", "lock", None),
          ("Proof", "x86-TSO theorems from the abstract listing (PEB-1125, second piece)",
           "Each client's x86-TSO theorem is checked today by evaluating its whole listing with the lock's code inside it. One statement about the lock's code, proved once, would give every client's. Sized at three to four days. Not started.", "lock", None)],
         [("Proof", "Priority lending, stage 1: the lending lock's code meets the present contract (PEB-1098)",
-          "Approved 27 November, in three stages with a report to the owner after each. Stage 1 is cheap, does not need the scheduler, and tells early whether the lending code fits at all. It starts when the restatement lands.", "lock", "the restatement (Y1)"),
+          "In flight since 28 November. First answer: the real lending lock fits the contract after one rename. As written it misses by one instruction in acquire and one in release, where its block and wake routines reload the current thread into a name the contract reserves. The fit is proved in a scratch build. Next: the same measurement as the restatement's, with the lending lock put in place of the present one, and a report to the owner before stage 2.", "lock", None),
          ("Proof", "Stage 2: the present bound on acquiring is kept",
           "A wanted lock is still taken within ACQ_MAX.", "lock", None),
          ("Proof", "Stage 3: a holder that has been lent priority runs within a bound",
@@ -87,9 +87,9 @@ LANES = [
         [("Feature", "The lock-order checker has no free class (PEB-1118)",
           "All sixteen classes of sleeping lock are taken. A new lock must share one, as the local sockets' name lock shares the pipe's.", None, None)],
     ]),
-    ("S", "Scheduling", "Since 17 November the kernel enqueues by a newer run queue than the one its bounds and liveness were proved of. Every document says \"until the port lands\". The port was left untouched from 20 to 27 November by the coordinating session's mistake.", [
+    ("S", "Scheduling", "Since 17 November the kernel enqueues by a newer run queue than the one its bounds and liveness were proved of. The port that fixes that is in flight: safety and the bounds are now theorems of the running program; liveness is next. Of the scheduler's sixteen stated guarantees the build counts none as fully backed, twelve in part and four not; after the port five will rest only on the running program, each still with a hardware assumption or a hand-read line as its last gap.", [
         [("Proof", "The scheduler proof port (PEB-1095)",
-          "The first landing is in (28 November): the scheduler program the kernel runs refines the older one, so the twelve safety theorems are carried across one simulation and none is proved again; and a whole scheduler pass is bounded by a theorem of the running program, with the lock's hold time a parameter. Still to land: the timer code's share, the whole interrupt-off chain, liveness, and then the qualifying sentences come out of the documents. Three to four sessions by its own estimate.", "sched", None)],
+          "Four landings are in (28 November). The scheduler program the kernel runs refines the older one, so its safety theorems are carried across one simulation. A whole scheduler pass is bounded by a theorem of the running program, with the lock's hold time a parameter: 10,383 model steps at four CPUs in the default build, 4,883 of them the scheduler's own. The timer code's share and the whole interrupt-off chain followed. Still to land: liveness, then the qualifying sentences come out of the documents. Two guarantees (starvation freedom among equals; part of the wake lists' drain) stay tied to the older scheduler: moving them needs the refinement step by step, estimated at 8 to 11 hours and cut as its own piece.", "sched", None)],
         [("Feature", "Placement at creation (PEB-724)",
           "A new thread goes to the next online CPU in turn.", "sched", "the scheduler proof port (S1)"),
          ("Feature", "Pull by level (PEB-726)",
@@ -97,23 +97,27 @@ LANES = [
         [("Measure", "A thread made, or ended, waits a tick before the other side runs",
           "A round of the exec race's judge costs about 85 ms here against 20 ms on the reference kernel. Measured on 25 November and not looked into. Noted on PEB-724.", None, None)],
     ]),
-    ("I", "Interrupt delivery", "INTR_OFF_MAX is the longest the kernel runs with interrupts off. Its theorem is of the scheduler as it was before 17 November, and on 27 November its table was found to leave out work the default build does.", [
+    ("I", "Interrupt delivery", "INTR_OFF_MAX is the longest the kernel runs with interrupts off. Since 28 November its theorem is of the program the kernel runs, in the build the kernel is: 12,012 model steps at four CPUs. Some of its terms are still hand counts, and one of those was found wrong by a factor of three.", [
         [("Proof", "The interrupt-off bound of the kernel as it runs (part of PEB-1095)",
-          "The scheduler pass is now a theorem (28 November). At four CPUs, in model steps: 4,883 with the lock-order checker off; 14,277 with it on and nothing assumed; 10,317 with it on if the CPU holds at most one lock. That last condition cannot be proved from the scheduler loop alone, so it is to be asserted, with a panic if it fails: measured first, then landed on its own. The whole chain is not yet restated: the root guarantee has no proved figure for the default build until it is.", "sched", "the scheduler pass bound (S1)")],
+          "A theorem of the running program since 28 November. At four CPUs, in model steps: 12,012 in the default build (1,400 before the pass, 10,389 the pass, 223 after), and 6,141 with the lock-order checker off. The pass and the timer lock's wait are theorems; the checker's own steps and the code on the way back to user mode are counted by hand. It is of a kernel that has not panicked, with lending off. Two panics were added to make the pass bound unconditional: a run-queue lock taken above one other lock, and a blocking pass that releases a lock it does not hold alone.", "sched", None)],
         [("Finding", "The bound's table leaves out the lock-order checker in three places",
-          "By reading, 27 November: the release of the sleep-queue lock at the end of a scheduler pass; the timer code's own lock, taken with interrupts off; and two small hand counts. It was so before the run-queue change too. Every core-lock site in the linked kernel is being listed first, so that there is no fourth.", "sched", None)],
+          "Found 27 November and closed on the 28th: the release at the end of a scheduler pass, the timer code's own lock, and two small hand counts each now have their term. A tool lists every core-lock call in the linked kernel (177 calls in 52 functions, ten of them certainly with interrupts off); it joins the build with the port's next landing, so a new uncounted site fails it.", "sched", None)],
+        [("Finding", "The bound's hand-counted terms: one was wrong by a factor of three (PEB-1128)",
+          "The work on the way back to user mode was stated as at most 40 steps and is 122: the old count took each called C function as one step. Corrected. Five or six other terms were counted the same way and have not been read again. To do: re-derive each, and say whether it can become a theorem or a count taken from the built kernel that the build checks. Starts when the port's chain work is in; ready, not started.", "sched", None)],
         [("Proof", "No lock above the core is touched with interrupts off: what is left (PEB-1122)",
           "Proved and asserted on 25 November, with a build check that nothing in interrupt context resolves a file. Left: the theorems do not carry \"from the boot CPU's first unmask\" as a hypothesis, and nothing pins the seven bring-up sites, so a new masked acquire before the first unmask would pass unseen.", None, None)],
     ]),
     ("A", "Address spaces", "One mm a space (25 November) closed a fault on main that could map a frame nobody owned into a process. The mm's reference count is emitted and proved.", [
         [("Feature", "Address-space hardening: two proved functions refuse an entry that names no frame (PEB-1112)",
-          "\"Change protection\" and \"unmap a range\" treat any entry that is not empty as mapped. No caller reaches them on a reserved, unbacked entry today, but that is read and tested, not proved, and the functions do not check. They are to panic (decided 27 November). Starts when the restatement lands, since both touch the same proof files.", "space", "the restatement (Y1)")],
+          "In flight since 28 November. The test came first: a boot exercise calls each function on a reserved, unbacked entry. On main today \"change protection\" returns having mapped a physical frame that is nobody's, writable for user mode, and \"unmap a range\" hands that frame to its caller to free. No caller does that since 25 November; it is what one broken lock above would produce. They are to panic (decided 27 November). The kinds of entry are now written as exact bit patterns, and the small piece of trusted code that tells them apart has a host test over every combination in the build.", "space", None)],
         [("Proof", "The memory calls emitted from their model (PEB-1111)",
           "The proof that the memory calls never reach a panic is about a model read by hand out of 945 lines of trusted C. Three pieces: emit each call's locking skeleton from the model; model the break and the mmap bookkeeping (one address handed out once a space); prove the x86-TSO form.", "proc", None)],
         [("Proof", "The space-set shrink as a proved step (PEB-730)",
           "Works the same ground as the hardening, so the two are not in flight together.", "space", "the address-space hardening (A1)")],
     ]),
     ("T", "Threads and processes", "One exec a group landed on 25 November (PEB-1114): two threads of a process calling execve at once no longer wait for each other for ever.", [
+        [("Finding", "A futex requeue from a word to itself counts one waiter over and over (PEB-1127)",
+          "Found 28 November by a stress test. With three threads waiting, Linux answers 3 and this kernel answers 1000 when asked to move up to 1,000. Asked to move up to the largest count, the call makes about two thousand million trips; the machine does not hang, but no signal ends the call. No memory is corrupted and no lock is held long. The cause is in the proved sleep-queue code, which was never asked what it does when both words are the same. Ready, not started: it follows the address-space hardening.", "proc", None)],
         [("Proof", "The exec wait ends, as a theorem (PEB-1111)",
           "After one thread takes the exec mark every other thread of the group leaves. That is by reading and by the judge today. A proof needs the callers in a model.", "proc", None)],
         [("Feature", "A running program holds no reference to its file (PEB-1121)",
@@ -169,12 +173,18 @@ DECISIONS = [
       "Squash: main's history is rewritten once, by the owner or on his word."],
      "Commit 17a1079 of 24 November holds only three deletions of the \"one kernel\" work; its other paths were left unstaged by a failed add. The next commit is the rest. Filed on 24 November and never answered."),
     ("The interrupt-off bound will come out near twice the documented figure",
-     "EXPECTED: the scheduler pass is now a theorem of the running program (28 November): 14,277 model steps at four CPUs in the default build, 10,317 once \"at most one lock held\" is asserted, 4,883 with the checker off; the theorem for the older scheduler said 5,748 for the pass and 6,924 for the whole chain. The whole chain's figure follows when the timer code's share is proved",
+     "EXPECTED: it is now a theorem of the running program (28 November): 12,012 model steps at four CPUs in the default build and 6,141 with the lock-order checker off, where the theorem for the older scheduler said 6,924. Some of its terms are still counted by hand (PEB-1128)",
      [("S1", "proves the pass's bound"), ("I1", "the whole chain follows it")],
      ["Accept the larger figure, with the checker's share stated beside it.",
       "Make the lock-order checker cheaper inside a scheduler pass.",
       "Bound the build without the checker instead, if it is kept."],
      "Most of the growth is the lock-order checker: before each of a pass's 22 queue operations it scans what the CPU already holds, and that scan is bounded for a CPU holding fifteen locks. If a CPU in the pass provably holds nothing or one lock there, the bound falls by thousands."),
+    ("Does a guarantee that holds given named hardware assumptions count as backed?",
+     "Yes, with the assumptions listed in one place. No proof about the program can discharge that the timer tick arrives or that an interrupt between CPUs is delivered",
+     [("S1", "the scheduler's scorecard reads 0 of 16 fully backed, and will after the port")],
+     ["Yes: a row is backed when its only gaps are assumptions from a short named list.",
+      "No: keep \"backed\" for rows with no assumption at all, and accept that the scheduler's tally stays at zero."],
+     "After the scheduler proof port, five of the scheduler's sixteen guarantees will rest only on the running program. Each still keeps one last gap that is not a theorem about the program: a hardware assumption or a line read by hand. Four have no theorem at all: fairness, the poll wait queue, bounded preemption, and interrupt threads preempting. Not urgent."),
     ("Is the kernel built without the lock-order checker a second kernel?",
      "Remove the unchecked build and make the checker cheap. Nothing uses the unchecked build today: no test, gate step or script turns the checker off. The assertion that brings the pass bound down relies on the checker being there, and even at its best the checker is about 5,400 of the 10,300 steps, most of it one lookup that scans every configured CPU slot",
      [("I2", "the audit lists every site the checker wraps")],
@@ -238,7 +248,7 @@ CALLS = [
      "Each brief now asks for a first report within the hour: the statements as they are and as they will be changed, or the proof's plan as a sum of named terms. A restated theorem that would have been weaker than the one it replaced was caught that way on 27 November."),
 ]
 
-FLYING = {"Y1", "S1", "I2"}
+FLYING = {"Y2", "S1", "I1", "A1"}
 e = html.escape
 # directory, emitted files, emitted lines, trusted lines, Lean lines, largest trusted, what retires them
 import subprocess, collections, os
@@ -560,7 +570,7 @@ code {{ font-family: var(--mono); font-size: 0.92em }}
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-11-27, 23:45 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-11-28, 05:45 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>{len(ROAD)}</b><span>items built, {sum(1 for r in ROAD if r[3] == "part")} with open parts</span></div>
     <div class="stat"><b>{len(FLYING)}</b><span>rows in flight, of {rows_total} open ({cards_total} pieces of work)</span></div>
