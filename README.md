@@ -1314,7 +1314,10 @@ Map of the source tree:
                          and cancel constant, CALLOUT_SECTION_MAX in
                          CALLOUT_BATCH, not CALLOUTS_MAX),
                          callout_wait.lean the lock's wait
-                         (lock_wait_bounded, CALLOUT_WAIT_MAX). That a
+                         (lock_wait_bounded, CALLOUT_WAIT_MAX),
+                         callout_wait_c.lean the same with the
+                         lock-order checker's record and drop
+                         charged (lock_wait_charged). That a
                          pass ends, and a due callout runs within two
                          passes, are the simulator's: their theorems are
                          in progress as of 2026-11-16 (t1)

@@ -67,8 +67,32 @@ chosen it is recorded here, with how it was obtained.
                  (callout_set, callout_cancel, callout_run_due), so each
                  segment has the wrapper's admission before its ticket
                  and a record and a drop in each of the n tenures
-                 CALLOUT_SEG_MAX n counts, none of them in it. (F3)
-                 DISPATCH_MAX and USER_RETURN_MAX are counts of
+                 CALLOUT_SEG_MAX n counts, none of them in it. COUNTED
+                 AND BOUNDED since L2a (2026-11-28), and not in the
+                 expression until L2: the admission is at most
+                 ADMISSION_CALLOUT = 201
+                 (concurrency/lockorder_cost.lean,
+                 callout_admission_bounded: the class found by two range
+                 tests; mixed_check's trip for each adaptive class the
+                 thread holds, at most ADAPTIVE_NCLASS = 16, which is
+                 112 of the 201 and is for a thread that sleeps holding
+                 every class; the order check's trip for each core lock
+                 the CPU holds, at most CALLOUT_UNDER = 4, a theorem of
+                 the checker's model, lockorder_held.lean,
+                 callout_under: the classes before callout, none a leaf,
+                 each once); the wait with a record (22) and a drop (18)
+                 in each tenure ahead and the waiter's own record at its
+                 entry is at most CALLOUT_WAIT_MAX n + record + (n - 1)
+                 * (record + drop), a theorem of callout.lean's program
+                 (time/callout_wait_c.lean, lock_wait_charged), so a
+                 segment is within CALLOUT_ENTER_MAX + ADMISSION_CALLOUT
+                 + n * (6 + CALLOUT_SECTION_MAX + record + drop), 1 377
+                 at n = 4 where the expression below has 1 016. By
+                 reading, not proved: that the drop at a segment's
+                 release finds its lock the newest held (the segment is
+                 masked and takes no other lock), and that a record and
+                 a drop are done at the two steps the theorem charges.
+                 (F3) DISPATCH_MAX and USER_RETURN_MAX are counts of
                  intr_dispatch's and user_return_prepare's bodies; the
                  wrappers around them (lock_entries' two updates and
                  thread_self; none_held) are not in the counts. L2

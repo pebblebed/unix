@@ -176,4 +176,108 @@ def DROP_MAX : Nat := dropCost CORE_DEPTH (CORE_DEPTH - 1)
 
 theorem drop_max_is : DROP_MAX = 213 := by decide
 
+/-! ## A callout lock's checked paths (PLAN.md, G8p, Part 2, L2a)
+
+time/callout.c takes callout_lock[] inside its segment's mask, so the
+wrapper's whole admission is masked work of the segment. Unlike a
+run-queue lock's: the class is found by the two range tests, with no
+scan; mixed_check does not return at once (the class is no leaf) but
+reads the thread and, in the thread's own context, makes a trip an
+adaptive class the thread holds; and core_check's order check makes a
+trip a core lock the CPU holds, at most CALLOUT_UNDER of them
+(lockorder_held.lean, `callout_under`). The record is the same path;
+the drop is `dropCost 1 0` where the lock is the newest held, which
+it is at a segment's release because the segment is masked and takes
+no other lock (by reading time/callout.c; not a theorem of the
+checker's model). -/
+
+private def threadSelf : Path := mask ++ ["cpu_id", "load current"] ++ restore
+private def calloutLookup : Path :=
+  ["read caller", "sleepq lower", "sleepq upper", "callout lower", "callout upper", "return class"]
+/-- mixed_check to its loop in a thread's own context. In a stub it
+returns after `test entries` and a read and a test of the flag, as
+many steps with no trip. -/
+private def mixedStart : Path :=
+  ["load key for mixed_check", "test leaf"] ++ threadSelf ++
+    ["test no thread", "load lock_entries", "test entries", "load lock_classes", "test empty"]
+private def mixedTrip : Path :=
+  ["count trailing zeros", "load core key", "load class key", "test order", "clear lowest bit",
+   "test empty", "back edge"]
+private def calloutCheckStart : Path :=
+  disablePreempt ++ mask ++ mine ++ ["test class rq", "i = 0"]
+
+/-- concurrency/adaptive.h's ADAPTIVE_NCLASS: the adaptive classes a
+thread can hold, a trip of mixed_check each. -/
+def ADAPTIVE_NCLASS : Nat := 16
+
+/-- A returning admission of a callout lock, wrapper entry to the
+ticket's fetch: `mixed` adaptive classes held by the thread, `held`
+core locks held by the CPU, none of them a leaf. -/
+def calloutAdmissionCost (mixed held : Nat) : Nat :=
+  calloutLookup.length + mixedStart.length + mixed * mixedTrip.length +
+    calloutCheckStart.length + held * (checkTrip false).length + takeTicket.length
+
+/-- **A callout lock's admission.** -/
+def ADMISSION_CALLOUT : Nat := calloutAdmissionCost ADAPTIVE_NCLASS CALLOUT_UNDER
+
+theorem callout_admission_le {mixed held : Nat} (hm : mixed ≤ ADAPTIVE_NCLASS)
+    (hh : held ≤ CALLOUT_UNDER) : calloutAdmissionCost mixed held ≤ ADMISSION_CALLOUT := by
+  unfold ADMISSION_CALLOUT calloutAdmissionCost
+  have h1 := Nat.mul_le_mul_right mixedTrip.length hm
+  have h2 := Nat.mul_le_mul_right (checkTrip false).length hh
+  omega
+
+theorem admission_callout_is : ADMISSION_CALLOUT = 201 := by decide
+
+/-- The witness of a returning callout admission by the checker's
+model: the record reached, the lock's class, the order check passed. -/
+theorem callout_admission_bounded {cls : Nat → CoreClass} {h : List Nat} {l mixed : Nat}
+    (reach : HeldReach cls h) (callout : cls l = .callout)
+    (ok : ∀ e ∈ h, refuses cls e l = false) (hm : mixed ≤ ADAPTIVE_NCLASS) :
+    calloutAdmissionCost mixed h.length ≤ ADMISSION_CALLOUT :=
+  callout_admission_le hm (callout_under reach callout ok)
+
+/-! ## The wrappers' masked parts, for a caller that is not masked
+
+Each core wrapper masks around its reads and writes of the CPU's
+record. For a caller that is itself unmasked these are masked
+stretches of their own (arch/x86_64/hal/intr_off_max.lean's
+`LOCKORDER_MAX`). -/
+
+/-- core_check under its mask, over `depth` held entries. -/
+def checkMasked (depth : Nat) : Nat :=
+  mask.length + mine.length + rqGate.length + 1 + depth * (checkTrip true).length +
+    checkGuard.length + restore.length
+
+/-- The record under its mask. -/
+def recordMasked : Nat := mask.length + 8 + restore.length
+
+/-- The longest masked part of a core wrapper: the check over a full
+record, the record, or the drop of the oldest entry of a full record. -/
+def WRAPPER_MASKED_MAX : Nat := max (checkMasked CORE_DEPTH) (max recordMasked DROP_MAX)
+
+theorem wrapper_masked_is : WRAPPER_MASKED_MAX = 213 := by decide
+theorem check_masked_is : checkMasked CORE_DEPTH = 206 := by decide
+
+/-! ## The two wrappers around an entry
+
+`__wrap_intr_dispatch` counts the entry on the thread it interrupts
+before the call and uncounts it after; `__wrap_user_return_prepare`
+tests the thread's set of classes after the call. Both run masked,
+inside the gate, and the counts by reading of the functions they wrap
+(arch/x86_64/hal/intr_off_max.lean, DISPATCH_MAX and USER_RETURN_MAX)
+have none of this. -/
+
+/-- `__wrap_intr_dispatch` to its call of the real dispatch. -/
+def dispatchWrapIn : List String :=
+  threadSelf ++ ["test no thread", "load lock_entries", "store incremented"]
+/-- And after it. -/
+def dispatchWrapBack : List String := ["test no thread", "load lock_entries", "store decremented"]
+/-- `none_held` after the real `user_return_prepare`. -/
+def userReturnWrap : List String := threadSelf ++ ["test no thread", "load lock_classes", "test empty"]
+
+theorem entry_wraps_are :
+    dispatchWrapIn.length = 10 ∧ dispatchWrapBack.length = 3 ∧ userReturnWrap.length = 10 := by
+  decide
+
 end Concurrency.LockOrder

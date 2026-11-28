@@ -34,7 +34,9 @@ intr_set(true) on another arm, is one); and whatever such a callee
 reaches is marked too. A `called` row is therefore a row to READ,
 not a finding, and a `-` row is not a proof either: a caller masked
 by a mask the listing order hides would not be seen. Only `own` and
-`reach` are checked.
+`reach` are checked. With -v a `called` row prints the chain of
+callers that marked it, back to the call made after a mask in some
+function's listing: that is the path to read.
 
 It checks the `own` and `reach` ones against tools/corelocksites.allow: one
 line a function, `function link`, the link of the interrupt chain
@@ -114,6 +116,7 @@ def main():
         todo += graph[f]
     # functions called from under a mask a function takes itself
     under = set()
+    why = {}                      # a function -> who called it on the way from a mask
     for f, body in funcs.items():
         state = None
         for ins in body:
@@ -125,14 +128,17 @@ def main():
                 state = MASKS[t[1]]
             elif t and state == 'cli' and t[1] in funcs and t[1] != f and t[1] not in CALLS:
                 under.add(t[1])
-    todo = sorted(under)
+                why.setdefault(t[1], f + ' (after its mask, in the listing)')
+    todo = collections.deque(sorted(under))
     called = set()
     while todo:
-        f = todo.pop()
+        f = todo.popleft()
         if f in called or f == 'panic' or f in MASKS:
             continue
         called.add(f)
-        todo += graph[f]
+        for g in sorted(graph[f]):
+            why.setdefault(g, f)
+            todo.append(g)
     sites = []
     for f, body in funcs.items():
         if f.startswith('__wrap_') or f.startswith('__real_'):
@@ -165,6 +171,16 @@ def main():
             if not link:
                 bad.append(f'{f}: a masked {call} of a core lock with no link named')
         if a.v:
+            if masked == 'called' and not link:
+                # the witness to read: who calls it, back to the masked call
+                chain, g = [], f
+                while g in why and len(chain) < 12:
+                    g = why[g]
+                    chain.append(g)
+                    g = g.split(' ')[0]
+                    if chain[-1].endswith(')'):
+                        break
+                link = 'read: via ' + ' <- '.join(chain)
             print(f'{f:34} {call:8} {k:2}  {masked:6} {link}')
     for f in sorted(set(allow) - used):
         bad.append(f'tools/corelocksites.allow names {f}, which has no masked site')

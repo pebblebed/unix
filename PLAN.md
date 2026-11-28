@@ -249,9 +249,11 @@ checker panics where a queue's lock is taken over more than one core
 lock and where a finish serves a lock not held alone, so in the default
 checked build SCHED_MAX_C n = DRAIN_BATCH * (96 + 93 n) + 663 + 558 n,
 10 383 at four CPUs, with no hypothesis on what the CPU holds; 4 883
-with no checker. LEFT: L2a (the callout heads' checker
-terms), L2 (the chain), L3 (the tick's, the root's, the passes' and the
-x86-TSO theorems on whole4), L4 (the sentences). Until L2 the interrupt
+with no checker. L2a LANDED 2026-11-28: the callout heads' checker
+terms counted and bounded (the lock's wait with the record and the
+drop charged, time/callout_wait_c.lean; the admission, 201). LEFT: L2
+(the chain), L3 (the tick's, the root's, the passes' and the x86-TSO
+theorems on whole4), L4 (the sentences). Until L2 the interrupt
 chain's figure is of the enqueue before and of no checker.
 (2) THE LENDING SWITCH IS HELD (the coordinating session's hold,
 which the owner may lift): priority lending is proved of a model
@@ -419,8 +421,9 @@ DRAIN_BATCH * (96 + 93 n) + 663 + 558 n in the default checked build,
 panicked, which since the same day asserts what the count needs of the
 locks a CPU holds; 4 883 with no checker). The interrupt chain
 (INTR_OFF_MAX), the tick's, the root's and the x86-TSO theorems are
-still of the enqueue before it, and the chain has no term for the
-checker in the callout heads: G8p's L2a, L2 and L3. The cap on
+still of the enqueue before it, and the chain's expression does not
+yet use the checker's terms in the callout heads (counted the same
+day, L2a): G8p's L2 and L3. The cap on
 threads is a word fixed at boot
 from memory, at most the compile-time THREADS_MAX, and
 thread_alloc's theorems are of every cap (t2, done 2026-11-16).
@@ -23175,6 +23178,120 @@ lending on measures what sched_requeue_lent and sched_relevel are
 called under and re-states RQ_UNDER (and SCHED_MAX_C's admission,
 ADMISSION_AT slots RQ_UNDER + 3, with it); the number is not guessed
 here.
+G8p, Part 2, L2a LANDED 2026-11-28: THE CALLOUT HEADS' CHECKER TERMS,
+counted and bounded (finding F2; its own landing between the depth
+assertion and the chain, on the coordinating session's word). Said
+first: the expression for INTR_OFF_MAX does NOT use them yet (L2), and
+build/kernel.bin is byte for byte the depth assertion's
+(9dc71111...). The gate, whole: make with no warning, 88 "matches",
+census, stubcheck, sealcheck and contractpin passing; test/boot/run.sh
+229 checks, PASS; test/diff/run.sh 47 of 47.
+WHAT RUNS MASKED. time/callout.c's callout_set, callout_cancel and
+callout_run_due take callout_lock[] after their own intr_disable, so
+__wrap_corelock_acquire's whole admission and, in the n tenures
+CALLOUT_SEG_MAX n counts, each holder's record and drop are masked
+work that the segment's bound did not have.
+THE ADMISSION (concurrency/lockorder_cost.lean,
+`calloutAdmissionCost mixed held`, `ADMISSION_CALLOUT` = 201,
+`callout_admission_bounded`), counted from lockorder.c as the run
+queue's was. The class is found by the two range tests, no scan (6).
+mixed_check does not return at once, the class being no leaf: it reads
+the thread (thread_self, 7 steps) and, in a thread's own context,
+makes a trip of 7 for each adaptive class the thread holds, at most
+ADAPTIVE_NCLASS = 16 (112 of the 201: the count for a thread that
+sleeps holding every class; test/lockorder/held.py checks the 16
+against concurrency/adaptive.h); in a stub it returns after as many
+steps as the thread path's start. core_check's order check makes a
+trip of 10 for each core lock the CPU holds, at most CALLOUT_UNDER = 4,
+and that is a theorem of the checker's model
+(concurrency/lockorder_held.lean, `callout_under`: over a record the
+checker's acquires and drops reach, a returning acquire of a callout
+lock found only classes before it, none a leaf, each once). It is NOT
+asserted to be none: the order allows a callout lock under
+kvaregion, kstack, slotarena or tcache, and no rule binds whoever
+arms or disarms a timeout to hold none of them (today's callers hold
+none, by the depth assertion's listing of every core section; in the
+110 measured boots it was none at all three sites).
+THE WAIT (time/callout_wait_c.lean, new; callout.lean's own program,
+not a count by reading). `lock_wait_charged (K : Charges) (k) (hr :
+Reach prog (init n) s) (ha : ChargedW K k s σ c) : c <= CALLOUT_WAIT_OF
+K n`, CALLOUT_WAIT_OF K n = CALLOUT_WAIT_MAX n + record + (n - 1) *
+(record + drop): a step of the CPU awaited counts once and is charged
+`record` where it takes that CPU into its section and `drop` where it
+advances the owner word of the lock waited for (`wcharge`); the
+waiter's own record is at its entry, its own drop in its section. The
+ranking is callout_wait's with what the CPUs ahead still owe the
+checker (`pend`); that no step raises it is read off callout_wait's
+lemmas of `term` (a CPU not ahead has term 0 and stays so; one inside
+its section cannot go back to its spin, whose term is larger), so no
+instruction is stepped again. `wait_and_section_of`: with its own
+section and drop a segment from its ticket is n * (6 +
+CALLOUT_SECTION_MAX + record + drop). With the default build's 22 and
+18 and the admission: 4 + 201 + n * 293, 1 377 at n = 4 where the
+expression has 1 016.
+ALSO COUNTED, for L2 (finding F3): the wrappers of intr_dispatch
+(`dispatchWrapIn` 10, `dispatchWrapBack` 3) and of
+user_return_prepare (`userReturnWrap` 10), and the masked parts of a
+core wrapper in a caller that is not masked (`checkMasked CORE_DEPTH`
+= 206, the record 13, `DROP_MAX` = 213; `WRAPPER_MASKED_MAX` = 213).
+FOUND (F5, small): the chain's LOCKORDER_MAX, 8 + 12 * CORE_DEPTH =
+200, read for the order check alone, is less than the drop's worst by
+lockorder_cost's own count (213), and less than the check's own (206).
+No figure moves (the stretch alone is far from the longest); L2
+corrects the constant and its line.
+BY READING, NOT PROVED, exactly: that a callout lock's drop at a
+segment's release finds it the newest held (the segment is masked and
+takes no other lock; time/callout.c, the three functions); that the
+record and the drop are done at the two steps the theorem charges;
+that the admission's C path has the operations
+lockorder_cost.lean writes.
+THE CALL SITES, the rows read (tools/corelocksites.py -v now prints,
+for a `called` row, the chain of callers that marked it back to the
+call made after a mask in a function's listing). 177 calls in 52
+functions. `own` or `reach`, ten calls in seven functions, each with
+its term: sched_enqueue_lent and sched_pick, acquire and release (the
+pass, a theorem; make_runnable_here's head, a theorem); schedule and
+sched_finish, the serve (the pass, a theorem; the wrapper asserts);
+callout_set, callout_cancel, callout_run_due, acquire and release
+(this landing: the wait a theorem, the admission's trips a theorem of
+the model, the paths by reading). `called`, sixteen rows in ten
+functions, each read and none masked: adaptive_acquire and
+adaptive_release's sleep-queue-class lock (reached by listing order
+from user_fault and stream_write; an adaptive lock touched masked
+panics in the checker, masked_wrongly); printk's console lock (after
+user_fault's intr_set(true), hal/user.c:133; the masked printks are
+the panic's and the unexpected vector's, both outside the theorem's
+scope and said so there); sleepq_acquire, sleepq_release, sleepq_kick,
+sleepq_wake and slot_arena_free (from proc_fault_exit, called by
+user_fault after its intr_set(true)); sleepq_wait_any (from
+proc_park_stopped, called by proc_return_to_user after its
+intr_set(true), proc/signal.c:221). The 151 remaining calls are
+marked by none of the three tests: a caller masked by a mask the
+listing order hides would not be seen, and that is the tool's limit,
+said in its header. PROPOSED, not done: a line of `make` beside
+stubcheck, `python3 -I tools/corelocksites.py` (a second; it reads
+build/kernel.elf and tools/corelocksites.allow), so that a new masked
+caller of a core lock fails the build until its link is named.
+A CUT, not taken (the coordinating session's, 04:48 UTC, on the
+depth assertion's argument): that argument rests on one fact kept by
+text and checked by nothing, that a CPU's preemption count is at
+least the number of core locks it holds (corelock.c 18 and 35;
+loop.c 37, 73, 124), so that no pass begins under one. By the owner's
+rule it is a candidate assertion, cheap where the checker already
+runs: in core_record, after the append, panic unless
+ccb.preempt_count >= the record's count (a load, a comparison, a
+branch: 3 steps a record; the count is what the text keeps: a
+blocker's pass has 2 and 2, a requeue 2 and 2, a pass's own lock 2
+and 1). It would add 3 to the record charged in every tenure, so 3
+* (n + 1) a queue operation: about 330 of a checked pass at n = 4
+(10 383 to about 10 710), and to a callout segment 3 n. Trusted C
+and build/kernel.bin again, with boots beside it. Not a landing of
+its own: whoever next changes lockorder.c folds it in with the same
+evidence (twenty boots a case, none firing), this grain if a later
+landing of it touches that file.
+LEFT: L2 (the chain on these terms), L3, L4. time/callout_pass_thm's
+`pass_ends` bound is of the model's steps and has no term for the
+checker; it is on no masked stretch and is not in this grain's list.
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;
 taken, 2026-11-16)
 THE PIPE'S FREE UNDER ITS OWN LOCK (G8s, 2026-11-16, 21:20 UTC; a

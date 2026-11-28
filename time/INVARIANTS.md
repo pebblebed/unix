@@ -225,7 +225,18 @@ callout segment, mask to unmask, is within CALLOUT_SEG_MAX n = 4 + n
 `callout_seg_eq`; the four are the instructions from the mask to the
 ticket, read). The bound is in steps of the CPUs awaited, as the
 scheduler's are; owed until X12c, when it was the ticket lock's
-order by reading. A pass ends (2026-11-16; PLAN.md, t1;
+order by reading. In the build the kernel is, the lock-order
+checker's wrappers run inside a segment's mask (PLAN.md, G8p, L2a):
+with a record and a drop charged in each tenure ahead and the
+waiter's own record at its entry, the wait is within CALLOUT_WAIT_OF
+K n = CALLOUT_WAIT_MAX n + record + (n - 1) * (record + drop)
+(callout_wait_c.lean, `lock_wait_charged`, of this program; the
+charges are at the step into a section and at the step that advances
+the owner word), and the wrapper's admission before the ticket is
+at most ADMISSION_CALLOUT (concurrency/lockorder_cost.lean). The
+pass's bound below (`pass_ends`) is of the model's steps and has no
+term for the checker; it is on no masked stretch. A pass ends
+(2026-11-16; PLAN.md, t1;
 time/callout_pass_thm.lean, `pass_ends`): one call of
 callout_run_due on a CPU whose tick count is below CALLOUT_NEVER
 returns within CALLOUT_PASS_MAX n = (CALLOUTS_MAX + 1) * (57 +

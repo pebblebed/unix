@@ -283,7 +283,8 @@ What builds what
                                 the callouts under the cap on threads,
                                 and callout_bound, its masked
                                 sections' bounds, and callout_wait,
-                                the wait for its lock, and the
+                                the wait for its lock, callout_wait_c,
+                                the wait in a checked build, and the
                                 proof-only callout_pass_thm, the pass
                                 ends and runs what is due, over
                                 callout_pass, _rank and _own, and

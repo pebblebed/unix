@@ -47,6 +47,15 @@ defs = [re.search(r"(?m)^#define MAX_CPUS \d+.*$", ccb)[0],
         re.search(r"(?m)^#define CORE_DEPTH \d+$", checker)[0],
         re.search(r"(?m)^#define RQ_UNDER \d+$", checker)[0]]
 assert re.search(r"def RQ_UNDER : Nat := (\d+)", model)[1] == defs[-1].split()[-1], "RQ_UNDER"
+# lockorder_cost.lean's ADAPTIVE_NCLASS, the most trips of mixed_check,
+# is adaptive.h's: the enumerators before ADAPTIVE_NCLASS.
+adaptive = (root / "concurrency/adaptive.h").read_text()
+cost = (root / "concurrency/lockorder_cost.lean").read_text()
+names = re.search(r"enum adaptive_class \{([^}]*)\}", adaptive)[1]
+names = [x.split("=")[0].strip() for x in re.sub(r"/\*.*?\*/", "", names, flags=re.S).split(",")]
+names = [x for x in names if x]
+assert names[-1] == "ADAPTIVE_NCLASS", names
+assert int(re.search(r"def ADAPTIVE_NCLASS : Nat := (\d+)", cost)[1]) == len(names) - 1, "ADAPTIVE_NCLASS"
 setup = r"""
 #include <assert.h>
 #include <setjmp.h>

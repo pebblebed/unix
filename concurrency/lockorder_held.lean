@@ -136,6 +136,48 @@ theorem rq_shallow {cls : Nat → CoreClass} {h : List Nat} (r : HeldReach cls h
     simp only [List.length_append, List.length_cons] at this ⊢
     omega
 
+/-- A list of numbers below `B`, each larger than those before it, has
+at most `B` of them. -/
+private theorem ascending_short : ∀ (l : List Nat) (lo B : Nat), l.Pairwise (· < ·) →
+    (∀ x ∈ l, lo ≤ x ∧ x < B) → l.length ≤ B - lo
+  | [], _, _, _, _ => Nat.zero_le _
+  | a :: l, lo, B, hp, hb => by
+    obtain ⟨h1, h2⟩ := List.pairwise_cons.1 hp
+    have ha := hb a List.mem_cons_self
+    have := ascending_short l (a + 1) B h2 (fun x hx =>
+      ⟨h1 x hx, (hb x (List.mem_cons_of_mem _ hx)).2⟩)
+    simp only [List.length_cons]
+    omega
+
+/-- lockorder.c's classes before callout in LOCKORDER: what a callout
+lock may be taken under. -/
+def CALLOUT_UNDER : Nat := 4
+
+/-- A returning acquire of a callout lock found at most CALLOUT_UNDER
+entries: the classes before it, none a leaf, each once, so its order
+check made at most that many trips (PLAN.md, G8p, L2a). The order
+allows the lock under a core lock of an earlier class and no rule
+binds whoever arms a timeout to hold none, so "none", true of today's
+callers, is not so by the design and is not asserted. -/
+theorem callout_under {cls : Nat → CoreClass} {h : List Nat} {l : Nat} (r : HeldReach cls h)
+    (callout : cls l = .callout) (ok : ∀ e ∈ h, refuses cls e l = false) :
+    h.length ≤ CALLOUT_UNDER := by
+  have below : ∀ e ∈ h, (cls e).rank < 4 := by
+    intro e he
+    have := ok e he
+    cases c : cls e <;> simp_all [refuses, CoreClass.rank, CoreClass.leaf]
+  have asc : (h.map (fun e => (cls e).rank)).Pairwise (· < ·) := by
+    rw [List.pairwise_map]
+    refine (held_ordered r).imp_of_mem (fun {a b} ha hb hab => ?_)
+    have h1 := below a ha
+    have h2 := below b hb
+    cases ca : cls a <;> cases cb : cls b <;>
+      simp_all [refuses, CoreClass.rank, CoreClass.leaf]
+  have := ascending_short _ 0 4 asc (fun x hx => by
+    obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
+    exact ⟨Nat.zero_le _, below e he⟩)
+  simpa [CALLOUT_UNDER] using this
+
 theorem findHeld_hit {held : Nat → Nat} {lock n : Nat} {r : Found}
     (found : findHeld held lock n = some r) : held (r.pos - 1) = lock := by
   induction n generalizing r with
