@@ -180,22 +180,22 @@ code { font-family: var(--mono); font-size: 0.92em }
   <div class="stats">
     <div class="stat"><b>33</b><span>items built, 8 with open parts</span></div>
     <div class="stat"><b>3</b><span>rows in flight, of 28 open (34 pieces of work)</span></div>
-    <div class="stat"><b>2</b><span>questions open with the owner</span></div>
+    <div class="stat"><b>3</b><span>questions open with the owner</span></div>
     <div class="stat"><b>34%</b><span>of kernel C lines are emitted from proofs</span></div>
   </div>
 </header>
 
 <section class="decide" aria-labelledby="h-decide">
   <div class="sechead"><h2 id="h-decide">Waiting on the owner (27 November)</h2>
-    <p>2 questions open. Nothing in flight is blocked on either. Open one for the choices.</p></div>
+    <p>3 questions open. Nothing in flight is blocked on either. Open one for the choices.</p></div>
   <div class="declist">
 <details class="dec"><summary><span class="dtitle">Did &quot;1095 should panic&quot; mean the address-space hardening?</span><span class="drec"><b>Taken as:</b> Yes. The two address-space functions will panic (PEB-1112). PEB-1095 is the scheduler proof port, which has no panic question</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-A1">A1</a> starts when the restatement lands, as a panic</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>On 27 November the open question was whether the two address-space functions should panic or return an error when they find an entry that names no frame. The answer came with the number of a different issue.</p><ul class="dopts"><li>Yes: nothing to do.</li><li>No: say which thing should panic.</li></ul></div></details>
 <details class="dec"><summary><span class="dtitle">One commit on main does not build: squash it into its successor, or leave it? (PEB-812)</span><span class="drec"><b>Suggested:</b> Leave it. Squashing means a force-push of main, which the project&#x27;s rules do not allow a session; a bisect can skip one commit</span><ul class="dholds" aria-label="Rows that wait on this"></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Commit 17a1079 of 24 November holds only three deletions of the &quot;one kernel&quot; work; its other paths were left unstaged by a failed add. The next commit is the rest. Filed on 24 November and never answered.</p><ul class="dopts"><li>Leave it: the commit after it is whole, and the plan&#x27;s handoff says which one does not build.</li><li>Squash: main&#x27;s history is rewritten once, by the owner or on his word.</li></ul></div></details>
+<details class="dec"><summary><span class="dtitle">Is the kernel built without the lock-order checker a second kernel?</span><span class="drec"><b>Suggested:</b> Remove the unchecked build and make the checker cheap. Nothing uses the unchecked build today: no test, gate step or script turns the checker off. The assertion that brings the pass bound down relies on the checker being there, and even at its best the checker is about 5,400 of the 10,300 steps, most of it one lookup that scans every configured CPU slot</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-I2">I2</a> the audit lists every site the checker wraps</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>The checker is linked around every core-lock call in the default build and is absent when the build is run with it switched off. You chose the default, checked build as the one whose bounds are proved.</p><ul class="dopts"><li>Remove the unchecked build: the checker is part of the kernel and of its bounds.</li><li>Keep it as a measurement only, built by no test and shipped by nothing.</li></ul></div></details>
   </div>
   <h3>Coming to you soon, not yet decisions</h3>
   <div class="declist">
-<details class="dec"><summary><span class="dtitle">The interrupt-off bound will come out near twice the documented figure</span><span class="drec"><b>Coming:</b> From the scheduler proof port (PEB-1095). By arithmetic, about 15,500 model steps at four CPUs for a scheduler pass in the default build; the theorem for the older scheduler says 6,924. Not yet a theorem, and the port has been asked to tighten it</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-S1">S1</a> proves the pass&#x27;s bound</li><li><a href="#row-I1">I1</a> the whole chain follows it</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Most of the growth is the lock-order checker: before each of a pass&#x27;s 22 queue operations it scans what the CPU already holds, and that scan is bounded for a CPU holding fifteen locks. If a CPU in the pass provably holds nothing or one lock there, the bound falls by thousands.</p><ul class="dopts"><li>Accept the larger figure, with the checker&#x27;s share stated beside it.</li><li>Make the lock-order checker cheaper inside a scheduler pass.</li><li>Bound the build without the checker instead, if it is kept.</li></ul></div></details>
-<details class="dec"><summary><span class="dtitle">Is the kernel built without the lock-order checker a second kernel?</span><span class="drec"><b>Coming:</b> The scheduler proof port is recording what the unchecked build is used by today. The project&#x27;s rule is one kernel, with no build flag that makes a second</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-I2">I2</a> the audit lists every site the checker wraps</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>The checker is linked around every core-lock call in the default build and is absent when the build is run with it switched off. You chose the default, checked build as the one whose bounds are proved.</p><ul class="dopts"><li>Remove the unchecked build: the checker is part of the kernel and of its bounds.</li><li>Keep it as a measurement only, built by no test and shipped by nothing.</li></ul></div></details>
+<details class="dec"><summary><span class="dtitle">The interrupt-off bound will come out near twice the documented figure</span><span class="drec"><b>Coming:</b> The scheduler pass is now a theorem of the running program (28 November): 14,277 model steps at four CPUs in the default build, 10,317 once &quot;at most one lock held&quot; is asserted, 4,883 with the checker off; the theorem for the older scheduler said 5,748 for the pass and 6,924 for the whole chain. The whole chain&#x27;s figure follows when the timer code&#x27;s share is proved</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-S1">S1</a> proves the pass&#x27;s bound</li><li><a href="#row-I1">I1</a> the whole chain follows it</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Most of the growth is the lock-order checker: before each of a pass&#x27;s 22 queue operations it scans what the CPU already holds, and that scan is bounded for a CPU holding fifteen locks. If a CPU in the pass provably holds nothing or one lock there, the bound falls by thousands.</p><ul class="dopts"><li>Accept the larger figure, with the checker&#x27;s share stated beside it.</li><li>Make the lock-order checker cheaper inside a scheduler pass.</li><li>Bound the build without the checker instead, if it is kept.</li></ul></div></details>
   </div>
   <h3>Answered by you, 24 to 27 November, newest first</h3>
   <div class="declist">
@@ -354,7 +354,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <div class="lanehead"><h3 id="lane-S">Scheduling</h3><p>Since 17 November the kernel enqueues by a newer run queue than the one its bounds and liveness were proved of. Every document says &quot;until the port lands&quot;. The port was left untouched from 20 to 27 November by the coordinating session&#x27;s mistake.</p><span class="lanecount">3 rows</span></div>
 <div class="rows">
 <div class="row" id="row-S1"><span class="code">S1</span><ol class="chain">
-<li class="card ready"><h4>The scheduler proof port (PEB-1095)</h4><p>Four landings. First, the scheduler program the kernel runs refines the older one, so every safety theorem is carried across one simulation and none is proved again. Then the bound on a whole scheduler pass, proved on the running program. Then liveness. Then the qualifying sentences come out of the documents. Three to four sessions by its own estimate.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="fly">in flight</span></div></li>
+<li class="card ready"><h4>The scheduler proof port (PEB-1095)</h4><p>The first landing is in (28 November): the scheduler program the kernel runs refines the older one, so the twelve safety theorems are carried across one simulation and none is proved again; and a whole scheduler pass is bounded by a theorem of the running program, with the lock&#x27;s hold time a parameter. Still to land: the timer code&#x27;s share, the whole interrupt-off chain, liveness, and then the qualifying sentences come out of the documents. Three to four sessions by its own estimate.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="fly">in flight</span></div></li>
 </ol></div>
 <div class="row wide" id="row-S2"><span class="code">S2</span><ol class="chain">
 <li class="card waits"><h4>Placement at creation (PEB-724)</h4><p>A new thread goes to the next online CPU in turn.</p><div class="tags"><span class="kind k-feature">Feature</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="after">after the scheduler proof port (S1)</span></div></li>
@@ -368,7 +368,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <div class="lanehead"><h3 id="lane-I">Interrupt delivery</h3><p>INTR_OFF_MAX is the longest the kernel runs with interrupts off. Its theorem is of the scheduler as it was before 17 November, and on 27 November its table was found to leave out work the default build does.</p><span class="lanecount">3 rows</span></div>
 <div class="rows">
 <div class="row" id="row-I1"><span class="code">I1</span><ol class="chain">
-<li class="card waits"><h4>The interrupt-off bound of the kernel as it runs (part of PEB-1095)</h4><p>Expected at about twice the documented figure in the default build, by arithmetic and not yet a theorem. Most of the growth is the lock-order checker, which scans what a CPU holds before each of a pass&#x27;s 22 queue operations. Asked of the port: tighten it if a CPU in the pass provably holds little, and state the bound with and without the checker so that its cost is visible.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="after">after the scheduler pass bound (S1)</span></div></li>
+<li class="card waits"><h4>The interrupt-off bound of the kernel as it runs (part of PEB-1095)</h4><p>The scheduler pass is now a theorem (28 November). At four CPUs, in model steps: 4,883 with the lock-order checker off; 14,277 with it on and nothing assumed; 10,317 with it on if the CPU holds at most one lock. That last condition cannot be proved from the scheduler loop alone, so it is to be asserted, with a panic if it fails: measured first, then landed on its own. The whole chain is not yet restated: the root guarantee has no proved figure for the default build until it is.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="after">after the scheduler pass bound (S1)</span></div></li>
 </ol></div>
 <div class="row" id="row-I2"><span class="code">I2</span><ol class="chain">
 <li class="card ready"><h4>The bound&#x27;s table leaves out the lock-order checker in three places</h4><p>By reading, 27 November: the release of the sleep-queue lock at the end of a scheduler pass; the timer code&#x27;s own lock, taken with interrupts off; and two small hand counts. It was so before the run-queue change too. Every core-lock site in the linked kernel is being listed first, so that there is no fourth.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="fly">in flight</span></div></li>
@@ -459,9 +459,9 @@ code { font-family: var(--mono); font-size: 0.92em }
       <th scope="col">Emitted files</th><th scope="col">Largest trusted</th><th scope="col">Row that retires it</th></tr></thead>
     <tbody>
 <tr><th scope="row"><code>arch/x86_64</code></th><td class="n">2,060</td><td class="n">5,923</td><td class="n">26%</td><td class="n">19,318</td><td>entry.S, fpu.c, intr.c, sigframe.c, sigreturn.c, trap.c, uaccess_fixup.c, uaccess_site.S, uaccess_wrap.c</td><td>start.c (the boot exercise), mmu.c, user.c, entry.S</td><td>Hardware facts stay axioms.</td></tr>
-<tr><th scope="row"><code>concurrency</code></th><td class="n">381</td><td class="n">988</td><td class="n">28%</td><td class="n">94,375</td><td>adaptive.c, corelock.c, lend.c, turnstile.c, xcall.c</td><td>headers, the lock and cross-call primitives, xcall_handlers.c, lockorder.c (the run-time order check)</td><td>I2: the lock-order checker&#x27;s cost in the bounds. The rest is emitted but for primitives and the handlers.</td></tr>
+<tr><th scope="row"><code>concurrency</code></th><td class="n">381</td><td class="n">988</td><td class="n">28%</td><td class="n">94,410</td><td>adaptive.c, corelock.c, lend.c, turnstile.c, xcall.c</td><td>headers, the lock and cross-call primitives, xcall_handlers.c, lockorder.c (the run-time order check)</td><td>I2: the lock-order checker&#x27;s cost in the bounds. The rest is emitted but for primitives and the handlers.</td></tr>
 <tr><th scope="row"><code>threads</code></th><td class="n">233</td><td class="n">610</td><td class="n">28%</td><td class="n">17,691</td><td>thread.c, thread_alloc.c, thread_life.c</td><td>thread_alloc.c (the cache); exit and the reaper are emitted</td><td>No open row.</td></tr>
-<tr><th scope="row"><code>scheduler</code></th><td class="n">748</td><td class="n">1,018</td><td class="n">42%</td><td class="n">63,868</td><td>loop.c, runqueue.c, runqueue3.c, sleepq.c, wakelist.c</td><td>sched.c (glue around the loop), pollwait.c</td><td>S1 for the proofs. No row for sched.c.</td></tr>
+<tr><th scope="row"><code>scheduler</code></th><td class="n">748</td><td class="n">1,018</td><td class="n">42%</td><td class="n">67,140</td><td>loop.c, runqueue.c, runqueue3.c, sleepq.c, wakelist.c</td><td>sched.c (glue around the loop), pollwait.c</td><td>S1 for the proofs. No row for sched.c.</td></tr>
 <tr><th scope="row"><code>time</code></th><td class="n">410</td><td class="n">291</td><td class="n">58%</td><td class="n">10,548</td><td>callout.c, epoch.c, handoff.c, tick.c</td><td>callout_glue.c and headers; callout.c and tick.c are emitted</td><td>I2 (the timer lock under the checker)</td></tr>
 <tr><th scope="row"><code>memory_management</code></th><td class="n">474</td><td class="n">460</td><td class="n">51%</td><td class="n">13,481</td><td>boot_alloc.c, frame.c, share.c, slab.c</td><td>boot_map.c, the tables, headers; the slab and the boot allocator are emitted</td><td>No open row.</td></tr>
 <tr><th scope="row"><code>vm</code></th><td class="n">544</td><td class="n">1,913</td><td class="n">22%</td><td class="n">28,099</td><td>kva.c, kva_region.c, slot_arena.c, space_switch.c, space_vm.c</td><td>space.c, kstack.c; the region allocator is emitted</td><td>A1 to A3</td></tr>
@@ -472,7 +472,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <tr><th scope="row"><code>lib</code></th><td class="n">122</td><td class="n">61</td><td class="n">67%</td><td class="n">893</td><td>string.c</td><td>strstr.c, panic.c; string.c&#x27;s five functions are emitted</td><td>No row.</td></tr>
     </tbody>
     <tfoot><tr><th scope="row">All</th><td class="n">16,573</td><td class="n">32,536</td>
-      <td class="n">34%</td><td class="n">440,973</td>
+      <td class="n">34%</td><td class="n">444,280</td>
       <td colspan="3">Lines count less than what they guard: the emitted share is the locks, the scheduler, the queues, the shootdown, the cross-call, the allocators of frames and regions, the reference counts of files and vnodes, and every user pointer the dispatcher takes.</td></tr></tfoot>
   </table>
   </div>
@@ -481,7 +481,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (340 lines)</summary>
+  <details class="archive"><summary>Show the handoff (341 lines)</summary>
   <pre class="handoff">HANDOFF, 2026-11-17 (written by the session that coordinated the
 work to this day, for whoever takes it up next, with any tool). Read
 CLAUDE.md, README.md, INVARIANTS.md and HACKING.md first, as CLAUDE.md
@@ -697,16 +697,17 @@ Agents write to Linear without asking first (the owner, 2026-11-25:
 moved, relabelled and commented on as the work needs. What w2g and
 x-delete-fd-lean left is filed there (PEB-1100 to PEB-1104).
 IN FLIGHT, in order of how near each is.
-(1) G8p, part 2: port scheduler/whole3&#x27;s family onto runqueue3&#x27;s
-enqueue, so that the scheduler&#x27;s liveness and INTR_OFF_MAX are
-theorems of the running text again. Whole4 now bounds the new
-enqueue section, the pick and the wait behind earlier queue tickets.
-For one default checked queue operation, wrapper entry through ticket
-release, Whole4 now proves 267 + 93 * n source-model steps (639 at
-four CPUs): a run-queue lock is the newest a CPU holds, so its
-release compares once. The earlier whole-chain estimate of 7 400
-omits the wrappers. Until the port is complete the whole-pass and interrupt
-bounds remain qualified wherever stated.
+(1) G8p, part 2 (PEB-1095; taken 2026-11-27, its cut and entry under
+G8p&#x27;s heading): the scheduler&#x27;s liveness and INTR_OFF_MAX as theorems of
+the running text. L1 LANDED 2026-11-28: the loop the kernel runs
+(whole4) refines the loop before it, so where a thread is holds of it
+(whole4_r, whole4_thm); a whole pass is bounded for any build&#x27;s costs,
+and in the default checked build SCHED_MAX_C n = DRAIN_BATCH * (273 + 93
+n) + 1725 + 558 n, 14 277 at four CPUs, 4 883 with no checker
+(whole4_live, whole4_pass). LEFT: L2a (the callout heads&#x27; checker
+terms), L2 (the chain), L3 (the tick&#x27;s, the root&#x27;s, the passes&#x27; and the
+x86-TSO theorems on whole4), L4 (the sentences). Until L2 the interrupt
+chain&#x27;s figure is of the enqueue before and of no checker.
 (2) THE LENDING SWITCH IS HELD (the coordinating session&#x27;s hold,
 which the owner may lift): priority lending is proved of a model
 whose locks and thread records are never freed or reused
