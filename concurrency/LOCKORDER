@@ -42,6 +42,17 @@ out of order. concurrency/lockorder.c checks both halves: the
 mixed order skips the scheduler's classes, and any other class
 taken under one of them panics.
 
+Narrower since 2026-11-28 (PLAN.md, G8p, Part 2, the depth
+assertion): the order above allows rq under any chain of sleepq
+locks in index order; the checker refuses rq above RQ_UNDER = 1 core
+lock of any class, the one being the sleepq lock a blocker holds
+across its pass, and refuses the serve of a lock that is not the one
+core lock its CPU holds. Nothing in the tree takes rq above one (a
+requeue's two sleepq locks wake through the wake lists and take no
+rq; arch/x86_64/INVARIANTS.md, concurrency/lockorder.c, has the
+argument), so the rule is the tree's own, now checked. RQ_UNDER is
+of the kernel with lending off: the lending switch re-states it.
+
 Settled (PLAN.md, decision 16): files is above vm, one direction.
 files takes vm's locks under its own (exec maps frames; a read may
 take frame below the filesystem's operation); vm never calls files,

@@ -71,7 +71,16 @@
  *     class is exempt;
  *   - taking an adaptive lock with a core lock held on the CPU;
  *   - issuing a cross-call (xcall_issue) with a core lock held;
- *   - releasing or serving a core lock this CPU does not hold.
+ *   - taking a run-queue-class lock (a queue's or a pinned queue's)
+ *     with more than RQ_UNDER = 1 core lock held on the CPU: the one
+ *     is the sleep-queue lock a blocker holds across its pass. The
+ *     scheduler's bound on a checked pass counts one trip of the
+ *     order check at each of its acquires (scheduler/whole4_pass.lean),
+ *     and this is what makes it one (the owner, 2026-11-27: a panic
+ *     before a state nobody has read);
+ *   - serving a core lock (the finish of a blocking pass) that is not
+ *     the one core lock this CPU holds;
+ *   - releasing a core lock this CPU does not hold.
  * The check of an acquire is made before it, with preemption off so
  * the CPU checked is the one that takes it. */
 #pragma once

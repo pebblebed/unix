@@ -49,10 +49,14 @@ private def checkTrip (leaf : Bool) : Path :=
   (if leaf then ["load rq key", "test leaf"] else []) ++
   ["test bad", "increment i", "back edge"]
 
+/-- core_check's first test, of a run-queue-class lock: at most
+RQ_UNDER held, or a panic (lockorder_held.lean, `RQ_UNDER`). -/
+def rqGate : List String := ["test class rq", "load held count", "test at most RQ_UNDER"]
+
 private def takeTicket : Path := checkGuard ++ restore ++ disablePreempt ++ ["fetch ticket"]
 def admissionCost (tests : Nat) (leaves : List Bool) : Nat :=
-  lookupCost tests + checkStart.length + (leaves.map (fun b => (checkTrip b).length)).sum +
-    takeTicket.length
+  lookupCost tests + checkStart.length + rqGate.length +
+    (leaves.map (fun b => (checkTrip b).length)).sum + takeTicket.length
 
 def ADMISSION_MAX (slots : Nat) : Nat :=
   lookupCost (2 * slots) + checkStart.length + CORE_DEPTH * (checkTrip true).length + takeTicket.length
@@ -65,32 +69,43 @@ private theorem checks_le (bs : List Bool) :
     simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.succ_mul]
     cases b <;> simp [checkTrip, checkGuard] at * <;> omega
 
+/-- The returning admission passed core_check's first test (`gate`), so
+its order check made at most RQ_UNDER trips: within the older bound,
+which counted a trip for every entry of a full record. -/
 theorem admission_le {rq pin key slots tests depth} {leaves : List Bool}
     (lookup : QueueLookup rq pin key slots 0 tests) (h : DepthReach depth)
-    (check : Forward depth 0 leaves.length) : admissionCost tests leaves ≤ ADMISSION_MAX slots := by
-  obtain ⟨nt, nc⟩ := before_queue_ticket lookup h check
+    (check : Forward depth 0 leaves.length) (gate : depth ≤ RQ_UNDER) :
+    admissionCost tests leaves ≤ ADMISSION_MAX slots := by
+  obtain ⟨nt, -⟩ := before_queue_ticket lookup h check
+  have nc : leaves.length = depth := by simpa using forward_count check
   have trips := checks_le leaves
+  have hm := Nat.mul_le_mul_right (checkTrip true).length (nc ▸ gate : leaves.length ≤ RQ_UNDER)
   unfold admissionCost ADMISSION_MAX lookupCost
-  simp [lookupMiss, checkTrip, checkGuard, CORE_DEPTH] at *
+  simp [lookupMiss, checkTrip, checkGuard, CORE_DEPTH, RQ_UNDER, rqGate] at *
   omega
 
-/-- The admission of a CPU that holds at most `depth` core locks: the
-order check makes a trip a held lock. `ADMISSION_MAX` is this at the
-record's size. -/
+/-- The order check's part of an admission over `depth` held core
+locks, without core_check's first test: a trip a held lock.
+`ADMISSION_MAX` is this at the record's size. -/
 def ADMISSION_AT (slots depth : Nat) : Nat :=
   lookupCost (2 * slots) + checkStart.length + depth * (checkTrip true).length + takeTicket.length
 
 theorem admission_at_full (slots : Nat) : ADMISSION_AT slots CORE_DEPTH = ADMISSION_MAX slots := rfl
 
-theorem admission_le_at {rq pin key slots tests depth D} {leaves : List Bool}
+/-- **A run-queue-class lock's admission**: the class lookup over
+every CPU slot, core_check's first test, at most RQ_UNDER trips of
+its order check, and the way to the ticket. -/
+def ADMISSION_RQ (slots : Nat) : Nat := ADMISSION_AT slots RQ_UNDER + rqGate.length
+
+theorem admission_le_rq {rq pin key slots tests depth} {leaves : List Bool}
     (lookup : QueueLookup rq pin key slots 0 tests) (check : Forward depth 0 leaves.length)
-    (hd : depth ≤ D) : admissionCost tests leaves ≤ ADMISSION_AT slots D := by
+    (gate : depth ≤ RQ_UNDER) : admissionCost tests leaves ≤ ADMISSION_RQ slots := by
   have nt : tests ≤ 2 * slots := by simpa using queue_lookup_bounded lookup
   have nc : leaves.length = depth := by simpa using forward_count check
   have trips := checks_le leaves
-  have hm := Nat.mul_le_mul_right (checkTrip true).length (nc ▸ hd : leaves.length ≤ D)
-  unfold admissionCost ADMISSION_AT lookupCost
-  simp [lookupMiss, checkTrip, checkGuard] at *
+  have hm := Nat.mul_le_mul_right (checkTrip true).length (nc ▸ gate : leaves.length ≤ RQ_UNDER)
+  unfold admissionCost ADMISSION_RQ ADMISSION_AT lookupCost
+  simp [lookupMiss, checkTrip, checkGuard, rqGate] at *
   omega
 
 /-- After polling succeeds, through the wrapper's return to the queue body.
@@ -135,6 +150,15 @@ theorem queue_drop_le {probes moves : Nat} (d : QueueDropPrefix probes moves) :
   unfold QUEUE_DROP_MAX dropCost
   simp [probe, missed]
   omega
+
+/-- __wrap_corelock_serve to the real serve: the lock served is the
+one core lock the CPU holds, or a panic; the record is emptied. No
+search and no copy. -/
+def servePath : List String :=
+  mask ++ mine ++
+    ["load n", "test one held", "load the entry", "compare lock", "store n zero"] ++ restore
+
+theorem serve_path_is : servePath.length = 13 := by decide
 
 /-- The drop's cost grows with its search and with its copy. -/
 theorem dropCost_mono {p p' m m' : Nat} (hp : p ≤ p') (hm : m ≤ m') :

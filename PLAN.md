@@ -243,10 +243,13 @@ IN FLIGHT, in order of how near each is.
 G8p's heading): the scheduler's liveness and INTR_OFF_MAX as theorems of
 the running text. L1 LANDED 2026-11-28: the loop the kernel runs
 (whole4) refines the loop before it, so where a thread is holds of it
-(whole4_r, whole4_thm); a whole pass is bounded for any build's costs,
-and in the default checked build SCHED_MAX_C n = DRAIN_BATCH * (273 + 93
-n) + 1725 + 558 n, 14 277 at four CPUs, 4 883 with no checker
-(whole4_live, whole4_pass). LEFT: L2a (the callout heads' checker
+(whole4_r, whole4_thm); a whole pass is bounded for any build's costs
+(whole4_live, whole4_pass). THE DEPTH ASSERTION LANDED 2026-11-28: the
+checker panics where a queue's lock is taken over more than one core
+lock and where a finish serves a lock not held alone, so in the default
+checked build SCHED_MAX_C n = DRAIN_BATCH * (96 + 93 n) + 663 + 558 n,
+10 383 at four CPUs, with no hypothesis on what the CPU holds; 4 883
+with no checker. LEFT: L2a (the callout heads' checker
 terms), L2 (the chain), L3 (the tick's, the root's, the passes' and the
 x86-TSO theorems on whole4), L4 (the sentences). Until L2 the interrupt
 chain's figure is of the enqueue before and of no checker.
@@ -411,8 +414,10 @@ level under the queue's lock (G8p's flip, 2026-11-16, on the
 owner's word; lending itself is still off). SINCE G8p's L1 (2026-11-28)
 where a thread is and the pass's bound are theorems of the running text
 (scheduler/whole4_thm.lean; whole4_pass.lean: SCHED_MAX_C n =
-DRAIN_BATCH * (273 + 93 n) + 1725 + 558 n in the default checked build,
-14 277 at four CPUs; 4 883 with no checker). The interrupt chain
+DRAIN_BATCH * (96 + 93 n) + 663 + 558 n in the default checked build,
+10 383 at four CPUs, of a kernel whose lock-order checker has not
+panicked, which since the same day asserts what the count needs of the
+locks a CPU holds; 4 883 with no checker). The interrupt chain
 (INTR_OFF_MAX), the tick's, the root's and the x86-TSO theorems are
 still of the enqueue before it, and the chain has no term for the
 checker in the callout heads: G8p's L2a, L2 and L3. The cap on
@@ -22913,6 +22918,263 @@ root_live3, root_fair3, loop_ipi3, whole3_pass, loop_mark3 and, last,
 loop_tso3 with whole3_live_tso on whole4 (each a ranking of whole3's
 pcs: not carried by the refinement). L4: the sentences, and the page of
 what the scheduler promises upward. The depth assertion (F4), if wanted.
+G8p, Part 2, THE DEPTH ASSERTION LANDED 2026-11-28 (its own landing,
+between L1 and L2a, on the coordinating session's word of 02:13 UTC and
+the owner's rule of 2026-11-27, "we'd prefer to panic/assert than to
+try to forge boldly forward into misunderstood kernel states"). Said
+first: build/kernel.bin CHANGES in this landing, the only one of the
+grain that changes it, and only in trusted C (concurrency/lockorder.c);
+no emitted file changed and no call was added to the emitted pass.
+The default build's pass is now SCHED_MAX_C 4 = 10 383 with NO
+hypothesis on what the CPU holds; L1's 14 277 (and its 10 317 under a
+read hypothesis) are gone with the theorem that carried the
+hypothesis.
+MEASURED FIRST, before any assertion existed. A scratch copy of 9a0703f
+with a probe in lockorder.c's three core wrappers that writes, once a
+CPU, each distinct (acquire, release or serve; caller's address; class;
+entries held before; the lock's position; the classes held) to QEMU's
+debug port, a qemu-system-x86_64 earlier on PATH adding the port, so
+both harnesses ran unmodified: the whole of test/boot/run.sh (16 boots,
+every case, storm and requeue among them, PASS) and the whole of
+test/diff/run.sh (47 programs, 94 boots, PASS). 316 distinct (site,
+class, kind) rows. Run-queue class, every site there is: sched_pick's
+acquire over at most one entry, a sleep-queue lock (in 62 of the 110
+boots: a blocking pass); sched_enqueue_lent's one acquire (the pass's
+three sites and make_runnable_here's all arrive at it) over at most
+one, a sleep-queue lock (4 boots: the drain of a blocking pass);
+sched_requeue_lent's and the boot's own test thread's over none. Every
+serve (sched_finish's, and schedule's inlined copy) of the one lock
+held. Depth above one anywhere: a queue's lock over the blocker's
+sleep-queue lock, and sleepq_requeue's second sleep-queue lock over its
+first (t_thread); nothing else. No wake under two sleep-queue locks
+reaches a queue's lock (a sleep queue's wake goes to the destination's
+wake list, sched_stub_wake, and the enqueue is that CPU's drain); none
+under a callout lock (callout_run_due releases before it calls); the
+steal is the pick's site. Every one of 213 drop sites of every class
+found its lock the newest held; every acquire of the nine classes
+outside the scheduler found none held.
+ASSERTED, in lockorder.c, masked, in the wrappers that were already
+there. (A1) core_check, first: a run-queue-class lock (a queue's or a
+pinned queue's) taken with more than RQ_UNDER = 1 core lock held
+panics, "lock order: rq taken holding N core locks, more than 1, the
+first C, caller, cpu". It is before the order check's loop, so a
+returning acquire's check made at most one trip. (A2)
+__wrap_corelock_serve: unless the CPU's record is exactly the lock
+served it panics, "a core lock at P served on cpu holding N core
+locks, not it alone"; then it empties the record itself: no search and
+no copy (it was core_drop). Both are true by the design and not only
+by the measurement: a pass is entered from a stub or a yield with no
+core lock (preemption is off under one), or by a blocker that holds
+its sleep queue's lock and nothing else, and the pass takes one
+queue's lock at a time; outside a pass a queue's lock is taken by
+thread creation and by the requeue's test, which hold none (by
+reading their callers; the whole argument is below). They are NOT
+asserted of the callout class: callout_set and callout_cancel are
+called by whoever arms a timeout, the order allows them under a core
+lock of an earlier class, and no rule of the tree says their callers
+hold none, so "none held" there is a fact of today's callers, not of
+the design (L2a counts its trips by class instead).
+WHAT IT DISCHARGES. L1's theorem took `shallow : depth <= D` at each of
+the pass's 22 admissions and `probes <= D`, `moves <= D - 1` at the
+serve, and its figure with nothing assumed was D = 16's.
+concurrency/lockorder_held.lean: `RQ_UNDER`; the model's returning
+acquire gains A1 as a premise (`HeldReach.acquire`), and `rq_shallow`:
+a record with a run-queue lock in it has at most RQ_UNDER + 1 entries.
+concurrency/lockorder_cost.lean: `rqGate` (the test's three steps: the
+class, the load of the count, the comparison) is in `admissionCost`;
+`ADMISSION_RQ slots := ADMISSION_AT slots RQ_UNDER + 3` and
+`admission_le_rq`; `servePath`, 13 steps. scheduler/whole4_checked.lean:
+an `Admission`, the witness of a returning admission, carries `gate :
+depth <= RQ_UNDER`, the branch its path took.
+scheduler/whole4_pass.lean: `PassExtra` has no D;
+`checked_pass_bounded (hn : n <= NCPU) (d) (hr :
+Reach prog (init n) s) (hp : (s.cpu d).pc = 83) (h : CheckedPass d s σ
+base extra) : base + extra <= SCHED_MAX_C n`, SCHED_MAX_C n =
+DRAIN_BATCH * (96 + 93 n) + 663 + 558 n (`sched_max_c_eq`), 10 383 at
+n = 4 (`sched_max_c_four`); 4 883 of it the model's own steps, 22
+admissions at 90, a record and a drop (40) in each tenure counted. One
+enqueue outside a pass: 458 at n = 4 (was 635). The bound is of a
+kernel that has not panicked. What a trip for every entry of the
+record would make it: 14 343 (`sched_max_unasserted_four`; 3 more an
+admission than L1's 14 277, the test's own steps).
+STATEMENTS REPLACED, said plainly: L1's `checked_pass_bounded_at`,
+`CHECKED_AT`, `SCHED_MAX_AT`, `sched_max_at_one_four` and the old
+`sched_max_c_four` (14 277), one hour old, are gone, replaced by the
+stronger statement above; they were of returning paths of a
+core_check the kernel no longer has. `admission_le` (the one
+operation's, ADMISSION_MAX = 267) keeps its conclusion and takes the
+gate as a hypothesis its witness now carries; `admission_le_at` gave
+way to `admission_le_rq`. CHECKED_QUEUE_MAX n = 267 + 93 n
+(whole4_checked) is unchanged and still true, now slack by 177: L2
+uses 90.
+A CORRECTION to L1's entry and to F4: "the class lookup scans MAX_CPUS
+= 8 slots, 75 steps an acquire" was wrong. 75 is the whole admission
+over no entry (the lookup's 45, the way in and to the ticket, 30); the
+lookup alone is 45 of the 90.
+THE JUDGES (test/lockorder/, run by concurrency's check). held.py: the
+walk now serves as well as releases; a returned acquire of a
+run-queue-class lock over more than RQ_UNDER fails it, and so does a
+serve that returns with anything but the lock held; RQ_UNDER in the C
+is compared with the model's; two new mutants are caught (the test at
+RQ_UNDER + 1: "a run-queue lock taken over more than RQ_UNDER"; the
+serve without its count test: "a serve returned of a lock not held
+alone"), five in all. queue.py: every (slot, kind, depth, flag) with
+depth above RQ_UNDER must panic before a trip of the order check, and
+the serve's three records by two locks by two flags return or panic
+as the text says, the returning ones with one mask and the owner word
+advanced once. queue_trace.lean: the two sample traces' totals are 3
+more (334, 310).
+A CUT, not taken: a constant-time class lookup. core_class finds a
+queue's lock by scanning the MAX_CPUS slots, two comparisons a slot,
+45 steps for the last; a range test on ccb[] and the offset within a
+slot would be about 10. Estimated: 35 fewer an admission, 22 a pass,
+about 770 of the 10 383 at n = 4 (to about 9 600), and 35 off every
+one operation. It is trusted C and kernel.bin again, and the pass's
+checker cost is mostly the tenures waited behind (93 a tenure, n of
+them an operation), which a lookup does not touch. Left for whoever
+next changes lockorder.c.
+LOCKORDER_CHECK=0, for the owner, changing nothing: no test, no step
+of the gate and no script sets it; mk/flags.mk defines it and the "no
+checker" instance (4 883) is its only account.
+THE GATE, on the tree rebased over ae900ac (2026-11-28): make with no
+warning, 88 "matches", census, stubcheck, sealcheck and contractpin
+passing; test/boot/run.sh 229 checks, PASS; test/diff/run.sh 47 of
+47; build/kernel.bin sha256 9dc71111...54f79217 (main's before it:
+e6d4984a...). TWENTY MORE BOOTS A CASE, as ordered: test/boot/run.sh
+twenty times over on that kernel.bin, 20 of 20 PASS, 229 checks each,
+320 boots, no firing of either panic.
+WHY NO USER PROGRAM REACHES EITHER PANIC (asked by the coordinating
+session, 03:04 UTC, on the owner's rule's other half: what a user
+program can cause is an error to that program, never a panic). The
+110 boots are evidence; this is the argument, R throughout (by
+reading, 2026-11-28, the lines named), and it is the trusted line's
+text in arch/x86_64/INVARIANTS.md.
+(1) Where a queue's lock is taken. In a pass (loop.c: sched_pick at
+52, the drain's and the outgoing thread's sched_enqueue_home, 112 and
+wakelist.c 41); in make_runnable_here (sched.c 138 to 145, a new
+thread's first enqueue); and in text no user's call reaches with
+lending off: sched_requeue_lent (runqueue3.c; called by sched_relevel,
+which no lock calls, and by the boot's own test), the test's own
+thread (start.c 1444) and runqueue.c's enqueue and requeue, which
+nothing calls since G8p. A WAKE TAKES NONE: sched_wake and
+sched_stub_wake (sched.c 280 to 298) win the state by a CAS, push the
+thread on a wake list (lock-free) and set need-resched or send the
+reschedule interrupt; the enqueue is the drain of a later pass. So a
+wake under any number of locks takes no queue's lock, and the
+question is only what a CPU holds where a pass begins and where a
+thread is made.
+(2) What a core section calls. Every acquire of a core lock in the
+tree and the calls between it and its release were listed (a script
+over every .c and .h, 63 sections; its output read). Outside the
+scheduler's two classes a section calls leaf helpers only (the port
+reads and writes of pci.c, virtq_alloc, virtq_offer, virtq_reap and
+virtq_free, console_emit, the kva pool's and the slot arena's report
+of a bad free, a panic): none takes a lock, blocks, yields, makes a
+thread or copies from user memory. One function returns holding a
+core lock, sleepq_acquire, and each of its eleven callers is the same
+three lines: acquire, sleepq_wake_locked, release. Under a
+sleep-queue lock the calls are the queue's own list routines, the
+wake (1), the futex's copy-in (preemption off, a fault there is
+reported and takes no lock) and proc_signal_ready (a read). So a CPU
+holds two core locks in exactly two places: sleepq_requeue between
+its second acquire and its first release (sleepq.c 233 to 263), and
+a blocker's pass, its sleep queue's lock and one queue's lock at a
+time.
+(3) Where a pass begins. Not by preemption under a core lock: an
+acquire's first statement raises the CPU's preemption count
+(corelock.c 18) and the release's last lowers it (35), and the two
+involuntary entries are a release whose count reaches 0
+(corelock_prims.h 38) and an interrupt's exit that finds it 0
+(sched.c 337); a pass itself holds the count at 1 from its entry to
+its exit (loop.c 37, 73, 124), so a release inside it enters nothing.
+Core locks do not mask: a tick or a reschedule interrupt does arrive
+inside a section, its stub sets need-resched and takes no lock, and
+its exit finds the count above 0. By a call: sys_sched_yield (sys.c
+917), sched_yield (the boot's test alone), the idle loop, a thread's
+exit (thread_life.c 24 to 32, which says it holds no sleep-queue
+lock), the handoff loop of a timer or interrupt thread (handoff.c
+38), sleep_ticks (callout_glue.c 95, after callout_set has released),
+the storm test's park, and the two blocks, sleepq_block
+(sleepq_prims.h 30, from sleepq_wait_any under its one lock) and the
+turnstile's (turnstile_prims.h 20, under the chain's one lock,
+adaptive.c 37). By (2) none is called inside a core section, so the
+first seven hold none and the two blocks hold exactly their lock.
+(4) The requeue, a user's call (FUTEX_REQUEUE, sys.c 348 to 363,
+batches of FUTEX_BATCH). Holding both locks sleepq_requeue calls
+sleepq_wake_locked, next_on, unlink, the sleep queue's own enqueue
+(sleepq.c 32, a list insert, not the run queue's) and dequeue_wake,
+whose sched_wake is (1): its preempt_enable lowers the count from 3
+to 2 and enters nothing. A tick or a reschedule interrupt inside it
+finds the count 2. The first release leaves 1, the second 0 and
+then, with nothing held, the pass the wakes asked for.
+(5) The others asked about. The timeout: sleepq_timer_fn is a
+callout's function, called by callout_run_due in the timer THREAD
+(the tick's stub only posts the handoff, callout_glue.c 78 to 83)
+after the callout lock's release; sleepq_kick takes one sleep-queue
+lock, wakes by (1), releases, and the pass begins at the count's 0.
+sleep_wake the same with no lock. A cross-call's handler runs in a
+stub and is lock-free by its rule; if it interrupted a section, the
+exit finds the count above 0. The reaper (thread_reap) holds no lock
+across thread_free and wakes nobody; thread_free's own sections are
+(2)'s. Thread creation: make_runnable_here masks and enqueues; its
+callers are thread_create and its kin, which allocate first (an
+adaptive lock under a core lock already panics), and proc.c 516,
+after the fork's allocation; by (2) no core section calls any.
+What the four sites hold when make_runnable_here takes the queue's
+lock (sched.c 151, 223, 247, 260): no core lock; the measurement saw
+the record at their releases hold one entry, the lock itself. A
+user's clone reaches the second (proc.c 513 to 516) just after its
+adaptive_acquire of proc_lock, which panics with a core lock held,
+and nothing between takes one; the other three are the kernel's own
+threads' and init's (start.c, fuse_mount.c, fuse_glue.c, proc.c
+1315), after an allocation.
+So no path, a user's or the kernel's, takes a queue's lock above one
+core lock or serves a lock not held alone; the panics are of a kernel
+that broke (2) or (3), which is what an assertion is for.
+THE STRESS, beside the argument: user/t_requeue.c (new; in the
+initramfs, runnable as test/diff/run.sh build/kernel.bin t_requeue,
+not in the gate's list). Twelve waiters with timeouts of 0.2 to 3.2
+ms on sixteen words a page apart, four movers (FUTEX_REQUEUE, wake
+one, move the rest, between two words in either index order, a yield
+one time in eight), two wakers, six seconds, four CPUs.
+Ten boots of it on the asserted kernel beside the reference kernel's:
+10 of 10 agree and pass, no panic; 9 493 755 requeues between two
+words (781 531 the fewest in a boot) counting 5 796 023 waiters,
+3 063 100 waits ended, 24 573 wakes. Its mover never names one word
+twice, because of
+FOUND, F6 (by the stress's first version; reported at once; filed as
+PEB-1127; not this grain's text, NOTHING MENDED): FUTEX_REQUEUE from
+a word to itself counts one waiter once a trip. Three waiters on x:
+  futex(&x, FUTEX_REQUEUE, 0, 1000, &x)   reference 3, here 1000
+  futex(&x, FUTEX_REQUEUE, 1, 1000, &x)   reference 3, here 1001
+sleepq_requeue
+(sleepq.c 237 to 261, emitted from sleepq.lean's `requeue`): with
+the two channels equal the moved thread stays where it is, its
+channel rewritten to itself, and next_on finds it again; sys.c 353
+to 363 asks again while a batch came back full, so val2 = INT_MAX
+over one waiter with no timeout is 2^31 trips, the lock dropped
+every FUTEX_BATCH (preemptible; no signal ends it). Not unsafe and
+no lock held long; the answer is wrong and "Kernel entries
+terminate" holds of it only in the letter. t_thread's requeue rounds
+use two words, so no test saw it. For the owner of sleepq.lean and
+proc/sys.c: answer a same-word requeue as the reference does (each
+waiter once), in sys.c or by a cursor in `requeue`.
+THE ORDER IS NARROWER THAN LOCKORDER SAID, and now says so.
+concurrency/LOCKORDER and concurrency/INVARIANTS.md ("Rank order")
+allowed a queue's lock under any chain of sleep-queue locks in index
+order, up to the record's fifteen; from this landing the checker
+refuses it above one, and both files say it where the order is said.
+The model carries the refusal (lockorder_held.lean, the acquire's
+last premise).
+LEFT, for the lending switch (PEB-1099), and in the trusted line:
+RQ_UNDER = 1 is a fact of the kernel with lending off.
+sched_requeue_lent was seen over no lock because only the boot's
+test calls it; a lender will call it holding whatever the
+turnstile's walk holds, a chain's lock at least. Whoever turns
+lending on measures what sched_requeue_lent and sched_relevel are
+called under and re-states RQ_UNDER (and SCHED_MAX_C's admission,
+ADMISSION_AT slots RQ_UNDER + 3, with it); the number is not guessed
+here.
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;
 taken, 2026-11-16)
 THE PIPE'S FREE UNDER ITS OWN LOCK (G8s, 2026-11-16, 21:20 UTC; a

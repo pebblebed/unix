@@ -113,6 +113,13 @@ Kernel entries terminate. Every kernel entry ends, in a number of steps
 bounded by a constant plus the sizes of the arguments it was given,
 excluding time spent in a named wait state. There is no path by which
 the kernel spins or loops indefinitely at supervisor privilege.
+Known not to hold as cleanly as it reads, 2026-11-28 (PEB-1127;
+PLAN.md, G8p, Part 2, F6): a futex requeue of a word to itself
+counts one waiter once for each of the moves asked, so its steps are
+bounded by the count the caller passed (up to 2^31), a number and not
+a size, and its answer is not the reference kernel's; the queue's
+lock is dropped every batch and the call stays preemptible. Not
+mended yet.
 
 Invariants survive preemption. Every module's Guarantees hold at every
 point at which that module may be preempted or interrupted. Where a
@@ -143,9 +150,10 @@ Since 2026-11-28 (PLAN.md, G8p, Part 2) the scheduler's pass is bounded
 by a theorem of the text the kernel runs, in the build the kernel is:
 the loop with the enqueue that reads a thread's level under the queue's
 lock, and the default build's lock-order checker inside the pass and
-inside the tenures it waits behind (scheduler/whole4_pass.lean; 14 277
-model steps at four CPUs with nothing assumed of what the CPU holds, 4
-883 with no checker). The x86_64 expression for the whole chain is NOT
+inside the tenures it waits behind (scheduler/whole4_pass.lean; 10 383
+model steps at four CPUs, of a kernel whose checker has not panicked: it
+asserts what the count needs of the locks a CPU holds; 4 883 with no
+checker). The x86_64 expression for the whole chain is NOT
 yet restated with it: its 6 924 at four CPUs is of the enqueue before
 and of no checker, and three other masked links have no term for the
 checker (arch/x86_64/INVARIANTS.md, INTR_OFF_MAX). Until the chain's

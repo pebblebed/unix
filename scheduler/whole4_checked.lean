@@ -208,12 +208,12 @@ private theorem issued_bound {s : Sys n} (hr : Reach prog (init n) s)
     (k : Fin n) (v : Nat) {q : Nat} (fetch : Draws (s.cpu k) q)
     {rq pin key tests depth leaves}
     (lookup : QueueLookup rq pin key Loop.MAXCPUS 0 tests) (depthOK : DepthReach depth)
-    (check : Forward depth 0 leaves.length) {σ base extra}
+    (check : Forward depth 0 leaves.length) (gate : depth ≤ RQ_UNDER) {σ base extra}
     (trace : CheckedTrace q (s.g "lk_next" q) (step prog s k v) σ base extra) :
     admissionCost tests leaves + base + extra ≤ CHECKED_QUEUE_MAX n := by
   have fresh := draws_issued k v fetch
   have reach := hr.next k v
-  have before := admission_le lookup depthOK check
+  have before := admission_le lookup depthOK check gate
   have ordinary := ticket_release_bounded reach fresh trace.project
   obtain ⟨ahead, j, holder, _⟩ := ticket_ahead reach fresh
   have checker := trace.remaining reach holder
@@ -267,6 +267,8 @@ structure Admission (q : Fin (2 * Loop.MAXCPUS)) where
     (if q.val < Loop.MAXCPUS then rq q.val else pin (q.val - Loop.MAXCPUS)) Loop.MAXCPUS 0 tests
   reachableDepth : DepthReach depth
   checks : Forward depth 0 leaves.length
+  /-- core_check's first test, passed: the acquire returned. -/
+  gate : depth ≤ RQ_UNDER
 
 /-- One checked operation from wrapper entry to the release fetch-add.
 The private-array observations describe returning C paths. Ordinary
@@ -278,7 +280,7 @@ theorem checked_queue_bounded {s r : Sys n} {q : Fin (2 * Loop.MAXCPUS)} {k : Fi
     (trace : CheckedTrace q (r.g "lk_next" q) (step prog r k v) σ base extra) :
     admissionCost admit.tests admit.leaves + base + extra ≤ CHECKED_QUEUE_MAX n := by
   obtain ⟨reached, fetch⟩ := toFetch.draws hr entry
-  exact issued_bound reached k v fetch admit.lookup admit.reachableDepth admit.checks trace
+  exact issued_bound reached k v fetch admit.lookup admit.reachableDepth admit.checks admit.gate trace
 
 /-- The same bound for every ordinary awaited trace when every attached
 wrapper block is charged in full, with observations from the C paths. -/

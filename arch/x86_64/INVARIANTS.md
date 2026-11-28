@@ -25,20 +25,32 @@ chosen it is recorded here, with how it was obtained.
                  PROVED of the loop with that enqueue
                  (scheduler/whole4.lean), on n <= NCPU CPUs, in steps of
                  the CPUs awaited plus the checker's source steps
-                 charged to them: a whole pass is within SCHED_MAX_AT D
-                 n for a CPU that holds at most D core locks at its
-                 acquires (scheduler/whole4_pass.lean,
-                 checked_pass_bounded_at); with nothing assumed of D,
-                 SCHED_MAX_C n = DRAIN_BATCH * (273 + 93 n) + 1725 + 558
-                 n, 14 277 at n = 4; with D = 1, 10 317 at n = 4; with
-                 no checker (LOCKORDER_CHECK=0), SCHED_MAX n =
-                 DRAIN_BATCH * (6 + 53 n) + 123 + 318 n, 4 883 at n = 4
+                 charged to them: a whole pass is within SCHED_MAX_C n =
+                 DRAIN_BATCH * (96 + 93 n) + 663 + 558 n, 10 383 at n =
+                 4 (scheduler/whole4_pass.lean, checked_pass_bounded,
+                 sched_max_c_eq, sched_max_c_four); with no checker
+                 (LOCKORDER_CHECK=0), SCHED_MAX n = DRAIN_BATCH * (6 +
+                 53 n) + 123 + 318 n, 4 883 at n = 4
                  (scheduler/whole4_live.lean, schedule_bounded). One
                  enqueue outside a pass (make_runnable_here's): WORK_OF
-                 K n = 9 + adm + LKE (work_bounded), 635 at n = 4 in the
+                 K n = 9 + adm + LKE (work_bounded), 458 at n = 4 in the
                  default build. scheduler/INVARIANTS.md, "The scheduler
-                 is bounded", has the expression and its terms. D <= 1
-                 in the pass is by reading and is asserted by nothing.
+                 is bounded", has the expression and its terms. Nothing
+                 is assumed of what the pass's CPU holds: the checker
+                 panics where a run-queue-class lock is taken over more
+                 than RQ_UNDER = 1 core lock, and where the lock a
+                 finish serves is not the one core lock held
+                 (lockorder.c, core_check and __wrap_corelock_serve,
+                 since 2026-11-28; the owner, 2026-11-27: a panic before
+                 a state nobody has read), so the bound is of a kernel
+                 that has not panicked, and each admission is charged
+                 one trip of the order check (ADMISSION_RQ MAX_CPUS =
+                 90: the class lookup's scan of MAX_CPUS slots is 45 of
+                 it). Measured before the assertion was placed, over
+                 every boot case and every differential program (110
+                 boots): no run-queue-class acquire over more than one,
+                 the one a sleep-queue lock; every serve of the one lock
+                 held (PLAN.md, G8p, the depth assertion).
                  NOT YET CHANGED, so the expression below and its
                  figures (6 924 at n = 4) are still of the enqueue
                  before the flip and of no checker, and are NOT a bound
@@ -62,8 +74,8 @@ chosen it is recorded here, with how it was obtained.
                  thread_self; none_held) are not in the counts. L2
                  restates the chain with these; until then the Guarantee
                  "Interrupt latency" has no proved figure for the
-                 default build, and the pass alone (14 283 with the
-                 save) is already more than twice the 6 924 below.
+                 default build, and the pass alone (10 389 with the
+                 save) is already half as much again as the 6 924 below.
                  With lending off, as the tree is: nothing calls
                  sched_requeue_lent but a test (below, "boot/start.c's
                  requeue exercise"). The pass's theorem takes the cost
@@ -85,8 +97,12 @@ chosen it is recorded here, with how it was obtained.
                  checker does at a step of the pass is one of
                  scheduler/whole4_pass.lean's `PassExtra` (an admission
                  at an acquire's entry, the record at the step into a
-                 section, a run-queue lock's drop at a release, a drop
-                 at the finish's serve).
+                 section, a run-queue lock's drop at a release, the
+                 wrapped serve at the finish's); and that a returning
+                 run-queue-class admission passed core_check's first
+                 test (the `gate` of scheduler/whole4_checked.lean's
+                 `Admission`: lockorder.c has the test, and
+                 test/lockorder/held.py and queue.py run it).
                  A masked stretch is a chain: alone (no pass of the
                  scheduler inside it), or a head to the scheduler's
                  entry, a pass, and the tail of the thread switched
@@ -3523,7 +3539,12 @@ establishes is taken as an axiom by everything that runs after it.
     slot_arena_owns_lock, the class slotarena's instances), mask and
     restore the interrupt flag around those, raise the
     preemption count around an acquire's check and lower it after
-    the acquire, never to zero, or panic; so with the check passing
+    the acquire, never to zero, or panic (lockorder.h lists what
+    panics; since 2026-11-28 also a run-queue-class lock taken over
+    more than RQ_UNDER = 1 core lock, and a serve of a lock that is
+    not the one core lock the CPU holds, which the scheduler's
+    checked bound relies on: scheduler/whole4_pass.lean); so with
+    the check passing
     the kernel's behaviour is the unwrapped kernel's, but for masked
     stretches of a few dozen instructions in the wrappers. The link
     takes kstack.o as a copy with kstack_lock made global
@@ -3533,6 +3554,99 @@ establishes is taken as an axiom by everything that runs after it.
     and return masked when the function they wrap does (entry.lean's
     call sites' assumption), and intr_dispatch's counts on the thread
     it read before the call, which a stub does not switch from.
+    Trusted of the two panics of 2026-11-28 (a run-queue-class lock
+    taken over more than RQ_UNDER = 1 core lock; a serve of a lock not
+    held alone): that no path reaches them, a user program's included,
+    so they are assertions of the design and never an answer to a user's
+    call. By reading (R, 2026-11-28, the lines named; PLAN.md, G8p, Part
+    2, the depth assertion, has the measurement of 110 boots beside it
+    and the requeue stress, user/t_requeue.c):
+    (1) Where a queue's lock is taken. In a pass (loop.c: sched_pick at
+    52, the drain's and the outgoing thread's sched_enqueue_home, 112
+    and wakelist.c 41); in make_runnable_here (sched.c 138 to 145, a new
+    thread's first enqueue); and in text no user's call reaches with
+    lending off: sched_requeue_lent (runqueue3.c; called by
+    sched_relevel, which no lock calls, and by the boot's own test), the
+    test's own thread (start.c 1444) and runqueue.c's enqueue and
+    requeue, which nothing calls since G8p. A WAKE TAKES NONE:
+    sched_wake and sched_stub_wake (sched.c 280 to 298) win the state by
+    a CAS, push the thread on a wake list (lock-free) and set need-
+    resched or send the reschedule interrupt; the enqueue is the drain
+    of a later pass. So a wake under any number of locks takes no
+    queue's lock, and the question is only what a CPU holds where a pass
+    begins and where a thread is made.
+    (2) What a core section calls. Every acquire of a core lock in the
+    tree and the calls between it and its release were listed (a script
+    over every .c and .h, 63 sections; its output read). Outside the
+    scheduler's two classes a section calls leaf helpers only (the port
+    reads and writes of pci.c, virtq_alloc, virtq_offer, virtq_reap and
+    virtq_free, console_emit, the kva pool's and the slot arena's report
+    of a bad free, a panic): none takes a lock, blocks, yields, makes a
+    thread or copies from user memory. One function returns holding a
+    core lock, sleepq_acquire, and each of its eleven callers is the
+    same three lines: acquire, sleepq_wake_locked, release. Under a
+    sleep-queue lock the calls are the queue's own list routines, the
+    wake (1), the futex's copy-in (preemption off, a fault there is
+    reported and takes no lock) and proc_signal_ready (a read). So a CPU
+    holds two core locks in exactly two places: sleepq_requeue between
+    its second acquire and its first release (sleepq.c 233 to 263), and
+    a blocker's pass, its sleep queue's lock and one queue's lock at a
+    time.
+    (3) Where a pass begins. Not by preemption under a core lock: an
+    acquire's first statement raises the CPU's preemption count
+    (corelock.c 18) and the release's last lowers it (35), and the two
+    involuntary entries are a release whose count reaches 0
+    (corelock_prims.h 38) and an interrupt's exit that finds it 0
+    (sched.c 337); a pass itself holds the count at 1 from its entry to
+    its exit (loop.c 37, 73, 124), so a release inside it enters
+    nothing. Core locks do not mask: a tick or a reschedule interrupt
+    does arrive inside a section, its stub sets need-resched and takes
+    no lock, and its exit finds the count above 0. By a call:
+    sys_sched_yield (sys.c 917), sched_yield (the boot's test alone),
+    the idle loop, a thread's exit (thread_life.c 24 to 32, which says
+    it holds no sleep-queue lock), the handoff loop of a timer or
+    interrupt thread (handoff.c 38), sleep_ticks (callout_glue.c 95,
+    after callout_set has released), the storm test's park, and the two
+    blocks, sleepq_block (sleepq_prims.h 30, from sleepq_wait_any under
+    its one lock) and the turnstile's (turnstile_prims.h 20, under the
+    chain's one lock, adaptive.c 37). By (2) none is called inside a
+    core section, so the first seven hold none and the two blocks hold
+    exactly their lock.
+    (4) The requeue, a user's call (FUTEX_REQUEUE, sys.c 348 to 363,
+    batches of FUTEX_BATCH). Holding both locks sleepq_requeue calls
+    sleepq_wake_locked, next_on, unlink, the sleep queue's own enqueue
+    (sleepq.c 32, a list insert, not the run queue's) and dequeue_wake,
+    whose sched_wake is (1): its preempt_enable lowers the count from 3
+    to 2 and enters nothing. A tick or a reschedule interrupt inside it
+    finds the count 2. The first release leaves 1, the second 0 and
+    then, with nothing held, the pass the wakes asked for.
+    (5) The others asked about. The timeout: sleepq_timer_fn is a
+    callout's function, called by callout_run_due in the timer THREAD
+    (the tick's stub only posts the handoff, callout_glue.c 78 to 83)
+    after the callout lock's release; sleepq_kick takes one sleep-queue
+    lock, wakes by (1), releases, and the pass begins at the count's 0.
+    sleep_wake the same with no lock. A cross-call's handler runs in a
+    stub and is lock-free by its rule; if it interrupted a section, the
+    exit finds the count above 0. The reaper (thread_reap) holds no lock
+    across thread_free and wakes nobody; thread_free's own sections are
+    (2)'s. Thread creation: make_runnable_here masks and enqueues; its
+    callers are thread_create and its kin, which allocate first (an
+    adaptive lock under a core lock already panics), and proc.c 516,
+    after the fork's allocation; by (2) no core section calls any. What
+    the four sites hold when make_runnable_here takes the queue's lock
+    (sched.c 151, 223, 247, 260): no core lock; the measurement saw the
+    record at their releases hold one entry, the lock itself. A user's
+    clone reaches the second (proc.c 513 to 516) just after its
+    adaptive_acquire of proc_lock, which panics with a core lock held,
+    and nothing between takes one; the other three are the kernel's own
+    threads' and init's, after an allocation.
+    So no path, a user's or the kernel's, takes a queue's lock above one
+    core lock or serves a lock not held alone; the panics are of a
+    kernel that broke (2) or (3), which is what an assertion is for.
+    RQ_UNDER = 1 is of the kernel with lending off: a lender will call
+    sched_requeue_lent under what its turnstile's walk holds, and the
+    lending switch (PEB-1099) must measure that and re-state RQ_UNDER
+    before it turns lending on.
   lib/strstr.c. Trusted C, the one routine of lib/string.h not
     emitted: strstr(h, nd) returns h if nd is empty, else the first
     address in h, before h's NUL, at which strncmp(h, nd,

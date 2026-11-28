@@ -152,7 +152,7 @@ Of it, since G8p's second part (2026-11-28):
   and in the default build's, the lock-order checker's work inside
   the pass and inside the tenures it waits behind counted
   (whole4_live.lean, `pass_bounded`, `schedule_bounded`;
-  whole4_pass.lean, `checked_pass_bounded_at`; "The scheduler is
+  whole4_pass.lean, `checked_pass_bounded`; "The scheduler is
   bounded", below). (4) One enqueue outside a pass is bounded the
   same way (`work_bounded`): make_runnable_here's.
   NOT YET OF THE RUNNING TEXT, theorems of whole3.lean's program,
@@ -683,33 +683,44 @@ and the pass's own steps between them. Its instances:
   longer, because that ranking budgeted n tenures ahead of a ticket
   and this one the n - 1 there can be (`wait_le`);
   in the default build, with concurrency/lockorder_cost.lean's
-  counts (record 22, drop 18 of a run-queue lock, the newest held;
-  admission ADMISSION_AT MAX_CPUS D for a CPU that holds at most D
-  core locks at its acquires), SCHED_MAX_AT D n
-  (`checked_pass_bounded_at`). With nothing assumed of D (the
-  record's size, 16): SCHED_MAX_C n = DRAIN_BATCH * (273 + 93 * n)
-  + 1725 + 558 * n (`sched_max_c_eq`), 14 277 at n = 4
-  (`sched_max_c_four`). With D = 1: 10 317 at n = 4
-  (`sched_max_at_one_four`). That a CPU in the pass holds at most
-  one core lock where it acquires (a blocker's sleep-queue lock,
-  held across the switch to the finish's serve) is so BY READING
-  and is no theorem: it is a fact of every caller of schedule, and
-  the checker does not assert it. Until it is asserted or proved
-  the bound of the default build is D = 16's.
-The finish's corelock_serve is the wrapper's drop of a sleep-queue
-lock and then the real serve, one `prim` step of the program; it is
-charged `serve` (at depth D, dropCost D (D - 1); 213 at 16), on the
-finish's blocked arm, which is shorter than the yielding arm's
-enqueue, so it is in no figure. One enqueue outside a pass, from the
-thread's assignment through the preempt_enable after its release:
-WORK_OF K n = 9 + adm + LKE (`work_bounded`), 208 at n = 4 with
-nothing charged and 635 in the default build at D = 16. On
-executions (whole4_sim.py: 3 529 passes of one to four CPUs, both
-builds ranked at every step): the ranking never rose; the longest
-pass seen was 1 962 of the 5 247 the bound is at the program's own
-batch of two and n = 4 (2 170 of 3 759 at n = 2), so on random and
-crowding schedules the bound is slack by about 2.5: every one of
-the 22 operations is budgeted behind n - 1 whole tenures.
+  counts (record 22; drop 18 of a run-queue lock, the newest held;
+  admission ADMISSION_RQ MAX_CPUS = 90: the class lookup's scan of
+  the MAX_CPUS slots, 45; the way in and to the ticket, 30; the
+  test below, 3; one trip of the order check, 12),
+  SCHED_MAX_C n = DRAIN_BATCH * (96 + 93 * n) + 663 +
+  558 * n (`checked_pass_bounded`, `sched_max_c_eq`), 10 383 at
+  n = 4 (`sched_max_c_four`). The order check makes a trip a core
+  lock the CPU holds, and nothing is assumed of how many those are:
+  the checker panics where a run-queue-class lock is taken over
+  more than RQ_UNDER = 1 core lock (concurrency/lockorder.c,
+  core_check's first test, since 2026-11-28; the owner, 2026-11-27:
+  a panic before a state nobody has read). The one is the
+  sleep-queue lock a blocker holds across its pass, to the finish's
+  serve. So the bound is of a kernel that has not panicked, and
+  the witness of a returning admission carries the test passed
+  (whole4_checked.lean, `Admission.gate`). Were a trip charged for
+  every entry of the record, 16, the same pass would be 14 343
+  (`sched_max_unasserted_four`).
+The finish's corelock_serve is the wrapper's and then the real serve,
+one `prim` step of the program. The wrapper panics unless the lock is
+the one core lock the CPU holds, and empties the record: no search
+and no copy, 13 steps (`servePath`), charged `serve` on the finish's
+blocked arm, which is shorter than the yielding arm's enqueue, so it
+is in no figure. One enqueue outside a pass, from the thread's
+assignment through the preempt_enable after its release: WORK_OF K n
+= 9 + adm + LKE (`work_bounded`), 208 at n = 4 with nothing charged
+and 458 in the default build. On executions (whole4_sim.py: 3 529
+passes of one to four CPUs, both builds ranked at every step): the
+ranking never rose; the longest pass seen was 1 077 of the 3 831 the
+bound is at the program's own batch of two and n = 4 (1 108 of 2 343
+at n = 2), so on random and crowding schedules the bound is slack by
+more than 2: every one of the 22 operations is budgeted behind n - 1
+whole tenures. On the kernel (the checker's record probed at every core
+lock's acquire, release and serve over every boot case and every
+differential program, 110 boots, before the assertion was placed): no
+run-queue-class lock was taken over more than one core lock, the one
+a sleep-queue lock; every serve was of the one lock held; every drop
+of every class found its lock the newest.
 
 What the cap on threads bounds. At most THREADS_MAX threads are
 alive (threads/INVARIANTS.md, "Threads are capped": at most

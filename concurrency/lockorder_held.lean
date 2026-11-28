@@ -10,6 +10,13 @@ Over the executions in which both return, nothing is ever recorded
 above a run-queue lock: under one, core_check refuses every class.
 The drop of a run-queue lock therefore compares once and moves nothing.
 
+core_check also panics when a run-queue-class lock is taken with more
+than RQ_UNDER core locks held (the assertion of 2026-11-28; PLAN.md,
+G8p): the returning acquire of one found at most RQ_UNDER entries, so
+its order check made at most that many trips (`rq_over`), and a record
+with a run-queue lock in it has at most RQ_UNDER + 1 entries
+(`rq_shallow`).
+
 A lock is its address and its class is core_class's, a function of the
 address. The model takes the check and the append as one step. Between
 them only interrupt stubs run on the CPU (preemption is off), and a stub
@@ -43,12 +50,17 @@ def refuses (cls : Nat → CoreClass) (held l : Nat) : Bool :=
     (cls held == cls l && (cls l != .sleepq || decide (l ≤ held))) ||
     ((cls held).leaf && !(cls l).leaf)
 
+/-- lockorder.c's RQ_UNDER: what a run-queue-class lock may be taken
+under, the sleep-queue lock a blocker holds across its pass. -/
+def RQ_UNDER : Nat := 1
+
 /-- One CPU's core_held, oldest first, over returning acquires and drops.
-The acquire's capacity test is the panic before the append. -/
+The acquire's capacity test is the panic before the append; its last
+premise is core_check's first test, of a run-queue-class lock. -/
 inductive HeldReach (cls : Nat → CoreClass) : List Nat → Prop where
   | initial : HeldReach cls []
   | acquire {h l} : HeldReach cls h → (∀ e ∈ h, refuses cls e l = false) →
-      h.length ≠ CORE_DEPTH → HeldReach cls (h ++ [l])
+      h.length ≠ CORE_DEPTH → (cls l = .rq → h.length ≤ RQ_UNDER) → HeldReach cls (h ++ [l])
   | drop {pre post l} : HeldReach cls (pre ++ l :: post) → l ∉ post →
       HeldReach cls (pre ++ post)
 
@@ -56,7 +68,7 @@ theorem held_depth {cls : Nat → CoreClass} {h : List Nat} (r : HeldReach cls h
     DepthReach h.length := by
   induction r with
   | initial => exact .initial
-  | acquire _ _ room ih => simpa using DepthReach.append ih room
+  | acquire _ _ room _ ih => simpa using DepthReach.append ih room
   | drop _ _ ih =>
     apply DepthReach.drop
     simp only [List.length_append, List.length_cons] at ih ⊢
@@ -67,7 +79,7 @@ theorem held_ordered {cls : Nat → CoreClass} {h : List Nat} (r : HeldReach cls
     h.Pairwise (fun a b => refuses cls a b = false) := by
   induction r with
   | initial => exact .nil
-  | acquire _ ok _ ih =>
+  | acquire _ ok _ _ ih =>
     exact List.pairwise_append.2 ⟨ih, List.pairwise_singleton _ _,
       fun a ha b hb => by simp at hb; subst hb; exact ok a ha⟩
   | drop _ _ ih =>
@@ -96,6 +108,33 @@ theorem rq_below {cls : Nat → CoreClass} {h : List Nat} {l : Nat} (queue : cls
   intro e he
   have := ok e he
   cases c : cls e <;> simp_all [refuses, CoreClass.rank, CoreClass.leaf]
+
+/-- A record with a run-queue lock in it is short: the lock is the
+newest (`rq_newest`) and was taken over at most RQ_UNDER. -/
+theorem rq_shallow {cls : Nat → CoreClass} {h : List Nat} (r : HeldReach cls h) :
+    ∀ l ∈ h, cls l = .rq → h.length ≤ RQ_UNDER + 1 := by
+  induction r with
+  | initial => intro l hl; simp at hl
+  | @acquire h l' _ ok _ gate _ =>
+    intro l hl queue
+    rcases List.mem_append.1 hl with hin | hin
+    · have := ok l hin
+      rw [rq_refuses_all cls queue l'] at this
+      contradiction
+    · simp only [List.mem_singleton] at hin
+      subst hin
+      have := gate queue
+      simp only [List.length_append, List.length_cons, List.length_nil]
+      omega
+  | @drop pre post l' _ _ ih =>
+    intro l hl queue
+    have hin : l ∈ pre ++ l' :: post := by
+      rcases List.mem_append.1 hl with h | h
+      · exact List.mem_append_left _ h
+      · exact List.mem_append_right _ (List.mem_cons_of_mem _ h)
+    have := ih l hin queue
+    simp only [List.length_append, List.length_cons] at this ⊢
+    omega
 
 theorem findHeld_hit {held : Nat → Nat} {lock n : Nat} {r : Found}
     (found : findHeld held lock n = some r) : held (r.pos - 1) = lock := by

@@ -840,9 +840,9 @@ Map of the source tree:
                          a pass (work_bounded)
       whole4_pass.lean   the whole checked pass: SCHED_MAX of the
                          running text in the default build
-                         (checked_pass_bounded_at), 14 277 at four
-                         CPUs with nothing assumed of what the
-                         CPU holds
+                         (checked_pass_bounded), 10 383 at four
+                         CPUs; what it needs of the locks held
+                         the checker asserts
       whole4_sim.py      the two listings side by side, and the
                          pass's ranking with the checker's
                          charges, on executions
@@ -1253,6 +1253,11 @@ Map of the source tree:
                          t_grow (c26's, its select lines differing until
                          the switch) in the image and not in its list;
                          t_link test/link's;
+                         t_requeue the requeue stress (G8p: futex
+                         requeues, timed waits and wakes from every
+                         CPU, under the lock-order check's depth
+                         assertion), in the image and not in the
+                         gate's list;
                          t_net the boot test's judge of /dev/net0, run
                          as init; t_cap the boot test's judge of the
                          cap on threads, run as init with a small

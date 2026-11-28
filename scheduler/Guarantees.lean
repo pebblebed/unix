@@ -706,26 +706,27 @@ theorem bounded_schedule_running {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loo
   Scheduler.Whole4.schedule_bounded hn d hr hp ha
 
 open Model in
-/-- whole4_pass.lean, `checked_pass_bounded_at`: the same pass with the
-default build's lock-order checker charged, for a CPU that holds at
-most D core locks at its acquires. -/
-theorem bounded_pass_checked {n D : Nat} {s : Sys n}
-    (hD : D ≤ Concurrency.LockOrder.CORE_DEPTH) (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
+/-- whole4_pass.lean, `checked_pass_bounded`: the same pass with the
+default build's lock-order checker charged. Nothing is assumed of
+what the CPU holds at its acquires: the checker panics where it is
+more than one core lock (lockorder.c, RQ_UNDER). -/
+theorem bounded_pass_checked {n : Nat} {s : Sys n}
+    (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
     (hr : Reach Scheduler.Whole4.prog (init n) s) (hp : (s.cpu d).pc = 83) {σ : Trace n}
-    {base extra : Nat} (h : Scheduler.Whole4.CheckedPass D d s σ base extra) :
-    base + extra ≤ Scheduler.Whole4.SCHED_MAX_AT D n :=
-  Scheduler.Whole4.checked_pass_bounded_at hD hn d hr hp h
+    {base extra : Nat} (h : Scheduler.Whole4.CheckedPass d s σ base extra) :
+    base + extra ≤ Scheduler.Whole4.SCHED_MAX_C n :=
+  Scheduler.Whole4.checked_pass_bounded hn d hr hp h
 
 def schedulerBounded : Row where
   guarantee := "The scheduler is bounded"
   status := .backedInPart
   theorems := [``Scheduler.Whole3.schedule_bounded, ``Scheduler.Whole3.tenure_bounded,
     ``Scheduler.Whole3.drain_bounded, ``Scheduler.Whole4.pass_bounded,
-    ``Scheduler.Whole4.schedule_bounded, ``Scheduler.Whole4.checked_pass_bounded_at,
+    ``Scheduler.Whole4.schedule_bounded, ``Scheduler.Whole4.checked_pass_bounded,
     ``Scheduler.Whole4.work_bounded, ``Scheduler.Whole4.sched_max_c_four]
   «instance» := [whole3, "on every schedule, counting the steps of the CPU waited on",
     whole4,
-    "the checked pass: a `CheckedPass D` trace of whole4's prog, each awaited step counted once and with the checker's work at it by a `PassExtra` witness (concurrency/lockorder_cost.lean's counts of the returning C paths); SCHED_MAX_AT 16 4 = 14277 with nothing assumed of the depth, SCHED_MAX_AT 1 4 = 10317, SCHED_MAX 4 = 4883 with no checker; that a pass's CPU holds at most one core lock at its acquires is read, asserted by nothing"]
+    "the checked pass: a `CheckedPass` trace of whole4's prog, each awaited step counted once and with the checker's work at it by a `PassExtra` witness (concurrency/lockorder_cost.lean's counts of the returning C paths); SCHED_MAX_C 4 = 10383, SCHED_MAX 4 = 4883 with no checker; of a kernel that has not panicked: that a run-queue-class lock is taken over at most one core lock, and that the lock served at a finish is the one held, are the checker's own assertions (concurrency/lockorder.c, RQ_UNDER and __wrap_corelock_serve), and a returning path's witness carries the test passed"]
   trusted := ["scheduler/loop_prims.h, runqueue_prims.h, wakelist_prims.h: the primitives the emitted C calls"]
   notCovered := [
     "Steps are model steps of the CPU waited on at the time; the all-CPU form (schedule_fair) needs F, which no theorem bounds of the hardware.",

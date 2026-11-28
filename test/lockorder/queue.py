@@ -33,15 +33,20 @@ def queue_prefix(signature, next_path):
 
 
 defs = [re.search(r"(?m)^#define MAX_CPUS \d+.*$", ccb)[0],
-        re.search(r"(?m)^#define CORE_DEPTH \d+$", checker)[0]]
+        re.search(r"(?m)^#define CORE_DEPTH \d+$", checker)[0],
+        re.search(r"(?m)^#define RQ_UNDER \d+$", checker)[0]]
 setup = r"""
 #include <assert.h>
+#include <setjmp.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #define NSLEEPQ 1
-#define panic(...) abort()
+/* A panic aborts, but where the exercise expects one (catcher set). */
+static jmp_buf *catcher;
+static _Noreturn void panicked(void) { if (catcher != NULL) longjmp(*catcher, 1); abort(); }
+#define panic(...) panicked()
 #define SCHED_YIELD 1
 struct corelock { uint64_t next, owner; };
 struct ccb { struct corelock rq_lock, pin_lock; uint64_t preempt_count, need_resched; };
@@ -87,17 +92,39 @@ parts = [*defs, setup, checker[checker.index("enum layer {"):checker.index("stat
          function(prims, "static inline void preempt_enable(void)"),
          acquire.replace("void corelock_acquire", "void __real_corelock_acquire"),
          release.replace("void corelock_release", "void __real_corelock_release"),
+         function(core, "void corelock_serve(struct corelock *l)").replace(
+             "void corelock_serve", "void __real_corelock_serve"),
          function(checker, "void __wrap_corelock_acquire(struct corelock *l)"), drop,
-         function(checker, "void __wrap_corelock_release(struct corelock *l)")]
+         function(checker, "void __wrap_corelock_release(struct corelock *l)"),
+         function(checker, "void __wrap_corelock_serve(struct corelock *l)")]
 
 exercise = r"""
 int main(void) {
     struct corelock older[CORE_DEPTH] = {0};
-    unsigned cases = 0;
+    unsigned cases = 0, serves = 0, refused = 0;
     for (unsigned slot = 0; slot < MAX_CPUS; slot++)
     for (unsigned pin = 0; pin <= 1; pin++)
     for (unsigned depth = 0; depth < CORE_DEPTH; depth++)
     for (unsigned was = 0; was <= 1; was++) {
+        if (depth > RQ_UNDER) {
+            /* Over more than RQ_UNDER held the acquire panics, and
+             * before its order check makes a trip. */
+            me = (slot + 1) % MAX_CPUS;
+            core_held[me].n = depth;
+            enabled = was;
+            checks = 0;
+            jmp_buf here;
+            catcher = &here;
+            if (setjmp(here) == 0) {
+                __wrap_corelock_acquire(pin ? &ccb[slot].pin_lock : &ccb[slot].rq_lock);
+                assert(!"a run-queue lock taken over more than RQ_UNDER");
+            }
+            catcher = NULL;
+            assert(checks == 0);
+            core_held[me].n = 0;
+            refused++;
+            continue;
+        }
         me = (slot + 1) % MAX_CPUS;
         struct corelock *lock = pin ? &ccb[slot].pin_lock : &ccb[slot].rq_lock;
         struct core_held *h = &core_held[me];
@@ -125,7 +152,42 @@ int main(void) {
         assert(ccb[me].preempt_count == depth && schedules == (depth == 0));
         cases++;
     }
-    printf("checked queues: %u paths, both lock kinds and interrupt states\n", cases);
+    /* The serve: the one lock held, served with one mask and no
+     * search; anything else held, or another lock, panics. */
+    for (unsigned held = 0; held <= 2; held++)
+    for (unsigned other = 0; other <= 1; other++)
+    for (unsigned was = 0; was <= 1; was++) {
+        me = 0;
+        struct core_held *h = &core_held[me];
+        h->n = held;
+        h->lock[0] = &sleepq_lock[other];
+        h->cls[0] = CORE_SLEEPQ;
+        h->lock[1] = &sleepq_lock[1 - other];
+        h->cls[1] = CORE_SLEEPQ;
+        enabled = was;
+        masks = restores = 0;
+        uint64_t owner = sleepq_lock[0].owner;
+        jmp_buf here;
+        catcher = &here;
+        bool returned = false;
+        if (setjmp(here) == 0) {
+            __wrap_corelock_serve(&sleepq_lock[0]);
+            returned = true;
+        }
+        catcher = NULL;
+        assert(returned == (held == 1 && other == 0));
+        if (returned) {
+            assert(h->n == 0 && sleepq_lock[0].owner == owner + 1);
+            assert(enabled == (bool)was && masks == 1 && restores == 1);
+            serves++;
+        } else {
+            assert(sleepq_lock[0].owner == owner);
+            refused++;
+        }
+    }
+    printf("checked queues: %u paths, both lock kinds and interrupt states; %u serves of the one"
+           " lock held; %u panics, over more than RQ_UNDER = %u held and at a serve not alone\n",
+           cases, serves, refused, RQ_UNDER);
 }
 """
 with tempfile.TemporaryDirectory() as tmp:

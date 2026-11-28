@@ -223,13 +223,25 @@ static const char *core_first_held(void)
     return h->n == 0 ? "" : core_name[h->cls[0]];
 }
 
+/* What a run-queue-class lock may be taken under: one core lock, the
+ * sleep-queue lock a blocker holds across its pass. The scheduler's
+ * bound on a checked pass counts core_check's trips at its acquires
+ * and the record at its serve (scheduler/whole4_pass.lean), and both
+ * are asserted here, not assumed (the owner, 2026-11-27: a panic
+ * before a state nobody has read). */
+#define RQ_UNDER 1
+
 /* Taking l of class c: the order against what this CPU holds. A class
  * after c held panics; so does c itself held, but for sleepq, whose
  * instances a requeue nests in index order (sleepq.c, the lower
  * first), where the index must be above every one held; so does any
- * class but a scheduler one held under a scheduler one (a leaf). */
+ * class but a scheduler one held under a scheduler one (a leaf); so
+ * does a run-queue-class lock taken with more than RQ_UNDER held. */
 static void core_check(struct core_held *h, struct corelock *l, uint64_t c, void *caller)
 {
+    if (c == CORE_RQ && h->n > RQ_UNDER)
+        panic("lock order: rq taken holding %lu core locks, more than %d, the first %s, "
+              "caller %p, cpu %lu", h->n, RQ_UNDER, core_name[h->cls[0]], caller, cpu_id());
     for (uint64_t i = 0; i < h->n; i++) {
         uint64_t d = h->cls[i];
         bool bad = d > c || (d == c && (c != CORE_SLEEPQ || h->lock[i] >= l)) ||
@@ -306,9 +318,17 @@ void __wrap_corelock_release(struct corelock *l)
     __real_corelock_release(l);
 }
 
+/* The lock served is the blocker's, the one core lock this CPU holds
+ * at a pass's finish: anything else held there panics. */
 void __wrap_corelock_serve(struct corelock *l)
 {
-    core_drop(l, __builtin_return_address(0));
+    bool was = intr_disable();
+    struct core_held *h = core_mine();
+    if (h->n != 1 || h->lock[0] != l)
+        panic("lock order: a core lock at %p served on cpu %lu holding %lu core locks, not it "
+              "alone, caller %p", (void *)l, cpu_id(), h->n, __builtin_return_address(0));
+    h->n = 0;
+    intr_set(was);
     __real_corelock_serve(l);
 }
 

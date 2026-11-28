@@ -548,6 +548,12 @@ panics), but for the scheduler layer's core classes, sleepq and rq
 today: they are leaves (LOCKORDER, the owner's ruling of 2026-11-15),
 exempt from that check, and any other core lock taken under one of
 them panics. No other class is exempt.
+A run-queue-class lock taken with more than one core lock held on
+the CPU panics ("rq taken holding ..."), and so does a serve of a
+lock that is not the one core lock held ("served ... not it alone"):
+the scheduler's checked bound counts on both (lockorder.h; PLAN.md,
+G8p, the depth assertion). A new path that takes a queue's lock
+under two core locks needs the bound restated, not the test raised.
 The checker's six boot exercises, kernels that each take a lock out
 of order and pass on the panic naming both (and one, a scheduler
 class under the demo lock, that must not panic), are kept by the tag

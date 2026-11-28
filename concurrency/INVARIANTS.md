@@ -618,11 +618,29 @@ One proved bound relies on the check, of its returning paths alone
 core wrappers' work (lockorder_cost.lean), and on those paths a
 run-queue lock is the newest entry of its CPU's record, because the
 check refuses every core class under one (lockorder_held.lean,
-rq_newest; test/lockorder/held.py walks the C against it, and three
+rq_newest; test/lockorder/held.py walks the C against it, and five
 mutants of the check fail it). So the lock's release compares once
-and moves no entry. What lies under it the check bounds only by
-class and capacity: classes before rq, each once but sleepq, whose
-chain ascends, at most CORE_DEPTH - 1 entries.
+and moves no entry. What lies under it the check bounds by an
+assertion of its own (since 2026-11-28; the owner, 2026-11-27, a
+panic before a state nobody has read): a run-queue-class lock taken
+with more than RQ_UNDER = 1 core lock held on the CPU panics, the
+one being the sleep-queue lock a blocker holds across its pass
+(lockorder_held.lean, the acquire's last premise and rq_shallow). And
+the serve of a blocking pass's finish panics unless the lock served
+is the one core lock the CPU holds. The scheduler's bound on a whole
+checked pass counts one trip of the order check an acquire, and no
+search at the serve, on these two (scheduler/whole4_pass.lean,
+checked_pass_bounded); it is of a kernel that has not panicked.
+This is narrower than the rank order above, which allows a run-queue
+lock under any chain of sleep-queue locks in index order: above one
+core lock it is refused. No path takes one there, a user's requeue
+included (its wakes under two sleep-queue locks go to the wake
+lists and take no run-queue lock, and no pass begins while a core
+lock holds the preemption count above 0); the argument, by reading,
+is arch/x86_64/INVARIANTS.md's line for concurrency/lockorder.c.
+RQ_UNDER = 1 is of the kernel with lending off: a lender will call
+the requeue under its turnstile's locks, and the lending switch
+measures that and re-states it.
 
 Core sections are bounded. No core lock is held for more than CORE_MAX
 instructions, proved per critical section by step counting. The first

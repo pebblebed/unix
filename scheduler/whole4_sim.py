@@ -207,9 +207,10 @@ class Costs:
 
 
 PLAIN = Costs()
-# concurrency/lockorder_cost.lean: ADMISSION_MAX 8, recordPath.length,
-# QUEUE_DROP_MAX; the serve's drop at the generic worst, dropCost 16 15.
-CHECKED = Costs(adm=267, rec=22, drop=18, serve=213)
+# concurrency/lockorder_cost.lean: ADMISSION_RQ 8 (a run-queue-class
+# lock is taken over at most RQ_UNDER = 1 core lock, or the checker
+# panics), recordPath.length, QUEUE_DROP_MAX, servePath.length.
+CHECKED = Costs(adm=90, rec=22, drop=18, serve=13)
 
 
 def L(c, x): return c["l"].get(x, 0)

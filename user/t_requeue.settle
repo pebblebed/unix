@@ -1,0 +1,6 @@
+60
+Copyright 2026 Pebblebed Management Company, LLC.
+t_requeue's settle of its own (test/diff/run.sh; PLAN.md, G8p,
+Part 2, the depth assertion). Its work is by the clock: six seconds
+of requeues, waits and wakes, then the joins, a waiter's last
+timeout at most. The boot waits for "t: done", 60 s at most.

@@ -44,7 +44,9 @@ leaves = [name.strip() for name in leaf_line.split("|")]
 defs = [re.search(r"(?m)^#define MAX_CPUS \d+.*$", ccb)[0],
         re.search(r"(?m)^#define NSLEEPQ \d+.*$", sleepq)[0],
         re.search(r"(?m)^#define VIRTQ_LOCKS\s+\d+.*$", virtq)[0],
-        re.search(r"(?m)^#define CORE_DEPTH \d+$", checker)[0]]
+        re.search(r"(?m)^#define CORE_DEPTH \d+$", checker)[0],
+        re.search(r"(?m)^#define RQ_UNDER \d+$", checker)[0]]
+assert re.search(r"def RQ_UNDER : Nat := (\d+)", model)[1] == defs[-1].split()[-1], "RQ_UNDER"
 setup = r"""
 #include <assert.h>
 #include <setjmp.h>
@@ -93,6 +95,12 @@ static void __real_corelock_release(struct corelock *l)
     l->held = false;
     preempt_enable();
 }
+/* The serve leaves the count to the scheduler (corelock.c). */
+static void __real_corelock_serve(struct corelock *l)
+{
+    assert(l->held);
+    l->held = false;
+}
 """
 
 walk = r"""
@@ -108,7 +116,7 @@ static unsigned npool;
 static void add(struct corelock *l, unsigned count) { while (count--) pool[npool++] = l++; }
 
 #define CPUS (MAX_CPUS < 4 ? MAX_CPUS : 4)
-static unsigned walks, acquires, refused, queue_drops, deepest, deepest_under, stubs;
+static unsigned walks, acquires, refused, queue_drops, deepest, deepest_under, stubs, serves;
 
 static void fail(const char *what)
 {
@@ -138,9 +146,10 @@ static void check_record(unsigned cpu)
         deepest = h->n;
 }
 
-/* One attempt, as the walk or a stub. Returns whether it returned; a
- * panic leaves no trace, as the walk follows executions that return. */
-static bool attempt(bool take, struct corelock *l)
+/* One attempt, as the walk or a stub: an acquire (take 1), a release
+ * (0) or a serve (2). Returns whether it returned; a panic leaves no
+ * trace, as the walk follows executions that return. */
+static bool attempt(int take, struct corelock *l)
 {
     struct core_held saved = core_held[me];
     struct ccb counts = ccb[me];
@@ -162,13 +171,27 @@ static bool attempt(bool take, struct corelock *l)
     uint64_t c = core_class(l, NULL);
     uint64_t below = core_held[me].n;
     probes = moves = 0;
-    if (take)
+    if (take == 1)
         __wrap_corelock_acquire(l);
-    else
+    else if (take == 0)
         __wrap_corelock_release(l);
+    else
+        __wrap_corelock_serve(l);
     catcher = outer;
+    if (take == 2) {
+        /* lockorder_held.lean's drop of the one entry: HeldReach [l]
+         * to HeldReach []. */
+        if (below != 1 || saved.lock[0] != l || core_held[me].n != 0)
+            fail("a serve returned of a lock not held alone");
+        if (enabled != was || ccb[me].preempt_count != counts.preempt_count)
+            fail("the flag or the count changed at a serve");
+        serves++;
+        return true;
+    }
     if (take) {
         acquires++;
+        if (c == CORE_RQ && below > RQ_UNDER)
+            fail("a run-queue lock taken over more than RQ_UNDER");
         if (c == CORE_RQ && below > deepest_under)
             deepest_under = below;
     } else if (c == CORE_RQ) {
@@ -262,7 +285,12 @@ int main(void)
             me = (unsigned)draw(cpus);
             enabled = draw(2);
             struct core_held *h = &core_held[me];
-            if (h->n > 0 && draw(10) < rate) {
+            if (h->n > 0 && draw(16) == 0) {
+                struct corelock *l = h->lock[draw(h->n)];
+                bool alone = h->n == 1;
+                if (attempt(2, l) != alone)
+                    fail("a serve of the one lock held panicked");
+            } else if (h->n > 0 && draw(10) < rate) {
                 if (!attempt(false, h->lock[draw(h->n)]))
                     fail("a release of a held lock panicked");
             } else {
@@ -273,8 +301,9 @@ int main(void)
         }
     }
     printf("core_held: %u walks, %u acquires returned and %u refused, %u in stubs;"
-           " %u run-queue drops, each the newest entry; deepest %u, under a run-queue lock %u\n",
-           walks, acquires, refused, stubs, queue_drops, deepest, deepest_under);
+           " %u run-queue drops, each the newest entry; %u serves, each of the one lock held;"
+           " deepest %u, under a run-queue lock %u\n",
+           walks, acquires, refused, stubs, queue_drops, serves, deepest, deepest_under);
 }
 """
 
@@ -294,11 +323,15 @@ parts = [*defs, setup, f"#define LEAF(c) ({leaf_test})",
                                "h->lock[i - 1] != l", "(probes++, h->lock[i - 1] != l)"),
                     "h->cls[i - 1] = h->cls[i];", "h->cls[i - 1] = h->cls[i]; moves++;"),
          function(checker, "void __wrap_corelock_release(struct corelock *l)"),
+         "@SERVE@",
          walk]
 check = function(checker, "static void core_check(struct core_held *h, struct corelock *l, uint64_t c, void *caller)")
 
 # Each mutant weakens one clause of core_check that the claim needs.
+serve = function(checker, "void __wrap_corelock_serve(struct corelock *l)")
+
 mutants = {
+    "under": ("if (c == CORE_RQ && h->n > RQ_UNDER)", "if (c == CORE_RQ && h->n > RQ_UNDER + 1)"),
     "leaf": ("d > c || (d == c && (c != CORE_SLEEPQ || h->lock[i] >= l)) ||\n"
              "                   (core_leaf(d) && !core_leaf(c))",
              "d > c || (d == c && (c != CORE_SLEEPQ || h->lock[i] >= l))"),
@@ -308,10 +341,10 @@ mutants = {
 }
 
 
-def run(tmp, name, body):
+def run(tmp, name, body, serve_body=serve):
     source = Path(tmp) / f"{name}.c"
     exe = Path(tmp) / name
-    source.write_text("\n".join(parts).replace("@CHECK@", body))
+    source.write_text("\n".join(parts).replace("@CHECK@", body).replace("@SERVE@", serve_body))
     # This judge runs on the build host (including macOS), like run.py.
     cc = shlex.split(os.environ.get("CC_FOR_BUILD", "cc"))
     subprocess.run([*cc, "-std=c11", "-O1", "-Wall", "-Werror", "-o", exe, source], check=True)
@@ -329,4 +362,9 @@ with tempfile.TemporaryDirectory() as tmp:
         if result.returncode == 0:
             sys.exit(f"core_held: mutant {name} not caught")
         caught.append(f"{name} ({result.stdout.strip().removeprefix('core_held: ').split(',')[0]})")
+    alone = instrument(serve, "h->n != 1 || h->lock[0] != l", "h->lock[0] != l")
+    result = run(tmp, "alone", check, alone)
+    if result.returncode == 0:
+        sys.exit("core_held: mutant alone not caught")
+    caught.append(f"alone ({result.stdout.strip().removeprefix('core_held: ').split(',')[0]})")
     print("core_held: mutants caught: " + "; ".join(caught))

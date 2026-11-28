@@ -59,6 +59,7 @@ file bin/t_getcwd 755 user/bin/t_getcwd.elf
 file bin/t_vmshare 755 user/bin/t_vmshare.elf
 file bin/t_execrace 755 user/bin/t_execrace.elf
 file bin/t_udp 755 user/bin/t_udp.elf
+file bin/t_requeue 755 user/bin/t_requeue.elf
 file bin/t_tmpstress 755 user/bin/t_tmpstress.elf
 file bin/t_rdfault 755 user/bin/t_rdfault.elf
 # busybox (tools/busybox-build.sh) and its applets as hard links: one
