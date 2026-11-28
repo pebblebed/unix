@@ -16,10 +16,14 @@ The run queue that reads a thread's level under its lock (PLAN.md,
 G8's list (c), G8o). The third family: scheduler/runqueue2.lean's
 queue, doubly linked lists by level under a core lock, with the
 entry and the requeue mended for a kernel that lends priority. The
-source of runqueue3.c (scheduler/runqueue3_gen.lean). The second
-family stands beside it, and is what the kernel calls, until
-scheduler/whole3.lean, which has the second's enqueue at its three
-sites, is ported here (expand, port, contract).
+source of runqueue3.c (scheduler/runqueue3_gen.lean). It is what the
+kernel calls since 2026-11-16 (G8p): sched_enqueue_home is
+sched_enqueue_lent. The loop with this enqueue at its three sites is
+scheduler/whole4.lean, which refines scheduler/whole3.lean, the loop
+with the second family's enqueue; scheduler/INVARIANTS.md, "What the
+kernel runs", says which theorems are of which. The second family
+(runqueue2.lean) stands beside it: its pick is this family's text,
+and whole3's proofs are what the refinement reads.
 
 ## Why
 

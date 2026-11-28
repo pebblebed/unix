@@ -515,21 +515,22 @@ chosen it is recorded here, with how it was obtained.
                  timer thread's steps from a pop to its clearing of
                  the running word, the function's call one of them
                  (time/callout_round.lean, `pop_bounded`)
-  S              unbound; at least SCHED_MAX n = DRAIN_BATCH * (41
-                 + 53 n) + 428 + 318 n model steps on n CPUs, the
-                 lock waits and the drain of at most DRAIN_BATCH
-                 threads inside it, counted in steps of the CPUs
-                 waited on (scheduler/whole3_live.lean,
-                 schedule_bounded; THREADS_MAX * (40 + 53 n) + 419
-                 + 318 n until X12b; 899 + 954 n until 2026-11-15,
-                 with the model's twelve threads for the cap;
-                 a theorem of runqueue2.lean's enqueue, which the
-                 kernel no longer calls. Of the running text
-                 (scheduler/whole4_live.lean, whole4_pass.lean;
-                 G8p): SCHED_MAX n = DRAIN_BATCH * (6 + 53 n) + 123
-                 + 318 n with no checker, and SCHED_MAX_C n =
-                 DRAIN_BATCH * (273 + 93 n) + 1725 + 558 n in the
-                 default build, INTR_OFF_MAX above)
+  S              unbound in instructions; in model steps on n
+                 CPUs, the lock waits and the drain of at most
+                 DRAIN_BATCH threads inside it, counted in steps
+                 of the CPUs waited on, of the loop the kernel
+                 runs (scheduler/whole4_live.lean,
+                 whole4_pass.lean; G8p, 2026-11-28): SCHED_MAX n =
+                 DRAIN_BATCH * (6 + 53 n) + 123 + 318 n with no
+                 checker (schedule_bounded), and SCHED_MAX_C n =
+                 DRAIN_BATCH * (96 + 93 n) + 663 + 558 n in the
+                 default build (checked_pass_bounded; INTR_OFF_MAX
+                 above). Of the loop before, whose enqueue the
+                 kernel no longer calls: DRAIN_BATCH * (41 + 53 n)
+                 + 428 + 318 n (scheduler/whole3_live.lean;
+                 THREADS_MAX * (40 + 53 n) + 419 + 318 n until
+                 X12b; 899 + 954 n until 2026-11-15, with the
+                 model's twelve threads for the cap)
   IPI_MAX        unbound
   T              10 ms (TICK_HZ = 100, hal/apic.h): the APIC timer's
                  initial count is measured against PIT channel 2 for
@@ -539,7 +540,8 @@ chosen it is recorded here, with how it was obtained.
   TS             50 ms: the timeslice, SLICE_TICKS = 5 periods T
                  (scheduler/sched.h; scheduler/INVARIANTS.md,
                  "Timeslice"); the proofs take it as a parameter
-                 (scheduler/loop_irq3.lean, `tick TS`)
+                 (scheduler/loop_irq4.lean, `tick TS`, of the loop
+                 the kernel runs; loop_irq3.lean of the loop before)
   TIMER_SLOP     unbound (no one-shot source yet). The local APIC
                  timer's interrupt is delivered timely once raised
                  and unmasked, up to a limit that depends on the

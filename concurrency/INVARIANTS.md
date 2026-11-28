@@ -542,8 +542,9 @@ holder has preemption off; it is released on that CPU, by the same
 thread except for the sleepq lock, which the thread switched to
 releases after the switch. For the core lock this is
 corelock.lean; the run queue inlines that lock's program and re-proves
-exclusion for its per-queue instances (runqueue2_thm.lean,
-lock_exclusive), which is how a proved module composes with the
+exclusion for its per-queue instances (runqueue3_thm.lean,
+lock_exclusive, of the kernel's run queue; runqueue2_thm.lean of
+the one before), which is how a proved module composes with the
 lock it takes; the
 adaptive lock does the same for the chain locks (adaptive.lean,
 chain_exclusive) and proves its own exclusion over the owner word
@@ -645,8 +646,9 @@ measures that and re-states it.
 Core sections are bounded. No core lock is held for more than CORE_MAX
 instructions, proved per critical section by step counting. The first
 instance is the run queue lock: a ranking function over the section's
-pcs that every step decreases (scheduler/runqueue2_bound.lean,
-section_bounded), giving SECTION_MAX = 30 + 10 * NPRIO model steps.
+pcs that every step decreases (scheduler/runqueue3_bound.lean,
+section_bounded, of the kernel's run queue; runqueue2_bound.lean
+of the one before), giving SECTION_MAX = 30 + 10 * NPRIO model steps.
 The second is the region allocator's lock, whose sections walk a
 list: KVAREGION_MAX = 30 + 7 * KVA_EXTENTS model steps, the run to
 the release that its invariant carries for a CPU inside a section

@@ -7,6 +7,8 @@ import scheduler.loop_step
 import scheduler.sleepq_inv
 import scheduler.runqueue2_thm
 import scheduler.runqueue2_bound
+import scheduler.runqueue3_thm
+import scheduler.runqueue3_bound
 import scheduler.wakebatch_irq
 import scheduler.whole4_thm
 import scheduler.whole4_pass
@@ -60,7 +62,7 @@ structure Row where
 
 /-- The instance most theorems here are of: `whole3.lean`'s program. -/
 def whole3 : String :=
-  "whole3.lean's `prog`: the loop of loop.lean with runqueue2.lean's pick and enqueue and wakebatch.lean's push and drain in its calls, on n CPUs with n ≤ NCPU, twelve threads, NPRIO = 4, from `init n`; a test program whose threads' work is arrivals picked by `choose`, not the linked kernel; NOT the running kernel's text since G8p's flip of 2026-11-16: the kernel's enqueue is runqueue3.lean's sched_enqueue_lent (the level read under the queue's lock). The loop with that enqueue is whole4.lean's `prog` (the instance `whole4`), which refines this one (whole4_r.lean, refines); a row that cites this instance alone is of the enqueue the kernel ran before (PLAN.md, G8p, L3)"
+  "whole3.lean's `prog`: the loop of loop.lean with runqueue2.lean's pick and enqueue and wakebatch.lean's push and drain in its calls, on n CPUs with n ≤ NCPU, twelve threads, NPRIO = 4, from `init n`; a test program whose threads' work is arrivals picked by `choose`, not the linked kernel; NOT the running kernel's text since G8p's flip of 2026-11-16: the kernel's enqueue is runqueue3.lean's sched_enqueue_lent (the level read under the queue's lock). The loop with that enqueue is whole4.lean's `prog` (the instance `whole4`), which refines this one (whole4_r.lean, refines); since G8p's L3 (2026-11-28) only Starvation freedom among peers and Wake lists are drained (its takes and its count of passes) cite this instance, with the reason in their rows (PLAN.md, G8p, L3b, cut)"
 
 /-- The loop the kernel runs: `whole4.lean`'s program. -/
 def whole4 : String :=
@@ -322,25 +324,25 @@ def idleIsHonest : Row where
 > BALANCE_MAX.
 -/
 
-open Model Scheduler.RunQueue2 in
-/-- runqueue2_thm.lean, `queues_separate`: run queues have no repeats
+open Model Scheduler.RunQueue3 in
+/-- runqueue3_thm.lean, `queues_separate`: run queues have no repeats
 and a thread is on at most one. -/
 theorem stealing_queues_separate {n : Nat} {s : Sys n}
-    (h : Reach Scheduler.RunQueue2.prog (init n) s) : Separate s :=
-  Scheduler.RunQueue2.queues_separate h
+    (h : Reach Scheduler.RunQueue3.prog (init n) s) : Separate s :=
+  Scheduler.RunQueue3.queues_separate h
 
-open Model Scheduler.RunQueue2 in
-/-- runqueue2_thm.lean, `claim_wins`: the claim after a pop never
+open Model Scheduler.RunQueue3 in
+/-- runqueue3_thm.lean, `claim_wins`: the claim after a pop never
 fails. -/
 theorem stealing_claim_wins {n : Nat} {s : Sys n}
-    (h : Reach Scheduler.RunQueue2.prog (init n) s) : ClaimWins s :=
-  Scheduler.RunQueue2.claim_wins h
+    (h : Reach Scheduler.RunQueue3.prog (init n) s) : ClaimWins s :=
+  Scheduler.RunQueue3.claim_wins h
 
 def stealingIsAtomic : Row where
   guarantee := "Stealing is atomic"
   status := .backedInPart
-  theorems := [``Scheduler.RunQueue2.queues_separate, ``Scheduler.RunQueue2.claim_wins]
-  «instance» := ["runqueue2.lean's `prog`: sched_enqueue, sched_pick (any queue) and sched_requeue on any number of CPUs from `init n`, a test program with `choose` for the callers; the kernel's enqueue since G8p's flip is runqueue3.lean's, of which runqueue3_thm.lean and runqueue3_bound.lean prove the same theorems under the same names (not cited here: no row for the third family until the port)"]
+  theorems := [``Scheduler.RunQueue3.queues_separate, ``Scheduler.RunQueue3.claim_wins]
+  «instance» := ["runqueue3.lean's `prog`, the kernel's run queue since G8p's flip of 2026-11-16: sched_enqueue_lent and sched_requeue_lent (the level read under the queue's lock) and sched_pick (any queue; runqueue2's text, runqueue3_gen.lean, pick_same) on any number of CPUs from `init n`, a test program with `choose` for the callers; cited since G8p's L4 (2026-11-28); runqueue2_thm.lean's theorems of the same names, of the enqueue before, stand and are no longer cited"]
   trusted := ["scheduler/runqueue_prims.h: the core lock and the state word's compare-and-swap"]
   notCovered := [
     "BALANCE_MAX: no theorem bounds how long a runnable thread waits while another CPU is idle; the constant has no proof.",
@@ -608,56 +610,56 @@ def preemptionBounded : Row where
 
 > Conservation. The scheduler never duplicates or drops a thread: a
 > thread is on at most one run queue, is running on at most one CPU,
-> and is never both. Proved in runqueue2_thm.lean [...]; the pop is of
+> and is never both. Proved in runqueue3_thm.lean [...]; the pop is of
 > the oldest thread at the highest non-empty level (take_is_best) and
 > its claim never fails (claim_wins). The lock sections of the rq
 > class are bounded by SECTION_MAX model steps (section_bounded) [...].
 -/
 
-open Model Scheduler.RunQueue2 in
-/-- runqueue2_thm.lean, `runnable_iff`: RUNNABLE is exactly on a list
+open Model Scheduler.RunQueue3 in
+/-- runqueue3_thm.lean, `runnable_iff`: RUNNABLE is exactly on a list
 (no enqueue mid-way), just popped, or being requeued. -/
 theorem conservation_runnable_iff {n : Nat} {s : Sys n}
-    (h : Reach Scheduler.RunQueue2.prog (init n) s) : RunnableIff s :=
-  Scheduler.RunQueue2.runnable_iff h
+    (h : Reach Scheduler.RunQueue3.prog (init n) s) : RunnableIff s :=
+  Scheduler.RunQueue3.runnable_iff h
 
-open Model Scheduler.RunQueue2 in
-/-- runqueue2_thm.lean, `active_owned`: a WAKING or RUNNING thread is
+open Model Scheduler.RunQueue3 in
+/-- runqueue3_thm.lean, `active_owned`: a WAKING or RUNNING thread is
 owned by exactly one CPU. -/
 theorem conservation_active_owned {n : Nat} {s : Sys n}
-    (h : Reach Scheduler.RunQueue2.prog (init n) s) : ActiveOwned s :=
-  Scheduler.RunQueue2.active_owned h
+    (h : Reach Scheduler.RunQueue3.prog (init n) s) : ActiveOwned s :=
+  Scheduler.RunQueue3.active_owned h
 
-open Model Scheduler.RunQueue2 in
-/-- runqueue2_thm.lean, `owned_off_fifo`: an owned thread is on no
+open Model Scheduler.RunQueue3 in
+/-- runqueue3_thm.lean, `owned_off_fifo`: an owned thread is on no
 run queue. -/
 theorem conservation_owned_off_fifo {n : Nat} {s : Sys n}
-    (h : Reach Scheduler.RunQueue2.prog (init n) s) : OwnedOffFifo s :=
-  Scheduler.RunQueue2.owned_off_fifo h
+    (h : Reach Scheduler.RunQueue3.prog (init n) s) : OwnedOffFifo s :=
+  Scheduler.RunQueue3.owned_off_fifo h
 
-open Model Scheduler.RunQueue2 in
-/-- runqueue2_thm.lean, `take_is_best`: the pop is of the head of the
+open Model Scheduler.RunQueue3 in
+/-- runqueue3_thm.lean, `take_is_best`: the pop is of the head of the
 best non-empty level. -/
 theorem conservation_take_is_best {n : Nat} {s : Sys n}
-    (h : Reach Scheduler.RunQueue2.prog (init n) s) : TakeIsBest s :=
-  Scheduler.RunQueue2.take_is_best h
+    (h : Reach Scheduler.RunQueue3.prog (init n) s) : TakeIsBest s :=
+  Scheduler.RunQueue3.take_is_best h
 
-open Model Scheduler.RunQueue2 in
-/-- runqueue2_bound.lean, `section_bounded`: a CPU in a lock section
+open Model Scheduler.RunQueue3 in
+/-- runqueue3_bound.lean, `section_bounded`: a CPU in a lock section
 leaves it within SECTION_MAX of its own steps. -/
 theorem conservation_section_bounded {n : Nat} {s : Sys n}
-    (h : Reach Scheduler.RunQueue2.prog (init n) s) (k : Fin n) (vs : List Nat)
+    (h : Reach Scheduler.RunQueue3.prog (init n) s) (k : Fin n) (vs : List Nat)
     (hin : allIn k s vs) (hend : inCrit ((runK k s vs).cpu k)) : vs.length ≤ SECTION_MAX :=
-  Scheduler.RunQueue2.section_bounded h k vs hin hend
+  Scheduler.RunQueue3.section_bounded h k vs hin hend
 
 def conservation : Row where
   guarantee := "Conservation"
   status := .backedInPart
-  theorems := [``Scheduler.RunQueue2.queues_separate, ``Scheduler.RunQueue2.runnable_iff,
-    ``Scheduler.RunQueue2.active_owned, ``Scheduler.RunQueue2.owned_off_fifo,
-    ``Scheduler.RunQueue2.take_is_best, ``Scheduler.RunQueue2.claim_wins,
-    ``Scheduler.RunQueue2.section_bounded]
-  «instance» := ["runqueue2.lean's `prog` on any number of CPUs from `init n`, a test program with `choose` for the callers; queues_separate and claim_wins are restated under Stealing is atomic; the kernel's enqueue since G8p's flip is runqueue3.lean's, of which runqueue3_thm.lean and runqueue3_bound.lean prove the same theorems under the same names (not cited here: no row for the third family until the port)"]
+  theorems := [``Scheduler.RunQueue3.queues_separate, ``Scheduler.RunQueue3.runnable_iff,
+    ``Scheduler.RunQueue3.active_owned, ``Scheduler.RunQueue3.owned_off_fifo,
+    ``Scheduler.RunQueue3.take_is_best, ``Scheduler.RunQueue3.claim_wins,
+    ``Scheduler.RunQueue3.section_bounded]
+  «instance» := ["runqueue3.lean's `prog`, the kernel's run queue since G8p's flip, on any number of CPUs from `init n`, a test program with `choose` for the callers; queues_separate and claim_wins are restated under Stealing is atomic; SECTION_MAX = 30 + 10 * NPRIO of this program (the pick's section; the enqueue's and the requeue's are ENQUEUE_SECTION_MAX and REQUEUE_SECTION_MAX, runqueue3_bound.lean); cited since G8p's L4 (2026-11-28), runqueue2's of the same names no longer"]
   trusted := ["scheduler/runqueue_prims.h: the core lock and the state word's compare-and-swap"]
   notCovered := [
     "\"Running on at most one CPU\" is active_owned's ownership of the run queues' program, which has no switch; the loop's owner_unique (Switches publish late) is another program.",
