@@ -23500,6 +23500,37 @@ when they exist, and the listing printed is lendlock2.lean's lock,
 block, wake and walk (the test is not printed).
 (G8u, larger model; G8t's LEFT: the knot and the family's port;
 taken, 2026-11-16)
+G8u, CUT AGAIN IN THREE STAGES, 2026-11-27 (PEB-1098). The owner's
+words. 2026-11-25: "yes, we need to have that be a priority-lending
+lock. Further, lock acquisition seems like one of the strongest
+possible examples of something where we need "calls" of the
+primitive to reuse proven results, instead of inlining." 2026-11-27
+(HANDOFF, DECIDED (c)): the lending proof is to go, in three stages
+with a report to him after each. The stages are the three fields of
+concurrency/adaptive_contract.lean's `LendingOwes`, what lendlock2's
+bodies owe to stand behind the contract every client of the adaptive
+lock is proved against:
+(ONE) `behind`. The lending acquire and release meet the present
+contract: they refine the same two abstract bodies by maps of the
+present shape, their names the lock's own, neither writing the
+interrupt flag. A theorem of the two bodies alone. With it, the
+measurement: every module above the lock built in a scratch copy
+with the lending contract where the present one is.
+(TWO) `taken`. The present bound kept: a wanted lock is taken
+within ACQ_MAX, of lendlock2's program. It rests on lendlock2's
+family, of which a tenth is proved (G8t's LEFT: the knot, the
+ports, recycle and retire).
+(THREE) `lent`. The holder's bound, the D that `taken` assumes:
+while a lock has a sleeper and a holder off its CPU the holder runs
+within a bound that counts no thread below the best sleeper's
+effective priority. It waits for the scheduler's port (G8p part 2,
+PEB-1095).
+Not in any stage: the switch (PEB-1099), which makes the lending
+bodies the ones adaptive.c is emitted from and turns lending on.
+The C that lands is emitted from the proved model; origin/wip/G8s,
+where a lending lock's C was written by hand on 2026-11-16, is not
+what lands and is not used. A stage ends with a report to the owner
+and the next is started on his word.
 (g5 is NOT started: its own paragraph says "decide with the owner
 whether it is wanted before memory objects", and it adds to
 model/Lang, which every proof imports.)
