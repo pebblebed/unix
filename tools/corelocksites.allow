@@ -1,0 +1,12 @@
+# tools/corelocksites.allow: the functions that call a core lock where
+# they can run masked, each with the link of the interrupt chain whose
+# bound counts the lock-order wrapper's work there (PLAN.md, G8p).
+# `function link`; a masked site in a function not named here fails
+# tools/corelocksites.py, and so does a line that matches nothing.
+sched_enqueue_lent  the pass (whole4_pass.lean, checked_pass_bounded_at) and make_runnable_here's head (whole4_live.lean, work_bounded)
+sched_pick          the pass (whole4_pass.lean, checked_pass_bounded_at)
+schedule            the pass: the finish's serve, inlined (whole4_pass.lean, PassExtra.serve)
+sched_finish        the pass: the finish's serve (whole4_pass.lean, PassExtra.serve)
+callout_set         the heads callout and sleep: NO TERM YET for the wrapper (PLAN.md, G8p, L2a)
+callout_cancel      the head callout: NO TERM YET for the wrapper (PLAN.md, G8p, L2a)
+callout_run_due     the head callout: NO TERM YET for the wrapper (PLAN.md, G8p, L2a)

@@ -13,57 +13,80 @@ chosen it is recorded here, with how it was obtained.
                    INTR_OFF_MAX n = max (ALONE_MAX n)
                      (HEAD_MAX n + PASS_MAX n + TAIL_MAX)
                  No hypothesis: chain_bounded assumes nothing.
-                 NOT OF THE RUNNING TEXT, from 2026-11-16 until the
-                 port lands (PLAN.md, G8p). The pass's term, and
-                 WORK n in make_runnable_here's head, are theorems
-                 of scheduler/whole3.lean's loop, which has
-                 runqueue2.lean's enqueue at its three sites. The
-                 kernel's enqueue is sched_enqueue_lent since then
-                 (scheduler/runqueue3.c: it reads the thread's
-                 level under the queue's lock), 4 + 6 * NPRIO = 28
-                 model steps longer in its section. So the
-                 expression below and its figures are proved of
-                 the enqueue before the flip and are not a bound
-                 on what the kernel runs. The earlier estimate below
-                 counts the enqueue change alone. The default build
-                 adds checked lock acquisition and release inside the
-                 pass and its awaited tenures. The checked bound is
-                 open. The estimate counts an enqueue at each trip of
-                 the drain and one in the finish,
-                   INTR_OFF_MAX n + (DRAIN_BATCH + 1)
-                     * (4 + 6 * NPRIO),
-                 that is 6 924 + 17 * 28 = 7 400 at n = 4 and
-                 12 600 + 476 = 13 076 at n = 8 (the longest head
-                 at both is the sleep's, which has no enqueue).
-                 For one successful queue operation with LOCKORDER_CHECK=1,
-                 Whole4.checked_queue_bounded counts from wrapper entry
-                 through ticket release: 267 + 93 * n source-model steps,
-                 639 at four CPUs. Trusted correspondence: the returning
-                 C paths in concurrency/lockorder.c and corelock_prims.h
-                 have the operations in concurrency/lockorder_cost.lean.
-                 The flag helpers use intr.lean's three and two steps.
-                 The post-release preempt_enable is in the continuation.
-                 Each awaited holder's drop finds its queue lock newest
-                 (concurrency/lockorder_held.lean, rq_drop). Trusted
-                 there: core_class is a function of the address, and
-                 between core_check and the append in
-                 __wrap_corelock_acquire only stubs run on the CPU,
-                 which hold nothing when they return
-                 (concurrency/INVARIANTS.md, "Who holds what"), so
-                 the check and the append act as one step.
-                 Whole4 bounds the enqueue section at 34 and its
-                 served poll at six before wrapper costs. The pick's
-                 53 also excludes the wrappers. That is with lending
-                 off, as the tree is: no lock lends, so nothing
-                 calls sched_requeue_lent but a test (below,
-                 "boot/start.c's requeue exercise"). With a
-                 lender in the tree a masked CPU can also wait
-                 behind a requeue's tenure of 6 + 33 + 6 * NPRIO =
-                 63; were CORE 63, the n * CORE terms add 220 * n,
-                 about 8 280 at n = 4. The port (whole3's family
-                 onto runqueue3.lean's enqueue) makes the bound a
-                 theorem of the running text again and takes this
-                 paragraph out.
+                 THE PASS IS OF THE RUNNING TEXT; THE CHAIN IS NOT YET
+                 (PLAN.md, G8p, Part 2; L1 landed 2026-11-28, L2 owed).
+                 The kernel's enqueue since 2026-11-16 is
+                 sched_enqueue_lent (scheduler/runqueue3.c: it reads the
+                 thread's level under the queue's lock), and the default
+                 build (LOCKORDER_CHECK=1) binds every caller of
+                 corelock_acquire, corelock_release and corelock_serve
+                 to concurrency/lockorder.c's wrappers, whose work runs
+                 wherever the caller runs.
+                 PROVED of the loop with that enqueue
+                 (scheduler/whole4.lean), on n <= NCPU CPUs, in steps of
+                 the CPUs awaited plus the checker's source steps
+                 charged to them: a whole pass is within SCHED_MAX_AT D
+                 n for a CPU that holds at most D core locks at its
+                 acquires (scheduler/whole4_pass.lean,
+                 checked_pass_bounded_at); with nothing assumed of D,
+                 SCHED_MAX_C n = DRAIN_BATCH * (273 + 93 n) + 1725 + 558
+                 n, 14 277 at n = 4; with D = 1, 10 317 at n = 4; with
+                 no checker (LOCKORDER_CHECK=0), SCHED_MAX n =
+                 DRAIN_BATCH * (6 + 53 n) + 123 + 318 n, 4 883 at n = 4
+                 (scheduler/whole4_live.lean, schedule_bounded). One
+                 enqueue outside a pass (make_runnable_here's): WORK_OF
+                 K n = 9 + adm + LKE (work_bounded), 635 at n = 4 in the
+                 default build. scheduler/INVARIANTS.md, "The scheduler
+                 is bounded", has the expression and its terms. D <= 1
+                 in the pass is by reading and is asserted by nothing.
+                 NOT YET CHANGED, so the expression below and its
+                 figures (6 924 at n = 4) are still of the enqueue
+                 before the flip and of no checker, and are NOT a bound
+                 on what the kernel runs: the definition in
+                 hal/intr_off_max.lean has whole3_live's SCHED_MAX and
+                 loop_irq3's WORK n. And the table has NO TERM for the
+                 checker in three links found while porting
+                 (tools/corelocksites.py lists every caller of a core
+                 lock in build/kernel.elf): (F1) the finish's
+                 corelock_serve (scheduler/loop.c), a drop inside the
+                 pass: now a named term of L1's theorem, in no figure.
+                 (F2) the heads `callout` and `sleep`: time/callout.c
+                 takes callout_lock[] inside the segment's mask
+                 (callout_set, callout_cancel, callout_run_due), so each
+                 segment has the wrapper's admission before its ticket
+                 and a record and a drop in each of the n tenures
+                 CALLOUT_SEG_MAX n counts, none of them in it. (F3)
+                 DISPATCH_MAX and USER_RETURN_MAX are counts of
+                 intr_dispatch's and user_return_prepare's bodies; the
+                 wrappers around them (lock_entries' two updates and
+                 thread_self; none_held) are not in the counts. L2
+                 restates the chain with these; until then the Guarantee
+                 "Interrupt latency" has no proved figure for the
+                 default build, and the pass alone (14 283 with the
+                 save) is already more than twice the 6 924 below.
+                 With lending off, as the tree is: nothing calls
+                 sched_requeue_lent but a test (below, "boot/start.c's
+                 requeue exercise"). The pass's theorem takes the cost
+                 of a tenure as a parameter, `core`, at least CORE = 53;
+                 with a lender in the tree a masked CPU can also wait
+                 behind a requeue's tenure, 63 by its own count, and the
+                 lender's steps are a lemma the switch owes.
+                 Trusted for the checker's terms: the returning C paths
+                 in concurrency/lockorder.c and corelock_prims.h have
+                 the operations in concurrency/lockorder_cost.lean; the
+                 flag helpers use intr.lean's three and two steps; each
+                 awaited holder's drop finds its queue lock newest
+                 (concurrency/lockorder_held.lean, rq_drop); core_class
+                 is a function of the address, and between core_check
+                 and the append in __wrap_corelock_acquire only stubs
+                 run on the CPU, which hold nothing when they return
+                 (concurrency/INVARIANTS.md, "Who holds what"), so the
+                 check and the append act as one step; and that what the
+                 checker does at a step of the pass is one of
+                 scheduler/whole4_pass.lean's `PassExtra` (an admission
+                 at an acquire's entry, the record at the step into a
+                 section, a run-queue lock's drop at a release, a drop
+                 at the finish's serve).
                  A masked stretch is a chain: alone (no pass of the
                  scheduler inside it), or a head to the scheduler's
                  entry, a pass, and the tail of the thread switched
@@ -189,8 +212,9 @@ chosen it is recorded here, with how it was obtained.
                  callout_cancel's synchrony, timeout_kick_rounds;
                  scheduler/INVARIANTS.md, "The kick's rounds").
                  At n = 4 the expression is 6 924 model steps (of
-                 the enqueue before G8p's flip, with the checked
-                 build's bound open as described above): the
+                 the enqueue before G8p's flip and of no checker;
+                 the running text's pass is above, the chain's
+                 restatement is L2): the
                  head 1 039 (sleep_ticks
                  and a callout segment of 1 016: four tenures of
                  the callout lock, each at most 253, and the four
@@ -289,9 +313,11 @@ chosen it is recorded here, with how it was obtained.
                  (vm/kva_region_pool.lean). In the scheduler
                  loop's own program a tenure of the rq
                  lock, the spin's exit included, is at most CORE = 53
-                 (scheduler/whole3_live.lean; of runqueue2.lean's
-                 enqueue, not the kernel's since G8p's flip:
-                 INTR_OFF_MAX above has the expected figures)
+                 (scheduler/whole3_live.lean; and of the running
+                 text scheduler/whole4_wait.lean, owner_work: the
+                 kernel's enqueue is 40, the pick 53; in the
+                 default build a tenure is 53 + 22 + 18 = 93 with
+                 the checker's record and drop, INTR_OFF_MAX above)
   NPRIO          4 (scheduler/runqueue.h); the proofs are parametric
   KVA_EXTENTS    11 = KVA_RUNS_MAX + 1 (vm/kva_region.h): the
                  region allocator's record pool, a record a free
@@ -448,8 +474,12 @@ chosen it is recorded here, with how it was obtained.
                  + 318 n until X12b; 899 + 954 n until 2026-11-15,
                  with the model's twelve threads for the cap;
                  a theorem of runqueue2.lean's enqueue, which the
-                 kernel no longer calls: 476 more is expected of
-                 the running text, INTR_OFF_MAX above, G8p)
+                 kernel no longer calls. Of the running text
+                 (scheduler/whole4_live.lean, whole4_pass.lean;
+                 G8p): SCHED_MAX n = DRAIN_BATCH * (6 + 53 n) + 123
+                 + 318 n with no checker, and SCHED_MAX_C n =
+                 DRAIN_BATCH * (273 + 93 n) + 1725 + 558 n in the
+                 default build, INTR_OFF_MAX above)
   IPI_MAX        unbound
   T              10 ms (TICK_HZ = 100, hal/apic.h): the APIC timer's
                  initial count is measured against PIT channel 2 for

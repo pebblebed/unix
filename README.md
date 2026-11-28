@@ -807,6 +807,39 @@ Map of the source tree:
                          inserted, a WAKING worker held by its
                          waker, a list or a drainer, a listed
                          thread WAKING
+      whole4.lean        the loop the kernel runs: whole3.lean's
+                         with runqueue3.lean's enqueue at its
+                         three sites (the level read under the
+                         queue's lock), 284 instructions
+      whole4_r.lean      it refines whole3.lean's program, for
+                         every assignment of the levels not yet
+                         computed (refines_all, refines): the
+                         safety theorems are read across
+      whole4_thm.lean    whole3_thm.lean's statements of it, at
+                         its pcs: where a thread is, of the
+                         running text
+      whole4_bound.lean  the enqueue's section, 34 steps, and its
+                         served poll, six
+      whole4_tickets.lean its ticket invariant, projected onto
+                         whole3's; a tenure by its pcs
+      whole4_wait.lean   a served tenure's rank; a ticket is
+                         released within 53 n steps of the CPUs
+                         served
+      whole4_checked.lean one queue operation in the default
+                         build, wrapper entry through release:
+                         267 + 93 n
+      whole4_live.lean   a whole pass, for any build's costs
+                         (pass_bounded) and with none
+                         (schedule_bounded); one enqueue outside
+                         a pass (work_bounded)
+      whole4_pass.lean   the whole checked pass: SCHED_MAX of the
+                         running text in the default build
+                         (checked_pass_bounded_at), 14 277 at four
+                         CPUs with nothing assumed of what the
+                         CPU holds
+      whole4_sim.py      the two listings side by side, and the
+                         pass's ranking with the checker's
+                         charges, on executions
       loop_tso3.lean     the same program under x86-TSO:
                          model/Switch.lean applied (the switch with
                          five stores to the CPU's control block

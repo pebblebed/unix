@@ -139,14 +139,18 @@ file's trusted list). It is the
 single bound from which all responsiveness guarantees in the tree
 are derived: a stub runs within it, and so do the longest spin-lock
 section and a waiting cross-call initiator's masked poll.
-Since 2026-11-16 (PLAN.md, G8p) the x86_64 expression's term for
-the scheduler's pass is a theorem of the enqueue the kernel ran
-before it was moved to the one that reads a thread's level under
-the queue's lock. The 6 924-step theorem at four CPUs applies to
-that earlier model. The 7 400-step estimate omits the default
-build's lock-order bookkeeping during the pass and while it waits
-on other CPUs. The checked build's bound is open
-(arch/x86_64/INVARIANTS.md, INTR_OFF_MAX).
+Since 2026-11-28 (PLAN.md, G8p, Part 2) the scheduler's pass is bounded
+by a theorem of the text the kernel runs, in the build the kernel is:
+the loop with the enqueue that reads a thread's level under the queue's
+lock, and the default build's lock-order checker inside the pass and
+inside the tenures it waits behind (scheduler/whole4_pass.lean; 14 277
+model steps at four CPUs with nothing assumed of what the CPU holds, 4
+883 with no checker). The x86_64 expression for the whole chain is NOT
+yet restated with it: its 6 924 at four CPUs is of the enqueue before
+and of no checker, and three other masked links have no term for the
+checker (arch/x86_64/INVARIANTS.md, INTR_OFF_MAX). Until the chain's
+restatement lands this Guarantee has no proved figure for the default
+build.
 
 Preemptible and reentrant by default. Any kernel code may be preempted
 by a higher-priority thread, and any kernel entry may be entered by

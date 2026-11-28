@@ -545,4 +545,151 @@ theorem ticket_ahead {s : Sys n} (hr : Reach prog (init n) s) {q t : Nat} {k : F
   exact safe.2.2 j h diff other.1 serves.1 (other.2.1.trans serves.2.1.symm)
     (other.2.2.trans serves.2.2.symm)
 
+/-! ## A tenure by its pcs
+
+`HoldsTicket` is stated through Whole3's lock invariant. The pass's
+ranking (scheduler/whole4_live.lean) reads a tenure off this
+program's own pcs and locals; these are the two views joined, and the
+lock invariant's three clauses in this program's terms. -/
+
+/-- From the first load of the owner word after the ticket's fetch to
+the release, both included: the three enqueues and the pick. -/
+def inTenure (p : Nat) : Prop :=
+  (42 ≤ p ∧ p ≤ 73) ∨ (102 ≤ p ∧ p ≤ 133) ∨ (155 ≤ p ∧ p ≤ 182) ∨ (239 ≤ p ∧ p ≤ 270)
+
+instance (p : Nat) : Decidable (inTenure p) := by unfold inTenure; infer_instance
+
+/-- The lock section: from the successful poll's target to the
+release. -/
+def inSec (p : Nat) : Prop :=
+  (47 ≤ p ∧ p ≤ 73) ∨ (107 ≤ p ∧ p ≤ 133) ∨ (160 ≤ p ∧ p ≤ 182) ∨ (244 ≤ p ∧ p ≤ 270)
+
+instance (p : Nat) : Decidable (inSec p) := by unfold inSec; infer_instance
+
+/-- The queue a CPU's lock code is at, its ticket and its last
+reading of the owner word: the pick's locals in the pick, the
+enqueue's elsewhere. -/
+def lq (c : Cpu) : Nat := if 155 ≤ c.pc ∧ c.pc ≤ 182 then c.l "q" else c.l "eq"
+def ltk (c : Cpu) : Nat := if 155 ≤ c.pc ∧ c.pc ≤ 182 then c.l "pk" else c.l "ek"
+def lsv (c : Cpu) : Nat := if 155 ≤ c.pc ∧ c.pc ≤ 182 then c.l "ps" else c.l "es"
+
+private theorem tenure_tbl : ∀ p : Fin 284,
+    (decide (phase p.val ≠ 0) = decide (inTenure p.val)) ∧
+    (inTenure p.val → pick p.val = decide (155 ≤ p.val ∧ p.val ≤ 182)) ∧
+    (decide (phase p.val = 46) = decide (inSec p.val)) ∧
+    (decide (phase p.val = 42) = decide (p.val ∈ [43, 46, 103, 106, 156, 159, 240, 243])) := by
+  decide +kernel
+
+private theorem phase_big {p : Nat} (h : 284 ≤ p) : phase p = 0 := by
+  unfold phase
+  simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, List.contains_iff_mem,
+    List.mem_cons, List.not_mem_nil, or_false]
+  (repeat' split) <;> omega
+
+private theorem phase_tenure (p : Nat) : phase p ≠ 0 ↔ inTenure p := by
+  by_cases h : p < 284
+  · exact decide_eq_decide.1 (tenure_tbl ⟨p, h⟩).1
+  · have hz := phase_big (Nat.le_of_not_lt h)
+    simp only [hz, ne_eq, not_true_eq_false, false_iff]
+    unfold inTenure; omega
+
+private theorem loc_tenure {p : Nat} (h : inTenure p) (a b : String) :
+    loc p a b = if 155 ≤ p ∧ p ≤ 182 then b else a := by
+  have hlt : p < 284 := by unfold inTenure at h; omega
+  have := (tenure_tbl ⟨p, hlt⟩).2.1 h
+  simp only [loc, this, decide_eq_true_eq]
+
+/-- A ticket is held exactly inside a tenure, and it is the tenure's. -/
+theorem holds_tenure {c : Cpu} {q t : Nat} :
+    HoldsTicket c q t ↔ inTenure c.pc ∧ lq c = q ∧ ltk c = t := by
+  rw [holds_iff, phase_tenure]
+  constructor
+  · rintro ⟨h, hq, ht⟩
+    rw [loc_tenure h] at hq ht
+    refine ⟨h, ?_⟩
+    by_cases hp : 155 ≤ c.pc ∧ c.pc ≤ 182 <;> simp only [lq, ltk, hp, ite_true, ite_false] at hq ht ⊢ <;>
+      exact ⟨hq, ht⟩
+  · rintro ⟨h, hq, ht⟩
+    rw [loc_tenure h, loc_tenure h]
+    refine ⟨h, ?_⟩
+    by_cases hp : 155 ≤ c.pc ∧ c.pc ≤ 182 <;> simp only [lq, ltk, hp, ite_true, ite_false] at hq ht ⊢ <;>
+      exact ⟨hq, ht⟩
+
+theorem holds_self {c : Cpu} (h : inTenure c.pc) : HoldsTicket c (lq c) (ltk c) :=
+  holds_tenure.2 ⟨h, rfl, rfl⟩
+
+/-- A held ticket is outstanding. -/
+theorem held_bounds {s : Sys n} (hr : Reach prog (init n) s) {k : Fin n} {q t : Nat}
+    (held : HoldsTicket (s.cpu k) q t) : s.g "lk_owner" q ≤ t ∧ t < s.g "lk_next" q := by
+  obtain ⟨hh, hq, ht⟩ := held
+  have bounds := ((tickets_safe hr).2.1 k).1 hh
+  change s.g "lk_owner" (Whole3.lq (view (s.cpu k))) ≤ Whole3.ltk (view (s.cpu k)) ∧
+    Whole3.ltk (view (s.cpu k)) < s.g "lk_next" (Whole3.lq (view (s.cpu k))) at bounds
+  rwa [hq, ht] at bounds
+
+/-- A ticket has one holder. -/
+theorem holders_distinct {s : Sys n} (hr : Reach prog (init n) s) {j k : Fin n} {q t : Nat}
+    (hj : HoldsTicket (s.cpu j) q t) (hk : HoldsTicket (s.cpu k) q t) : j = k := by
+  apply Classical.byContradiction
+  intro diff
+  exact (tickets_safe hr).2.2 j k diff hj.1 hk.1 (hj.2.1.trans hk.2.1.symm)
+    (hj.2.2.trans hk.2.2.symm)
+
+/-- Inside the section the ticket is the one being served. -/
+theorem section_served {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
+    (h : inSec (s.cpu k).pc) : ltk (s.cpu k) = s.g "lk_owner" (lq (s.cpu k)) := by
+  have hlt : (s.cpu k).pc < 284 := by unfold inSec at h; omega
+  have ht : inTenure (s.cpu k).pc := by unfold inSec at h; unfold inTenure; omega
+  have h46 : phase (s.cpu k).pc = 46 := by
+    have := (tenure_tbl ⟨_, hlt⟩).2.2.1
+    simpa [h] using this
+  have crit : Whole3.inCrit (view (s.cpu k)) := by simp [Whole3.inCrit, view, h46]
+  have := ((tickets_safe hr).2.1 k).2.2 crit
+  change Whole3.ltk (view (s.cpu k)) = s.g "lk_owner" (Whole3.lq (view (s.cpu k))) at this
+  obtain ⟨_, hq, htk⟩ := holds_self ht
+  rwa [hq, htk] at this
+
+/-- A reading of the owner word just made is not ahead of it. -/
+theorem poll_seen {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
+    (h : (s.cpu k).pc ∈ [43, 46, 103, 106, 156, 159, 240, 243]) :
+    lsv (s.cpu k) ≤ s.g "lk_owner" (lq (s.cpu k)) := by
+  have hlt : (s.cpu k).pc < 284 := by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at h; omega
+  have ht : inTenure (s.cpu k).pc := by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at h; unfold inTenure; omega
+  have h42 : phase (s.cpu k).pc = 42 := by
+    have := (tenure_tbl ⟨_, hlt⟩).2.2.2
+    simpa [h] using this
+  have fresh : Whole3.freshSv (view (s.cpu k)) := by simp [Whole3.freshSv, view, h42]
+  have := ((tickets_safe hr).2.1 k).2.1 fresh
+  change Whole3.lsv (view (s.cpu k)) ≤ s.g "lk_owner" (Whole3.lq (view (s.cpu k))) at this
+  obtain ⟨_, hq, _⟩ := holds_self ht
+  rw [hq] at this
+  have e : Whole3.lsv (view (s.cpu k)) = lsv (s.cpu k) := by
+    simp only [Whole3.lsv, view, h42, lsv]
+    by_cases hp : 155 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 182 <;> simp [hp, loc_tenure ht]
+  rwa [e] at this
+
+/-- The owner word moves only at a release. -/
+theorem owner_keep {s : Sys n} (j : Fin n) (v q : Nat)
+    (h : (s.cpu j).pc ≠ 73 ∧ (s.cpu j).pc ≠ 133 ∧ (s.cpu j).pc ≠ 182 ∧ (s.cpu j).pc ≠ 270) :
+    (step prog s j v).g "lk_owner" q = s.g "lk_owner" q := by
+  by_cases small : (s.cpu j).pc < 284
+  · have rel : releases (s.cpu j).pc = false := by simp [releases]; omega
+    obtain ⟨i, hi, ok⟩ := allPcs_get no_release_checked small rel
+    exact step_keepsW (fun i' hi' => by cases hi.symm.trans hi'; exact ok) q
+  · have off : prog[(s.cpu j).pc]? = none := List.getElem?_eq_none (by rw [size_is]; omega)
+    rw [step_none off]
+
+/-- A release moves its own queue's owner word, by one, and no other. -/
+theorem owner_release {s : Sys n} (j : Fin n) (v q : Nat)
+    (h : (s.cpu j).pc = 73 ∨ (s.cpu j).pc = 133 ∨ (s.cpu j).pc = 182 ∨ (s.cpu j).pc = 270) :
+    (step prog s j v).g "lk_owner" q =
+      if q = lq (s.cpu j) then s.g "lk_owner" q + 1 else s.g "lk_owner" q := by
+  rcases h with hp | hp | hp | hp
+  all_goals
+    step_simp hp prog_eq with [progL]
+    simp only [Store.set_def, lq, hp]
+    split <;> simp_all
+
 end Scheduler.Whole4

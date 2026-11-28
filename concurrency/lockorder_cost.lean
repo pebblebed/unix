@@ -74,6 +74,25 @@ theorem admission_le {rq pin key slots tests depth} {leaves : List Bool}
   simp [lookupMiss, checkTrip, checkGuard, CORE_DEPTH] at *
   omega
 
+/-- The admission of a CPU that holds at most `depth` core locks: the
+order check makes a trip a held lock. `ADMISSION_MAX` is this at the
+record's size. -/
+def ADMISSION_AT (slots depth : Nat) : Nat :=
+  lookupCost (2 * slots) + checkStart.length + depth * (checkTrip true).length + takeTicket.length
+
+theorem admission_at_full (slots : Nat) : ADMISSION_AT slots CORE_DEPTH = ADMISSION_MAX slots := rfl
+
+theorem admission_le_at {rq pin key slots tests depth D} {leaves : List Bool}
+    (lookup : QueueLookup rq pin key slots 0 tests) (check : Forward depth 0 leaves.length)
+    (hd : depth ≤ D) : admissionCost tests leaves ≤ ADMISSION_AT slots D := by
+  have nt : tests ≤ 2 * slots := by simpa using queue_lookup_bounded lookup
+  have nc : leaves.length = depth := by simpa using forward_count check
+  have trips := checks_le leaves
+  have hm := Nat.mul_le_mul_right (checkTrip true).length (nc ▸ hd : leaves.length ≤ D)
+  unfold admissionCost ADMISSION_AT lookupCost
+  simp [lookupMiss, checkTrip, checkGuard] at *
+  omega
+
 /-- After polling succeeds, through the wrapper's return to the queue body.
 Each source-level use of h->n in an address is charged a load. -/
 def recordPath : List String :=
@@ -116,5 +135,21 @@ theorem queue_drop_le {probes moves : Nat} (d : QueueDropPrefix probes moves) :
   unfold QUEUE_DROP_MAX dropCost
   simp [probe, missed]
   omega
+
+/-- The drop's cost grows with its search and with its copy. -/
+theorem dropCost_mono {p p' m m' : Nat} (hp : p ≤ p') (hm : m ≤ m') :
+    dropCost p m ≤ dropCost p' m' := by
+  unfold dropCost
+  have h1 := Nat.mul_le_mul_right probe.length hp
+  have h2 := Nat.mul_le_mul_right missed.length (Nat.sub_le_sub_right hp 1)
+  have h3 := Nat.mul_le_mul_right moveEntry.length hm
+  omega
+
+/-- A drop of any lock a CPU holds: the oldest entry of a full record
+(lockorder_bound.lean, reachable_drop_bounded). What a drop is charged
+where no theorem says the lock is the newest held. -/
+def DROP_MAX : Nat := dropCost CORE_DEPTH (CORE_DEPTH - 1)
+
+theorem drop_max_is : DROP_MAX = 213 := by decide
 
 end Concurrency.LockOrder

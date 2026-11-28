@@ -92,6 +92,10 @@ theorem priority_reach {s : Sys n} (hr : Reach prog (init n) s) : PriorityInv s 
   exact Reach.inv (P := PriorityInv) ⟨fun _ => base, fun _ => ⟨base, base⟩, fun _ => ⟨base, base⟩⟩
     priority_step hr
 
+/-- The base a scan holds in its local is a level. -/
+theorem scan_base_lt {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n) :
+    (s.cpu k).l "ebs" < RunQueue3.NPRIO := ((priority_reach hr).cpus k).2
+
 inductive EnqueueSite where
   | arrival | drain | finish
   deriving DecidableEq

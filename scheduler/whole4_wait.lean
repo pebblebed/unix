@@ -64,11 +64,13 @@ theorem pickRank_own {s : Sys n} (k : Fin n) (v : Nat)
     all_goals simp [pickRank, hp, upd_apply, *] <;> (repeat' split) <;> omega
 
 
-private def which (p : Nat) : Option EnqueueSite :=
+def which (p : Nat) : Option EnqueueSite :=
   if p < 80 then some .arrival else if p < 140 then some .drain
   else if p < 190 then none else some .finish
 
-private def ownerRank (c : Cpu) : Nat := match which c.pc with
+/-- Steps left in a tenure whose ticket is being served: the enqueue's
+or the pick's, by where the CPU is. -/
+def ownerRank (c : Cpu) : Nat := match which c.pc with
   | some site => enqueueRank site c
   | none => pickRank c
 
@@ -94,7 +96,9 @@ private theorem which_step {s : Sys n} {k : Fin n} {body : Option EnqueueSite} (
     simp only [hi, Option.any_some, sameBody, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at ok
     exact ⟨ok.1, (ok.2.2 _ (step_pc_succs (v := v) hi ok.2.1)).trans ok.1⟩
 
-private theorem owner_work {s : Sys n} {k : Fin n} {q : Nat} (v : Nat)
+/-- A served tenure's rank is positive, at most CORE, and every step of
+its holder lowers it. -/
+theorem owner_work {s : Sys n} {k : Fin n} {q : Nat} (v : Nat)
     (hr : Reach prog (init n) s) (held : HoldsTicket (s.cpu k) q (s.g "lk_owner" q)) :
     0 < ownerRank (s.cpu k) ∧ ownerRank (s.cpu k) ≤ Whole3.CORE ∧
       ownerRank ((step prog s k v).cpu k) < ownerRank (s.cpu k) := by
@@ -114,6 +118,31 @@ private theorem owner_work {s : Sys n} {k : Fin n} {q : Nat} (v : Nat)
     simp only [ownerRank, side, after]
     have dec := pickRank_own k v lo hi (ht.trans (congrArg (s.g "lk_owner") hq.symm))
     exact ⟨by omega, pickRank_le _, dec⟩
+
+/-- A tenure still at its poll has at most the section and the spin's
+exit ahead of it once it is served. -/
+def SECM (c : Cpu) : Nat := if 155 ≤ c.pc ∧ c.pc ≤ 182 then 47 else ENQUEUE_MAX
+
+theorem ownerRank_poll_le {c : Cpu} (ht : inTenure c.pc) (hs : ¬ inSec c.pc) :
+    ownerRank c ≤ SECM c + 6 := by
+  unfold inTenure at ht; unfold inSec at hs
+  by_cases hp : 155 ≤ c.pc ∧ c.pc ≤ 182
+  · have hw : which c.pc = none := by unfold which; (repeat' split) <;> first | rfl | omega
+    have := pickRank_le c
+    simp only [ownerRank, hw, SECM, hp, and_self, ite_true]
+    unfold Whole3.CORE at this; omega
+  · simp only [SECM, hp, ite_false]
+    by_cases h1 : c.pc ≤ 73
+    · have hw : which c.pc = some .arrival := by unfold which; (repeat' split) <;> first | rfl | omega
+      simp only [ownerRank, hw]
+      exact enqueueRank_poll_le .arrival c (by show c.pc < 47; omega)
+    · by_cases h2 : c.pc ≤ 133
+      · have hw : which c.pc = some .drain := by unfold which; (repeat' split) <;> first | rfl | omega
+        simp only [ownerRank, hw]
+        exact enqueueRank_poll_le .drain c (by show c.pc < 107; omega)
+      · have hw : which c.pc = some .finish := by unfold which; (repeat' split) <;> first | rfl | omega
+        simp only [ownerRank, hw]
+        exact enqueueRank_poll_le .finish c (by show c.pc < 244; omega)
 
 /-- Count steps of the holder whose ticket the queue is currently serving.
 The trace may interleave any number of steps of other CPUs. -/
@@ -185,7 +214,7 @@ structure DropPrefix (probes moves : Nat) : Prop where
     findHeld held lock n = some r ∧ Forward n r.pos totalMoves ∧
     probes ≤ r.probes ∧ moves ≤ totalMoves
 
-private theorem DropPrefix.bound {p m : Nat} (h : DropPrefix p m) :
+theorem DropPrefix.bound {p m : Nat} (h : DropPrefix p m) :
     p ≤ CORE_DEPTH ∧ m ≤ CORE_DEPTH - 1 := by
   obtain ⟨held, lock, depth, r, total, reached, found, copy, hp, hm⟩ := h.counted
   have := reachable_drop_bounded reached found copy

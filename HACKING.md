@@ -623,6 +623,12 @@ their lines here say: "Slow step theorems", below):
                                        they were ported from, deleted
                                        in X12g, was 280 s of the same
                                        build's 9 851 module-seconds
+    scheduler/whole4 .. whole4_pass  the loop the kernel runs (G8p),
+                                       2026-11-28, each built alone
+                                       on a warm cache: whole4_r 13,
+                                       whole4_thm 1, whole4_tickets
+                                       20, whole4_live about 90,
+                                       whole4_pass about 10
     memory_management/.../frame  35
     concurrency/turnstile        21
     concurrency/turnstile_fifo   <10  (each lock's FIFO after each

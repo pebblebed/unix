@@ -134,46 +134,90 @@ scheduler/Guarantees.lean indexes these, in the root Guarantees.lean's
 form: each backing theorem restated, its instance and trust, what no
 theorem covers, and the status of each.
 
-WHAT THE KERNEL RUNS, AND WHAT THE LOOP'S THEOREMS ARE OF, from
-2026-11-16 until the port lands (PLAN.md, G8p). On the owner's word
-("start running on the priority-lending versions of the runq
-assuming testing supports it") the kernel's home enqueue is
+WHAT THE KERNEL RUNS, AND WHAT THE LOOP'S THEOREMS ARE OF (PLAN.md,
+G8p). Since 2026-11-16 the kernel's home enqueue is
 sched_enqueue_lent (runqueue3.c, emitted from runqueue3.lean; "Queued
 at the level lent" below), at its three callers: the drain's trip,
-the finish and make_runnable_here. Of that enqueue's own program the
-third family's theorems hold (runqueue3_thm.lean and the modules
-beside it: the lists, the pop, the lock, the sections, the level).
-The theorems of the LOOP do not: scheduler/whole3.lean has
-runqueue2.lean's enqueue at its three sites (pcs 40, 89, 215) and
-whole3_qa.lean its requeue, so every guarantee below that cites
-whole3*.lean, loop_irq3, loop_ipi3, loop_tso3, root_live3 or
-root_fair3 (Liveness, Starvation freedom among peers, Switches
-publish late, Wake lists are drained, The scheduler is bounded, The
-drain in batches, The bounds under x86-TSO, The tick brings a CPU to
-the scheduler) is, until the port, a theorem of the enqueue the
-kernel ran before the flip and NOT of the running text. So are
-INTR_OFF_MAX's pass and WORK n. The following earlier estimate
-covers the enqueue change alone and omits the default build's
-lock-order wrappers. Its arithmetic charges the new section 4 + 6 * NPRIO = 28 steps
-longer (the exchange of qof, the base, a scan of six steps a level;
-less the store of qof), so TB n = 69 + 53 n for 41 + 53 n, WORK n =
-75 + 53 n for 47 + 53 n, DRAIN_MAX n and SCHED_MAX n more by
-DRAIN_BATCH * 28 and (DRAIN_BATCH + 1) * 28 = 476, and INTR_OFF_MAX
-7 400 at four CPUs for 6 924. Whole4 now proves a 34-step
-enqueue section and a six-step served poll. For a default checked queue operation,
-whole4_checked.lean proves 267 + 93 * n source-model steps from
-acquire entry through ticket release, 639 at four CPUs. That
-includes admission and the remaining work of earlier holders,
-each of whose drops finds its queue lock newest (below, "Checked
-core locks").
-The whole checked pass is open. With lending off, as the tree
-is: no lock lends and nothing calls sched_requeue_lent but the boot
-test's exercise; with a lender a CPU can wait behind a requeue's
-tenure of 63, and CORE would be 63 (220 * n more in SCHED_MAX).
-Nothing about the lists is expected to differ: the link is the
-insert less its store of qof. The port (whole3's family onto the
-third family's enqueue) is G8p's second part; it takes this
-paragraph out.
+the finish and make_runnable_here. The loop with that enqueue at its
+three sites is scheduler/whole4.lean's program, 284 instructions.
+Of it, since G8p's second part (2026-11-28):
+  PROVED OF THE RUNNING TEXT. (1) It refines the loop before it:
+  every state it reaches projects onto a state whole3.lean's program
+  reaches, the same lock words, queues, wake lists, thread states and
+  per-CPU words (whole4_r.lean, `refines`; for every assignment of
+  the levels not yet computed, `refines_all`; "The loop refines the
+  loop before it", below). (2) So where a thread is: whole3_thm's
+  twelve statements at this program's pcs (whole4_thm.lean; "Switches
+  publish late", below). (3) A pass is bounded, in the model's steps
+  and in the default build's, the lock-order checker's work inside
+  the pass and inside the tenures it waits behind counted
+  (whole4_live.lean, `pass_bounded`, `schedule_bounded`;
+  whole4_pass.lean, `checked_pass_bounded_at`; "The scheduler is
+  bounded", below). (4) One enqueue outside a pass is bounded the
+  same way (`work_bounded`): make_runnable_here's.
+  NOT YET OF THE RUNNING TEXT, theorems of whole3.lean's program,
+  which has runqueue2.lean's enqueue at its three sites: every
+  guarantee below that cites loop_irq3, loop_ipi3, loop_tso3,
+  whole3_live_tso, whole3_pass, root_live3 or root_fair3 (Liveness,
+  Starvation freedom among peers, Wake lists are drained in their
+  count of passes, The bounds under x86-TSO, The tick brings a CPU
+  to the scheduler), and whole3_q's family, which is of
+  sched_requeue, a function nothing calls any more. These are
+  bounds, or are built on a ranking of whole3's pcs, and a bound
+  does not cross the refinement: a lock holder's scan is a step the
+  loop before it does not have. Their port is G8p's landing L3
+  (PLAN.md). INTR_OFF_MAX's chain is L2: its pass is (3) and its
+  WORK n is (4), and the heads that take the callout lock have no
+  term for the checker (arch/x86_64/INVARIANTS.md, INTR_OFF_MAX).
+With lending off, as the tree is: no lock lends and nothing calls
+sched_requeue_lent but the boot test's exercise. (1) and (2) hold
+whatever the lending counts hold. (3) and (4) are stated for a
+symbolic cost of a tenure, `core`, under the hypothesis that it is
+at least the loop's own longest (CORE = 53, the pick's; the enqueue's
+is 40, `enqueue_tenure_le_core`); a lender's requeue is a tenure of
+63 by its own program's count, and that its steps keep the pass's
+ranking is a lemma the lending switch owes (PEB-1098, PEB-1099):
+the switch changes `core` and proves no step of the loop's CPUs
+again, and proves the lender's.
+
+The loop refines the loop before it. whole4.lean's program is
+whole3.lean's with 41 instructions that write only what whole3 does
+not have or never reads (the base level's choice and store at an
+arrival; at each enqueue the exchange of qof, the load of the base
+and the scan: the words prio, lent, back and qof, the locals ebs,
+esq, ebk, eln, bp and the exchange's scratch local), and with two
+whole3 instructions a site that have no twin (the level's choice
+before the lock, qof's store near the section's end). Every other
+instruction is the same instruction, its targets moved by `phi`
+(whole4_r.lean, `ordinary_tbl`: a table over the 284). The relation
+(`Rel e c a`, for an assignment `e` of a level to each CPU):
+
+    rm.absS c = rm.projS a, and for each CPU k:
+      whole3 has chosen and whole4 not yet computed  ->  a's ep = e k
+      whole4 has computed and the section not yet read -> a's ep = c's
+
+`refines_all`: for every `e` (levels below NPRIO) every reachable c
+has a reachable a with `Rel e c a`. Why "for every e": whole3
+chooses the level before it takes the ticket and whole4 computes it
+after, from memory another CPU may still write, so one abstract
+state cannot be named from c alone. The abstract choice may be any
+level; at the choice the induction takes the level it is given, and
+at the scan's end, where whole4 at last assigns its own, it takes
+the induction's hypothesis at that value (`scan_end_step`). It is
+sound because the abstract `ep` is a local no other CPU reads and
+no instruction of whole3 reads between its choice and the section's
+two uses (`ordinary`'s clause, checked over the listing: no
+instruction outside the named ones assigns `ep` on either side; the
+two that read it, `ei`'s assignment and the level's store, are
+argued by name with the two sides' `ep` equal, `ei_step`,
+`qlv_step`). No ownership of the thread is used. KEPT, so carried:
+every word but prio, lent, back, qof; every local but ebs, esq,
+ebk, eln, bp, ep and `_`; the pcs through `phi`. A theorem of
+whole3's reachable states that speaks only of those is a theorem
+here at `phi`'s preimages; one that mentions `ep`, qof or the level
+words is not carried: of those, the level a thread is queued at is
+runqueue3_thm.lean's own ("Queued at the level lent"), and qof is
+read by nothing in this program.
 
 Liveness. If a thread is runnable on one of a CPU's run queues, then
 within TS + INTR_OFF_MAX + CORE_MAX + 2 * S that CPU has claimed a
@@ -329,7 +373,12 @@ its wake, or is on a wake list or a drainer's chain (`waking_held`); a
 thread on a wake list or a drainer's chain is WAKING
 (`listed_waking`); no thread is on two FIFOs or two lists
 (`queues_separate`, `lists_separate`); the idle thread is on neither
-(`idle_honest`). With sched_requeue beside it, called from a thread's
+(`idle_honest`). OF THE RUNNING TEXT: each of these, and loop.lean's
+four, holds of whole4.lean's program, the loop with the kernel's
+enqueue, at that program's pcs (whole4_thm.lean, the same names,
+read across whole4_r.lean's `refines`; `lock_exclusive` there is of
+whole4's own ticket invariant, for any number of CPUs).
+With sched_requeue beside it, called from a thread's
 own code on the same store and the same queue locks while the loop's
 CPUs run (whole3_q.lean; the system is whole3_qa.lean's `Joint` with
 `JReach`, any number of callers): the same theorems hold of every
@@ -524,14 +573,12 @@ thread above what its queue's CPU is running does not send that
 CPU a reschedule interrupt: "Preemption is bounded" below is not
 yet kept across a loan.
 Not yet: sched_enqueue_home calls sched_enqueue_lent (G8p), and
-lend_changed is still empty, there being no lender; but
-scheduler/whole3.lean has the second family's enqueue at its three
-sites and whole3_qa.lean its requeue, so Liveness, "The scheduler
-is bounded" and INTR_OFF_MAX are theorems of the second family's
-text, which the kernel no longer runs ("What the kernel runs" at
-the head of these Guarantees has the expected figures). The port of
-whole3's family onto this one is owed and under way (PLAN.md, G8p,
-Part 2: the enqueue is 4 + 6 * NPRIO steps longer at each site).
+lend_changed is still empty, there being no lender. The loop with
+this enqueue at its three sites is whole4.lean's; what is proved of
+it and what is still of whole3.lean's text is "What the kernel
+runs" at the head of these Guarantees (the pass's bound and where a
+thread is are of the running text; the tick's, the root's and the
+x86-TSO theorems are not yet, PLAN.md, G8p, L3).
 On a boot (test/boot's case "requeue"; arch/x86_64/INVARIANTS.md,
 "boot/start.c's requeue exercise"): movers on every CPU count a
 loan to a yielding thread, requeue it, count the loan back and
@@ -609,6 +656,60 @@ how the CPUs are interleaved; where every CPU steps at least once in
 every F steps, the pass is over within F * SCHED_MAX n steps of all
 CPUs (schedule_fair). That a CPU reaches its drain is the next
 guarantee.
+OF THE RUNNING TEXT (whole4.lean's program, the kernel's enqueue at
+the three sites; whole4_live.lean, whole4_pass.lean; PLAN.md, G8p,
+Part 2, L1). A pass, from the remainder's exchange to the return, in
+the same unit (steps of the CPU waited on at the time) and with what
+the build charges those steps (`Costs`: `adm` at the pass's own
+entry to an acquire, `record` at the step into a lock section, `drop`
+at a release, `serve` at the finish's corelock_serve; `core`, a
+served tenure's cost to those behind it), is within
+
+    SCHED_MAX_OF K n = DRAIN_BATCH * TB + 11 + B142, where
+      W    = (n - 1) * (core + record + drop)
+      LKE  = 40 + record + drop + W     an enqueue's wait and tenure
+      LKP  = 53 + record + drop + W     a pick's
+      TB   = 19 + adm + LKE             a drained thread
+      B142 = 125 + 6 * adm + LKE + 5 * LKP
+
+(`pass_bounded`, for every K with CORE <= core and serve <= adm +
+51; n at most NCPU): DRAIN_BATCH + 6 queue operations, each at most
+adm + n * (core + record + drop) with its own tenure among the n,
+and the pass's own steps between them. Its instances:
+  with nothing charged (the build with LOCKORDER_CHECK=0, and the
+  model's own steps), SCHED_MAX n = DRAIN_BATCH * (6 + 53 * n) + 123
+  + 318 * n (`schedule_bounded`, `sched_max_eq`): 4 883 at n = 4.
+  It is below whole3_live's expression although the section is 19
+  longer, because that ranking budgeted n tenures ahead of a ticket
+  and this one the n - 1 there can be (`wait_le`);
+  in the default build, with concurrency/lockorder_cost.lean's
+  counts (record 22, drop 18 of a run-queue lock, the newest held;
+  admission ADMISSION_AT MAX_CPUS D for a CPU that holds at most D
+  core locks at its acquires), SCHED_MAX_AT D n
+  (`checked_pass_bounded_at`). With nothing assumed of D (the
+  record's size, 16): SCHED_MAX_C n = DRAIN_BATCH * (273 + 93 * n)
+  + 1725 + 558 * n (`sched_max_c_eq`), 14 277 at n = 4
+  (`sched_max_c_four`). With D = 1: 10 317 at n = 4
+  (`sched_max_at_one_four`). That a CPU in the pass holds at most
+  one core lock where it acquires (a blocker's sleep-queue lock,
+  held across the switch to the finish's serve) is so BY READING
+  and is no theorem: it is a fact of every caller of schedule, and
+  the checker does not assert it. Until it is asserted or proved
+  the bound of the default build is D = 16's.
+The finish's corelock_serve is the wrapper's drop of a sleep-queue
+lock and then the real serve, one `prim` step of the program; it is
+charged `serve` (at depth D, dropCost D (D - 1); 213 at 16), on the
+finish's blocked arm, which is shorter than the yielding arm's
+enqueue, so it is in no figure. One enqueue outside a pass, from the
+thread's assignment through the preempt_enable after its release:
+WORK_OF K n = 9 + adm + LKE (`work_bounded`), 208 at n = 4 with
+nothing charged and 635 in the default build at D = 16. On
+executions (whole4_sim.py: 3 529 passes of one to four CPUs, both
+builds ranked at every step): the ranking never rose; the longest
+pass seen was 1 962 of the 5 247 the bound is at the program's own
+batch of two and n = 4 (2 170 of 3 759 at n = 2), so on random and
+crowding schedules the bound is slack by about 2.5: every one of
+the 22 operations is budgeted behind n - 1 whole tenures.
 
 What the cap on threads bounds. At most THREADS_MAX threads are
 alive (threads/INVARIANTS.md, "Threads are capped": at most

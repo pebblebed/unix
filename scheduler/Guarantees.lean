@@ -8,6 +8,8 @@ import scheduler.sleepq_inv
 import scheduler.runqueue2_thm
 import scheduler.runqueue2_bound
 import scheduler.wakebatch_irq
+import scheduler.whole4_thm
+import scheduler.whole4_pass
 
 /-!
 # scheduler/Guarantees.lean
@@ -55,7 +57,11 @@ structure Row where
 
 /-- The instance most theorems here are of: `whole3.lean`'s program. -/
 def whole3 : String :=
-  "whole3.lean's `prog`: the loop of loop.lean with runqueue2.lean's pick and enqueue and wakebatch.lean's push and drain in its calls, on n CPUs with n ≤ NCPU, twelve threads, NPRIO = 4, from `init n`; a test program whose threads' work is arrivals picked by `choose`, not the linked kernel; NOT the running kernel's text since G8p's flip of 2026-11-16: the kernel's enqueue is runqueue3.lean's sched_enqueue_lent (the level read under the queue's lock, 28 model steps longer in its section), and until this family is ported onto it (PLAN.md, G8p) every theorem of this instance is of the enqueue the kernel ran before"
+  "whole3.lean's `prog`: the loop of loop.lean with runqueue2.lean's pick and enqueue and wakebatch.lean's push and drain in its calls, on n CPUs with n ≤ NCPU, twelve threads, NPRIO = 4, from `init n`; a test program whose threads' work is arrivals picked by `choose`, not the linked kernel; NOT the running kernel's text since G8p's flip of 2026-11-16: the kernel's enqueue is runqueue3.lean's sched_enqueue_lent (the level read under the queue's lock). The loop with that enqueue is whole4.lean's `prog` (the instance `whole4`), which refines this one (whole4_r.lean, refines); a row that cites this instance alone is of the enqueue the kernel ran before (PLAN.md, G8p, L3)"
+
+/-- The loop the kernel runs: `whole4.lean`'s program. -/
+def whole4 : String :=
+  "whole4.lean's `prog`: whole3.lean's loop with runqueue3.lean's enqueue (sched_enqueue_lent: the exchange of qof, the base read and the lending counts scanned under the queue's lock) at its three sites, 284 instructions, on n CPUs with n ≤ NCPU, twelve threads, NPRIO = 4, from `init n`, lending off (the program writes no lending count); the text the kernel's loop runs since G8p's flip, as a test program whose threads' work is arrivals picked by `choose`"
 
 /-! ## 1. Liveness
 
@@ -280,11 +286,21 @@ theorem idle_honest {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
     (∀ d M, Chain (WSucc c) (c.g "whead" d) M → k.val + 1 ∉ M) :=
   Scheduler.Whole3.idle_honest hn h k hpc
 
+open Model Scheduler.Fifo Threads in
+/-- whole4_thm.lean, `idle_honest`: the same of the loop the kernel
+runs. -/
+theorem idle_honest_running {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach Scheduler.Whole4.prog (init n) c) (k : Fin n) (hpc : 6 ≤ (c.cpu k).pc) :
+    c.g "state" (k.val + 1) = RUNNING ∧
+    (∀ i M, Chain (Nx c.g) (c.g "qhead" i) M → k.val + 1 ∉ M) ∧
+    (∀ d M, Chain (Scheduler.Whole4.WSucc c) (c.g "whead" d) M → k.val + 1 ∉ M) :=
+  Scheduler.Whole4.idle_honest hn h k hpc
+
 def idleIsHonest : Row where
   guarantee := "Idle is honest"
   status := .backedInPart
-  theorems := [``Scheduler.Whole3.idle_honest]
-  «instance» := [whole3]
+  theorems := [``Scheduler.Whole3.idle_honest, ``Scheduler.Whole4.idle_honest]
+  «instance» := [whole3, whole4]
   trusted := ["the idle loop and its halt: hand-written C and asm (scheduler/sched.c, arch/x86_64), read"]
   notCovered := [
     "\"Runs its idle loop only if its run queue and wake list are empty\": the program has no idle loop; no theorem states it.",
@@ -356,12 +372,40 @@ theorem publish_current_running {n : Nat} {s : Sys n} (hn : n ≤ NCPU)
     s.g "state" (s.g "current" c.val) = RUNNING :=
   Scheduler.Loop.current_running hn h c hne
 
+open Model Threads in
+/-- whole4_thm.lean, `context_running`: of the loop the kernel runs,
+read across whole4_r.lean's refinement. -/
+theorem publish_context_running_running {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach Scheduler.Whole4.prog (init n) s) (c : Fin n) (hpc : 4 ≤ (s.cpu c).pc) :
+    s.g "state" (Scheduler.Whole4.runQ (s.cpu c)) = RUNNING :=
+  Scheduler.Whole4.context_running hn h c hpc
+
+open Model in
+/-- whole4_thm.lean, `owner_unique`: of the loop the kernel runs. -/
+theorem publish_owner_unique_running {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach Scheduler.Whole4.prog (init n) s) (c c' : Fin n) (τ : Nat)
+    (hw : Scheduler.Loop.isWorker τ) (h1 : Scheduler.Whole4.ownsQ s.g (s.cpu c) τ)
+    (h2 : Scheduler.Whole4.ownsQ s.g (s.cpu c') τ) : c = c' :=
+  Scheduler.Whole4.owner_unique hn h c c' τ hw h1 h2
+
+open Model in
+/-- whole4_r.lean, `refines`: every state the loop the kernel runs
+reaches projects onto a state whole3.lean's program reaches. -/
+theorem running_refines {n : Nat} {c : Sys n} (hr : Reach Scheduler.Whole4.prog (init n) c) :
+    ∃ a, Reach Scheduler.Whole3.prog (init n) a ∧
+      Scheduler.Whole4.rm.absS c = Scheduler.Whole4.rm.projS a :=
+  Scheduler.Whole4.refines hr
+
 def switchesPublishLate : Row where
   guarantee := "Switches publish late"
   status := .backedInPart
   theorems := [``Scheduler.Loop.context_running, ``Scheduler.Loop.owner_unique,
-    ``Scheduler.Loop.current_running]
-  «instance» := ["loop.lean's `prog` (the loop with its pick, enqueue and drain as abstract calls), n ≤ NCPU, under sequential consistency"]
+    ``Scheduler.Loop.current_running, ``Scheduler.Whole4.refines,
+    ``Scheduler.Whole4.context_running, ``Scheduler.Whole4.owner_unique,
+    ``Scheduler.Whole4.current_running, ``Scheduler.Whole4.runnable_queued,
+    ``Scheduler.Whole4.queued_runnable, ``Scheduler.Whole4.waking_held,
+    ``Scheduler.Whole4.listed_waking]
+  «instance» := ["loop.lean's `prog` (the loop with its pick, enqueue and drain as abstract calls), n ≤ NCPU, under sequential consistency", whole4]
   trusted := ["ctx_switch and fpu_sync: asm and trusted C (arch/x86_64/INVARIANTS.md), one instruction of the model"]
   notCovered := [
     "The switch is one model instruction; that ctx_switch saves and restores the context it is said to is the asm's axiom line, not a theorem.",
@@ -651,16 +695,42 @@ theorem bounded_tenure {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d
     (ha : Awaited prog (Holding d) (Aw d) s σ c) : c ≤ (n + 1) * CORE :=
   Scheduler.Whole3.tenure_bounded hn d hr ha
 
+open Model in
+/-- whole4_live.lean, `schedule_bounded`: a pass of the loop the kernel
+runs is over within its SCHED_MAX n, in the model's steps. -/
+theorem bounded_schedule_running {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (d : Fin n) (hr : Reach Scheduler.Whole4.prog (init n) s) (hp : (s.cpu d).pc = 83)
+    {σ : Trace n} {c : Nat}
+    (ha : Awaited Scheduler.Whole4.prog (Scheduler.Whole4.InSched d) (Scheduler.Whole4.Aw d) s σ c) :
+    c ≤ Scheduler.Whole4.SCHED_MAX n :=
+  Scheduler.Whole4.schedule_bounded hn d hr hp ha
+
+open Model in
+/-- whole4_pass.lean, `checked_pass_bounded_at`: the same pass with the
+default build's lock-order checker charged, for a CPU that holds at
+most D core locks at its acquires. -/
+theorem bounded_pass_checked {n D : Nat} {s : Sys n}
+    (hD : D ≤ Concurrency.LockOrder.CORE_DEPTH) (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
+    (hr : Reach Scheduler.Whole4.prog (init n) s) (hp : (s.cpu d).pc = 83) {σ : Trace n}
+    {base extra : Nat} (h : Scheduler.Whole4.CheckedPass D d s σ base extra) :
+    base + extra ≤ Scheduler.Whole4.SCHED_MAX_AT D n :=
+  Scheduler.Whole4.checked_pass_bounded_at hD hn d hr hp h
+
 def schedulerBounded : Row where
   guarantee := "The scheduler is bounded"
   status := .backedInPart
   theorems := [``Scheduler.Whole3.schedule_bounded, ``Scheduler.Whole3.tenure_bounded,
-    ``Scheduler.Whole3.drain_bounded]
-  «instance» := [whole3, "on every schedule, counting the steps of the CPU waited on"]
+    ``Scheduler.Whole3.drain_bounded, ``Scheduler.Whole4.pass_bounded,
+    ``Scheduler.Whole4.schedule_bounded, ``Scheduler.Whole4.checked_pass_bounded_at,
+    ``Scheduler.Whole4.work_bounded, ``Scheduler.Whole4.sched_max_c_four]
+  «instance» := [whole3, "on every schedule, counting the steps of the CPU waited on",
+    whole4,
+    "the checked pass: a `CheckedPass D` trace of whole4's prog, each awaited step counted once and with the checker's work at it by a `PassExtra` witness (concurrency/lockorder_cost.lean's counts of the returning C paths); SCHED_MAX_AT 16 4 = 14277 with nothing assumed of the depth, SCHED_MAX_AT 1 4 = 10317, SCHED_MAX 4 = 4883 with no checker; that a pass's CPU holds at most one core lock at its acquires is read, asserted by nothing"]
   trusted := ["scheduler/loop_prims.h, runqueue_prims.h, wakelist_prims.h: the primitives the emitted C calls"]
   notCovered := [
     "Steps are model steps of the CPU waited on at the time; the all-CPU form (schedule_fair) needs F, which no theorem bounds of the hardware.",
-    "sched_finish's serve of a blocker's sleep-queue lock is not in the program."]
+    "sched_finish's serve of a blocker's sleep-queue lock is one `prim` step of the program; its checker's drop is charged (`serve`) and the real serve's effect on the sleep queue's lock is not modelled.",
+    "tenure_bounded and drain_bounded are of whole3's prog only; of whole4's the tenure is whole4_wait.lean's ticket_release_bounded and the drain is inside pass_bounded, with no theorem of its own."]
 
 /-! ## 15. The tick brings a CPU to the scheduler
 
