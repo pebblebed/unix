@@ -89,7 +89,7 @@ LANES = [
     ]),
     ("S", "Scheduling", "Since 17 November the kernel enqueues by a newer run queue than the one its bounds and liveness were proved of. The port that fixes that is in flight: safety and the bounds are now theorems of the running program; liveness is next. Of the scheduler's sixteen stated guarantees the build counts none as fully backed, twelve in part and four not; after the port five will rest only on the running program, each still with a hardware assumption or a hand-read line as its last gap.", [
         [("Proof", "The scheduler proof port (PEB-1095)",
-          "Four landings are in (28 November). The scheduler program the kernel runs refines the older one, so its safety theorems are carried across one simulation. A whole scheduler pass is bounded by a theorem of the running program, with the lock's hold time a parameter: 10,383 model steps at four CPUs in the default build, 4,883 of them the scheduler's own. The timer code's share and the whole interrupt-off chain followed. Still to land: liveness, then the qualifying sentences come out of the documents. Two guarantees (starvation freedom among equals; part of the wake lists' drain) stay tied to the older scheduler: moving them needs the refinement step by step, estimated at 8 to 11 hours and cut as its own piece.", "sched", None)],
+          "Four landings are in (28 November). The scheduler program the kernel runs refines the older one, so its safety theorems are carried across one simulation. A whole scheduler pass is bounded by a theorem of the running program, with the lock's hold time a parameter: 10,383 model steps at four CPUs in the default build, 4,883 of them the scheduler's own. The timer code's share, the whole interrupt-off chain and liveness followed: a starved thread is picked within 9,993 steps plus a time slice at four CPUs, where the older scheduler's bound was 11,756. Still to land: the qualifying sentences come out of the documents, with the page of what a layer above may rely on. Two guarantees (starvation freedom among equals; part of the wake lists' drain) stay tied to the older scheduler: moving them needs the refinement step by step, estimated at 8 to 11 hours and cut as its own piece.", "sched", None)],
         [("Feature", "Placement at creation (PEB-724)",
           "A new thread goes to the next online CPU in turn.", "sched", "the scheduler proof port (S1)"),
          ("Feature", "Pull by level (PEB-726)",
@@ -101,7 +101,7 @@ LANES = [
         [("Proof", "The interrupt-off bound of the kernel as it runs (part of PEB-1095)",
           "A theorem of the running program since 28 November. At four CPUs, in model steps: 12,012 in the default build (1,400 before the pass, 10,389 the pass, 223 after), and 6,141 with the lock-order checker off. The pass and the timer lock's wait are theorems; the checker's own steps and the code on the way back to user mode are counted by hand. It is of a kernel that has not panicked, with lending off. Two panics were added to make the pass bound unconditional: a run-queue lock taken above one other lock, and a blocking pass that releases a lock it does not hold alone.", "sched", None)],
         [("Finding", "The bound's table leaves out the lock-order checker in three places",
-          "Found 27 November and closed on the 28th: the release at the end of a scheduler pass, the timer code's own lock, and two small hand counts each now have their term. A tool lists every core-lock call in the linked kernel (177 calls in 52 functions, ten of them certainly with interrupts off); it joins the build with the port's next landing, so a new uncounted site fails it.", "sched", None)],
+          "Found 27 November and closed on the 28th: the release at the end of a scheduler pass, the timer code's own lock, and two small hand counts each now have their term. A tool lists every core-lock call in the linked kernel (177 calls in 52 functions, ten of them certainly with interrupts off); it is in the build, so a new uncounted site fails it.", "sched", None)],
         [("Finding", "The bound's hand-counted terms: one was wrong by a factor of three (PEB-1128)",
           "The work on the way back to user mode was stated as at most 40 steps and is 122: the old count took each called C function as one step. Corrected. Five or six other terms were counted the same way and have not been read again. To do: re-derive each, and say whether it can become a theorem or a count taken from the built kernel that the build checks. Starts when the port's chain work is in; ready, not started.", "sched", None)],
         [("Proof", "No lock above the core is touched with interrupts off: what is left (PEB-1122)",
@@ -109,7 +109,7 @@ LANES = [
     ]),
     ("A", "Address spaces", "One mm a space (25 November) closed a fault on main that could map a frame nobody owned into a process. The mm's reference count is emitted and proved.", [
         [("Feature", "Address-space hardening: two proved functions refuse an entry that names no frame (PEB-1112)",
-          "In flight since 28 November. The test came first: a boot exercise calls each function on a reserved, unbacked entry. On main today \"change protection\" returns having mapped a physical frame that is nobody's, writable for user mode, and \"unmap a range\" hands that frame to its caller to free. No caller does that since 25 November; it is what one broken lock above would produce. They are to panic (decided 27 November). The kinds of entry are now written as exact bit patterns, and the small piece of trusted code that tells them apart has a host test over every combination in the build.", "space", None)],
+          "LANDED 28 November. \"Change protection\" and \"unmap a range\" now panic, by name, when handed a reserved, unbacked entry. The test came first: on main as it was, the first returned having mapped a physical frame that is nobody's, writable for user mode, and the second handed that frame to its caller to free. No caller did that since 25 November; it is what one broken lock above would have produced. No instruction of the proved program moved and no caller changed. The kinds of entry are written as exact bit patterns, and the small piece of trusted code that tells them apart has a host test over every combination in the build. Eight new boot checks.", "space", None)],
         [("Proof", "The memory calls emitted from their model (PEB-1111)",
           "The proof that the memory calls never reach a panic is about a model read by hand out of 945 lines of trusted C. Three pieces: emit each call's locking skeleton from the model; model the break and the mmap bookkeeping (one address handed out once a space); prove the x86-TSO form.", "proc", None)],
         [("Proof", "The space-set shrink as a proved step (PEB-730)",
@@ -117,7 +117,7 @@ LANES = [
     ]),
     ("T", "Threads and processes", "One exec a group landed on 25 November (PEB-1114): two threads of a process calling execve at once no longer wait for each other for ever.", [
         [("Finding", "A futex requeue from a word to itself counts one waiter over and over (PEB-1127)",
-          "Found 28 November by a stress test. With three threads waiting, Linux answers 3 and this kernel answers 1000 when asked to move up to 1,000. Asked to move up to the largest count, the call makes about two thousand million trips; the machine does not hang, but no signal ends the call. No memory is corrupted and no lock is held long. The cause is in the proved sleep-queue code, which was never asked what it does when both words are the same. Ready, not started: it follows the address-space hardening.", "proc", None)],
+          "Found 28 November by a stress test. With three threads waiting, Linux answers 3 and this kernel answers 1000 when asked to move up to 1,000. Asked to move up to the largest count, the call makes about two thousand million trips; the machine does not hang, but no signal ends the call. No memory is corrupted and no lock is held long. The cause is in the proved sleep-queue code, which was never asked what it does when both words are the same. In flight since 28 November: the failing test first, then the fix.", "proc", None)],
         [("Proof", "The exec wait ends, as a theorem (PEB-1111)",
           "After one thread takes the exec mark every other thread of the group leaves. That is by reading and by the judge today. A proof needs the callers in a model.", "proc", None)],
         [("Feature", "A running program holds no reference to its file (PEB-1121)",
@@ -248,7 +248,7 @@ CALLS = [
      "Each brief now asks for a first report within the hour: the statements as they are and as they will be changed, or the proof's plan as a sum of named terms. A restated theorem that would have been weaker than the one it replaced was caught that way on 27 November."),
 ]
 
-FLYING = {"Y2", "S1", "I1", "A1"}
+FLYING = {"Y2", "S1", "I1", "T1"}
 e = html.escape
 # directory, emitted files, emitted lines, trusted lines, Lean lines, largest trusted, what retires them
 import subprocess, collections, os
@@ -570,7 +570,7 @@ code {{ font-family: var(--mono); font-size: 0.92em }}
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-11-28, 05:45 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-11-28, 06:30 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>{len(ROAD)}</b><span>items built, {sum(1 for r in ROAD if r[3] == "part")} with open parts</span></div>
     <div class="stat"><b>{len(FLYING)}</b><span>rows in flight, of {rows_total} open ({cards_total} pieces of work)</span></div>
