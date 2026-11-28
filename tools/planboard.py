@@ -595,7 +595,7 @@ code {{ font-family: var(--mono); font-size: 0.92em }}
 </header>
 
 <section class="decide" aria-labelledby="h-decide">
-  <div class="sechead"><h2 id="h-decide">Waiting on the owner (27 November)</h2>
+  <div class="sechead"><h2 id="h-decide">Waiting on the owner (28 November)</h2>
     <p>{len(decs)} question{"" if len(decs) == 1 else "s"} open. Nothing in flight is blocked on either. Open one for the choices.</p></div>
   <div class="declist">
 {chr(10).join(decs)}
