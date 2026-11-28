@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import concurrency.lendlock_quiet
+import concurrency.adaptive
 import model.Sim
 
 /-!

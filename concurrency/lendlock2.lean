@@ -4,7 +4,6 @@ import model.Sem
 import model.TSO
 import concurrency.corelock
 import concurrency.lend
-import concurrency.adaptive
 
 /-!
 # concurrency/lendlock2.lean
@@ -18,8 +17,10 @@ nothing.
 
 A CHECKPOINT (HACKING.md, "Working in parallel"). This file states
 the program, its listing (`prog_eq`), the words it stores plainly
-(`prog_storeKinds`) and that its lock prints as adaptive.c
-(`acquire_text`, `release_text`). concurrency/lendlock2_sim.py runs
+(`prog_storeKinds`); that its lock prints as adaptive.c is
+concurrency/lendlock_text.lean's (`acquire_text`, `release_text`
+in this namespace), so that this module imports nothing of the
+adaptive lock's real bodies. concurrency/lendlock2_sim.py runs
 the listing on random and directed schedules; that is evidence, not
 proof. NO THEOREM of this program's reachable states is here.
 
@@ -445,28 +446,6 @@ def textOf : Stmt → Stmt
   | .ghost b => .ghost (textOf b)
   | .block b => .block (textOf b)
   | s => s
-
-/-- The lock here is the lock adaptive.c is printed from, but for
-what its calls stand for: adaptive.lean's `acquire` and `release`
-and this module's differ only inside the bodies of calls (the
-chain's function, which here counts and names the chain in the
-thread's record, and the block and the wake, abstract there and
-real here), so the two print the same C. -/
-theorem acquire_text : textOf acquire = textOf Concurrency.Adaptive.acquire := by
-  simp [textOf, acquire, acquireWith, Concurrency.Adaptive.acquire, chainEnrol, chainAcquire,
-    chainRelease, Concurrency.Adaptive.chainOf, Concurrency.Adaptive.chainAcquire,
-    Concurrency.Adaptive.chainRelease, ownerOf, stateOf, curOf, waitersOf,
-    Concurrency.Adaptive.ownerOf, Concurrency.Adaptive.stateOf, Concurrency.Adaptive.curOf,
-    Concurrency.Adaptive.waitersOf, cNONE, cRUNNING, Concurrency.Adaptive.cNONE,
-    Concurrency.Adaptive.cRUNNING, RUNNING, Concurrency.Adaptive.RUNNING]
-  decide
-
-theorem release_text : textOf release = textOf Concurrency.Adaptive.release := by
-  simp [textOf, release, releaseWith, Concurrency.Adaptive.release, chainEnrol, chainAcquire,
-    chainRelease, Concurrency.Adaptive.chainOf, Concurrency.Adaptive.chainAcquire,
-    Concurrency.Adaptive.chainRelease, ownerOf, waitersOf, Concurrency.Adaptive.ownerOf,
-    Concurrency.Adaptive.waitersOf, cNONE, Concurrency.Adaptive.cNONE]
-  decide
 
 def initCpu : Stmt := seqs [
   .xchg "_" (curOf .cpu) (.add .cpu (.lit 1)),

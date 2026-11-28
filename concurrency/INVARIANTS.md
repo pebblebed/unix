@@ -981,8 +981,46 @@ the lock's own words and locals) and its one check of the bodies,
   costs one pass over its abstract program for the names the new
   bodies add (`Behind.client`), and nothing of its invariant or its
   theorems is proved again. For the lending bodies that, the
-  present bound kept and the new one are `LendingOwes`: stated,
-  and owed by lendlock2's family (PLAN.md, HANDOFF (2)).
+  present bound kept and the new one are `LendingOwes`, three
+  fields, taken in three stages (Linear PEB-1098).
+  THE LENDING BODIES, WHAT THEY MEET (stage one, 2026-11-28;
+  concurrency/adaptive_lending.lean). `lending_behind`: `Behind`
+  of concurrency/lendlock2.lean's acquire and release, 229 and
+  115 instructions, which is `LendingOwes.behind`. They refine the
+  same absAcquire and absRelease by maps of the present shape. The
+  owner word is written at three instructions and no other, the
+  acquire's two compare-and-swaps and the release's exchange (the
+  walk reads it). Everything else, the chain's function and its
+  lock, the turnstile's queue by level, the enrolment count, the
+  loans, the walk through sleeping holders, the block and the
+  wake, is a stutter over the lock's own names, and neither body
+  writes the interrupt flag. So a client is carried to the lending
+  bodies as to the present ones: one pass over its abstract
+  program for the names they add (`lending_client`, by `respects
+  lendKeep`), its invariant and its theorems untouched. The
+  counter is (`counter_lending`, `mutual_exclusion_lending`).
+  They enter RENAMED APART (lendlock2_apart.lean). The model has
+  one namespace of locals a CPU and one of words a machine, and
+  lendlock2's bodies use 28 locals and 18 words beyond the present
+  private ones, clients' names among them (`c`, `o`, `h`, `n`,
+  `x`; the word `cnt`): each is `ll_<name>` in the contract, on
+  the lock's side, once. And the turnstile's block and wake begin
+  by reading the current thread into `self`, which is the abstract
+  acquire's local and kept by the contract: as they stand in
+  lendlock2.lean the two bodies FAIL the check at that one
+  instruction each and at no other (`as_they_stand`). In the
+  contract that `self` is the turnstile's own local, as it is in
+  the C.
+  WHAT THEY STILL OWE. `taken` (stage two): a wanted lock is taken
+  within ACQ_MAX, of lendlock2's program; and with it the tie
+  between that program, which has the bodies as they stand, and
+  the bodies renamed here, which no theorem states (`Lending`
+  holds the two as separate fields). `lent` (stage three): the
+  holder's bound, on the scheduler's ("Priority is lent", below).
+  Until then lending is off: `lockContract`, every carry and
+  adaptive.c are of the present bodies. tools/sealcheck.py keeps
+  lendlock2, its bodies renamed and this leaf from importing the
+  present real bodies, which they do not stand on.
 
 Priority is lent. A thread's effective priority is its base priority
 or the highest effective priority among the threads asleep on the

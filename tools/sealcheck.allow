@@ -17,45 +17,9 @@ family concurrency.adaptive_present the second leaf: the present bodies meet the
 family concurrency.adaptive_progress the lock's own: a wanted lock is taken within ACQ_MAX
 family concurrency.adaptive_step the lock's own: the step theorem over its program
 family concurrency.adaptive_tso the lock's own: its bounds over x86-TSO runs
-family concurrency.lendlock the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock2 the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock2_data the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock2_inv the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock2_step the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_abs the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_abs_step the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_all the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_bound the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_busy the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_cand the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_count the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_cover the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_data the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_epoch the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_exact the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_fifo the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_flag the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_hopn the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_inv the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_lends the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_level the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_lists the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_move the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_none the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_order the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_quiet the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_rank the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_sleep the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_step the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_trace the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_tso the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_tso_scan the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_view the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_view_step the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_wake the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_warr the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_warr_step the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
-family concurrency.lendlock_whole the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_abs the first lending listing (lendlock.lean) against the present lock: simulated by its test over adaptive.lean's abstract turnstile (tsBlock, tsWake, countEnr), so of the real module by what it says
+family concurrency.lendlock_abs_step the step theorem of that simulation, over lendlock_abs
+family concurrency.lendlock_text the lending models' locks, and lendlock2's bodies renamed apart, print as adaptive.c: equations with the real bodies' text, cut out of lendlock.lean and lendlock2.lean so that those import nothing of the real lock (PEB-1098, stage one)
 
 carry devices.tty.ldisc_real the terminal's section at the real bodies: the section through the map, its ends by the forward map (entC, exitC), recipe 13's region between them; no pc named by number
 carry devices.tty.ldisc_tso x86-TSO of the terminal's lock: its section through the map, its check an evaluation of the listing

@@ -25,8 +25,11 @@ What it checks.
     acquire, one in the real release after its exchange, one in the
     middle of the acquire's loop):
       family   the lock's own modules, proved of its real bodies,
-               and the lending family, which imports them for its
-               vocabulary (PEB-1098);
+               and three of the lending family that are of them by
+               what they say: lendlock_abs and lendlock_abs_step
+               (the first lending listing over the present lock's
+               abstract turnstile) and lendlock_text (the lending
+               locks print as adaptive.c);
       carry    ROBUST, built again unchanged under all three: it
                reads the program with the real bodies only through
                the contract and the constructed pc map, and names
@@ -50,6 +53,14 @@ What it checks.
     No module names a pc of the inlined listing by its number in a
     statement any more (the kind `pc` of x-seal-lock is empty and
     gone).
+  - The lending bodies' side (LENDING below: lendlock2.lean, its
+    bodies renamed apart, and the leaf that puts them behind the
+    contract, adaptive_lending.lean) does not reach the real bodies
+    either (Linear PEB-1098, stage one): it is the other pair of
+    bodies behind the same contract, and at the switch
+    concurrency/adaptive.lean's acquire and release ARE lendlock2's,
+    so lendlock2 cannot stand on that module. No entry of the allow
+    file excuses one.
   - An entry of the allow file that names no module, or a module
     that does not reach the real bodies, fails the check, as the
     census's and the stub check's stale entries do.
@@ -90,6 +101,13 @@ SEALED = [
     "concurrency.adaptive_contract",
 ]
 
+# The lending bodies and their leaf: the other bodies behind the
+# contract. None may reach REAL.
+LENDING = [
+    "concurrency.lendlock2",
+    "concurrency.lendlock2_apart",
+    "concurrency.adaptive_lending",
+]
 KINDS = ["family", "carry", "table", "below"]
 
 SKIP_DIRS = {".lake", "build", ".git"}
@@ -187,6 +205,12 @@ def main():
                        "no entry of the allow file excuses it")
         if m in allow:
             bad.append(f"tools/sealcheck.allow names {m}, which is the contract's")
+    for m in LENDING:
+        if m not in mods:
+            bad.append(f"the lending side's module {m} is not in the tree")
+        if m in seen:
+            bad.append(f"{m} is of the lending bodies and imports the present real ones ({REAL}); "
+                       "no entry of the allow file excuses it")
     for m in sorted(seen):
         if m not in allow and m not in SEALED:
             bad.append(f"{m} imports the real bodies ({REAL}), directly or through another module, "
@@ -207,7 +231,8 @@ def main():
           f"{kinds['carry']} that read them through the contract and its pc map alone and name no pc "
           f"of the inlined listing, {kinds['table']} of the generated tables of the listing and the map "
           f"(four modules and their printer; tools/ctab.py writes them again; x86-TSO, awaiting its statement on the lock's side) "
-          f"and {kinds['below']} that import one of those; the contract's {len(SEALED)} modules import none")
+          f"and {kinds['below']} that import one of those; the contract's {len(SEALED)} modules import none, "
+          f"nor do the {len(LENDING)} of the lending bodies behind it")
 
 if __name__ == "__main__":
     main()

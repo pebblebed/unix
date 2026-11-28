@@ -61,9 +61,13 @@ carry) when used.
   lock-body changes break 0 hand-written lines above the lock.
 - **Address-space hardening (`[PEB-1112]`) — DONE**: emitted
   `space_protect` and `space_unmap_run` panic on non-frame entries.
-- **Priority lending, Stage 1 (`[PEB-1098]`)**: was finishing fit of
-  `lendlock2` behind the sealed contract; check Linear for whether its
-  final commit landed before starting Stage 2 (which awaits owner go).
+- **Priority lending, Stage 1 (`[PEB-1098]`) — DONE**: the lending
+  lock's bodies (`lendlock2`) meet the sealed contract after one
+  rename (`lending_behind`, `concurrency/adaptive_lending.lean`); the
+  seal's list of modules that see the present lock's code went from 86
+  to 50. Lending stays off; the build of everything above the lock
+  with the lending contract in place is not yet run (detail in
+  Linear). Stage 2 awaits owner go.
 
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):

@@ -397,6 +397,16 @@ Map of the source tree:
                          what adaptive_contract.lean states (`callee`,
                          `present_behind`, `Caller.frame`,
                          `present_live`), and write no interrupt flag
+      adaptive_lending.lean  a leaf for the lending bodies (Linear
+                         PEB-1098, stage one): lendlock2's acquire and
+                         release, their names made the lock's own,
+                         stand behind the same contract
+                         (`lending_behind`), and the counter is
+                         carried to them by it; as they stand they
+                         do not, by one instruction each
+                         (`as_they_stand`). Safety only; lending is
+                         off and `lockContract` is the present
+                         bodies'
       adaptive_contract.pin  the contract's statements as they
                          elaborated, recorded; tools/contractpin.py
                          compares on every make
@@ -455,6 +465,20 @@ Map of the source tree:
                          (lendlock_abs: the owner, flag and state
                          words the same, the wake's answer the
                          same; no bound carried; PLAN.md, G8n)
+      lendlock2.lean     lendlock.lean's twin among locks that die
+                         and thread records that are recycled
+                         (G8s, G8t): 412 instructions, its
+                         first layer proved (lendlock2_inv, _data,
+                         _step), the rest of its family owed
+                         (PEB-1098, stage two)
+      lendlock2_apart.lean  lendlock2's acquire and release as they
+                         enter the adaptive lock's contract: their
+                         28 locals and 18 words `ll_<name>`, the
+                         turnstile's own `self` a local of its own
+      lendlock_text.lean the lending models' locks print as
+                         adaptive.c, cut out of the two models so
+                         that they import nothing of the adaptive
+                         lock's real bodies
       turnstile.c        generated; turnstile.h, turnstile_prims.h
       lend_walk2.lean    the walk under the release that wakes one
                          (CONFIRMED by the owner, 2026-11-12), with
