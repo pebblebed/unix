@@ -250,31 +250,20 @@ Agents write to Linear without asking first (the owner, 2026-11-25:
 moved, relabelled and commented on as the work needs. What w2g and
 x-delete-fd-lean left is filed there (PEB-1100 to PEB-1104).
 IN FLIGHT, in order of how near each is.
-(1) G8p, part 2 (PEB-1095; taken 2026-11-27, its cut and entry under
-G8p's heading): the scheduler's liveness and INTR_OFF_MAX as theorems of
-the running text. L1 LANDED 2026-11-28: the loop the kernel runs
-(whole4) refines the loop before it, so where a thread is holds of it
-(whole4_r, whole4_thm); a whole pass is bounded for any build's costs
-(whole4_live, whole4_pass). THE DEPTH ASSERTION LANDED 2026-11-28: the
-checker panics where a queue's lock is taken over more than one core
-lock and where a finish serves a lock not held alone, so in the default
-checked build SCHED_MAX_C n = DRAIN_BATCH * (96 + 93 n) + 663 + 558 n,
-10 383 at four CPUs, with no hypothesis on what the CPU holds; 4 883
-with no checker. L2a LANDED 2026-11-28: the callout heads' checker
-terms counted and bounded (the lock's wait with the record and the
-drop charged, time/callout_wait_c.lean; the admission, 201). L2
-LANDED 2026-11-28: INTR_OFF_MAX's chain is of the running text in the
-default build, 12 012 at four CPUs (6 141 with no checker), the
-return to ring 3 re-read and corrected from 40 to 122
-(arch/x86_64/hal/intr_off_max.lean, chain_bounded). L3 LANDED
-2026-11-28: the liveness family is of the running text (the pass's
-ranking, drain, tenure and fairness; the tick's, the root's, the
-reschedule interrupt's and the x86-TSO theorems: whole4_fair,
-loop_irq4, loop_mark4, root_live4, loop_ipi4, loop_tso4,
-whole4_live_tso), but for starvation freedom among peers, the wake
-list's count of passes and the drain's takes, which stay theorems
-of the loop before: L3b, CUT (8 to 11 hours; the ghost carried step
-by step through the refinement). LEFT: L4 (the sentences).
+(1) STRUCK 2026-11-28: G8p, part 2 (PEB-1095), the scheduler's proof
+port, has landed, in six landings that day (L1, the depth assertion,
+L2a, L2, L3, L4; their entries under G8p's heading). Of the text the
+kernel runs, in the build it is: where a thread is; a whole pass
+(SCHED_MAX_C 4 = 10 383, the lock-order checker asserting what the
+count needs); INTR_OFF_MAX's chain (12 012 at four CPUs; which terms
+are by reading: INVARIANTS.md); the liveness family (the tick's, the
+root's, the reschedule interrupt's, x86-TSO). No document says
+"until the port". What it leaves, each said in L4's entry: L3b
+(starvation freedom among peers, the wake list's count of passes and
+the drain's takes, still theorems of the loop before; cut at 8 to 11
+hours); PEB-1128 (the hand-counted terms of the chain re-derived);
+PEB-1127 (a futex requeue of a word to itself); the lending switch's
+re-statements (RQ_UNDER, a tenure's cost); life2 on whole4.
 (2) THE LENDING SWITCH IS HELD (the coordinating session's hold,
 which the owner may lift): priority lending is proved of a model
 whose locks and thread records are never freed or reused
@@ -442,7 +431,8 @@ chain (INTR_OFF_MAX 4 = 12 012 in the default build, G8p's L2; its
 terms by reading are named in INVARIANTS.md), and so are the tick's,
 the root's, the reschedule interrupt's and the x86-TSO theorems
 (G8p's L3). Still of the loop before it: starvation freedom among
-peers and the wake list's count of passes (L3b, cut). The cap on
+peers and the wake list's count of passes (L3b, cut). G8p's port is
+done (L4, 2026-11-28): no document says "until the port". The cap on
 threads is a word fixed at boot
 from memory, at most the compile-time THREADS_MAX, and
 thread_alloc's theorems are of every cap (t2, done 2026-11-16).
@@ -23770,6 +23760,182 @@ calls of a core lock in 52 functions; 10 can run masked, each in a
 link named in tools/corelocksites.allow".
 LEFT: L3b (above; the coordinating session files it). L4 (the
 sentences, the page of what the scheduler promises upward).
+G8p, Part 2, L4 LANDED 2026-11-28: THE SENTENCES. The last landing
+of the grain. No theorem is new; no program changed
+(build/kernel.bin was byte for byte the depth assertion's,
+9dc71111..., on the tree it was first gated on; rebased over the
+address-space hardening, aa1c253, which changes the kernel, it is
+that landing's, 7851573b..., as its entry records). The gate, whole,
+run on both trees: make with no warning, 88 "matches", census,
+stubcheck, corelocksites, sealcheck and contractpin passing;
+test/boot/run.sh 229 checks, PASS (237 on the rebased tree, the
+hardening's eight with them); test/diff/run.sh 47 of 47. What a
+document or an index said "until the port" is
+now said of the text the kernel runs, or is said plainly to be of
+the loop before, with the reason.
+ONE PAGE: scheduler/INVARIANTS.md, "What the scheduler promises
+upward", at the head of its Guarantees: the bounds by their symbolic
+names (S in the model's steps and in the default build's, CORE,
+DRAIN_MAX, WORK, ENTER_MAX, LIVE_MAX, IPI, F, INTR_OFF_MAX), the
+liveness promise and what is NOT promised of this loop (a bound
+that counts only a thread's peers; the count of passes), Conservation
+by its theorems, what thread_self is, and who takes what: the lock's
+convention "CPU c runs thread c + 1" stands for current_running,
+context_running and owner_unique through the trusted switch (not a
+theorem of one program; PEB-1123, piece 5), and `LendingOwes.lent`
+(concurrency/adaptive_contract.lean) can take the claim's bound and
+the enqueue's level from here but not yet the count of peers ahead
+or the requeue beside the pass (L3b; the lending switch's lemma;
+RQ_UNDER re-stated). Not a seal.
+THE INDEXES, moved onto what the kernel runs (restatements only: the
+theorems existed, cited "until the port"):
+  Guarantees.lean, "Threads are conserved": owner_unique,
+  runnable_queued, queues_separate, waking_held, lists_separate are
+  whole4_thm.lean's (were whole3_thm's); blocked_nowhere is
+  runqueue3_thm.lean's (was runqueue2_thm's). The thread lifetime
+  family (threads/life2*.lean) is whole3's program with creation
+  and exit at its head and is NOT ported: the row says so (threads/,
+  not this grain's).
+  scheduler/Guarantees.lean, "Stealing is atomic" and
+  "Conservation": the seven are runqueue3_thm.lean's and
+  runqueue3_bound.lean's, of the kernel's run queue (were
+  runqueue2's, "no row for the third family until the port"); the
+  instance `whole3` says which two rows still cite it.
+  Still "16; backed 0, backed in part 12, not backed 4" and "14;
+  backed 0, backed in part 12, not backed 2".
+THE SENTENCES, by file. scheduler/runqueue3.lean's header ("the
+second family ... is what the kernel calls, until whole3 is ported
+here": false since 2026-11-16) says what the kernel calls and where
+the loop is. scheduler/INVARIANTS.md: Conservation's paragraph cites
+runqueue3; "What the kernel runs" was made true by L1 to L3.
+arch/x86_64/INVARIANTS.md, INVARIANTS.md, README.md,
+Guarantees.lean's interrupt row: made true by L2 (no "until" left).
+A MISS OF THE DEPTH ASSERTION'S LANDING, mended here:
+arch/x86_64/INVARIANTS.md's binding of S still gave L1's expression
+for the default build, DRAIN_BATCH * (273 + 93 n) + 1725 + 558 n;
+it is (96 + 93 n) + 663 + 558 n since that landing. The same line
+led with the loop before's expression; it leads with the running
+loop's now. Its TS line, concurrency/INVARIANTS.md's two citations
+of the run queue's lock and sections, and threads/INVARIANTS.md's
+one of where a listed thread is, cite the kernel's modules beside
+the ones before.
+The trusted C and headers named in the cut (sched.c, sched.h,
+runqueue.h, loop_prims.h, thread.h): read again; Part 1 had made
+their comments true and nothing in them speaks of the port.
+IN FLIGHT's item (1) is struck; the Status line says what is of the
+running text and what is not.
+NOT CHANGED, and whose: tools/planboard.py's "Scheduling" row
+(the coordinating session's board: it still says "every document
+says until the port lands"); doc/sched-survey.md's 6 924 (a dated
+survey). Both are told to the coordinating session.
+OLD FAMILIES, NOT DELETED (a cut, listed, as L3's entry): cited by
+no row now: whole3_live, whole3_live_tso, loop_irq3, loop_mark3,
+loop_ipi3, root_live3, loop_tso3, runqueue2_thm's and
+runqueue2_bound's theorems (runqueue2.lean itself is the pick's
+text and whole3's enqueue). Still cited: root_fair3, whole3_pass,
+whole3_qf (rows 2 and 10), whole3_thm through life2. Deleting waits
+for L3b and for life2's port.
+LEFT, for a reader who has not seen this work. Each item: what it
+is, why it was left, an estimate, where its notes are.
+(1) THE STEP-BY-STEP REFINEMENT (called L3b). Two rows of
+scheduler/Guarantees.lean are still theorems of the loop the kernel
+ran before 2026-11-16 (scheduler/whole3.lean), not of the loop it
+runs (whole4.lean): "Starvation freedom among peers" (root_fair3:
+peers_bounded, peers_fair, leaves_by_pop) and, in "Wake lists are
+drained", the count of passes and what the drain takes
+(whole3_pass: passes_bounded, unlisted_runnable; whole3_live:
+drain_takes_rest, drain_takes, drained, drain_leaves, chain_out).
+Why: they speak of a ghost queue along a trace; whole4_r.lean
+proves only that each reachable state of whole4 has a related state
+of whole3. Needed: the simulation per step with the ghost's step
+commuting (2 to 3 hours), then each ranking proved again on whole4's
+pcs with the ghost read through the relation (root_fair3 2 to 3,
+whole3_pass 3 to 4, the takes 1). 8 to 11 hours. Notes: L3's entry
+above ("L3b, CUT"); scheduler/INVARIANTS.md, "What the kernel
+runs"; the tools are scheduler/whole4_renum.py and the decide-tables
+PhiQ (root_live4.lean) and PhiT (loop_tso4.lean).
+(2) THE ASSERTION "PREEMPTION COUNT AT LEAST THE LOCKS HELD". The
+argument that no path reaches the depth assertion's panics rests on
+it, and only text keeps it (corelock.c 18, 35; loop.c 37, 73, 124).
+In lockorder.c's core_record after the append: panic unless
+ccb.preempt_count >= the record's count. Why left: trusted C and
+build/kernel.bin again, with twenty boots a case beside it; not a
+landing of its own. Cost in the bound: 3 steps a record, about 330
+of a checked pass at n = 4. Half a session with its boots. Notes:
+L2a's entry ("A CUT, not taken"); arch/x86_64/INVARIANTS.md, the
+line for concurrency/lockorder.c.
+(3) THE CHECKER'S CLASS LOOKUP IN CONSTANT TIME. core_class finds a
+run queue's lock by scanning MAX_CPUS slots, 45 steps of each
+admission's 90; a range test on ccb[] would be about 10, some 770 of
+the pass's 10 383 at n = 4. The owner decided on 2026-11-28 that the
+lock-order checker is a permanent part of the kernel, to be made
+cheap: this is the first of that work, with
+concurrency/lockorder_cost.lean's counts and scheduler/whole4_pass's
+instance restated after it. Why left: trusted C and kernel.bin. A
+session, with (2). Notes: the depth assertion's entry ("A CUT, not
+taken: a constant-time class lookup").
+(4) THE UNCHECKED BUILD, LOCKORDER_CHECK=0. mk/flags.mk defines it;
+no test, no step of the gate and no script sets it. Its only account
+is the "plain" instance of the bounds (SCHED_MAX 4 = 4 883,
+INTR_OFF_MAX 6 141). With the checker permanent it is to be removed
+with (3): the flag, and then Build.plain and the PLAIN costs stay
+only as "the model's own steps", which the liveness theorems are
+stated in. An hour beside (3).
+(5) THE HAND-COUNTED TERMS OF THE INTERRUPT CHAIN (Linear
+PEB-1128). arch/x86_64/hal/intr_off_max.lean's terms marked R are
+counts of trusted text made once by one reader. Re-reading two of
+them here found one three times too small (USER_RETURN_MAX, 40 for
+122, its callees uncounted). Not re-read: SYSCALL_EDGE_MAX,
+UACCESS_FIX_MAX, SHORT_MAX, CALLOUT_ENTER_MAX, USER_FAULT_MAX,
+ENTRY_ASM_MAX's "a callee is one step". Each to be re-derived with
+callees counted and judged: a theorem, or a count from the linked
+kernel that the build re-checks. A session. Notes: L2's entry
+("FOUND IN THE RE-READING", "NOT RE-READ"); the R lines in
+arch/x86_64/INVARIANTS.md, "Masked stretches with no model".
+(6) OLD FAMILIES THAT CAN BE DELETED, AND WHEN. Cited by no
+Guarantee row now: whole3_live, whole3_live_tso, loop_irq3,
+loop_mark3, loop_ipi3, root_live3, loop_tso3, and runqueue2_thm's
+and runqueue2_bound's theorems. NOT yet deletable: (1)'s proofs
+import root_live3 and whole3_live; arch/x86_64/hal/fpu_*.lean and
+threads/life2*.lean import loop_tso3, and loop_tso4.lean reads
+loop_tso3's facts across the refinement, so loop_tso3 stays as
+whole3_thm does; whole3.lean, whole3_j, whole3_w, whole3_thm and
+whole3_r are what the refinement reads, and runqueue2.lean is the
+pick's text. So: after (1), and after life2
+and the fpu modules are moved onto whole4 (below), delete; until
+then they cost their build time (HACKING.md's table) and nothing
+else.
+(7) NO SIMULATOR OF THE TICK'S AND THE ROOT'S COMPOSITIONS ON THE
+RUNNING PROGRAM. scheduler/whole4_sim.py ranks both builds' passes
+on executions; loop_irq3_sim.py, whole3_d_sim.py and
+loop_tso3_sim.py are of the loop before. The rule is that a
+composition is run beside its proof. Why left: time. Half a session:
+loop_irq3_sim.py's clock over whole4_sim.py's machine.
+(8) THE SCORECARD, RE-TALLIED. scheduler/Guarantees.lean prints "16;
+backed 0, backed in part 12, not backed 4". The owner decided on
+2026-11-28 that a guarantee which holds given NAMED hardware
+assumptions counts as backed. Under that rule, by each row's
+notCovered list as it stands: "The tick brings a CPU to the
+scheduler" would read backed (its gaps are the tick's discipline and
+T in steps, both hardware). "Liveness" and "The scheduler is
+bounded" would read backed if two things that are not hardware are
+also accepted or closed: the instance's size (twelve threads, NPRIO
+= 4) for both, and for the second the finish's serve of a blocker's
+sleep-queue lock, one `prim` step whose effect on that lock is not
+modelled. "Wakeup latency" and "Wake lists are drained" would not:
+beside the reschedule interrupt's discipline they lack the one bound
+from the wake, and the second has (1). The other rows' gaps are not
+hardware (no theorem; trusted C; a constant unproved). Left: one
+named list of the hardware assumptions (the tick, the reschedule
+interrupt, F, ctx_switch), each row's `trusted` pointing at it, and
+the tally printed again. Two hours, no proof in it.
+ALSO LEFT, each filed or another grain's: PEB-1127 (a futex requeue
+of a word to itself counts one waiter once a trip; F6, the depth
+assertion's entry); PEB-1099, the lending switch (RQ_UNDER measured
+and re-stated for a lender; the requeue's tenure in Costs.core; the
+lender's ranking lemma); life2 on whole4 (threads/: the root's
+"Threads are conserved" has creation and exit beside the enqueue
+before).
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;
 taken, 2026-11-16)
 THE PIPE'S FREE UNDER ITS OWN LOCK (G8s, 2026-11-16, 21:20 UTC; a

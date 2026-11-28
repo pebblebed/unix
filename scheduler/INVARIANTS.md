@@ -134,6 +134,100 @@ scheduler/Guarantees.lean indexes these, in the root Guarantees.lean's
 form: each backing theorem restated, its instance and trust, what no
 theorem covers, and the status of each.
 
+WHAT THE SCHEDULER PROMISES UPWARD (one page; G8p, Part 2, L4,
+2026-11-28). For whoever builds on the core: the adaptive lock's
+contract, the lending lock, a seal. Every statement here is of
+scheduler/whole4.lean's program, the loop the kernel runs with the
+kernel's enqueue (sched_enqueue_lent) at its three sites, on n <=
+NCPU CPUs, twelve threads, NPRIO = 4, lending off, unless it says
+"of the loop before". Bounds are in steps of the CPUs waited on, by
+name; scheduler/Guarantees.lean restates each theorem in full.
+Not a seal: nothing here hides the program from a proof above it.
+
+Bounds, by their symbolic names.
+  S       a whole pass, drain to return. SCHED_MAX n in the model's
+          own steps (whole4_live.lean, schedule_bounded); SCHED_MAX_C
+          n in the default build, the lock-order checker's work
+          counted, of a kernel that has not panicked
+          (whole4_pass.lean, checked_pass_bounded). For any build's
+          charges with a tenure's cost `core` a parameter:
+          SCHED_MAX_OF K n (pass_bounded).
+  CORE    a run-queue lock's tenure as those behind see it; a ticket
+          is released within n * CORE (whole4_fair.lean,
+          tenure_bounded).
+  DRAIN_MAX n   the drain alone (drain_bounded).
+  WORK n  one stretch of a thread's own code that the tick finds a
+          CPU in, an enqueue outside a pass included (loop_irq4.lean;
+          whole4_live.lean, work_bounded, for a build's charges).
+  ENTER_MAX n TS = S + TS + WORK n + 1: a CPU anywhere is at its
+          pass's entry, on the tick's schedules (enter_bounded).
+  LIVE_MAX n TS = 2 S + TS + WORK n + 1: the root bound, below.
+  IPI     the reschedule interrupt's delay, a parameter of its
+          discipline: a CPU sent a wake, or with a listed thread, is
+          at its pass's entry within S + IPI + WORK n + 1
+          (loop_ipi4.lean).
+  F       where every CPU steps in every F steps, a pass is over
+          within F * S steps of all CPUs (schedule_fair). No theorem
+          bounds F of the hardware.
+  INTR_OFF_MAX n   the longest masked stretch, the pass its largest
+          term (arch/x86_64/hal/intr_off_max.lean, chain_bounded;
+          which terms are by reading: INVARIANTS.md).
+Liveness. While a CPU's queue has a runnable thread, that CPU claims
+a thread that was runnable within LIVE_MAX n TS, or the queue is
+emptied by other CPUs' picks; the thread claimed is the oldest of
+the best non-empty level of the queue it is taken from
+(root_live4.lean: claim_bounded, pick_best, claimed_running). On
+the tick's schedules, which the kernel's are read to be, not proved.
+NOT promised of this loop: that a given thread is claimed within a
+bound that counts only its peers (FIFO among equals: root_fair3's
+peers_bounded, and whole3_q's with requeues beside it), and how many
+passes a listed thread waits (whole3_pass's passes_bounded): both
+are theorems of the loop before only (L3b, cut).
+Conservation, of every reachable state (whole4_thm.lean): a RUNNABLE
+thread is on exactly one FIFO and a thread on a FIFO is RUNNABLE or
+at its enqueue's last store (runnable_queued, queued_runnable); a
+WAKING thread is held by one waker, list or drain (waking_held,
+listed_waking); the queues are disjoint and so are the lists
+(queues_separate, lists_separate); a queue's lock has one holder
+(lock_exclusive); the thread whose context a CPU is on is RUNNING,
+a CPU's `current` names a RUNNING thread, and a worker is owned
+(run, picked or switched to) by at most one CPU (context_running,
+current_running, owner_unique); the idle thread is RUNNING and on
+no queue or list (idle_honest). The same under
+x86-TSO with a switch's save buffered (loop_tso4.lean, the twins;
+resume_saved, pending_running).
+What thread_self is. thread_self() reads this CPU's `current` (one
+masked load: THREAD_SELF_MAX). The scheduler's promise about that
+word is those three: at every reachable state a CPU's current names
+a thread whose state is RUNNING, the context the CPU is on is that
+of a RUNNING thread, and no worker is owned by two CPUs. With the
+switch (ctx_switch, trusted asm: the code that resumes is the thread
+whose context was loaded) it follows that a thread reading
+thread_self reads itself, and that two CPUs running at once are two
+threads. That following is an argument through the trusted switch,
+not a theorem of one program.
+Who takes what from here.
+  The lock's convention "CPU c runs thread c + 1"
+  (concurrency/adaptive_contract.lean; PEB-1123, piece 5) stands for
+  exactly the last paragraph: `self` at a section's compare-and-swap
+  is thread_self's answer, and "two CPUs are two threads" is
+  owner_unique. The join is not a theorem: the lock's programs and
+  this one are two programs, and the switch between them is the
+  trusted line.
+  `LendingOwes.lent` (the same file): while a lock has a sleeper and
+  a holder off its CPU and able to run, the holder is claimed within
+  lendD R T, R the threads able to run at or above the best
+  sleeper's effective priority. From here it can take: the claim
+  within LIVE_MAX n T of the oldest of the best level (above), and
+  that the enqueue files a thread at the level its counts say, read
+  under the queue's lock (runqueue3_thm.lean, runqueue3_lent.lean). It
+  CANNOT yet take,
+  of this loop, the count of the R peers ahead (peers_bounded) or
+  the requeue beside the pass (whole3_q's family is of
+  sched_requeue, which nothing calls): those are L3b and the lending
+  switch's own lemma, with RQ_UNDER re-stated for a lender
+  (concurrency/INVARIANTS.md, "Rank order").
+
 WHAT THE KERNEL RUNS, AND WHAT THE LOOP'S THEOREMS ARE OF (PLAN.md,
 G8p). Since 2026-11-16 the kernel's home enqueue is
 sched_enqueue_lent (runqueue3.c, emitted from runqueue3.lean; "Queued
@@ -638,17 +732,19 @@ is the longest the running thread can hold preemption off.
 
 Conservation. The scheduler never duplicates or drops a thread: a
 thread is on at most one run queue, is running on at most one CPU, and
-is never both. Proved in runqueue2_thm.lean (queues_separate,
+is never both. Proved in runqueue3_thm.lean (queues_separate,
 runnable_iff, active_owned, owned_off_fifo, blocked_nowhere) over
-sched_enqueue and
+sched_enqueue_lent, sched_requeue_lent and
 sched_pick for any number of CPUs, with threads/thread.lean's state
 word as the spine; the pop is of the oldest thread at the highest
 non-empty level (take_is_best) and its claim never fails
-(claim_wins). The kernel's enqueue since G8p is sched_enqueue_lent,
-of which runqueue3_thm.lean proves the same seven under the same
-names, with the same pick (runqueue3_gen.lean, pick_same,
-take_same); runqueue2's are of the enqueue before it. The lock sections of the rq class are bounded by
-SECTION_MAX model steps (section_bounded), the first CORE_MAX
+(claim_wins). That is the kernel's run queue since G8p (the pick is
+runqueue2's text: runqueue3_gen.lean, pick_same, take_same);
+runqueue2_thm.lean proves the same seven under the same names of
+the enqueue before it. The lock sections of the rq class are
+bounded by SECTION_MAX model steps (runqueue3_bound.lean,
+section_bounded; the enqueue's and the requeue's by
+ENQUEUE_SECTION_MAX and REQUEUE_SECTION_MAX), the first CORE_MAX
 instance.
 
 Stub wake is safe and bounded. The stub wake operation may be called

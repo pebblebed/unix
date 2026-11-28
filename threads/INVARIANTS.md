@@ -89,7 +89,8 @@ flight is WAKING; a worker on a run queue is RUNNABLE or in a window
 that makes it WAKING or RUNNING. (scheduler/loop_step.lean,
 `inv_reach`; of the program with the real queues and wake lists,
 scheduler/whole3_thm.lean, where a thread on a wake list is WAKING:
-`listed_waking`)
+`listed_waking`; and of the loop the kernel runs since G8p, the
+same statements, scheduler/whole4_thm.lean)
 
 A waker names an enrolled thread, and takes it. This is the wakers'
 discipline (thread_wakers.lean, `WAllowed`): the thread an arrival

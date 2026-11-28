@@ -724,7 +724,9 @@ Map of the source tree:
       whole3.lean        PLAN's 7b, the real program: the loop with
                          runqueue2.lean's pick and enqueue (NOT the
                          kernel's enqueue since G8p's flip, which is
-                         runqueue3.lean's; the port is owed) (lists
+                         runqueue3.lean's: the loop the kernel runs
+                         is whole4.lean, below, which refines this
+                         one) (lists
                          doubly linked, qof and qlv) and
                          wakebatch.lean's push and drain in its
                          calls; the drain in batches (X12b): a pass
@@ -874,13 +876,17 @@ Map of the source tree:
                          save; loop_tso3_sim.py runs the machine
                          beside the lagging SC state and checks the
                          hypotheses on executions
-      whole3_live_tso.lean 7e's bounds on that machine
+      whole3_live_tso.lean 7e's bounds on that machine, of the
+                         loop before (the kernel's:
+                         whole4_live_tso.lean)
                          (model/SwitchRun.lean): the lagging run is
                          an SC run of the CPUs that moved, so the
                          rankings bound it; and a machine that keeps
                          executing and flushing leaves schedule
                          within 2 * Fq * SCHED_MAX events
-      whole3_live.lean   PLAN's 7e, its bounds: a pass through
+      whole3_live.lean   PLAN's 7e, its bounds, of the loop before
+                         (the kernel's: whole4_live.lean,
+                         whole4_fair.lean): a pass through
                          schedule, the drain and a ticket's tenure
                          (53 steps to those behind it, CORE) each
                          take a bounded number of steps of the
@@ -898,7 +904,9 @@ Map of the source tree:
                          the program's batch of two, not the
                          kernel's DRAIN_BATCH of sixteen (PLAN.md,
                          X12b, "What is left" (4))
-      loop_irq3.lean     what brings a CPU to schedule: the tick as
+      loop_irq3.lean     what brings a CPU to schedule, of the
+                         loop before (the kernel's: loop_irq4.lean):
+                         the tick as
                          a discipline on the loop's schedules (a
                          clock per CPU, and the choice that keeps a
                          CPU at its thread's work forced once the
@@ -908,7 +916,9 @@ Map of the source tree:
                          the discipline never (lax_runs_on);
                          loop_irq3_sim.py checks the ranking, and
                          the root guarantee's, on executions
-      root_live3.lean    the root liveness guarantee: on those
+      root_live3.lean    the root liveness guarantee, of the loop
+                         before (the kernel's: root_live4.lean):
+                         on those
                          schedules, with an online count of at
                          least 1, a run queue is not left with a
                          thread on it, its CPU claiming none, for

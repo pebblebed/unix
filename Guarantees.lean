@@ -36,6 +36,8 @@ import scheduler.wakebatch_irq
 import arch.x86_64.hal.stub_max
 import scheduler.runqueue2_thm
 import scheduler.whole3_thm
+import scheduler.whole4_thm
+import scheduler.runqueue3_thm
 import scheduler.sleepq_wakers
 import concurrency.xcall2_irq
 import concurrency.xcall2_call
@@ -1278,60 +1280,60 @@ def kernelModeFaults : Row where
 > concurrency/INVARIANTS.md.
 -/
 
-open Model Scheduler.Whole3 in
-/-- whole3_thm.lean, `owner_unique`: a worker thread is owned (run,
+open Model Scheduler.Whole4 in
+/-- whole4_thm.lean (of the loop the kernel runs), `owner_unique`: a worker thread is owned (run,
 picked or switched to) by at most one CPU. -/
 theorem whole_owner_unique {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
     (h : Reach prog (init n) c) (k k' : Fin n) (τ : Nat) (hw : Scheduler.Loop.isWorker τ)
     (h1 : ownsQ c.g (c.cpu k) τ) (h2 : ownsQ c.g (c.cpu k') τ) : k = k' :=
-  Scheduler.Whole3.owner_unique hn h k k' τ hw h1 h2
+  Scheduler.Whole4.owner_unique hn h k k' τ hw h1 h2
 
-open Model Scheduler.Whole3 Threads in
-/-- whole3_thm.lean, `runnable_queued`: a RUNNABLE worker is on a run
+open Model Scheduler.Whole4 Threads in
+/-- whole4_thm.lean (of the loop the kernel runs), `runnable_queued`: a RUNNABLE worker is on a run
 queue or popped by a CPU. -/
 theorem whole_runnable_queued {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
-    (h : Reach Scheduler.Whole3.prog (init n) c) (τ : Nat) (hw : Scheduler.Loop.isWorker τ)
+    (h : Reach Scheduler.Whole4.prog (init n) c) (τ : Nat) (hw : Scheduler.Loop.isWorker τ)
     (hs : c.g "state" τ = RUNNABLE) :
     (∃ i M, Chain (Scheduler.Fifo.Nx c.g) (c.g "qhead" i) M ∧ τ ∈ M) ∨ ∃ k, popped (c.cpu k) τ :=
-  Scheduler.Whole3.runnable_queued hn h τ hw hs
+  Scheduler.Whole4.runnable_queued hn h τ hw hs
 
-open Model Scheduler.Whole3 in
-/-- whole3_thm.lean, `queues_separate`: a run queue has no repeats and
+open Model Scheduler.Whole4 in
+/-- whole4_thm.lean (of the loop the kernel runs), `queues_separate`: a run queue has no repeats and
 a thread on two queues' chains is on one queue. -/
 theorem whole_queues_separate {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
-    (h : Reach Scheduler.Whole3.prog (init n) c) (i i' : Nat) (M M' : List Nat)
+    (h : Reach Scheduler.Whole4.prog (init n) c) (i i' : Nat) (M M' : List Nat)
     (hc : Chain (Scheduler.Fifo.Nx c.g) (c.g "qhead" i) M)
     (hc' : Chain (Scheduler.Fifo.Nx c.g) (c.g "qhead" i') M') :
     M.Nodup ∧ ∀ τ, τ ∈ M → τ ∈ M' → i = i' :=
-  Scheduler.Whole3.queues_separate hn h i i' M M' hc hc'
+  Scheduler.Whole4.queues_separate hn h i i' M M' hc hc'
 
-open Model Scheduler.Whole3 Threads in
-/-- whole3_thm.lean, `waking_held`: a WAKING worker is in a waker's
+open Model Scheduler.Whole4 Threads in
+/-- whole4_thm.lean (of the loop the kernel runs), `waking_held`: a WAKING worker is in a waker's
 hand, on a wake list or on a CPU's drained chain. -/
 theorem whole_waking_held {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
-    (h : Reach Scheduler.Whole3.prog (init n) c) (τ : Nat) (hw : Scheduler.Loop.isWorker τ)
+    (h : Reach Scheduler.Whole4.prog (init n) c) (τ : Nat) (hw : Scheduler.Loop.isWorker τ)
     (hs : c.g "state" τ = WAKING) :
     (∃ k, wakingQ (c.cpu k) τ) ∨ (∃ d M, Chain (WSucc c) (c.g "whead" d) M ∧ τ ∈ M) ∨
     (∃ k M, Chain (WSucc c) (droot (c.cpu k)) M ∧ τ ∈ M) :=
-  Scheduler.Whole3.waking_held hn h τ hw hs
+  Scheduler.Whole4.waking_held hn h τ hw hs
 
-open Model Scheduler.Whole3 in
-/-- whole3_thm.lean, `lists_separate`: a wake list has no repeats, a
+open Model Scheduler.Whole4 in
+/-- whole4_thm.lean (of the loop the kernel runs), `lists_separate`: a wake list has no repeats, a
 thread is on one CPU's list, and not on a drained chain besides. -/
 theorem whole_lists_separate {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
     (h : Reach prog (init n) c) (d d' : Nat) (k : Fin n) (M M' D : List Nat)
     (hc : Chain (WSucc c) (c.g "whead" d) M) (hc' : Chain (WSucc c) (c.g "whead" d') M')
     (hD : Chain (WSucc c) (droot (c.cpu k)) D) :
     M.Nodup ∧ (∀ τ, τ ∈ M → τ ∈ M' → d = d') ∧ ∀ τ, τ ∈ M → τ ∉ D :=
-  Scheduler.Whole3.lists_separate hn h d d' k M M' D hc hc' hD
+  Scheduler.Whole4.lists_separate hn h d d' k M M' D hc hc' hD
 
-open Model Scheduler.RunQueue2 in
-/-- runqueue2_thm.lean, `blocked_nowhere`: of the run queue's own
-program, a BLOCKED thread is owned by no CPU, moved by none and on no
+open Model Scheduler.RunQueue3 in
+/-- runqueue3_thm.lean, `blocked_nowhere`: of the run queue's own
+program, the kernel's enqueue's, a BLOCKED thread is owned by no CPU, moved by none and on no
 queue. -/
 theorem runqueue_blocked_nowhere {n : Nat} {s : Sys n} (h : Reach prog (init n) s) :
     BlockedNowhere s :=
-  Scheduler.RunQueue2.blocked_nowhere h
+  Scheduler.RunQueue3.blocked_nowhere h
 
 open Model Threads Threads.Life2 in
 /-- life2_thm.lean, `recycle_published`: of the scheduler's program
@@ -1416,9 +1418,9 @@ theorem life2_cache_ok {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
 def threadsAreConserved : Row where
   guarantee := "Threads are conserved"
   status := .backedInPart
-  theorems := [``Scheduler.Whole3.owner_unique, ``Scheduler.Whole3.runnable_queued,
-    ``Scheduler.Whole3.queues_separate, ``Scheduler.Whole3.waking_held,
-    ``Scheduler.Whole3.lists_separate, ``Scheduler.RunQueue2.blocked_nowhere,
+  theorems := [``Scheduler.Whole4.owner_unique, ``Scheduler.Whole4.runnable_queued,
+    ``Scheduler.Whole4.queues_separate, ``Scheduler.Whole4.waking_held,
+    ``Scheduler.Whole4.lists_separate, ``Scheduler.RunQueue3.blocked_nowhere,
     ``Threads.Life2.recycle_published, ``Threads.Life2.zombie_states,
     ``Threads.Life2.arrival_holds, ``Threads.Life2.hand_exclusive, ``Threads.Life2.firm_blocked,
     ``Threads.Life2.enrolled_parked, ``Threads.Life2.cache_ok, ``Threads.Life2.life_tso,
@@ -1428,20 +1430,20 @@ def threadsAreConserved : Row where
     ``Threads.Life2.firm_blocked_tso, ``Threads.Life2.enrolled_parked_tso,
     ``Threads.Life2.cache_ok_tso]
   «instance» := [
-    "whole3: whole3.lean's prog (the scheduler loop with the run queue's and the wake list's bodies, the drain in batches, 249 instructions), n ≤ NCPU := 4 CPUs, NTHREADS := 12 (NWORK := 8 workers), NPRIO := 4, NSQ := 3, SC, no sched_requeue in the program; NOT the running kernel's text since G8p's flip of 2026-11-16: the kernel's enqueue is runqueue3.lean's sched_enqueue_lent (the level read under the queue's lock, 28 model steps longer in its section), and until this family is ported onto it (PLAN.md, G8p) every theorem of this instance is of the enqueue the kernel ran before",
+    "whole4: scheduler/whole4.lean's prog, the loop the kernel runs (the scheduler loop with the wake list's bodies, the drain in batches, and runqueue3.lean's enqueue, sched_enqueue_lent, the level read under the queue's lock, at its three sites; 284 instructions), n ≤ NCPU := 4 CPUs, NTHREADS := 12 (NWORK := 8 workers), NPRIO := 4, SC, lending off (no lending count is written), no sched_requeue_lent in the program; the five loop theorems of this row are of it since G8p's L4 (2026-11-28), their statements whole3_thm.lean's at this program's pcs (whole4_thm.lean, read across whole4_r.lean's refinement); whole3's, of the enqueue before 2026-11-16, stand and are cited here only through life2",
     "life2: threads/life2.lean's prog (whole3's program with the work at the head of the loop's body: thread_alloc from the thread cache and the first enqueue, a new thread's first act, thread_exit, the reaper's pass with thread_free, a waker that takes an enrolled thread by compare-and-swap; thread_alloc and thread_free the capped ones the C is emitted from, allocCap and freeCap; 449 instructions), n ≤ NCPU := 4 CPUs, 8 workers, SC, no discipline assumed of the run",
     "life2 under x86-TSO (the _tso theorems): model/Switch.lean's store-buffer machine on life2.lean's prog, a switch's save in the buffer, n ≤ NCPU := 4 CPUs; each theorem is of the drained view, which life_tso proves a state threads/life2_tso_prog.lean's comparison program reaches under SC (life2's prog with thread_reap's two stores of `reaping` made at once; until X12d also thread_exit's first read of `zombies` as a read of any value, gone with the exchange push), and life_tso_own a state life2's own prog reaches",
-    "runqueue2: runqueue2.lean's own prog (enqueue, pick, requeue), any n CPUs, NTHREADS := 64, NQUEUES := 16, NPRIO := 4; the kernel's enqueue since G8p's flip of 2026-11-16 is runqueue3.lean's sched_enqueue_lent, of which runqueue3_thm.lean proves the same theorems under the same names (not cited here until the port, PLAN.md, G8p)"]
+    "runqueue3: runqueue3.lean's own prog (the kernel's enqueue and requeue, the level read under the queue's lock; the pick is runqueue2's text), any n CPUs; blocked_nowhere is runqueue3_thm.lean's, the same statement runqueue2_thm.lean proves of the enqueue before"]
   trusted := [
     "scheduler/loop.lean's Assumptions beyond the model: ctx_switch is what `switch` says (arch/x86_64/INVARIANTS.md, hal/ctx.S); need_resched and slice are hints; schedule entered with the preemption count 0, or 1 holding exactly the sleep-queue lock",
-    "whole3.lean's header: that the loop's theorems stand with sched_requeue beside the loop is argued and proved by no module"]
+    "that the loop's theorems stand with a requeue beside the loop (sched_requeue_lent, which nothing calls with lending off) is proved by no module of whole4; whole3_q's family proves it of the loop before and of sched_requeue"]
   notCovered := [
-    "\"Blocked in exactly one named wait state\" is not stated of the composed program: whole3 places RUNNING, RUNNABLE and WAKING threads, and BLOCKED ones only by the state word; blocked_nowhere is of the run queue's own program, and the sleep queues' placement (sleepq_wakers.lean's listed_in_wait) of the sleep queue's own.",
+    "\"Blocked in exactly one named wait state\" is not stated of the composed program: whole4 places RUNNING, RUNNABLE and WAKING threads, and BLOCKED ones only by the state word; blocked_nowhere is of the run queue's own program, and the sleep queues' placement (sleepq_wakers.lean's listed_in_wait) of the sleep queue's own.",
     "\"Never in two of these at once\" across the categories follows only through the one state word per thread, with exceptions in the theorems (queued_runnable's `linked`, popped); no theorem states the partition as one statement.",
     "\"Never in none of them\" is not stated as one theorem; each conclusion above is conditioned on the state word's value.",
-    "The instance is fixed: at most 4 CPUs and 12 threads, the 4 idle threads excluded by isWorker. Creation and exit are in life2's program and not in whole3's: the life2 theorems place a worker that is unborn, cached, in a CPU's hand, enrolled or exited, and whole3's theorems hold of the state beneath every life2 state (life2.lean, rel_reach) but are cited here of whole3's own program.",
+    "The instance is fixed: at most 4 CPUs and 12 threads, the 4 idle threads excluded by isWorker. Creation and exit are in life2's program and not in whole4's: the life2 theorems place a worker that is unborn, cached, in a CPU's hand, enrolled or exited. life2 is whole3's program with that work at its head, the loop BEFORE the kernel's enqueue changed: the thread lifetime family is not ported onto whole4 (threads/, not G8p's), so of the running loop this row has the five loop theorems and of creation and exit it has them beside the enqueue before.",
     "In life2 a blocked thread's wait is one stand-in word (`enr`, for a sleep queue's list, a turnstile's FIFO or an armed callout) and its waker a stand-in for theirs; the queues themselves, and the stub's wake of its interrupt thread, are not in that program. A worker that is none of unborn, cached, held, enrolled or exited is \"its own\", and that those six are all the places is not stated as one theorem.",
-    "whole3's and runqueue2's theorems are cited under sequential consistency (the loop's x86-TSO forms are scheduler/loop_tso3.lean's and are not restated here). life2's are cited under both; under x86-TSO they are of the drained view, which is a state of the comparison program and is not claimed to be one of life2's own program: thread_exit's first read of `zombies` can return a value no interleaving gives (threads/life2_tso_prog.lean's header)."]
+    "whole4's and runqueue3's theorems are cited under sequential consistency (the loop's x86-TSO forms are scheduler/loop_tso4.lean's, restated in scheduler/Guarantees.lean, Switches publish late). life2's are cited under both; under x86-TSO they are of the drained view, which is a state of the comparison program and is not claimed to be one of life2's own program: thread_exit's first read of `zombies` can return a value no interleaving gives (threads/life2_tso_prog.lean's header)."]
 
 /-! ## 12. No lost wakeups
 
