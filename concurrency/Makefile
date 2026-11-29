@@ -103,7 +103,7 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
          lendlock2_view.lean lendlock2_view_step.lean lendlock2_lists.lean \
          lendlock2_flag.lean lendlock2_sleep.lean lendlock2_fifo.lean \
          lendlock2_wake.lean lendlock2_cand.lean lendlock2_order.lean \
-         lendlock2_rank.lean lendlock2_bound.lean \
+         lendlock2_rank.lean lendlock2_bound.lean lendlock2_progress.lean \
          lendlock2_apart.lean lendlock2_equiv.lean adaptive_lending.lean lendlock_text.lean \
          adaptive.lean adaptive_words.lean adaptive_spec.lean adaptive_outlive.lean adaptive_contract.lean \
          $(ROOT)/model/Call.lean $(ROOT)/model/Flag.lean $(ROOT)/model/Wait.lean \
@@ -135,6 +135,7 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
 	  concurrency.lendlock2_lists concurrency.lendlock2_flag concurrency.lendlock2_sleep \
 	  concurrency.lendlock2_fifo concurrency.lendlock2_wake concurrency.lendlock2_cand \
 	  concurrency.lendlock2_order concurrency.lendlock2_rank concurrency.lendlock2_bound \
+	  concurrency.lendlock2_progress \
 	  concurrency.adaptive_lending concurrency.lendlock_text
 
 turnstile.c: $(TGEN)
