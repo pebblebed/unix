@@ -305,6 +305,8 @@ roots = [
   "concurrency.lendlock2_wake",
   "concurrency.lendlock2_cand",
   "concurrency.lendlock2_order",
+  "concurrency.lendlock2_rank",
+  "concurrency.lendlock2_bound",
   "concurrency.adaptive_lending",
   "concurrency.lendlock_text",
   "concurrency.turnstile",
