@@ -960,25 +960,7 @@ theorem cv_405 (hI : Inv s) (hC : CInv s) (hV : Cov s) (k : Fin n) (v : Nat)
   have hdead : s.g "gets" ((s.cpu k).l "rl") % 2 = 1 :=
     ((hI.cpu k).retB (by omega)).1
   have hinh0 : s.g "inh" ((s.cpu k).l "rl") = 0 :=
-    Classical.byContradiction fun hne => by
-      rcases hC.lends _ hne with e | ⟨j, -, hl, hwin⟩
-      · exact hne (e.symm.trans (hI.life.dead _ hdead).2.1)
-      · have hal : s.g "gets" ((s.cpu j).l "l") % 2 = 0 := by
-          rcases hwin with hr | ht
-          · unfold relWin at hr
-            exact inUse_alive hI (by unfold inUse; omega)
-          · unfold tranWin at ht
-            rcases ht with ⟨h1, h2, -⟩ | h | h | h | h
-            · exact inUse_alive hI (by unfold inUse; omega)
-            · exact inUse_alive hI (by unfold inUse; omega)
-            · by_cases h19 : (s.cpu j).pc = 19 ∧ (s.cpu j).l "old" = 0
-              · exact owned_alive hI (by rw [(hI.cpu j).wonB (Or.inl h19.1) h19.2]; omega)
-              · exact inUse_alive hI (by unfold inUse; omega)
-            · by_cases h41 : (s.cpu j).pc = 41 ∧ (s.cpu j).l "old" = 0
-              · exact owned_alive hI (by rw [(hI.cpu j).wonB (Or.inr h41.1) h41.2]; omega)
-              · exact inUse_alive hI (by unfold inUse; omega)
-            · exact inUse_alive hI (by unfold inUse; omega)
-        rw [hl] at hal; omega
+    retire_clean_inh_of hI hC hdead
   step_simp hp prog_eq
   refine hV.loc k (funext fun y => by
     simp only [Store.set_def]

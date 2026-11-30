@@ -24,9 +24,13 @@ unconditionally at every reachable state on `n ≤ MAX_CPUS = 8` CPUs under SC:
 * `counted_attained`: a nonzero net count has a lending record or a `J` CPU.
 * `counts_exact`: with no chain lock held (and off `recZeroing`), the count
   equals `lockSum` exactly (`C=`).
-* `recycle_clean_loans` (`R:`, loan half): a recycling thread at `386..390`
+* `recycle_clean_loans` (`R:`, loan half): a recycling thread at `386..395`
   has no lock lending to it, no CPU in `J` for it, and `lent = back` at every
-  level.
+  level outside the one-instruction zeroing window `390 -> 391` (`recZeroing`).
+  (At pc `391`, `lent` is zeroed before `back`, so `back > lent = 0` transiently;
+  `Lend.best` tests `back < lent` and reads false, while `lend_epri` tests
+  `bk != ln`, which relies on the lifecycle invariant that a recycling thread
+  record is unreferenced and unreachable to `lend_epri` until republished.)
 
 No sorry, no custom axioms.
 -/
@@ -196,234 +200,6 @@ theorem rec_cpuSum_zero (hI : Inv s) (hC : CInv s) (hPop : Popped s) (hV : Cov s
     {c : Fin n} (hr : 386 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 395) (p : Nat) :
     cpuSum s.cpu (J (c.val + 1) p) = 0 :=
   cpuSum_eq_zero (fun j => rec_J_zero hI hC hPop hV h hr j p)
-
-/-- While CPU `c` is pinned at `x` (`pinP`), any step of another CPU `k ≠ c`
-preserves `Cand s t ((s.cpu c).l "x")` for any `t ≠ 0`. -/
-theorem cand_step_pin (hI : Inv s) (hK : Claim s) (hF : FInv s) (hC : CInv s)
-    {c k : Fin n} (hck : c ≠ k) (hpin : pinP (s.cpu c).pc) {t : Nat} (ht : t ≠ 0)
-    (hcand : Cand s t ((s.cpu c).l "x")) (v : Nat) :
-    Cand (step prog s k v) t ((s.cpu c).l "x") := by
-  by_cases hN' : 412 ≤ (s.cpu k).pc
-  · rw [step_none (by rw [List.getElem?_eq_none_iff, prog_length]; omega)]; exact hcand
-  have hN : (s.cpu k).pc < 412 := by omega
-  have hhold : Holds (s.cpu c) (s.g "cls" ((s.cpu c).l "x") + 1) := pin_holds hI hK hpin
-  have hflg : s.g "waiters" ((s.cpu c).l "x") = 1 := pin_flag hI hK hF c hpin
-  cases hx : cdPcs.contains (s.cpu k).pc with
-  | false =>
-    obtain ⟨ins, hi, ho⟩ := allPcs_get tblCd hN hx
-    rw [← progL.2] at hi
-    simp only [cdOK, Bool.and_eq_true, List.all_eq_true, bne_iff_ne, ne_eq] at ho
-    obtain ⟨⟨⟨⟨⟨⟨he, k1⟩, k2⟩, -⟩, h6⟩, h7⟩, hq⟩ := ho
-    rw [step_execOK hi he]
-    obtain ⟨⟨⟨⟨⟨⟨-, -⟩, -⟩, -⟩, -⟩, q6⟩, -⟩ := hq _ (Wait.exec_pc_mem s.g (s.cpu k) v ins)
-    have e1 := exec_keepsW k1 s.g (s.cpu k) v
-    have e2 := exec_keepsW k2 s.g (s.cpu k) v
-    have hl := exec_frame s.g (s.cpu k) v ins
-    have hid := Wait.exec_id s.g (s.cpu k) v ins
-    exact hcand.keep hI.ids k
-      (fun he => Or.inl (by rw [e1]; exact he))
-      (fun u hu _ => by rw [e2]; exact hu)
-      (fun hwin _ _ => Or.inl (by rw [tranWin_congr e2]; exact win_sound hid hl h6 h7 q6 hwin))
-  | true =>
-    simp only [cdPcs, List.contains_cons, List.contains_nil, Bool.or_false, Bool.or_eq_true,
-      beq_iff_eq] at hx
-    rcases hx with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp |
-      hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
-    · -- 17: br tt 244
-      step_simp hp prog_eq
-      exact hcand.keep hI.ids k (fun he => Or.inl he) (fun _ hu _ => hu)
-        (fun hw _ _ => Or.inl ⟨Or.inr (Or.inr (Or.inr (Or.inl (by simp only [↓reduceIte]; omega)))), rfl⟩)
-    · -- 18: cas owner[l] 0 self
-      step_simp hp prog_eq
-      have hself : (s.cpu k).l "self" = k.val + 1 := by
-        rw [(hI.cpu k).selfId (by omega), hI.ids k]
-      by_cases h0 : s.g "owner" ((s.cpu k).l "l") = 0
-      · simp only [h0, ↓reduceIte]
-        exact hcand.keep hI.ids k
-          (fun he => Or.inl (by
-            simp only [Store.set_def]
-            split
-            · rename_i eb; exfalso
-              have hne : (s.cpu c).l "x" ≠ (s.cpu k).l "l" := by
-                intro e; rw [e] at he; omega
-              exact hne eb.2
-            · exact he))
-          (fun _ hu _ => hu)
-          (fun _ _ e2 => Or.inr (by simp [Store.set_def, hself]))
-      · simp only [h0, ↓reduceIte]
-        exact hcand.keep hI.ids k (fun he => Or.inl he) (fun _ hu _ => hu)
-          (fun _ _ _ => Or.inl ⟨Or.inr (Or.inr (Or.inr (Or.inl (by dsimp only; omega)))), by simp [upd_apply]⟩)
-    · -- 19: br (old == 0) 22
-      step_simp hp prog_eq
-      by_cases h0 : (s.cpu k).l "old" = 0
-      · simp only [h0, beq_self_eq_true, ↓reduceIte]
-        exact hcand.keep hI.ids k (fun he => Or.inl he) (fun _ hu _ => hu)
-          (fun _ _ _ => Or.inr (by rw [(hI.cpu k).wonB (Or.inl hp) h0, hI.ids k]))
-      · simp only [h0, beq_iff_eq, ↓reduceIte]
-        exact hcand.keep hI.ids k (fun he => Or.inl he) (fun _ hu _ => hu)
-          (fun _ _ _ => Or.inl ⟨Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (by dsimp only; omega))))), rfl⟩)
-    · -- 40: cas owner[l] 0 self (holds cls[l]+1 -> l ≠ x)
-      have hne : (s.cpu k).l "l" ≠ (s.cpu c).l "x" :=
-        Ne.symm (lock_ne_of_chain hI hck hhold (outHolds hI (by unfold outerP; omega)))
-      step_simp hp prog_eq
-      by_cases h0 : s.g "owner" ((s.cpu k).l "l") = 0
-      · simp only [h0, ↓reduceIte]
-        exact hcand.keep hI.ids k
-          (fun he => Or.inl (by simp [Store.set_def, Ne.symm hne, he]))
-          (fun _ hu _ => hu)
-          (fun _ _ e2 => absurd e2 hne)
-      · simp only [h0, ↓reduceIte]
-        exact hcand.keep hI.ids k
-          (fun he => Or.inl he) (fun _ hu _ => hu) (fun _ _ e2 => absurd e2 hne)
-    · -- 41: br (old == 0) 46
-      have hne : (s.cpu k).l "l" ≠ (s.cpu c).l "x" :=
-        Ne.symm (lock_ne_of_chain hI hck hhold (outHolds hI (by unfold outerP; omega)))
-      step_simp hp prog_eq
-      split <;> exact hcand.keep hI.ids k
-        (fun he => Or.inl he) (fun _ hu _ => hu) (fun _ _ e2 => absurd e2 hne)
-    · -- 47: xchg on[self] l
-      have hne : (s.cpu k).l "l" ≠ (s.cpu c).l "x" :=
-        Ne.symm (lock_ne_of_chain hI hck hhold (outHolds hI (by unfold outerP; omega)))
-      have hself : (s.cpu k).l "self" = k.val + 1 := by
-        rw [(hI.cpu k).selfId (by omega), hI.ids k]
-      step_simp hp prog_eq
-      exact hcand.keep hI.ids k
-        (fun he => Or.inl he)
-        (fun u hu hne' => by
-          simp only [Store.set_def]
-          split
-          · rename_i eu; rw [hself] at eu; exact absurd eu.2 hne'
-          · exact hu)
-        (fun _ _ e2 => absurd e2 hne)
-    · -- 50..53, 56: hold cls[l]+1 -> l ≠ x
-      have hne : (s.cpu k).l "l" ≠ (s.cpu c).l "x" :=
-        Ne.symm (lock_ne_of_chain hI hck hhold (outHolds hI (by unfold outerP; omega)))
-      step_simp hp prog_eq
-      exact hcand.keep hI.ids k
-        (fun he => Or.inl he) (fun _ hu _ => hu) (fun _ _ e2 => absurd e2 hne)
-    · have hne : (s.cpu k).l "l" ≠ (s.cpu c).l "x" :=
-        Ne.symm (lock_ne_of_chain hI hck hhold (outHolds hI (by unfold outerP; omega)))
-      step_simp hp prog_eq
-      exact hcand.keep hI.ids k
-        (fun he => Or.inl he) (fun _ hu _ => hu) (fun _ _ e2 => absurd e2 hne)
-    · have hne : (s.cpu k).l "l" ≠ (s.cpu c).l "x" :=
-        Ne.symm (lock_ne_of_chain hI hck hhold (outHolds hI (by unfold outerP; omega)))
-      step_simp hp prog_eq
-      split <;> exact hcand.keep hI.ids k
-        (fun he => Or.inl he) (fun _ hu _ => hu) (fun _ _ e2 => absurd e2 hne)
-    · have hne : (s.cpu k).l "l" ≠ (s.cpu c).l "x" :=
-        Ne.symm (lock_ne_of_chain hI hck hhold (outHolds hI (by unfold outerP; omega)))
-      step_simp hp prog_eq
-      exact hcand.keep hI.ids k
-        (fun he => Or.inl he) (fun _ hu _ => hu) (fun _ _ e2 => absurd e2 hne)
-    · have hne : (s.cpu k).l "l" ≠ (s.cpu c).l "x" :=
-        Ne.symm (lock_ne_of_chain hI hck hhold (outHolds hI (by unfold outerP; omega)))
-      step_simp hp prog_eq
-      exact hcand.keep hI.ids k
-        (fun he => Or.inl he) (fun _ hu _ => hu) (fun _ _ e2 => absurd e2 hne)
-    · -- 93, 95, 103, 118, 127, 143, 147, 156
-      step_simp hp prog_eq
-      exact hcand.keep hI.ids k (fun he => Or.inl he) (fun _ hu _ => hu)
-        (fun hw _ _ => by simp only [relWin, tranWin] at hw; omega)
-    · step_simp hp prog_eq
-      exact hcand.keep hI.ids k (fun he => Or.inl he) (fun _ hu _ => hu)
-        (fun hw _ _ => by simp only [relWin, tranWin] at hw; omega)
-    · exact ((hI.cpu k).dead (Or.inl hp)).elim
-    · step_simp hp prog_eq
-      exact hcand.keep hI.ids k (fun he => Or.inl he) (fun _ hu _ => hu)
-        (fun hw _ _ => by simp only [relWin, tranWin] at hw; omega)
-    · step_simp hp prog_eq
-      exact hcand.keep hI.ids k (fun he => Or.inl he) (fun _ hu _ => hu)
-        (fun hw _ _ => by simp only [relWin, tranWin] at hw; omega)
-    · step_simp hp prog_eq
-      exact hcand.keep hI.ids k (fun he => Or.inl he) (fun _ hu _ => hu)
-        (fun hw _ _ => by simp only [relWin, tranWin] at hw; omega)
-    · step_simp hp prog_eq
-      exact hcand.keep hI.ids k (fun he => Or.inl he) (fun _ hu _ => hu)
-        (fun hw _ _ => by simp only [relWin, tranWin] at hw; omega)
-    · step_simp hp prog_eq
-      exact hcand.keep hI.ids k (fun he => Or.inl he) (fun _ hu _ => hu)
-        (fun hw _ _ => by simp only [relWin, tranWin] at hw; omega)
-    · -- 256: xchg owner[l] 0
-      have hrl := (hI.cpu k).relL (by omega)
-      have hown := (hI.cpu k).topOwned (Or.inl (by omega)) (by rw [← hrl.1]; exact hrl.2)
-      rw [← hrl.1, hI.ids k] at hown
-      step_simp hp prog_eq
-      exact hcand.keep hI.ids k
-        (fun he => by
-          by_cases eb : (s.cpu c).l "x" = (s.cpu k).l "l"
-          · right
-            rw [eb] at he
-            exact ⟨by rw [← he, hown], eb.symm, Or.inl (Or.inl rfl)⟩
-          · left; simp [Store.set_def, eb, he])
-        (fun _ hu _ => hu)
-        (fun hw _ _ => by simp only [relWin, tranWin] at hw; omega)
-    · -- 257: load w waiters[l]
-      step_simp hp prog_eq
-      exact hcand.keep hI.ids k (fun he => Or.inl he) (fun _ hu _ => hu)
-        (fun _ _ e2 => Or.inl ⟨Or.inl (Or.inr (Or.inl ⟨rfl, by simp [upd_apply, e2, hflg]⟩)), by simp [upd_apply]⟩)
-    · -- 258: br (w == 0) 261
-      step_simp hp prog_eq
-      by_cases hw0 : (s.cpu k).l "w" = 0
-      · simp only [hw0, beq_self_eq_true, ↓reduceIte]
-        exact hcand.keep hI.ids k (fun he => Or.inl he) (fun _ hu _ => hu)
-          (fun hw _ _ => by simp only [relWin, tranWin] at hw; omega)
-      · simp only [hw0, beq_iff_eq, ↓reduceIte]
-        exact hcand.keep hI.ids k (fun he => Or.inl he) (fun _ hu _ => hu)
-          (fun _ _ _ => Or.inl ⟨Or.inl (Or.inr (Or.inr (by dsimp only; omega))), rfl⟩)
-    · -- 274, 276, 277, 278, 279, 282, 305, 350: all hold cls[l]+1 -> l ≠ x
-      have hne : (s.cpu k).l "l" ≠ (s.cpu c).l "x" :=
-        Ne.symm (lock_ne_of_chain hI hck hhold (relHolds hI (by unfold relP; omega)))
-      step_simp hp prog_eq
-      exact hcand.keep hI.ids k
-        (fun he => Or.inl he) (fun _ hu _ => hu) (fun _ _ e2 => absurd e2 hne)
-    · have hne : (s.cpu k).l "l" ≠ (s.cpu c).l "x" :=
-        Ne.symm (lock_ne_of_chain hI hck hhold (relHolds hI (by unfold relP; omega)))
-      step_simp hp prog_eq
-      exact hcand.keep hI.ids k
-        (fun he => Or.inl he) (fun _ hu _ => hu) (fun _ _ e2 => absurd e2 hne)
-    · have hne : (s.cpu k).l "l" ≠ (s.cpu c).l "x" :=
-        Ne.symm (lock_ne_of_chain hI hck hhold (relHolds hI (by unfold relP; omega)))
-      step_simp hp prog_eq
-      exact hcand.keep hI.ids k
-        (fun he => Or.inl he) (fun _ hu _ => hu) (fun _ _ e2 => absurd e2 hne)
-    · have hne : (s.cpu k).l "l" ≠ (s.cpu c).l "x" :=
-        Ne.symm (lock_ne_of_chain hI hck hhold (relHolds hI (by unfold relP; omega)))
-      step_simp hp prog_eq
-      split <;> exact hcand.keep hI.ids k
-        (fun he => Or.inl he) (fun _ hu _ => hu) (fun _ _ e2 => absurd e2 hne)
-    · have hne : (s.cpu k).l "l" ≠ (s.cpu c).l "x" :=
-        Ne.symm (lock_ne_of_chain hI hck hhold (relHolds hI (by unfold relP; omega)))
-      step_simp hp prog_eq
-      exact hcand.keep hI.ids k
-        (fun he => Or.inl he) (fun _ hu _ => hu) (fun _ _ e2 => absurd e2 hne)
-    · have hne : (s.cpu k).l "l" ≠ (s.cpu c).l "x" :=
-        Ne.symm (lock_ne_of_chain hI hck hhold (relHolds hI (by unfold relP; omega)))
-      step_simp hp prog_eq
-      exact hcand.keep hI.ids k
-        (fun he => Or.inl he) (fun _ hu _ => hu) (fun _ _ e2 => absurd e2 hne)
-    · -- 305: xchg on[t] 0
-      have hne : (s.cpu k).l "l" ≠ (s.cpu c).l "x" :=
-        Ne.symm (lock_ne_of_chain hI hck hhold (relHolds hI (by unfold relP; omega)))
-      step_simp hp prog_eq
-      exact hcand.keep hI.ids k
-        (fun he => Or.inl he)
-        (fun u hu _ => by
-          simp only [Store.set_def]
-          split
-          · rfl
-          · exact hu)
-        (fun _ _ e2 => absurd e2 hne)
-    · -- 350: xchg inh[ts] t
-      have hne : (s.cpu k).l "l" ≠ (s.cpu c).l "x" :=
-        Ne.symm (lock_ne_of_chain hI hck hhold (relHolds hI (by unfold relP; omega)))
-      step_simp hp prog_eq
-      exact hcand.keep hI.ids k
-        (fun he => Or.inl he) (fun _ hu _ => hu) (fun _ _ e2 => absurd e2 hne)
-    · -- 405: xchg inh[rl] 0
-      step_simp hp prog_eq
-      exact hcand.keep hI.ids k (fun he => Or.inl he) (fun _ hu _ => hu)
-        (fun hw _ _ => by simp only [relWin, tranWin] at hw; omega)
 
 /-- Preservation of `waiveC` when `k` is not entering pc `144`. -/
 theorem waiveC_step_other (hI : Inv s) (hK : Claim s) (hF : FInv s) (hC : CInv s) (hV : Cov s)
@@ -1063,25 +839,7 @@ theorem n_405 (hI : Inv s) (hK : Claim s) (hF : FInv s) (hC : CInv s) (hV : Cov 
   have hdead : s.g "gets" ((s.cpu k).l "rl") % 2 = 1 :=
     ((hI.cpu k).retB (by omega)).1
   have hinh0 : s.g "inh" ((s.cpu k).l "rl") = 0 :=
-    Classical.byContradiction fun hne => by
-      rcases hC.lends _ hne with e | ⟨j, -, hl, hwin⟩
-      · exact hne (e.symm.trans (hI.life.dead _ hdead).2.1)
-      · have hal : s.g "gets" ((s.cpu j).l "l") % 2 = 0 := by
-          rcases hwin with hr | ht
-          · unfold relWin at hr
-            exact inUse_alive hI (by unfold inUse; omega)
-          · unfold tranWin at ht
-            rcases ht with ⟨h1, h2, -⟩ | h | h | h | h
-            · exact inUse_alive hI (by unfold inUse; omega)
-            · exact inUse_alive hI (by unfold inUse; omega)
-            · by_cases h19 : (s.cpu j).pc = 19 ∧ (s.cpu j).l "old" = 0
-              · exact owned_alive hI (by rw [(hI.cpu j).wonB (Or.inl h19.1) h19.2]; omega)
-              · exact inUse_alive hI (by unfold inUse; omega)
-            · by_cases h41 : (s.cpu j).pc = 41 ∧ (s.cpu j).l "old" = 0
-              · exact owned_alive hI (by rw [(hI.cpu j).wonB (Or.inr h41.1) h41.2]; omega)
-              · exact inUse_alive hI (by unfold inUse; omega)
-            · exact inUse_alive hI (by unfold inUse; omega)
-        rw [hl] at hal; omega
+    retire_clean_inh_of hI hC hdead
   have hw := waiveC_step_other hI hK hF hC hV h k v (by step_simp hp prog_eq; simp [upd_same])
   revert hw; step_simp hp prog_eq; intro hw
   refine h.keep k rfl rfl (funext fun y => by
@@ -1252,14 +1010,21 @@ theorem counts_exact (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
   have := lend_counts hn h t p ht hp hrz
   omega
 
-/-- **`R:` (loan half)** — a recycling thread at `386..390` has no record lending to it,
-no CPU in `J` for it, and `lent = back` at every level. -/
+/-- **`R:` (loan half)** — a recycling thread across the whole recycle sequence
+(`386..395`) has no record lending to it, no CPU in `J` for it, and
+`lent = back` at every level not in the one-instruction zeroing window
+`390 -> 391` (`pc = 391 ∧ q = p`).
+(At pc `391`, `lent` is zeroed before `back`, so `back > lent = 0` transiently;
+`Lend.best` tests `back < lent`, while `lend_epri` tests `bk != ln`, relying on
+the lifecycle invariant that a recycling thread record is unreachable to
+`lend_epri` until republished.) -/
 theorem recycle_clean_loans (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
-    (c : Fin n) (hr : 386 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 390) :
+    (c : Fin n) (hr : 386 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 395) :
     (∀ b, s.g "inh" b ≠ c.val + 1) ∧
     (∀ j p, J (c.val + 1) p (s.cpu j) = 0) ∧
-    (∀ p, p < NPRIO → s.g "lent" ((c.val + 1) * NPRIO + p) =
-      s.g "back" ((c.val + 1) * NPRIO + p)) := by
+    (∀ p, p < NPRIO → ¬ ((s.cpu c).pc = 391 ∧ (s.cpu c).l "q" = p) →
+      s.g "lent" ((c.val + 1) * NPRIO + p) =
+        s.g "back" ((c.val + 1) * NPRIO + p)) := by
   have hI := inv_reach h
   have hC := cinv_reach hn h
   have hCnt := cnt_reach hn h
@@ -1268,15 +1033,15 @@ theorem recycle_clean_loans (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
   refine ⟨fun b he => by
       have hcand := hC.lends b (by rw [he]; omega)
       rw [he] at hcand
-      exact rec_not_cand hI hCnt (c := c) (by omega) b hcand,
-    fun j p => rec_J_zero hI hC hPop hV hCnt (c := c) (by omega) j p, fun p hp => ?_⟩
+      exact rec_not_cand hI hCnt hr b hcand,
+    fun j p => rec_J_zero hI hC hPop hV hCnt hr j p, fun p hp hnr => ?_⟩
   have hrz : ¬ recZeroing s (c.val + 1) p := by
-    rintro ⟨c', ec1, ec2, -⟩
+    rintro ⟨c', ec1, ec2, ec3⟩
     have e : c' = c := Fin.ext (by omega)
-    subst e; omega
+    subst e; exact hnr ⟨ec2, ec3⟩
   have hc := lend_counts hn h (c.val + 1) p (by omega) hp hrz
-  have hls := rec_lockSum_zero hI hC hCnt (c := c) (by omega) p
-  have hcs := rec_cpuSum_zero hI hC hPop hV hCnt (c := c) (by omega) p
+  have hls := rec_lockSum_zero hI hC hCnt hr p
+  have hcs := rec_cpuSum_zero hI hC hPop hV hCnt hr p
   rw [hls, hcs] at hc; omega
 
 /-- info: 'Concurrency.LendLock2.cnt_reach' depends on axioms: [propext, Classical.choice, Quot.sound] -/
