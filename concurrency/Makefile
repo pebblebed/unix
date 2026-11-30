@@ -102,7 +102,9 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
          lendlock2.lean lendlock2_inv.lean lendlock2_data.lean lendlock2_step.lean \
          lendlock2_view.lean lendlock2_view_step.lean lendlock2_lists.lean \
          lendlock2_flag.lean lendlock2_sleep.lean lendlock2_fifo.lean \
-         lendlock2_wake.lean lendlock2_cand.lean lendlock2_order.lean \
+         lendlock2_wake.lean lendlock2_cand.lean lendlock2_cover.lean lendlock2_count.lean \
+         lendlock2_none.lean lendlock2_busy.lean lendlock2_level.lean lendlock2_whole.lean \
+         lendlock2_order.lean \
          lendlock2_rank.lean lendlock2_bound.lean lendlock2_progress.lean \
          lendlock2_apart.lean lendlock2_equiv.lean adaptive_lending.lean lendlock_text.lean \
          adaptive.lean adaptive_words.lean adaptive_spec.lean adaptive_outlive.lean adaptive_contract.lean \
@@ -134,6 +136,8 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
 	  concurrency.lendlock2_step concurrency.lendlock2_equiv \
 	  concurrency.lendlock2_lists concurrency.lendlock2_flag concurrency.lendlock2_sleep \
 	  concurrency.lendlock2_fifo concurrency.lendlock2_wake concurrency.lendlock2_cand \
+	  concurrency.lendlock2_cover concurrency.lendlock2_count concurrency.lendlock2_none \
+	  concurrency.lendlock2_busy concurrency.lendlock2_level concurrency.lendlock2_whole \
 	  concurrency.lendlock2_order concurrency.lendlock2_rank concurrency.lendlock2_bound \
 	  concurrency.lendlock2_progress \
 	  concurrency.adaptive_lending concurrency.lendlock_text
