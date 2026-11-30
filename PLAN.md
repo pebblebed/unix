@@ -62,13 +62,15 @@ carry) when used.
   lock-body changes break 0 hand-written lines above the lock.
 - **Address-space hardening (`[PEB-1112]`) — DONE**: emitted
   `space_protect` and `space_unmap_run` panic on non-frame entries.
-- **Priority lending, Stage 1 (`[PEB-1098]`) — DONE**: the lending
-  lock's bodies (`lendlock2`) meet the sealed contract after one
-  rename (`lending_behind`, `concurrency/adaptive_lending.lean`); the
-  seal's list of modules that see the present lock's code went from 86
-  to 50. Lending stays off; the build of everything above the lock
-  with the lending contract in place is not yet run (detail in
-  Linear). Stage 2 awaits owner go.
+- **Priority lending, Stages 1–3 (`[PEB-1098]`) — DONE**: all three
+  obligations of `LendingOwes (lendingLock n)` (`behind`, `taken`,
+  `lent`) are proved in `concurrency/adaptive_lending.lean` over
+  `lendlock2` (`concurrency/lendlock2_progress.lean`,
+  `concurrency/lendlock2_whole.lean`, `concurrency/lendlock2_lent.lean`),
+  beside priority-filtered scheduler liveness on `Whole4`
+  (`scheduler/whole4_prio.lean`, `prio_bounded`, zero dependence on
+  lower-priority threads). Lending stays off in the kernel until the
+  switch (`[PEB-1099]`, gated on `[PEB-1125]` pt. 2).
 
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):
@@ -86,9 +88,9 @@ Linear and `doc/plan-board.html`):
    `Guarantees` scorecard under the named hardware-assumptions list,
    assert preemption count covers held locks, and port `life2` onto
    `whole4`.
-5. **Priority lending Stages 2–3 and switch (`[PEB-1098]`,
-   `[PEB-1099]`)**: `ACQ_MAX` kept, lent-holder bound, then emit and
-   switch (never `origin/wip/G8s`); owner report after each stage.
+5. **Priority lending switch (`[PEB-1099]`)**: emit and switch
+   `adaptive.c` to `lendlock2` once `[PEB-1125]` pt. 2 lands (never
+   `origin/wip/G8s`). Proof stages 1–3 (`[PEB-1098]`) are done.
 6. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
    proofs from the abstract lock contract rather than inlined listings;
    a precondition of the lending switch (the lending lock stores
@@ -173,7 +175,7 @@ Milestone summary
 | --- | --- | --- |
 | Boot, SMP, APIC, interrupts, handoff (M1–M6) | Done | 4-CPU QEMU TCG; `arch/x86_64/` |
 | Scheduler core, wake batching, sleepq, `INTR_OFF_MAX` | Core done | `[PEB-1127]`, `[PEB-1128]`, `L3b` |
-| Adaptive lock, contracts & seal, priority lending | In flight | Contract sealed; lending `[PEB-1098]`/`[PEB-1099]` |
+| Adaptive lock, contracts & seal, priority lending | Proofs done | Contract sealed; `[PEB-1098]` done; switch `[PEB-1099]` awaits `[PEB-1125]` pt. 2 |
 | Lock-order checker | Permanent | Optimize & drop unchecked build (`[PEB-1129]`) |
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |
 | Threads, processes, `mm`, exec, signals | Mostly done | `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |

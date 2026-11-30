@@ -905,7 +905,7 @@ theorem cnt_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
   | refl => exact cnt_init
   | next i v hr ih =>
     exact cnt_step (inv_reach hr) (claim_reach hn hr) (finv_reach hn hr) (cinv_reach hn hr)
-      (popped hn hr) (cov_reach hn hr) ih i v
+      (popped hn hr) (lcov_reach hn hr) ih i v
 
 /-! ## The theorems -/
 
@@ -1029,7 +1029,7 @@ theorem recycle_clean_loans (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
   have hC := cinv_reach hn h
   have hCnt := cnt_reach hn h
   have hPop := popped hn h
-  have hV := cov_reach hn h
+  have hV := lcov_reach hn h
   refine ⟨fun b he => by
       have hcand := hC.lends b (by rw [he]; omega)
       rw [he] at hcand

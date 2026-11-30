@@ -971,7 +971,7 @@ theorem cv_405 (hI : Inv s) (hC : CInv s) (hV : Cov s) (k : Fin n) (v : Nat)
 
 /-! ## Every step, every reachable state -/
 
-theorem cov_step (hI : Inv s) (hK : Claim s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n)
+theorem lcov_step (hI : Inv s) (hK : Claim s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n)
     (v : Nat) : Cov (step prog s k v) := by
   by_cases hN' : 412 ≤ (s.cpu k).pc
   · rw [step_none (by rw [List.getElem?_eq_none_iff, prog_length]; omega)]; exact hV
@@ -1063,17 +1063,17 @@ theorem cov_step (hI : Inv s) (hK : Claim s) (hF : FInv s) (hC : CInv s) (hV : C
     · exact cv_356 hI hF hC hV k v hp
     · exact cv_405 hI hC hV k v hp
 
-theorem cov_init : Cov (init n) where
+theorem lcov_init : Cov (init n) where
   cpu := fun c => by
     constructor <;> simp [init]
 
 /-- **The cover's invariant, of every reachable state.** -/
-theorem cov_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
+theorem lcov_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     Cov s := by
   induction h with
-  | refl => exact cov_init
+  | refl => exact lcov_init
   | next i v hr ih =>
-    exact cov_step (inv_reach hr) (claim_reach hn hr) (finv_reach hn hr) (cinv_reach hn hr) ih i v
+    exact lcov_step (inv_reach hr) (claim_reach hn hr) (finv_reach hn hr) (cinv_reach hn hr) ih i v
 
 /-! ## The theorems -/
 
@@ -1089,7 +1089,7 @@ theorem hop_lends (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
       (169 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 170 ∧ (s.cpu c).l "x" ≠ (s.cpu c).l "l")) :
     s.g "inh" ((s.cpu c).l "x") = (s.cpu c).l "o" ∧ (s.cpu c).l "o" ≠ 0 ∧
       s.g "tepri" ((s.cpu c).l "x") ≤ (s.cpu c).l "p" := by
-  have hc := (cov_reach hn h).cpu c
+  have hc := (lcov_reach hn h).cpu c
   have ho := hc.oPos (by omega)
   rcases hp with hp | ⟨h1, h2, h3⟩
   · have a := hc.good (by omega)
@@ -1103,7 +1103,7 @@ does not find a level to raise (158 to 163). -/
 theorem second_inherit_accepts (hn : n ≤ MAX_CPUS)
     (h : Reach prog (init n) s) (c : Fin n) :
     ¬ ((150 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 152) ∨ (158 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 163)) :=
-  ((cov_reach hn h).cpu c).never
+  ((lcov_reach hn h).cpu c).never
 
 /-- **The caller's lock stays lent.** From the first hop's
 lend_inherit to the release of its chain lock before it sleeps, the
@@ -1118,7 +1118,7 @@ theorem own_lent (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
       (232 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 236 ∧
         ((s.cpu c).l "x" ≠ (s.cpu c).l "l" ∨ (s.cpu c).l "o" ≠ 0))) :
     s.g "inh" ((s.cpu c).l "l") ≠ 0 ∧ s.g "tepri" ((s.cpu c).l "l") ≤ (s.cpu c).l "r" := by
-  have hc := (cov_reach hn h).cpu c
+  have hc := (lcov_reach hn h).cpu c
   rcases hp with hp | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩
   · exact hc.ownA hp
   · exact hc.ownB ⟨by omega, h2⟩ h3
@@ -1132,12 +1132,12 @@ theorem release_lends (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (c : Fin n) (hp : (s.cpu c).pc = 351 ∨ (357 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 359)) :
     s.g "inh" ((s.cpu c).l "l") = (s.cpu c).l "t" ∧
       s.g "tepri" ((s.cpu c).l "l") ≤ (s.cpu c).l "p" := by
-  have a := ((cov_reach hn h).cpu c).goodR hp
+  have a := ((lcov_reach hn h).cpu c).goodR hp
   rw [((finv_reach hn h).cpu c).tsRel (by omega)] at a
   exact a
 
-/-- info: 'Concurrency.LendLock2.cov_reach' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms cov_reach
+/-- info: 'Concurrency.LendLock2.lcov_reach' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms lcov_reach
 
 /-- info: 'Concurrency.LendLock2.hop_lends' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms hop_lends

@@ -1462,7 +1462,7 @@ theorem un_step (hn : n ≤ MAX_CPUS) (hr : Reach prog (init n) s)
   have hK' := claim_reach hn (Reach.next k v hr)
   have hF := finv_reach hn hr
   have hC := cinv_reach hn hr
-  have hV := cov_reach hn hr
+  have hV := lcov_reach hn hr
   have hWF := waiters_flagged hn hr
   have hPop := popped hn hr
   have hI' : Inv (step prog s k v) := inv_reach (Reach.next k v hr)

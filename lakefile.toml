@@ -310,6 +310,7 @@ roots = [
   "concurrency.lendlock2_busy",
   "concurrency.lendlock2_level",
   "concurrency.lendlock2_whole",
+  "concurrency.lendlock2_lent",
   "concurrency.lendlock2_order",
   "concurrency.lendlock2_rank",
   "concurrency.lendlock2_bound",
