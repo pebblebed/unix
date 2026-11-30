@@ -566,6 +566,7 @@ roots = [
   "scheduler.loop_irq4",
   "scheduler.loop_mark4",
   "scheduler.root_live4",
+  "scheduler.whole4_prio",
   "scheduler.loop_ipi4",
   "scheduler.loop_tso4",
   "scheduler.whole4_live_tso",
