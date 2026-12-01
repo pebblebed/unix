@@ -3531,6 +3531,26 @@ establishes is taken as an axiom by everything that runs after it.
     of passes, PASSES_MAX (whole3_pass.lean), is proved of the
     program's batch of 2 only, and with the kernel's 16 it is read,
     not proved.
+  scheduler/sched.c's make_runnable (PLAN.md, sp2, 2026-12-01): where
+    a new unpinned thread is made runnable. The CPU is the creator's
+    next turn over smp_online() (thread.h, place: the creator's own
+    word, 0 in a record handed out, so a creator's first thread goes
+    to the CPU after its own and each later one to the CPU after the
+    last's). On the creator's CPU, and for a pinned thread, it calls
+    make_runnable_here, unchanged; on another it is sched_stub_wake(t,
+    ccb_at(d)) with preemption off, the call thread_create_on makes:
+    the wake CAS on a record no other CPU can name, the push
+    (wakebatch.lean's, to any CPU's list) and the reschedule
+    interrupt. Trusted, by reading: that d is below smp_online(), so a
+    CPU that drains its list (hal/smp.c counts a CPU online once its
+    records are set and it is entering its idle loop, whose every pass
+    drains; an interrupt sent before it unmasks stays pending); that
+    the turn is read and written
+    by the running thread alone; that nothing masked is added (the
+    head make_runnable_here is as it was, and reached less often); and
+    that the choice is placement only, which no proof reads. Nothing
+    emitted, nothing proved anew. What it does not give is in
+    scheduler/INVARIANTS.md, "A thread's home".
   scheduler/sched.c's sched_enqueue_home (PLAN.md, G8p): the home
     queue's choice (pinned or stealable, of this CPU) and one call,
     sched_enqueue_lent(home_queue(t), t) (runqueue3.c, emitted),
@@ -3579,9 +3599,10 @@ establishes is taken as an axiom by everything that runs after it.
     of the three that are not emitted and of the glue: sched_wake and
     sched_stub_wake (scheduler/sched.c) make thread_wake's
     compare-and-swap on the thread they are handed and touch it again
-    only to push it, WAKING, on a wake list; make_runnable_here and
-    thread_create_on (scheduler/sched.c) wake the record thread_alloc
-    returned to this creator and no other; sleep_wake
+    only to push it, WAKING, on a wake list; make_runnable (by
+    make_runnable_here or a stub wake) and thread_create_on
+    (scheduler/sched.c) wake the record thread_alloc returned to this
+    creator and no other; sleep_wake
     (time/callout_glue.c) wakes the thread that armed the callout for
     itself and blocked under the same mask, once, callout_run_due
     having unlinked it. And of the stub's targets: ccb.timer_thread
@@ -3684,13 +3705,14 @@ establishes is taken as an axiom by everything that runs after it.
     and the requeue stress, user/t_requeue.c):
     (1) Where a queue's lock is taken. In a pass (loop.c: sched_pick at
     52, the drain's and the outgoing thread's sched_enqueue_home, 112
-    and wakelist.c 41); in make_runnable_here (sched.c 138 to 145, a new
-    thread's first enqueue); and in text no user's call reaches with
+    and wakelist.c 41); in make_runnable_here (sched.c 139 to 146, a new
+    thread's first enqueue when make_runnable, 168 to 185, chooses the
+    creator's own CPU; on another it is a stub wake and takes none); and in text no user's call reaches with
     lending off: sched_requeue_lent (runqueue3.c; called by
     sched_relevel, which no lock calls, and by the boot's own test), the
     test's own thread (start.c 1444) and runqueue.c's enqueue and
     requeue, which nothing calls since G8p. A WAKE TAKES NONE:
-    sched_wake and sched_stub_wake (sched.c 280 to 298) win the state by
+    sched_wake and sched_stub_wake (sched.c 320 to 338) win the state by
     a CAS, push the thread on a wake list (lock-free) and set need-
     resched or send the reschedule interrupt; the enqueue is the drain
     of a later pass. So a wake under any number of locks takes no
@@ -3718,7 +3740,7 @@ establishes is taken as an axiom by everything that runs after it.
     (corelock.c 18) and the release's last lowers it (35), and the two
     involuntary entries are a release whose count reaches 0
     (corelock_prims.h 38) and an interrupt's exit that finds it 0
-    (sched.c 337); a pass itself holds the count at 1 from its entry to
+    (sched.c 377); a pass itself holds the count at 1 from its entry to
     its exit (loop.c 37, 73, 124), so a release inside it enters
     nothing. Core locks do not mask: a tick or a reschedule interrupt
     does arrive inside a section, its stub sets need-resched and takes
@@ -3750,12 +3772,19 @@ establishes is taken as an axiom by everything that runs after it.
     stub and is lock-free by its rule; if it interrupted a section, the
     exit finds the count above 0. The reaper (thread_reap) holds no lock
     across thread_free and wakes nobody; thread_free's own sections are
-    (2)'s. Thread creation: make_runnable_here masks and enqueues; its
+    (2)'s. Thread creation: make_runnable (sched.c 168 to 185; PLAN.md,
+    sp2, 2026-12-01) chooses a CPU with preemption off, and either
+    calls make_runnable_here, which masks and enqueues, or makes a stub
+    wake onto the other CPU's list, which takes no lock (1); its
+    preempt_enable is a release whose count reaches 0 only where the
+    caller's was 0, which is (3)'s involuntary entry and no new one. Its
     callers are thread_create and its kin, which allocate first (an
     adaptive lock under a core lock already panics), and proc.c 516,
     after the fork's allocation; by (2) no core section calls any. What
     the four sites hold when make_runnable_here takes the queue's lock
-    (sched.c 151, 223, 247, 260): no core lock; the measurement saw the
+    (sched.c 191, 263, 287, 300, through make_runnable): no core lock;
+    the measurement, made before sp2 when every creation enqueued here,
+    saw the
     record at their releases hold one entry, the lock itself. A user's
     clone reaches the second (proc.c 513 to 516) just after its
     adaptive_acquire of proc_lock, which panics with a core lock held,

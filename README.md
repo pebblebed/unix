@@ -1298,6 +1298,10 @@ Map of the source tree:
                          names, the options and every refusal, the
                          reference kernel's against netd's, which it
                          starts on this kernel with no frame device);
+                         t_spread_c (sp2: four spinning threads, and
+                         four forked processes, on four CPUs at once
+                         soon after they are made, in one making of
+                         five);
                          t_resolv the netd judge's (test/netd: musl's
                          getaddrinfo and a page by name);
                          t_grow (c26's, its select lines differing until

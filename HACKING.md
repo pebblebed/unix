@@ -51,7 +51,7 @@ Smoke test and common targets:
     make                                  # prove Lean, emit+check C, link build/kernel.bin
     make test                             # boot under QEMU headless and run boot checks
     test/boot/run.sh build/kernel.bin     # full boot harness (237 checks)
-    test/diff/run.sh build/kernel.bin     # 47 differential tests vs. Linux 6.12
+    test/diff/run.sh build/kernel.bin     # 48 differential tests vs. Linux 6.12
     make run                              # interactive serial console (Ctrl-A X quits)
     make run-gui                          # VGA text console
     make run APPEND=selftest=div0         # pass kernel command line

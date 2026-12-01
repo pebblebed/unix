@@ -134,7 +134,8 @@ static struct thread *thread_new(const char *name, void (*entry)(void *), void *
 }
 
 /* Make a new thread runnable here: win the wake CAS as a drainer
- * would, then enqueue on its home queue. */
+ * would, then enqueue on its home queue. Called by make_runnable,
+ * below, which chooses the CPU. */
 static void make_runnable_here(struct thread *t)
 {
     bool was = intr_disable();               /* home_queue reads cpu_id(): stay put */
@@ -144,11 +145,50 @@ static void make_runnable_here(struct thread *t)
     intr_set(was);
 }
 
+/* A thread's home (scheduler/INVARIANTS.md; PLAN.md, sp2). A new
+ * unpinned thread is made runnable on a CPU chosen in turn: a
+ * creator's first goes to the CPU after the one the creator is on,
+ * and each one after to the CPU after the last's, over smp_online().
+ * So the threads one creator makes in a row go to as many CPUs as
+ * there are, whatever other creators do meanwhile and wherever the
+ * creator itself has moved, and its own CPU is the last of its first
+ * round. The turn is the creator's (thread.h, place), written by it
+ * alone; the boot context's is its idle record's.
+ *
+ * On another CPU the making is a stub wake with preemption off, as
+ * thread_create_on's is: the wake CAS, the push on that CPU's wake
+ * list (no lock), the reschedule interrupt; that CPU's next pass
+ * enqueues it. On the creator's own CPU, and for every pinned
+ * thread, it is make_runnable_here as before; with one CPU online
+ * (all of the boot before smp_start) every creation is that.
+ *
+ * The choice is placement and no more: it reads no queue and no
+ * other CPU's state, nothing reads where a thread was made, and an
+ * idle CPU may steal the thread from there as from anywhere. */
+static void make_runnable(struct thread *t)
+{
+    if (t->pinned) {
+        make_runnable_here(t);
+        return;
+    }
+    preempt_disable();                       /* cpu_id(): stay put */
+    struct thread *self = thread_self();
+    uint64_t c = cpu_id();
+    uint64_t turn = self->place != 0 ? self->place - 1 : c + 1;
+    uint64_t d = turn % smp_online();
+    self->place = turn + 2;                  /* the next turn, plus one */
+    if (d == c)
+        make_runnable_here(t);
+    else if (!sched_stub_wake(t, ccb_at(d)))
+        panic("new thread %lu not BLOCKED", thread_tid(t));
+    preempt_enable();
+}
+
 static struct thread *thread_create_here(const char *name, void (*entry)(void *), void *arg,
                                    uint64_t prio, uint64_t pinned)
 {
     struct thread *t = thread_new(name, entry, arg, prio, pinned);
-    make_runnable_here(t);
+    make_runnable(t);
     return t;
 }
 
@@ -220,7 +260,7 @@ struct thread *thread_create_user_frame_in(struct thread *t, void *start, const 
     thread_fill(t, name, user_thread_start, p, prio, 0);
     t->space = S;                            /* attached once, here */
     t->proc = P;
-    make_runnable_here(t);
+    make_runnable(t);
     return t;
 }
 
@@ -244,7 +284,7 @@ struct thread *thread_create_proc(const char *name, struct proc *P, struct space
     t->space = S;
     t->proc = P;
     t->utid = utid;
-    make_runnable_here(t);
+    make_runnable(t);
     return t;
 }
 
@@ -257,7 +297,7 @@ struct thread *thread_create_try(const char *name, void (*entry)(void *), void *
 {
     struct thread *t = thread_new_or_none(name, entry, arg, prio, 0);
     if (t != THREAD_NONE)
-        make_runnable_here(t);
+        make_runnable(t);
     return t;
 }
 

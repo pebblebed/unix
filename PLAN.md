@@ -41,7 +41,7 @@ board only). The gate from the root:
    `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 237 boot checks across SMP
    QEMU boots.
-3. `test/diff/run.sh build/kernel.bin` — 47 differential programs
+3. `test/diff/run.sh build/kernel.bin` — 48 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
 
 Work that passes the gate is committed and pushed directly to
@@ -105,6 +105,28 @@ Linear and `doc/plan-board.html`):
 Status: core-hardening phase (2026-11-28). The kernel runs on x86_64
 under QEMU TCG (4 CPUs; no bare-metal runs yet; `arch/aarch64/` and
 `arch/riscv/` are spec-only).
+Under TCG two checks failed now and then, `t_epoll`
+past its 12 s (`[PEB-1132]`) and `t_touch`'s "on every cpu"
+(`[PEB-1133]`), and both were where threads are put: a thread was
+made on its creator's CPU and left there while the other CPUs ran the
+boot exercise's busy threads of a worse level. Measured 2026-12-01,
+40 boots a kernel: with the busy threads off neither happened; with
+them, `t_epoll` passed 12 s in 3 boots of 80 and `t_touch` needed 7 to
+9 batches at the median and up to 65 of its 100.
+
+Placement at creation (sp2, `[PEB-724]`, 2026-12-01): a new unpinned
+thread is made runnable on its creator's next CPU in turn
+(`scheduler/sched.c`, `make_runnable`; trusted C, nothing proved
+anew; `scheduler/INVARIANTS.md`, "A thread's home"). After it, 40
+boots: `t_touch` one batch in every boot, `t_epoll` 9.2 s at most.
+Judge `user/t_spread_c` in the differential gate. It is where a
+thread starts and not a guarantee: two things measured beside it are
+open, both sp4's ground (`[PEB-726]`). A CPU idle for an instant
+steals a new thread and a later one lands beside it (2 makings of
+80). And a thread alone at its level gives its CPU at each slice's
+end to a worse level queued there (the pass picks before the
+outgoing thread is queued again): a level-1 spinner had 82 of 90
+ticks at the median.
 
 What runs
 ---------

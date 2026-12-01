@@ -463,6 +463,36 @@ one that outranks or precedes it
 disciplines as one, and the choice of an idle CPU, which is policy
 the stub wake's callers make and no proof reads.
 
+A thread's home (PLAN.md, sp2, 2026-12-01). A new thread that is not
+pinned is made runnable on a CPU chosen in turn: a creator's first on
+the CPU after the one the creator is on, each later one on the CPU
+after the last's, over the CPUs online. So the threads one creator
+makes in a row go to as many CPUs as there are. A pinned thread is
+made runnable on its creator's CPU, as before. Trusted C
+(scheduler/sched.c, make_runnable; arch/x86_64/INVARIANTS.md has its
+line); no proof reads the choice, and the guarantees here hold of
+whichever CPU a thread is on.
+This is where a thread starts and no more. It is not a bound and it
+is not kept: an idle CPU may steal the thread before the chosen CPU
+runs it, a wake puts a thread on its waker's CPU, and nothing moves a
+thread off a CPU where it takes turns with a peer while another CPU
+runs a worse level (level conservation is false: doc/sched-survey.md,
+sp4). Measured, not proved (user/t_spread_c.c, 40 boots on four CPUs
+under TCG): four spinners made in a row were all on a CPU at once in
+78 makings of 80 (threads 40 of 40, forked processes 38 of 40), and
+in none of 80 before; in the two, one had been stolen and a later one
+placed beside it.
+Also measured there, and no part of placement: a thread alone at its
+level on a CPU gives it up at the end of each slice to a thread of a
+worse level queued there, until that thread blocks or is preempted,
+because the pass picks before the outgoing thread is queued again
+(loop.c) and the outgoing thread's enqueue sets no need-resched. With
+the boot exercise's busy threads (level 2) queued, a level-1 spinner
+had its CPU for 82 of 90 ticks at the median and for 61 or fewer in a
+tenth of the 320 measured (the two shared CPUs among them).
+"Preemption is bounded", below, says nothing of that enqueue if
+"becomes runnable" is read as a wake, and is false of it otherwise.
+
 Idle is honest. A CPU runs its idle loop only if its run queue and
 wake list are empty, and it halts only with interrupts unmasked. The
 idle thread never blocks and holds core locks only.

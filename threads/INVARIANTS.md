@@ -135,7 +135,8 @@ interrupt thread is not in it. The eight:
     Trusted: that the three pointers are set once, to such threads
     (arch/x86_64/INVARIANTS.md, "The wakers").
   a creation's, here and onto another CPU (scheduler/sched.c,
-    make_runnable_here and thread_create_on; trusted): the record
+    make_runnable, which calls make_runnable_here or makes a stub wake
+    onto the CPU it chose, and thread_create_on; trusted): the record
     thread_alloc returned, which was in the cache and is in the
     creator's hand alone.
   sleep_ticks' callout (time/callout.c, sleep_wake; trusted): armed
@@ -559,8 +560,9 @@ nothing checks the table against the code):
     callouts, current at sleep_ticks)     or under intr_disable
   scheduler/sched.c me(): tick, the     stubs: masked;           safe
     resched stub, sched_stub_wake,        sched_wake and
-    sched_wake, thread_create_on,         thread_create_on:
-    home_queue, sched_init                preemption off; boot
+    sched_wake, thread_create_on,         thread_create_on and
+    make_runnable, home_queue,            make_runnable:
+    sched_init                            preemption off; boot
   concurrency/xcall.c, xcall_prims.h,   preemption off (the      safe
     xcall_handlers.c                      call), masked (stubs)
   concurrency/turnstile.c (current,     the chain's core lock    safe
