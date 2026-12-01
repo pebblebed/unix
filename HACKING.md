@@ -342,6 +342,11 @@ Traps already fallen into
 - **QEMU & host tools**: QEMU < 9.0 panics on TCG x2APIC; macOS lacks
   `timeout` (background and `kill` instead); kill stray QEMU TCG
   processes if you interrupt a test loop.
+- **TCG is not the hardware**: TCG forces SS's RPL to 3 at `sysretq`
+  and AMD does not, so a wrong `IA32_STAR` passed every TCG test until
+  2026-12-01. A VM that resets under `-no-reboot` exits QEMU with
+  status 0 and no panic text: a log that stops mid-line with status 0
+  can be a triple fault.
 - **Kernel panics fail both harnesses**: `test/boot` and `test/diff`
   fail on `"panic:"`, `"unhandled"`, or `"halt"` anywhere in serial
   output (`kfault`), even if all `"t: "` lines match.

@@ -74,9 +74,13 @@ void syscall_init_cpu(void)
 {
     wrmsr(IA32_EFER, rdmsr(IA32_EFER) | EFER_SCE);
     /* syscall: CS = STAR[47:32], SS = that + 8 (0x08, 0x10).
-     * sysretq: CS = STAR[63:48] + 16 | 3, SS = STAR[63:48] + 8 | 3:
-     * with 0x10 that is USER_CS 0x23 and USER_SS 0x1b (hal/gdt.c). */
-    wrmsr(IA32_STAR, (UINT64_C(0x10) << 48) | (UINT64_C(0x08) << 32));
+     * sysretq: CS = STAR[63:48] + 16, SS = STAR[63:48] + 8. Intel
+     * sets both RPLs to 3; AMD does not set SS's, and an interrupt
+     * from ring 3 would save SS 0x18, which its iretq faults on. So
+     * the base has RPL 3 itself: with 0x13 (the kernel data selector
+     * 0x10 | 3) both vendors load USER_CS 0x23 and USER_SS 0x1b
+     * (hal/gdt.c). */
+    wrmsr(IA32_STAR, (UINT64_C(0x13) << 48) | (UINT64_C(0x08) << 32));
     wrmsr(IA32_LSTAR, (uint64_t)syscall_entry);
     wrmsr(IA32_FMASK, RFLAGS_IF | RFLAGS_TF | RFLAGS_DF | RFLAGS_NT | RFLAGS_AC);
     /* In the kernel GS_BASE is this CPU's CCB (cpu_set_percpu_base)

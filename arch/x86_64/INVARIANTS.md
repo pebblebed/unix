@@ -984,7 +984,11 @@ named. (Intel SDM references are to volume 2 for instructions, volume
     IA32_FMASK, and changes no other register and
     not rsp (SDM vol. 2, SYSCALL). SYSRETQ loads
     rip from rcx, RFLAGS from r11, CS and SS from
-    IA32_STAR[63:48] + 16 and + 8 with RPL 3.      hal/user_entry.S
+    IA32_STAR[63:48] + 16 and + 8. CS gets RPL 3.
+    SS gets RPL 3 if IA32_STAR[49:48] is 3, and
+    nothing is assumed of its RPL otherwise: Intel
+    forces 3 (SDM vol. 2, SYSRET), AMD loads the
+    sum as it is (APM vol. 3, SYSRET).            hal/user_entry.S, hal/user.c
   SWAPGS exchanges IA32_GS_BASE and
     IA32_KERNEL_GS_BASE (SDM vol. 2, SWAPGS).      hal/user_entry.S, entry.S
   An interrupt or exception taken at CPL 3 loads
@@ -1299,8 +1303,8 @@ establishes is taken as an axiom by everything that runs after it.
     DS/ES/SS a flat data segment, both at a virtual address; FS and GS
     are null. (LGDT; far return reloads CS.) Descriptors 3 and 4 are
     the user data and code segments, flat, DPL 3, in the order SYSRET
-    wants (data at IA32_STAR[63:48] + 8, code at + 16): USER_SS 0x1b
-    and USER_CS 0x23 (hal/user.h). tss_init_cpu gives each
+    wants (data at IA32_STAR[63:48] + 8, code at + 16, the base 0x13
+    having RPL 3): USER_SS 0x1b and USER_CS 0x23 (hal/user.h). tss_init_cpu gives each
     CPU a 64-bit TSS (a 16-byte system descriptor of type 9 in the
     shared GDT, two entries per CPU from descriptor 5, loaded by LTR,
     which marks the
@@ -3996,9 +4000,11 @@ establishes is taken as an axiom by everything that runs after it.
     the address its caller gives, which is the word the dispatcher
     checked, handed through proc/sys.c unchanged: read, not proved).
   hal/user.c. syscall_init_cpu, per CPU after cpu_set_percpu_base:
-    EFER.SCE, IA32_STAR = 0x10 << 48 | 0x08 << 32 (so SYSCALL loads
-    CS 0x08, SS 0x10 and SYSRETQ CS 0x23, SS 0x1b), IA32_LSTAR =
-    syscall_entry, IA32_FMASK = IF | TF | DF | NT | AC (NT because
+    EFER.SCE, IA32_STAR = 0x13 << 48 | 0x08 << 32 (so SYSCALL loads
+    CS 0x08, SS 0x10 and SYSRETQ CS 0x23, SS 0x1b, on AMD too: the
+    base has RPL 3, where 0x10, until 2026-12-01, left SS 0x18 there,
+    and KVM on an AMD host reset soon after the first programs ran),
+    IA32_LSTAR = syscall_entry, IA32_FMASK = IF | TF | DF | NT | AC (NT because
     ring 3 can set it with POPFQ and an IRETQ executed with NT set
     faults, SDM vol. 2, IRET: a call that left by the interrupt
     return, into a handler or a new image, panicked the kernel until
