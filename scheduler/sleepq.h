@@ -107,7 +107,9 @@ uint64_t sleepq_wake_locked(struct wchan c, uint64_t n);
 
 /* Wake up to nwake threads blocked on c and move up to nmove more to
  * d (they wake on d from now on); the count woken plus moved. Both
- * locks are taken, in index order. A thread whose mark is set (a
+ * locks are taken, in index order. For c == d, count up to nmove sleepers
+ * left on c after the wakes, leaving their waits and marks in place.
+ * On a move between channels a thread whose mark is set (a
  * timeout's or a signal's kick is in flight for it) is not moved: its
  * wait is ended there with the mark it has, and it counts as one of
  * the moved (PLAN.md, X12a (ii)). */

@@ -107,6 +107,13 @@ carry) when used.
   `make_runnable`; trusted C, nothing proved). Judge `user/t_spread_c`
   in the differential gate.
 
+**Futex self-requeue [PEB-1127]** (2026-12-01). The same-word move
+share counts each remaining waiter once under the final wake batch's
+lock. `scheduler/sleepq_same.lean` proves the count and its instruction
+bound for the emitted scan. The syscall still batches wakes. The
+differential check in `user/t_thread.c` covers three waiters and 66
+waiters, which crosses the syscall’s batch boundary.
+
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):
 1. **The pick limited by level (`[PEB-726]`, with pull by level)**:
@@ -124,16 +131,13 @@ Linear and `doc/plan-board.html`):
    a hardware assumption TCG forgave; the named list of hardware
    assumptions should say where each was exercised: TCG, KVM/AMD,
    KVM/Intel.
-3. **Futex self-requeue bug (`[PEB-1127]`)**: `uaddr == uaddr2` loops
-   up to `count` (up to ~2B trips); write failing judge first, fix in
-   `scheduler/sleepq.lean`.
-4. **Audit hand-counted `INTR_OFF_MAX` terms (`[PEB-1128]`)**:
+3. **Audit hand-counted `INTR_OFF_MAX` terms (`[PEB-1128]`)**:
    return-to-ring-3 was off by 3x (40 -> 122); re-derive the remaining
    5–6 hand-counted terms.
-5. **Make lock-order checker cheap (`[PEB-1129]`)**: constant-time
+4. **Make lock-order checker cheap (`[PEB-1129]`)**: constant-time
    class lookup and remove `LOCKORDER_CHECK=0` (owner decision,
    2026-11-28). The 16-class cap (`[PEB-1118]`) is the same code.
-6. **Lending follow-ups**: `lent` is joined to the scheduler's
+5. **Lending follow-ups**: `lent` is joined to the scheduler's
    `prio_bounded` (`[PEB-1138]`, `lending_joined`); left of it
    (`[PEB-1142]`), the requeue's stretch as a third side of the joint
    run, and deriving the interface `JoinAssumes`; a holder blocked in a
@@ -148,21 +152,21 @@ Linear and `doc/plan-board.html`):
    case judges "no thread is lost" in a stretch with no requeue
    (`[PEB-1143]`; 40 boots in 40 pass); the tail re-link is a
    policy question for the lending switch (`[PEB-1099]`).
-7. **Scheduler port follow-ups (`[PEB-1130]`)**: peer starvation
+6. **Scheduler port follow-ups (`[PEB-1130]`)**: peer starvation
    freedom on `whole4` is now `whole4_prio.lean`'s `prio_bounded` at
    `A = 0`, not yet a theorem of its own there. Left: the wake list's
    pass count on `whole4`, re-tally the `Guarantees` scorecard under
    the named hardware-assumptions list, assert the preemption count
    covers held locks, port `life2`.
-8. **Priority lending switch (`[PEB-1099]`)**: emit and switch
+7. **Priority lending switch (`[PEB-1099]`)**: emit and switch
    `adaptive.c` to `lendlock2` (never `origin/wip/G8s`). Gated on
    `[PEB-1125]` pt. 2, `[PEB-1138]` and `[PEB-1139]`; `[PEB-1140]` and
    `[PEB-1141]` before its bounds are cited.
-9. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
+8. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
    proofs from the abstract lock contract rather than inlined listings;
    a precondition of the lending switch (the lending lock stores
    plainly, see `[PEB-1099]`).
-10. **More contracts & core emission (`[PEB-1123]`, `[PEB-1111]`,
+9. **More contracts & core emission (`[PEB-1123]`, `[PEB-1111]`,
    `[PEB-1118]`)**: contracts for `vnode_get`/`vnode_put`, thread
    identity join, emit `mm` locking skeletons from `proc/mm_calls.lean`,
    expand the 16-class lock-order cap, space-set shrink (`[PEB-730]`),
@@ -251,7 +255,7 @@ Milestone summary
 | Area | Status | Notes / Pointer |
 | --- | --- | --- |
 | Boot, SMP, APIC, interrupts, handoff (M1–M6) | Done | 4-CPU QEMU TCG; `arch/x86_64/` |
-| Scheduler core, wake batching, sleepq, `INTR_OFF_MAX` | Core done | `[PEB-1127]`, `[PEB-1128]`, `[PEB-1130]`, `[PEB-1143]` |
+| Scheduler core, wake batching, sleepq, `INTR_OFF_MAX` | Core done | `[PEB-1128]`, `[PEB-1130]`, `[PEB-1143]` |
 | Adaptive lock, contracts & seal, priority lending | Proved with open qualifications | Contract sealed; `[PEB-1098]` proved, joined to the scheduler under an assumed interface (`[PEB-1138]`), nested holders covered (`[PEB-1139]`); open `[PEB-1140]`–`[PEB-1142]`, `[PEB-1144]`; switch `[PEB-1099]` awaits `[PEB-1125]` pt. 2, `[PEB-1142]`, `[PEB-1144]` |
 | Lock-order checker | Permanent | Optimize & drop unchecked build (`[PEB-1129]`) |
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |

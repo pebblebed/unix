@@ -3786,7 +3786,7 @@ establishes is taken as an axiom by everything that runs after it.
     wake (1), the futex's copy-in (preemption off, a fault there is
     reported and takes no lock) and proc_signal_ready (a read). So a CPU
     holds two core locks in exactly two places: sleepq_requeue between
-    its second acquire and its first release (sleepq.c 233 to 263), and
+    its second acquire and its first release when the bucket indices differ, and
     a blocker's pass, its sleep queue's lock and one queue's lock at a
     time.
     (3) Where a pass begins. Not by preemption under a core lock: an
@@ -3809,8 +3809,10 @@ establishes is taken as an axiom by everything that runs after it.
     chain's one lock, adaptive.c 37). By (2) none is called inside a
     core section, so the first seven hold none and the two blocks hold
     exactly their lock.
-    (4) The requeue, a user's call (FUTEX_REQUEUE, sys.c 348 to 363,
-    batches of FUTEX_BATCH). Holding both locks sleepq_requeue calls
+    (4) The requeue, a user's call (FUTEX_REQUEUE, proc/sys.c). By
+    reading the caller, wakes and distinct-channel moves are batched.
+    A same-channel request caps wakes at THREADS_MAX and gives the
+    final batch the entire move count once. This scan holds one lock. Holding both locks sleepq_requeue calls
     sleepq_wake_locked, next_on, unlink, the sleep queue's own enqueue
     (sleepq.c 32, a list insert, not the run queue's) and dequeue_wake,
     whose sched_wake is (1): its preempt_enable lowers the count from 3

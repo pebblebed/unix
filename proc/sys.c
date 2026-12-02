@@ -287,7 +287,8 @@ static struct wchan futex_chan(uint64_t uaddr)
  * wake is never missed (scheduler/sleepq.h). The key is the space
  * and the address: private and shared name the same key, there
  * being no shared mapping. A wake or requeue of many is cut into
- * batches of FUTEX_BATCH with the lock dropped between. */
+ * batches of FUTEX_BATCH with the lock dropped between. The same-word
+ * move share is a single read-only scan after the final wake batch. */
 uint64_t sys_futex(uint64_t w, uint64_t op, uint64_t val, bool timeout, uint64_t a3, uint64_t uaddr2,
                    uint64_t val3)
 {
@@ -352,8 +353,15 @@ uint64_t sys_futex(uint64_t w, uint64_t op, uint64_t val, bool timeout, uint64_t
             return ERR(EINVAL);
         struct wchan d = futex_chan(uaddr2);
         uint64_t nwake = val, nmove = a3, done = 0;
+        bool same = wchan_eq(c, d);
+        if (same && nwake > THREADS_MAX)
+            nwake = THREADS_MAX;
         while (nwake + nmove > 0) {
             uint64_t kw = nwake < FUTEX_BATCH ? nwake : FUTEX_BATCH;
+            /* Count sleepers left on the same channel once, under the
+             * lock of the final wake batch. A full count leaves them there. */
+            if (same && kw == nwake)
+                return done + sleepq_requeue(c, d, kw, nmove);
             uint64_t km = nmove < FUTEX_BATCH - kw ? nmove : FUTEX_BATCH - kw;
             uint64_t got = sleepq_requeue(c, d, kw, km);
             done += got;

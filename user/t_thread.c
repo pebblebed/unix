@@ -115,6 +115,39 @@ static int rq_round(int sig, long us)
     return (moved == 0 || moved == 1) && (woke == 0 || woke == 1) ? 0 : 1;
 }
 
+/* Move each new waiter from a staging word before measuring. A successful
+ * move establishes that the thread is asleep, independent of CPU placement. */
+static int staging, target;
+
+static void *staged_wait(void *unused)
+{
+    (void)unused;
+    return (void *)syscall(SYS_futex, &staging, 0L /* WAIT */, 0L, 0L, 0L, 0L);
+}
+
+static void same_word_requeue(int n, long wake)
+{
+    pthread_t waiters[n];
+    for (int i = 0; i < n; i++) {
+        if (pthread_create(&waiters[i], NULL, staged_wait, NULL) != 0)
+            exit(1);
+        long moved;
+        do {
+            moved = syscall(SYS_futex, &staging, 3L /* REQUEUE */, 0L, 1L, &target, 0L);
+            if (moved == 0)
+                sched_yield();
+        } while (moved == 0);
+        if (moved != 1)
+            exit(1);
+    }
+    long count = syscall(SYS_futex, &target, 3L, 0L, n + 1L, &target, 0L);
+    long with_wake = syscall(SYS_futex, &target, 3L, wake, n + 1L, &target, 0L);
+    long left = syscall(SYS_futex, &target, 1L /* WAKE */, (long)n, 0L, 0L, 0L);
+    printf("t: requeue to same word %ld, with wake %ld, remaining %ld\n", count, with_wake, left);
+    for (int i = 0; i < n; i++)
+        pthread_join(waiters[i], NULL);
+}
+
 /* A thread made by the system call alone, sharing everything: the
  * child never returns to C and never touches its stack; it waits on
  * `forever` while it is 0, and exits (the thread alone) once it is
@@ -309,6 +342,9 @@ int main(void)
 
     /* a requeue against a wait that is ending: by its timeout (the
      * requeue swept across the 20 ms), then by a signal */
+    same_word_requeue(3, 1);
+    /* Cross the kernel's 64-waiter batch in both the move and wake shares. */
+    same_word_requeue(66, 65);
     int rq_odd = 0;
     for (int i = 0; i < 16; i++)
         rq_odd += rq_round(0, 14000 + 800 * i);

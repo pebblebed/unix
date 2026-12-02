@@ -1091,11 +1091,17 @@ masked stretches' bounds on them):
     program for any number of CPUs (wakebatch_cap.lean, the same two
     names);
   the sleep queues: a queue's list holds at most THREADS_MAX waiters
-    (sleepq_cap.lean, `queue_capped`). A requeue or a wake runs
-    over its counts, which its caller bounds (the futex's
+    (sleepq_cap.lean, `queue_capped`). Distinct-channel moves and wakes run
+    over their counts, which the caller bounds (the futex's
     FUTEX_BATCH; trusted), and inside each trip scans the list from
     its head: counts times list, quadratic in the cap at worst. The
-    trips themselves are not stated.
+    trips themselves are not stated. For requeue to the same channel
+    only the wake share uses that loop. Under the same lock the move
+    share counts the lesser of the request and the number of remaining
+    matching waiters. It preserves shared memory and takes at most
+    8 * list length + 4 model instructions (sleepq_same.lean,
+    `count_same`, on a stable bucket chain). The trusted syscall gives
+    this scan its move budget once, in the last wake batch.
 
 The sizes the instances fix are the cap's stand-ins, each compared
 with THREADS_MAX by one `decide` and read nowhere else in these

@@ -435,7 +435,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <div class="lanehead"><h3 id="lane-T">Threads and processes</h3><p>One exec a group landed on 25 November (PEB-1114): two threads of a process calling execve at once no longer wait for each other for ever.</p><span class="lanecount">4 rows</span></div>
 <div class="rows">
 <div class="row" id="row-T1"><span class="code">T1</span><ol class="chain">
-<li class="card ready"><h4>A futex requeue from a word to itself counts one waiter over and over (PEB-1127)</h4><p>Found 28 November by a stress test. With three threads waiting, Linux answers 3 and this kernel answers 1000 when asked to move up to 1,000. Asked to move up to the largest count, the call makes about two thousand million trips; the machine does not hang, but no signal ends the call. No memory is corrupted and no lock is held long. The cause is in the proved sleep-queue code, which was never asked what it does when both words are the same. Ready, not started. It was begun and stopped within minutes on 28 November when the spend limit was reached; nothing was changed.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-proc">proc/</span><span class="start">can start</span></div></li>
+<li class="card landed"><h4>A futex requeue to the same word counts the remaining waiters once (PEB-1127)</h4><p>DONE. In the final wake batch the kernel walks the locked bucket once. The proof counts matching waiters and bounds the emitted scan at eight instructions per bucket entry plus four. The differential test checks the result with and without a wake and wakes those left on the original word.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-proc">proc/</span><span class="fly">landed</span></div></li>
 </ol></div>
 <div class="row" id="row-T2"><span class="code">T2</span><ol class="chain">
 <li class="card ready"><h4>The exec wait ends, as a theorem (PEB-1111)</h4><p>After one thread takes the exec mark every other thread of the group leaves. That is by reading and by the judge today. A proof needs the callers in a model.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-proc">proc/</span><span class="start">can start</span></div></li>
@@ -505,18 +505,18 @@ code { font-family: var(--mono); font-size: 0.92em }
 <tr><th scope="row"><code>arch/x86_64</code></th><td class="n">2,060</td><td class="n">6,161</td><td class="n">25%</td><td class="n">19,578</td><td>entry.S, fpu.c, intr.c, sigframe.c, sigreturn.c, trap.c, uaccess_fixup.c, uaccess_site.S, uaccess_wrap.c</td><td>start.c (the boot exercise), mmu.c, user.c, entry.S</td><td>Hardware facts stay axioms.</td></tr>
 <tr><th scope="row"><code>concurrency</code></th><td class="n">381</td><td class="n">1,017</td><td class="n">27%</td><td class="n">120,807</td><td>adaptive.c, corelock.c, lend.c, turnstile.c, xcall.c</td><td>headers, the lock and cross-call primitives, xcall_handlers.c, lockorder.c (the run-time order check)</td><td>I2: the lock-order checker&#x27;s cost in the bounds. The rest is emitted but for primitives and the handlers.</td></tr>
 <tr><th scope="row"><code>threads</code></th><td class="n">233</td><td class="n">613</td><td class="n">28%</td><td class="n">17,691</td><td>thread.c, thread_alloc.c, thread_life.c</td><td>thread_alloc.c (the cache); exit and the reaper are emitted</td><td>No open row.</td></tr>
-<tr><th scope="row"><code>scheduler</code></th><td class="n">748</td><td class="n">1,164</td><td class="n">39%</td><td class="n">71,811</td><td>loop.c, runqueue.c, runqueue3.c, sleepq.c, wakelist.c</td><td>sched.c (glue around the loop), pollwait.c</td><td>S1 for the proofs. No row for sched.c.</td></tr>
+<tr><th scope="row"><code>scheduler</code></th><td class="n">765</td><td class="n">1,166</td><td class="n">40%</td><td class="n">71,931</td><td>loop.c, runqueue.c, runqueue3.c, sleepq.c, wakelist.c</td><td>sched.c (glue around the loop), pollwait.c</td><td>S1 for the proofs. No row for sched.c.</td></tr>
 <tr><th scope="row"><code>time</code></th><td class="n">410</td><td class="n">291</td><td class="n">58%</td><td class="n">10,913</td><td>callout.c, epoch.c, handoff.c, tick.c</td><td>callout_glue.c and headers; callout.c and tick.c are emitted</td><td>I2 (the timer lock under the checker)</td></tr>
 <tr><th scope="row"><code>memory_management</code></th><td class="n">474</td><td class="n">460</td><td class="n">51%</td><td class="n">13,504</td><td>boot_alloc.c, frame.c, share.c, slab.c</td><td>boot_map.c, the tables, headers; the slab and the boot allocator are emitted</td><td>No open row.</td></tr>
 <tr><th scope="row"><code>vm</code></th><td class="n">547</td><td class="n">1,961</td><td class="n">22%</td><td class="n">28,158</td><td>kva.c, kva_region.c, slot_arena.c, space_switch.c, space_vm.c</td><td>space.c, kstack.c; the region allocator is emitted</td><td>A1 to A3</td></tr>
 <tr><th scope="row"><code>syscall</code></th><td class="n">2,916</td><td class="n">963</td><td class="n">75%</td><td class="n">9,024</td><td>dispatch.c, ucopy.c</td><td>syscall.h, dispatch_prims.h</td><td>No open row.</td></tr>
 <tr><th scope="row"><code>files</code></th><td class="n">6,876</td><td class="n">13,884</td><td class="n">33%</td><td class="n">149,535</td><td>cwdcall.c, epoll.c, eventfd.c, fcntl.c, fd.c, fdcall.c, fdtab.c, flight.c, fscontext.c, fuse.c, fuse_node.c, fuse_opts.c, fuse_reply.c, ifs.c, mem.c, mtab.c, mtabd.c, netdev.c, opencall.c, pack.c, path.c, pipe.c, pipe2call.c, pollscan.c, resolve.c, rw.c, sock.c, tmpfs_dir.c, tmpfs_held.c, tmpfs_opts.c, tmpfs_pages.c, unixname.c, vncall.c, vnode.c</td><td>vfs.c (the path&#x27;s text, the mount table), calls.c, tmpfs.c, fuse.c, sock.c, epoll.c; the pipe, the counts and the name pools are emitted</td><td>F1, F2 and F4; the call layer is PEB-1083 in Linear</td></tr>
-<tr><th scope="row"><code>proc</code></th><td class="n">940</td><td class="n">4,093</td><td class="n">19%</td><td class="n">18,748</td><td>exec_load.c, exec_stack.c, mm.c, proc_table.c, proc_tree.c, sigfatal.c, sigmask.c, sigtake.c</td><td>proc.c, sys.c, exec.c, signal.c; the mm&#x27;s count is emitted</td><td>A2, T1, T3, G1</td></tr>
+<tr><th scope="row"><code>proc</code></th><td class="n">940</td><td class="n">4,101</td><td class="n">19%</td><td class="n">18,748</td><td>exec_load.c, exec_stack.c, mm.c, proc_table.c, proc_tree.c, sigfatal.c, sigmask.c, sigtake.c</td><td>proc.c, sys.c, exec.c, signal.c; the mm&#x27;s count is emitted</td><td>A2, T1, T3, G1</td></tr>
 <tr><th scope="row"><code>devices</code></th><td class="n">869</td><td class="n">2,352</td><td class="n">27%</td><td class="n">14,999</td><td>console_io.c, ldisc.c, pci_cfg.c, tty_io.c, virtq.c</td><td>tty.c, printk.c; tty_write and console_write are emitted</td><td>F3 for the console; the terminal is PEB-714 in Linear</td></tr>
 <tr><th scope="row"><code>lib</code></th><td class="n">122</td><td class="n">61</td><td class="n">67%</td><td class="n">893</td><td>string.c</td><td>strstr.c, panic.c; string.c&#x27;s five functions are emitted</td><td>No row.</td></tr>
     </tbody>
-    <tfoot><tr><th scope="row">All</th><td class="n">16,576</td><td class="n">33,020</td>
-      <td class="n">33%</td><td class="n">475,661</td>
+    <tfoot><tr><th scope="row">All</th><td class="n">16,593</td><td class="n">33,030</td>
+      <td class="n">33%</td><td class="n">475,781</td>
       <td colspan="3">Lines count less than what they guard: the emitted share is the locks, the scheduler, the queues, the shootdown, the cross-call, the allocators of frames and regions, the reference counts of files and vnodes, and every user pointer the dispatcher takes.</td></tr></tfoot>
   </table>
   </div>
@@ -525,7 +525,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (143 lines)</summary>
+  <details class="archive"><summary>Show the handoff (147 lines)</summary>
   <pre class="handoff">HANDOFF, 2026-12-02
 -------------------
 
@@ -609,6 +609,13 @@ carry) when used.
   `make_runnable`; trusted C, nothing proved). Judge `user/t_spread_c`
   in the differential gate.
 
+**Futex self-requeue [PEB-1127]** (2026-12-01). The same-word move
+share counts each remaining waiter once under the final wake batch&#x27;s
+lock. `scheduler/sleepq_same.lean` proves the count and its instruction
+bound for the emitted scan. The syscall still batches wakes. The
+differential check in `user/t_thread.c` covers three waiters and 66
+waiters, which crosses the syscall’s batch boundary.
+
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):
 1. **The pick limited by level (`[PEB-726]`, with pull by level)**:
@@ -626,16 +633,13 @@ Linear and `doc/plan-board.html`):
    a hardware assumption TCG forgave; the named list of hardware
    assumptions should say where each was exercised: TCG, KVM/AMD,
    KVM/Intel.
-3. **Futex self-requeue bug (`[PEB-1127]`)**: `uaddr == uaddr2` loops
-   up to `count` (up to ~2B trips); write failing judge first, fix in
-   `scheduler/sleepq.lean`.
-4. **Audit hand-counted `INTR_OFF_MAX` terms (`[PEB-1128]`)**:
+3. **Audit hand-counted `INTR_OFF_MAX` terms (`[PEB-1128]`)**:
    return-to-ring-3 was off by 3x (40 -&gt; 122); re-derive the remaining
    5–6 hand-counted terms.
-5. **Make lock-order checker cheap (`[PEB-1129]`)**: constant-time
+4. **Make lock-order checker cheap (`[PEB-1129]`)**: constant-time
    class lookup and remove `LOCKORDER_CHECK=0` (owner decision,
    2026-11-28). The 16-class cap (`[PEB-1118]`) is the same code.
-6. **Lending follow-ups**: `lent` is joined to the scheduler&#x27;s
+5. **Lending follow-ups**: `lent` is joined to the scheduler&#x27;s
    `prio_bounded` (`[PEB-1138]`, `lending_joined`); left of it
    (`[PEB-1142]`), the requeue&#x27;s stretch as a third side of the joint
    run, and deriving the interface `JoinAssumes`; a holder blocked in a
@@ -650,21 +654,21 @@ Linear and `doc/plan-board.html`):
    case judges &quot;no thread is lost&quot; in a stretch with no requeue
    (`[PEB-1143]`; 40 boots in 40 pass); the tail re-link is a
    policy question for the lending switch (`[PEB-1099]`).
-7. **Scheduler port follow-ups (`[PEB-1130]`)**: peer starvation
+6. **Scheduler port follow-ups (`[PEB-1130]`)**: peer starvation
    freedom on `whole4` is now `whole4_prio.lean`&#x27;s `prio_bounded` at
    `A = 0`, not yet a theorem of its own there. Left: the wake list&#x27;s
    pass count on `whole4`, re-tally the `Guarantees` scorecard under
    the named hardware-assumptions list, assert the preemption count
    covers held locks, port `life2`.
-8. **Priority lending switch (`[PEB-1099]`)**: emit and switch
+7. **Priority lending switch (`[PEB-1099]`)**: emit and switch
    `adaptive.c` to `lendlock2` (never `origin/wip/G8s`). Gated on
    `[PEB-1125]` pt. 2, `[PEB-1138]` and `[PEB-1139]`; `[PEB-1140]` and
    `[PEB-1141]` before its bounds are cited.
-9. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
+8. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
    proofs from the abstract lock contract rather than inlined listings;
    a precondition of the lending switch (the lending lock stores
    plainly, see `[PEB-1099]`).
-10. **More contracts &amp; core emission (`[PEB-1123]`, `[PEB-1111]`,
+9. **More contracts &amp; core emission (`[PEB-1123]`, `[PEB-1111]`,
    `[PEB-1118]`)**: contracts for `vnode_get`/`vnode_put`, thread
    identity join, emit `mm` locking skeletons from `proc/mm_calls.lean`,
    expand the 16-class lock-order cap, space-set shrink (`[PEB-730]`),

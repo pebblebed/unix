@@ -1,6 +1,7 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Print
 import scheduler.sleepq_inv
+import scheduler.sleepq_same
 
 /-! The printer's entry point for scheduler/sleepq.c, kept apart from the
 proof modules so that an edit to model/Print.lean rebuilds the
@@ -74,14 +75,14 @@ def wakeFn : Fn :=
     retType := "uint64_t", retVal := some (.var "woken"), extraLocals := ["woken"] }
 def requeueFn : Fn :=
   { name := "sleepq_requeue", params := "struct wchan c, struct wchan d, uint64_t nwake, uint64_t nmove",
-    paramNames := ["c", "d", "nwake", "nmove"], body := requeue, retType := "uint64_t",
+    paramNames := ["c", "d", "nwake", "nmove"], body := requeueChannels, retType := "uint64_t",
     retVal := some (.var "done"), extraLocals := ["done", "i", "j"] }
 def kickFn : Fn :=
   { name := "sleepq_kick", params := "struct thread *kt, uint64_t kr", paramNames := ["kt", "kr"], body := kick }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
- * Generated from scheduler/sleepq.lean by `lake build sleepq_gen`. Do
+ * Generated from scheduler/sleepq.lean and sleepq_same.lean. Do
  * not edit. The Lean files hold the sleep queues' operations, the proofs
  * (scheduler/sleepq_inv.lean: lists_ok, wake_blocked, kick_in_flight,
  * wait_reason, requeue_moves_unmarked, lock_excl) and the printer

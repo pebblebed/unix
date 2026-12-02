@@ -10,7 +10,7 @@ scheduler/INVARIANTS.md, "What the cap on threads bounds"): of
 scheduler/sleepq.lean's program, in every reachable state a sleep
 queue's list holds at most THREADS_MAX waiters (`queue_capped`).
 
-That is what a requeue runs over. `sleepq_requeue` and `sleepq_wake`
+For distinct-channel moves and for wakes, `sleepq_requeue` and `sleepq_wake`
 loop over two things: their counts (`nwake`, `nmove`, `n`), a trip a
 waiter woken or moved, which the caller bounds (proc/sys.c's futex
 gives at most FUTEX_BATCH a call; trusted); and, inside each trip,
@@ -21,7 +21,8 @@ waiter off it. So a section of the requeue is at most (the counts,
 or the list) trips of (the list) steps each: quadratic in the cap
 at worst, which PLAN.md's X11d and X12 should know. Stating the
 trips themselves is a ranking over the program's three hundred pcs
-and is not here.
+and is not here. The same-channel move share is a single read-only walk
+under the source lock, bounded in sleepq_same.lean (`count_same`).
 
 The kick's retries were not bounded by the cap, nor by anything:
 `sleepq_kick` reads its thread's queue index, takes that queue's

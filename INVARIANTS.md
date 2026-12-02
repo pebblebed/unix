@@ -113,13 +113,12 @@ Kernel entries terminate. Every kernel entry ends, in a number of steps
 bounded by a constant plus the sizes of the arguments it was given,
 excluding time spent in a named wait state. There is no path by which
 the kernel spins or loops indefinitely at supervisor privilege.
-Known not to hold as cleanly as it reads, 2026-11-28 (PEB-1127;
-PLAN.md, G8p, Part 2, F6): a futex requeue of a word to itself
-counts one waiter once for each of the moves asked, so its steps are
-bounded by the count the caller passed (up to 2^31), a number and not
-a size, and its answer is not the reference kernel's; the queue's
-lock is dropped every batch and the call stays preemptible. Not
-mended yet.
+For a futex requeue to the same word, the final wake batch counts the
+remaining waiters by walking the locked bucket once. For W threads in
+the bucket, the move share takes at most 8 * W + 4 model instructions
+(scheduler/sleepq_same.lean, `count_same`). By reading proc/sys.c, the
+wake budget is capped at THREADS_MAX, with at most FUTEX_BATCH wakes
+per lock acquisition, and the syscall returns after that final scan.
 
 Invariants survive preemption. Every module's Guarantees hold at every
 point at which that module may be preempted or interrupted. Where a

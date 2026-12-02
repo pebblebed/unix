@@ -149,8 +149,8 @@ LANES = [
           "Works the same ground as the hardening, so the two are not in flight together.", "space", "the address-space hardening (A1)")],
     ]),
     ("T", "Threads and processes", "One exec a group landed on 25 November (PEB-1114): two threads of a process calling execve at once no longer wait for each other for ever.", [
-        [("Finding", "A futex requeue from a word to itself counts one waiter over and over (PEB-1127)",
-          "Found 28 November by a stress test. With three threads waiting, Linux answers 3 and this kernel answers 1000 when asked to move up to 1,000. Asked to move up to the largest count, the call makes about two thousand million trips; the machine does not hang, but no signal ends the call. No memory is corrupted and no lock is held long. The cause is in the proved sleep-queue code, which was never asked what it does when both words are the same. Ready, not started. It was begun and stopped within minutes on 28 November when the spend limit was reached; nothing was changed.", "proc", None)],
+        [("Finding", "A futex requeue to the same word counts the remaining waiters once (PEB-1127)",
+          "DONE. In the final wake batch the kernel walks the locked bucket once. The proof counts matching waiters and bounds the emitted scan at eight instructions per bucket entry plus four. The differential test checks the result with and without a wake and wakes those left on the original word.", "proc", None)],
         [("Proof", "The exec wait ends, as a theorem (PEB-1111)",
           "After one thread takes the exec mark every other thread of the group leaves. That is by reading and by the judge today. A proof needs the callers in a model.", "proc", None)],
         [("Feature", "A running program holds no reference to its file (PEB-1121)",

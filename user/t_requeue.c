@@ -11,9 +11,8 @@
  * (test/diff/run.sh build/kernel.bin t_requeue; not in the gate's
  * list) and prints one "t: " line both agree on; the counts, which are
  * the machine's, go on a "note: " line. A panic fails it. A mover's
- * two words always differ: a requeue of a word to itself takes one
- * lock, and on this kernel counts a waiter once a trip (PEB-1127;
- * PLAN.md, G8p, Part 2, F6), which would spend the six seconds there. */
+ * two words always differ to exercise moves between channels.
+ * t_thread covers requeue to the same word. */
 #include <errno.h>
 #include <limits.h>
 #include <pthread.h>

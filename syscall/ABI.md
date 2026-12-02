@@ -771,7 +771,10 @@ bodies):
                        zero: the page is faulted in and the wait
                        made again (m5b);
                        wakes and moves are in batches of
-                       FUTEX_BATCH; a FUTEX_REQUEUE does not move a
+                       FUTEX_BATCH. Requeue to the same word wakes up to
+                       the requested wake count and counts up to the move
+                       count among the waiters left on that word. A
+                       FUTEX_REQUEUE between distinct words does not move a
                        waiter whose wait is ending (its timeout has
                        fired or a signal was posted): it ends that
                        wait where it is, the waiter returning

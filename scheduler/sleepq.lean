@@ -248,30 +248,8 @@ def wake : Stmt := seqs [
   .call "woken = sleepq_wake_locked(c, n)" wakeLocked,
   .call "sleepq_release(c)" sqRelease]
 
-/-- `done = sleepq_requeue(c, d, nwake, nmove)`: under both locks, in
-index order, wake up to `nwake` threads waiting on `c` and move up to
-`nmove` more to `d`. A thread whose mark is set is not moved
-(2026-11-15; PLAN.md, X12a (ii); X11c's (3)(a)): a kick is in flight
-for it, a timeout's or a signal's, and the requeue ends its wait with
-the mark it has, counting it as one of the `nmove`. So once a
-thread's mark is set its index changes only by its own publication,
-by one requeue that read the mark before the kick set it, and by a
-dequeue, and the kick's loop goes round at most twice
-(scheduler/sleepq_kick_sim.py). The mark is read after a fence: the
-loop goes round with the last move's channel stores pending, and a
-kick's compare-and-swap writes the mark under no lock, so the read
-is made with nothing pending (scheduler/sleepq_tso.lean). -/
-def requeue : Stmt := seqs [
-  index "i" "c",
-  index "j" "d",
-  .ite (.lt (v "i") (v "j"))
-    (.seq (.assign "lo" (v "i")) (.assign "hi" (v "j")))
-    (.seq (.assign "lo" (v "j")) (.assign "hi" (v "i"))),
-  lockAcq "lo" "tk" "sv",
-  .ite (.ne (v "hi") (v "lo")) (lockAcq "hi" "tk2" "sv2") .skip,
-  .ghost (.assign "n" (v "nwake")),
-  .call "done = sleepq_wake_locked(c, nwake)" wakeLocked,
-  .ghost (.assign "done" (v "woken")),
+/-- Move waiters between distinct channels after the wake share. -/
+def moveWaiters : Stmt := seqs [
   .assign "more" (.lit 1),
   .«while» (.ne (v "more") (.lit 0)) (seqs [
     .assign "nc" NONE,
@@ -290,9 +268,39 @@ def requeue : Stmt := seqs [
             .store (wcbOf (v "nc")) (v "d.b")]),
         .assign "nmove" (.sub (v "nmove") (.lit 1)),
         .assign "done" (.add (v "done") (.lit 1))])
-      (.assign "more" (.lit 0))]),
+      (.assign "more" (.lit 0))])]
+
+/-- `done = sleepq_requeue(c, d, nwake, nmove)`: under both locks, in
+index order, wake up to `nwake` threads waiting on `c` and move up to
+`nmove` more to `d` with the supplied move share. Between distinct
+channels a thread whose mark is set is not moved
+(2026-11-15; PLAN.md, X12a (ii); X11c's (3)(a)): a kick is in flight
+for it, a timeout's or a signal's, and the requeue ends its wait with
+the mark it has, counting it as one of the `nmove`. So once a
+thread's mark is set its index changes only by its own publication,
+by one requeue that read the mark before the kick set it, and by a
+dequeue, and the kick's loop goes round at most twice
+(scheduler/sleepq_kick_sim.py). The mark is read after a fence: the
+loop goes round with the last move's channel stores pending, and a
+kick's compare-and-swap writes the mark under no lock, so the read
+is made with nothing pending (scheduler/sleepq_tso.lean). -/
+def requeueWith (move : Stmt) : Stmt := seqs [
+  index "i" "c",
+  index "j" "d",
+  .ite (.lt (v "i") (v "j"))
+    (.seq (.assign "lo" (v "i")) (.assign "hi" (v "j")))
+    (.seq (.assign "lo" (v "j")) (.assign "hi" (v "i"))),
+  lockAcq "lo" "tk" "sv",
+  .ite (.ne (v "hi") (v "lo")) (lockAcq "hi" "tk2" "sv2") .skip,
+  .ghost (.assign "n" (v "nwake")),
+  .call "done = sleepq_wake_locked(c, nwake)" wakeLocked,
+  .ghost (.assign "done" (v "woken")),
+  move,
   .ite (.ne (v "hi") (v "lo")) (lockRel "hi") .skip,
   lockRel "lo"]
+
+/-- The mutating move path exercised by the concurrent queue invariant. -/
+def requeue : Stmt := requeueWith moveWaiters
 
 /-- `sleepq_kick(kt, reason)`: end `kt`'s wait, if it is in one: set the
 mark, then look for it under the lock its `sq_idx` names, again if a
