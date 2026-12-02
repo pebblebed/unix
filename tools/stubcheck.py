@@ -67,7 +67,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ALLOW = os.path.join(ROOT, "tools", "stubcheck.allow")
 
 LOCKS = ["adaptive_acquire", "adaptive_release"]
-# Present only in some builds (the lock order's wrappers, LOCKORDER_CHECK).
+# The lock order's wrappers (concurrency/lockorder.c).
 LOCK_VARIANTS = ["__wrap_adaptive_acquire", "__wrap_adaptive_release",
                  "__real_adaptive_acquire", "__real_adaptive_release"]
 # What blocks: the turnstile's and the sleep queue's block, and the

@@ -201,13 +201,13 @@ private theorem CheckedTrace.remaining {q t base extra : Nat} {s : Sys n} {σ}
     simpa only [eq, step_cpu_other prog s i j v (Ne.symm neq)] using next
 
 def CHECKED_QUEUE_MAX (n : Nat) : Nat :=
-  ADMISSION_MAX Loop.MAXCPUS + n * (Whole3.CORE + recordPath.length + QUEUE_DROP_MAX)
+  ADMISSION_MAX + n * (Whole3.CORE + recordPath.length + QUEUE_DROP_MAX)
 
 /- Join a successful admission count with the post-fetch bounds. -/
 private theorem issued_bound {s : Sys n} (hr : Reach prog (init n) s)
     (k : Fin n) (v : Nat) {q : Nat} (fetch : Draws (s.cpu k) q)
-    {rq pin key tests depth leaves}
-    (lookup : QueueLookup rq pin key Loop.MAXCPUS 0 tests) (depthOK : DepthReach depth)
+    {rqOff pinOff off tests depth leaves}
+    (lookup : QueueLookup rqOff pinOff off tests) (depthOK : DepthReach depth)
     (check : Forward depth 0 leaves.length) (gate : depth ≤ RQ_UNDER) {σ base extra}
     (trace : CheckedTrace q (s.g "lk_next" q) (step prog s k v) σ base extra) :
     admissionCost tests leaves + base + extra ≤ CHECKED_QUEUE_MAX n := by
@@ -255,16 +255,16 @@ private theorem ToFetch.draws {s r : Sys n} {k : Fin n} {q : Nat}
     obtain ⟨reached, fetch⟩ := ih hr entry
     exact ⟨reached.next j v, by rwa [step_cpu_other prog _ j k v (Ne.symm diff)]⟩
 
-/-- The successful queue lookup uses the address selected by RQ_LOCK(q).
-Its scan visits configured slots, including offline CPUs. -/
+/-- The successful queue lookup uses the ccb[] field offset selected by
+RQ_LOCK(q), in constant time independent of MAX_CPUS (PEB-1129). -/
 structure Admission (q : Fin (2 * Loop.MAXCPUS)) where
-  rq : Nat → Nat
-  pin : Nat → Nat
+  rqOff : Nat
+  pinOff : Nat
   tests : Nat
   depth : Nat
   leaves : List Bool
-  lookup : QueueLookup rq pin
-    (if q.val < Loop.MAXCPUS then rq q.val else pin (q.val - Loop.MAXCPUS)) Loop.MAXCPUS 0 tests
+  lookup : QueueLookup rqOff pinOff
+    (if q.val < Loop.MAXCPUS then rqOff else pinOff) tests
   reachableDepth : DepthReach depth
   checks : Forward depth 0 leaves.length
   /-- core_check's first test, passed: the acquire returned. -/
@@ -295,8 +295,8 @@ theorem full_queue_bounded {s r : Sys n} {q : Fin (2 * Loop.MAXCPUS)} {k : Fin n
       CHECKED_QUEUE_MAX n :=
   checked_queue_bounded hr entry admit toFetch v (checked_trace_full work drop observed)
 
-theorem checked_queue_max_eq (n : Nat) : CHECKED_QUEUE_MAX n = 267 + n * 93 := by rfl
+theorem checked_queue_max_eq (n : Nat) : CHECKED_QUEUE_MAX n = 231 + n * 93 := by rfl
 
-theorem checked_queue_max_four : CHECKED_QUEUE_MAX 4 = 639 := by decide
+theorem checked_queue_max_four : CHECKED_QUEUE_MAX 4 = 603 := by decide
 
 end Scheduler.Whole4

@@ -599,8 +599,7 @@ never calls up into a higher layer while holding a lock; an upward
 callback is made after release. In Lean-emitted code the rank order is
 a theorem over the program text. For the adaptive classes it is also
 checked at run time, on every acquire from emitted and trusted C
-alike, by concurrency/lockorder.c under LOCKORDER_CHECK (on unless a
-build says LOCKORDER_CHECK=0, and on in all testing): each thread
+alike, by concurrency/lockorder.c (permanent since PEB-1129): each thread
 keeps the set of classes it holds, and taking a class at or before
 one held, or the other of kva and space, panics naming both, as does
 an adaptive lock taken masked and a return to ring 3 or an exit with
@@ -1467,16 +1466,13 @@ case that the lock isn't held with interrupts disabled. ...
     the pass has one cut, panic.
   Asserted at run time, at every acquire and every release of
     every adaptive lock (concurrency/lockorder.c's checked_self and
-    __wrap_adaptive_release, under LOCKORDER_CHECK, the default
-    and what every test runs): masked, inside an interrupt entry
-    or after the boot CPU's first unmask, panics, naming the class,
-    the caller and the thread. Until this grain the check was
-    masked AND inside an entry, which let any masked acquire
+    __wrap_adaptive_release, permanent since PEB-1129): masked, inside
+    an interrupt entry or after the boot CPU's first unmask, panics,
+    naming the class, the caller and the thread. Until this grain the
+    check was masked AND inside an entry, which let any masked acquire
     outside a stub through at any time. It is in the checker and
     not in the emitted lock: the checker knows the class and the
-    caller, a LOCKORDER_CHECK=0 build has no checker and so no
-    such assertion (the open question of that switch under "One
-    kernel", PLAN.md, is the owner's), and the lock's body is
+    caller, and the lock's body is
     inlined by text into every client's proof, so one instruction
     more in adaptive.lean moves every pc of all of them.
   Read, not proved, checked or asserted: that a CPU enters an

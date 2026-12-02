@@ -857,17 +857,16 @@ Map of the source tree:
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served
-      whole4_checked.lean one queue operation in the default
-                         build, wrapper entry through release:
-                         267 + 93 n
+      whole4_checked.lean one queue operation with the checker,
+                         wrapper entry through release:
+                         231 + 93 n
       whole4_live.lean   a whole pass, for any build's costs
                          (pass_bounded) and with none
                          (schedule_bounded); one enqueue outside
                          a pass (work_bounded)
       whole4_pass.lean   the whole checked pass: SCHED_MAX of the
-                         running text in the default build
-                         (checked_pass_bounded), 10 383 at four
-                         CPUs; what it needs of the locks held
+                         running text (checked_pass_bounded), 9 591
+                         at four CPUs; what it needs of the locks held
                          the checker asserts
       whole4_fair.lean   the pass's ranking as a Ranked; the
                          drain's and a tenure's bounds; someone is
@@ -2429,10 +2428,11 @@ in the build the kernel is: the pass is the loop's whose enqueue
 reads a thread's level under the queue's lock
 (scheduler/whole4_pass.lean), and the default build's lock-order
 checker is counted in every link where its wrappers run masked. The
-figure at four CPUs is 12 012 steps (`intr_off_max_4`), its largest
-term the pass (10 389, `pass_max_4`), whose drain is a batch of
-DRAIN_BATCH = 16: no term has THREADS_MAX. With no checker
-(LOCKORDER_CHECK=0, which nothing builds) it is 6 141. The 6 924 this
+figure at four CPUs is 11 113 steps (`intr_off_max_4`, down from
+12 012 after PEB-1129 made the lock-order checker's class lookup and
+mixed check constant-time and removed `LOCKORDER_CHECK=0`), its largest
+term the pass (9 597, `pass_max_4`), whose drain is a batch of
+DRAIN_BATCH = 16: no term has THREADS_MAX or ADAPTIVE_NCLASS. The 6 924 this
 note carried was of the enqueue before 2026-11-16 and of no checker.
 The scheduler's liveness family is of the same loop since that day
 (G8p's L3), but for starvation freedom among peers and the wake

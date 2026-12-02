@@ -10,7 +10,7 @@ the queue links, lock words, wake lists and thread states at every step.
 The whole pass (G8p, Part 2; scheduler/whole4_pass.lean has the
 theorem). `mu` is the ranking of a CPU's pass through `schedule`, from
 the remainder's exchange (83) to the return (283), in steps of the CPU
-awaited and, for the default build (LOCKORDER_CHECK=1), the checker's
+awaited and, with the permanent lock-order checker, the checker's
 source steps charged to those steps: the admission at the caller's own
 acquire entry (ADM), the record at the successful poll's edge (REC),
 the drop at a release (DROP), and the drop inside the finish's serve of
@@ -207,10 +207,11 @@ class Costs:
 
 
 PLAIN = Costs()
-# concurrency/lockorder_cost.lean: ADMISSION_RQ 8 (a run-queue-class
-# lock is taken over at most RQ_UNDER = 1 core lock, or the checker
-# panics), recordPath.length, QUEUE_DROP_MAX, servePath.length.
-CHECKED = Costs(adm=90, rec=22, drop=18, serve=13)
+# concurrency/lockorder_cost.lean: ADMISSION_RQ (constant-time lookup,
+# and a run-queue-class lock is taken over at most RQ_UNDER = 1 core
+# lock, or the checker panics), recordPath.length, QUEUE_DROP_MAX,
+# servePath.length.
+CHECKED = Costs(adm=54, rec=22, drop=18, serve=13)
 
 
 def L(c, x): return c["l"].get(x, 0)

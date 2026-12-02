@@ -6,6 +6,7 @@
  * check. The scheduler's checked queue bound relies on its returning
  * paths (concurrency/INVARIANTS.md, the end of "Rank order"). */
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "concurrency/lockorder.h"
 #include "concurrency/adaptive.h"
@@ -25,10 +26,6 @@
 #include "devices/console/console.h"
 #include "devices/virtio/virtq.h"
 #include "random/random.h"
-
-#if !LOCKORDER_CHECK
-#error "lockorder.c is built only with LOCKORDER_CHECK=1"
-#endif
 
 _Static_assert(ADAPTIVE_NCLASS <= 64, "the set is one word");
 
@@ -73,17 +70,32 @@ enum layer {
 
 #define KEY(layer, rank) ((uint64_t)(layer) << 8 | (rank))
 
-static const uint64_t class_key[ADAPTIVE_NCLASS] = {
-    [ADAPTIVE_PROC] = KEY(L_PROC, 0),  [ADAPTIVE_MM] = KEY(L_PROC, 1),
-    [ADAPTIVE_FD] = KEY(L_FILES, 0),   [ADAPTIVE_FS] = KEY(L_FILES, 1),
-    [ADAPTIVE_FILE] = KEY(L_FILES, 2), [ADAPTIVE_PIPE] = KEY(L_FILES, 3),
-    [ADAPTIVE_KVA] = KEY(L_VM, 0),     [ADAPTIVE_SPACE] = KEY(L_VM, 0),
-    [ADAPTIVE_SLAB] = KEY(L_MM, 0),    [ADAPTIVE_FRAME] = KEY(L_MM, 1),
-    [ADAPTIVE_TTY] = KEY(L_DEVICES, 0), [ADAPTIVE_DEMO] = KEY(L_ARCH, 0),
-    [ADAPTIVE_EPOLL] = KEY(L_FILES, 4), [ADAPTIVE_MOUNT] = KEY(L_FILES, 5),
-    [ADAPTIVE_FUSE] = KEY(L_FILES, 6),
-    [ADAPTIVE_TMPFS] = KEY(L_FILES, 7),
-};
+/* The bitmask of adaptive classes whose (layer, rank) is at or after
+ * ckey, so holding any of them forbids taking a non-leaf core lock of
+ * key ckey. Computed at compile time from the adaptive classes' keys
+ * so mixed_check tests the set in one mask, independent of
+ * ADAPTIVE_NCLASS (PEB-1129). */
+#define FORBID_IF(cls, akey, ckey) ((uint64_t)((ckey) <= (akey)) << (cls))
+#define CORE_FORBID(ckey) ( \
+    FORBID_IF(ADAPTIVE_PROC,  KEY(L_PROC, 0),    ckey) | \
+    FORBID_IF(ADAPTIVE_MM,    KEY(L_PROC, 1),    ckey) | \
+    FORBID_IF(ADAPTIVE_FD,    KEY(L_FILES, 0),   ckey) | \
+    FORBID_IF(ADAPTIVE_FS,    KEY(L_FILES, 1),   ckey) | \
+    FORBID_IF(ADAPTIVE_FILE,  KEY(L_FILES, 2),   ckey) | \
+    FORBID_IF(ADAPTIVE_PIPE,  KEY(L_FILES, 3),   ckey) | \
+    FORBID_IF(ADAPTIVE_EPOLL, KEY(L_FILES, 4),   ckey) | \
+    FORBID_IF(ADAPTIVE_MOUNT, KEY(L_FILES, 5),   ckey) | \
+    FORBID_IF(ADAPTIVE_FUSE,  KEY(L_FILES, 6),   ckey) | \
+    FORBID_IF(ADAPTIVE_TMPFS, KEY(L_FILES, 7),   ckey) | \
+    FORBID_IF(ADAPTIVE_KVA,   KEY(L_VM, 0),      ckey) | \
+    FORBID_IF(ADAPTIVE_SPACE, KEY(L_VM, 0),      ckey) | \
+    FORBID_IF(ADAPTIVE_SLAB,  KEY(L_MM, 0),      ckey) | \
+    FORBID_IF(ADAPTIVE_FRAME, KEY(L_MM, 1),      ckey) | \
+    FORBID_IF(ADAPTIVE_TTY,   KEY(L_DEVICES, 0), ckey) | \
+    FORBID_IF(ADAPTIVE_DEMO,  KEY(L_ARCH, 0),    ckey))
+
+_Static_assert(CORE_FORBID(0) == (UINT64_C(1) << ADAPTIVE_NCLASS) - 1,
+               "CORE_FORBID must list every enum adaptive_class");
 
 /* Whether the CPU is masked where an adaptive lock may not be touched:
  * masked at all, but for the boot CPU's bring-up before its first
@@ -133,14 +145,42 @@ static const char *const core_name[CORE_NCLASS] = {
     [CORE_VIRTQ] = "virtq",
 };
 
+#define CORE_KEY_KVAREGION KEY(L_VM, 1)
+#define CORE_KEY_KSTACK    KEY(L_VM, 2)
+#define CORE_KEY_SLOTARENA KEY(L_VM, 3)
+#define CORE_KEY_TCACHE    KEY(L_THREADS, 0)
+#define CORE_KEY_CALLOUT   KEY(L_TIME, 0)
+#define CORE_KEY_SLEEPQ    KEY(L_SCHEDULER, 0)
+#define CORE_KEY_RQ        KEY(L_SCHEDULER, 1)
+#define CORE_KEY_CONSOLE   KEY(L_DEVICES, 1)
+#define CORE_KEY_RANDOM    KEY(L_DEVICES, 2)
+#define CORE_KEY_PCICFG    KEY(L_DEVICES, 3)
+#define CORE_KEY_VIRTQ     KEY(L_DEVICES, 4)
+
 static const uint64_t core_key[CORE_NCLASS] = {
-    [CORE_KVAREGION] = KEY(L_VM, 1),      [CORE_KSTACK] = KEY(L_VM, 2),
-    [CORE_SLOTARENA] = KEY(L_VM, 3),
-    [CORE_TCACHE] = KEY(L_THREADS, 0),    [CORE_CALLOUT] = KEY(L_TIME, 0),
-    [CORE_SLEEPQ] = KEY(L_SCHEDULER, 0),  [CORE_RQ] = KEY(L_SCHEDULER, 1),
-    [CORE_CONSOLE] = KEY(L_DEVICES, 1), [CORE_RANDOM] = KEY(L_DEVICES, 2),
-    [CORE_PCICFG] = KEY(L_DEVICES, 3),
-    [CORE_VIRTQ] = KEY(L_DEVICES, 4),
+    [CORE_KVAREGION] = CORE_KEY_KVAREGION, [CORE_KSTACK] = CORE_KEY_KSTACK,
+    [CORE_SLOTARENA] = CORE_KEY_SLOTARENA,
+    [CORE_TCACHE] = CORE_KEY_TCACHE,       [CORE_CALLOUT] = CORE_KEY_CALLOUT,
+    [CORE_SLEEPQ] = CORE_KEY_SLEEPQ,       [CORE_RQ] = CORE_KEY_RQ,
+    [CORE_CONSOLE] = CORE_KEY_CONSOLE,     [CORE_RANDOM] = CORE_KEY_RANDOM,
+    [CORE_PCICFG] = CORE_KEY_PCICFG,
+    [CORE_VIRTQ] = CORE_KEY_VIRTQ,
+};
+
+/* The adaptive classes whose being held forbids taking each core
+ * class (0 for the scheduler leaves, which are exempt). */
+static const uint64_t core_forbidding[CORE_NCLASS] = {
+    [CORE_KVAREGION] = CORE_FORBID(CORE_KEY_KVAREGION),
+    [CORE_KSTACK] = CORE_FORBID(CORE_KEY_KSTACK),
+    [CORE_SLOTARENA] = CORE_FORBID(CORE_KEY_SLOTARENA),
+    [CORE_TCACHE] = CORE_FORBID(CORE_KEY_TCACHE),
+    [CORE_CALLOUT] = CORE_FORBID(CORE_KEY_CALLOUT),
+    [CORE_SLEEPQ] = 0,
+    [CORE_RQ] = 0,
+    [CORE_CONSOLE] = CORE_FORBID(CORE_KEY_CONSOLE),
+    [CORE_RANDOM] = CORE_FORBID(CORE_KEY_RANDOM),
+    [CORE_PCICFG] = CORE_FORBID(CORE_KEY_PCICFG),
+    [CORE_VIRTQ] = CORE_FORBID(CORE_KEY_VIRTQ),
 };
 
 /* The scheduler's core classes, honorary leaf locks everywhere (the
@@ -162,16 +202,23 @@ extern struct corelock kstack_lock;
 extern struct corelock pci_cfg_lock;  /* devices/pci/pci.c */
 extern struct corelock virtq_lock[];   /* devices/virtio/virtq_glue.c */
 
-/* A core lock's class, from its address: every instance there is. */
+/* A core lock's class, from its address, in constant time: every
+ * instance there is. Run-queue locks come first because every
+ * scheduler pass takes them; the ccb array's stride and field
+ * offsets locate both locks without scanning MAX_CPUS (PEB-1129). */
 static uint64_t core_class(struct corelock *l, void *caller)
 {
+    uintptr_t a = (uintptr_t)l;
+    uintptr_t ccb_base = (uintptr_t)&ccb[0];
+    if (a >= ccb_base && a < (uintptr_t)&ccb[MAX_CPUS]) {
+        uintptr_t off = (a - ccb_base) % sizeof(ccb[0]);
+        if (off == offsetof(struct ccb, rq_lock) || off == offsetof(struct ccb, pin_lock))
+            return CORE_RQ;
+    }
     if (l >= &sleepq_lock[0] && l < &sleepq_lock[NSLEEPQ + 1])
         return CORE_SLEEPQ;
     if (l >= &callout_lock[0] && l < &callout_lock[MAX_CPUS])
         return CORE_CALLOUT;
-    for (uint64_t i = 0; i < MAX_CPUS; i++)
-        if (l == &ccb[i].rq_lock || l == &ccb[i].pin_lock)
-            return CORE_RQ;
     if (l == &kva_region_lock)
         return CORE_KVAREGION;
     if (l == &kstack_lock)
@@ -264,12 +311,10 @@ static void mixed_check(uint64_t c, void *caller)
     struct thread *t = thread_self();
     if (t == THREAD_NONE || (t->lock_entries != 0 && !intr_enabled()))
         return;
-    for (uint64_t s = t->lock_classes; s != 0; s &= s - 1) {
-        uint64_t a = (uint64_t)__builtin_ctzll(s);
-        if (core_key[c] <= class_key[a])
-            panic("lock order: core %s taken holding %s, caller %p, thread %lu", core_name[c],
-                  name_of(a), caller, thread_tid(t));
-    }
+    uint64_t bad = t->lock_classes & core_forbidding[c];
+    if (bad != 0)
+        panic("lock order: core %s taken holding %s, caller %p, thread %lu", core_name[c],
+              name_of((uint64_t)__builtin_ctzll(bad)), caller, thread_tid(t));
 }
 
 void __wrap_corelock_acquire(struct corelock *l)

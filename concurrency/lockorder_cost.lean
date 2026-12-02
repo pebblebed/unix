@@ -29,15 +29,14 @@ theorem record_keeps_preempt_off (previous : Nat) : 0 < (previous + 1 + 1) - 1 :
 private def enableWhileHeld : Path :=
   mask ++ ["cpu_id", "load preempt_count", "store decremented count", "test count zero"] ++ restore
 
-/-- Through the queue address lookup. A failed CPU slot tests both addresses,
-increments i and jumps back. The matching slot returns immediately. -/
+/-- Through the constant-time queue address lookup (PEB-1129): check
+the ccb[] bounds, take the offset modulo sizeof(ccb[0]), test against
+rq_lock (1 test) or pin_lock (2 tests), and return CORE_RQ. -/
 private def lookupStart : Path :=
-  ["read caller", "sleepq lower", "sleepq upper", "callout lower", "callout upper", "i = 0"]
-private def lookupMiss : Path := ["loop guard", "regular", "pinned", "increment i", "back edge"]
+  ["read caller", "cast lock address", "ccb base", "ccb lower", "ccb upper", "ccb offset"]
 
 def lookupCost (tests : Nat) : Nat :=
-  let misses := (tests - 1) / 2
-  lookupStart.length + misses * lookupMiss.length + 1 + (tests - 2 * misses) + 1
+  lookupStart.length + tests + 1
 
 private def checkStart : Path :=
   ["load key for mixed_check", "scheduler leaf returns"] ++ disablePreempt ++ mask ++ mine ++ ["i = 0"]
@@ -58,8 +57,8 @@ def admissionCost (tests : Nat) (leaves : List Bool) : Nat :=
   lookupCost tests + checkStart.length + rqGate.length +
     (leaves.map (fun b => (checkTrip b).length)).sum + takeTicket.length
 
-def ADMISSION_MAX (slots : Nat) : Nat :=
-  lookupCost (2 * slots) + checkStart.length + CORE_DEPTH * (checkTrip true).length + takeTicket.length
+def ADMISSION_MAX : Nat :=
+  lookupCost 2 + checkStart.length + CORE_DEPTH * (checkTrip true).length + takeTicket.length
 
 private theorem checks_le (bs : List Bool) :
     (bs.map (fun b => (checkTrip b).length)).sum ≤ bs.length * (checkTrip true).length := by
@@ -72,40 +71,40 @@ private theorem checks_le (bs : List Bool) :
 /-- The returning admission passed core_check's first test (`gate`), so
 its order check made at most RQ_UNDER trips: within the older bound,
 which counted a trip for every entry of a full record. -/
-theorem admission_le {rq pin key slots tests depth} {leaves : List Bool}
-    (lookup : QueueLookup rq pin key slots 0 tests) (h : DepthReach depth)
+theorem admission_le {rqOff pinOff off tests depth} {leaves : List Bool}
+    (lookup : QueueLookup rqOff pinOff off tests) (h : DepthReach depth)
     (check : Forward depth 0 leaves.length) (gate : depth ≤ RQ_UNDER) :
-    admissionCost tests leaves ≤ ADMISSION_MAX slots := by
+    admissionCost tests leaves ≤ ADMISSION_MAX := by
   obtain ⟨nt, -⟩ := before_queue_ticket lookup h check
   have nc : leaves.length = depth := by simpa using forward_count check
   have trips := checks_le leaves
   have hm := Nat.mul_le_mul_right (checkTrip true).length (nc ▸ gate : leaves.length ≤ RQ_UNDER)
   unfold admissionCost ADMISSION_MAX lookupCost
-  simp [lookupMiss, checkTrip, checkGuard, CORE_DEPTH, RQ_UNDER, rqGate] at *
+  simp [checkTrip, checkGuard, CORE_DEPTH, RQ_UNDER, rqGate] at *
   omega
 
 /-- The order check's part of an admission over `depth` held core
 locks, without core_check's first test: a trip a held lock.
 `ADMISSION_MAX` is this at the record's size. -/
-def ADMISSION_AT (slots depth : Nat) : Nat :=
-  lookupCost (2 * slots) + checkStart.length + depth * (checkTrip true).length + takeTicket.length
+def ADMISSION_AT (depth : Nat) : Nat :=
+  lookupCost 2 + checkStart.length + depth * (checkTrip true).length + takeTicket.length
 
-theorem admission_at_full (slots : Nat) : ADMISSION_AT slots CORE_DEPTH = ADMISSION_MAX slots := rfl
+theorem admission_at_full : ADMISSION_AT CORE_DEPTH = ADMISSION_MAX := rfl
 
-/-- **A run-queue-class lock's admission**: the class lookup over
-every CPU slot, core_check's first test, at most RQ_UNDER trips of
-its order check, and the way to the ticket. -/
-def ADMISSION_RQ (slots : Nat) : Nat := ADMISSION_AT slots RQ_UNDER + rqGate.length
+/-- **A run-queue-class lock's admission**: the constant-time class
+lookup, core_check's first test, at most RQ_UNDER trips of its order
+check, and the way to the ticket. Independent of MAX_CPUS. -/
+def ADMISSION_RQ : Nat := ADMISSION_AT RQ_UNDER + rqGate.length
 
-theorem admission_le_rq {rq pin key slots tests depth} {leaves : List Bool}
-    (lookup : QueueLookup rq pin key slots 0 tests) (check : Forward depth 0 leaves.length)
-    (gate : depth ≤ RQ_UNDER) : admissionCost tests leaves ≤ ADMISSION_RQ slots := by
-  have nt : tests ≤ 2 * slots := by simpa using queue_lookup_bounded lookup
+theorem admission_le_rq {rqOff pinOff off tests depth} {leaves : List Bool}
+    (lookup : QueueLookup rqOff pinOff off tests) (check : Forward depth 0 leaves.length)
+    (gate : depth ≤ RQ_UNDER) : admissionCost tests leaves ≤ ADMISSION_RQ := by
+  have nt : tests ≤ 2 := queue_lookup_bounded lookup
   have nc : leaves.length = depth := by simpa using forward_count check
   have trips := checks_le leaves
   have hm := Nat.mul_le_mul_right (checkTrip true).length (nc ▸ gate : leaves.length ≤ RQ_UNDER)
   unfold admissionCost ADMISSION_RQ ADMISSION_AT lookupCost
-  simp [lookupMiss, checkTrip, checkGuard, rqGate] at *
+  simp [checkTrip, checkGuard, rqGate] at *
   omega
 
 /-- After polling succeeds, through the wrapper's return to the queue body.
@@ -176,66 +175,61 @@ def DROP_MAX : Nat := dropCost CORE_DEPTH (CORE_DEPTH - 1)
 
 theorem drop_max_is : DROP_MAX = 213 := by decide
 
-/-! ## A callout lock's checked paths (PLAN.md, G8p, Part 2, L2a)
+/-! ## A callout lock's checked paths (PLAN.md, G8p, Part 2, L2a; PEB-1129)
 
 time/callout.c takes callout_lock[] inside its segment's mask, so the
 wrapper's whole admission is masked work of the segment. Unlike a
-run-queue lock's: the class is found by the two range tests, with no
-scan; mixed_check does not return at once (the class is no leaf) but
-reads the thread and, in the thread's own context, makes a trip an
-adaptive class the thread holds; and core_check's order check makes a
-trip a core lock the CPU holds, at most CALLOUT_UNDER of them
-(lockorder_held.lean, `callout_under`). The record is the same path;
-the drop is `dropCost 1 0` where the lock is the newest held, which
-it is at a segment's release because the segment is masked and takes
-no other lock (by reading time/callout.c; not a theorem of the
-checker's model). -/
+run-queue lock's: the class misses the ccb[] bounds check and is found
+by the sleepq and callout range tests, with no scan; mixed_check does
+not return at once (the class is no leaf) but reads the thread and, in
+the thread's own context, tests t->lock_classes against the compile-time
+mask core_forbidding[c] in one step (independent of ADAPTIVE_NCLASS);
+and core_check's order check makes a trip a core lock the CPU holds, at
+most CALLOUT_UNDER of them (lockorder_held.lean, `callout_under`). The
+record is the same path; the drop is `dropCost 1 0` where the lock is
+the newest held, which it is at a segment's release because the segment
+is masked and takes no other lock (by reading time/callout.c; not a
+theorem of the checker's model). -/
 
 private def threadSelf : Path := mask ++ ["cpu_id", "load current"] ++ restore
 private def calloutLookup : Path :=
-  ["read caller", "sleepq lower", "sleepq upper", "callout lower", "callout upper", "return class"]
-/-- mixed_check to its loop in a thread's own context. In a stub it
-returns after `test entries` and a read and a test of the flag, as
-many steps with no trip. -/
-private def mixedStart : Path :=
+  ["read caller", "cast lock address", "ccb base", "ccb lower", "ccb upper",
+   "sleepq lower", "sleepq upper", "callout lower", "callout upper", "return class"]
+/-- mixed_check in a thread's own context (one bitmask test, O(1)). In
+a stub it returns after `test entries` and a read and a test of the
+flag (2 steps vs. 3 here), so the thread-context path bounds both. -/
+private def mixedPath : Path :=
   ["load key for mixed_check", "test leaf"] ++ threadSelf ++
-    ["test no thread", "load lock_entries", "test entries", "load lock_classes", "test empty"]
-private def mixedTrip : Path :=
-  ["count trailing zeros", "load core key", "load class key", "test order", "clear lowest bit",
-   "test empty", "back edge"]
+    ["test no thread", "load lock_entries", "test entries",
+     "load lock_classes", "load core_forbidding", "test bad"]
 private def calloutCheckStart : Path :=
   disablePreempt ++ mask ++ mine ++ ["test class rq", "i = 0"]
 
-/-- concurrency/adaptive.h's ADAPTIVE_NCLASS: the adaptive classes a
-thread can hold, a trip of mixed_check each. -/
-def ADAPTIVE_NCLASS : Nat := 16
-
 /-- A returning admission of a callout lock, wrapper entry to the
-ticket's fetch: `mixed` adaptive classes held by the thread, `held`
-core locks held by the CPU, none of them a leaf. -/
-def calloutAdmissionCost (mixed held : Nat) : Nat :=
-  calloutLookup.length + mixedStart.length + mixed * mixedTrip.length +
+ticket's fetch: `held` core locks held by the CPU, none of them a leaf.
+Constant in ADAPTIVE_NCLASS (PEB-1129). -/
+def calloutAdmissionCost (held : Nat) : Nat :=
+  calloutLookup.length + mixedPath.length +
     calloutCheckStart.length + held * (checkTrip false).length + takeTicket.length
 
 /-- **A callout lock's admission.** -/
-def ADMISSION_CALLOUT : Nat := calloutAdmissionCost ADAPTIVE_NCLASS CALLOUT_UNDER
+def ADMISSION_CALLOUT : Nat := calloutAdmissionCost CALLOUT_UNDER
 
-theorem callout_admission_le {mixed held : Nat} (hm : mixed ≤ ADAPTIVE_NCLASS)
-    (hh : held ≤ CALLOUT_UNDER) : calloutAdmissionCost mixed held ≤ ADMISSION_CALLOUT := by
+theorem callout_admission_le {held : Nat} (hh : held ≤ CALLOUT_UNDER) :
+    calloutAdmissionCost held ≤ ADMISSION_CALLOUT := by
   unfold ADMISSION_CALLOUT calloutAdmissionCost
-  have h1 := Nat.mul_le_mul_right mixedTrip.length hm
   have h2 := Nat.mul_le_mul_right (checkTrip false).length hh
   omega
 
-theorem admission_callout_is : ADMISSION_CALLOUT = 201 := by decide
+theorem admission_callout_is : ADMISSION_CALLOUT = 94 := by decide
 
 /-- The witness of a returning callout admission by the checker's
 model: the record reached, the lock's class, the order check passed. -/
-theorem callout_admission_bounded {cls : Nat → CoreClass} {h : List Nat} {l mixed : Nat}
+theorem callout_admission_bounded {cls : Nat → CoreClass} {h : List Nat} {l : Nat}
     (reach : HeldReach cls h) (callout : cls l = .callout)
-    (ok : ∀ e ∈ h, refuses cls e l = false) (hm : mixed ≤ ADAPTIVE_NCLASS) :
-    calloutAdmissionCost mixed h.length ≤ ADMISSION_CALLOUT :=
-  callout_admission_le hm (callout_under reach callout ok)
+    (ok : ∀ e ∈ h, refuses cls e l = false) :
+    calloutAdmissionCost h.length ≤ ADMISSION_CALLOUT :=
+  callout_admission_le (callout_under reach callout ok)
 
 /-! ## The wrappers' masked parts, for a caller that is not masked
 

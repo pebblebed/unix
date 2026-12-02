@@ -62,6 +62,14 @@ carry) when used.
   lock-body changes break 0 hand-written lines above the lock.
 - **Address-space hardening (`[PEB-1112]`) — DONE**: emitted
   `space_protect` and `space_unmap_run` panic on non-frame entries.
+- **Cheap, permanent lock-order checker (`[PEB-1129]`) — DONE**:
+  `core_class` locates `ccb[]` run-queue locks in O(1) via array bounds
+  and field offset (no `MAX_CPUS` scan; `ADMISSION_RQ`: 90 -> 54),
+  `mixed_check` tests a compile-time `core_forbidding[c]` bitmask in
+  O(1) (`ADMISSION_CALLOUT`: 201 -> 94, independent of
+  `ADAPTIVE_NCLASS`), and the unused `LOCKORDER_CHECK=0` build toggle
+  and `Build.plain` are removed (`SCHED_MAX_C 4`: 10,383 -> 9,591;
+  `INTR_OFF_MAX 4`: 12,012 -> 11,113).
 - **Priority lending, Stages 1–3 (`[PEB-1098]`) — DONE**: all three
   obligations of `LendingOwes (lendingLock n)` (`behind`, `taken`,
   `lent`) are proved in `concurrency/adaptive_lending.lean` over
@@ -80,25 +88,23 @@ Linear and `doc/plan-board.html`):
 2. **Audit hand-counted `INTR_OFF_MAX` terms (`[PEB-1128]`)**:
    return-to-ring-3 was off by 3x (40 -> 122); re-derive the remaining
    5–6 hand-counted terms.
-3. **Make lock-order checker cheap (`[PEB-1129]`)**: constant-time
-   class lookup and remove `LOCKORDER_CHECK=0` (owner decision,
-   2026-11-28). The 16-class cap (`[PEB-1118]`) is the same code.
-4. **Scheduler port follow-ups (`[PEB-1130]`)**: `L3b` (peer
+3. **Scheduler port follow-ups (`[PEB-1130]`)**: `L3b` (peer
    starvation-freedom and wake-list pass count on `whole4`), re-tally
    `Guarantees` scorecard under the named hardware-assumptions list,
    assert preemption count covers held locks, and port `life2` onto
    `whole4`.
-5. **Priority lending switch (`[PEB-1099]`)**: emit and switch
+4. **Priority lending switch (`[PEB-1099]`)**: emit and switch
    `adaptive.c` to `lendlock2` once `[PEB-1125]` pt. 2 lands (never
    `origin/wip/G8s`). Proof stages 1–3 (`[PEB-1098]`) are done.
-6. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
+5. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
    proofs from the abstract lock contract rather than inlined listings;
    a precondition of the lending switch (the lending lock stores
    plainly, see `[PEB-1099]`).
-7. **More contracts & core emission (`[PEB-1123]`, `[PEB-1111]`,
+6. **More contracts & core emission (`[PEB-1123]`, `[PEB-1111]`,
    `[PEB-1118]`)**: contracts for `vnode_get`/`vnode_put`, thread
    identity join, emit `mm` locking skeletons from `proc/mm_calls.lean`,
-   expand the 16-class lock-order cap, space-set shrink (`[PEB-730]`),
+   expand the 16-class lock-order cap (`[PEB-1118]`; `mixed_check` is
+   now O(1) in `ADAPTIVE_NCLASS`), space-set shrink (`[PEB-730]`),
    signals (`[PEB-1086]`/`[PEB-1087]`), proc wait channel (`[PEB-1091]`).
 
 
@@ -172,8 +178,8 @@ Standing decisions
 - **Panic on broken kernel invariants** (2026-11-27): panic/assert on
   misunderstood kernel states rather than returning an error. Anything
   user space can trigger must return an error, never panic.
-- **Lock-order checker is permanent** (2026-11-28): make its class
-  lookup constant-time and remove `LOCKORDER_CHECK=0` (`[PEB-1129]`).
+- **Lock-order checker is permanent** (2026-11-28): constant-time
+  class lookup and mixed check; `LOCKORDER_CHECK=0` removed (`[PEB-1129]`).
 - **Hardware assumptions count as backed** (2026-11-28): a guarantee
   whose only remaining gap is a named hardware assumption (from one
   centralized list) counts as `backed`.
@@ -203,7 +209,7 @@ Milestone summary
 | Boot, SMP, APIC, interrupts, handoff (M1–M6) | Done | 4-CPU QEMU TCG; `arch/x86_64/` |
 | Scheduler core, wake batching, sleepq, `INTR_OFF_MAX` | Core done | `[PEB-1127]`, `[PEB-1128]`, `L3b` |
 | Adaptive lock, contracts & seal, priority lending | Proofs done | Contract sealed; `[PEB-1098]` done; switch `[PEB-1099]` awaits `[PEB-1125]` pt. 2 |
-| Lock-order checker | Permanent | Optimize & drop unchecked build (`[PEB-1129]`) |
+| Lock-order checker | Done | Permanent, O(1) lookup & mixed check (`[PEB-1129]`) |
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |
 | Threads, processes, `mm`, exec, signals | Mostly done | `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |
 | VFS, fd tables, vnodes, pipes, `epoll`/`poll`, TTY | Mostly done | Contracts & joins: `[PEB-1123]`/`[PEB-1078]` |
