@@ -76,9 +76,10 @@ every instruction of a body inside its abstract one (what the
 lifetime hypothesis reads), and that neither body writes the
 interrupt flag (`unmasked`; model/Flag.lean), so that "no lock above
 the core is touched masked" is asked of any bodies that come.
-Statements, with no proof of them for the lending bodies:
-adaptive_present.lean's `present_behind` is the present bodies', as
-evidence that `Behind` can be met.
+Statements; their proofs are of bodies and stand beside the bodies:
+adaptive_present.lean's `present_behind` is `Behind` of the present
+ones, and adaptive_lending.lean's `lending_owes` is `LendingOwes` of
+the lending ones (lendlock2's), all three of its clauses.
 
 The liveness side, `Live`: that a wanted lock is taken, within a
 bound. Refinement does not carry it (a real body that never returns
@@ -774,9 +775,9 @@ structure Lending (n : Nat) where
   lendD : Nat → Nat → Nat
 
 /-- **What the lending lock's family owes** for the lending acquire
-and release to stand behind this contract (PLAN.md, HANDOFF (2) and
-"x-calls-by-contract", item 4). A statement; nothing here proves it
-of lendlock2's bodies.
+and release to stand behind this contract (Linear PEB-1098). A
+statement here; its proof of lendlock2's bodies is
+concurrency/adaptive_lending.lean's `lending_owes`.
 
 * `behind`: the bodies refine the SAME abstract program, `absAcquire`
   and `absRelease`, by maps of the present shape, with the words and
@@ -786,12 +787,17 @@ of lendlock2's bodies.
   the two bodies; no client is in it.
 * `taken`: the present promise, kept: a wanted lock is taken within
   `acqMax S D`.
-* `lent`: the new clause. The holder's stretch off its CPU, the `D`
-  that `taken` assumes, is bounded: while a lock has a sleeper and a
-  holder off its CPU, the CPUs waited on take at most `lendD R T`
-  steps before the holder runs, `R` and `T` as at `Lending`, and
-  nothing in the bound counts a thread below the best sleeper's
-  effective priority. -/
+* `lent`: the new clause, and the LOCK'S HALF of a bound on the
+  holder's stretch off its CPU, the `D` that `taken` assumes: while
+  a lock has a sleeper and a holder off its CPU, the CPUs the
+  lending protocol waits on (`AwD`) take at most `lendD R T` steps,
+  and nothing in the bound counts a thread below the best sleeper's
+  effective priority. It does not say alone that the holder runs:
+  as proved (`lending_lent`), `lendD` has no term in `R` or `T`,
+  and that the holder's thread is then picked is the scheduler's
+  (scheduler/whole4_prio.lean, `prio_bounded`). The two are joined,
+  under a stated interface, by adaptive_lending_join.lean's
+  `lending_joined`. -/
 structure LendingOwes {n : Nat} (L : Lending n) : Prop where
   behind : Behind L.acq L.rel L.mapA L.mapR L.privW L.privL
   taken : Live L.prog L.Sound L.Want L.Aw L.acqMax
