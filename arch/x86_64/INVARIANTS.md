@@ -3616,7 +3616,13 @@ establishes is taken as an axiom by everything that runs after it.
     where qof names a queue, that queue's lists under its lock
     (class rq, nothing else held), nothing printed until the lock
     is released. On no queue and current on no CPU both times, the
-    line says LOST, which the boot test fails; otherwise the line
+    line says LOST, which the boot test fails. LOST too, at one
+    look: qof names a queue, under that queue's lock, and none of
+    its lists holds the thread (qof is written only under the lock
+    of the queue it names, and a tenure links what it names before
+    its release). A qof that names no queue of an online CPU, which
+    an unpinned thread's never does, is printed as read and called
+    neither. Otherwise the line
     says where it is queued and behind what, which the boot test
     calls out of time. How many rounds a yielder has gone without
     running beside the movers is printed and judged by nothing: a

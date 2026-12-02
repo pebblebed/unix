@@ -256,10 +256,11 @@ begin_case "requeue (requeues and enqueues from several CPUs at once)"
 # requeue answered 1 (it moved a queued thread or found it placed)
 # and some answered 0 (the thread was running or on its way to a
 # queue); none was found off its level; no yielder is LOST (on no
-# queue and running on no CPU at two looks: the kernel's line of that
-# name, the property the yielders are there for, since a thread
-# dropped from every queue never runs again). The case waits for
-# three such rounds.
+# queue and running on no CPU at two looks, or its qof naming a
+# queue none of whose lists holds it, read under that queue's lock:
+# the kernel's lines of that name, the property the yielders are
+# there for, since a thread dropped from every queue never runs
+# again). The case waits for three such rounds.
 # Out of time, and said apart from a wrong line: a round in which
 # some yielder had not run by the quiet stretch's end and is not
 # lost. The kernel's line for it says where it is queued, behind

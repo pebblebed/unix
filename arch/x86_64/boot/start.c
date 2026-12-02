@@ -1507,11 +1507,26 @@ static void kthread_rqx_pin(void *arg)
  * check does; a CPU's current is one aligned load. Queued, the
  * thread's queue is walked under that lock for what the line says,
  * and nothing is printed until the lock is released (the console's
- * lock is not taken holding a queue's). */
+ * lock is not taken holding a queue's).
+ * The other way to be lost needs one look only: qof names a queue,
+ * read under that queue's lock, and none of the queue's lists holds
+ * the thread (unlisted). qof is written under the lock of the queue
+ * it names and nowhere else (the enqueue's exchange, the pop's
+ * clear: runqueue.c, runqueue3.c), and inside one tenure of the lock
+ * a thread whose qof names the queue is linked before the release
+ * (the enqueue; the requeue's unlink and link), so a holder of the
+ * lock never sees the two apart in a kernel that keeps the property.
+ * A queue is q < MAX_CPUS, CPU q's stealable one, or MAX_CPUS + c,
+ * CPU c's pinned one (ccb.h, rq_head_ptr); both are walked. A
+ * yielder is not pinned, so its qof names a stealable queue of an
+ * online CPU or is 0; any other value is kept as read (odd), called
+ * neither queued nor lost, and printed. */
 struct rqx_look {
     uint64_t state, on, lv, pos, others, yielders, n[NPRIO];
     uint64_t cur_prio, cur_lv, cur_idle, slice, below, kept, ticks;
     uint64_t running_on;                 /* a CPU's index plus one, 0 none */
+    uint64_t unlisted;                   /* qof, under its lock, naming a queue no list of which holds the thread */
+    uint64_t odd;                        /* qof naming no queue of an online CPU */
 };
 
 static void rqx_look_at(struct thread *t, struct rqx_look *k)
@@ -1523,17 +1538,24 @@ static void rqx_look_at(struct thread *t, struct rqx_look *k)
         if (__atomic_load_n(&ccb_at(c)->current, __ATOMIC_ACQUIRE) == t)
             k->running_on = c + 1;
     uint64_t on = __atomic_load_n(&t->qof, __ATOMIC_ACQUIRE);
-    if (on == 0 || on - 1 >= smp_online())
-        return;                          /* on no stealable queue */
-    struct ccb *c = ccb_at(on - 1);
-    corelock_acquire(RQ_LOCK(on - 1));
+    if (on == 0)
+        return;                          /* on no queue */
+    uint64_t q = on - 1, cpu = q < MAX_CPUS ? q : q - MAX_CPUS;
+    if (q >= 2 * MAX_CPUS || cpu >= smp_online()) {
+        k->odd = on;
+        return;
+    }
+    struct ccb *c = ccb_at(cpu);
+    corelock_acquire(RQ_LOCK(q));
     if (__atomic_load_n(&t->qof, __ATOMIC_ACQUIRE) == on) {
         uint64_t at = 0;
+        bool held = false;
         k->on = on;
         k->lv = __atomic_load_n(&t->qlv, __ATOMIC_ACQUIRE);
         for (unsigned p = 0; p < NPRIO; p++)
-            for (struct thread *u = c->rq_head[p]; u != THREAD_NONE; u = u->qnext) {
+            for (struct thread *u = RQ_HEAD(q * NPRIO + p); u != THREAD_NONE; u = u->qnext) {
                 k->n[p]++;
+                held = held || u == t;
                 if (p != k->lv)
                     continue;
                 if (u == t) {
@@ -1549,6 +1571,8 @@ static void rqx_look_at(struct thread *t, struct rqx_look *k)
                 }
                 at++;
             }
+        if (!held)
+            k->unlisted = on;
         struct thread *cur = c->current;
         k->cur_prio = cur->prio;
         k->cur_lv = cur->qlv;
@@ -1558,7 +1582,7 @@ static void rqx_look_at(struct thread *t, struct rqx_look *k)
         k->kept = c->kept_ticks;
         k->ticks = c->ticks;
     }
-    corelock_release(RQ_LOCK(on - 1));
+    corelock_release(RQ_LOCK(q));
 }
 
 static void kthread_rqx(void *arg)
@@ -1632,6 +1656,17 @@ static void kthread_rqx(void *arg)
             if (__atomic_load_n(&rqx_runs[i], __ATOMIC_ACQUIRE) != seen[i]) {
                 printk("requeue: round %lu, out of time: yielder %u ran only in the %lu ticks after the quiet stretch's limit\n",
                        round, i, (uint64_t)RQX_LOOK);
+            } else if (a.unlisted != 0 || b.unlisted != 0) {
+                uint64_t u = b.unlisted != 0 ? b.unlisted : a.unlisted;
+                printk("requeue: round %lu, LOST: yielder %u: qof names queue %lu and none of its lists holds it, "
+                       "read under that queue's lock (%s), and it has not run for %lu ticks without a requeue\n",
+                       round, i, u - 1, a.unlisted != 0 && b.unlisted != 0 ? "at both looks" :
+                       b.unlisted != 0 ? "at the second look" : "at the first look", took + RQX_LOOK);
+            } else if (a.odd != 0 || b.odd != 0) {
+                printk("requeue: round %lu, out of time: yielder %u has not run for %lu ticks without a requeue and its "
+                       "qof names no queue of an online cpu: %lu then %lu (queue+1), state %lu then %lu\n",
+                       round, i, took + RQX_LOOK, a.odd != 0 ? a.odd : a.on, b.odd != 0 ? b.odd : b.on,
+                       a.state, b.state);
             } else if (a.on == 0 && b.on == 0 && a.running_on == 0 && b.running_on == 0) {
                 printk("requeue: round %lu, LOST: yielder %u is on no queue and running on no cpu at two looks "
                        "%lu ticks apart, state %lu then %lu, and has not run for %lu ticks without a requeue\n",
