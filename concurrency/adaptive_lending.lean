@@ -67,12 +67,15 @@ What is proved.
   at most `lendD n R T = LEND_BOOST_MAX n + 1` (zero dependence on
   threads strictly below the best sleeper's effective priority), with
   non-vacuity (`lending_lent_awaited`, `lending_holderOff_reached`).
-  Beside it, `lending_boosted_epri` connects `LendBoosted` to
-  `Lend.best ≤ tpri[sleeper]` (`lendlock2_whole.lean`), and
-  `Scheduler.Whole4.prio_bounded` (`scheduler/whole4_prio.lean`)
-  discharges the scheduler-side priority-filtered claim bound
-  `PRIO_MAX n T R A` on `Whole4` with zero dependence on lower-priority
-  threads.
+  `lent` alone is the LOCK-SIDE HALF: `R` and `T` are in no term of
+  `lendD`, and the holder's return is one step of its own CPU. That
+  the holder's thread is then picked is the scheduler's
+  (`Scheduler.Whole4.prio_bounded`, `scheduler/whole4_prio.lean`,
+  `PRIO_MAX n T R A`); the two are joined, under a stated
+  interface, by `lending_joined`
+  (`concurrency/adaptive_lending_join.lean`, Linear PEB-1138).
+  Beside it, `LendLock2.LendBoosted.epri` (`lendlock2_lent.lean`)
+  connects `LendBoosted` to `Lend.best ≤ tpri[sleeper]`.
 * `lending_owes`: `LendingOwes (lendingLock n)` whole — all three
   obligations (`behind`, `taken`, `lent`) discharged on `lendingLock n`.
 

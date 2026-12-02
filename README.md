@@ -140,6 +140,10 @@ Map of the source tree:
                          over any transition system: for two
                          programs on one store, where a CPU of one
                          may wait on an agent of the other),
+                         Join.lean (two programs on two stores
+                         joined at one step that neither takes
+                         alone: the joint run, and the sum of the
+                         two sides' bounds),
                          Seq.lean (sequential code by its statement:
                          big-step runs with every index in bounds,
                          weakest preconditions and triples, and the
@@ -411,6 +415,14 @@ Map of the source tree:
                          (concurrency/INVARIANTS.md, "The adaptive
                          lock's contract"). Lending is off and
                          `lockContract` is the present bodies'
+      adaptive_lending_join.lean  the lending lock's bound on a
+                         holder's stretch off its CPU joined to the
+                         scheduler's priority-filtered bound (Linear
+                         PEB-1138): a joint run of the two programs,
+                         the holder's return taken only with the
+                         pop of its thread (`lending_joined`), from
+                         an interface that is assumed
+                         (`JoinAssumes`)
       adaptive_contract.pin  the contract's statements as they
                          elaborated, recorded; tools/contractpin.py
                          compares on every make
@@ -902,8 +914,9 @@ Map of the source tree:
       whole4_prio.lean   a queued thread is popped within
                          PRIO_MAX n TS R A, counting only threads
                          at its level or better (prio_bounded,
-                         prio_bounded_top, prio_fair); not joined
-                         to the lock's bounds
+                         prio_bounded_top, prio_fair); joined to
+                         the lending lock's `lent` in
+                         concurrency/adaptive_lending_join.lean
       loop_irq4.lean     the tick brings a CPU of this loop to its
                          drain (enter_bounded); loop_mark4.lean, a
                          marked CPU within one arrival

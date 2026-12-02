@@ -234,10 +234,17 @@ Who takes what from here.
   thread queued at a level within PRIO_MAX n TS R A, nothing below
   that level counted (whole4_prio.lean, prio_bounded); and that the
   enqueue files a thread at the level its counts say, read under the
-  queue's lock (runqueue3_thm.lean, runqueue3_lent.lean). No theorem
-  joins the lock's bound to prio_bounded (PEB-1138): "a holder lent
-  a level runs within a bound that counts no thread below the
-  sleeper" is two theorems and an argument between them. It CANNOT
+  queue's lock (runqueue3_thm.lean, runqueue3_lent.lean). JOINED
+  SINCE PEB-1138, under a stated interface that is ASSUMED:
+  concurrency/adaptive_lending_join.lean's lending_joined adds the
+  lock's bound to prio_bounded's over a joint run in which the
+  holder's return is taken only with the pop of its thread; the
+  interface is the structure JoinAssumes (the return is the pop,
+  ctx_switch; the holder's thread queued at the level lent,
+  sched_requeue_lent; the tick and the counts R and A), listed with
+  what is left in "A thread is popped within a bound of its level
+  and better" below and in concurrency/INVARIANTS.md, "The adaptive
+  lock's contract". It CANNOT
   yet take the requeue beside the pass (whole3_q's family is of
   sched_requeue, which nothing calls): that is the lending switch's
   own lemma, with RQ_UNDER re-stated for a lender
@@ -486,10 +493,36 @@ level 0 of the pinned queue nothing is better, and every schedule of
 sched TS keeps a budget of 0, so (p + 2) * (LIVE_MAX n TS + 1) holds
 there with no hypothesis on arrivals. prio_fair: where every CPU
 steps in every F steps, the thread leaves its queue within
-F * PRIO_MAX n TS R A steps of all CPUs. NOT joined to the adaptive
-lock: the lending lock's `lent` bound is of the lock's own program,
-in which this loop is not, and no theorem composes the two (PEB-1138;
-"Who takes what from here", at the head of these Guarantees). Nor is
+F * PRIO_MAX n TS R A steps of all CPUs. prio_bounded_from
+(concurrency/adaptive_lending_join.lean): from ANY state the model
+reaches from init under some boot budget A0, the bound is PRIO_MAX
+with the budget REMAINING at that state; no other condition is asked
+of the past. JOINED to the lending lock (PEB-1138; "Who takes what
+from here", at the head of these Guarantees): lending_joined adds
+this bound to the lock's `lent`, over a joint run of the two
+programs in which the holder's return is taken only together with
+the pop of its thread. The bound follows from a stated interface;
+the interface is not derived. ASSUMED, the fields of the structure
+JoinAssumes: (H1) the holder's return is this loop's pop of its
+thread (ctx_switch); (H2) while the lock waits for its holder, the
+holder's thread is `PrioQueued` on (qOf d pin, lvl)
+(sched_requeue_lent, requeue_moves); (H3) lvl is at least as good as
+the holder's effective priority; (H4) the state is reached under
+schedPrio, and when the thread is found queued the budget remaining
+is at most A and `ahead` at most R. What the kernel needs since
+PEB-1137's fix, beyond the model: the tick asks for a pass only for
+a strictly better queued level, or at a slice's end, so the bound is
+the kernel's only while no thread of a strictly better level than
+lvl is RUNNING on d; a hypothesis on the kernel's side, no field in
+Lean, and not counted in A. For a stealable thread `ahead` counts
+all of d's pinned queue, lower levels included, so "no thread below
+the sleeper is counted" holds for pin = true only
+(lending_joined_pinned). NOT in the join: the requeue's stretch,
+from the lender's store of the loan to the holder's thread standing
+on the FIFO of the level lent (sched_requeue_lent, runqueue3.lean:
+requeue_moves, requeue_section_bounded); (H2) and (H3) assume its
+result, and closing it takes runqueue3's program as a third side of
+the joint run with a second joined step. Nor is
 this "Preemption is bounded" below: it bounds the pop of a queued
 thread, not when the thread a CPU runs gives way to it.
 

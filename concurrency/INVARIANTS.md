@@ -1081,15 +1081,70 @@ the lock's own words and locals) and its one check of the bodies,
   lock held on it and no thread in transit, lends to its owner at a
   level at least as good as every sleeper's).
   NOT KEPT, OR NOT YET.
-  - The join (PEB-1138). `lent` ends at the holder's own step; that
-    a RUNNABLE holder is then picked is the scheduler's, and the
-    nearest theorem there is scheduler/whole4_prio.lean's
-    `prio_bounded` (scheduler/INVARIANTS.md, "A thread is popped
-    within a bound of its level and better"). No theorem composes
-    the two, so "a holder lent a level runs within a bound that
-    counts no thread below the sleeper" is two theorems and an
-    argument between them. The contract's text of `lent` says more
-    than this instance proves of R and T.
+  - The join (PEB-1138): JOINED UNDER A STATED INTERFACE, which is
+    ASSUMED. `lent` alone ends at the holder's own step, R and T in
+    no term of it; that a RUNNABLE holder is then picked is the
+    scheduler's `prio_bounded` (scheduler/INVARIANTS.md, "A thread
+    is popped within a bound of its level and better").
+    adaptive_lending_join.lean's `lending_joined` is the two as one
+    statement: over a joint run of the lending bodies' program and
+    the loop the kernel runs (model/Join.lean), in which the
+    holder's return (the step of pc 382, `lendRet`) is taken only
+    together with the scheduler's pop of the holder's thread, the
+    lending protocol's awaited steps and the awaited steps of the
+    CPUs d waits on, while a lock has a sleeper and a holder off
+    its CPU, are together at most
+      lendJoinD n p R T A = LEND_BOOST_MAX n + 1
+                            + (R + A + 2) * (LIVE_MAX p T + 1),
+    R the threads ahead of the holder's thread at its level or
+    better, T the tick, A the arrivals at better levels still
+    allowed. `lending_ret_ends`: the joined step ends the wait.
+    The bound follows from the interface; the interface is not
+    derived. ASSUMED, all of it the fields of one structure,
+    `JoinAssumes`:
+      (H1) `run`: the holder's return IS the pop of its thread
+           (ctx_switch, trusted asm);
+      (H2) `queued`: when the lock's side waits for the holder, its
+           thread is on the FIFO (qOf d pin, lvl)
+           (sched_requeue_lent; runqueue3_thm.lean, requeue_moves).
+           Used for "someone is awaited"
+           (`lending_joined_someone`), not for the bound;
+      (H3) `level`: lvl is at least as good as the holder's
+           effective priority (lend_epri read by the enqueue and
+           the requeue). With `LendBoosted.level` it makes R count
+           no thread below the best sleeper, and for a stealable
+           thread it does not: `ahead` counts all of d's pinned
+           queue, lower levels included, so "no thread below the
+           sleeper is counted" holds for pin = true only
+           (`lending_joined_pinned`);
+      (H4) `paced`, `entered`: the scheduler's state is reached
+           under the tick T by any past, and when the thread is
+           found queued at most A arrivals at better levels remain
+           allowed and at most R threads are ahead
+           (`prio_bounded_from`: the budget REMAINING, where
+           `prio_bounded` asked the boot budget at both ends).
+           SINCE PEB-1137'S FIX THE KERNEL NEEDS MORE than the
+           model: its tick asks for a pass only for a strictly
+           better queued level, or at a slice's end, so the bound
+           is the kernel's only while no thread of a strictly
+           better level than lvl is RUNNING on d. That is a
+           hypothesis on the kernel's side: no field in Lean, and
+           not counted in A.
+    Reached: `lending_joined_reached` (both sides' states, the
+    structure built of them, someone awaited).
+    NOT IN THE JOIN: the requeue's stretch, from the lender's store
+    of the loan (the lending counts, lendlock2's walk) to the
+    holder's thread standing on the FIFO of the level lent. In the
+    kernel sched_requeue_lent does it (runqueue3.c, emitted from
+    runqueue3.lean; requeue_moves, requeue_section_bounded), a
+    third program that neither side contains. (H2) and (H3) assume
+    its result. Closing it takes that program as a third side of
+    the joint run, a second joined step (the walk's call of the
+    requeue), and its section's bound as a third term. Nor does
+    the witness show the lock's reached state already waiting for
+    the holder (`Handed`). The contract's text of `lent` still
+    says more of R and T than the instance proves; `lending_joined`
+    is where they are used.
   - The nested holder (PEB-1139): `NoNest`, above. A holder asleep
     on a second lock is where lending matters most, and `taken`
     says nothing there.
@@ -1323,9 +1378,10 @@ thread queued at a level of one CPU's queue is popped within
 PRIO_MAX n TS R A, R the threads ahead of it at that level or
 better, A a budget of arrivals at better levels, no worse level
 counted. It is of a thread queued on one CPU's queue, on the tick's
-schedules with that budget; it is not composed with this bound or
-with the lending lock's (`lent`, "The adaptive lock's contract"),
-and D stays assumed (PEB-1138). The
+schedules with that budget. It is joined to the lending lock's
+`lent` under a stated interface (`lending_joined`, PEB-1138; "The
+adaptive lock's contract", NOT KEPT, OR NOT YET); it is not composed
+with this bound, of the present bodies, and D stays assumed. The
 CPU waited on is the holder,
 then the releaser, or the holder of the chain lock's ticket being
 served while the releaser spins behind it, or a thread on its way to

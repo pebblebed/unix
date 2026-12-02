@@ -73,14 +73,18 @@ carry) when used.
   million steps plus 3(S + D), and the kernel has 16 (`[PEB-1141]`).
   `lent`: the protocol's own steps to lend an off-CPU holder the best
   sleeper's level are bounded; the scheduler is not in that model,
-  its half is `prio_bounded` (below), and no theorem joins the two
-  (`[PEB-1138]`). Lending stays off.
+  its half is `prio_bounded` (below). Joined (`[PEB-1138]`):
+  `lending_joined` (`concurrency/adaptive_lending_join.lean`) bounds
+  both by `lendJoinD n p R T A` over a joint run in which the
+  holder's return is the pop of its thread, from a stated interface
+  that is assumed (`JoinAssumes`); the requeue's stretch is not in
+  it. Lending stays off.
 - **The scheduler's priority-filtered bound
   (`scheduler/whole4_prio.lean`)**: on the loop the kernel runs, a
   thread queued at a level of one CPU's queue is popped within
   `PRIO_MAX n TS R A`, counting only threads at its level or better,
-  `A` a budget of arrivals at better levels. Not joined to the lock
-  (`[PEB-1138]`).
+  `A` a budget of arrivals at better levels. Joined to the lending
+  lock's `lent` under an assumed interface (`[PEB-1138]`).
 - **`IA32_STAR` and the first KVM run (`[PEB-1131]`)**: the sysret
   base now has RPL 3, so AMD loads the user SS. The axiom in
   `arch/x86_64/INVARIANTS.md` said SYSRETQ gives SS RPL 3, false on
@@ -116,8 +120,10 @@ Linear and `doc/plan-board.html`):
 5. **Make lock-order checker cheap (`[PEB-1129]`)**: constant-time
    class lookup and remove `LOCKORDER_CHECK=0` (owner decision,
    2026-11-28). The 16-class cap (`[PEB-1118]`) is the same code.
-6. **Lending follow-ups**: join `lent` to the scheduler's
-   `prio_bounded` (`[PEB-1138]`, in flight); a holder blocked in a
+6. **Lending follow-ups**: `lent` is joined to the scheduler's
+   `prio_bounded` (`[PEB-1138]`, `lending_joined`); left of it, the
+   requeue's stretch as a third side of the joint run, and deriving
+   the interface `JoinAssumes`; a holder blocked in a
    nested acquire (`[PEB-1139]`, in flight: the lock barges, so the
    bound through a chain is "taken by somebody", not by a given
    waiter); then x86-TSO (`[PEB-1140]`) and the bound's size
