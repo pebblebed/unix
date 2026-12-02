@@ -3604,7 +3604,26 @@ establishes is taken as an axiom by everything that runs after it.
     sched_requeue_lent in the tree; its threads never exit, and it
     writes the counts of no other thread. Its end-of-round look at a
     thread's qlv is under that queue's lock (corelock_acquire on
-    RQ_LOCK, class rq, nothing else held). It pays for its units as
+    RQ_LOCK, class rq, nothing else held). After it, the movers
+    stopped and every loan counted back, a quiet stretch with no
+    requeue in which every yielder must run, RQX_QUIET ticks at
+    most (RQX_MARGIN * SLICE_TICKS * (RQX_THREADS + RQX_BUSY): the
+    FIFO bound over every thread of the yielders' level in the
+    boot, with a margin for work at levels 0 and 1, which that
+    bound leaves out; Linear PEB-1143). A yielder that has not run
+    is read twice, RQX_LOOK ticks apart (rqx_look_at): its state
+    and qof by one load each, every CPU's current by one load, and,
+    where qof names a queue, that queue's lists under its lock
+    (class rq, nothing else held), nothing printed until the lock
+    is released. On no queue and current on no CPU both times, the
+    line says LOST, which the boot test fails; otherwise the line
+    says where it is queued and behind what, which the boot test
+    calls out of time. How many rounds a yielder has gone without
+    running beside the movers is printed and judged by nothing: a
+    requeue that changes a queued thread's level links it at the
+    tail of the new one, so the movers send a queued yielder behind
+    its base level's other threads thousands of times a round, and
+    no bound says when it runs. It pays for its units as
     the storm does (storm_pay). By reading; no model has it, and
     runqueue3.lean's test moves the counts as it does (any add).
   boot/start.c's storm (kthread_storm, kthread_stormer,

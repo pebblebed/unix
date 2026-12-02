@@ -1399,12 +1399,23 @@ static void kthread_storm(void *arg)
  * lean, lent_queued: a thread whose qof names a queue stands at the
  * level its counts say when no CPU is inside a requeue or an enqueue
  * of it). The line says how many CPUs had a mover, the requeues
- * that answered 1 and 0, how many of the threads ran in the round
- * and the most rounds any has now gone without running (a thread at
- * its base may wait a round behind those lent a better level: that
- * is priority; one dropped from every queue never runs again), and
- * how many were looked at on a queue and how many of those stood
- * elsewhere.
+ * that answered 1 and 0, how many of the threads ran beside the movers
+ * and the most rounds any has now gone without running beside them,
+ * a note and no judgment: a requeue that changes a queued thread's
+ * level links it at the tail of the new one (runqueue3.c), so each
+ * loan made and counted back sends a queued yielder behind every
+ * thread of its base level on that queue, the boot's busy threads
+ * among them, and it runs only when a pass there falls inside one
+ * of its loans; rounds pass so, and no bound says how many (Linear
+ * PEB-1143, measured). Then how many were looked at on a queue and
+ * how many of those stood elsewhere.
+ * What says that no yielder is lost (one dropped from every queue
+ * never runs again) is the quiet stretch after it: the movers
+ * stopped, every yielder must run within RQX_QUIET ticks. One that
+ * has not is looked at twice (rqx_look_at): on no queue and running
+ * on no CPU both times, it is LOST, and the line says so; still
+ * queued, the line says where and behind what, and the boot test
+ * calls that out of time.
  * The counts are written here, by test code, and by nothing else:
  * no lock lends while lending is off (PLAN.md, G8r).
  *
@@ -1416,6 +1427,19 @@ static void kthread_storm(void *arg)
 #define RQX_LENT 1
 #define RQX_TICKS 100
 #define RQX_BURST 64
+/* The quiet stretch's limit, in ticks. With no requeue a queued
+ * yielder keeps its place, so what is ahead of it is the FIFO bound
+ * (scheduler/INVARIANTS.md, "Fairness"): at most every other thread
+ * of its level in the boot, the other yielders and the RQX_BUSY busy
+ * threads, a slice (SLICE_TICKS) each at most. RQX_MARGIN times that
+ * is for what the bound leaves out: work at levels 0 and 1 on that
+ * CPU (the timer and interrupt threads, the movers' wake each tick,
+ * the boot's level-1 threads), which a level-2 thread waits behind
+ * for as long as it runs. */
+#define RQX_BUSY 6
+#define RQX_MARGIN 2
+#define RQX_QUIET (RQX_MARGIN * SLICE_TICKS * (RQX_THREADS + RQX_BUSY))
+#define RQX_LOOK 2
 static bool rqx_wanted;
 static struct thread *rqx_thread[RQX_THREADS];
 static uint64_t rqx_runs[RQX_THREADS];
@@ -1471,6 +1495,72 @@ static void kthread_rqx_pin(void *arg)
     (void)thread_create_pinned("rqx-mover", kthread_rqx_mover, arg, 1);
 }
 
+/* What kthread_rqx reads of a yielder that has not run. Lost is the
+ * property the exercise is for (scheduler/INVARIANTS.md: RUNNABLE
+ * means on a list, popped or being moved): the thread is on no queue
+ * and is the current thread of no CPU. One look can find a thread
+ * between a pick's pop and its switch, or between a yield and the
+ * enqueue that follows it, each a masked stretch of one CPU; two
+ * looks RQX_LOOK ticks apart with its count of runs unchanged cannot.
+ * qof is read with no lock when it is 0 (there is no lock to take)
+ * and again under the queue's lock when it names one, as the level
+ * check does; a CPU's current is one aligned load. Queued, the
+ * thread's queue is walked under that lock for what the line says,
+ * and nothing is printed until the lock is released (the console's
+ * lock is not taken holding a queue's). */
+struct rqx_look {
+    uint64_t state, on, lv, pos, others, yielders, n[NPRIO];
+    uint64_t cur_prio, cur_lv, cur_idle, slice, below, kept, ticks;
+    uint64_t running_on;                 /* a CPU's index plus one, 0 none */
+};
+
+static void rqx_look_at(struct thread *t, struct rqx_look *k)
+{
+    memset(k, 0, sizeof *k);
+    k->pos = ~0ull;
+    k->state = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
+    for (uint64_t c = 0; c < smp_online(); c++)
+        if (__atomic_load_n(&ccb_at(c)->current, __ATOMIC_ACQUIRE) == t)
+            k->running_on = c + 1;
+    uint64_t on = __atomic_load_n(&t->qof, __ATOMIC_ACQUIRE);
+    if (on == 0 || on - 1 >= smp_online())
+        return;                          /* on no stealable queue */
+    struct ccb *c = ccb_at(on - 1);
+    corelock_acquire(RQ_LOCK(on - 1));
+    if (__atomic_load_n(&t->qof, __ATOMIC_ACQUIRE) == on) {
+        uint64_t at = 0;
+        k->on = on;
+        k->lv = __atomic_load_n(&t->qlv, __ATOMIC_ACQUIRE);
+        for (unsigned p = 0; p < NPRIO; p++)
+            for (struct thread *u = c->rq_head[p]; u != THREAD_NONE; u = u->qnext) {
+                k->n[p]++;
+                if (p != k->lv)
+                    continue;
+                if (u == t) {
+                    k->pos = at;
+                } else if (k->pos == ~0ull) {
+                    bool y = false;
+                    for (unsigned j = 0; j < RQX_THREADS; j++)
+                        y = y || rqx_thread[j] == u;
+                    if (y)
+                        k->yielders++;
+                    else
+                        k->others++;
+                }
+                at++;
+            }
+        struct thread *cur = c->current;
+        k->cur_prio = cur->prio;
+        k->cur_lv = cur->qlv;
+        k->cur_idle = cur == c->idle;
+        k->slice = c->slice;
+        k->below = c->below_ticks;
+        k->kept = c->kept_ticks;
+        k->ticks = c->ticks;
+    }
+    corelock_release(RQ_LOCK(on - 1));
+}
+
 static void kthread_rqx(void *arg)
 {
     (void)arg;
@@ -1484,6 +1574,9 @@ static void kthread_rqx(void *arg)
         for (uint64_t c = 0; c < smp_online(); c++)
             if (!(have & (1ull << c)) && storm_pay(2))       /* the pinner and the mover */
                 thread_create_on("rqx-pin", kthread_rqx_pin, NULL, 1, ccb_at(c));
+        /* "Ran" below is beside the movers: from here to their stop. */
+        for (unsigned i = 0; i < RQX_THREADS; i++)
+            seen[i] = __atomic_load_n(&rqx_runs[i], __ATOMIC_ACQUIRE);
         __atomic_store_n(&rqx_go, 1, __ATOMIC_RELEASE);
         sleep_ticks(RQX_TICKS);
         __atomic_store_n(&rqx_go, 0, __ATOMIC_RELEASE);
@@ -1513,16 +1606,61 @@ static void kthread_rqx(void *arg)
             }
             seen[i] = r;
         }
+        /* The quiet stretch: no mover is in a burst and none begins
+         * one (rqx_go is 0), every loan is counted back, so no
+         * requeue moves a yielder and each keeps its place on its
+         * FIFO. It ends when all have run, RQX_QUIET ticks at most. */
+        uint64_t t0 = ticks_read(), took = 0, quiet = 0;
+        for (;;) {
+            quiet = 0;
+            for (unsigned i = 0; i < RQX_THREADS; i++)
+                if (__atomic_load_n(&rqx_runs[i], __ATOMIC_ACQUIRE) != seen[i])
+                    quiet++;
+            took = ticks_read() - t0;
+            if (quiet == RQX_THREADS || took >= RQX_QUIET)
+                break;
+            sleep_ticks(1);
+        }
+        for (unsigned i = 0; quiet != RQX_THREADS && i < RQX_THREADS; i++) {
+            struct thread *t = rqx_thread[i];
+            struct rqx_look a, b;
+            if (__atomic_load_n(&rqx_runs[i], __ATOMIC_ACQUIRE) != seen[i])
+                continue;
+            rqx_look_at(t, &a);
+            sleep_ticks(RQX_LOOK);
+            rqx_look_at(t, &b);
+            if (__atomic_load_n(&rqx_runs[i], __ATOMIC_ACQUIRE) != seen[i]) {
+                printk("requeue: round %lu, out of time: yielder %u ran only in the %lu ticks after the quiet stretch's limit\n",
+                       round, i, (uint64_t)RQX_LOOK);
+            } else if (a.on == 0 && b.on == 0 && a.running_on == 0 && b.running_on == 0) {
+                printk("requeue: round %lu, LOST: yielder %u is on no queue and running on no cpu at two looks "
+                       "%lu ticks apart, state %lu then %lu, and has not run for %lu ticks without a requeue\n",
+                       round, i, (uint64_t)RQX_LOOK, a.state, b.state, took + RQX_LOOK);
+            } else if (b.on != 0) {
+                printk("requeue: round %lu, out of time: yielder %u still queued after %lu ticks without a requeue: "
+                       "state %lu, queue %lu level %lu, place %lu behind %lu others and %lu yielders, "
+                       "levels hold %lu/%lu/%lu/%lu; that cpu runs a thread of base %lu queued at %lu (idle %lu), "
+                       "slice left %lu, ticks below %lu kept %lu of %lu\n",
+                       round, i, took + RQX_LOOK, b.state, b.on - 1, b.lv, b.pos, b.others, b.yielders,
+                       b.n[0], b.n[1], b.n[2], b.n[3], b.cur_prio, b.cur_lv, b.cur_idle, b.slice, b.below,
+                       b.kept, b.ticks);
+            } else {
+                printk("requeue: round %lu, out of time: yielder %u has not run for %lu ticks without a requeue: "
+                       "state %lu then %lu, running on cpu+1 %lu then %lu, queue+1 %lu then %lu\n",
+                       round, i, took + RQX_LOOK, a.state, b.state, a.running_on, b.running_on, a.on, b.on);
+            }
+        }
         for (uint64_t m = __atomic_load_n(&rqx_cpus, __ATOMIC_ACQUIRE); m != 0; m &= m - 1)
             movers++;
         if (movers >= 2)
             several++;
         printk("requeue: round %lu, movers on %lu cpus, %lu requeues answered 1 and %lu answered 0, "
-               "%lu of %u threads ran and none has waited more than %lu rounds, %lu looked at on a queue, "
-               "%lu not at their level, %lu rounds from several cpus\n",
+               "%lu of %u threads ran beside the movers and none has waited more than %lu rounds (a note), "
+               "%lu looked at on a queue, %lu not at their level, %lu of %u ran in the quiet stretch, "
+               "%lu of at most %lu ticks, %lu rounds from several cpus\n",
                round, movers, __atomic_exchange_n(&rqx_one, 0, __ATOMIC_ACQ_REL),
                __atomic_exchange_n(&rqx_zero, 0, __ATOMIC_ACQ_REL), ran, RQX_THREADS, waited, looked,
-               stale, several);
+               stale, quiet, RQX_THREADS, took, (uint64_t)RQX_QUIET, several);
     }
 }
 
@@ -1834,6 +1972,8 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     /* Busy threads below the sleepers, so a sleeper's wake is not
      * queued behind a timeslice and its lateness measures the callout
      * path alone. Priority 0 is the interrupt threads' (time/callout.c). */
+    _Static_assert(sizeof names / sizeof names[0] == RQX_BUSY, "the requeue exercise counts the busy threads");
+    _Static_assert(RQX_BASE == 2, "the busy threads are at the yielders' level");
     for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++)
         thread_create(names[i], kthread_busy, (void *)names[i], 2);
     thread_create("sleeper", kthread_sleeper, NULL, 1);

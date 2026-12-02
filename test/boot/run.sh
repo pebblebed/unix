@@ -249,41 +249,67 @@ begin_case "requeue (requeues and enqueues from several CPUs at once)"
 # sched_requeue_lent, counts the loan back and calls it again. At the
 # end of a round, the movers stopped and every loan counted back,
 # each thread found on a queue under that queue's lock must stand at
-# its base. Judged, of every round with movers on two CPUs or more:
-# some requeue answered 1 (it moved a queued thread or found it
-# placed) and some answered 0 (the thread was running or on its way
-# to a queue), no thread has gone more than two rounds without
-# running (a thread dropped from the queues never runs again), and
-# none was found off its level. The case waits for three such rounds.
-# A round's "waited N" is N of the exercise's samples, RQX_TICKS
-# ticks apart at least, across which a thread did not once come back
-# from a yield: a reading cannot make it larger, a vCPU the host
-# does not run for that long can.
+# its base. Then a quiet stretch, no requeue in it, in which every
+# yielder must run, RQX_QUIET ticks at most (start.c: twice the FIFO
+# bound over every thread of the yielders' level in the boot).
+# Judged, of every round with movers on two CPUs or more: some
+# requeue answered 1 (it moved a queued thread or found it placed)
+# and some answered 0 (the thread was running or on its way to a
+# queue); none was found off its level; no yielder is LOST (on no
+# queue and running on no CPU at two looks: the kernel's line of that
+# name, the property the yielders are there for, since a thread
+# dropped from every queue never runs again). The case waits for
+# three such rounds.
+# Out of time, and said apart from a wrong line: a round in which
+# some yielder had not run by the quiet stretch's end and is not
+# lost. The kernel's line for it says where it is queued, behind
+# what, what that CPU runs and the tick's counts there.
+# Not judged, a note in the line (Linear PEB-1143): how many rounds
+# a yielder has gone without running BESIDE the movers. It was
+# judged, at two rounds, and failed 3 boots of 40 before PEB-1137's
+# fix and 8 of 40 after it, with no thread lost: a requeue that
+# changes a queued thread's level links it at the tail of the new
+# one, so each loan made and counted back, some thousands a round for
+# each yielder, sends it behind every thread of its base level on
+# that queue. Where that queue also holds several of the boot's six
+# busy threads (the yielders' level, a slice each, never blocking,
+# and nothing pulls from a busy CPU) the yielder is sent back faster
+# than they rotate and runs only when a pass on its CPU falls inside
+# one of its loans. In each boot measured it was the same two
+# yielders, on one CPU's queue, levels 0 and 1 empty there: peers at
+# their own level, not priority and not a lost thread. Eleven rounds
+# were seen in a hundred. No theorem bounds it (a requeue of the
+# thread itself restarts the FIFO bound), and two rounds was a
+# margin.
 # Init is /bin/hello, which exits at once (PLAN.md,
-# x-requeue-boot-check). The default init's processes run at
-# USER_THREAD_PRIO 1, better than the yielders' RQX_BASE 2, and its
-# FPU_PROCS processes in syscalls are all made on the CPU that forks
-# them; no CPU is idle, so none steals them, and a yielder on that
-# CPU's queue waited as long as they ran: three to five rounds idle,
-# more loaded, 7% of boots over two. That is priority, which the
-# scheduler's starvation bound excludes ("for as long as nothing
-# outranks its level"), and no number of rounds bounds it. Without
-# them what outranks RQX_BASE on a CPU blocks within its own
-# bounded steps every tick (the timer, the pinned mover after
-# RQX_BURST, the level-1 kernel threads, which sleep or exit) or for
-# one mover step (a yielder lent RQX_LENT); between them a CPU's
-# level RQX_BASE is a FIFO of the yielders and the six busy kernel
-# threads, a slice (SLICE_TICKS) each at most, so a pass of it is
-# well under RQX_TICKS. A requeue of the thread itself restarts the
-# proved bound, so it is no theorem in rounds; two is the margin.
+# x-requeue-boot-check): the default init's processes run at
+# USER_THREAD_PRIO 1, better than the yielders' RQX_BASE 2, on the
+# CPU that forks them, and the yielders there wait as long as they
+# run; that is priority, and the quiet stretch's limit does not
+# count it.
 fail=0
 settle_max=40; deadline=50
 boot "requeue init=/bin/hello" "^requeue: round .* [3-9] rounds from several cpus\|panic:" || boot_failed
 settle_max=12; deadline=20
 expect serial "banner"           grep -q "$banner" "$serial"
 expect serial "three rounds with movers on several cpus" sh -c "[ \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus' '$serial') -ge 3 ]"
-expect serial "every such round requeued both ways, no thread left waiting, none off its level" sh -c "[ \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus, [1-9][0-9]* requeues answered 1 and [1-9][0-9]* answered 0, [0-9] of 8 threads ran and none has waited more than [0-2] rounds, [0-9]* looked at on a queue, 0 not at their level' '$serial') -eq \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus' '$serial') ]"
+expect serial "every such round requeued both ways, none off its level" sh -c "[ \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus, [1-9][0-9]* requeues answered 1 and [1-9][0-9]* answered 0, [0-9] of 8 threads ran beside the movers and none has waited more than [0-9]* rounds (a note), [0-9]* looked at on a queue, 0 not at their level' '$serial') -eq \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus' '$serial') ]"
 expect serial "some thread was looked at on a queue" grep -q "^requeue: round [0-9]*, movers on [2-9] cpus, .* [1-9][0-9]* looked at on a queue" "$serial"
+expect serial "no yielder is lost" sh -c "! grep -q '^requeue: round [0-9]*, LOST' '$serial'"
+# Every yielder ran in each round's quiet stretch, or the case is out
+# of time: the kernel's "out of time" line for each that had not and
+# is still queued or running. A lost one is the wrong line above and
+# is not counted here.
+if grep -q '^requeue: round [0-9]*, out of time' "$serial"; then
+    echo "  out of time: a yielder had not run by a quiet stretch's end:"
+    grep '^requeue: round [0-9]*, out of time' "$serial" | sed 's/^/    /'
+    late=$((late + 1))
+    fail=1
+    failed="$failed
+  $casename: serial: out of time: every yielder ran in each quiet stretch"
+else
+    expect serial "every yielder ran in each quiet stretch, or is lost" sh -c "[ \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus, .* 8 of 8 ran in the quiet stretch' '$serial') -eq \$(( \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus' '$serial') - \$(grep '^requeue: round [0-9]*, LOST' '$serial' | cut -d, -f1 | sort -u | wc -l) )) ]"
+fi
 expect serial "no panic, exception or halt" no_fault
 end_case
 }
