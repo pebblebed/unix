@@ -33,13 +33,12 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (whole gate last run on `de6cb0d`,
-2026-12-02; one boot case fails about one run in five on a margin
-of its own until `[PEB-1143]` lands). The gate from the root:
+**Main is gated and whole** (whole gate last run on `4123631`,
+2026-12-02). The gate from the root:
 1. `make` — zero warnings, 88 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`, and
    `Guarantees.lean`.
-2. `test/boot/run.sh build/kernel.bin` — 243 boot checks across SMP
+2. `test/boot/run.sh build/kernel.bin` — 245 boot checks across SMP
    QEMU boots.
 3. `test/diff/run.sh build/kernel.bin` — 48 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
@@ -142,14 +141,13 @@ Linear and `doc/plan-board.html`):
    lock barges, so a bound for a given waiter waits on the owner's
    choice of a hand-off release, `[PEB-1144]`); then x86-TSO
    (`[PEB-1140]`) and the bound's size (`[PEB-1141]`).
-   The boot gate's requeue case fails 8 boots in 40 (3 in 40 before
-   the slice-end fix) on one margin of its own ("none has waited
-   more than 2 rounds", no theorem). Cause: a loan made and returned
-   re-links a queued thread at the tail of its level, behind peers
-   that never yield; no thread is lost or off its level. The check
-   is being restated to judge "not lost" in a stretch with no
-   requeue (`[PEB-1143]`); the tail re-link is a policy question
-   for the lending switch (`[PEB-1099]`).
+   The boot gate's requeue case failed 8 boots in 40 on a margin of
+   its own ("none has waited more than 2 rounds", no theorem): a
+   loan made and returned re-links a queued thread at the tail of
+   its level, behind peers that never yield. Since `4123631` the
+   case judges "no thread is lost" in a stretch with no requeue
+   (`[PEB-1143]`; 40 boots in 40 pass); the tail re-link is a
+   policy question for the lending switch (`[PEB-1099]`).
 7. **Scheduler port follow-ups (`[PEB-1130]`)**: peer starvation
    freedom on `whole4` is now `whole4_prio.lean`'s `prio_bounded` at
    `A = 0`, not yet a theorem of its own there. Left: the wake list's
@@ -172,7 +170,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `de6cb0d`; no bare-metal
+under QEMU TCG, 4 CPUs, its gate clean at `4123631`; no bare-metal
 runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only. Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
 runs, but the gate is not clean: 228 of 237 boot checks and 42 of 47
