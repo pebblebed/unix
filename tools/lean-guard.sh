@@ -7,10 +7,23 @@
 # together passes a ceiling, kills the largest and says so. Run it in
 # a spare terminal, or in the background, while proofs are built:
 #   tools/lean-guard.sh [ceiling_mb] [interval_s]
-# Default ceiling 65536 MB, interval 2 s. It is the last line of
-# defence; the first two are LEAN_THREADS (mk/flags.mk) and the
-# --memory ceiling in lakefile.toml.
-ceiling_mb=${1:-65536}
+# Default ceiling three quarters of physical memory (16384 MB if it
+# cannot be read), interval 2 s. It is the last line of defence; the
+# first two are LEAN_THREADS (mk/flags.mk) and the --memory ceiling
+# in lakefile.toml.
+default_ceiling() {
+    kb=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo 2>/dev/null)
+    if [ -n "$kb" ]; then
+        echo $((kb / 1024 * 3 / 4))
+        return
+    fi
+    bytes=$(sysctl -n hw.memsize 2>/dev/null)
+    case "$bytes" in
+    ''|*[!0-9]*) echo 16384 ;;
+    *) echo $((bytes / 1048576 * 3 / 4)) ;;
+    esac
+}
+ceiling_mb=${1:-$(default_ceiling)}
 interval=${2:-2}
 echo "lean-guard: ceiling ${ceiling_mb} MB over all lean processes, every ${interval}s"
 while :; do

@@ -763,7 +763,8 @@ def main():
         jobs.append((name, module, emitted, deps,
                      lambda module=module, fns=fns, ctx=ctx: dump_extra(module, fns, ctx)))
     from concurrent.futures import ThreadPoolExecutor
-    workers = max(1, int(os.environ.get("LEAN_THREADS", "8")))
+    workers = max(1, int(os.environ.get("LEAN_THREADS")
+                         or os.environ.get("LEAN_NUM_THREADS") or "2"))
     with ThreadPoolExecutor(workers) as pool:
         got = list(pool.map(lambda j: cached(j[0], j[3], j[4]), jobs))
     for (name, path, emitted, _, _), (d, err) in zip(jobs, got):

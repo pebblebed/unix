@@ -20,12 +20,27 @@ LAKE    := $(call find_tool,lake)
 # processes as there are cores and each lean elaborates a module's
 # theorems in parallel; on the large modules that is tens of
 # gigabytes at once. LEAN_THREADS caps both pools (lake's and each
-# lean's read LEAN_NUM_THREADS). The default suits a 32-core / 122 GB
-# machine (8 jobs x 8 threads = 64 threads on 32 cores, <= 64 GB of
-# heap); raise it on a machine with memory to spare, lower it on a small
-# one. lakefile.toml caps each lean process's own memory, and
+# lean's read LEAN_NUM_THREADS). The default is derived from the
+# machine, once, when this file is read: the least of 8, half the
+# cores, and the physical memory in GB over 7, and at least 1 (8 on
+# 32 cores / 122 GB, 2 on 4 cores / 15 GB; 2 if neither can be read).
+# Set LEAN_THREADS in the environment or on the make command line to
+# override. lakefile.toml caps each lean process's own memory, and
 # tools/lean-guard.sh is the watchdog behind both.
-LEAN_THREADS ?= 8
+ifndef LEAN_THREADS
+LEAN_THREADS := $(shell \
+  c=$$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null \
+       || sysctl -n hw.ncpu 2>/dev/null); \
+  g=$$(awk '/^MemTotal:/ { print int($$2 / 1048576) }' /proc/meminfo \
+       2>/dev/null); \
+  [ -n "$$g" ] || { b=$$(sysctl -n hw.memsize 2>/dev/null) \
+       && g=$$((b / 1073741824)); }; \
+  [ "$$c" -ge 1 ] 2>/dev/null && [ "$$g" -ge 1 ] 2>/dev/null \
+    || { echo 2; exit; }; \
+  n=8; [ $$((c / 2)) -lt $$n ] && n=$$((c / 2)); \
+  [ $$((g / 7)) -lt $$n ] && n=$$((g / 7)); \
+  [ $$n -ge 1 ] || n=1; echo $$n)
+endif
 export LEAN_NUM_THREADS := $(LEAN_THREADS)
 
 TARGET  := --target=x86_64-unknown-none-elf
