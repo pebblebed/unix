@@ -162,6 +162,8 @@ expect() {
     else
         echo "  $where: $what: FAIL"
         fail=1
+        failed="$failed
+  $casename: $where: $what"
     fi
 }
 
@@ -189,6 +191,45 @@ dump() {
 
 status=0
 
+# A failed run names what failed and keeps what it read (Linear
+# PEB-1143: a gate run failed once, its output cut to four lines, and
+# the case was lost). begin_case names the case; expect (above) and
+# boot_failed record each failure under it; end_case keeps a failed
+# case's directory (serial.log, monitor.log, vga.bin) and removes a
+# passed one's. The run's last lines are the failures, each with its
+# case, then the directories kept, then FAIL.
+failed=            # the failed checks, a line each
+kept=              # the failed cases' directories, a line each
+casename=
+begin_case() {
+    casename=$1
+    echo "case: $1"
+}
+boot_failed() {
+    fail=1
+    failed="$failed
+  $casename: boot: out of time (said above)"
+}
+finish() {
+    [ $status -eq 0 ] && echo "PASS"
+    if [ $status -ne 0 ]; then
+        echo "failed checks (case: where: what):$failed"
+        echo "logs kept (case: directory):$kept"
+        echo "FAIL: $late of the failing cases ran out of time (\"out of time\", above); the rest gave a wrong line"
+    fi
+    exit $status
+}
+end_case() {
+    if [ $fail -ne 0 ]; then
+        dump
+        status=1
+        kept="$kept
+  $casename: $out"
+    else
+        rm -rf "$out"
+    fi
+}
+
 # Frames come back across process lifetimes (PLAN.md, m2): user/
 # t_frames.c's check, eight rounds of fifty processes that exec, map,
 # open a pipe and files and make a thread, all reaped, the count read
@@ -197,18 +238,17 @@ status=0
 # and a round that made no new thread unit moves no frame but the
 # slab's kept ones; the program says which. FRAMES_ONLY=1 runs this
 # case alone.
-echo "case: init=/bin/t_frames_check, frames across process lifetimes"
+begin_case "init=/bin/t_frames_check, frames across process lifetimes"
 fail=0
 settle_max=100; deadline=110
-boot "init=/bin/t_frames_check" "^t: done\|panic:" || fail=1
+boot "init=/bin/t_frames_check" "^t: done\|panic:" || boot_failed
 settle_max=12; deadline=20
 expect serial "eight rounds, every child as asked" sh -c "! grep -q 'a child failed' '$serial' && grep -q '^t: frames check round 8 ' '$serial'"
 expect serial "the level held" grep -q "^t: frames check level held: " "$serial"
 expect serial "done" grep -q "^t: done$" "$serial"
 expect serial "no panic, exception or halt" no_fault
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
-[ -n "${FRAMES_ONLY:-}" ] && exit $status
+end_case
+[ -n "${FRAMES_ONLY:-}" ] && finish
 
 # The cap on threads reached and given back (PLAN.md, t2): a boot
 # with a small cap, threads=$cap_small on the command line, and
@@ -221,18 +261,17 @@ rm -rf "$out"
 # the first moved no frame (MEM_GETFRAMES). CAP_ONLY=1 runs this
 # case alone.
 cap_small=160
-echo "case: init=/bin/t_cap threads=$cap_small, the cap reached and given back"
+begin_case "init=/bin/t_cap threads=$cap_small, the cap reached and given back"
 fail=0
 settle_max=100; deadline=110
-boot "init=/bin/t_cap threads=$cap_small" "^t: done\|panic:" || fail=1
+boot "init=/bin/t_cap threads=$cap_small" "^t: done\|panic:" || boot_failed
 settle_max=12; deadline=20
 expect serial "the cap is the one asked" grep -q "^threads: cap $cap_small, from [1-9][0-9]* frames free .*; threads=$cap_small asked\$" "$serial"
 expect serial "refused with EAGAIN at the cap, three rounds" sh -c "[ \$(grep -c '^t: cap round [1-3]: refused with EAGAIN, $cap_small alive at the limit, made many 1\$' '$serial') -eq 3 ]"
 expect serial "every thread reaped, frames back" grep -q "^t: cap held: $cap_small alive at the limit in each of 3 rounds, every thread reaped, frames back\$" "$serial"
 expect serial "done" grep -q "^t: done\$" "$serial"
 expect serial "no panic, exception or halt" no_fault
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
+end_case
 [ -n "${CAP_ONLY:-}" ] && exit $status
 
 # The first touch of private anonymous memory makes no cross-call
@@ -248,10 +287,10 @@ rm -rf "$out"
 # judge (test/diff/run.sh; PLAN.md, sp2), and it failed this case by
 # chance when it was asked here (`[PEB-1133]`). TOUCH_ONLY=1 runs
 # this case alone.
-echo "case: init=/bin/t_touch, first touches and cross-calls"
+begin_case "init=/bin/t_touch, first touches and cross-calls"
 fail=0
 settle_max=100; deadline=110
-boot "init=/bin/t_touch" "^t: done\|panic:" || fail=1
+boot "init=/bin/t_touch" "^t: done\|panic:" || boot_failed
 settle_max=12; deadline=20
 grep '^t: touch control: ' "$serial" | sed 's/^t: touch control: /  serial: the control, shown: /'
 expect serial "the flush count counts" grep -q "^t: touch the count counts 1, " "$serial"
@@ -261,8 +300,7 @@ expect serial "no first touch made a cross-call, the race lost no byte" grep -q 
 expect serial "the race was a race (threads on two cpus at once)" grep -q "the race whole [01] and a race 1$" "$serial"
 expect serial "done" grep -q "^t: done$" "$serial"
 expect serial "no panic, exception or halt" no_fault
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
+end_case
 [ -n "${TOUCH_ONLY:-}" ] && exit $status
 
 # A slice's end keeps the level (PEB-1137; scheduler/INVARIANTS.md,
@@ -309,10 +347,10 @@ rm -rf "$out"
 # the free nodes statfs reports (nr_inodes' count, a name more for
 # each hard link) are back exactly. TMPSTRESS_ONLY=1 stops the run
 # after this case.
-echo "case: init=/bin/t_tmpstress, a tmpfs's names and pages under four threads"
+begin_case "init=/bin/t_tmpstress, a tmpfs's names and pages under four threads"
 fail=0
 settle_max=60; deadline=70
-boot "init=/bin/t_tmpstress" "^t: stress done\|panic:" || fail=1
+boot "init=/bin/t_tmpstress" "^t: stress done\|panic:" || boot_failed
 settle_max=12; deadline=20
 expect serial "no answer a race does not allow" sh -c "! grep -q '^t: stress FAIL' '$serial'"
 expect serial "no name left" grep -q "^t: stress names 0\$" "$serial"
@@ -321,13 +359,12 @@ expect serial "no frame a tmpfs's" grep -q "^t: stress tmpfs frames 0\$" "$seria
 expect serial "the free frames back" grep -q "^t: stress frames back\$" "$serial"
 expect serial "done" grep -q "^t: stress done\$" "$serial"
 expect serial "no panic, exception or halt" no_fault
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
+end_case
 [ -n "${TMPSTRESS_ONLY:-}" ] && exit $status
 
-echo "case: plain boot, 4 cpus"
+begin_case "plain boot, 4 cpus"
 fail=0
-boot "" "^init: done" || fail=1
+boot "" "^init: done" || boot_failed
 expect serial "banner"            grep -q "$banner" "$serial"
 expect serial "scheduler up"      grep -q "^sched: cpu 0 idle is thread 1" "$serial"
 expect serial "timer started"     grep -q "^timer: x2APIC" "$serial"
@@ -451,15 +488,14 @@ expect serial "on several cpus"   sh -c "[ \$(grep -o 'cpu [0-3]\$' '$serial' | 
 expect serial "preemption happens" sh -c "grep '^kthread' '$serial' | awk '{print \$2}' | uniq | wc -l | awk '{exit !(\$1 >= 4)}'"
 expect serial "no panic, exception or halt" no_fault
 expect vga    "threads visible"   vga_has "kthread "
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
+end_case
 
 # The frame descriptor (files/netdev*; PLAN.md, n1j): user/t_net.c as
 # init over /dev/net0, the user network behind the device. Not in
 # test/diff: the reference kernel has no such device.
-echo "case: init=/bin/t_net, the frame descriptor"
+begin_case "init=/bin/t_net, the frame descriptor"
 fail=0
-boot "init=/bin/t_net" "^t: net done" || fail=1
+boot "init=/bin/t_net" "^t: net done" || boot_failed
 expect serial "net0 opens"        grep -q "^t: net open: ok$" "$serial"
 expect serial "net0 is a character device" grep -q "^t: net fstat: chr 1, rdev 10:0$" "$serial"
 expect serial "a second open is refused" grep -q "^t: net second open: -1, Resource busy$" "$serial"
@@ -478,17 +514,16 @@ expect serial "the largest frame in two iovecs; one byte more refused" grep -q "
 expect serial "a bad pointer after a good iovec sends nothing" grep -q "^t: net writev with a bad pointer after a good iovec: -1 Bad address; a kernel one: -1 Bad address; frames +0, replies 0$" "$serial"
 expect serial "close releases it" grep -q "^t: net open after close: ok$" "$serial"
 expect serial "no panic, exception or halt" no_fault
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
+end_case
 
 # The socket layer with no network daemon (files/sock*; PLAN.md, n2b;
 # doc/netsock.md): user/t_netsock.c as init, as the stand-in daemon
 # over /dev/netsock and, forked, as the client. Not in test/diff: the
 # reference kernel has no /dev/netsock. The judge with netd and a
 # real peer is test/netd/run.sh's.
-echo "case: init=/bin/t_netsock, sockets over /dev/netsock"
+begin_case "init=/bin/t_netsock, sockets over /dev/netsock"
 fail=0
-boot "init=/bin/t_netsock" "^t: netsock done" || fail=1
+boot "init=/bin/t_netsock" "^t: netsock done" || boot_failed
 expect serial "/dev/netsock is 10:230; a short read EINVAL; no socket for the daemon itself" grep -q "^d: netsock open: ok, chr 1, rdev 10:230; a small read: -1 Invalid argument; the daemon's own socket: -1 Address family not supported by protocol$" "$serial"
 expect serial "INIT is the first request" grep -q "^d: netsock INIT: len 72, version 1.1, max_send 2040, max_recv 4080, sock 0, unique set$" "$serial"
 expect serial "a socket is S_IFSOCK, writable and hung up before a connect" grep -q "^t: netsock socket: ok, S_IFSOCK 1, mode 777, events 0x14$" "$serial"
@@ -521,8 +556,7 @@ expect serial "the daemon's exit ends a held connect" grep -q "^t: netsock silen
 expect serial "and wakes a reader; the socket is dead for good" grep -q "^t: netsock silent: read when the daemon exits: -1 Connection reset by peer; write -1 Connection reset by peer; events 0x1d; socket -1 Address family not supported by protocol; close 0$" "$serial"
 expect serial "frames and descriptors back after the rounds again" grep -q "^t: netsock the rounds again: frames free as before (0), the lowest descriptor as before$" "$serial"
 expect serial "no panic, exception or halt" no_fault
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
+end_case
 
 # /dev/fuse and a FUSE connection (files/fuse*; PLAN.md, u1c, u1d):
 # user/t_fusedev.c as init and as the daemon, its descriptor mounted
@@ -530,9 +564,9 @@ rm -rf "$out"
 # ioctl ("fusetest") until u1e's opcodes send them. Not in test/diff:
 # the reference kernel sends INIT at the mount, which this kernel's
 # u1d does not, and nothing else here has a request of its own.
-echo "case: init=/bin/t_fusedev fusetest, /dev/fuse"
+begin_case "init=/bin/t_fusedev fusetest, /dev/fuse"
 fail=0
-boot "init=/bin/t_fusedev fusetest" "^t: fuse done" || fail=1
+boot "init=/bin/t_fusedev fusetest" "^t: fuse done" || boot_failed
 expect serial "/dev/fuse opens"   grep -q "^t: fuse open: ok$" "$serial"
 expect serial "it is 10:229"      grep -q "^t: fuse fstat: chr 1, rdev 10:229$" "$serial"
 expect serial "EPERM before the mount" grep -q "^t: fuse before the mount: read -1, Operation not permitted; write -1, Operation not permitted$" "$serial"
@@ -562,8 +596,7 @@ expect serial "a malformed reply is EIO to its sender" sh -c "[ \$(grep -c '^fus
 expect serial "ENOTCONN at the close" grep -q "^fuse selftest: user answered: error 107$" "$serial"
 expect serial "the kernel's selftest" grep -q "^fuse selftest: PASS$" "$serial"
 expect serial "no panic, exception or halt" no_fault
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
+end_case
 
 # Every frame held by user programs while the boot exercise runs
 # (PLAN.md, m4): user/t_hold.c as init, the exercise's reports kept on
@@ -573,10 +606,10 @@ rm -rf "$out"
 # made or refused, and after the holders exit the exercise's lines
 # keep coming and a later program runs. Not in test/diff: Linux meets
 # it with its OOM killer.
-echo "case: init=/bin/t_hold reports, every frame held"
+begin_case "init=/bin/t_hold reports, every frame held"
 fail=0
 settle_max=40; deadline=50
-boot "init=/bin/t_hold reports" "^t: hold done\|panic:" || fail=1
+boot "init=/bin/t_hold reports" "^t: hold done\|panic:" || boot_failed
 settle_max=12; deadline=20
 expect serial "every frame taken" grep -q "^t: hold exhausted: [1-9][0-9]* holders, [0-9]* pages mapped, [0-9]* epolls, out 1, after [0-9]* ms$" "$serial"
 expect serial "an exercise round found nothing and was skipped" grep -q "^kthread [A-F]: round [0-9]* found no \(frame\|object\); a short round is skipped, reported this once$" "$serial"
@@ -587,10 +620,9 @@ expect serial "the spawner's rounds after" sh -c "sed -n '/^t: hold released: /,
 expect serial "a later program runs" grep -q "^t: hold later program: ran, exit 7$" "$serial"
 expect serial "done"              grep -q "^t: hold done after [0-9]* ms$" "$serial"
 expect serial "no panic, exception or halt" no_fault
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
+end_case
 
-echo "case: storm (a storm of wakes onto one CPU's wake list)"
+begin_case "storm (a storm of wakes onto one CPU's wake list)"
 # PLAN.md, X12b: with "storm" on the command line each round 48
 # parked threads are pushed onto cpu 0's wake list while it is masked,
 # and its drain takes them a batch a pass (DRAIN_BATCH, scheduler/
@@ -609,16 +641,15 @@ echo "case: storm (a storm of wakes onto one CPU's wake list)"
 # which it does not wait for.
 fail=0
 settle_max=40; deadline=50
-boot "storm" "^storm: round .* [3-9] storms formed\|panic:" || fail=1
+boot "storm" "^storm: round .* [3-9] storms formed\|panic:" || boot_failed
 settle_max=12; deadline=20
 expect serial "banner"           grep -q "$banner" "$serial"
 expect serial "three storms formed" sh -c "[ \$(grep -c '^storm: round [0-9]*, 48 of 48 wakes pushed' '$serial') -ge 3 ]"
 expect serial "every storm that formed ran whole and its drain re-armed" sh -c "[ \$(grep -c '^storm: round [0-9]*, 48 of 48 wakes pushed onto cpu [0-3] masked [0-9]* us, 48 ran, the last [0-9]* us after the unmask, \([2-9]\|[1-9][0-9][0-9]*\) resched ipis' '$serial') -eq \$(grep -c '^storm: round [0-9]*, 48 of 48 wakes pushed' '$serial') ]"
 expect serial "no panic, exception or halt" no_fault
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
+end_case
 
-echo "case: requeue (requeues and enqueues from several CPUs at once)"
+begin_case "requeue (requeues and enqueues from several CPUs at once)"
 # PLAN.md, G8p: with "requeue" on the command line eight threads of
 # one level yield for ever, each yield an enqueue that reads the
 # thread's level under the queue's lock (sched_enqueue_lent), and a
@@ -655,19 +686,18 @@ echo "case: requeue (requeues and enqueues from several CPUs at once)"
 # proved bound, so it is no theorem in rounds; two is the margin.
 fail=0
 settle_max=40; deadline=50
-boot "requeue init=/bin/hello" "^requeue: round .* [3-9] rounds from several cpus\|panic:" || fail=1
+boot "requeue init=/bin/hello" "^requeue: round .* [3-9] rounds from several cpus\|panic:" || boot_failed
 settle_max=12; deadline=20
 expect serial "banner"           grep -q "$banner" "$serial"
 expect serial "three rounds with movers on several cpus" sh -c "[ \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus' '$serial') -ge 3 ]"
 expect serial "every such round requeued both ways, no thread left waiting, none off its level" sh -c "[ \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus, [1-9][0-9]* requeues answered 1 and [1-9][0-9]* answered 0, [0-9] of 8 threads ran and none has waited more than [0-2] rounds, [0-9]* looked at on a queue, 0 not at their level' '$serial') -eq \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus' '$serial') ]"
 expect serial "some thread was looked at on a queue" grep -q "^requeue: round [0-9]*, movers on [2-9] cpus, .* [1-9][0-9]* looked at on a queue" "$serial"
 expect serial "no panic, exception or halt" no_fault
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
+end_case
 
-echo "case: selftest=div0"
+begin_case "selftest=div0"
 fail=0
-boot "selftest=div0" || fail=1
+boot "selftest=div0" || boot_failed
 expect serial "banner"           grep -q "$banner" "$serial"
 expect serial "divide attempted" grep -q "selftest: dividing by zero" "$serial"
 expect serial "#DE reported"     grep -q "panic: exception 0 (#DE divide error)" "$serial"
@@ -677,12 +707,11 @@ expect serial "halted in panic"  grep -q "panic: unhandled exception" "$serial"
 expect serial "did not return"   sh -c "! grep -q 'selftest: FAILED' '$serial'"
 expect vga    "banner"           vga_has "$banner"
 expect vga    "panic visible"    vga_has "panic: exception 0"
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
+end_case
 
-echo "case: selftest=stop (panic stops the other cpus)"
+begin_case "selftest=stop (panic stops the other cpus)"
 fail=0
-boot "selftest=stop" || fail=1
+boot "selftest=stop" || boot_failed
 expect serial "4 cpus online"    grep -q "^smp: 4 cpus online" "$serial"
 expect serial "threads ran first" sh -c "grep -q '^kthread [A-F]: round' '$serial'"
 # The panic's text may land mid-line, after the start of a line another
@@ -691,19 +720,17 @@ expect serial "panic from a thread" grep -q "panic: selftest: stopping every cpu
 # After the panic line at most one more line may appear: a line another
 # CPU had begun when the stop IPI halted it. Nothing starts after that.
 expect serial "other cpus stopped" sh -c "[ \$(sed -n '/panic: selftest: stopping/,\$p' '$serial' | wc -l) -le 2 ]"
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
+end_case
 
-echo "case: selftest=overrun (a stack overrun hits the guard page)"
+begin_case "selftest=overrun (a stack overrun hits the guard page)"
 fail=0
-boot "selftest=overrun" || fail=1
+boot "selftest=overrun" || boot_failed
 expect serial "overrun attempted"  grep -q "^selftest: overrunning the stack of vmtest on cpu" "$serial"
 expect serial "#DF on the reserved stack" grep -q "panic: exception 8 (#DF double fault)" "$serial"
 expect serial "rsp in the guard page" grep -q "^rsp=ffff8080[0-9a-f]* ss=" "$serial"
 expect serial "halted in panic"    grep -q "panic: unhandled exception" "$serial"
 expect serial "did not return"     sh -c "! grep -q 'selftest: FAILED' '$serial'"
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
+end_case
 
 # The emitted space_protect and space_unmap_run on an entry that names
 # no frame (PLAN.md, x-space-entry-kinds, piece (a)): kernel code makes
@@ -711,51 +738,45 @@ rm -rf "$out"
 # must panic by its name and the entry's kind. A kernel that goes on
 # prints what the call left ("selftest: FAILED": a frame that is
 # nobody's mapped for the user, or handed back to be dropped).
-echo "case: selftest=untouched-protect (the emitted space_protect panics on an untouched entry)"
+begin_case "selftest=untouched-protect (the emitted space_protect panics on an untouched entry)"
 fail=0
-boot "selftest=untouched-protect" "panic:\|selftest: FAILED" || fail=1
+boot "selftest=untouched-protect" "panic:\|selftest: FAILED" || boot_failed
 expect serial "an untouched entry made" grep -q "^selftest: page 400000 of a scratch space is untouched, its entry 1800 names no frame$" "$serial"
 expect serial "space_protect called on it" grep -q "^selftest: calling space_protect on it$" "$serial"
 expect serial "the emitted function's panic, by kind" grep -q "panic: space_protect: page is untouched, its entry names no frame" "$serial"
 expect serial "did not return"    sh -c "! grep -q 'selftest: FAILED' '$serial'"
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
+end_case
 
-echo "case: selftest=untouched-unmap (the emitted space_unmap_run panics on an untouched entry)"
+begin_case "selftest=untouched-unmap (the emitted space_unmap_run panics on an untouched entry)"
 fail=0
-boot "selftest=untouched-unmap" "panic:\|selftest: FAILED" || fail=1
+boot "selftest=untouched-unmap" "panic:\|selftest: FAILED" || boot_failed
 expect serial "an untouched entry made" grep -q "^selftest: page 400000 of a scratch space is untouched, its entry 1800 names no frame$" "$serial"
 expect serial "space_unmap_run called on it" grep -q "^selftest: calling space_unmap_run on it$" "$serial"
 expect serial "the emitted function's panic, by kind" grep -q "panic: space_unmap_run: page is untouched, its entry names no frame" "$serial"
 expect serial "did not return"    sh -c "! grep -q 'selftest: FAILED' '$serial'"
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
+end_case
 
-echo "case: selftest=kbd (the scan-code decoder)"
+begin_case "selftest=kbd (the scan-code decoder)"
 fail=0
-boot "selftest=kbd" || fail=1
+boot "selftest=kbd" || boot_failed
 expect serial "decoder translates" grep -q '^kbd: decoded "HI!1 A" caps 1$' "$serial"
 # the extended keys and the keypad, ESC shown as ^[ and newline as ^J
 expect serial "extended keys send the console's sequences" grep -qxF \
     'kbd: extended "^[[A^[[B^[[C^[[D^[[1~^[[2~^[[3~^[[4~^[[5~^[[6~^J/Aa^[[1~^[[A^[[5~^[[D^[[C^[[4~^[[B^[[6~^[[2~^[[3~*-+"' "$serial"
 expect serial "no panic, exception or halt" no_fault
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
+end_case
 
-echo "case: keyboard (keys typed at the shell reach it over IRQ 1)"
+begin_case "keyboard (keys typed at the shell reach it over IRQ 1)"
 fail=0
 # type "echo kbd ok" and Enter; the shell runs it, the output lands on
 # the serial console and the text-mode display.
-boot_keys "init=/bin/sh" e c h o spc k b d spc o k ret || fail=1
+boot_keys "init=/bin/sh" e c h o spc k b d spc o k ret || boot_failed
 deadline=30
 expect serial "the shell ran the typed command" grep -q "^kbd ok$" "$serial"
 expect serial "the keys were echoed" grep -q "echo kbd ok" "$serial"
 expect vga    "the display shows the output" vga_has "kbd ok"
 expect serial "no panic, exception or halt" no_fault
 deadline=20
-[ $fail -ne 0 ] && { dump; status=1; }
-rm -rf "$out"
+end_case
 
-[ $status -eq 0 ] && echo "PASS"
-[ $status -ne 0 ] && echo "FAIL: $late of the failing cases ran out of time (\"out of time\", above); the rest gave a wrong line"
-exit $status
+finish

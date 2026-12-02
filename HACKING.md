@@ -135,6 +135,11 @@ Rules that follow
   run `~/.elan/bin/lake build <dir>.<mod>` directly. Proof-only
   modules not imported by a generator must be listed in their
   directory Makefile's `lake build` line (enforced by `lean-roots.py`).
+- **A gate run is redirected to a file, never piped through `tail`
+  or `head`** (`[PEB-1143]`: a boot test failed once with its output
+  cut to four lines, and the failing case was lost). The boot and
+  diff tests name each failure and the kept log directory in their
+  last lines.
 - **Two knobs, two pools**: `LEAN_THREADS` caps Lean jobs and
   threads; `make -jN` parallelizes C/user compilation only. The
   default of `LEAN_THREADS` is derived from the machine (see

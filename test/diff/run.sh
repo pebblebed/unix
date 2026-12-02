@@ -155,6 +155,7 @@ short() {
 status=0
 late=           # programs that ran out of time
 wrong=          # programs that failed otherwise
+kept=           # the failed programs' directories, a line each
 for p in $progs; do
     bad=0
     out=$(mktemp -d)
@@ -270,8 +271,20 @@ for p in $progs; do
         mkdir -p "$DIFF_KEEP/$p"
         cp "$out"/*.log "$out"/*.txt "$DIFF_KEEP/$p/" 2>/dev/null
     fi
-    rm -rf "$out"
+    # A failed program's logs are kept and named in the run's last
+    # lines (Linear PEB-1143; test/boot/run.sh has the same); its
+    # image, when it had one of its own, is not.
+    if [ $bad -ne 0 ]; then
+        rm -f "$out/initramfs.cpio"
+        kept="$kept
+  $p: $out"
+    else
+        rm -rf "$out"
+    fi
 done
 [ $status -eq 0 ] && echo "PASS"
-[ $status -ne 0 ] && echo "FAIL: out of time:${late:- none}; wrong:${wrong:- none}"
+if [ $status -ne 0 ]; then
+    echo "logs kept (program: directory):$kept"
+    echo "FAIL: out of time:${late:- none}; wrong:${wrong:- none}"
+fi
 exit $status
