@@ -130,8 +130,20 @@ open, both sp4's ground (`[PEB-726]`). A CPU idle for an instant
 steals a new thread and a later one lands beside it (2 makings of
 80). And a thread alone at its level gives its CPU at each slice's
 end to a worse level queued there (the pass picks before the
-outgoing thread is queued again): a level-1 spinner had 82 of 90
+outgoing thread is queued again; `[PEB-1137]`): a level-1 spinner had 82 of 90
 ticks at the median.
+
+The judges after it (2026-12-01). `user/t_touch.c` no longer asks
+that the process be on every CPU, which was placement's question and
+is `t_spread_c`'s now: its control asks only that the flush count
+counts, shows how many CPUs the space was on, and its race is asked
+to have been one (racers on two CPUs at once, by the turns they
+count; up to five makings). 80 boots on four CPUs: every count as
+asked, four CPUs and a race at the first making in all; on one CPU
+the counts hold and the race is said not to be one. Both harnesses
+say "out of time" (the lines that came agree and stop short, or the
+line waited for never came) apart from a wrong line, and count each;
+both fail the run as before.
 
 What runs
 ---------

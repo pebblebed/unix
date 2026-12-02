@@ -82,7 +82,8 @@ boot() {
     waited=0
     while kill -0 $qemu 2>/dev/null; do
         if [ $waited -ge $deadline ]; then
-            echo "  qemu did not exit within ${deadline}s"
+            echo "  out of time: qemu did not exit within ${deadline}s"
+            late=$((late + 1))
             kill $qemu 2>/dev/null
             return 1
         fi
@@ -91,6 +92,15 @@ boot() {
     done
     # The UART driver sends CR LF; normalise so $ anchors work.
     whole_lines
+    # The line waited for never came: the case ran out of time, which
+    # fails it by itself and is said apart from a wrong line, so a run
+    # that is slow reads differently from one that is wrong. The
+    # checks after still run and say what did come.
+    if [ -n "${2:-}" ] && ! cat "$serial" "$cut" | grep -q "$2"; then
+        echo "  out of time: no line \"$2\" within ${settle_max}s"
+        late=$((late + 1))
+        return 1
+    fi
     return 0
 }
 
@@ -121,7 +131,8 @@ boot_keys() {
     waited=0
     while kill -0 $qemu 2>/dev/null; do
         if [ $waited -ge $deadline ]; then
-            echo "  qemu did not exit within ${deadline}s"
+            echo "  out of time: qemu did not exit within ${deadline}s"
+            late=$((late + 1))
             kill $qemu 2>/dev/null
             return 1
         fi
@@ -168,6 +179,8 @@ no_fault() {
     fi
     return 0
 }
+
+late=0             # cases that ran out of time (boot, above)
 
 dump() {
     echo "--- serial ---"; cat "$serial" 2>/dev/null
@@ -223,23 +236,29 @@ rm -rf "$out"
 [ -n "${CAP_ONLY:-}" ] && exit $status
 
 # The first touch of private anonymous memory makes no cross-call
-# (PLAN.md, m5b): user/t_touch.c, whose process has a thread on every
-# CPU. Its control, N pages read and then written, must have run the
-# flush handler on all four CPUs for each page (so the space was
-# loaded on every CPU); N first writes, N first reads, a protect and
-# an unmap of untouched pages and N first touches by the kernel's
-# own write must have run it not once (the kernel's count, /dev/null's
-# MEM_GETTOUCH), and four threads racing for one range's first
-# writes lose no byte. TOUCH_ONLY=1 runs this case alone.
+# (PLAN.md, m5b): user/t_touch.c. Its control, N pages read and then
+# written, must have run the flush handler at least once a page (the
+# kernel's count, /dev/null's MEM_GETTOUCH, counts); N first writes,
+# N first reads, a protect and an unmap of untouched pages and N
+# first touches by the kernel's own write must have run it not once,
+# and four threads racing for one range's first writes lose no byte,
+# in a making that was a race by the program's measure (two of them
+# on CPUs at once). How many CPUs the process's space was loaded on
+# is shown and not judged: where threads are put is t_spread_c's to
+# judge (test/diff/run.sh; PLAN.md, sp2), and it failed this case by
+# chance when it was asked here (`[PEB-1133]`). TOUCH_ONLY=1 runs
+# this case alone.
 echo "case: init=/bin/t_touch, first touches and cross-calls"
 fail=0
 settle_max=100; deadline=110
 boot "init=/bin/t_touch" "^t: done\|panic:" || fail=1
 settle_max=12; deadline=20
-expect serial "the space was on every cpu" grep -q "^t: touch the space was on every cpu 1, " "$serial"
+grep '^t: touch control: ' "$serial" | sed 's/^t: touch control: /  serial: the control, shown: /'
+expect serial "the flush count counts" grep -q "^t: touch the count counts 1, " "$serial"
 expect serial "1024 first writes took 1024 frames and no cross-call" grep -q "^t: touch N first writes: writes 1024 reads 0 flushes 0 ok 1$" "$serial"
 expect serial "1024 first reads made no cross-call" grep -q "^t: touch N first reads: writes 0 reads 1024 flushes 0 ok 1$" "$serial"
-expect serial "no first touch made a cross-call" grep -q "no first touch made a cross-call 1, the race whole 1$" "$serial"
+expect serial "no first touch made a cross-call, the race lost no byte" grep -q "no first touch made a cross-call 1, the race whole 1 and a race [01]$" "$serial"
+expect serial "the race was a race (threads on two cpus at once)" grep -q "the race whole [01] and a race 1$" "$serial"
 expect serial "done" grep -q "^t: done$" "$serial"
 expect serial "no panic, exception or halt" no_fault
 [ $fail -ne 0 ] && { dump; status=1; }
@@ -707,4 +726,5 @@ deadline=20
 rm -rf "$out"
 
 [ $status -eq 0 ] && echo "PASS"
+[ $status -ne 0 ] && echo "FAIL: $late of the failing cases ran out of time (\"out of time\", above); the rest gave a wrong line"
 exit $status

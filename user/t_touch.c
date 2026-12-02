@@ -11,14 +11,17 @@
  * kernel has no such request.
  *
  * A CPU keeps the last user space it loaded, so the process's space
- * is loaded on every CPU once each has run one of its threads:
- * batches of SPIN threads spin until that is so. That it is, is measured and
- * not assumed: C pages read and then written are C copy-on-write
- * breaks, each a shootdown of the space's set, and when the flush
- * handler has run exactly 4 * C times for a batch the set was all
- * four CPUs for every one of them (the control; batches are made
- * until one shows it, ROUNDS at most). The spinners stop, the set
- * stays, and then:
+ * is loaded on each CPU that has run one of its threads: SPIN threads
+ * spin for a while first, which since placement at creation (PLAN.md,
+ * sp2) is every CPU. How many it was is measured, printed and not
+ * judged: where threads run is user/t_spread_c.c's to judge, and no
+ * count below needs more than one CPU, since the count has the runs
+ * of the CPU that asks for a flush among it. What is judged is that
+ * the count counts (the control): C pages read and then written are
+ * C copy-on-write breaks, each a shootdown of the space's set, so the
+ * flush handler ran between C times (the set one CPU) and CPUS * C
+ * (all of them). A count that stayed at zero whatever was done would
+ * pass every step after. The spinners stop, the set stays, and then:
  *   N first writes to untouched pages: N frames, no flush run;
  *   N first reads of untouched pages: N zero-frame mappings, none;
  *   an mprotect of N untouched pages to read-only and back: none;
@@ -31,7 +34,20 @@
  * Last, four threads write their own byte of every page of one fresh
  * range at once, racing for each page's first touch: every byte of
  * every thread is there after, and the frames given are the pages
- * (and the few of the four threads' own stacks).
+ * (and the few of the four threads' own stacks). That it was a race
+ * is helped (the racers spin until one of them has seen all the
+ * others move within a few hundred turns of its own spin, which is
+ * all four on CPUs then,
+ * or for WAIT_TICKS where there are fewer CPUs than racers; nothing
+ * else of the process spins beside them) and is measured too: a racer that finds the last racer to pass was
+ * another counts a turn. Threads sharing one CPU change turns when a
+ * slice ends or one blocks, a few times a tick; threads on two CPUs
+ * at once change at nearly every page. A making was a race when its
+ * turns are TURNS at least and more than PER_TICK for each tick it
+ * took. Up to RACES makings, each on a fresh range and every one
+ * judged whole, until one was a race; none a race is a failure, of
+ * the test to test and not of the kernel's first touch, and the last
+ * line says which.
  * A line a step, "t: touch ..."; "t: done" last. */
 #include <fcntl.h>
 #include <pthread.h>
@@ -45,9 +61,13 @@
 #define PG 4096ul
 #define N 1024ul
 #define C 64ul
-#define ROUNDS 100
 #define SPIN 4
 #define CPUS 4
+#define RACES 5                                      /* makings of the race, at most */
+#define TURNS (N / 4)                                /* turns that make one a race, of 4 * N at most */
+#define LOOK 256ul                                   /* a waiting racer's beats between looks */
+#define WAIT_TICKS 20                                /* for the racers to let themselves go */
+#define PER_TICK 16ul                                /* and more than this for each 10 ms it took */
 #define MEM_GETTOUCH 0x89f9                          /* files/mem.h */
 #define MEM_TOUCH_WORDS 3
 
@@ -87,18 +107,54 @@ static void *spin(void *arg)
     return NULL;
 }
 
+static long now_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static const struct timespec tick = { 0, 10000000L };
 static char *race;
-static volatile int go, finished;
+static volatile int go, finished, here;
+static volatile unsigned long last, turns[CPUS], beat[CPUS];
 static void *racer(void *arg)
 {
-    unsigned long me = (unsigned long)arg;
-    while (!go)
-        ;
-    for (unsigned long i = 0; i < N; i++)
+    unsigned long me = (unsigned long)arg, mine = 0;
+    unsigned long seen[CPUS] = { 0 };
+    __atomic_fetch_add(&here, 1, __ATOMIC_SEQ_CST);
+    /* Until let go, it counts its own beat, and every LOOK beats
+     * looks at the others': when each of them has moved between two
+     * looks, twice running (the first can be across a time this one
+     * was off its CPU, the second is LOOK beats long), all four are
+     * on CPUs now, and it lets all go. */
+    int running = 0;
+    for (unsigned long k = 1; !go; k++) {
+        beat[me] = k;
+        if (k % LOOK != 0)
+            continue;
+        int moved = 1;
+        for (unsigned long t = 0; t < CPUS; t++) {
+            unsigned long b = beat[t];
+            if (t != me && b == seen[t])
+                moved = 0;
+            seen[t] = b;
+        }
+        running = moved ? running + 1 : 0;
+        if (running == 2)
+            go = 1;
+    }
+    for (unsigned long i = 0; i < N; i++) {
         race[i * PG + me] = (char)('a' + me);
+        if (last != me + 1) {                        /* another racer passed since this one did */
+            last = me + 1;
+            mine++;
+        }
+    }
+    turns[me] = mine;
     __atomic_fetch_add(&finished, 1, __ATOMIC_SEQ_CST);
-    while (!stop)                                    /* its exit unmaps its stack: after the count */
-        ;
+    while (!stop)                                    /* its exit unmaps its stack: after the count; */
+        nanosleep(&tick, 0);                         /* asleep, so its CPU is a racer's still at it */
     return NULL;
 }
 
@@ -114,41 +170,36 @@ int main(void)
     pthread_t th[SPIN];
 
     char *wr = anon(N), *rd = anon(N), *pr = anon(N), *un = anon(N), *kr = anon(N);
-    race = anon(N);
     int zfd = open("/dev/zero", O_RDONLY);
-    if (!wr || !rd || !pr || !un || !kr || !race || zfd < 0)
+    if (!wr || !rd || !pr || !un || !kr || zfd < 0)
         return 1;
     unsigned long sum = 0;
     struct count c;
 
-    /* The control, until a batch's every shootdown reached four CPUs. */
-    int everywhere = 0, rounds = 0;
+    /* The control: the count counts, and how many CPUs the set has. */
     struct timespec ts = { 0, 50000000L };
-    while (!everywhere && rounds < ROUNDS) {
-        char *ctl = anon(C);
-        if (!ctl)
+    char *ctl = anon(C);
+    if (!ctl)
+        return 1;
+    for (int i = 0; i < SPIN; i++)
+        if (pthread_create(&th[i], NULL, spin, NULL) != 0)
             return 1;
-        for (int i = 0; i < SPIN; i++)               /* new threads each batch: where they start
-                                                        is the scheduler's choice, and differs */
-            if (pthread_create(&th[i], NULL, spin, NULL) != 0)
-                return 1;
-        nanosleep(&ts, 0);
-        for (unsigned long i = 0; i < C; i++)
-            sum += (unsigned char)ctl[i * PG];
-        was = now();
-        for (unsigned long i = 0; i < C; i++)
-            ctl[i * PG] = 1;
-        c = now();
-        everywhere = c.w[2] - was.w[2] == CPUS * C;
-        rounds++;
-        stop = 1;
-        for (int i = 0; i < SPIN; i++)
-            pthread_join(th[i], NULL);
-        stop = 0;
-        munmap(ctl, C * PG);
-    }
-    printf("t: touch control: %lu pages read, then written, %lu flushes; batch %d; on every cpu %d\n", C,
-           c.w[2] - was.w[2], rounds, everywhere);
+    nanosleep(&ts, 0);
+    for (unsigned long i = 0; i < C; i++)
+        sum += (unsigned char)ctl[i * PG];
+    was = now();
+    for (unsigned long i = 0; i < C; i++)
+        ctl[i * PG] = 1;
+    c = now();
+    unsigned long ran = c.w[2] - was.w[2];
+    int counts = ran >= C && ran <= CPUS * C;
+    stop = 1;
+    for (int i = 0; i < SPIN; i++)
+        pthread_join(th[i], NULL);
+    stop = 0;
+    munmap(ctl, C * PG);
+    printf("t: touch control: %lu pages read, then written, %lu flushes, %lu a page; the count counts %d\n", C, ran,
+           ran / C, counts);
     nanosleep(&ts, 0);
     was = now();
 
@@ -181,27 +232,51 @@ int main(void)
     quiet = quiet && c.w[2] == was.w[2] && c.w[0] - was.w[0] == N && got == 16 * (long)N;
     step("N first touches by the kernel's write", c.w[2] == was.w[2]);
 
-    for (unsigned long i = 0; i < CPUS; i++)
-        if (pthread_create(&th[i], NULL, racer, (void *)i) != 0)
+    int raced = 1, apart = 0, makings = 0;
+    while (raced && !apart && makings < RACES) {
+        race = anon(N);
+        if (!race)
             return 1;
-    go = 1;
-    while (__atomic_load_n(&finished, __ATOMIC_SEQ_CST) != CPUS)
-        ;
-    int all = 1;
-    for (unsigned long i = 0; i < N; i++)
+        was = now();
+        go = finished = here = 0;
+        last = 0;
+        memset((void *)beat, 0, sizeof beat);
+        for (unsigned long i = 0; i < CPUS; i++)
+            if (pthread_create(&th[i], NULL, racer, (void *)i) != 0)
+                return 1;
+        while (__atomic_load_n(&here, __ATOMIC_SEQ_CST) != CPUS)   /* each has run, where it was put; */
+            nanosleep(&tick, 0);                                   /* asleep, so no racer waits for this */
+        for (int k = 0; !go && k < WAIT_TICKS; k++)                /* they go when all four are on CPUs, */
+            nanosleep(&tick, 0);
+        long t0 = now_ms();
+        go = 1;                                                    /* or, fewer CPUs than racers, now */
+        while (__atomic_load_n(&finished, __ATOMIC_SEQ_CST) != CPUS)
+            nanosleep(&tick, 0);
+        unsigned long ticks = (unsigned long)(now_ms() - t0) / 10 + 1, sumturns = 0;
+        int all = 1;
+        for (unsigned long i = 0; i < N; i++)
+            for (unsigned long t = 0; t < CPUS; t++)
+                if (race[i * PG + t] != (char)('a' + t) || race[i * PG + CPUS] != 0)
+                    all = 0;
         for (unsigned long t = 0; t < CPUS; t++)
-            if (race[i * PG + t] != (char)('a' + t) || race[i * PG + CPUS] != 0)
-                all = 0;
-    c = now();
-    unsigned long took = c.w[0] - was.w[0];         /* the pages, and the racers' own stacks' few */
-    int raced = all && took >= N && took <= N + 16 * CPUS && c.w[2] == was.w[2];
-    step("four threads racing for N pages' first writes", raced);
-    stop = 1;
-    for (unsigned long i = 0; i < CPUS; i++)
-        pthread_join(th[i], NULL);
+            sumturns += turns[t];
+        c = now();
+        unsigned long took = c.w[0] - was.w[0];     /* the pages, and the racers' own stacks' few */
+        int whole = all && took >= N && took <= N + 16 * CPUS && c.w[2] == was.w[2];
+        apart = sumturns >= TURNS && sumturns > PER_TICK * ticks;
+        raced = raced && whole;
+        makings++;
+        printf("t: touch four threads racing for N pages' first writes, making %d: writes %lu flushes %lu ok %d; "
+               "%lu turns in %lu ticks, a race %d\n", makings, took, c.w[2] - was.w[2], whole, sumturns, ticks, apart);
+        stop = 1;
+        for (unsigned long i = 0; i < CPUS; i++)
+            pthread_join(th[i], NULL);
+        stop = 0;
+        munmap(race, N * PG);
+    }
 
-    /* The control once more: the set is still every CPU. */
-    char *ctl = anon(C);
+    /* The control once more: the count still counts. */
+    ctl = anon(C);
     if (!ctl)
         return 1;
     for (unsigned long i = 0; i < C; i++)
@@ -210,12 +285,14 @@ int main(void)
     for (unsigned long i = 0; i < C; i++)
         ctl[i * PG] = 1;
     c = now();
-    int still = c.w[2] - was.w[2] == CPUS * C && sum == 0;
-    printf("t: touch control again: %lu flushes for %lu pages; still on every cpu %d\n", c.w[2] - was.w[2], C, still);
-    everywhere = everywhere && still;
+    ran = c.w[2] - was.w[2];
+    int still = ran >= C && ran <= CPUS * C && sum == 0;
+    printf("t: touch control again: %lu flushes for %lu pages, %lu a page; the count still counts %d\n", ran, C,
+           ran / C, still);
+    counts = counts && still;
 
-    printf("t: touch the space was on every cpu %d, and no first touch made a cross-call %d, the race whole %d\n",
-           everywhere, quiet, raced);
+    printf("t: touch the count counts %d, and no first touch made a cross-call %d, the race whole %d and a race %d\n",
+           counts, quiet, raced, apart);
     printf("t: done\n");
     for (;;)
         pause();

@@ -7,7 +7,10 @@
 # shown and not compared. A program fails too when this kernel's
 # serial log has a panic, an exception report or a halt anywhere
 # (`kfault`, below), the line shown. Exit 0 when every program's lines agree
-# and none failed so. Usage:
+# and none failed so. A failure is said as one of two kinds, both
+# failures: "out of time", a run whose lines all agree with the other
+# kernel's as far as they go and stop short (it was slow, or stuck),
+# and "lines differ", a wrong answer; the last line counts each. Usage:
 #   test/diff/run.sh build/kernel.bin [program...]
 # The programs are user/bin/NAME.elf, embedded in the kernel and
 # started by the command line "init=NAME" (which also stops the boot
@@ -143,8 +146,17 @@ lines_of() {
     fi
 }
 
+# short <a> <b>: the lines of <a> are the first lines of <b>, and <b>
+# has more.
+short() {
+    [ "$(wc -l < "$1")" -lt "$(wc -l < "$2")" ] && head -n "$(wc -l < "$1")" "$2" | cmp -s - "$1"
+}
+
 status=0
+late=           # programs that ran out of time
+wrong=          # programs that failed otherwise
 for p in $progs; do
+    bad=0
     out=$(mktemp -d)
     echo "program: $p"
     input=$root/user/$p.stdin
@@ -170,13 +182,13 @@ for p in $progs; do
     case $p in
     t_fuse*)
         if [ ! -f "$root/build/fuse.ko" ]; then
-            python3 -I "$root/user/fuse/refmod.py" "$linux" "$root/build/fuse.ko" || status=1
+            python3 -I "$root/user/fuse/refmod.py" "$linux" "$root/build/fuse.ko" || bad=1
         fi ;;
     # t_udp's image carries netd (PLAN.md, n2c), built here as the
     # netd judge builds it (Go's build cache makes a second build
     # seconds; Nebula's module comes from the module proxy once).
     t_udp)
-        "$root/user/go/netd/build.sh" "$root/build/netd/netd" > /dev/null || status=1 ;;
+        "$root/user/go/netd/build.sh" "$root/build/netd/netd" > /dev/null || bad=1 ;;
     esac
     if [ -f "$root/user/$p.manifest" ]; then
         img=$out/initramfs.cpio
@@ -196,7 +208,7 @@ for p in $progs; do
             $1 == "link" && $3 ~ /^bin\/t_/ && $3 != own { next }
             { print }' "$root/user/initramfs.manifest" > "$out/manifest"
         cat "$root/user/$p.manifest" >> "$out/manifest"
-        (cd "$root" && python3 -I tools/mkinitrd.py "$out/manifest" "$img") || status=1
+        (cd "$root" && python3 -I tools/mkinitrd.py "$out/manifest" "$img") || bad=1
     fi
     # The reference kernel's own messages share the port and can land
     # inside a program's line, which takes the line out of the
@@ -209,28 +221,48 @@ for p in $progs; do
     lines_of "$out/ours.txt" "$out/ours.log" "$input" -kernel "$kernel" -initrd "$img" -append "init=/bin/$p"
     # The check of this kernel's log comes first and does not stop the
     # comparison: a panic after the last line is a failure all the same.
+    limit=$settle
+    [ "$own" -gt "$limit" ] && limit=$own
     if tr -d '\r' < "$out/ours.log" | grep -Eq "$kfault"; then
         echo "  this kernel reported:"
         tr -d '\r' < "$out/ours.log" | grep -E "$kfault" | head -5 | sed 's/^/    /'
-        status=1
+        bad=1
     fi
     if [ ! -s "$out/linux.txt" ]; then
-        echo "  linux printed nothing"
-        status=1
+        echo "  out of time: linux printed nothing"
+        [ $bad -eq 0 ] && bad=2
     elif [ ! -s "$out/ours.txt" ]; then
         # no line at all is a boot that did not reach init within
         # $settle seconds (a loaded machine), not a divergence: the
         # serial log's tail says where it got to
-        echo "  ours printed nothing in $settle s; the serial log ends:"
+        echo "  out of time: ours printed nothing in $settle s; the serial log ends:"
         tr -d '\r' < "$out/ours.log" | tail -3 | sed 's/^/    /'
-        status=1
+        [ $bad -eq 0 ] && bad=2
     elif diff "$out/linux.txt" "$out/ours.txt" > "$out/diff.txt"; then
         echo "  $(wc -l < "$out/linux.txt" | tr -d ' ') lines agree"
+    elif short "$out/ours.txt" "$out/linux.txt"; then
+        # Every line this kernel printed is the reference's, and the
+        # reference printed more: no answer was wrong, the rest did
+        # not come in the time. Slow and stuck look the same here;
+        # the line waited for is shown.
+        n=$(wc -l < "$out/ours.txt" | tr -d ' ')
+        echo "  out of time: ours printed $n of linux's $(wc -l < "$out/linux.txt" | tr -d ' ') lines in $limit s, all agreeing; the next was to be:"
+        sed -n "$((n + 1))p" "$out/linux.txt" | sed 's/^/    /'
+        [ $bad -eq 0 ] && bad=2
+    elif short "$out/linux.txt" "$out/ours.txt"; then
+        n=$(wc -l < "$out/linux.txt" | tr -d ' ')
+        echo "  out of time: linux printed $n of ours' $(wc -l < "$out/ours.txt" | tr -d ' ') lines in $limit s, all agreeing; ours went on:"
+        sed -n "$((n + 1))p" "$out/ours.txt" | sed 's/^/    /'
+        [ $bad -eq 0 ] && bad=2
     else
         echo "  lines differ (< linux, > ours):"
         sed 's/^/  /' "$out/diff.txt"
-        status=1
+        bad=1
     fi
+    case $bad in
+    1) wrong="$wrong $p"; status=1 ;;
+    2) late="$late $p"; status=1 ;;
+    esac
     # What a program says of its own run, not compared (a line that
     # begins "note: "; t_dontneed's rounds, PLAN.md j2): shown.
     own_lines < "$out/ours.log" | grep '^note: ' | sed 's/^/  ours, /'
@@ -241,4 +273,5 @@ for p in $progs; do
     rm -rf "$out"
 done
 [ $status -eq 0 ] && echo "PASS"
+[ $status -ne 0 ] && echo "FAIL: out of time:${late:- none}; wrong:${wrong:- none}"
 exit $status
