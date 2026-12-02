@@ -130,7 +130,7 @@ LANES = [
         [("Proof", "No lock above the core is touched with interrupts off: what is left (PEB-1122)",
           "Proved and asserted on 25 November, with a build check that nothing in interrupt context resolves a file. Left: the theorems do not carry \"from the boot CPU's first unmask\" as a hypothesis, and nothing pins the seven bring-up sites, so a new masked acquire before the first unmask would pass unseen.", None, None)],
         [("Proof", "The lock-order checker made constant-time, and the unchecked build removed (PEB-1129)",
-          "Pull request 1, opened by the owner's session on 2 December; not merged. The checker found a run-queue lock's kind by scanning every CPU, and checked a core lock against the held sleeping locks one at a time. Both are now one step: the kind from the lock's address, the check from one precomputed mask. The interrupts-off bound at four CPUs falls from 12,012 model steps to 11,113, and no term of it has the number of lock kinds any more. The build without the checker, which nothing used, is gone, as the owner decided on 28 November. Reviewed here: the mask is the old loop exactly (all sixteen keys compared); it merges onto today's main with one conflict, in the plan; its own test results are of a main seventeen commits old, so the whole test set is being run here on the merged tree. One gap: no test exercises the new mask or ties its keys to the registry of lock kinds.", "sched", None)],
+          "Pull request 1, opened by the owner's session on 2 December; not merged. The checker found a run-queue lock's kind by scanning every CPU, and checked a core lock against the held sleeping locks one at a time. Both are now one step: the kind from the lock's address, the check from one precomputed mask. The interrupts-off bound at four CPUs falls from 12,012 model steps to 11,113, and no term of it has the number of lock kinds any more. The build without the checker, which nothing used, is gone, as the owner decided on 28 November. Reviewed here: the mask is the old loop exactly (all sixteen keys compared); it merges onto today's main with one conflict, in the plan; its own test results are of a main seventeen commits old, so the whole test set was run here on the merged tree, and passed: no build warning, 245 boot checks, 48 judge programs. Safe to merge; the owner's to say. One gap, no blocker: no test exercises the new mask or ties its keys to the registry of lock kinds.", "sched", None)],
     ]),
     ("H", "Hardware assumptions", "Every run before 1 December was under QEMU's emulator. The first run on real virtualised hardware (KVM on an AMD host) found a stated hardware fact that was false on AMD, now corrected, and left the tests short of clean: 228 of 237 boot checks and 42 of 47 judge programs in the one run made. The cloud machines the sessions run on have no KVM, so what is left needs the owner's host.", [
         [("Finding", "The return from a system call left the user's stack segment wrong on AMD (PEB-1131)",
@@ -200,8 +200,8 @@ LANES = [
 # any other is open.
 DECISIONS = [
     ("May the contract's pinned description of the lending promise be corrected?",
-     "DECIDED by the owner, 2 December: correct it. The statement does not change; the two sentences of its description that are now untrue are being rewritten",
-     [("Y2", "the join landed without touching the pin, so the two sentences are still there")],
+     "DECIDED by the owner, 2 December: correct it. The statement does not change; the two sentences of its description that were untrue are rewritten, landed the same day",
+     [("Y2", "done: the description names the proof and says the promise is the lock's half, joined to the scheduler's")],
      ["Yes: correct the two sentences; the statement they describe is untouched.",
       "No: leave the pinned text as it is and say the same in a note beside it."],
      "The pin is a file holding the exact text of the lock's contract, description included; the build fails if the two differ, and a pinned statement changes only on the owner's word. The description of the lending promise says that nothing proves it of the lending lock's code. Since 30 November something does. It also describes the second promise in terms of a quantity the proof turned out not to use."),
@@ -655,7 +655,7 @@ code {{ font-family: var(--mono); font-size: 0.92em }}
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-12-02, 17:40 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-12-02, 18:25 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>{len(ROAD)}</b><span>items built, {sum(1 for r in ROAD if r[3] == "part")} with open parts</span></div>
     <div class="stat"><b>{len(FLYING)}</b><span>rows in flight, of {rows_total} open ({cards_total} pieces of work)</span></div>

@@ -33,10 +33,9 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (the last whole gate that passed here
-ran on `feb3f9a`, 2026-12-02; on `110e422` the build and the
-differential check were clean and one boot check in 245 failed once,
-`t_netsock`'s frame count, 12 of 12 clean alone, `[PEB-1146]`). The
+**Main is gated and whole** (whole gate last run on `0ca93a3`,
+2026-12-02, clean; one boot check in 245, `t_netsock`'s frame count,
+failed once on `110e422` and 12 of 12 times not, `[PEB-1146]`). The
 gate from the root:
 1. `make` — zero warnings, 88 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`, and
@@ -142,7 +141,10 @@ Linear and `doc/plan-board.html`):
    5–6 hand-counted terms.
 4. **Make lock-order checker cheap (`[PEB-1129]`)**: constant-time
    class lookup and remove `LOCKORDER_CHECK=0` (owner decision,
-   2026-11-28). The 16-class cap (`[PEB-1118]`) is the same code.
+   2026-11-28). Done in pull request 1, not merged: reviewed, and
+   the whole gate passes on it merged onto `110e422`; it takes
+   `INTR_OFF_MAX` at 4 CPUs from 12,012 to 11,113. The 16-class cap
+   (`[PEB-1118]`) is the same code.
 5. **Lending follow-ups**: `lent` is joined to the scheduler's
    `prio_bounded` (`[PEB-1138]`, `lending_joined`); left of it
    (`[PEB-1142]`), the requeue's stretch as a third side of the joint
@@ -185,7 +187,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate last clean at `feb3f9a`; no
+under QEMU TCG, 4 CPUs, its gate clean at `0ca93a3`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
