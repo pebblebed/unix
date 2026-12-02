@@ -924,8 +924,9 @@ the lock's own words and locals) and its one check of the bodies,
     liveness, a body that never returns being a stutter.
   - A bound on a thread's wait: none, the lock barges. A bound on
     the holder's stretch off its CPU, the D those bounds assume:
-    the lending family's, owed (`LendingOwes.lent`; "Priority is
-    lent").
+    for the present bodies, none; it is assumed. For the lending
+    bodies, `LendingOwes.lent`, proved of the lock's own program
+    only, the scheduler not in it (THE LENDING BODIES, below).
   WHAT STAYS ON THE FLAT PROGRAM, the listing with the real bodies
   inlined, and is not had through the contract.
   - A bound counted in instructions (INTR_OFF_MAX, CORE_MAX, a
@@ -1011,16 +1012,103 @@ the lock's own words and locals) and its one check of the bodies,
   instruction each and at no other (`as_they_stand`). In the
   contract that `self` is the turnstile's own local, as it is in
   the C.
-  WHAT THEY STILL OWE. `taken` (stage two): a wanted lock is taken
-  within ACQ_MAX, of lendlock2's program; and with it the tie
-  between that program, which has the bodies as they stand, and
-  the bodies renamed here, which no theorem states (`Lending`
-  holds the two as separate fields). `lent` (stage three): the
-  holder's bound, on the scheduler's ("Priority is lent", below).
-  Until then lending is off: `lockContract`, every carry and
-  adaptive.c are of the present bodies. tools/sealcheck.py keeps
-  lendlock2, its bodies renamed and this leaf from importing the
-  present real bodies, which they do not stand on.
+  WHAT THE LENDING FAMILY GUARANTEES (stages two and three,
+  2026-11-28 to 2026-11-30; Linear PEB-1098). `lending_owes :
+  LendingOwes (lendingLock n)` (adaptive_lending.lean), all three
+  fields; no sorry, no axiom beyond the standard three, and
+  concurrency/adaptive_contract.pin unchanged. Every statement below
+  is of the test program, under sequential consistency, on n <=
+  MAX_CPUS = 8 CPUs, NLOCKS = 3 locks and NCLASS = 3 classes, from
+  any state reached from `init n` (`lendSound`), in steps of the
+  CPUs waited on as model/Progress.lean counts them.
+  The program is the bodies' (`lending_prog_bodies`;
+  lendlock2_equiv.lean, `equiv_reach_fwd`, `equiv_reach_bwd`,
+  `equiv_awaited`, `equiv_live`). `lendProg`, Apart.progApart, 412
+  instructions, holds `compile lendAcquire 15` at pcs 15 to 243 and
+  `compile lendRelease 256` at pcs 256 to 370, and steps in lockstep,
+  one to one, with lendlock2.lean's `prog`, so a bound proved of
+  `prog` is a bound of `lendProg`, the same expression.
+  `behind`: `lending_behind`, above.
+  `taken`: `lending_taken` (adaptive_lending.lean), from
+  `acquire_bounded_from` (lendlock2_progress.lean): while lock l is
+  wanted (`Want`), the CPUs waited on (`AAw S D l`: the holder,
+  then the best candidate to take the lock) take at most
+  ACQ_MAX n S D = PHASE_B_MAX n + (NCLASS - 1) * (HOLD_STEP S D +
+  REL_TAIL n) + HOLD_STEP S D steps before a compare-and-swap takes
+  it. `Want s l` is five clauses, each a hypothesis of the bound:
+  l is a lock (1 to NLOCKS); some CPU is in an acquire of l and no
+  compare-and-swap has taken it; `GoodOp`, the harness's discipline
+  that a CPU holding a lock chooses to release it, the like of the
+  present bound's `GoodPick`; and `NoNest`, that l's holder is not
+  inside a nested acquire (pcs 8 to 243) past its straight-line
+  start (`pushing`). So the count stops when the holder is itself
+  blocked on another lock: of a chain of holders, each waiting for
+  the next, nothing is promised. Witnesses: `lending_acq_awaited`
+  (a wanted lock has a CPU waited on) and `lending_asleep_want` (on
+  2 CPUs a state with a thread asleep on a wanted lock is reached).
+  `lent`: `lending_lent`, from `lent_bounded`
+  (lendlock2_lent.lean): while lock l has a thread enrolled on it
+  and a holder h off its CPU (`HolderOff`: h at pc 382, RUNNABLE,
+  the owner word naming it), the CPUs waited on (`LAwD R T l`) take
+  at most lendD n R T = LEND_BOOST_MAX n + 1 steps. What that
+  counts: until l lends to h at a level at least as good as every
+  thread queued on l (`LendBoosted`), only the CPU of the lending
+  protocol's active phase is waited on (a releaser of l, a walker
+  carrying a stale owner, a thread holding a stale loan in transit,
+  the holder of l's chain inside a window), never h; then h, whose
+  own one step at pc 382 makes it RUNNING. `LendBoosted.epri`: h's
+  effective priority read off its counts is then at least as good
+  as every queued sleeper's level. The scheduler is not in this
+  model: R and T are parameters no term of the bound reads (`LAwD
+  _R _T`, `lendD n _R _T`), and pc 382 is one exchange of h's own
+  CPU, where a theorem of the scheduler's loop would be composed
+  in. `GoodOp` and `NoNest` are not hypotheses of it. Witnesses:
+  `lending_lent_awaited` and `lending_holderOff_reached` (on 2
+  CPUs).
+  Beneath them, lendlock.lean's family proved again of lendlock2's
+  412 instructions, where locks die and thread records are
+  recycled: the view and lists (lendlock2_view, _view_step,
+  _lists: view_reach, queue_lists), the flag, the sleeper, the
+  queue's order and the wake (_flag, _sleep, _fifo, _wake:
+  waiters_flagged, pop_first, wake_order), whom a record lends to
+  and the order (_cand, _order), the ranks and their bounds (_rank,
+  _bound: tenure_bounded, wait_bounded, pop_bounded, wake_bounded,
+  with LEND_SECTION_MAX n b = LEND_OWN * (2n + 1)^(NCLASS - b)), and
+  the cover (_cover, _count, _none, _busy, _level, _whole:
+  hop_lends, lends_counted, epri_covers, counts_exact,
+  lends_or_busy, quiet_lends, level_covers, pop_takes_best,
+  cover_whole, and cover_owner: a held lock with sleepers, no chain
+  lock held on it and no thread in transit, lends to its owner at a
+  level at least as good as every sleeper's).
+  NOT KEPT, OR NOT YET.
+  - The join (PEB-1138). `lent` ends at the holder's own step; that
+    a RUNNABLE holder is then picked is the scheduler's, and the
+    nearest theorem there is scheduler/whole4_prio.lean's
+    `prio_bounded` (scheduler/INVARIANTS.md, "A thread is popped
+    within a bound of its level and better"). No theorem composes
+    the two, so "a holder lent a level runs within a bound that
+    counts no thread below the sleeper" is two theorems and an
+    argument between them. The contract's text of `lent` says more
+    than this instance proves of R and T.
+  - The nested holder (PEB-1139): `NoNest`, above. A holder asleep
+    on a second lock is where lending matters most, and `taken`
+    says nothing there.
+  - x86-TSO (PEB-1140): both bounds are of SC runs only. The present
+    bodies' bounds have their x86-TSO count (adaptive_tso.lean); the
+    lending bodies store plainly, so they need a footprint argument
+    that is not made.
+  - The bound's size (PEB-1141): LEND_SECTION_MAX is exponential in
+    the classes. At n = 4, NCLASS = 3, ACQ_MAX 4 S D is about 2.1
+    million steps plus 3 * (S + D), where the present lock's is
+    S + D + 38 + 4 * CHAIN. The kernel has 16 adaptive classes, and
+    the exponent is the number of classes less one.
+  - The switch (PEB-1099). Lending is off: `lockContract`, every
+    carry and adaptive.c are of the present bodies. The switch waits
+    on PEB-1125's second part, PEB-1138 and PEB-1139; PEB-1140 and
+    PEB-1141 before these bounds are cited of the kernel.
+  tools/sealcheck.py keeps lendlock2, its bodies renamed and this
+  leaf from importing the present real bodies, which they do not
+  stand on.
 
 Priority is lent. A thread's effective priority is its base priority
 or the highest effective priority among the threads asleep on the
@@ -1051,8 +1139,11 @@ scheduler's run queue is entered by the effective priority
 (threads/thread.h, epri), and the record of what is lent is proved
 and emitted ("Lending record", above), but nothing calls it, so the
 effective priority is today always the base and this guarantee is
-not yet kept. Owed: the turnstile's queue by level, the blocker's
-walk, the calls from the adaptive lock's block and release, and the
+not yet kept. Of the lending lock's own program, lendlock2.lean,
+the lock's two bounds are proved, the scheduler outside it ("The
+adaptive lock's contract", WHAT THE LENDING FAMILY GUARANTEES, with
+what they leave open). Owed: the turnstile's queue by level, the
+blocker's walk, the calls from the adaptive lock's block and release, and the
 requeue of a thread whose level changes (the scan it will use,
 lend_epri, is in: "Lending record", above). The lock with all of
 these in it is a model, emitting nothing: concurrency/lendlock.lean,
@@ -1226,7 +1317,15 @@ on, D a function of the number of threads RUNNABLE at or above the
 holder's effective priority and of the tick T, and of nothing below
 that priority. In the lock's model that claim is one exchange of the
 holder's own CPU (adaptive.lean, pc 47), which is where a theorem of
-the loop's program would be composed in. The
+the loop's program would be composed in. The nearest such theorem
+since 2026-11-30 is scheduler/whole4_prio.lean's `prio_bounded`: a
+thread queued at a level of one CPU's queue is popped within
+PRIO_MAX n TS R A, R the threads ahead of it at that level or
+better, A a budget of arrivals at better levels, no worse level
+counted. It is of a thread queued on one CPU's queue, on the tick's
+schedules with that budget; it is not composed with this bound or
+with the lending lock's (`lent`, "The adaptive lock's contract"),
+and D stays assumed (PEB-1138). The
 CPU waited on is the holder,
 then the releaser, or the holder of the chain lock's ticket being
 served while the releaser spins behind it, or a thread on its way to

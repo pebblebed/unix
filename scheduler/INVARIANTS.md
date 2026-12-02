@@ -178,11 +178,17 @@ emptied by other CPUs' picks; the thread claimed is the oldest of
 the best non-empty level of the queue it is taken from
 (root_live4.lean: claim_bounded, pick_best, claimed_running). On
 the tick's schedules, which the kernel's are read to be, not proved.
-NOT promised of this loop: that a given thread is claimed within a
-bound that counts only its peers (FIFO among equals: root_fair3's
-peers_bounded, and whole3_q's with requeues beside it), and how many
-passes a listed thread waits (whole3_pass's passes_bounded): both
-are theorems of the loop before only (L3b, cut).
+By level, of this loop (whole4_prio.lean, since 2026-11-30): a
+thread queued at a level of one CPU's queue, R threads ahead of it
+at that level or better, is popped by a pick within
+PRIO_MAX n TS R A = (R + A + 2) * (LIVE_MAX n TS + 1), A a budget of
+arrivals at better levels, no thread below its level counted
+(prio_bounded, prio_bounded_top, prio_fair; "A thread is popped
+within a bound of its level and better", below, has what each
+assumes). Starvation freedom among peers is its case A = 0.
+NOT promised of this loop: how many passes a listed thread waits
+(whole3_pass's passes_bounded), and the peers' bound with requeues
+beside it (whole3_q's): theorems of the loop before only (L3b, cut).
 Conservation, of every reachable state (whole4_thm.lean): a RUNNABLE
 thread is on exactly one FIFO and a thread on a FIFO is RUNNABLE or
 at its enqueue's last store (runnable_queued, queued_runnable); a
@@ -214,18 +220,27 @@ Who takes what from here.
   owner_unique. The join is not a theorem: the lock's programs and
   this one are two programs, and the switch between them is the
   trusted line.
-  `LendingOwes.lent` (the same file): while a lock has a sleeper and
-  a holder off its CPU and able to run, the holder is claimed within
-  lendD R T, R the threads able to run at or above the best
-  sleeper's effective priority. From here it can take: the claim
-  within LIVE_MAX n T of the oldest of the best level (above), and
-  that the enqueue files a thread at the level its counts say, read
-  under the queue's lock (runqueue3_thm.lean, runqueue3_lent.lean). It
-  CANNOT yet take,
-  of this loop, the count of the R peers ahead (peers_bounded) or
-  the requeue beside the pass (whole3_q's family is of
-  sched_requeue, which nothing calls): those are L3b and the lending
-  switch's own lemma, with RQ_UNDER re-stated for a lender
+  `LendingOwes.lent` (the same file) reads: while a lock has a
+  sleeper and a holder off its CPU and able to run, the holder is
+  claimed within lendD R T, R the threads able to run at or above
+  the best sleeper's effective priority. What is proved of the
+  lending lock (concurrency/adaptive_lending.lean, lending_lent) is
+  of the lock's own program, in which this loop is not: the lending
+  protocol's steps to lend the holder at least the best sleeper's
+  level, then the holder's own step back to RUNNING; R and T are in
+  no term of the bound (concurrency/INVARIANTS.md, "The adaptive
+  lock's contract"). From here it can take: the claim within
+  LIVE_MAX n T of the oldest of the best level (above); a pop of a
+  thread queued at a level within PRIO_MAX n TS R A, nothing below
+  that level counted (whole4_prio.lean, prio_bounded); and that the
+  enqueue files a thread at the level its counts say, read under the
+  queue's lock (runqueue3_thm.lean, runqueue3_lent.lean). No theorem
+  joins the lock's bound to prio_bounded (PEB-1138): "a holder lent
+  a level runs within a bound that counts no thread below the
+  sleeper" is two theorems and an argument between them. It CANNOT
+  yet take the requeue beside the pass (whole3_q's family is of
+  sched_requeue, which nothing calls): that is the lending switch's
+  own lemma, with RQ_UNDER re-stated for a lender
   (concurrency/INVARIANTS.md, "Rank order").
 
 WHAT THE KERNEL RUNS, AND WHAT THE LOOP'S THEOREMS ARE OF (PLAN.md,
@@ -278,8 +293,11 @@ Of it, since G8p's second part (2026-11-28):
   same name in the module above is the one of the running text.
   NOT OF THE RUNNING TEXT, and why (G8p's L3b, cut): the theorems
   that speak of the ghost queue or the ghost lists ALONG A TRACE:
-  Starvation freedom among peers (root_fair3.lean: peers_bounded,
-  peers_fair, leaves_by_pop), the wake list's count of passes and
+  root_fair3.lean's peers_bounded and peers_fair as they are stated
+  (starvation freedom among peers is of the running text since
+  2026-11-30 by another proof, whole4_prio.lean's, with the FIFOs
+  read through the refinement at each state: fifo_step,
+  leaves_by_pop, prio_bounded), the wake list's count of passes and
   what leaves a list (whole3_pass.lean: passes_bounded,
   unlisted_runnable), and the drain's takes (whole3_live.lean:
   drain_takes_rest, drain_takes, drained, drain_leaves, chain_out).
@@ -386,10 +404,20 @@ level at its tail, so the levels are FIFOs in fact. Threads of lower
 priority than some runnable thread may be starved by it; that is by
 design, and is the only form of starvation the scheduler permits.
 Proved (scheduler/root_fair3.lean: peers_bounded, peers_fair;
-fifo_step, leaves_by_pop) of the same program on Liveness's
+fifo_step, leaves_by_pop) of the loop before on Liveness's
 schedules, in steps of the CPUs waited on: (p + 2) * (LIVE_MAX n TS +
 1), a round of Liveness for each thread ahead, one for the thread
-itself, and one for a claim under way when the count begins. Until
+itself, and one for a claim under way when the count begins. Of the
+loop the kernel runs (scheduler/whole4_prio.lean, since 2026-11-30):
+fifo_step and leaves_by_pop again, and the same bound as
+prio_bounded's case A = 0, R being p when nothing is queued at a
+better level (ahead_of_peers; "A thread is popped within a bound
+of its level and better", below). The two
+differ in what they ask: root_fair3's counts while nothing outranks
+the thread and stops when something does; whole4_prio's asks of the
+schedule that nothing arrive at a better level, before the count
+began or during it. The file's header calls the case peers_bounded;
+no theorem of that name is stated of whole4 (PEB-1130). Until
 2026-11-11 this read "a runnable thread with N - 1 runnable peers on
 the same CPU runs within N * T + INTR_OFF_MAX + CORE_MAX + S": the
 masked stretch, the preemption-off stretch and the scheduler's pass
@@ -434,6 +462,36 @@ run, which the section's preempt_disable is read, not proved, to
 give; and the agents' calls are of any thread and any level, the
 lending walk's being among them not yet a theorem (PLAN.md, row B1b,
 G8).
+
+A thread is popped within a bound of its level and better (Linear
+PEB-1098, stage three; scheduler/whole4_prio.lean, of the loop the
+kernel runs). A thread queued at a level of CPU d's queue, pinned or
+stealable, is popped by a pick that then claims it within
+PRIO_MAX n TS R A = (R + A + 2) * (LIVE_MAX n TS + 1) steps of the
+CPUs d waits on (prio_bounded). R is `ahead`: the threads ahead of
+it at its level, those on better levels of its queue, and for the
+stealable queue every thread on d's pinned queue, which the pick
+serves first; no thread on a worse level is counted. A is a budget
+of arrivals onto those better queues and levels; arrivals at its own
+level and at worse ones are not limited, and their threads may run.
+What it assumes: n <= NCPU and a level below NPRIO; the thread stays
+queued at that level of d's queue (`PrioQueued`) for as long as it
+is counted; and the schedule is the tick's, sched TS, with the
+budget as one discipline (`schedPrio`), from the start of the run:
+the state the count begins at is reached by a run of that discipline
+whose budget is A at both ends, so that run had no arrival at a
+better level either. Not assumed: anything of lending, which is off;
+a requeue, which this program has none of. prio_bounded_top: at
+level 0 of the pinned queue nothing is better, and every schedule of
+sched TS keeps a budget of 0, so (p + 2) * (LIVE_MAX n TS + 1) holds
+there with no hypothesis on arrivals. prio_fair: where every CPU
+steps in every F steps, the thread leaves its queue within
+F * PRIO_MAX n TS R A steps of all CPUs. NOT joined to the adaptive
+lock: the lending lock's `lent` bound is of the lock's own program,
+in which this loop is not, and no theorem composes the two (PEB-1138;
+"Who takes what from here", at the head of these Guarantees). Nor is
+this "Preemption is bounded" below: it bounds the pop of a queued
+thread, not when the thread a CPU runs gives way to it.
 
 Fairness. Among peers that are continuously runnable or running on one
 CPU, no thread's lag ever exceeds TS in magnitude. Time a thread spends
@@ -486,7 +544,9 @@ Also measured there, and no part of placement: a thread alone at its
 level on a CPU gives it up at the end of each slice to a thread of a
 worse level queued there, until that thread blocks or is preempted,
 because the pass picks before the outgoing thread is queued again
-(loop.c) and the outgoing thread's enqueue sets no need-resched. With
+(loop.c, emitted from loop.lean: proved code, the inversion in it;
+Linear PEB-1137) and the outgoing thread's enqueue sets no
+need-resched. With
 the boot exercise's busy threads (level 2) queued, a level-1 spinner
 had its CPU for 82 of 90 ticks at the median and for 61 or fewer in a
 tenth of the 320 measured (the two shared CPUs among them).
@@ -747,8 +807,9 @@ it and what is still of whole3.lean's text is "What the kernel
 runs" at the head of these Guarantees (the pass's bound, where a
 thread is, and since G8p's L3 the tick's, the root's, the
 reschedule interrupt's and the x86-TSO theorems are of the running
-text; starvation freedom among peers and the wake list's count of
-passes are not, PLAN.md, G8p, L3b).
+text, and since 2026-11-30 the bound by level and starvation freedom
+among peers, whole4_prio.lean's; the wake list's count of passes is
+not, PLAN.md, G8p, L3b).
 On a boot (test/boot's case "requeue"; arch/x86_64/INVARIANTS.md,
 "boot/start.c's requeue exercise"): movers on every CPU count a
 loan to a yielding thread, requeue it, count the loan back and

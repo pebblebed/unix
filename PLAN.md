@@ -33,13 +33,12 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (whole gate last run on `39e4d8e`,
-2026-11-28 21:11 UTC; later commits that day are documents and the
-board only). The gate from the root:
+**Main is gated and whole** (whole gate last run on `b6e7a20`,
+2026-12-01). The gate from the root:
 1. `make` — zero warnings, 88 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`, and
    `Guarantees.lean`.
-2. `test/boot/run.sh build/kernel.bin` — 237 boot checks across SMP
+2. `test/boot/run.sh build/kernel.bin` — 238 boot checks across SMP
    QEMU boots.
 3. `test/diff/run.sh build/kernel.bin` — 48 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
@@ -51,7 +50,7 @@ name of the item and its Linear ID in brackets (`[PEB-XXXX]`), not
 internal grain codes, and explain repo-specific terms (pin, seal,
 carry) when used.
 
-**Recent core completions (2026-11-28)**:
+**Recent core completions (2026-11-28 to 2026-12-01)**:
 - **Scheduler proof port (`[PEB-1095]`, `whole4*`) — DONE**: safety,
   pass bounds (`SCHED_MAX_C 4 = 10,383` checked / `4,883` unchecked),
   `INTR_OFF_MAX` (`12,012` checked / `6,141` unchecked at 4 CPUs),
@@ -62,88 +61,93 @@ carry) when used.
   lock-body changes break 0 hand-written lines above the lock.
 - **Address-space hardening (`[PEB-1112]`) — DONE**: emitted
   `space_protect` and `space_unmap_run` panic on non-frame entries.
-- **Priority lending, Stages 1–3 (`[PEB-1098]`) — DONE**: all three
-  obligations of `LendingOwes (lendingLock n)` (`behind`, `taken`,
-  `lent`) are proved in `concurrency/adaptive_lending.lean` over
-  `lendlock2` (`concurrency/lendlock2_progress.lean`,
-  `concurrency/lendlock2_whole.lean`, `concurrency/lendlock2_lent.lean`),
-  beside priority-filtered scheduler liveness on `Whole4`
-  (`scheduler/whole4_prio.lean`, `prio_bounded`, zero dependence on
-  lower-priority threads). Lending stays off in the kernel until the
-  switch (`[PEB-1099]`, gated on `[PEB-1125]` pt. 2).
+- **Priority lending, Stages 1–3 (`[PEB-1098]`) — proved, with open
+  qualifications**: `lending_owes : LendingOwes (lendingLock n)`
+  (`concurrency/adaptive_lending.lean`, 20 new `lendlock2_*` modules);
+  no `sorry`, no new axiom, the pin unchanged; `lendlock2_equiv.lean`
+  ties the 412-instruction program to the bodies. `taken`: a wanted
+  lock is taken within `ACQ_MAX n S D`, of a harness whose holders
+  release (`GoodOp`) and only while the holder is not blocked in a
+  nested acquire (`NoNest`, `[PEB-1139]`); SC only (`[PEB-1140]`);
+  exponential in the lock classes, at n = 4 with 3 classes about 2.1
+  million steps plus 3(S + D), and the kernel has 16 (`[PEB-1141]`).
+  `lent`: the protocol's own steps to lend an off-CPU holder the best
+  sleeper's level are bounded; the scheduler is not in that model,
+  its half is `prio_bounded` (below), and no theorem joins the two
+  (`[PEB-1138]`). Lending stays off.
+- **The scheduler's priority-filtered bound
+  (`scheduler/whole4_prio.lean`)**: on the loop the kernel runs, a
+  thread queued at a level of one CPU's queue is popped within
+  `PRIO_MAX n TS R A`, counting only threads at its level or better,
+  `A` a budget of arrivals at better levels. Not joined to the lock
+  (`[PEB-1138]`).
+- **`IA32_STAR` and the first KVM run (`[PEB-1131]`)**: the sysret
+  base now has RPL 3, so AMD loads the user SS. The axiom in
+  `arch/x86_64/INVARIANTS.md` said SYSRETQ gives SS RPL 3, false on
+  AMD; corrected. Found by the first run under KVM on an AMD host.
+- **Placement at creation (`[PEB-724]`)**: a new unpinned thread is
+  made runnable on its creator's next CPU in turn (`scheduler/sched.c`,
+  `make_runnable`; trusted C, nothing proved). Judge `user/t_spread_c`
+  in the differential gate.
 
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):
-1. **Futex self-requeue bug (`[PEB-1127]`)**: `uaddr == uaddr2` loops
+1. **Slice-end priority inversion (`[PEB-1137]`)**: a thread alone at
+   its level gives its CPU at each slice's end to a worse level queued
+   there (the pass picks before the outgoing thread is queued again),
+   in proved code (`scheduler/loop.lean`). Best designed with pull by
+   level (`[PEB-726]`).
+2. **KVM/AMD failures (`[PEB-1134]`–`[PEB-1136]`)**: need the owner's
+   AMD host (the cloud containers have no `/dev/kvm`). Each is probably
+   a hardware assumption TCG forgave; the named list of hardware
+   assumptions should say where each was exercised: TCG, KVM/AMD,
+   KVM/Intel.
+3. **Futex self-requeue bug (`[PEB-1127]`)**: `uaddr == uaddr2` loops
    up to `count` (up to ~2B trips); write failing judge first, fix in
    `scheduler/sleepq.lean`.
-2. **Audit hand-counted `INTR_OFF_MAX` terms (`[PEB-1128]`)**:
+4. **Audit hand-counted `INTR_OFF_MAX` terms (`[PEB-1128]`)**:
    return-to-ring-3 was off by 3x (40 -> 122); re-derive the remaining
    5–6 hand-counted terms.
-3. **Make lock-order checker cheap (`[PEB-1129]`)**: constant-time
+5. **Make lock-order checker cheap (`[PEB-1129]`)**: constant-time
    class lookup and remove `LOCKORDER_CHECK=0` (owner decision,
    2026-11-28). The 16-class cap (`[PEB-1118]`) is the same code.
-4. **Scheduler port follow-ups (`[PEB-1130]`)**: `L3b` (peer
-   starvation-freedom and wake-list pass count on `whole4`), re-tally
-   `Guarantees` scorecard under the named hardware-assumptions list,
-   assert preemption count covers held locks, and port `life2` onto
-   `whole4`.
-5. **Priority lending switch (`[PEB-1099]`)**: emit and switch
-   `adaptive.c` to `lendlock2` once `[PEB-1125]` pt. 2 lands (never
-   `origin/wip/G8s`). Proof stages 1–3 (`[PEB-1098]`) are done.
-6. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
+6. **Lending follow-ups**: join `lent` to the scheduler's
+   `prio_bounded` (`[PEB-1138]`); a holder blocked in a nested acquire
+   (`[PEB-1139]`); then x86-TSO (`[PEB-1140]`) and the bound's size
+   (`[PEB-1141]`).
+7. **Scheduler port follow-ups (`[PEB-1130]`)**: peer starvation
+   freedom on `whole4` is now `whole4_prio.lean`'s `prio_bounded` at
+   `A = 0`, not yet a theorem of its own there. Left: the wake list's
+   pass count on `whole4`, re-tally the `Guarantees` scorecard under
+   the named hardware-assumptions list, assert the preemption count
+   covers held locks, port `life2`.
+8. **Priority lending switch (`[PEB-1099]`)**: emit and switch
+   `adaptive.c` to `lendlock2` (never `origin/wip/G8s`). Gated on
+   `[PEB-1125]` pt. 2, `[PEB-1138]` and `[PEB-1139]`; `[PEB-1140]` and
+   `[PEB-1141]` before its bounds are cited.
+9. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
    proofs from the abstract lock contract rather than inlined listings;
    a precondition of the lending switch (the lending lock stores
    plainly, see `[PEB-1099]`).
-7. **More contracts & core emission (`[PEB-1123]`, `[PEB-1111]`,
+10. **More contracts & core emission (`[PEB-1123]`, `[PEB-1111]`,
    `[PEB-1118]`)**: contracts for `vnode_get`/`vnode_put`, thread
    identity join, emit `mm` locking skeletons from `proc/mm_calls.lean`,
    expand the 16-class lock-order cap, space-set shrink (`[PEB-730]`),
    signals (`[PEB-1086]`/`[PEB-1087]`), proc wait channel (`[PEB-1091]`).
 
 
-Status: core-hardening phase (2026-11-28). The kernel runs on x86_64
-under QEMU TCG (4 CPUs; no bare-metal runs yet; `arch/aarch64/` and
-`arch/riscv/` are spec-only). Under KVM on an AMD host
-(`PUNIX_ACCEL=kvm`, 2026-12-01, after the `IA32_STAR` fix) it boots
-and runs, but the gate there is not clean: 228 of 237 boot checks
-and 42 of 47 differential programs passed in the one run made, the
-failures not all explained (`t_sigret`'s `fp_mxcsr` differs from the
-reference; a blocked-signal check failed; `[PEB-1134]` to
-`[PEB-1136]`). Under TCG two checks failed now and then, `t_epoll`
-past its 12 s (`[PEB-1132]`) and `t_touch`'s "on every cpu"
-(`[PEB-1133]`), and both were where threads are put: a thread was
-made on its creator's CPU and left there while the other CPUs ran the
-boot exercise's busy threads of a worse level. Measured 2026-12-01,
-40 boots a kernel: with the busy threads off neither happened; with
-them, `t_epoll` passed 12 s in 3 boots of 80 and `t_touch` needed 7 to
-9 batches at the median and up to 65 of its 100.
-
-Placement at creation (sp2, `[PEB-724]`, 2026-12-01): a new unpinned
-thread is made runnable on its creator's next CPU in turn
-(`scheduler/sched.c`, `make_runnable`; trusted C, nothing proved
-anew; `scheduler/INVARIANTS.md`, "A thread's home"). After it, 40
-boots: `t_touch` one batch in every boot, `t_epoll` 9.2 s at most.
-Judge `user/t_spread_c` in the differential gate. It is where a
-thread starts and not a guarantee: two things measured beside it are
-open, both sp4's ground (`[PEB-726]`). A CPU idle for an instant
-steals a new thread and a later one lands beside it (2 makings of
-80). And a thread alone at its level gives its CPU at each slice's
-end to a worse level queued there (the pass picks before the
-outgoing thread is queued again; `[PEB-1137]`): a level-1 spinner had 82 of 90
-ticks at the median.
-
-The judges after it (2026-12-01). `user/t_touch.c` no longer asks
-that the process be on every CPU, which was placement's question and
-is `t_spread_c`'s now: its control asks only that the flush count
-counts, shows how many CPUs the space was on, and its race is asked
-to have been one (racers on two CPUs at once, by the turns they
-count; up to five makings). 80 boots on four CPUs: every count as
-asked, four CPUs and a race at the first making in all; on one CPU
-the counts hold and the race is said not to be one. Both harnesses
-say "out of time" (the lines that came agree and stop short, or the
-line waited for never came) apart from a wrong line, and count each;
-both fail the run as before.
+Status: core-hardening phase (2026-12-01). The kernel runs on x86_64
+under QEMU TCG, 4 CPUs, its gate clean at `b6e7a20`; no bare-metal
+runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only. Under KVM
+on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
+runs, but the gate is not clean: 228 of 237 boot checks and 42 of 47
+differential programs in the one run made (`[PEB-1134]`–`[PEB-1136]`).
+Placement at creation (`[PEB-724]`) and a `t_touch` that no longer
+judges placement ended, in the boots measured since, the TCG flakes
+of `t_epoll` and `t_touch` (`[PEB-1132]`, `[PEB-1133]`). The slice-end
+priority inversion (`[PEB-1137]`) is open. Measurements: commits
+`6b54af4`, `5064c59`, `db17a6d` and `b6e7a20`, and
+`scheduler/INVARIANTS.md`, "A thread's home".
 
 What runs
 ---------
@@ -166,7 +170,7 @@ What runs
 Verification snapshot
 ---------------------
 
-- **Footprint**: 801 Lean files (~469k lines); 0 custom axioms
+- **Footprint**: 822 Lean files (~494k lines); 0 custom axioms
   (`propext`, `Classical.choice`, `Quot.sound` only, pinned via
   `#guard_msgs`), no active `sorry`s.
 - **Emitted vs. trusted**: ~34% of kernel C/S/H lines (88 gated
@@ -213,8 +217,8 @@ Milestone summary
 | Area | Status | Notes / Pointer |
 | --- | --- | --- |
 | Boot, SMP, APIC, interrupts, handoff (M1–M6) | Done | 4-CPU QEMU TCG; `arch/x86_64/` |
-| Scheduler core, wake batching, sleepq, `INTR_OFF_MAX` | Core done | `[PEB-1127]`, `[PEB-1128]`, `L3b` |
-| Adaptive lock, contracts & seal, priority lending | Proofs done | Contract sealed; `[PEB-1098]` done; switch `[PEB-1099]` awaits `[PEB-1125]` pt. 2 |
+| Scheduler core, wake batching, sleepq, `INTR_OFF_MAX` | Core done | `[PEB-1137]`, `[PEB-1127]`, `[PEB-1128]`, `[PEB-1130]` |
+| Adaptive lock, contracts & seal, priority lending | Proved with open qualifications | Contract sealed; `[PEB-1098]` proved, open `[PEB-1138]`–`[PEB-1141]`; switch `[PEB-1099]` awaits `[PEB-1125]` pt. 2, `[PEB-1138]`, `[PEB-1139]` |
 | Lock-order checker | Permanent | Optimize & drop unchecked build (`[PEB-1129]`) |
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |
 | Threads, processes, `mm`, exec, signals | Mostly done | `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |

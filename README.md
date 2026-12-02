@@ -398,15 +398,19 @@ Map of the source tree:
                          `present_behind`, `Caller.frame`,
                          `present_live`), and write no interrupt flag
       adaptive_lending.lean  a leaf for the lending bodies (Linear
-                         PEB-1098, stage one): lendlock2's acquire and
-                         release, their names made the lock's own,
-                         stand behind the same contract
+                         PEB-1098, stages one to three): lendlock2's
+                         acquire and release, their names made the
+                         lock's own, stand behind the same contract
                          (`lending_behind`), and the counter is
                          carried to them by it; as they stand they
                          do not, by one instruction each
-                         (`as_they_stand`). Safety only; lending is
-                         off and `lockContract` is the present
-                         bodies'
+                         (`as_they_stand`). `lending_owes`: the
+                         three fields of `LendingOwes`, the bounds
+                         of the test program under SC only, with
+                         open qualifications
+                         (concurrency/INVARIANTS.md, "The adaptive
+                         lock's contract"). Lending is off and
+                         `lockContract` is the present bodies'
       adaptive_contract.pin  the contract's statements as they
                          elaborated, recorded; tools/contractpin.py
                          compares on every make
@@ -419,7 +423,8 @@ Map of the source tree:
                          of its text (`Sections.mutex`), what other
                          bodies owe to stand behind the contract
                          (`Behind`) and what the lending family owes
-                         (`LendingOwes`, stated, not proved), the
+                         (`LendingOwes`; adaptive_lending.lean
+                         proves it), the
                          liveness side by name (`Live`); statements
                          only, nothing of the real lock imported
       adaptive_nest.lean the same exclusion for nested sections, of
@@ -469,12 +474,33 @@ Map of the source tree:
                          and thread records that are recycled
                          (G8s, G8t): 412 instructions, its
                          first layer proved (lendlock2_inv, _data,
-                         _step), the rest of its family owed
-                         (PEB-1098, stage two)
+                         _step); the rest of its family, under SC,
+                         on at most MAX_CPUS CPUs (PEB-1098):
       lendlock2_apart.lean  lendlock2's acquire and release as they
                          enter the adaptive lock's contract: their
                          28 locals and 18 words `ll_<name>`, the
                          turnstile's own `self` a local of its own
+      lendlock2_equiv.lean  the program with the bodies renamed
+                         apart steps in lockstep with lendlock2's,
+                         so its bounds carry over unchanged
+      lendlock2_view.lean, _view_step, _lists  every state seen as
+                         turnstile2.lean's, its queues lists
+      lendlock2_flag.lean, _sleep, _fifo, _wake  the flag, the
+                         sleeper's side, the queue's order, the wake
+      lendlock2_cand.lean, _order  whom a record lends to; the
+                         chain locks taken in ascending order
+      lendlock2_rank.lean, _bound  a CPU's rank and the chain
+                         locks' bounds, LEND_SECTION_MAX
+                         exponential in the classes
+      lendlock2_cover.lean, _count, _none, _busy, _level, _whole
+                         the cover: a lock with sleepers lends, at
+                         least every sleeper's level, to its owner
+      lendlock2_progress.lean  a wanted lock is taken within
+                         ACQ_MAX (acquire_bounded_from), while its
+                         holder is in no nested acquire
+      lendlock2_lent.lean  an off-CPU holder is lent the best
+                         sleeper's level within LEND_BOOST_MAX
+                         (lent_bounded); the scheduler not in it
       lendlock_text.lean the lending models' locks print as
                          adaptive.c, cut out of the two models so
                          that they import nothing of the adaptive
@@ -873,6 +899,11 @@ Map of the source tree:
                          drain's and a tenure's bounds; someone is
                          always waited on, so the pass under a
                          scheduler (schedule_fair)
+      whole4_prio.lean   a queued thread is popped within
+                         PRIO_MAX n TS R A, counting only threads
+                         at its level or better (prio_bounded,
+                         prio_bounded_top, prio_fair); not joined
+                         to the lock's bounds
       loop_irq4.lean     the tick brings a CPU of this loop to its
                          drain (enter_bounded); loop_mark4.lean, a
                          marked CPU within one arrival
