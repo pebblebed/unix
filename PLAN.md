@@ -152,10 +152,16 @@ Linear and `doc/plan-board.html`):
    nested acquire (`[PEB-1139]`, proved as "taken by somebody": the
    lock barges, so a bound for a given waiter needs the hand-off,
    `[PEB-1144]`: the release hands the lock to a waiter that has
-   lost once, owner decision 2026-12-02; two routes to it are being
-   measured, a true hand-off, which changes a pinned statement, and
-   a reservation, which does not); then x86-TSO (`[PEB-1140]`) and
-   the bound's size (`[PEB-1141]`).
+   lost once, owner decision 2026-12-02. Measured on scratch: a
+   true hand-off cannot stand behind the contract (the refinement
+   checker has no rule for a release that names the next owner;
+   weeks, the pin and every client change); a reservation can
+   (`Behind` by one `decide`, eleven to thirteen days), and bounds a
+   waiter that has lost by one pass for each thread already at the
+   lock's door. A gate word, exact behind the unchanged contract at
+   a cost on the uncontended path, is being measured; the route is
+   the owner's to choose); then x86-TSO (`[PEB-1140]`) and the
+   bound's size (`[PEB-1141]`).
    The boot gate's requeue case failed 8 boots in 40 on a margin of
    its own ("none has waited more than 2 rounds", no theorem): a
    loan made and returned re-links a queued thread at the tail of
@@ -163,8 +169,10 @@ Linear and `doc/plan-board.html`):
    case judges "no thread is lost" in a stretch with no requeue
    (`[PEB-1143]`; 40 boots in 40 pass). Where a thread rejoins its
    line when a loan is taken back is open with the owner
-   (`[PEB-1099]`); recommended: the back, with "at most once a wait"
-   proved (it follows from the hand-off) and a panic until it is.
+   (`[PEB-1099]`); recommended: the back, with the count per wait
+   proved and a panic past it. Measured: 85 in 100 of those who
+   lose a loan so are releasers, 15 passed waiters (more than once
+   a wait today; the hand-off bounds it).
 6. **Scheduler port follow-ups (`[PEB-1130]`)**: peer starvation
    freedom on `whole4` is now `whole4_prio.lean`'s `prio_bounded` at
    `A = 0`, not yet a theorem of its own there. Left: the wake list's
