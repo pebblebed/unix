@@ -121,9 +121,9 @@ Linear and `doc/plan-board.html`):
    class lookup and remove `LOCKORDER_CHECK=0` (owner decision,
    2026-11-28). The 16-class cap (`[PEB-1118]`) is the same code.
 6. **Lending follow-ups**: `lent` is joined to the scheduler's
-   `prio_bounded` (`[PEB-1138]`, `lending_joined`); left of it, the
-   requeue's stretch as a third side of the joint run, and deriving
-   the interface `JoinAssumes`; a holder blocked in a
+   `prio_bounded` (`[PEB-1138]`, `lending_joined`); left of it
+   (`[PEB-1142]`), the requeue's stretch as a third side of the joint
+   run, and deriving the interface `JoinAssumes`; a holder blocked in a
    nested acquire (`[PEB-1139]`, in flight: the lock barges, so the
    bound through a chain is "taken by somebody", not by a given
    waiter); then x86-TSO (`[PEB-1140]`) and the bound's size
@@ -231,7 +231,7 @@ Milestone summary
 | --- | --- | --- |
 | Boot, SMP, APIC, interrupts, handoff (M1–M6) | Done | 4-CPU QEMU TCG; `arch/x86_64/` |
 | Scheduler core, wake batching, sleepq, `INTR_OFF_MAX` | Core done | `[PEB-1137]`, `[PEB-1127]`, `[PEB-1128]`, `[PEB-1130]` |
-| Adaptive lock, contracts & seal, priority lending | Proved with open qualifications | Contract sealed; `[PEB-1098]` proved, open `[PEB-1138]`–`[PEB-1141]`; switch `[PEB-1099]` awaits `[PEB-1125]` pt. 2, `[PEB-1138]`, `[PEB-1139]` |
+| Adaptive lock, contracts & seal, priority lending | Proved with open qualifications | Contract sealed; `[PEB-1098]` proved, joined to the scheduler under an assumed interface (`[PEB-1138]`), open `[PEB-1139]`–`[PEB-1142]`; switch `[PEB-1099]` awaits `[PEB-1125]` pt. 2, `[PEB-1138]`, `[PEB-1139]` |
 | Lock-order checker | Permanent | Optimize & drop unchecked build (`[PEB-1129]`) |
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |
 | Threads, processes, `mm`, exec, signals | Mostly done | `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |
