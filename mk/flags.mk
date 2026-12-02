@@ -20,10 +20,12 @@ LAKE    := $(call find_tool,lake)
 # processes as there are cores and each lean elaborates a module's
 # theorems in parallel; on the large modules that is tens of
 # gigabytes at once. LEAN_THREADS caps both pools (lake's and each
-# lean's read LEAN_NUM_THREADS); raise it on a machine with memory to
-# spare: make LEAN_THREADS=8. lakefile.toml caps each lean process's
-# own memory, and tools/lean-guard.sh is the watchdog behind both.
-LEAN_THREADS ?= 2
+# lean's read LEAN_NUM_THREADS). The default suits a 32-core / 122 GB
+# machine (8 jobs x 8 threads = 64 threads on 32 cores, <= 64 GB of
+# heap); raise it on a machine with memory to spare, lower it on a small
+# one. lakefile.toml caps each lean process's own memory, and
+# tools/lean-guard.sh is the watchdog behind both.
+LEAN_THREADS ?= 8
 export LEAN_NUM_THREADS := $(LEAN_THREADS)
 
 TARGET  := --target=x86_64-unknown-none-elf

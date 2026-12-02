@@ -2,7 +2,7 @@
 # root lakefile, the root Makefile and the gate do not know it, and the
 # main tree keeps having no outside dependency.
 name = "lasso_trial"
-weakLeanArgs = ["--memory=6144"]
+weakLeanArgs = ["--memory=8192"]
 defaultTargets = ["lasso_trial"]
 
 [[require]]

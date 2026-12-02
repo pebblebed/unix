@@ -189,7 +189,7 @@ def run_lean(text):
         t.write(text)
         name = t.name
     try:
-        r = subprocess.run(["lean", "--memory=6144", "-j", "1", name], capture_output=True, text=True,
+        r = subprocess.run(["lean", "--memory=8192", "-j", "1", name], capture_output=True, text=True,
                            env=lean_env(), cwd=ROOT, timeout=900)
     finally:
         os.unlink(name)
@@ -763,7 +763,7 @@ def main():
         jobs.append((name, module, emitted, deps,
                      lambda module=module, fns=fns, ctx=ctx: dump_extra(module, fns, ctx)))
     from concurrent.futures import ThreadPoolExecutor
-    workers = max(1, int(os.environ.get("LEAN_THREADS", "2")))
+    workers = max(1, int(os.environ.get("LEAN_THREADS", "8")))
     with ThreadPoolExecutor(workers) as pool:
         got = list(pool.map(lambda j: cached(j[0], j[3], j[4]), jobs))
     for (name, path, emitted, _, _), (d, err) in zip(jobs, got):

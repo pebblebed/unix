@@ -135,9 +135,11 @@ Rules that follow
   run `~/.elan/bin/lake build <dir>.<mod>` directly. Proof-only
   modules not imported by a generator must be listed in their
   directory Makefile's `lake build` line (enforced by `lean-roots.py`).
-- **Two knobs, two pools**: `LEAN_THREADS` (default 2) caps Lean jobs
+- **Two knobs, two pools**: `LEAN_THREADS` (default 8) caps Lean jobs
   and threads; `make -jN` parallelizes C/user compilation only. On a
-  4-core 16 GB machine, use `make -j4` (leaving `LEAN_THREADS=2`).
+  32-core / 122 GB machine, use `make -j32` (leaving `LEAN_THREADS=8`).
+  On a small machine, lower both (e.g. 4-core / 16 GB: `make -j4`,
+  `LEAN_THREADS=2`).
 
 
 Memory
@@ -146,15 +148,15 @@ Memory
 Large Lean step theorems can exhaust RAM if run unconstrained. Three
 guards are in place:
 
-1. `LEAN_THREADS=2` (`mk/flags.mk`, exported as `LEAN_NUM_THREADS`).
-   Outside `make`, export `LEAN_NUM_THREADS=2` and pass `-j 2` to
-   direct `lean` invocations.
-2. `weakLeanArgs = ["--memory=6144"]` in `lakefile.toml` (6 GB cap per
+1. `LEAN_THREADS=8` (`mk/flags.mk`, exported as `LEAN_NUM_THREADS`).
+   Outside `make`, export `LEAN_NUM_THREADS` and pass `-j` to
+   direct `lean` invocations (e.g. `-j 8`).
+2. `weakLeanArgs = ["--memory=8192"]` in `lakefile.toml` (8 GB cap per
    `lean` process). Treat OOM as a proof to restructure, not a cap to
    raise.
 3. `tools/lean-guard.sh` kills the largest `lean` process if aggregate
-   memory passes its ceiling (useful on macOS, where `ulimit -v` is
-   not enforced).
+   memory passes its ceiling (default 65536 MB; useful on macOS, where
+   `ulimit -v` is not enforced).
 
 Run **one Lean/Lake job at a time** per workspace (Lake does not lock
 `.lake`). A clean `make` from an empty `.lake` takes > 2 hours on

@@ -12,7 +12,7 @@
 # repository root:
 #   1. print the program: copy dispatch.lean up to `def prog`, append
 #      `#eval IO.println (progEqSource prog)`, run
-#      `lake env lean -j 2 -M 6144` on the copy, keep the output;
+#      `lake env lean -j 8 -M 8192` on the copy, keep the output;
 #   2. python3 syscall/regen_proof.py N OUTPUT, N the instruction
 #      count (the last pc plus one);
 #   3. add the new sites and clauses by the new pcs, run the script

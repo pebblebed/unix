@@ -7,10 +7,10 @@
 # together passes a ceiling, kills the largest and says so. Run it in
 # a spare terminal, or in the background, while proofs are built:
 #   tools/lean-guard.sh [ceiling_mb] [interval_s]
-# Default ceiling 16384 MB, interval 2 s. It is the last line of
+# Default ceiling 65536 MB, interval 2 s. It is the last line of
 # defence; the first two are LEAN_THREADS (mk/flags.mk) and the
 # --memory ceiling in lakefile.toml.
-ceiling_mb=${1:-16384}
+ceiling_mb=${1:-65536}
 interval=${2:-2}
 echo "lean-guard: ceiling ${ceiling_mb} MB over all lean processes, every ${interval}s"
 while :; do
