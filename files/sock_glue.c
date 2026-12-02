@@ -836,7 +836,7 @@ static uint64_t sk_getname_op(struct file *f, uint64_t peer, uint8_t *name, uint
     uint16_t family;
     if (!ns_v11(sk->n))
         return ERR(EOPNOTSUPP);
-    uint64_t r = sk_request(sk, peer ? NETSOCK_GETPEERNAME : NETSOCK_GETSOCKNAME, &o, 0, &o, sizeof o, &got);
+    uint64_t r = sk_request(sk, peer ? NETSOCK_GETPEERNAME : NETSOCK_GETSOCKNAME, NULL, 0, &o, sizeof o, &got);
     if (r != 0)
         return r;
     memcpy(&family, o.addr, sizeof family);
