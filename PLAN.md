@@ -33,12 +33,12 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (whole gate last run on `b6e7a20`,
+**Main is gated and whole** (whole gate last run on `6c72eaf`,
 2026-12-02). The gate from the root:
 1. `make` — zero warnings, 88 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`, and
    `Guarantees.lean`.
-2. `test/boot/run.sh build/kernel.bin` — 238 boot checks across SMP
+2. `test/boot/run.sh build/kernel.bin` — 243 boot checks across SMP
    QEMU boots.
 3. `test/diff/run.sh build/kernel.bin` — 48 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
@@ -139,8 +139,12 @@ Linear and `doc/plan-board.html`):
    run, and deriving the interface `JoinAssumes`; a holder blocked in a
    nested acquire (`[PEB-1139]`, proved as "taken by somebody": the
    lock barges, so a bound for a given waiter waits on the owner's
-   choice of a hand-off release); then x86-TSO (`[PEB-1140]`) and
+   choice of a hand-off release, `[PEB-1144]`); then x86-TSO (`[PEB-1140]`) and
    the bound's size (`[PEB-1141]`).
+   The boot gate's requeue case failed 2 runs in 13 on one margin of
+   its own ("none has waited more than 2 rounds", no theorem), and
+   strict priority bears on that margin: being re-measured and
+   restated (`[PEB-1143]`).
 7. **Scheduler port follow-ups (`[PEB-1130]`)**: peer starvation
    freedom on `whole4` is now `whole4_prio.lean`'s `prio_bounded` at
    `A = 0`, not yet a theorem of its own there. Left: the wake list's
@@ -163,7 +167,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `b6e7a20`; no bare-metal
+under QEMU TCG, 4 CPUs, its gate clean at `6c72eaf`; no bare-metal
 runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only. Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
 runs, but the gate is not clean: 228 of 237 boot checks and 42 of 47
