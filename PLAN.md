@@ -33,8 +33,11 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (whole gate last run on `feb3f9a`,
-2026-12-02). The gate from the root:
+**Main is gated and whole** (the last whole gate that passed here
+ran on `feb3f9a`, 2026-12-02; on `110e422` the build and the
+differential check were clean and one boot check in 245 failed once,
+`t_netsock`'s frame count, 12 of 12 clean alone, `[PEB-1146]`). The
+gate from the root:
 1. `make` — zero warnings, 88 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`, and
    `Guarantees.lean`.
@@ -106,13 +109,16 @@ carry) when used.
   made runnable on its creator's next CPU in turn (`scheduler/sched.c`,
   `make_runnable`; trusted C, nothing proved). Judge `user/t_spread_c`
   in the differential gate.
-
-**Futex self-requeue [PEB-1127]** (2026-12-01). The same-word move
-share counts each remaining waiter once under the final wake batch's
-lock. `scheduler/sleepq_same.lean` proves the count and its instruction
-bound for the emitted scan. The syscall still batches wakes. The
-differential check in `user/t_thread.c` covers three waiters and 66
-waiters, which crosses the syscall’s batch boundary.
+- **Futex self-requeue (`[PEB-1127]`)**: a requeue from a word to
+  itself counts each remaining waiter once, as Linux does, under the
+  final wake batch's lock; the syscall still batches wakes.
+  `scheduler/sleepq_same.lean` proves the count and the scan's
+  instruction bound, sequentially. Judge: `user/t_thread.c`, three
+  waiters and 66 (across the syscall's batch boundary), in the
+  differential gate. Open (`[PEB-1145]`): the `sleepq_requeue` now
+  emitted is `requeueChannels`, not the `requeue` the concurrent
+  sleep-queue theorems are of, and no build check ties a printed
+  body to a proved one.
 
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):
@@ -126,11 +132,11 @@ Linear and `doc/plan-board.html`):
    Owed: the limited pick in the proved program, both theorems
    restated once, `sched_tick`'s rule then a theorem's and not a
    reading's.
-2. **KVM/AMD failures (`[PEB-1134]`–`[PEB-1136]`)**: need the owner's
-   AMD host (the cloud containers have no `/dev/kvm`). Each is probably
-   a hardware assumption TCG forgave; the named list of hardware
-   assumptions should say where each was exercised: TCG, KVM/AMD,
-   KVM/Intel.
+2. **KVM/AMD failures (`[PEB-1134]`–`[PEB-1136]`)**: the owner
+   works these from a local machine (2026-12-02; the cloud containers
+   have no `/dev/kvm`). Each is probably a hardware assumption TCG
+   forgave; the named list of hardware assumptions should say where
+   each was exercised: TCG, KVM/AMD, KVM/Intel.
 3. **Audit hand-counted `INTR_OFF_MAX` terms (`[PEB-1128]`)**:
    return-to-ring-3 was off by 3x (40 -> 122); re-derive the remaining
    5–6 hand-counted terms.
@@ -142,16 +148,21 @@ Linear and `doc/plan-board.html`):
    (`[PEB-1142]`), the requeue's stretch as a third side of the joint
    run, and deriving the interface `JoinAssumes`; a holder blocked in a
    nested acquire (`[PEB-1139]`, proved as "taken by somebody": the
-   lock barges, so a bound for a given waiter waits on the owner's
-   choice of a hand-off release, `[PEB-1144]`); then x86-TSO
-   (`[PEB-1140]`) and the bound's size (`[PEB-1141]`).
+   lock barges, so a bound for a given waiter needs the hand-off,
+   `[PEB-1144]`: the release hands the lock to a waiter that has
+   lost once, owner decision 2026-12-02; two routes to it are being
+   measured, a true hand-off, which changes a pinned statement, and
+   a reservation, which does not); then x86-TSO (`[PEB-1140]`) and
+   the bound's size (`[PEB-1141]`).
    The boot gate's requeue case failed 8 boots in 40 on a margin of
    its own ("none has waited more than 2 rounds", no theorem): a
    loan made and returned re-links a queued thread at the tail of
    its level, behind peers that never yield. Since `4123631` the
    case judges "no thread is lost" in a stretch with no requeue
-   (`[PEB-1143]`; 40 boots in 40 pass); the tail re-link is a
-   policy question for the lending switch (`[PEB-1099]`).
+   (`[PEB-1143]`; 40 boots in 40 pass). Where a thread rejoins its
+   line when a loan is taken back is open with the owner
+   (`[PEB-1099]`); recommended: the back, with "at most once a wait"
+   proved (it follows from the hand-off) and a panic until it is.
 6. **Scheduler port follow-ups (`[PEB-1130]`)**: peer starvation
    freedom on `whole4` is now `whole4_prio.lean`'s `prio_bounded` at
    `A = 0`, not yet a theorem of its own there. Left: the wake list's
@@ -160,8 +171,8 @@ Linear and `doc/plan-board.html`):
    covers held locks, port `life2`.
 7. **Priority lending switch (`[PEB-1099]`)**: emit and switch
    `adaptive.c` to `lendlock2` (never `origin/wip/G8s`). Gated on
-   `[PEB-1125]` pt. 2, `[PEB-1138]` and `[PEB-1139]`; `[PEB-1140]` and
-   `[PEB-1141]` before its bounds are cited.
+   `[PEB-1125]` pt. 2, `[PEB-1142]` and the hand-off (`[PEB-1144]`);
+   `[PEB-1140]` and `[PEB-1141]` before its bounds are cited.
 8. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
    proofs from the abstract lock contract rather than inlined listings;
    a precondition of the lending switch (the lending lock stores
@@ -174,8 +185,9 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `feb3f9a`; no bare-metal
-runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only. Under KVM
+under QEMU TCG, 4 CPUs, its gate last clean at `feb3f9a`; no
+bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
+Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
 runs, but the gate is not clean: 228 of 237 boot checks and 42 of 47
 differential programs in the one run made (`[PEB-1134]`–`[PEB-1136]`).
@@ -226,6 +238,11 @@ Standing decisions
 - **Panic on broken kernel invariants** (2026-11-27): panic/assert on
   misunderstood kernel states rather than returning an error. Anything
   user space can trigger must return an error, never panic.
+- **The lock hands off to a waiter that has lost once**
+  (2026-12-02): a waiter woken for a lock that finds it taken again
+  is handed the lock at the next release (`[PEB-1144]`).
+- **Strict priority is the liveness promise** (2026-12-02): a level
+  waits while a better one is runnable on its CPU (`[PEB-1137]`).
 - **Lock-order checker is permanent** (2026-11-28): make its class
   lookup constant-time and remove `LOCKORDER_CHECK=0` (`[PEB-1129]`).
 - **Hardware assumptions count as backed** (2026-11-28): a guarantee
