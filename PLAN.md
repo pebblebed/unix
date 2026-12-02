@@ -33,7 +33,7 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (whole gate last run on `4123631`,
+**Main is gated and whole** (whole gate last run on `feb3f9a`,
 2026-12-02). The gate from the root:
 1. `make` — zero warnings, 88 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`, and
@@ -170,7 +170,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `4123631`; no bare-metal
+under QEMU TCG, 4 CPUs, its gate clean at `feb3f9a`; no bare-metal
 runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only. Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
 runs, but the gate is not clean: 228 of 237 boot checks and 42 of 47
