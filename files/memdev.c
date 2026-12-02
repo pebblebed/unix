@@ -15,6 +15,8 @@
 #include "vm/space.h"
 #include "concurrency/xcall.h"
 #include "threads/thread.h"
+#include "scheduler/sched.h"
+#include "time/tick.h"
 #include "lib/string.h"
 
 static uint64_t null_read(struct file *f, void *buf, uint64_t n)
@@ -43,7 +45,8 @@ static uint64_t mem_lseek(struct file *f, uint64_t off, uint64_t whence)
 
 /* MEM_GETFRAMES (mem.h): the free count and a census by owner, read
  * with no lock taken; a word another CPU changes meanwhile is read
- * before or after its change. MEM_GETTOUCH: three counts, likewise. */
+ * before or after its change. MEM_GETTOUCH: three counts, likewise;
+ * MEM_GETSCHED: three. */
 static uint64_t null_ioctl(struct file *f, uint64_t req, uint64_t arg, void *buf)
 {
     (void)f; (void)arg;
@@ -51,6 +54,11 @@ static uint64_t null_ioctl(struct file *f, uint64_t req, uint64_t arg, void *buf
         uint64_t t[MEM_TOUCH_WORDS] = { __atomic_load_n(&space_first_writes, __ATOMIC_RELAXED),
                                         __atomic_load_n(&space_first_reads, __ATOMIC_RELAXED),
                                         __atomic_load_n(&xcall_user_flushes, __ATOMIC_RELAXED) };
+        memcpy(buf, t, sizeof t);
+        return 0;
+    }
+    if (req == MEM_GETSCHED) {
+        uint64_t t[MEM_SCHED_WORDS] = { ticks_read(), sched_below_ticks(), sched_kept_ticks() };
         memcpy(buf, t, sizeof t);
         return 0;
     }
@@ -71,7 +79,8 @@ static uint64_t null_ioctl(struct file *f, uint64_t req, uint64_t arg, void *buf
 
 uint64_t mem_ioctl_len(uint64_t req)
 {
-    return req == MEM_GETFRAMES ? MEM_FRAMES_WORDS * 8 : req == MEM_GETTOUCH ? MEM_TOUCH_WORDS * 8 : 0;
+    return req == MEM_GETFRAMES ? MEM_FRAMES_WORDS * 8 : req == MEM_GETTOUCH ? MEM_TOUCH_WORDS * 8 :
+           req == MEM_GETSCHED ? MEM_SCHED_WORDS * 8 : 0;
 }
 
 static const struct file_ops null_ops = { .read = null_read, .write = mem_dev_write, .lseek = mem_lseek,

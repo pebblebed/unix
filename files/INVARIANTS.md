@@ -2595,7 +2595,8 @@ Implementations:
     the file's vnode word, which file_open_vnode has set, replaces
     f->ops, and touches no count (read). /dev/null's ioctl answers
     this kernel's MEM_GETFRAMES (files/mem.h), the frames free and
-    held by each owner, read with no lock and no word written
+    held by each owner, and beside it MEM_GETTOUCH's and
+    MEM_GETSCHED's counts, each read with no lock and no word written
     (arch/x86_64/INVARIANTS.md, "files/memdev.c"), and ENOTTY to any
     other request; /dev/zero has none.
   console (consdev.c, major 5, minors 0 and 1; its open likewise

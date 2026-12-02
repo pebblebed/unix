@@ -37,4 +37,15 @@ uint64_t mem_write(const uint8_t *buf, uint64_t n);
  * stretch of its own. Read-only. PLAN.md, m5b. */
 #define MEM_GETTOUCH     0x89f9
 #define MEM_TOUCH_WORDS  3
+/* A third: what the tick has seen of the run queues, MEM_SCHED_WORDS
+ * words at arg. Word 0 is the ticks since boot, every CPU's
+ * together; word 1 those of them that found a thread of a better
+ * level queued on the CPU than the level of the thread running
+ * there, and word 2 those that found the running thread's slice
+ * spent, nothing of its level or better queued and a worse level
+ * queued, so that it ran on (scheduler/sched.c, sched_tick). A test
+ * reads them before and after a stretch of its own. Read-only.
+ * PEB-1137. */
+#define MEM_GETSCHED     0x89fa
+#define MEM_SCHED_WORDS  3
 uint64_t mem_ioctl_len(uint64_t req);

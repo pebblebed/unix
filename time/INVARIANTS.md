@@ -147,7 +147,7 @@ is lost; the scheduler's tick and the callouts' stub are calls.
 The bound is arch/x86_64/hal/timer_stub.lean's `timer_stub_bounded`:
 the timer's handler with tick.lean's text, sched_tick,
 callout_tick_stub, callout.lean's `due`, the post and its wake and
-the EOI in one program ends within STUB_TICK_MAX (43) of its CPU's
+the EOI in one program ends within STUB_TICK_MAX (127) of its CPU's
 own model steps, whatever the other CPUs do (arch/x86_64/INVARIANTS.md,
 STUB_MAX, has what is read). Its relation to INTR_OFF_MAX is not
 proved: that constant is unbound.

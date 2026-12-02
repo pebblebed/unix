@@ -1422,7 +1422,12 @@ counted. It is of a thread queued on one CPU's queue, on the tick's
 schedules with that budget. It is joined to the lending lock's
 `lent` under a stated interface (`lending_joined`, PEB-1138; "The
 adaptive lock's contract", NOT KEPT, OR NOT YET); it is not composed
-with this bound, of the present bodies, and D stays assumed. The
+with this bound, of the present bodies, and D stays assumed. Of the
+kernel since 2026-12-02 (PEB-1137) it is given only while the CPU's
+running thread is not of a strictly better level than the queued
+one, which then waits as long as that thread runs
+(scheduler/INVARIANTS.md, "Preemption is bounded", the slice's
+end). The
 CPU waited on is the holder,
 then the releaser, or the holder of the chain lock's ticket being
 served while the releaser spins behind it, or a thread on its way to

@@ -119,7 +119,7 @@ def liveness : Row where
   notCovered := [
     "The bound is LIVE_MAX n TS = 2 * SCHED_MAX n + TS + WORK n + 1 model steps of the CPUs waited on (9 993 + TS at n = 4), with nothing charged for the lock-order checker (the checked pass is its own theorem, The scheduler is bounded); that it is TS + INTR_OFF_MAX + CORE_MAX + 2 * S instructions is read, not proved.",
     "Of the loop the kernel runs since G8p's L3 (2026-11-28): root_live3.lean's three, of the loop before, stand and are no longer cited.",
-    "The kernel's schedules being the tick discipline's is read, not proved: a schedule outside it has no bound (lax_runs_on).",
+    "The kernel's schedules being the tick discipline's is read, not proved: a schedule outside it has no bound (lax_runs_on). Since 2026-12-02 (PEB-1137) the kernel's are that discipline only where a thread of the running thread's level or better is queued on the CPU: a queued thread of a worse level than its CPU's running thread waits for it, by design (strict priority), and claim_bounded and whole4_prio's prio_bounded give the kernel their bound only while the running thread is not of a strictly better level.",
     "\"Runnable on a queue\" is \"one of its four heads is not 0\"; that the linked kernel's queues are this program's is not a theorem.",
     "Fixed at twelve threads and NPRIO = 4; no theorem is of more threads or levels."]
 
@@ -604,6 +604,7 @@ def preemptionBounded : Row where
   trusted := []
   notCovered := [
     "No theorem: no program has priority-driven preemption of a running thread, and no theorem bounds CORE_MAX over the kernel's preemption-off sections (section_bounded is the run-queue class's only).",
+    "The slice's end keeps the level (PEB-1137, 2026-12-02): trusted C, sched_tick's look at its CPU's queues (arch/x86_64/INVARIANTS.md, STUB_MAX's line); the stub with it is bounded (arch/x86_64/hal/timer_stub.lean, timer_stub_bounded); measured by user/t_slice_c.c in the boot test. No theorem of the loop: the pass still picks before the thread it takes the CPU from is queued, and a pass a wake enters may pick a worse level, mended within T (pull by level, PEB-726).",
     "INTR_OFF_MAX is bound by no theorem."]
 
 /-! ## 12. Conservation
@@ -805,7 +806,7 @@ def tickBringsCpu : Row where
   «instance» := [whole4, "on the schedules `tick TS` allows: a per-CPU clock of the steps of the CPU waited on, reset by schedule's stores of SLICE_TICKS"]
   trusted := ["arch/x86_64/INVARIANTS.md, the Tick and the return from interrupt honouring need-resched; sched_tick's count of SLICE_TICKS (hand-written C)"]
   notCovered := [
-    "That the kernel's schedules are the tick discipline's is read, not proved, as the text says.",
+    "That the kernel's schedules are the tick discipline's is read, not proved, as the text says; since 2026-12-02 (PEB-1137) they are only where a thread of the running thread's level or better is queued on the CPU: with only worse levels queued the kernel's tick does not enter the pass at the slice's end, by design, and the bound is not given of the kernel there.",
     "That a period T is at most so many model steps of the CPUs waited on, and that no masked stretch outlasts T, are read, not proved (INTR_OFF_MAX's chain is a theorem of its links' bounds since G8p's L2, some of them by reading: the root's Guarantees.lean).",
     "Of the loop the kernel runs since G8p's L3; ENTER_MAX n TS = SCHED_MAX n + TS + WORK n + 1, 5 110 + TS at n = 4, in the model's own steps."]
 

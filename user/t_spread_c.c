@@ -20,12 +20,11 @@
  * both have one in a slot, so a kernel that leaves two of the four
  * on one CPU has no such slot, however the others fare. The survey's
  * measure, the CPUs occupied (the spinners' slots summed over the
- * window's), is printed and not judged: on this kernel a spinner
- * alone on its CPU still gives the CPU up at the end of each slice
- * to a boot exercise's busy thread of a worse level queued there,
- * for a tick or two (scheduler/loop.c picks before the outgoing
- * thread is queued again), which takes a fifth to a third of its
- * slots and has nothing to do with where it was made.
+ * window's), is printed and not judged: until 2026-12-02 a spinner
+ * alone on its CPU gave the CPU up at the end of each slice to a
+ * boot exercise's busy thread of a worse level queued there
+ * (PEB-1137; t_slice_c.c judges that), which took a fifth to a
+ * third of its slots and had nothing to do with where it was made.
  *
  * Each fact is asked of up to TRIES makings, and is yes when one of
  * them has it. One making is not enough to ask of this kernel yet:

@@ -265,6 +265,37 @@ expect serial "no panic, exception or halt" no_fault
 rm -rf "$out"
 [ -n "${TOUCH_ONLY:-}" ] && exit $status
 
+# A slice's end keeps the level (PEB-1137; scheduler/INVARIANTS.md,
+# "Preemption is bounded"): user/t_slice_c.c. Four user spinners
+# beside the boot exercise's busy threads of a worse level; the
+# counts are the kernel's own, the tick's (/dev/null's
+# MEM_GETSCHED), so the host's load is in none of them. The control
+# says the stretch was one: the ticks came, and at a tenth or more a
+# thread ran on past its slice over a worse level. Only beside it is
+# the fact judged, that a better level waited at a tenth of the
+# ticks or fewer; a control that fails is said as "out of time" (the
+# stretch did not come), and fails the run as that. SLICE_ONLY=1
+# runs this case alone.
+echo "case: init=/bin/t_slice_c, a slice's end and a worse level"
+fail=0
+settle_max=60; deadline=70
+boot "init=/bin/t_slice_c" "^t: done\|panic:" || fail=1
+settle_max=12; deadline=20
+grep '^r: ' "$serial" | sed 's/^r: /  serial: shown: /'
+expect serial "four spinners were made" grep -q "^t: slice four spinners made each time: 1$" "$serial"
+if grep -q "^t: slice the control, .*: 1$" "$serial"; then
+    echo "  serial: the control (the ticks came, slices were kept): ok"
+    expect serial "a better level waited at a tenth of the ticks or fewer" grep -q "^t: slice a better level waited at a tenth of the ticks or fewer: 1$" "$serial"
+else
+    echo "  out of time: the control failed, the stretch judged nothing"
+    late=$((late + 1)); fail=1
+fi
+expect serial "done" grep -q "^t: done$" "$serial"
+expect serial "no panic, exception or halt" no_fault
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+[ -n "${SLICE_ONLY:-}" ] && exit $status
+
 # The tmpfs under several CPUs (PLAN.md, w2b): user/t_tmpstress.c as
 # init. Four threads create, write, append, read, stat, look up and
 # unlink files under the same eight names of /tmp, every operation

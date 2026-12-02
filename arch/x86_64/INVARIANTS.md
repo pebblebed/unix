@@ -283,11 +283,16 @@ chosen it is recorded here, with how it was obtained.
                  of it the drain's batch, DRAIN_BATCH * (96 + 93 n): 7
                  488 at n = 4. No term grows with THREADS_MAX since X12b
                  (the drain in batches) or with CALLOUTS_MAX since X12c.
-  STUB_MAX       43 model steps of the stub's own CPU
+  STUB_MAX       127 model steps of the stub's own CPU
                  (hal/stub_max.lean, stubs_bounded): the largest of
-                 STUB_TICK_MAX = 43 (hal/timer_stub.lean; 46 until
-                 X12c, when callout_due read a head and a deadline
-                 where it now reads one word, the hint),
+                 STUB_TICK_MAX = 127 (hal/timer_stub.lean; 43 until
+                 PEB-1137, when sched_tick came to read the two
+                 queues' heads at each of NPRIO levels, 21 steps a
+                 level as modelled, and to count; 46 until X12c,
+                 when callout_due read a head and a deadline where
+                 it now reads one word, the hint; INTR_OFF_MAX 4
+                 stood at the change, intr_off_max_4, the
+                 interrupt's head not being the longest),
                  STUB_RESCHED_MAX = 5 (resched_stub.lean),
                  STUB_SERIAL_MAX = 20 (serial_stub.lean),
                  STUB_KBD_MAX = 20 (keyboard_stub.lean),
@@ -315,7 +320,25 @@ chosen it is recorded here, with how it was obtained.
                  callout_tick_stub, apic_eoi and smp_send_resched has
                  the paths those modules write, a load, store, test,
                  RMW or me() an instruction; that wrmsr (the EOI, the
-                 ICR) is one step and does not wait
+                 ICR) is one step and does not wait. sched_tick
+                 since 2026-12-02 (PEB-1137) is the slice's count
+                 and a look at its CPU's two queues, NPRIO trips
+                 written out in timer_stub.lean line for line (a
+                 trip: the pinned head and the stealable head of a
+                 level, one aligned load each with no lock, and
+                 which of better, the running thread's own (its
+                 qlv) or worse the level is), then what it asks: a
+                 better level queued, need-resched and a count
+                 (ccb.below_ticks); else its own level queued and
+                 the slice spent, need-resched; else a worse level
+                 queued and the slice spent, a count
+                 (ccb.kept_ticks). Trusted beyond the paths: that
+                 only the CPU itself adds to its queues, in a pass
+                 or masked, so the look is stale only by a
+                 stealer's pop (a pass that finds nothing better);
+                 and the policy itself, which no theorem of the
+                 loop reads (scheduler/INVARIANTS.md, "Preemption
+                 is bounded", the slice's end)
   CORE_MAX       unbound; at least SECTION_MAX = 26 + 10 * NPRIO
                  model steps for the rq lock class,
                  VIRTQ_SECTION_MAX = 27 model steps for the virtq
@@ -2826,6 +2849,12 @@ establishes is taken as an axiom by everything that runs after it.
     loads of space_first_writes, space_first_reads (vm/space.c)
     and xcall_user_flushes (concurrency/xcall_handlers.c); no lock,
     no kernel word written; its reader is user/t_touch.c.
+    MEM_GETSCHED (new 2026-12-02, PEB-1137), beside them:
+    MEM_SCHED_WORDS words, ticks_read and the sums over the CPUs
+    of ccb.below_ticks and ccb.kept_ticks (scheduler/sched.c,
+    sched_below_ticks, sched_kept_ticks: relaxed loads of words
+    each CPU's tick stub alone writes); no lock, no kernel word
+    written; its reader is user/t_slice_c.c.
   arch/x86_64/hal/user.c's syscall_glue counts thread.sys_serial up
     before each dispatch, the thread's own word: a call in progress
     is named by it, and a restarted call is a new one.

@@ -91,6 +91,17 @@ carry) when used.
   base now has RPL 3, so AMD loads the user SS. The axiom in
   `arch/x86_64/INVARIANTS.md` said SYSRETQ gives SS RPL 3, false on
   AMD; corrected. Found by the first run under KVM on an AMD host.
+- **The slice-end priority fix (`[PEB-1137]`)**: a thread is not
+  displaced at a slice's end by a thread of a worse level queued on
+  its CPU. `sched_tick` (`scheduler/sched.c`, trusted C, modelled in
+  `arch/x86_64/hal/timer_stub.lean` for its step count only) asks for
+  a pass every tick a better level is queued, at a slice's end when
+  the running thread's own level is, and never for a worse one.
+  Measured, not proved: ticks that found a better level waiting fell
+  from 17–32 in a hundred to 2.5–3.3 (40 boots each, 4 CPUs, TCG).
+  Liveness is now strict priority for the kernel: a level waits while
+  a better one is runnable on its CPU. Judge `user/t_slice_c` in the
+  boot gate, on the kernel's own tick counts (`MEM_GETSCHED`).
 - **Placement at creation (`[PEB-724]`)**: a new unpinned thread is
   made runnable on its creator's next CPU in turn (`scheduler/sched.c`,
   `make_runnable`; trusted C, nothing proved). Judge `user/t_spread_c`
@@ -98,16 +109,16 @@ carry) when used.
 
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):
-1. **Slice-end priority inversion (`[PEB-1137]`)**: a thread alone at
-   its level gives its CPU at each slice's end to a worse level queued
-   there (the pass picks before the outgoing thread is queued again),
-   in proved code (`scheduler/loop.lean`); `claim_bounded` and
-   `prio_bounded` state that behaviour. In flight (2026-12-02): the
-   tick asks for a pass at a slice's end only when the running
-   thread's level or better is queued on its CPU (trusted C in
-   `sched_tick`; no theorem or pc changes), and Liveness is narrowed
-   to strict priority for the kernel. The pick limited inside the
-   proved program goes with pull by level (`[PEB-726]`).
+1. **The pick limited by level (`[PEB-726]`, with pull by level)**:
+   the slice-end priority inversion (`[PEB-1137]`) is mended at the
+   tick, in trusted C; the proved pass (`scheduler/loop.lean`) still
+   picks before the outgoing thread is queued again, so a pass a
+   wake enters can run a worse level (about 3 ticks in a hundred,
+   measured; the next tick mends each, within `T`), and
+   `claim_bounded` and `prio_bounded` still state the old behaviour.
+   Owed: the limited pick in the proved program, both theorems
+   restated once, `sched_tick`'s rule then a theorem's and not a
+   reading's.
 2. **KVM/AMD failures (`[PEB-1134]`–`[PEB-1136]`)**: need the owner's
    AMD host (the cloud containers have no `/dev/kvm`). Each is probably
    a hardware assumption TCG forgave; the named list of hardware
@@ -160,7 +171,8 @@ differential programs in the one run made (`[PEB-1134]`–`[PEB-1136]`).
 Placement at creation (`[PEB-724]`) and a `t_touch` that no longer
 judges placement ended, in the boots measured since, the TCG flakes
 of `t_epoll` and `t_touch` (`[PEB-1132]`, `[PEB-1133]`). The slice-end
-priority inversion (`[PEB-1137]`) is open. Measurements: commits
+priority inversion (`[PEB-1137]`) is mended at the tick; the pass a
+wake enters is left to `[PEB-726]`. Measurements: commits
 `6b54af4`, `5064c59`, `db17a6d` and `b6e7a20`, and
 `scheduler/INVARIANTS.md`, "A thread's home".
 

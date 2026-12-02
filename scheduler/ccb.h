@@ -47,6 +47,12 @@ struct ccb {
     struct thread *wake_rest;                /* what this CPU's last drain left of its chain; THREAD_NONE at
                                                 boot; read and written by wakelist_drain on this CPU alone
                                                 (wakebatch.lean, the heads' word at cpu + MAX_CPUS) */
+    uint64_t below_ticks;                    /* ticks that found a thread of a better level queued here
+                                                than the level of the thread running (sched.c, sched_tick;
+                                                read by /dev/null's MEM_GETSCHED) */
+    uint64_t kept_ticks;                     /* ticks that found the running thread's slice spent, nothing of
+                                                its level or better queued here and a worse level queued:
+                                                it ran on (sched_tick; MEM_GETSCHED) */
 
     /* Line 2: remote-written. */
     _Alignas(CACHE_LINE) struct thread *wake_head; /* wakelist.lean */

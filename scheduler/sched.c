@@ -363,12 +363,106 @@ void sched_yield(void)
     intr_set(was);
 }
 
+/* The tick's slice accounting (scheduler/INVARIANTS.md, "Preemption
+ * is bounded", the slice's end). A pass picks before the outgoing
+ * thread is queued again (loop.c), so a pass entered with nothing of
+ * the running thread's level or better queued here hands the CPU to
+ * a worse level. The tick therefore asks for a pass only when one
+ * would do right:
+ *
+ *   a thread of a better level is queued here: at once, at every
+ *     tick (and the tick is counted, below_ticks: the running
+ *     thread is there by a pass that picked a worse level over a
+ *     thread not yet queued again);
+ *   else one of the running thread's own level is: at the slice's
+ *     end, and at every tick after it;
+ *   else: never. The thread runs on, its slice spent, and each
+ *     later tick looks again (counted, kept_ticks, where a worse
+ *     level is queued: the ticks the kernel before PEB-1137 would
+ *     have given away).
+ *
+ * The idle thread is not counted and asks for nothing here: its
+ * loop enters the scheduler after every interrupt, as before.
+ *
+ * Level alone orders the two queues here. The pick's order is the
+ * pinned queue first, whatever its level (loop.c), and the two
+ * differ where a pinned thread waits at a level no better than a
+ * stealable one's: the tick does not ask for a pass on behalf of a
+ * pinned thread of the running thread's level before the slice's
+ * end, or of a worse level at all; a pass entered for another
+ * reason picks it, and the next tick then finds the better level
+ * queued and asks again. Policy keeps only the interrupt threads,
+ * of the best level, on pinned queues, where the two orders agree.
+ *
+ * The running thread's level is the level it was last queued at
+ * (qlv, written by the enqueue the pick took it from); a loan made
+ * or given back since is the next pass's to read (a releaser marks
+ * need-resched itself, sched_relevel).
+ *
+ * The heads are read with no lock, each one aligned load, and may
+ * be stale by a stealer's pop and by nothing else: only this CPU
+ * adds to its own queues, in a pass or masked, and this stub runs
+ * between those; a thread on its way here is on the wake list,
+ * whose push marks need-resched or sends the reschedule interrupt.
+ * A head seen and then stolen costs one pass that finds nothing
+ * better (it keeps the thread, or picks a worse level, which the
+ * next tick's first rule mends). With lending on, a requeue by
+ * another CPU can raise a queued thread after the look: one more
+ * tick. */
 void sched_tick(void)
 {
     struct ccb *c = me();
     c->ticks++;
-    if (c->current != c->idle && c->slice > 0 && --c->slice == 0)
+    struct thread *cur = c->current;
+    if (cur == c->idle)
+        return;
+    uint64_t sl = c->slice;
+    if (sl > 0)
+        c->slice = --sl;
+    uint64_t lv = cur->qlv;
+    uint64_t better = 0, peer = 0, worse = 0;
+    for (uint64_t p = 0; p < NPRIO; p++) {
+        uint64_t any = 0;
+        if (c->pin_head[p] != THREAD_NONE)
+            any = 1;
+        if (c->rq_head[p] != THREAD_NONE)
+            any = 1;
+        if (any != 0) {
+            if (p < lv)
+                better = 1;
+            else if (p == lv)
+                peer = 1;
+            else
+                worse = 1;
+        }
+    }
+    if (better != 0) {
+        c->below_ticks++;
         c->need_resched = 1;
+    } else if (peer != 0) {
+        if (sl == 0)
+            c->need_resched = 1;
+    } else if (worse != 0 && sl == 0) {
+        c->kept_ticks++;
+    }
+}
+
+/* What MEM_GETSCHED reads (files/mem.h): every CPU's counts summed,
+ * each a word its own CPU alone writes. */
+uint64_t sched_below_ticks(void)
+{
+    uint64_t n = 0;
+    for (uint64_t i = 0; i < MAX_CPUS; i++)
+        n += __atomic_load_n(&ccb[i].below_ticks, __ATOMIC_RELAXED);
+    return n;
+}
+
+uint64_t sched_kept_ticks(void)
+{
+    uint64_t n = 0;
+    for (uint64_t i = 0; i < MAX_CPUS; i++)
+        n += __atomic_load_n(&ccb[i].kept_ticks, __ATOMIC_RELAXED);
+    return n;
 }
 
 void sched_irq_exit(void)

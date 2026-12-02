@@ -148,6 +148,12 @@ void sched_idle_loop(void) __attribute__((noreturn));
 
 /* The scheduler's share of the tick stub: slice accounting. */
 void sched_tick(void);
+/* The ticks, every CPU's together, that found a thread of a better
+ * level queued on the CPU than the level of the thread running. */
+uint64_t sched_below_ticks(void);
+/* Those that found the running thread's slice spent and only a worse
+ * level queued there: the thread ran on. */
+uint64_t sched_kept_ticks(void);
 
 /* Called by entry.S after the dispatcher, interrupts masked: preempt
  * if need-resched is set and preemption is enabled. */
