@@ -37,7 +37,7 @@ ROAD = [
     ("9", "Virtual memory", "TLB model, shootdown, address spaces, copy-on-write", "part"),
     ("10", "User mode", "Ring 3, syscall entry, copy primitives", "done"),
     ("11", "Processes", "clone, exec, exit, wait, signals", "done"),
-    ("12", "Syscall surface", "musl and Go run; 47 judge programs agree with Linux", "part"),
+    ("12", "Syscall surface", "musl and Go run; 48 judge programs agree with Linux", "part"),
     ("13", "Files and console", "VFS, pipes, the terminal", "done"),
     ("14", "Boot to shell", "busybox ash, a scripted session matches", "done"),
     ("15", "Job control", "Groups, sessions, stop and continue", "done"),
@@ -54,6 +54,7 @@ ROAD = [
     ("26", "One exec a group", "Two threads in execve at once: one wins, the other exits", "done"),
     ("27", "Calls by contract", "A client proved against a callee's contract, not its code", "done"),
     ("28", "The lock sealed", "A change to its code proves no client's invariant again", "part"),
+    ("29", "Lending proved", "The priority-lending lock keeps both its promises, with stated limits; not joined to the scheduler; lending is off", "part"),
 ]
 
 HZ = {
@@ -65,7 +66,7 @@ HZ = {
 
 # card: (kind, title, detail, hazard or None, waits-on or None)
 LANES = [
-    ("Y", "Synchronisation", "The adaptive lock is called by a written contract (PEB-1115) and sealed (PEB-1124, 26 November): a change to its code proves no client's invariant again. Since 28 November it also breaks no hand-written line above the lock, and the real priority-lending lock is proved to fit behind the same contract.", [
+    ("Y", "Synchronisation", "The adaptive lock is called by a written contract (PEB-1115) and sealed (PEB-1124, 26 November): a change to its code proves no client's invariant again. Since 28 November it also breaks no hand-written line above the lock, and the real priority-lending lock is proved to fit behind the same contract. By 30 November both of the lending lock's promises were theorems of that same code, each with limits that are now filed as their own work; two of them are in flight (2 December). Lending is still off in the kernel.", [
         [("Proof", "Theorems that name a program counter by number, restated through the contract's map (PEB-1125, first piece)",
           "LANDED 28 November. Every statement that named a pc of a client's program by its number is restated through the contract's map. Measured against three changes to the lock's code (the head of acquire, inside its loop, the release): no hand-written line above the lock breaks, and four generated files are rewritten by one command. The contract's pin gained one declaration and changed none.", "lock", None),
          ("Proof", "x86-TSO theorems from the abstract listing (PEB-1125, second piece)",
@@ -73,11 +74,17 @@ LANES = [
         [("Proof", "Priority lending, stage 1: the lending lock's code meets the present contract (PEB-1098)",
           "LANDED 28 November. It is a theorem (lending_behind) that the real lending acquire and release, 229 and 115 instructions, do to a caller exactly what the contract says: they change the owner word at three instructions, which are the contract's own, everything else they do touches only state that is the lock's, and they never touch the interrupt flag. As written the model missed by one instruction in each body and shared variable names with every one of the lock's fourteen users; both were mended by renaming on the lock's side, with no change to the contract or its pin. Thirteen users pass the one mechanical check as they are; the fourteenth needs two lines at the switch. The build's seal check now lists 50 modules that can see the present lock's code, where it listed 86. No C changed and the kernel image is identical; lending is still off. Not run: the build of everything above the lock with the lending lock in its place.", "lock", None),
          ("Proof", "Stage 2: the present bound on acquiring is kept",
-          "A wanted lock is still taken within ACQ_MAX. The large stage. The older lending model's 35 proof modules (about 29,000 lines) are carried to the newer model, whose middle cannot be carried piece by piece; the bound has to run from the moment the lock is wanted, which is proved for neither model; and a theorem must join the program the bounds are about to the bodies stage 1 put behind the contract (a day or two). The session's estimate: two to three weeks of sessions as one line of work.", "lock", "the owner's go"),
+          "LANDED 29 November, with limits. It is a theorem that a wanted lock is taken within a bound, of the lending lock's real code (twenty new proof modules; a theorem ties the 412-instruction program the bound is about to the bodies stage 1 put behind the contract). No unproved step, no new assumption, the contract's pin unchanged. The limits, each filed: it holds only while the lock's holder is not itself blocked waiting for another lock (PEB-1139); it is proved for the simple memory model and not yet for x86's (PEB-1140); and the bound grows exponentially with the number of lock classes: about 2.1 million model steps for a test arrangement of three classes at four CPUs, where the kernel has sixteen (PEB-1141). It also promises that the lock is taken by somebody, not by the thread that wanted it: the lock lets a newcomer take it ahead of a waiter.", "lock", None),
          ("Proof", "Stage 3: a holder that has been lent priority runs within a bound",
-          "The new guarantee: while someone sleeps on a lock, its holder is not kept off a CPU by threads of lower priority than the sleeper. The scheduler's liveness it rests on was ported on 28 November. Still needed from the scheduler: a bound that counts only threads at or above a thread's priority, and either a reschedule interrupt when a loan raises a queued thread above what a CPU runs, or the timer tick stated in the bound. Then the lock's model and the scheduler's are joined. About a week, after stage 2's middle.", "lock", None),
+          "LANDED 30 November, as two halves that no theorem joins. The new guarantee is meant to read: while someone sleeps on a lock, its holder is not kept off a CPU by threads of lower priority than the sleeper. What is proved is the lock's half (the steps the lock itself takes to lend a holder that is off its CPU the best sleeper's priority are bounded) and, separately, the scheduler's half (a queued thread is popped within a bound that counts only threads at its priority or better). The scheduler is not in the lock's model, so nothing yet says the lent holder actually runs.", "lock", None),
+         ("Proof", "The join: a lent holder runs within one bound (PEB-1138)",
+          "In flight since 2 December. One theorem over a synchronised pair of runs, the lock's and the scheduler's, whose bound is the sum of the two halves. Its first report named what it must assume: the holder's wake-up step coincides with the scheduler's pop; a holder the lock is waiting for is queued; it is queued at no worse than its lent priority; and better-priority arrivals are within a budget. Asked of it: those assumptions as one named list in both pages of guarantees, the requeue after a loan brought inside the bound if a day allows, and, since the slice-end fix (S4), the budget must also cover a better-priority thread that is running, not only ones that arrive.", "lock", None),
+         ("Proof", "The lending bounds under x86's memory model (PEB-1140)",
+          "The bounds are proved for the simple memory model only. Carrying them is mechanical once the statements stop moving.", "lock", "the join and the nested holder settling the statements"),
+         ("Proof", "The acquire bound's size (PEB-1141)",
+          "Exponential in the number of lock classes. At the kernel's sixteen it says nothing useful. The nested-holder session reports whether a bound that grows by addition is in reach.", "lock", None),
          ("Feature", "The lending switch (PEB-1099)",
-          "The lending lock's C, emitted from the proved model, replaces today's. The C written by hand on a side branch on 16 November is not what lands. Two things it must carry: the lending walk takes a run-queue lock while holding sleep-queue chain locks, which has to be measured against the lock-order checker's panic of 28 November before lending is on; and the scheduler's bounds take the lock's hold time as a parameter, which lending changes (63 steps where the longest today is 53). The lock's users' x86-TSO proofs are where the switch costs work unless that argument is first moved to the lock's side (Y1's second piece).", "lock", None)],
+          "The lending lock's C, emitted from the proved model, replaces today's. The C written by hand on a side branch on 16 November is not what lands. Two things it must carry: the lending walk takes a run-queue lock while holding sleep-queue chain locks, which has to be measured against the lock-order checker's panic of 28 November before lending is on; and the scheduler's bounds take the lock's hold time as a parameter, which lending changes (63 steps where the longest today is 53). The lock's users' x86-TSO proofs are where the switch costs work unless that argument is first moved to the lock's side (Y1's second piece).", "lock", "the join, the nested holder, and Y1's second piece")],
         [("Proof", "Contracts for vnode_get and vnode_put (PEB-1123)",
           "The owner's first question about modularity. \"The real put refines the decrement loop\" already goes through the contract theorem. \"The loop is one atomic step\" needs a second form of contract, about the size of the first. What a caller needs of the two is written down from a real client, the tmpfs count of uses.", None, None)],
         [("Proof", "A thread's identity, joined to the scheduler (PEB-1123)",
@@ -86,18 +93,24 @@ LANES = [
           "The pipe and the tmpfs hand-out take a lock only on a condition, inside a loop, so each proves exclusion by its own clause and not by the contract's. Not needed for the seal; two real clients would use it.", None, None)],
         [("Feature", "The lock-order checker has no free class (PEB-1118)",
           "All sixteen classes of sleeping lock are taken. A new lock must share one, as the local sockets' name lock shares the pipe's.", None, None)],
+        [("Proof", "A holder that is itself waiting for another lock (PEB-1139)",
+          "In flight since 2 December. Stage 2's bound stops where the holder of a wanted lock is blocked on a second lock. Its first report found that the bound, said of one particular waiter through such a chain, is false: the lock lets a newcomer take it ahead of a waiter, so a waiter can be passed again and again. What is being proved instead: through a chain of holders the wanted lock is taken by somebody within the unnested bound times the number of classes, with a three-CPU example in the build. A statement for the particular waiter needs either an assumption that nobody barges or a release that hands the lock to the longest waiter; a paragraph on that choice comes to the owner with the landing.", "lock", None)],
     ]),
-    ("S", "Scheduling", "Since 17 November the kernel enqueues by a newer run queue than the one its bounds and liveness were proved of. The port that fixes that is done (28 November): safety, the bounds and liveness are theorems of the running program. Of the scheduler's sixteen stated guarantees the build still counts none as fully backed, twelve in part and four not; the re-tally under the owner's rule of 28 November, that a named hardware assumption does not stop a guarantee counting as backed, is queued with what else the port left.", [
+    ("S", "Scheduling", "Since 17 November the kernel enqueues by a newer run queue than the one its bounds and liveness were proved of. The port that fixes that is done (28 November): safety, the bounds and liveness are theorems of the running program. Of the scheduler's sixteen stated guarantees the build still counts none as fully backed, twelve in part and four not; the re-tally under the owner's rule of 28 November, that a named hardware assumption does not stop a guarantee counting as backed, is queued with what else the port left. On 1 December a new thread began to be placed on the next CPU in turn. On 2 December a fix is in flight for a priority inversion at the end of a time slice, which the liveness theorems turned out to describe faithfully.", [
         [("Proof", "The scheduler proof port (PEB-1095)",
           "DONE 28 November, in six landings. The scheduler program the kernel runs refines the older one, so its safety theorems are carried across one simulation. A whole scheduler pass is bounded by a theorem of the running program, with the lock's hold time a parameter: 10,383 model steps at four CPUs in the default build, 4,883 of them the scheduler's own. The timer code's share, the whole interrupt-off chain and liveness followed: a starved thread is picked within 9,993 steps plus a time slice at four CPUs, where the older scheduler's bound was 11,756. The qualifying sentences are out of the documents, and the scheduler's page now says what a layer above may rely on.", "sched", None),
+         ("Proof", "A queued thread is popped within a bound that counts only its priority and better (part of PEB-1098)",
+          "LANDED 30 November. Of the scheduler the kernel runs: a thread queued at a priority level of one CPU's queue is popped within a bound that counts the threads ahead of it at that level, a budget of arrivals at better levels, and nothing below. Two limits found on review: the theorem also restricts what arrived before the count begins, which the join (PEB-1138) is removing; and its file's heading claims a separate theorem for equals that is not there (it is this one with a budget of nought).", "sched", None),
          ("Proof", "What the port left (PEB-1130)",
-          "Two guarantees (starvation freedom among equals; part of the wake lists' drain) stay tied to the older scheduler: moving them needs the refinement step by step, estimated at 8 to 11 hours. The scorecard re-tallied against one named list of hardware assumptions. The simulator and the older proof families. An assertion that the preemption count covers held locks. Ready, not started.", "sched", None)],
+          "Starvation freedom among equals is now the priority bound above with no better arrivals, not yet a theorem under its own name; part of the wake lists' drain stays tied to the older scheduler. The scorecard re-tallied against one named list of hardware assumptions. The simulator and the older proof families. An assertion that the preemption count covers held locks. Ready, not started.", "sched", None)],
         [("Feature", "Placement at creation (PEB-724)",
-          "A new thread goes to the next online CPU in turn.", "sched", None),
+          "LANDED 1 December. A new thread that is not pinned is made runnable on the CPU after its creator's, in turn, so the threads one creator makes in a row spread over the CPUs. Trusted C; nothing of it is proved. A judge program for it is in the differential tests, and two tests that failed now and then under emulation have not failed in the boots measured since.", "sched", None),
          ("Feature", "Pull by level (PEB-726)",
-          "An idle or a busy CPU takes a better head from another queue.", "sched", None)],
+          "An idle or a busy CPU takes a better head from another queue. Since 2 December it also carries the complete form of the slice-end fix (S4): the scheduler's pick limited to the running thread's priority or better, inside the proved program, with the liveness and priority theorems restated once. That is five to eight working days by the measure taken: 72 proof modules read those programs.", "sched", None)],
         [("Measure", "A thread made, or ended, waits a tick before the other side runs",
           "A round of the exec race's judge costs about 85 ms here against 20 ms on the reference kernel. Measured on 25 November and not looked into. Noted on PEB-724.", None, None)],
+        [("Finding", "At the end of its time slice a thread gives its CPU to a worse priority (PEB-1137)",
+          "In flight since 2 December. The scheduler picks the next thread while the outgoing one is on no queue, so it sees only what else is queued and takes it, whatever its priority. The same happens whenever a scheduling pass begins while a better thread runs, and the better thread waits until the worse one blocks or uses its own slice. The proved theorems state exactly this: liveness, 'whatever is queued is picked within a bound, regardless of priority', is true because of it. The fix chosen: about fifteen lines of trusted C in the timer tick, which asks for a pass at once when a better priority is queued, at a slice's end only when the running thread's own priority is queued, and otherwise lets the thread run. It breaks no theorem and moves no line of proved code; the written guarantee is narrowed to strict priority for the kernel. Within a day. The complete fix, inside the proved program, goes with pull by level (S2).", "sched", None)],
     ]),
     ("I", "Interrupt delivery", "INTR_OFF_MAX is the longest the kernel runs with interrupts off. Since 28 November its theorem is of the program the kernel runs, in the build the kernel is: 12,012 model steps at four CPUs. Some of its terms are still hand counts, and one of those was found wrong by a factor of three.", [
         [("Proof", "The interrupt-off bound of the kernel as it runs (part of PEB-1095)",
@@ -108,6 +121,18 @@ LANES = [
           "The work on the way back to user mode was stated as at most 40 steps and is 122: the old count took each called C function as one step. Corrected. Five or six other terms were counted the same way and have not been read again. To do: re-derive each, and say whether it can become a theorem or a count taken from the built kernel that the build checks. Starts when the port's chain work is in; ready, not started.", "sched", None)],
         [("Proof", "No lock above the core is touched with interrupts off: what is left (PEB-1122)",
           "Proved and asserted on 25 November, with a build check that nothing in interrupt context resolves a file. Left: the theorems do not carry \"from the boot CPU's first unmask\" as a hypothesis, and nothing pins the seven bring-up sites, so a new masked acquire before the first unmask would pass unseen.", None, None)],
+    ]),
+    ("H", "Hardware assumptions", "Every run before 1 December was under QEMU's emulator. The first run on real virtualised hardware (KVM on an AMD host) found a stated hardware fact that was false on AMD, now corrected, and left the tests short of clean: 228 of 237 boot checks and 42 of 47 judge programs in the one run made. The cloud machines the sessions run on have no KVM, so what is left needs the owner's host.", [
+        [("Finding", "The return from a system call left the user's stack segment wrong on AMD (PEB-1131)",
+          "LANDED 1 December. The page of hardware assumptions said the instruction that returns to user mode sets the stack segment's privilege; Intel does and AMD does not, and the machine reset. One register's value changed and the assumption was rewritten to what both makers do. A switch chooses the emulator or KVM for every test script; the emulator stays the default.", None, None),
+         ("Finding", "A blocked-signal check failed under KVM (PEB-1134)",
+          "One boot check. The test itself can race (two sleeps stand in for one side waiting for the other), and timers ran late in the same run, so it may be the test. The child's exit status was not printed; the cause is not known.", "proc", "the owner's AMD host"),
+         ("Finding", "A signal return with bad floating-point state: Linux kills the program, this kernel repairs the state (PEB-1135)",
+          "The two agree under the emulator, probably because the emulator does not fault where hardware does. This kernel's repair was deliberate, so that the restore cannot fault in kernel mode; Linux's answer is to kill the program.", None, "the owner's AMD host"),
+         ("Finding", "The other failures under KVM (PEB-1136)",
+          "Timers several ticks late (two checks); two self-tests that start later than their checks allow (five checks); one filesystem test sixteen times slower than Linux; three FUSE tests where it is Linux's output that is cut short. Each needs a cause before any limit is changed.", None, "the owner's AMD host")],
+        [("Proof", "The list of hardware assumptions says where each was exercised",
+          "The owner's rule of 28 November counts a guarantee as backed when its only gap is a named hardware assumption. One of those was false on AMD and no test under the emulator could have shown it. Each entry of the list should say what has exercised it: the emulator, KVM on AMD, KVM on Intel, or nothing. Part of the scorecard's re-tally (PEB-1130).", None, None)],
     ]),
     ("A", "Address spaces", "One mm a space (25 November) closed a fault on main that could map a frame nobody owned into a process. The mm's reference count is emitted and proved.", [
         [("Feature", "Address-space hardening: two proved functions refuse an entry that names no frame (PEB-1112)",
@@ -162,9 +187,27 @@ LANES = [
 # starts "EXPECTED" is coming to the owner and is not yet a decision;
 # any other is open.
 DECISIONS = [
+    ("May the contract's pinned description of the lending promise be corrected?",
+     "yes. The statement does not change; two sentences of its description are now untrue",
+     [("Y2", "the join adds to the contract and would correct the words in the same landing")],
+     ["Yes: correct the two sentences; the statement they describe is untouched.",
+      "No: leave the pinned text as it is and say the same in a note beside it."],
+     "The pin is a file holding the exact text of the lock's contract, description included; the build fails if the two differ, and a pinned statement changes only on the owner's word. The description of the lending promise says that nothing proves it of the lending lock's code. Since 30 November something does. It also describes the second promise in terms of a quantity the proof turned out not to use."),
+    ("The failures under KVM on the AMD host: how are they to be worked?",
+     "one session attached to that machine through Remote Control, working the three issues in order",
+     [("H1", "three issues wait for a machine with KVM")],
+     ["A session attached to the AMD host through Remote Control.",
+      "The owner runs the two test scripts there with logs kept, and attaches the logs to the issues.",
+      "Leave them until the core items in flight have landed."],
+     "The cloud machines the sessions run on have no KVM. Nine boot checks and five judge programs failed in the one run made on 1 December; one is a known difference from Linux, the rest have no known cause, and some may be the tests' own races."),
+    ("A waiter can be passed for ever: should the lock's release hand the lock to the longest waiter?",
+     "EXPECTED: the nested-holder session (PEB-1139) writes the choice up with its landing. The lock as it is promises that a wanted lock is taken by somebody within a bound, not by the thread that wanted it; a hand-off in the release would give the stronger promise and costs a change to the lock's code and to the proofs of stage 2",
+     [("Y7", "proves the weaker statement meanwhile")],
+     [],
+     ""),
     ("The priority-lending proof, stage two: go?",
-     "go, in the plan's order: after the futex requeue bug, the hand-counted terms and the cheap lock-order checker. The one cheap piece, the theorem joining the bounded program to the bodies behind the contract, can go first",
-     [("Y2", "stage 2 starts on the owner's word")],
+     "DECIDED in the doing: stages two and three were run from another coordinating session and landed on 29 and 30 November, each with limits now filed as PEB-1138 to PEB-1141",
+     [("Y2", "landed; the join is in flight")],
      ["Go now, as one line of work beside the queued core items.",
       "Go in the plan's order, after the three queued core items.",
       "Hold: stage one stands by itself and changes nothing in the kernel."],
@@ -205,7 +248,7 @@ DECISIONS = [
      [("A1", "the first use of the rule")], [], ""),
     ("The priority-lending proof: go, and how?",
      "DECIDED by the owner, 2026-11-27: go, as planned. Three stages with a report after each: the lending code meets the present contract; the present bound is kept; a holder lent priority runs within a bound. The C that lands is emitted from the proved model",
-     [("Y2", "stage 1 landed 28 November; stage 2 waits for the owner's go")], [], ""),
+     [("Y2", "all three stages landed by 30 November, with limits")], [], ""),
     ("May the pinned contract of the lock gain declarations without asking?",
      "DECIDED by the owner, 2026-11-27: yes. An addition needs no further word; a pinned statement that changes still needs his",
      [("Y1", "adds a forward map beside the existing one")], [],
@@ -243,6 +286,12 @@ DECISIONS = [
 
 # (title, paragraph): calls the coordinating session made on its own
 CALLS = [
+    ("A thread keeps its CPU at its slice's end unless its own priority or better is queued",
+     "Decided on 2 December for the slice-end priority inversion (PEB-1137), because any real fix needs it: the scheduler's written guarantee of liveness said 'regardless of priority', and that sentence was true only because a worse-priority thread could take the CPU from a better one. For the kernel it now reads as strict priority: a queued thread of worse priority than the CPU's running thread waits for it. The page already said, of starvation, that lower priority may be starved by design. The theorems are unchanged and keep their own sentence. The owner may overrule; the alternative that keeps the old sentence displaces the better thread at every slice and costs a week."),
+    ("The generated C stays checked in, marked as generated",
+     "Asked by the owner on 1 December. Kept for now: the build's check that the Lean still emits exactly the C in the tree is what lets the kernel be built and read without Lean, and it shows a change to emitted C in review. The files are now marked as generated, so a diff tool folds them. To be looked at again when the emitted share is large enough that the check costs more than it gives."),
+    ("Build defaults follow the machine",
+     "The Lean thread count and the memory guard were raised on 1 December to suit one 32-core machine and made a four-core session unusable by default. They are now derived from the cores and memory of the machine the build runs on."),
     ("The tmpfs busy count stayed on main after it landed against a hold",
      "On 25 November the constant-time busy answer was pushed as hand-written C while a hold asked that it wait for its proof; the session had not read its messages. It was gated and judged, so it was kept, and a fresh session emitted and proved it on top the next day. Nothing was found against the C. Reverting was one commit and was offered to the owner."),
     ("The form of a restated theorem depends on where its set of pcs sits",
@@ -257,7 +306,7 @@ CALLS = [
      "Each brief now asks for a first report within the hour: the statements as they are and as they will be changed, or the proof's plan as a sum of named terms. A restated theorem that would have been weaker than the one it replaced was caught that way on 27 November."),
 ]
 
-FLYING = set()
+FLYING = {"Y2", "Y7", "S4"}
 e = html.escape
 # directory, emitted files, emitted lines, trusted lines, Lean lines, largest trusted, what retires them
 import subprocess, collections, os
@@ -585,7 +634,7 @@ code {{ font-family: var(--mono); font-size: 0.92em }}
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-11-28, 21:15 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-12-02, 05:30 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>{len(ROAD)}</b><span>items built, {sum(1 for r in ROAD if r[3] == "part")} with open parts</span></div>
     <div class="stat"><b>{len(FLYING)}</b><span>rows in flight, of {rows_total} open ({cards_total} pieces of work)</span></div>
@@ -595,7 +644,7 @@ code {{ font-family: var(--mono); font-size: 0.92em }}
 </header>
 
 <section class="decide" aria-labelledby="h-decide">
-  <div class="sechead"><h2 id="h-decide">Waiting on the owner (28 November)</h2>
+  <div class="sechead"><h2 id="h-decide">Waiting on the owner (2 December)</h2>
     <p>{len(decs)} question{"" if len(decs) == 1 else "s"} open. Nothing in flight is blocked on either. Open one for the choices.</p></div>
   <div class="declist">
 {chr(10).join(decs)}

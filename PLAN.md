@@ -24,7 +24,7 @@ Sources of truth
   (the pre-summary full log is preserved at `git show 44d3552:PLAN.md`).
 
 
-HANDOFF, 2026-11-28
+HANDOFF, 2026-12-02
 -------------------
 
 **Focus (owner direction, 2026-11-25)**: nail the **core**—
@@ -34,7 +34,7 @@ new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
 **Main is gated and whole** (whole gate last run on `b6e7a20`,
-2026-12-01). The gate from the root:
+2026-12-02). The gate from the root:
 1. `make` — zero warnings, 88 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`, and
    `Guarantees.lean`.
@@ -95,8 +95,13 @@ Linear and `doc/plan-board.html`):
 1. **Slice-end priority inversion (`[PEB-1137]`)**: a thread alone at
    its level gives its CPU at each slice's end to a worse level queued
    there (the pass picks before the outgoing thread is queued again),
-   in proved code (`scheduler/loop.lean`). Best designed with pull by
-   level (`[PEB-726]`).
+   in proved code (`scheduler/loop.lean`); `claim_bounded` and
+   `prio_bounded` state that behaviour. In flight (2026-12-02): the
+   tick asks for a pass at a slice's end only when the running
+   thread's level or better is queued on its CPU (trusted C in
+   `sched_tick`; no theorem or pc changes), and Liveness is narrowed
+   to strict priority for the kernel. The pick limited inside the
+   proved program goes with pull by level (`[PEB-726]`).
 2. **KVM/AMD failures (`[PEB-1134]`–`[PEB-1136]`)**: need the owner's
    AMD host (the cloud containers have no `/dev/kvm`). Each is probably
    a hardware assumption TCG forgave; the named list of hardware
@@ -112,8 +117,10 @@ Linear and `doc/plan-board.html`):
    class lookup and remove `LOCKORDER_CHECK=0` (owner decision,
    2026-11-28). The 16-class cap (`[PEB-1118]`) is the same code.
 6. **Lending follow-ups**: join `lent` to the scheduler's
-   `prio_bounded` (`[PEB-1138]`); a holder blocked in a nested acquire
-   (`[PEB-1139]`); then x86-TSO (`[PEB-1140]`) and the bound's size
+   `prio_bounded` (`[PEB-1138]`, in flight); a holder blocked in a
+   nested acquire (`[PEB-1139]`, in flight: the lock barges, so the
+   bound through a chain is "taken by somebody", not by a given
+   waiter); then x86-TSO (`[PEB-1140]`) and the bound's size
    (`[PEB-1141]`).
 7. **Scheduler port follow-ups (`[PEB-1130]`)**: peer starvation
    freedom on `whole4` is now `whole4_prio.lean`'s `prio_bounded` at
@@ -136,7 +143,7 @@ Linear and `doc/plan-board.html`):
    signals (`[PEB-1086]`/`[PEB-1087]`), proc wait channel (`[PEB-1091]`).
 
 
-Status: core-hardening phase (2026-12-01). The kernel runs on x86_64
+Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
 under QEMU TCG, 4 CPUs, its gate clean at `b6e7a20`; no bare-metal
 runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only. Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
