@@ -316,6 +316,7 @@ roots = [
   "concurrency.lendlock2_rank",
   "concurrency.lendlock2_bound",
   "concurrency.lendlock2_progress",
+  "concurrency.lendlock2_chain",
   "concurrency.adaptive_lending",
   "concurrency.adaptive_lending_join",
   "concurrency.lendlock_text",

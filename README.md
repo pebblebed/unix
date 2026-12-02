@@ -510,6 +510,10 @@ Map of the source tree:
       lendlock2_progress.lean  a wanted lock is taken within
                          ACQ_MAX (acquire_bounded_from), while its
                          holder is in no nested acquire
+      lendlock2_chain.lean  the same through a chain of holders
+                         each blocked on the next, within
+                         ACQ_CHAIN_MAX (acquire_chain_bounded);
+                         of somebody's taking, the lock barges
       lendlock2_lent.lean  an off-CPU holder is lent the best
                          sleeper's level within LEND_BOOST_MAX
                          (lent_bounded); the scheduler not in it

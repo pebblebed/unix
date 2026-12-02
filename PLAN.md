@@ -66,9 +66,11 @@ carry) when used.
   (`concurrency/adaptive_lending.lean`, 20 new `lendlock2_*` modules);
   no `sorry`, no new axiom, the pin unchanged; `lendlock2_equiv.lean`
   ties the 412-instruction program to the bodies. `taken`: a wanted
-  lock is taken within `ACQ_MAX n S D`, of a harness whose holders
-  release (`GoodOp`) and only while the holder is not blocked in a
-  nested acquire (`NoNest`, `[PEB-1139]`); SC only (`[PEB-1140]`);
+  lock, or one on its chain of blocked holders, is taken by SOME CPU
+  within `ACQ_CHAIN_MAX n S D = NCLASS * (ACQ_MAX n S D + 8)`, of a
+  harness whose holders release (`GoodOp`); the lock barges, so of
+  the waiter only where nobody barges (`nobarge_bounded`,
+  `[PEB-1139]`); SC only (`[PEB-1140]`);
   exponential in the lock classes, at n = 4 with 3 classes about 2.1
   million steps plus 3(S + D), and the kernel has 16 (`[PEB-1141]`).
   `lent`: the protocol's own steps to lend an off-CPU holder the best
@@ -124,10 +126,10 @@ Linear and `doc/plan-board.html`):
    `prio_bounded` (`[PEB-1138]`, `lending_joined`); left of it
    (`[PEB-1142]`), the requeue's stretch as a third side of the joint
    run, and deriving the interface `JoinAssumes`; a holder blocked in a
-   nested acquire (`[PEB-1139]`, in flight: the lock barges, so the
-   bound through a chain is "taken by somebody", not by a given
-   waiter); then x86-TSO (`[PEB-1140]`) and the bound's size
-   (`[PEB-1141]`).
+   nested acquire (`[PEB-1139]`, proved as "taken by somebody": the
+   lock barges, so a bound for a given waiter waits on the owner's
+   choice of a hand-off release); then x86-TSO (`[PEB-1140]`) and
+   the bound's size (`[PEB-1141]`).
 7. **Scheduler port follow-ups (`[PEB-1130]`)**: peer starvation
    freedom on `whole4` is now `whole4_prio.lean`'s `prio_bounded` at
    `A = 0`, not yet a theorem of its own there. Left: the wake list's

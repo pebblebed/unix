@@ -2,6 +2,7 @@
 import concurrency.lendlock2_apart
 import concurrency.lendlock2_equiv
 import concurrency.lendlock2_progress
+import concurrency.lendlock2_chain
 import concurrency.lendlock2_lent
 import concurrency.adaptive_contract
 
@@ -57,9 +58,21 @@ What is proved.
   (lendAcqMax n)`, which is `LendingOwes.taken` of
   concurrency/adaptive_contract.lean — from any reachable state on
   `n ≤ MAX_CPUS` CPUs, while lock `l` is wanted (`lendWant`), the
-  CPUs awaited by `lendAw S D l` take at most `lendAcqMax n S D`
-  steps between them before `l` is taken (`lending_want_exit`),
-  with non-vacuity (`lending_acq_awaited`, `lending_asleep_want`).
+  CPUs awaited by `lendAw S D l` take at most `lendAcqMax n S D =
+  NCLASS * (ACQ_MAX n S D + 8)` steps between them. THE HOLDER OF
+  `l` MAY ITSELF BE INSIDE AN ACQUIRE of another lock, and that
+  lock's holder of a third (Linear PEB-1139;
+  concurrency/lendlock2_chain.lean, whose head says what `lendWant`
+  assumes): `lendWant` ends where a compare-and-swap has just taken
+  `l` or a lock down the chain of such holders while its waiter
+  still wants it (`lending_want_exit`), which further down is a
+  barge; it is NOT promised that `l` is taken within a bound if
+  other CPUs barge on the chain's locks, and that is false of this
+  lock. Non-vacuity: `lending_acq_awaited`, `lending_asleep_want`,
+  and `lending_nest_want`, a reached state whose holder waits.
+  `lending_taken_unnested` is the theorem as it stood before, of
+  the states whose holder is inside no acquire (`lendWantFlat`),
+  with their smaller bound `lendAcqMaxFlat n S D = ACQ_MAX n S D`.
 * `lending_lent`: `LendingOwes.lent` of
   concurrency/adaptive_contract.lean — from any reachable state on
   `n ≤ MAX_CPUS` CPUs, while lock `l` has a sleeper and an off-CPU
@@ -301,8 +314,12 @@ theorem lending_prog_bodies :
     (lendProg.drop 256).take 115 = compile lendRelease 256 :=
   Concurrency.LendLock2.Apart.progApart_bodies
 
-/-- The symbolic bound on awaited steps to take a wanted lock (`Lending.acqMax`). -/
-abbrev lendAcqMax (n S D : Nat) : Nat := Concurrency.LendLock2.ACQ_MAX n S D
+/-- The symbolic bound on awaited steps to take a wanted lock
+(`Lending.acqMax`), the holders' nested acquires included. -/
+abbrev lendAcqMax (n S D : Nat) : Nat := Concurrency.LendLock2.ACQ_CHAIN_MAX n S D
+
+/-- The bound where no holder is inside an acquire. -/
+abbrev lendAcqMaxFlat (n S D : Nat) : Nat := Concurrency.LendLock2.ACQ_MAX n S D
 
 /-- State projection from `lendProg` (`progApart`, with `ll_`-prefixed names)
 back to `lendlock2.prog`'s vocabulary. -/
@@ -319,13 +336,25 @@ reachable from `init n`. -/
 def lendSound {n : Nat} (sA : Sys n) : Prop :=
   n ≤ Concurrency.LendLock2.MAX_CPUS ∧ Reach lendProg (init n) sA
 
-/-- Lock `l` is wanted and not yet taken in `lendProg` (`GoodOp`, `NoNest`,
-some CPU in `adaptive_acquire(l)`, no CAS has yet won `l`). -/
+/-- Lock `l` is wanted in `lendProg` and neither it nor a lock down
+the chain of its holders has just been taken (`GoodOp`, some CPU in
+`adaptive_acquire(l)`, `Fresh`). The holder of `l` may be inside an
+acquire. -/
 def lendWant {n : Nat} (sA : Sys n) (l : Nat) : Prop :=
+  Concurrency.LendLock2.WantN (unren sA) l
+
+/-- Which CPU `m` is awaited on for lock `l` in `lendProg`: the one
+awaited for the last lock of `l`'s chain. -/
+def lendAw {n : Nat} (S D l : Nat) (sA : Sys n) (m : Fin n) : Prop :=
+  Concurrency.LendLock2.NAw S D l (unren sA) m
+
+/-- `lendWant` as it was before the chain: with `NoNest`, false where
+the holder of `l` is inside an acquire. -/
+def lendWantFlat {n : Nat} (sA : Sys n) (l : Nat) : Prop :=
   Concurrency.LendLock2.Want (unren sA) l
 
-/-- Which CPU `m` is awaited on for lock `l` to be taken in `lendProg`. -/
-def lendAw {n : Nat} (S D l : Nat) (sA : Sys n) (m : Fin n) : Prop :=
+/-- The awaited CPU of `lendWantFlat`. -/
+def lendAwFlat {n : Nat} (S D l : Nat) (sA : Sys n) (m : Fin n) : Prop :=
   Concurrency.LendLock2.AAw S D l (unren sA) m
 
 /-- Two states agreeing on every shared word, every CPU's `pc` and `id`, and
@@ -535,12 +564,92 @@ private theorem same_aaw {n : Nat} {s1 s2 : Sys n} (h : SameNonSelf s1 s2)
       rw [same_brk h c, same_brk h c']
       exact hmin c' ((same_bcand h l c').1 hc')
 
-/-- **The lending lock's bounded lock-taking liveness (`LendingOwes.taken`).**
-From any reachable state of `lendProg` on `n ≤ MAX_CPUS` CPUs, while lock `l`
-is wanted (`lendWant`), the CPUs awaited by `lendAw S D l` take at most
-`lendAcqMax n S D` steps between them before `l` is taken. -/
+private theorem same_symm {n : Nat} {s1 s2 : Sys n} (h : SameNonSelf s1 s2) :
+    SameNonSelf s2 s1 :=
+  ⟨h.g.symm, fun c => (h.pc c).symm, fun c => (h.id c).symm,
+    fun c x h1 h2 => (h.loc c x h1 h2).symm⟩
+
+private theorem same_nest15 {n : Nat} {s1 s2 : Sys n} (h : SameNonSelf s1 s2) (c : Fin n) :
+    Concurrency.LendLock2.nest15 (s1.cpu c) ↔ Concurrency.LendLock2.nest15 (s2.cpu c) := by
+  unfold Concurrency.LendLock2.nest15
+  rw [h.pc c, same_pushing h c]
+
+private theorem same_hop {n : Nat} {s1 s2 : Sys n} (h : SameNonSelf s1 s2) {l l' : Nat}
+    (hh : Concurrency.LendLock2.Hop s1 l l') : Concurrency.LendLock2.Hop s2 l l' := by
+  obtain ⟨c, ho, hn, hl⟩ := hh
+  exact ⟨c, by rw [← h.g]; exact ho, (same_nest15 h c).1 hn,
+    by rw [← h.loc c "l" (by decide) (by decide)]; exact hl⟩
+
+private theorem same_noHop {n : Nat} {s1 s2 : Sys n} (h : SameNonSelf s1 s2) {l : Nat}
+    (hh : Concurrency.LendLock2.NoHop s1 l) : Concurrency.LendLock2.NoHop s2 l :=
+  fun c ho hn => hh c (by rw [h.g]; exact ho) ((same_nest15 h c).2 hn)
+
+private theorem same_fresh {n : Nat} {s1 s2 : Sys n} (h : SameNonSelf s1 s2) {l : Nat}
+    (hf : Concurrency.LendLock2.Fresh s1 l) : Concurrency.LendLock2.Fresh s2 l := by
+  induction hf with
+  | leaf hna hnh => exact .leaf (mt (same_acq h _).2 hna) (same_noHop h hnh)
+  | hop hna hh _ ih => exact .hop (mt (same_acq h _).2 hna) (same_hop h hh) ih
+
+private theorem same_onChain {n : Nat} {s1 s2 : Sys n} (h : SameNonSelf s1 s2) {l m : Nat}
+    (hc : Concurrency.LendLock2.OnChain s1 l m) : Concurrency.LendLock2.OnChain s2 l m := by
+  induction hc with
+  | here l => exact .here l
+  | hop hh _ ih => exact .hop (same_hop h hh) ih
+
+private theorem same_goodOp {n : Nat} {s1 s2 : Sys n} (h : SameNonSelf s1 s2)
+    (hg : Concurrency.LendLock2.GoodOp s1) : Concurrency.LendLock2.GoodOp s2 := by
+  intro c hp ht
+  rw [← h.loc c "op" (by decide) (by decide)]
+  exact hg c (by rw [h.pc c]; exact hp) (by rw [h.loc c "top" (by decide) (by decide)]; exact ht)
+
+private theorem same_wantN_mp {n : Nat} {s1 s2 : Sys n} (h : SameNonSelf s1 s2) {l : Nat}
+    (hw : Concurrency.LendLock2.WantN s1 l) : Concurrency.LendLock2.WantN s2 l := by
+  refine ⟨hw.lock, same_goodOp h hw.good, ?_, same_fresh h hw.fresh⟩
+  obtain ⟨c, hc⟩ := hw.some
+  refine ⟨c, ?_⟩
+  unfold Concurrency.LendLock2.wants at hc ⊢
+  rwa [h.loc c "l" (by decide) (by decide), h.pc c, h.loc c "old" (by decide) (by decide)] at hc
+
+private theorem same_wantN {n : Nat} {s1 s2 : Sys n} (h : SameNonSelf s1 s2) (l : Nat) :
+    Concurrency.LendLock2.WantN s1 l ↔ Concurrency.LendLock2.WantN s2 l :=
+  ⟨same_wantN_mp h, same_wantN_mp (same_symm h)⟩
+
+private theorem same_naw_mp {n : Nat} {s1 s2 : Sys n} (h : SameNonSelf s1 s2) {S D l : Nat}
+    {m : Fin n} (ha : Concurrency.LendLock2.CAw S D s1 l m) :
+    Concurrency.LendLock2.CAw S D s2 l m := by
+  induction ha with
+  | leaf hnh hA => exact .leaf (same_noHop h hnh) ((same_aaw h S D _ _).1 hA)
+  | hop hh _ ih => exact .hop (same_hop h hh) ih
+
+private theorem same_naw {n : Nat} {s1 s2 : Sys n} (h : SameNonSelf s1 s2)
+    (S D l : Nat) (m : Fin n) :
+    Concurrency.LendLock2.NAw S D l s1 m ↔ Concurrency.LendLock2.NAw S D l s2 m :=
+  ⟨same_naw_mp h, same_naw_mp (same_symm h)⟩
+
+/-- **The lending lock's bounded lock-taking liveness (`LendingOwes.taken`),
+the holders' nested acquires included.** From any reachable state of
+`lendProg` on `n ≤ MAX_CPUS` CPUs, while lock `l` is wanted and no lock on
+its chain has just been taken (`lendWant`), the CPUs awaited by
+`lendAw S D l` take at most `lendAcqMax n S D` steps between them. Not a
+bound on the steps before `l` is taken if other CPUs barge on the chain's
+locks (concurrency/lendlock2_chain.lean's head). -/
 theorem lending_taken {n : Nat} :
     Live (n := n) lendProg lendSound lendWant lendAw (lendAcqMax n) :=
+  Concurrency.LendLock2.Apart.equiv_live
+    (fun h => Concurrency.LendLock2.inv_reach h.2)
+    Concurrency.LendLock2.acquire_chain_bounded
+    (fun h => by
+      obtain ⟨s0, hr0, hE0⟩ := Concurrency.LendLock2.Apart.equiv_reach_bwd h.2
+      exact ⟨s0, ⟨h.1, hr0⟩, hE0⟩)
+    (fun hE => same_wantN (equiv_sameNonSelf hE) _)
+    (fun hE => same_naw (equiv_sameNonSelf hE) _ _ _ _)
+
+/-- **The same where no holder is inside an acquire**, as it stood
+before the chain: while `lendWantFlat` holds, the CPUs awaited by
+`lendAwFlat S D l` take at most `lendAcqMaxFlat n S D = ACQ_MAX n S D`
+steps between them before `l` is taken. -/
+theorem lending_taken_unnested {n : Nat} :
+    Live (n := n) lendProg lendSound lendWantFlat lendAwFlat (lendAcqMaxFlat n) :=
   Concurrency.LendLock2.Apart.equiv_live
     (fun h => Concurrency.LendLock2.inv_reach h.2)
     Concurrency.LendLock2.acquire_bounded_from
@@ -550,34 +659,39 @@ theorem lending_taken {n : Nat} :
     (fun hE => same_want (equiv_sameNonSelf hE) _)
     (fun hE => same_aaw (equiv_sameNonSelf hE) _ _ _ _)
 
+/-- Every state `lending_taken_unnested` covers, `lending_taken` covers. -/
+theorem lendWantFlat_lendWant {n : Nat} {sA : Sys n} {l : Nat} (h : lendWantFlat sA l) :
+    lendWant sA l :=
+  Concurrency.LendLock2.want_wantN h
+
 /-- Every reachable `lendWant` state has an awaited CPU (`lendAw`). -/
 theorem lending_acq_awaited {n : Nat} {sA : Sys n} (hS : lendSound sA) (S D : Nat) {l : Nat}
     (hW : lendWant sA l) : ∃ m : Fin n, lendAw S D l sA m := by
   obtain ⟨s, hr, hE⟩ := Concurrency.LendLock2.Apart.equiv_reach_bwd hS.2
-  have hWs : Concurrency.LendLock2.Want s l := (same_want (equiv_sameNonSelf hE) l).1 hW
-  obtain ⟨m, hm⟩ := Concurrency.LendLock2.acq_awaited hS.1 hr S D hWs
-  exact ⟨m, (same_aaw (equiv_sameNonSelf hE) S D l m).2 hm⟩
+  have hWs : Concurrency.LendLock2.WantN s l := (same_wantN (equiv_sameNonSelf hE) l).1 hW
+  obtain ⟨m, hm⟩ := Concurrency.LendLock2.chain_awaited hS.1 hr S D hWs
+  exact ⟨m, (same_naw (equiv_sameNonSelf hE) S D l m).2 hm⟩
 
-/-- A step of `lendProg` that preserves `GoodOp` and ends `lendWant` is a
-compare-and-swap that takes `l` (`acq`). -/
+/-- A step of `lendProg` that preserves `GoodOp` and ends `lendWant` ends
+where a compare-and-swap has just taken a lock on the chain from `l`
+(`acq`): `l`, or a lock further down that its waiter still wants. -/
 theorem lending_want_exit {n : Nat} {sA : Sys n} (hS : lendSound sA) {l : Nat}
     (hW : lendWant sA l) (k : Fin n) (v : Nat)
     (hg : Concurrency.LendLock2.GoodOp (unren (step lendProg sA k v)))
     (hd : ¬ lendWant (step lendProg sA k v) l) :
-    Concurrency.LendLock2.acq (unren (step lendProg sA k v)) l := by
+    ∃ m, Concurrency.LendLock2.OnChain (unren (step lendProg sA k v)) l m ∧
+      Concurrency.LendLock2.acq (unren (step lendProg sA k v)) m := by
   obtain ⟨s, hr, hE⟩ := Concurrency.LendLock2.Apart.equiv_reach_bwd hS.2
   have hE' := Concurrency.LendLock2.Apart.equiv_step (Concurrency.LendLock2.inv_reach hr) hE k v
   have hSame := equiv_sameNonSelf hE
   have hSame' := equiv_sameNonSelf hE'
-  have hWs : Concurrency.LendLock2.Want s l := (same_want hSame l).1 hW
-  have hgs : Concurrency.LendLock2.GoodOp (step Concurrency.LendLock2.prog s k v) := by
-    intro c hp ht
-    rw [← hSame'.loc c "op" (by decide) (by decide)]
-    exact hg c (by rw [hSame'.pc c]; exact hp)
-      (by rw [hSame'.loc c "top" (by decide) (by decide)]; exact ht)
-  have hds : ¬ Concurrency.LendLock2.Want (step Concurrency.LendLock2.prog s k v) l :=
-    fun hw => hd ((same_want hSame' l).2 hw)
-  exact (same_acq hSame' l).2 (Concurrency.LendLock2.want_exit hr hWs k v hgs hds)
+  have hWs : Concurrency.LendLock2.WantN s l := (same_wantN hSame l).1 hW
+  have hgs : Concurrency.LendLock2.GoodOp (step Concurrency.LendLock2.prog s k v) :=
+    same_goodOp hSame' hg
+  have hds : ¬ Concurrency.LendLock2.WantN (step Concurrency.LendLock2.prog s k v) l :=
+    fun hw => hd ((same_wantN hSame' l).2 hw)
+  obtain ⟨m, hc, ha⟩ := Concurrency.LendLock2.wantN_exit hr hWs k v hgs hds
+  exact ⟨m, same_onChain (same_symm hSame') hc, (same_acq hSame' m).2 ha⟩
 
 /-- **Non-vacuity on `lendProg`**: on 2 CPUs, `lendProg` reaches a sound state
 satisfying `lendWant sA 1` where CPU 0 is asleep in the turnstile (`pc = 238`,
@@ -594,13 +708,44 @@ theorem lending_asleep_want :
   obtain ⟨hS, hW⟩ := Concurrency.LendLock2.asleep_want
   obtain ⟨hp0, _, hst, hon, hp1, ho1, _, hinh⟩ := Concurrency.LendLock2.block_reached
   obtain ⟨sA, hrA, hE⟩ := Concurrency.LendLock2.Apart.equiv_reach_fwd hS.2
-  refine ⟨sA, ⟨hS.1, hrA⟩, (same_want (equiv_sameNonSelf hE) 1).2 hW, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨sA, ⟨hS.1, hrA⟩,
+    (same_wantN (equiv_sameNonSelf hE) 1).2 (Concurrency.LendLock2.want_wantN hW),
+    ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hE.pc]; exact hp0
   · rw [show "state" = Concurrency.LendLock2.Apart.ownW "state" by decide, hE.mem]; exact hst
   · rw [show "ll_on" = Concurrency.LendLock2.Apart.ownW "on" by decide, hE.mem]; exact hon
   · rw [hE.pc]; exact hp1
   · rw [show "owner" = Concurrency.LendLock2.Apart.ownW "owner" by decide, hE.mem]; exact ho1
   · rw [show "ll_inh" = Concurrency.LendLock2.Apart.ownW "inh" by decide, hE.mem]; exact hinh
+
+/-- **Non-vacuity of the nested case on `lendProg`**: on 3 CPUs,
+`lendProg` reaches a sound state satisfying `lendWant sA 1` in which
+CPU 0 is asleep on lock 1 (`pc = 238`, `ll_on[1] = 1`), lock 1's holder
+CPU 1 is asleep on lock 2 (`pc = 238`, `owner[1] = 2`, `ll_on[2] = 2`),
+and CPU 2 holds lock 2 off its CPU (`pc = 382`, `owner[2] = 3`). The
+theorem as it stood (`lendWantFlat`) promises nothing there. -/
+theorem lending_nest_want :
+    ∃ sA : Sys 3, lendSound sA ∧ lendWant sA 1 ∧ ¬ lendWantFlat sA 1 ∧
+      (sA.cpu ⟨0, by omega⟩).pc = 238 ∧
+      sA.g "ll_on" 1 = 1 ∧
+      sA.g "owner" 1 = 2 ∧
+      (sA.cpu ⟨1, by omega⟩).pc = 238 ∧
+      sA.g "ll_on" 2 = 2 ∧
+      sA.g "owner" 2 = 3 ∧
+      (sA.cpu ⟨2, by omega⟩).pc = 382 := by
+  obtain ⟨hS, hW, -, hnW⟩ := Concurrency.LendLock2.nest_wantN
+  obtain ⟨hp0, -, -, hon1, ho1, hp1, -, -, hon2, -, ho2, hp2, -, -⟩ :=
+    Concurrency.LendLock2.nest_reached
+  obtain ⟨sA, hrA, hE⟩ := Concurrency.LendLock2.Apart.equiv_reach_fwd hS.2
+  refine ⟨sA, ⟨hS.1, hrA⟩, (same_wantN (equiv_sameNonSelf hE) 1).2 hW,
+    fun h => hnW ((same_want (equiv_sameNonSelf hE) 1).1 h), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hE.pc]; exact hp0
+  · rw [show "ll_on" = Concurrency.LendLock2.Apart.ownW "on" by decide, hE.mem]; exact hon1
+  · rw [show "owner" = Concurrency.LendLock2.Apart.ownW "owner" by decide, hE.mem]; exact ho1
+  · rw [hE.pc]; exact hp1
+  · rw [show "ll_on" = Concurrency.LendLock2.Apart.ownW "on" by decide, hE.mem]; exact hon2
+  · rw [show "owner" = Concurrency.LendLock2.Apart.ownW "owner" by decide, hE.mem]; exact ho2
+  · rw [hE.pc]; exact hp2
 
 /-! ## Stage 3: `LendingOwes.lent` and the complete `LendingOwes` theorem -/
 
@@ -779,8 +924,17 @@ theorem lending_owes {n : Nat} : LendingOwes (lendingLock n) where
 /-- info: 'Concurrency.Adaptive.Spec.lending_taken' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms lending_taken
 
+/-- info: 'Concurrency.Adaptive.Spec.lending_taken_unnested' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms lending_taken_unnested
+
+/-- info: 'Concurrency.Adaptive.Spec.lending_want_exit' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms lending_want_exit
+
 /-- info: 'Concurrency.Adaptive.Spec.lending_asleep_want' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms lending_asleep_want
+
+/-- info: 'Concurrency.Adaptive.Spec.lending_nest_want' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms lending_nest_want
 
 /-- info: 'Concurrency.Adaptive.Spec.lending_lent' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms lending_lent

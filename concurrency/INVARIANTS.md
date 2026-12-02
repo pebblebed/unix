@@ -1030,22 +1030,60 @@ the lock's own words and locals) and its one check of the bodies,
   `prog` is a bound of `lendProg`, the same expression.
   `behind`: `lending_behind`, above.
   `taken`: `lending_taken` (adaptive_lending.lean), from
-  `acquire_bounded_from` (lendlock2_progress.lean): while lock l is
-  wanted (`Want`), the CPUs waited on (`AAw S D l`: the holder,
-  then the best candidate to take the lock) take at most
-  ACQ_MAX n S D = PHASE_B_MAX n + (NCLASS - 1) * (HOLD_STEP S D +
-  REL_TAIL n) + HOLD_STEP S D steps before a compare-and-swap takes
-  it. `Want s l` is five clauses, each a hypothesis of the bound:
-  l is a lock (1 to NLOCKS); some CPU is in an acquire of l and no
-  compare-and-swap has taken it; `GoodOp`, the harness's discipline
-  that a CPU holding a lock chooses to release it, the like of the
-  present bound's `GoodPick`; and `NoNest`, that l's holder is not
-  inside a nested acquire (pcs 8 to 243) past its straight-line
-  start (`pushing`). So the count stops when the holder is itself
-  blocked on another lock: of a chain of holders, each waiting for
-  the next, nothing is promised. Witnesses: `lending_acq_awaited`
-  (a wanted lock has a CPU waited on) and `lending_asleep_want` (on
-  2 CPUs a state with a thread asleep on a wanted lock is reached).
+  `acquire_chain_bounded` (lendlock2_chain.lean; PEB-1139): while
+  lock l is wanted (`WantN`), the CPUs waited on (`NAw S D l`) take
+  at most ACQ_CHAIN_MAX n S D = NCLASS * (ACQ_MAX n S D + 8) steps
+  between them, where ACQ_MAX n S D = PHASE_B_MAX n + (NCLASS - 1) *
+  (HOLD_STEP S D + REL_TAIL n) + HOLD_STEP S D is the bound for a
+  lock whose holder waits on none (`lending_taken_unnested`, from
+  lendlock2_progress.lean's `acquire_bounded_from`, kept). The
+  holder of l may itself be inside an acquire of a second lock, that
+  one's holder of a third: a chain (`Hop`), of at most NCLASS locks
+  since locks are taken upward in class. The CPU waited on is the
+  one `AAw` names for the chain's LAST lock: its holder, or the CPU
+  its release or wake waits on, or the candidate nearest its
+  compare-and-swap. The bound runs across the chain holders' own
+  takings and unwindings. `WantN s l` is four clauses, each a
+  hypothesis of the bound, and there is no other:
+  - `lock`: l is a lock (1 to NLOCKS).
+  - `some`: some CPU is in an acquire of l.
+  - `good`, `GoodOp`: a CPU that holds a lock chooses "release" at
+    the test's two choice points. It stands for the client's promise
+    that a holder's section is bounded, the S of the bound; without
+    it a holder could go round the test's loop, or stay off its CPU,
+    for ever. It is unchanged, and says nothing of a holder already
+    inside an acquire, so nested holders are reached with it true.
+  - `fresh`, `Fresh`: no compare-and-swap has just taken l or a lock
+    further down l's chain. This is in the place of the old clause
+    "no compare-and-swap has taken l"; the old `NoNest` (l's holder
+    is in no nested acquire) is gone.
+  What ends the count early (`lending_want_exit`): a
+  compare-and-swap that takes l, or one that takes a lock further
+  down the chain while a chain holder still waits for it, which is
+  a BARGE (`Barge`): a CPU that is not that lock's waiter took it,
+  between its release and its waiter's wake.
+  NOT PROMISED, and false of this lock: that l is taken within a
+  bound whatever the other CPUs do, when its holder waits on
+  another lock. After each barge on the chain the count begins
+  again, and nothing bounds the barges: a CPU holding nothing can
+  take, release and retake the chain's last lock for ever while the
+  woken holder never wins. With no barge the bound is of the whole
+  wait: `nobarge_bounded` (lendlock2_chain.lean), along any run that
+  keeps `GoodOp` and on which no state has a `Barge` on l's chain
+  (`NoBargeRun l`), up to the taking of l, the CPUs waited on take
+  at most ACQ_CHAIN_MAX n S D steps in all.
+  "Taken" here, in the old `Want`, and in the PRESENT lock's bound
+  (adaptive_progress.lean, `Want`, `acq`) is a compare-and-swap of
+  ANY CPU: no bound of either lock is of a particular waiter while
+  others may barge. That was so before the chain; the chain is
+  where it first costs the statement something, because there the
+  goal needs one particular thread, the holder, to take a lock.
+  Witnesses: `lending_acq_awaited` (a wanted lock has a CPU waited
+  on), `lending_asleep_want` (on 2 CPUs a thread asleep on a wanted
+  lock is reached) and `lending_nest_want` (on 3 CPUs a reached
+  state where CPU 0 sleeps on lock 1, its holder CPU 1 sleeps on
+  lock 2 and CPU 2 holds lock 2: `WantN` holds of lock 1 and the
+  old `Want` does not).
   `lent`: `lending_lent`, from `lent_bounded`
   (lendlock2_lent.lean): while lock l has a thread enrolled on it
   and a holder h off its CPU (`HolderOff`: h at pc 382, RUNNABLE,
@@ -1145,16 +1183,19 @@ the lock's own words and locals) and its one check of the bodies,
     the holder (`Handed`). The contract's text of `lent` still
     says more of R and T than the instance proves; `lending_joined`
     is where they are used.
-  - The nested holder (PEB-1139): `NoNest`, above. A holder asleep
-    on a second lock is where lending matters most, and `taken`
-    says nothing there.
+  - The nested holder (PEB-1139): `taken` now holds through a chain
+    of blocked holders, but of "somebody takes a lock on the chain",
+    not of the waiter: the lock barges and nothing bounds the barges
+    (`taken`, above, NOT PROMISED). A bound for the waiter needs a
+    release that hands the lock to a waiter, a change of the lock.
   - x86-TSO (PEB-1140): both bounds are of SC runs only. The present
     bodies' bounds have their x86-TSO count (adaptive_tso.lean); the
     lending bodies store plainly, so they need a footprint argument
     that is not made.
   - The bound's size (PEB-1141): LEND_SECTION_MAX is exponential in
     the classes. At n = 4, NCLASS = 3, ACQ_MAX 4 S D is about 2.1
-    million steps plus 3 * (S + D), where the present lock's is
+    million steps plus 3 * (S + D), and ACQ_CHAIN_MAX about three
+    times that, where the present lock's is
     S + D + 38 + 4 * CHAIN. The kernel has 16 adaptive classes, and
     the exponent is the number of classes less one.
   - The switch (PEB-1099). Lending is off: `lockContract`, every
