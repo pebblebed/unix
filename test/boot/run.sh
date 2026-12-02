@@ -220,6 +220,13 @@ finish() {
     exit $status
 }
 end_case() {
+    # BOOT_KEEP=dir keeps every case's serial log there, passed or
+    # failed, under the case's first word and the time (as the diff
+    # test's DIFF_KEEP does).
+    if [ -n "${BOOT_KEEP:-}" ]; then
+        mkdir -p "$BOOT_KEEP"
+        cp "$serial" "$BOOT_KEEP/${casename%%[ ,]*}.$(date +%s).$$.log" 2>/dev/null
+    fi
     if [ $fail -ne 0 ]; then
         dump
         status=1
@@ -229,6 +236,58 @@ end_case() {
         rm -rf "$out"
     fi
 }
+
+# The requeue case, a function so that REQUEUE_ONLY=1 runs it alone
+# (Linear PEB-1143: its rounds measured over many boots; with
+# BOOT_KEEP, above, each boot's serial log is kept).
+case_requeue() {
+begin_case "requeue (requeues and enqueues from several CPUs at once)"
+# PLAN.md, G8p: with "requeue" on the command line eight threads of
+# one level yield for ever, each yield an enqueue that reads the
+# thread's level under the queue's lock (sched_enqueue_lent), and a
+# mover pinned on each CPU counts a loan to a thread it draws, calls
+# sched_requeue_lent, counts the loan back and calls it again. At the
+# end of a round, the movers stopped and every loan counted back,
+# each thread found on a queue under that queue's lock must stand at
+# its base. Judged, of every round with movers on two CPUs or more:
+# some requeue answered 1 (it moved a queued thread or found it
+# placed) and some answered 0 (the thread was running or on its way
+# to a queue), no thread has gone more than two rounds without
+# running (a thread dropped from the queues never runs again), and
+# none was found off its level. The case waits for three such rounds.
+# A round's "waited N" is N of the exercise's samples, RQX_TICKS
+# ticks apart at least, across which a thread did not once come back
+# from a yield: a reading cannot make it larger, a vCPU the host
+# does not run for that long can.
+# Init is /bin/hello, which exits at once (PLAN.md,
+# x-requeue-boot-check). The default init's processes run at
+# USER_THREAD_PRIO 1, better than the yielders' RQX_BASE 2, and its
+# FPU_PROCS processes in syscalls are all made on the CPU that forks
+# them; no CPU is idle, so none steals them, and a yielder on that
+# CPU's queue waited as long as they ran: three to five rounds idle,
+# more loaded, 7% of boots over two. That is priority, which the
+# scheduler's starvation bound excludes ("for as long as nothing
+# outranks its level"), and no number of rounds bounds it. Without
+# them what outranks RQX_BASE on a CPU blocks within its own
+# bounded steps every tick (the timer, the pinned mover after
+# RQX_BURST, the level-1 kernel threads, which sleep or exit) or for
+# one mover step (a yielder lent RQX_LENT); between them a CPU's
+# level RQX_BASE is a FIFO of the yielders and the six busy kernel
+# threads, a slice (SLICE_TICKS) each at most, so a pass of it is
+# well under RQX_TICKS. A requeue of the thread itself restarts the
+# proved bound, so it is no theorem in rounds; two is the margin.
+fail=0
+settle_max=40; deadline=50
+boot "requeue init=/bin/hello" "^requeue: round .* [3-9] rounds from several cpus\|panic:" || boot_failed
+settle_max=12; deadline=20
+expect serial "banner"           grep -q "$banner" "$serial"
+expect serial "three rounds with movers on several cpus" sh -c "[ \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus' '$serial') -ge 3 ]"
+expect serial "every such round requeued both ways, no thread left waiting, none off its level" sh -c "[ \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus, [1-9][0-9]* requeues answered 1 and [1-9][0-9]* answered 0, [0-9] of 8 threads ran and none has waited more than [0-2] rounds, [0-9]* looked at on a queue, 0 not at their level' '$serial') -eq \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus' '$serial') ]"
+expect serial "some thread was looked at on a queue" grep -q "^requeue: round [0-9]*, movers on [2-9] cpus, .* [1-9][0-9]* looked at on a queue" "$serial"
+expect serial "no panic, exception or halt" no_fault
+end_case
+}
+[ -n "${REQUEUE_ONLY:-}" ] && { case_requeue; finish; }
 
 # Frames come back across process lifetimes (PLAN.md, m2): user/
 # t_frames.c's check, eight rounds of fifty processes that exec, map,
@@ -649,51 +708,7 @@ expect serial "every storm that formed ran whole and its drain re-armed" sh -c "
 expect serial "no panic, exception or halt" no_fault
 end_case
 
-begin_case "requeue (requeues and enqueues from several CPUs at once)"
-# PLAN.md, G8p: with "requeue" on the command line eight threads of
-# one level yield for ever, each yield an enqueue that reads the
-# thread's level under the queue's lock (sched_enqueue_lent), and a
-# mover pinned on each CPU counts a loan to a thread it draws, calls
-# sched_requeue_lent, counts the loan back and calls it again. At the
-# end of a round, the movers stopped and every loan counted back,
-# each thread found on a queue under that queue's lock must stand at
-# its base. Judged, of every round with movers on two CPUs or more:
-# some requeue answered 1 (it moved a queued thread or found it
-# placed) and some answered 0 (the thread was running or on its way
-# to a queue), no thread has gone more than two rounds without
-# running (a thread dropped from the queues never runs again), and
-# none was found off its level. The case waits for three such rounds.
-# A round's "waited N" is N of the exercise's samples, RQX_TICKS
-# ticks apart at least, across which a thread did not once come back
-# from a yield: a reading cannot make it larger, a vCPU the host
-# does not run for that long can.
-# Init is /bin/hello, which exits at once (PLAN.md,
-# x-requeue-boot-check). The default init's processes run at
-# USER_THREAD_PRIO 1, better than the yielders' RQX_BASE 2, and its
-# FPU_PROCS processes in syscalls are all made on the CPU that forks
-# them; no CPU is idle, so none steals them, and a yielder on that
-# CPU's queue waited as long as they ran: three to five rounds idle,
-# more loaded, 7% of boots over two. That is priority, which the
-# scheduler's starvation bound excludes ("for as long as nothing
-# outranks its level"), and no number of rounds bounds it. Without
-# them what outranks RQX_BASE on a CPU blocks within its own
-# bounded steps every tick (the timer, the pinned mover after
-# RQX_BURST, the level-1 kernel threads, which sleep or exit) or for
-# one mover step (a yielder lent RQX_LENT); between them a CPU's
-# level RQX_BASE is a FIFO of the yielders and the six busy kernel
-# threads, a slice (SLICE_TICKS) each at most, so a pass of it is
-# well under RQX_TICKS. A requeue of the thread itself restarts the
-# proved bound, so it is no theorem in rounds; two is the margin.
-fail=0
-settle_max=40; deadline=50
-boot "requeue init=/bin/hello" "^requeue: round .* [3-9] rounds from several cpus\|panic:" || boot_failed
-settle_max=12; deadline=20
-expect serial "banner"           grep -q "$banner" "$serial"
-expect serial "three rounds with movers on several cpus" sh -c "[ \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus' '$serial') -ge 3 ]"
-expect serial "every such round requeued both ways, no thread left waiting, none off its level" sh -c "[ \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus, [1-9][0-9]* requeues answered 1 and [1-9][0-9]* answered 0, [0-9] of 8 threads ran and none has waited more than [0-2] rounds, [0-9]* looked at on a queue, 0 not at their level' '$serial') -eq \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus' '$serial') ]"
-expect serial "some thread was looked at on a queue" grep -q "^requeue: round [0-9]*, movers on [2-9] cpus, .* [1-9][0-9]* looked at on a queue" "$serial"
-expect serial "no panic, exception or halt" no_fault
-end_case
+case_requeue
 
 begin_case "selftest=div0"
 fail=0
