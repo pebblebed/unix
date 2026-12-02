@@ -55,6 +55,13 @@ Smoke test and common targets:
     make run                              # interactive serial console (Ctrl-A X quits)
     make run-gui                          # VGA text console
     make run APPEND=selftest=div0         # pass kernel command line
+    PUNIX_ACCEL=kvm make test             # on the host's CPU (default: tcg)
+
+**`PUNIX_ACCEL=tcg|kvm`** (`tools/accel.sh`, used by the scripts that
+boot Punix) picks QEMU's accelerator and prints it. TCG is the
+default and the gate; there is no automatic choice or fallback. KVM
+runs on the host's CPU, so it finds what TCG hides, but both
+harnesses fail under it today (PLAN.md, Status).
 
 
 What builds what

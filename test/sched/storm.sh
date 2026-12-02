@@ -10,6 +10,7 @@
 # OUTDIR/<tag>.times: "i seconds" (or "i timeout").
 # Usage: test/sched/storm.sh OUTDIR KERNEL TAG RUNS [ARGS...]
 set -eu
+. "$(dirname "$0")/../../tools/accel.sh"
 out=$(mkdir -p "$1" && cd "$1" && pwd)
 kernel=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 tag=$3; runs=$4; shift 4
@@ -22,7 +23,7 @@ i=1
 while [ $i -le "$runs" ]; do
     log=$out/$tag-$i.log; sock=$out/$tag-$i.sock
     rm -f "$log" "$sock"
-    qemu-system-x86_64 -cpu max -smp 4 -m 128M \
+    qemu-system-x86_64 $qemu_accel -cpu max -smp 4 -m 128M \
         -netdev user,id=n0,ipv6=off -device virtio-net-pci,addr=4,netdev=n0 \
         -kernel "$kernel" -initrd "$initrd" -append "$args" -display none -no-reboot \
         -serial "file:$log" -monitor "unix:$sock,server,nowait" > /dev/null 2>&1 &

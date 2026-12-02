@@ -67,6 +67,7 @@
 #       and the probes on a second NIC of the reference kernel's own
 # NETD_KEEP=dir keeps the logs there; HOST_LOG_LEVEL=debug, the host's.
 set -eu
+. "$(dirname "$0")/../../tools/accel.sh"
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 ref=0
@@ -236,7 +237,7 @@ serial=$b/guest.log
 own_nic=
 [ $ref = 1 ] && own_nic="-netdev user,id=n1,ipv6=off -device virtio-net-pci,addr=5,netdev=n1,mac=52:54:00:12:34:99"
 # shellcheck disable=SC2086
-qemu-system-x86_64 -cpu max -smp 4 -m 512M \
+qemu-system-x86_64 $qemu_accel -cpu max -smp 4 -m 512M \
     -netdev user,id=n0,ipv6=off -device virtio-net-pci,addr=4,netdev=n0 $own_nic \
     -kernel "$kernel" -initrd "$b/netd.cpio" -append "$append" \
     -serial "file:$serial" -monitor none -display none -no-reboot > "$b/qemu.log" 2>&1 &

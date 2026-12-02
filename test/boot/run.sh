@@ -4,6 +4,7 @@
 # the QEMU monitor, and checks both against expectations. Exit 0 if
 # every case passes.
 set -u
+. "$(dirname "$0")/../../tools/accel.sh"
 kernel=$1
 kernel=$(cd "$(dirname "$kernel")" && pwd)/$(basename "$kernel")
 initrd=${INITRD:-$(dirname "$kernel")/initramfs.cpio}   # the initramfs, the kernel's root (files/)
@@ -70,7 +71,7 @@ boot() {
         sleep 1
         echo "quit"
     ) | (cd "$out" && qemu-system-x86_64 \
-            -cpu max -smp 4 -m 128M $net_dev \
+            $qemu_accel -cpu max -smp 4 -m 128M $net_dev \
             -kernel "$kernel" -initrd "$initrd" -append "$1" \
             -serial "file:$serial" \
             -monitor stdio \
@@ -109,7 +110,7 @@ boot_keys() {
         sleep 1
         echo "quit"
     ) | (cd "$out" && qemu-system-x86_64 \
-            -cpu max -smp 4 -m 128M $net_dev \
+            $qemu_accel -cpu max -smp 4 -m 128M $net_dev \
             -kernel "$kernel" -initrd "$initrd" -append "$cmdline" \
             -serial "file:$serial" \
             -monitor stdio \

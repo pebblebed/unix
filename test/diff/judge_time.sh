@@ -15,6 +15,7 @@
 #
 # Not part of the gate. Load beside it is the caller's to start.
 set -u
+. "$(dirname "$0")/../../tools/accel.sh"
 kernel=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 p=$2
 count=$3
@@ -48,7 +49,7 @@ while [ $n -le "$count" ]; do
         else
             set -- -kernel "$kernel" -initrd "$img" -append "init=/bin/$p"
         fi
-        qemu-system-x86_64 -cpu max -smp 4 -m 128M -display none -no-reboot \
+        qemu-system-x86_64 $qemu_accel -cpu max -smp 4 -m 128M -display none -no-reboot \
             -serial "file:$log" -monitor none "$@" > /dev/null 2>&1 &
         qemu=$!
         t0=$(date +%s.%N)

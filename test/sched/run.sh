@@ -12,6 +12,7 @@
 # Usage: test/sched/run.sh OUTDIR KERNEL [PROBE...]   (t_spread t_gospin)
 # SCHED_KERNELS="punix" boots one; PUNIX_ARGS adds to its command line.
 set -eu
+. "$(dirname "$0")/../../tools/accel.sh"
 out=$(mkdir -p "$1" && cd "$1" && pwd)
 kernel=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 shift 2
@@ -45,7 +46,7 @@ boot() {
     log=$out/$name-$probe.log
     sock=$out/$name-$probe.sock
     rm -f "$log" "$sock"
-    qemu-system-x86_64 -cpu max -smp 4 -m 128M -display none -no-reboot \
+    qemu-system-x86_64 $qemu_accel -cpu max -smp 4 -m 128M -display none -no-reboot \
         -serial "file:$log" -monitor "unix:$sock,server,nowait" "$@" > /dev/null 2>&1 &
     qemu=$!
     python3 -I "$here/sample.py" "$sock" "$log" "$out/$name-$probe.place" &

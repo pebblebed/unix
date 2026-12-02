@@ -104,8 +104,13 @@ Linear and `doc/plan-board.html`):
 
 Status: core-hardening phase (2026-11-28). The kernel runs on x86_64
 under QEMU TCG (4 CPUs; no bare-metal runs yet; `arch/aarch64/` and
-`arch/riscv/` are spec-only).
-Under TCG two checks failed now and then, `t_epoll`
+`arch/riscv/` are spec-only). Under KVM on an AMD host
+(`PUNIX_ACCEL=kvm`, 2026-12-01, after the `IA32_STAR` fix) it boots
+and runs, but the gate there is not clean: 228 of 237 boot checks
+and 42 of 47 differential programs passed in the one run made, the
+failures not all explained (`t_sigret`'s `fp_mxcsr` differs from the
+reference; a blocked-signal check failed; `[PEB-1134]` to
+`[PEB-1136]`). Under TCG two checks failed now and then, `t_epoll`
 past its 12 s (`[PEB-1132]`) and `t_touch`'s "on every cpu"
 (`[PEB-1133]`), and both were where threads are put: a thread was
 made on its creator's CPU and left there while the other CPUs ran the

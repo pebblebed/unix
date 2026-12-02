@@ -16,6 +16,7 @@
 #
 # Not part of the gate. Load beside it is the caller's to start.
 set -u
+. "$(dirname "$0")/../../tools/accel.sh"
 kernel=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 count=$2
 outdir=$3
@@ -47,7 +48,7 @@ while [ $n -le "$count" ]; do
         sleep 1
         echo "quit"
     ) | (cd "$out" && qemu-system-x86_64 \
-            -cpu max -smp 4 -m 128M $net_dev \
+            $qemu_accel -cpu max -smp 4 -m 128M $net_dev \
             -kernel "$kernel" -initrd "$initrd" -append storm \
             -serial "file:$serial" -monitor stdio -display none \
             -no-reboot > "$out/monitor.log" 2>&1) &

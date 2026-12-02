@@ -17,6 +17,7 @@
 # default ~/src/linux-images/alpine-3.21/vmlinuz-virt
 # (tools/fetch-linux.sh).
 set -u
+. "$(dirname "$0")/../../tools/accel.sh"
 kernel=$1; shift
 kernel=$(cd "$(dirname "$kernel")" && pwd)/$(basename "$kernel")
 initrd=${INITRD:-$(dirname "$kernel")/initramfs.cpio}
@@ -95,10 +96,10 @@ boot_lines() {
         mkfifo "$serial.in" "$serial.out"
         cat "$serial.out" > "$serial" &
         copier=$!
-        qemu-system-x86_64 -cpu max -smp 4 -m 128M -display none -no-reboot \
+        qemu-system-x86_64 $qemu_accel -cpu max -smp 4 -m 128M -display none -no-reboot \
             -chardev pipe,id=c0,path="$serial" -serial chardev:c0 -monitor none "$@" > /dev/null 2>&1 &
     else
-        qemu-system-x86_64 -cpu max -smp 4 -m 128M -display none -no-reboot \
+        qemu-system-x86_64 $qemu_accel -cpu max -smp 4 -m 128M -display none -no-reboot \
             -serial "file:$serial" -monitor none "$@" > /dev/null 2>&1 &
     fi
     qemu=$!
