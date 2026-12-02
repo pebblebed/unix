@@ -33,8 +33,9 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (whole gate last run on `6c72eaf`,
-2026-12-02). The gate from the root:
+**Main is gated and whole** (whole gate last run on `de6cb0d`,
+2026-12-02; one boot case fails about one run in five on a margin
+of its own until `[PEB-1143]` lands). The gate from the root:
 1. `make` — zero warnings, 88 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`, and
    `Guarantees.lean`.
@@ -139,12 +140,16 @@ Linear and `doc/plan-board.html`):
    run, and deriving the interface `JoinAssumes`; a holder blocked in a
    nested acquire (`[PEB-1139]`, proved as "taken by somebody": the
    lock barges, so a bound for a given waiter waits on the owner's
-   choice of a hand-off release, `[PEB-1144]`); then x86-TSO (`[PEB-1140]`) and
-   the bound's size (`[PEB-1141]`).
-   The boot gate's requeue case failed 2 runs in 13 on one margin of
-   its own ("none has waited more than 2 rounds", no theorem), and
-   strict priority bears on that margin: being re-measured and
-   restated (`[PEB-1143]`).
+   choice of a hand-off release, `[PEB-1144]`); then x86-TSO
+   (`[PEB-1140]`) and the bound's size (`[PEB-1141]`).
+   The boot gate's requeue case fails 8 boots in 40 (3 in 40 before
+   the slice-end fix) on one margin of its own ("none has waited
+   more than 2 rounds", no theorem). Cause: a loan made and returned
+   re-links a queued thread at the tail of its level, behind peers
+   that never yield; no thread is lost or off its level. The check
+   is being restated to judge "not lost" in a stretch with no
+   requeue (`[PEB-1143]`); the tail re-link is a policy question
+   for the lending switch (`[PEB-1099]`).
 7. **Scheduler port follow-ups (`[PEB-1130]`)**: peer starvation
    freedom on `whole4` is now `whole4_prio.lean`'s `prio_bounded` at
    `A = 0`, not yet a theorem of its own there. Left: the wake list's
@@ -167,7 +172,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `6c72eaf`; no bare-metal
+under QEMU TCG, 4 CPUs, its gate clean at `de6cb0d`; no bare-metal
 runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only. Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
 runs, but the gate is not clean: 228 of 237 boot checks and 42 of 47
@@ -248,8 +253,8 @@ Milestone summary
 | Area | Status | Notes / Pointer |
 | --- | --- | --- |
 | Boot, SMP, APIC, interrupts, handoff (M1–M6) | Done | 4-CPU QEMU TCG; `arch/x86_64/` |
-| Scheduler core, wake batching, sleepq, `INTR_OFF_MAX` | Core done | `[PEB-1137]`, `[PEB-1127]`, `[PEB-1128]`, `[PEB-1130]` |
-| Adaptive lock, contracts & seal, priority lending | Proved with open qualifications | Contract sealed; `[PEB-1098]` proved, joined to the scheduler under an assumed interface (`[PEB-1138]`), open `[PEB-1139]`–`[PEB-1142]`; switch `[PEB-1099]` awaits `[PEB-1125]` pt. 2, `[PEB-1138]`, `[PEB-1139]` |
+| Scheduler core, wake batching, sleepq, `INTR_OFF_MAX` | Core done | `[PEB-1127]`, `[PEB-1128]`, `[PEB-1130]`, `[PEB-1143]` |
+| Adaptive lock, contracts & seal, priority lending | Proved with open qualifications | Contract sealed; `[PEB-1098]` proved, joined to the scheduler under an assumed interface (`[PEB-1138]`), nested holders covered (`[PEB-1139]`); open `[PEB-1140]`–`[PEB-1142]`, `[PEB-1144]`; switch `[PEB-1099]` awaits `[PEB-1125]` pt. 2, `[PEB-1142]`, `[PEB-1144]` |
 | Lock-order checker | Permanent | Optimize & drop unchecked build (`[PEB-1129]`) |
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |
 | Threads, processes, `mm`, exec, signals | Mostly done | `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |

@@ -176,7 +176,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-12-02, 08:30 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-12-02, 08:55 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>34</b><span>items built, 9 with open parts</span></div>
     <div class="stat"><b>1</b><span>rows in flight, of 35 open (51 pieces of work)</span></div>
@@ -386,7 +386,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <li class="card landed"><h4>At the end of its time slice a thread gave its CPU to a worse priority (PEB-1137)</h4><p>LANDED 2 December. The scheduler picks the next thread while the outgoing one is on no queue, so at the end of a slice it saw only what else was queued and took it, whatever its priority. The timer tick now looks first: it interrupts the running thread at once for a better priority waiting on its CPU, at the end of its slice for an equal one, and not at all for a worse one. Measured over 40 boots each way on four CPUs: the share of ticks at which a better-priority thread was left waiting fell from about 23 in a hundred to about 3, and the new test passes 40 of 40 where it failed 40 of 40. The fix is about forty lines of trusted C, so the guarantee is read and measured, not proved. Proved: the longer tick handler still ends within a bound (127 model steps, where it was 43), and the longest interrupts-off stretch did not grow (12,012). The liveness and priority theorems are unchanged and still describe the old, more generous behaviour; the pages say so wherever they cite them. No user program can use strict priority to starve the kernel&#x27;s own threads: none of those runs at a worse priority than user code. The remaining 3 in a hundred are thought to come from a pass begun by a wake-up, which the next tick mends; closing that is part of pull by level (S2). 243 boot checks now.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="fly">landed</span></div></li>
 </ol></div>
 <div class="row" id="row-S5"><span class="code">S5</span><ol class="chain">
-<li class="card ready"><h4>A boot check fails now and then under emulation: the requeue case&#x27;s two-round margin (PEB-1143)</h4><p>In flight since 2 December. Found and named: the boot case that requeues threads from several CPUs at once allows a test thread to wait at most two rounds, and one waited three. Two failures in thirteen runs on a four-core cloud machine. No thread was lost and none was at the wrong priority; the margin is the test&#x27;s own and no theorem. It matters more since the slice-end fix (S4): those test threads run at a worse priority than the rest of the boot exercise, and a worse priority now waits as long as a better one runs. Being measured over 40 boots on the kernel before and after the fix, with a proposal to follow that makes the check judge the property and not a timing margin. Landed already: a failed boot or differential run names each failed check and keeps its log.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="fly">in flight</span></div></li>
+<li class="card ready"><h4>A boot check fails now and then under emulation: the requeue case&#x27;s two-round margin (PEB-1143)</h4><p>In flight since 2 December. Found, measured and explained. The boot case that requeues threads from several CPUs at once allowed a test thread to wait at most two rounds. Over 40 boots that check fails in 8 on today&#x27;s kernel and in 3 on the kernel before the slice-end fix (S4); in longer boots a thread waited as many as 11 rounds and then ran. No thread was ever lost and none was ever at the wrong priority. The cause is not priority: each time the test lends a queued thread a better priority and takes it back, the scheduler puts the thread at the back of its own level&#x27;s line, about 3,500 times a round, and on one CPU that line also holds three or four of the boot exercise&#x27;s threads that never give way. The two-round margin was the test&#x27;s own and no theorem. Decided: the check is being restated to judge the property, that no thread is dropped from the queues, in a quiet stretch where nothing is requeued and the line&#x27;s order is a real bound; the rounds waited stay in the output as a note. Until that lands the boot tests fail about one run in five on this case. Two findings passed on: going to the back of the line when a loan is returned is a policy question for the lending switch (PEB-1099), and threads piling on one busy CPU is one more case for pull by level (PEB-726). Landed already: a failed boot or differential run names each failed check and keeps its log, and the case can be run alone.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="fly">in flight</span></div></li>
 </ol></div>
 </div></section>
 <section class="lane" aria-labelledby="lane-I">
@@ -525,7 +525,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (140 lines)</summary>
+  <details class="archive"><summary>Show the handoff (145 lines)</summary>
   <pre class="handoff">HANDOFF, 2026-12-02
 -------------------
 
@@ -535,8 +535,9 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (whole gate last run on `6c72eaf`,
-2026-12-02). The gate from the root:
+**Main is gated and whole** (whole gate last run on `de6cb0d`,
+2026-12-02; one boot case fails about one run in five on a margin
+of its own until `[PEB-1143]` lands). The gate from the root:
 1. `make` — zero warnings, 88 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`, and
    `Guarantees.lean`.
@@ -643,10 +644,14 @@ Linear and `doc/plan-board.html`):
    lock barges, so a bound for a given waiter waits on the owner&#x27;s
    choice of a hand-off release, `[PEB-1144]`); then x86-TSO (`[PEB-1140]`) and
    the bound&#x27;s size (`[PEB-1141]`).
-   The boot gate&#x27;s requeue case failed 2 runs in 13 on one margin of
-   its own (&quot;none has waited more than 2 rounds&quot;, no theorem), and
-   strict priority bears on that margin: being re-measured and
-   restated (`[PEB-1143]`).
+   The boot gate&#x27;s requeue case fails 8 boots in 40 (3 in 40 before
+   the slice-end fix) on one margin of its own (&quot;none has waited
+   more than 2 rounds&quot;, no theorem). Cause: a loan made and returned
+   re-links a queued thread at the tail of its level, behind peers
+   that never yield; no thread is lost or off its level. The check
+   is being restated to judge &quot;not lost&quot; in a stretch with no
+   requeue (`[PEB-1143]`); the tail re-link is a policy question
+   for the lending switch (`[PEB-1099]`).
 7. **Scheduler port follow-ups (`[PEB-1130]`)**: peer starvation
    freedom on `whole4` is now `whole4_prio.lean`&#x27;s `prio_bounded` at
    `A = 0`, not yet a theorem of its own there. Left: the wake list&#x27;s
