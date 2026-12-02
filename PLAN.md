@@ -158,9 +158,12 @@ Linear and `doc/plan-board.html`):
    weeks, the pin and every client change); a reservation can
    (`Behind` by one `decide`, eleven to thirteen days), and bounds a
    waiter that has lost by one pass for each thread already at the
-   lock's door. A gate word, exact behind the unchanged contract at
-   a cost on the uncontended path, is being measured; the route is
-   the owner's to choose); then x86-TSO (`[PEB-1140]`) and the
+   lock's door; a gate word can too (nine to eleven days), hands
+   off exactly and nearly ends loans taken back from queued
+   threads, for two more locked instructions on an uncontended
+   acquire-and-release. No route makes "passed at most once" a
+   count; each gives a bound. Recommended: the gate word; the route
+   is the owner's to choose); then x86-TSO (`[PEB-1140]`) and the
    bound's size (`[PEB-1141]`).
    The boot gate's requeue case failed 8 boots in 40 on a margin of
    its own ("none has waited more than 2 rounds", no theorem): a
