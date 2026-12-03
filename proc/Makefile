@@ -19,7 +19,8 @@
 # emitted and checked likewise, and so are the writes of a thread's
 # signal mask (sigmask.lean -> sigmask.c) and the taking of a pending
 # signal (sigtake.lean with sigtake_step.lean -> sigtake.c) and the
-# group's fatal signal (sigfatal.lean -> sigfatal.c), and the mm's
+# group's fatal signal (sigfatal.lean -> sigfatal.c) and the exit's
+# released mark (exitmark.lean -> exitmark.c), and the mm's
 # reference count (mm.lean with mm_inv.lean, the invariant,
 # mm_step.lean, the step lemma, mm_w1.lean to mm_w4.lean, its
 # windows, and mm_thm.lean, the theorems -> mm.c; mm_c.lean, the
@@ -34,7 +35,8 @@
 # signal.c are trusted C built by the root Makefile's pattern rule. The simulators
 # beside the models (proc_table_sim.py, proc_tree_sim.py,
 # exec_load_sim.py, exec_stack_sim.py, sigmask_sim.py, sigtake_sim.py,
-# sigfatal_sim.py, and mm_ref_sim.py, which reads mm.lean's listing
+# sigfatal_sim.py, exitmark_sim.py, and mm_ref_sim.py, which reads
+# mm.lean's listing
 # and mm_inv.lean's clauses)
 # are run by hand.
 ROOT := ..
@@ -52,9 +54,10 @@ SGEN := $(ROOT)/.lake/build/bin/exec_stack_gen
 MGEN := $(ROOT)/.lake/build/bin/sigmask_gen
 TGEN := $(ROOT)/.lake/build/bin/sigtake_gen
 FGEN := $(ROOT)/.lake/build/bin/sigfatal_gen
+EGEN := $(ROOT)/.lake/build/bin/exitmark_gen
 NGEN := $(ROOT)/.lake/build/bin/mm_gen
 
-all: proc_table.o proc_tree.o exec_load.o exec_stack.o sigmask.o sigtake.o sigfatal.o mm.o
+all: proc_table.o proc_tree.o exec_load.o exec_stack.o sigmask.o sigtake.o sigfatal.o exitmark.o mm.o
 
 $(GEN): proc_table.lean proc_table_inv.lean proc_table_step.lean proc_table_tso.lean proc_table_run.lean \
         proc_table_gen.lean proc_tree.lean proc_tree_run.lean proc_tree_inv.lean proc_tree_ops.lean proc_tree_frame.lean proc_tree_at.lean proc_tree_step.lean proc_tree_sec.lean proc_tree_exit.lean proc_tree_thm.lean proc_tree_tso.lean mm_calls.lean mm_calls_c.lean mm_calls_two.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Run.lean \
@@ -113,6 +116,17 @@ sigfatal.c: $(FGEN)
 sigfatal.o: sigfatal.c sigfatal_prims.h proc.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(EGEN): exitmark.lean exitmark_gen.lean $(ROOT)/model/Lang.lean \
+         $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Tactics.lean \
+         $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
+	cd $(ROOT) && $(LAKE) build exitmark_gen
+
+exitmark.c: $(EGEN)
+	$(EGEN) > $@.tmp && mv $@.tmp $@
+
+exitmark.o: exitmark.c exitmark_prims.h proc.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
 $(NGEN): mm.lean mm_inv.lean mm_step.lean mm_w1.lean mm_w2.lean mm_w3.lean mm_w4.lean mm_thm.lean \
          mm_c.lean mm_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
          $(ROOT)/model/Tactics.lean $(ROOT)/model/Cut.lean $(ROOT)/model/Count.lean \
@@ -166,10 +180,12 @@ check: $(GEN) $(PGEN) $(XGEN) $(SGEN) $(MGEN) $(TGEN) $(FGEN) $(NGEN)
 	@echo "sigtake.c matches sigtake.lean"
 	$(FGEN) | diff -u sigfatal.c -
 	@echo "sigfatal.c matches sigfatal.lean"
+	$(EGEN) | diff -u exitmark.c -
+	@echo "exitmark.c matches exitmark.lean"
 	$(NGEN) | diff -u mm.c -
 	@echo "mm.c matches mm.lean"
 
 clean:
-	rm -f proc_table.o proc_table.c.tmp proc_tree.o proc_tree.c.tmp exec_load.o exec_load.c.tmp exec_stack.o exec_stack.c.tmp sigmask.o sigmask.c.tmp sigtake.o sigtake.c.tmp sigfatal.o sigfatal.c.tmp mm.o mm.c.tmp
+	rm -f proc_table.o proc_table.c.tmp proc_tree.o proc_tree.c.tmp exec_load.o exec_load.c.tmp exec_stack.o exec_stack.c.tmp sigmask.o sigmask.c.tmp sigtake.o sigtake.c.tmp sigfatal.o sigfatal.c.tmp exitmark.o exitmark.c.tmp mm.o mm.c.tmp
 
 .PHONY: all check clean

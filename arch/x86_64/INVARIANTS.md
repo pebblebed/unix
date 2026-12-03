@@ -648,7 +648,7 @@ it. A stretch not listed has a model and a theorem (above).
     fpu_user_return's longer branch, fpu.c 36 to 49, 15; the
     TLS base 2; the pass's call and the return); the pass's
     last round, proc/signal.c 209 to 235 (70: thread_self 8;
-    leaving, 95 to 100, 9; proc_is_stopped, proc.c 1146, 5;
+    leaving, 95 to 100, 9; proc_is_stopped, proc.c 1147, 5;
     the pending words against the mask 6; syscall_no_handler,
     171 to 179, on its longest way, a restart, 149 to 153,
     and a saved mask put back, sigmask.c 20 to 30 and 96 to
@@ -3835,14 +3835,14 @@ establishes is taken as an axiom by everything that runs after it.
     preempt_enable is a release whose count reaches 0 only where the
     caller's was 0, which is (3)'s involuntary entry and no new one. Its
     callers are thread_create and its kin, which allocate first (an
-    adaptive lock under a core lock already panics), and proc.c 537,
+    adaptive lock under a core lock already panics), and proc.c 538,
     after the fork's allocation; by (2) no core section calls any. What
     the four sites hold when make_runnable_here takes the queue's lock
     (sched.c 191, 263, 287, 300, through make_runnable): no core lock;
     the measurement, made before sp2 when every creation enqueued here,
     saw the
     record at their releases hold one entry, the lock itself. A user's
-    clone reaches the second (proc.c 534 to 537) just after its
+    clone reaches the second (proc.c 535 to 538) just after its
     adaptive_acquire of proc_lock, which panics with a core lock held,
     and nothing between takes one; the other three are the kernel's own
     threads' and init's, after an allocation.
@@ -3943,6 +3943,16 @@ establishes is taken as an axiom by everything that runs after it.
     nothing else, by a release store that proc/signal.c's leaving()
     pairs with an acquire load. Its static assertion is that NSIG is
     the Lean's.
+  proc/exitmark_prims.h, the exit's released mark. Trusted, of what
+    the emitted exitmark.c calls under proc_lock: proc_state_get
+    reads p->state and proc_released_get p->released, and
+    proc_released_put stores 1 in p->released and nothing else, all
+    plain, the words being written and read under proc_lock alone.
+    Its static assertion is that PROC_ZOMBIE is the Lean's. That
+    proc/proc.c's exit makes the group's three puts before its one
+    call of proc_released_set, and that sys_wait4 reaps only on
+    proc_collectable's answer, is read (proc/INVARIANTS.md, "A wait
+    follows the release").
     The idle thread is the record in the CCB, written by sched_init on
     the CPU running it before it takes interrupts.
   hal/smp.c, smp_online. Returns, with an acquire load, 1 until

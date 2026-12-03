@@ -75,6 +75,7 @@ defaultTargets = [
   "sigmask_gen",
   "sigtake_gen",
   "sigfatal_gen",
+  "exitmark_gen",
   "mm_gen",
   "vm",
   "arch",
@@ -686,6 +687,8 @@ roots = [
   "proc.sigtake_gen",
   "proc.sigfatal",
   "proc.sigfatal_gen",
+  "proc.exitmark",
+  "proc.exitmark_gen",
   "proc.proc_table",
   "proc.proc_table_gen",
   "proc.proc_table_inv",
@@ -740,6 +743,11 @@ root = "proc.sigtake_gen"
 name = "sigfatal_gen"
 srcDir = "."
 root = "proc.sigfatal_gen"
+
+[[lean_exe]]
+name = "exitmark_gen"
+srcDir = "."
+root = "proc.exitmark_gen"
 
 [[lean_exe]]
 name = "mm_gen"

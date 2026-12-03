@@ -1243,6 +1243,14 @@ Map of the source tree:
       sigtake.c          generated (sigtake_gen.lean);
                          sigtake_prims.h (a set's one bit, the
                          sender, the action: trusted)
+      exitmark.lean      the exit's released mark and wait4's test
+                         of it: a group marked has its mm,
+                         descriptors and filesystem context put, and
+                         a group collected is marked;
+                         exitmark_gen.lean prints exitmark.c;
+                         exitmark_sim.py runs it, with two mutants
+      exitmark.c         generated; exitmark_prims.h (the mark's
+                         word, the state's read: trusted)
       signal.c           signal delivery: the pending set, the
                          dispositions' effect, handlers on the HAL's
                          frame, rt_sigreturn, sigaltstack

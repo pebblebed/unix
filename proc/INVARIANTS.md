@@ -554,23 +554,27 @@ let go before its parent can learn that it is gone, as on the
 reference kernel, whose exit_notify follows exit_mm, exit_files and
 exit_fs. A zombie whose drops are not done is to wait4 a child
 still running: found, and not ready (WNOHANG answers 0).
-Held by trusted C, read (2026-12-03); no theorem is of this order.
+The order in the kernel is held by trusted C, read (2026-12-03),
+with the mark's store and wait4's test emitted and the order proved
+of a model whose exit and wait are read from that C, not emitted.
 The lines, in proc/proc.c:
   proc_thread_exit. The last thread out makes the zombie in its
     first section of proc_lock (proc_tree_exit, emitted) and takes
     the mm, the table and the context off the record there. After
     that section's release stand mm_put, fdtable_put and
     fscontext_put, in that order, and after them the acquire of a
-    second section, which stores p->released = 1, sends SIGCHLD
-    (notify_parent) and wakes the parent's channel, the parent
-    being p->parent as that section reads it (init, if the first
-    parent has exited meanwhile; nobody, if init has too). That
-    store is the word's only one; a record starts zeroed
-    (proc_new). The section panics on a group that is not a zombie
-    or is already marked.
-  sys_wait4. A zombie child is taken only where c->released is
-    read not 0, under proc_lock, in the section that reaps it; one
-    not marked is passed over and counts as a child found.
+    second section, which sets the mark (proc_released_set,
+    emitted: p->released = 1), sends SIGCHLD (notify_parent) and
+    wakes the parent's channel, the parent being p->parent as that
+    section reads it (init, if the first parent has exited
+    meanwhile; nobody, if init has too). That call is the word's
+    only store; a record starts zeroed (proc_new). The section
+    panics on a group that is not a zombie or is already marked.
+  sys_wait4. A zombie child is taken only where proc_collectable
+    (emitted: the state is PROC_ZOMBIE and the mark is not 0)
+    answers not 0, under proc_lock, in the section that reaps it;
+    one it answers 0 for is passed over and counts as a child
+    found.
 No wake is lost to the mark: it is the form of "No lost wakeup",
 above. wait4 tests the mark and reads its group's wake_seq in one
 section of proc_lock and blocks on that count; the second section
@@ -588,6 +592,40 @@ of the state (kill and its kin, the orphaned-group checks, the
 tree's free of an orphaned zombie) ask whether a group is live, and
 a zombie is not live from its first section, marked or not; kill of
 a zombie not yet collected answers 0, as on the reference kernel.
+Proved, of the model (proc/exitmark.lean, emitted as exitmark.c: the
+two functions; its program is, for any group on any number of CPUs,
+an exit that stores the zombie's state, makes the three puts as
+three events in the C's order and calls proc_released_set, and a
+wait that calls proc_collectable and collects where it answers so;
+under sequential consistency): a group whose mark is set has its
+three puts made (`released_after`); a group collected has its mark
+set, so its puts came first (`collect_follows_release`); while a
+CPU holds an answer of proc_collectable that is not 0, and at the
+collecting, the group has its mark set and its puts made
+(`collectable_released`); at the mark's store the puts are made
+(`set_after_puts`); and no word of the program that is not 0
+becomes 0, so no put is undone and no mark cleared (`stays`). The
+model has no lock and the theorems need none, every word going
+from 0 once. Relies on proc_lock for one thing, read and not
+proved: that no wake is lost, the C holding it around both
+functions, so that the mark and the wake after it are one step to
+a parent that tests and then sleeps ("No lost wakeup", above, and
+the paragraph on it below). On
+executions first: proc/exitmark_sim.py, with two mutants that must
+fail (the mark stored before the context's put; the test of the
+state alone, wait4's before the mark).
+Read, not proved: that proc_thread_exit and sys_wait4 are the
+model's exit and wait (the lines above: the three puts between the
+zombie's section and the one call of proc_released_set; the reap
+only on proc_collectable's answer, in its section); that a put is
+what its name says (the mm's is proved, "The mm's count"; the
+table's and the context's are files/'s); that a record is one
+group's for the model's run (zeroed at its making, freed only
+after its last thread's second section, by that thread's
+reference); proc/exitmark_prims.h's three primitives; the x86-TSO
+form (the C's two words are plain stores under proc_lock,
+model/DRF.lean's covered case, which a model with no lock does not
+carry).
 What it does not say. A child's getppid answers init from its
 parent's first section, before that parent's drops (the reference
 kernel reparents after them). The mm's put is of the group's reference:

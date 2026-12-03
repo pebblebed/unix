@@ -73,6 +73,7 @@
 #include "proc/proc_table_prims.h"
 #include "proc/proc_tree.h"
 #include "proc/proc_tree_prims.h"
+#include "proc/exitmark_prims.h"
 #include "proc/sigtake_prims.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
@@ -410,7 +411,7 @@ void proc_thread_exit(uint64_t code)
         adaptive_acquire(&proc_lock);
         if (p->state != PROC_ZOMBIE || p->released != 0)
             panic("proc: pid %lu marked released in state %lu, released %lu", p->pid, p->state, p->released);
-        p->released = 1;
+        proc_released_set(p);                        /* proc/exitmark.c, emitted: the mark's one store */
         if (p->parent != NULL) {
             notify_parent(p, false);
             chan_wake(p->parent);                    /* in the section: the parent is on the table */
@@ -726,7 +727,7 @@ uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st
                 continue;
             found = true;
             if (c->state == PROC_ZOMBIE) {
-                if (c->released == 0)
+                if (proc_collectable(c) == 0)        /* proc/exitmark.c, emitted */
                     continue;                        /* still exiting: its mm, descriptors or filesystem
                                                         context not yet dropped (proc_thread_exit) */
                 z = c;
