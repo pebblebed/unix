@@ -1,0 +1,36 @@
+# tools/bodycheck.py's allow-list: every function a generator prints
+# whose body stands in no program of its module, as
+# `GENERATOR FUNCTION reason`, the reason one line; FUNCTION `*` is
+# every function of the generator that is in no program. A function
+# in no program and not here fails the build; so does an entry that
+# matches nothing, or one whose function is found in a program.
+#
+# This file is the survey of 2026-12-03 (PEB-1145): 318 printed
+# functions, 275 found in a program, the 43 below not. A reason
+# says why the body is in no program and what stands for it; a
+# person read it, nothing checks it. Three kinds:
+#   sequential  the body runs alone under its caller's lock or none;
+#               its theorems are model/Seq.lean's (`Tr`) and name the
+#               printed statement itself, and no concurrent program
+#               calls it;
+#   instance    the printed body and the called one are one Lean
+#               function at two arguments, or one inside a wrapper;
+#   write       no theorem names the body; one is of what it writes.
+
+fpu_gen fpu_sync instance: printed as `sync "t"`; fpu_defer.lean's program calls `sync "self"` and `sync "cur"`, the same function at another local's name
+mem_gen mem_null_read instance: `nullRead`, which files/mem.lean's program calls, behind two prims that print `(void)buf; (void)n;`
+mem_gen mem_write instance: `memWrite`, which files/mem.lean's program calls, behind one prim that prints `(void)buf;`
+fscontext_gen fscontext_umask write: one exchange of a word no clause reads; fscontext_umask.lean's `Inv_umask` is of any such exchange and does not name `umaskS`
+ifs_gen ifs_child_at sequential: files/ifs.lean's `child_at_tr` is of `childAtS`, the printed statement
+mtab_gen mount_link sequential: files/mtab.lean's `link_tr` and mtab_boot.lean's `link_boot` are of `linkS`, the printed statement
+pci_gen * sequential: devices/pci/pci.lean's `addr_tr`, `port_tr`, `kind_tr`, `base_tr` and `size_tr` are of the five printed statements
+cwdcall_gen * sequential: files/cwdcall.lean's `getcwd_tr` and `chdir_tr` are of `getcwdS` and `chdirS`, the printed statements
+fcntl_gen * sequential: files/fcntl.lean's `fcntl_tr` is of `fcntlS`, the printed statement
+fdcall_gen * sequential: files/fdcall.lean's `shape_tr` and `shape2_tr` are of `shape i` and `shape2 i` for every instance, the printed statements
+fdtab_gen * sequential: files/fdtab.lean's `close_tr`, `dup_tr`, `dup2_tr` and `dup3_tr` are of the four printed statements
+vncall_gen * sequential: files/vncall.lean's `shape_tr` is of `shape i` for every instance and `readlink_tr` of `readlinkS`, the printed statements
+opencall_gen * sequential: files/opencall.lean's `open_tr` is of `openS`, the printed statement
+pack_gen * sequential: files/pack.lean's seven `_tr` theorems (`direntPack_tr` to `seekPos_tr`) are of the seven printed statements
+pipe2call_gen * sequential: files/pipe2call.lean's `whole_tr` is of `whole`, which runs `make` and then `commit` or `abort`, the three printed statements
+resolve_gen * sequential: files/resolve.lean's `start_dir_tr` and `resolve_tr` are of `startDirS` and `resolveS`, the printed statements
+epoch_gen * sequential: time/epoch.lean's `epoch_tr` is of `epochS`, the printed statement

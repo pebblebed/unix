@@ -2389,7 +2389,12 @@ Map of the source tree:
                          modules import the adaptive lock's real
                          bodies, and contractpin.py, the lock's
                          contract against its recorded statements
-                         (PLAN.md, x-seal-lock; both run by make)
+                         (PLAN.md, x-seal-lock; both run by make);
+                         bodycheck.py, bodycheck/Check.lean and
+                         bodycheck.allow: every body a generator
+                         prints is a body a program of its module
+                         calls, or is listed with its reason (run by
+                         make; PEB-1145)
       qemu.sh            boot an image with serial on the terminal
    build/                kernel.elf and kernel.bin (not committed)
 ```

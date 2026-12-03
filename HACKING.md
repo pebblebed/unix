@@ -98,6 +98,11 @@ builds and post-link audits:
      above the adaptive lock imports its real bodies without a listed reason).
    - `tools/contractpin.py` against `concurrency/adaptive_contract.pin`
      (pinned contract statements and axioms have not drifted).
+   - `tools/bodycheck.py --check` against `tools/bodycheck.allow`
+     (every body a `*_gen.lean` prints stands, instruction for
+     instruction, in a program of its module, or is listed with the
+     reason it is in none; it does not say what is proved of the
+     program found).
 
 **Lock-order checker (permanent, `[PEB-1129]`).** `ld.lld --wrap` wraps
 adaptive locks, core locks, `xcall_issue`, `thread_exit`,
@@ -206,7 +211,11 @@ Standard n-CPU recipe:
    axioms).
 7. Add `*_gen.lean` (`Ctx`, `Fn`, `emit`, `main`) importing
    `model.Print` and the proof module; register in `lakefile.toml`,
-   the directory `Makefile`, and the root `Makefile`.
+   the directory `Makefile`, and the root `Makefile`. Each `Fn`'s
+   `body` is the term `test` calls, the same Lean term, not a copy:
+   `make`'s `bodycheck` looks for it in `prog` and fails where it is
+   not there (a sequential body, proved by `model/Seq.lean` and in
+   no program, gets a line in `tools/bodycheck.allow`).
 
 ### Proof pattern reference (imitate these modules)
 

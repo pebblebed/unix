@@ -126,10 +126,13 @@ carry) when used.
   `sleepq_requeue` that is emitted, one term (`requeue`, the count
   in it), and the concurrent theorems, the x86-TSO form, the cap and
   the kick's bound are of it (`[PEB-1145]`, 363 instructions; the
-  emitted C did not change). Open (`[PEB-1145]`): the count has no
-  statement in the concurrent program yet (`count_same` assumes a
-  chain that does not change), and no build check ties a printed
-  body to a called one.
+  emitted C did not change). Every `make` now checks that a body
+  a generator prints stands in a program of its module
+  (`tools/bodycheck.py`; 275 of 318 do, 43 are listed with their
+  reasons in `tools/bodycheck.allow`, none a second case of this
+  gap); it does not say what is proved of the program found. Open
+  (`[PEB-1145]`): the count has no statement in the concurrent
+  program yet (`count_same` assumes a chain that does not change).
 
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):

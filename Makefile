@@ -186,7 +186,7 @@ LOCKORDER_LDFLAGS := --wrap=adaptive_acquire --wrap=adaptive_release \
 LOCKORDER_GLOBAL := vm/kstack.o
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
-all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck corelocksites sealcheck contractpin
+all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck corelocksites sealcheck contractpin bodycheck
 
 build/lockorder/vm/kstack.o: vm/kstack.o
 	@mkdir -p $(dir $@)
@@ -360,6 +360,18 @@ sealcheck: | corelocksites
 contractpin: guarantees | sealcheck
 	$(if $(NOCHECK),@true,python3 -I tools/contractpin.py --check)
 
+# Is every body a generator prints a body a program calls (PEB-1145)?
+# tools/bodycheck.py runs a copy of each generator that prints
+# through model/Print.lean, from the build's .olean files (`lean`
+# with LEAN_PATH, as the census), and looks for each printed
+# function's body, instruction for instruction, in the programs of
+# the generator's module; it prints where each was found. A body in
+# no program fails the build unless tools/bodycheck.allow names the
+# function with its reason. It does not say which theorems are of
+# the program found (the script's head). NOCHECK=1 skips it.
+bodycheck: guarantees | contractpin
+	$(if $(NOCHECK),@true,python3 -I tools/bodycheck.py --check)
+
 # The user programs (user/Makefile), rebuilt on every make like the
 # generated C, and the initramfs that carries them (user/
 # initramfs.manifest, tools/mkinitrd.py): the multiboot module the
@@ -412,4 +424,4 @@ clean:
 	$(MAKE) -C user clean
 
 FORCE:
-.PHONY: all run run-gui test disasm clean guarantees census stubcheck corelocksites sealcheck contractpin lean user-progs $(GEN_DIRS) FORCE
+.PHONY: all run run-gui test disasm clean guarantees census stubcheck corelocksites sealcheck contractpin bodycheck lean user-progs $(GEN_DIRS) FORCE
