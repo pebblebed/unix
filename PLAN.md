@@ -33,7 +33,7 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (whole gate last run on `40ed1f1`,
+**Main is gated and whole** (whole gate last run on `b279337`,
 2026-12-03, clean; one boot check in 245, `t_netsock`'s frame count,
 failed once on `110e422` and 12 of 12 times not, `[PEB-1146]`). The
 gate from the root:
@@ -191,7 +191,10 @@ Linear and `doc/plan-board.html`):
    `A = 0`, not yet a theorem of its own there. Left: the wake list's
    pass count on `whole4`, re-tally the `Guarantees` scorecard under
    the named hardware-assumptions list, assert the preemption count
-   covers held locks, port `life2`.
+   covers held locks, port `life2`. No bound is backed on a core
+   lock's tenure (`preemptionBounded` is `notBacked`); the futex
+   same-word scan, at most `8 * THREADS_MAX + 4` steps with
+   preemption off, is now its largest term (`[PEB-1148]`).
 7. **Priority lending switch (`[PEB-1099]`)**: emit and switch
    `adaptive.c` to `lendlock2` (never `origin/wip/G8s`). Gated on
    `[PEB-1125]` pt. 2, `[PEB-1142]` and the hand-off (`[PEB-1144]`);
@@ -208,7 +211,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `40ed1f1`; no
+under QEMU TCG, 4 CPUs, its gate clean at `b279337`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
