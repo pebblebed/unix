@@ -178,30 +178,30 @@ Linear and `doc/plan-board.html`):
    nested acquire (`[PEB-1139]`, proved as "taken by somebody": the
    lock barges, so a bound for a given waiter needs the hand-off,
    `[PEB-1144]`: the release hands the lock to a waiter that has
-   lost once, owner decision 2026-12-02. Measured on scratch: a
-   true hand-off cannot stand behind the contract (the refinement
-   checker has no rule for a release that names the next owner;
-   weeks, the pin and every client change); a reservation can
-   (`Behind` by one `decide`, eleven to thirteen days), and bounds a
-   waiter that has lost by one pass for each thread already at the
-   lock's door; a gate word can too (nine to eleven days), hands
-   off exactly and nearly ends loans taken back from queued
-   threads, for two more locked instructions on an uncontended
-   acquire-and-release. No route makes "passed at most once" a
-   count; each gives a bound. Recommended: the gate word; the route
-   is the owner's to choose); then x86-TSO (`[PEB-1140]`) and the
-   bound's size (`[PEB-1141]`).
+   lost once, owner decision 2026-12-02; by a gate word, owner
+   decision 2026-12-03: a private word a thread takes before it
+   may try the owner word, handed by the release to a waiter
+   that has lost. Measured on scratch: it stands behind the
+   unchanged contract (`Behind` by one `decide`), for two more
+   locked instructions on an uncontended acquire-and-release;
+   it gives a bound in steps for the particular waiter, not a
+   count of passes. In flight: it lands in pieces beside
+   `lendlock2` and is not switched in before the lending
+   switch); then x86-TSO (`[PEB-1140]`) and the bound's size
+   (`[PEB-1141]`).
    The boot gate's requeue case failed 8 boots in 40 on a margin of
    its own ("none has waited more than 2 rounds", no theorem): a
    loan made and returned re-links a queued thread at the tail of
    its level, behind peers that never yield. Since `4123631` the
    case judges "no thread is lost" in a stretch with no requeue
-   (`[PEB-1143]`; 40 boots in 40 pass). Where a thread rejoins its
-   line when a loan is taken back is open with the owner
-   (`[PEB-1099]`); recommended: the back, with the count per wait
-   proved and a panic past it. Measured: 85 in 100 of those who
-   lose a loan so are releasers, 15 passed waiters (more than once
-   a wait today; the hand-off bounds it).
+   (`[PEB-1143]`; 40 boots in 40 pass). A thread whose loan is
+   taken back rejoins the back of its level's line, the count
+   per wait proved and a panic past it (owner decision
+   2026-12-03, `[PEB-1099]`): the count is a piece of the
+   hand-off's work, the panic is wired at the lending switch.
+   Measured: 85 in 100 of those who lose a loan so are
+   releasers, 15 passed waiters; 683 in 24M steps today, 25 in
+   82M under the gate word, none twice in one acquire.
 6. **Scheduler port follow-ups (`[PEB-1130]`)**: peer starvation
    freedom on `whole4` is now `whole4_prio.lean`'s `prio_bounded` at
    `A = 0`, not yet a theorem of its own there. Left: the wake list's
@@ -282,7 +282,13 @@ Standing decisions
   user space can trigger must return an error, never panic.
 - **The lock hands off to a waiter that has lost once**
   (2026-12-02): a waiter woken for a lock that finds it taken again
-  is handed the lock at the next release (`[PEB-1144]`).
+  is handed the lock at the next release (`[PEB-1144]`). By a gate
+  word (2026-12-03): a private word taken before the owner word;
+  the pinned contract does not change.
+- **A loan taken back re-links at the back** (2026-12-03): a
+  queued thread whose lent priority is taken back rejoins the
+  back of its own level's line; the count per wait is proved and
+  the kernel panics past it (`[PEB-1099]`).
 - **Strict priority is the liveness promise** (2026-12-02): a level
   waits while a better one is runnable on its CPU (`[PEB-1137]`).
 - **Lock-order checker is permanent** (2026-11-28): its lookup is
