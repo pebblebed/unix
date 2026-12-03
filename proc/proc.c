@@ -19,28 +19,37 @@
  * (proc/INVARIANTS.md, "A group's record outlives every wake of
  * it"; PLAN.md, pw1): a wake is made under proc_lock, where the
  * group is on the table or is the caller's to free; or by a member
- * of the group, which is live while the member is in it; or, the
- * one wake that follows a release by a thread with no other stake
- * (the exit's of the parent, after the drops), across a reference
- * the waker took in its section (proc_hold, proc_put). The one read
- * of a record by a thread holding nothing of the group, a vfork
- * parent's of its child's vfork_done, is made across a reference the
- * parent took in the section that made the child (PLAN.md, pw2): the
- * child can be reaped by another thread of the parent before the
- * wait reads it again. A record is freed at its last reference: the
- * table's, dropped by the wait4 that reaps it, by the exit of a
- * group with no parent and by the tree's free of an orphaned
- * zombie, a waker's or a vfork parent's.
+ * of the group, which is live while the member is in it. The exit's
+ * wake of the parent, which follows the drops, is of the first kind:
+ * made in the exit's second section, of the parent read there. The
+ * record an exit's last thread reads again after its drops is its
+ * own group's, across a reference it took in its first section
+ * (proc_hold, proc_put): with init gone a parent's exit frees its
+ * zombies. The one read of a record by a thread holding nothing of
+ * the group, a vfork parent's of its child's vfork_done, is made
+ * across a reference the parent took in the section that made the
+ * child (PLAN.md, pw2): the child can be reaped by another thread of
+ * the parent before the wait reads it again. A record is freed at
+ * its last reference: the table's, dropped by the wait4 that reaps
+ * it, by the exit of a group with no parent and by the tree's free
+ * of an orphaned zombie, an exiting last thread's or a vfork
+ * parent's.
  *
  * Exit. A thread leaves its group under proc_lock; the last one out
  * fixes the status, makes the group a zombie, moves its children to
  * init (or frees them when init is gone: they are reaped by nobody),
- * takes a reference to its parent, then, the lock released, drops the
- * group's space reference, descriptors and filesystem context, wakes
- * the parent's channel and drops the reference, and calls
- * thread_exit. The zombie is reaped by the wait4 that collects it,
- * which drops the table's reference: the record goes then, or at the
- * drop of an exiting child's wake still to come. A leaver
+ * takes a reference to its own record, then, the lock released,
+ * drops the group's space reference, descriptors and filesystem
+ * context, and only then, under proc_lock again, marks the group
+ * released, sends its parent SIGCHLD and wakes the parent's channel
+ * (the parent as it is by then: init, if the first has gone), drops
+ * its reference and calls thread_exit. wait4 collects a zombie only
+ * once it is marked released (proc/INVARIANTS.md, "A wait follows
+ * the release"; PEB-1155): a zombie not yet marked is a child still
+ * exiting, to wait4 and to its parent's SIGCHLD handler alike, as on
+ * Linux, whose exit_notify follows exit_mm, exit_files and exit_fs.
+ * The zombie is reaped by the wait4 that collects it, which drops
+ * the table's reference. A leaver
  * that is not the last wakes its group's channel for an exec that
  * waits, in its section. Group exit (exit_group, a
  * fatal signal, an exec by another thread) is a flag each thread of
@@ -380,12 +389,11 @@ void proc_thread_exit(uint64_t code)
         p->files = NULL;
         p->fs = NULL;
         kill_orphaned_locked(p, parent, p);          /* p was its own group's link */
-        notify_parent(p, false);
         if (p->sid == p->pid && p->ctty != NULL && p->ctty->session == p->pid)
             hangup_locked(p->ctty);                  /* the session's leader is gone */
         p->vfork_done = 1;
-        if (parent != NULL)
-            proc_hold(parent);                       /* its wake comes after the drops: the record kept to it */
+        proc_hold(p);                                /* this thread's: p is read again after the drops, and with
+                                                        init gone a parent's exit frees a zombie (proc_tree_free) */
     } else if (p->exec_pending != 0) {
         chan_wake(p);                                /* the exec'ing thread waits on the group's channel */
     }
@@ -395,13 +403,24 @@ void proc_thread_exit(uint64_t code)
                                                         lazy root; we stay in the kernel */
         fdtable_put(files);                          /* the last share closes every descriptor */
         fscontext_put(fs);
-        if (parent != NULL) {
-            chan_wake(parent);
-            proc_put(parent);
-        } else {
+        /* The second section: the group is released, and only now
+         * may a wait collect it (sys_wait4) and its parent hear of
+         * the exit. The parent is read here: it is init if the one
+         * that was has exited since, or nobody. */
+        adaptive_acquire(&proc_lock);
+        if (p->state != PROC_ZOMBIE || p->released != 0)
+            panic("proc: pid %lu marked released in state %lu, released %lu", p->pid, p->state, p->released);
+        p->released = 1;
+        if (p->parent != NULL) {
+            notify_parent(p, false);
+            chan_wake(p->parent);                    /* in the section: the parent is on the table */
+        }
+        adaptive_release(&proc_lock);
+        if (parent == NULL) {
             printk("proc: pid %lu exited with status %lx and no parent\n", p->pid, p->exit_status);
             proc_put(p);                             /* the table's */
         }
+        proc_put(p);                                 /* this thread's */
     }
     t->proc = NULL;
     thread_exit();
@@ -678,8 +697,9 @@ static void rusage_fill(void)
 
 /* wait4(pid, status, options, rusage): pid > 0 names a child, -1
  * any, 0 any in the caller's process group, less than -1 any in the
- * process group -pid. A zombie is reaped; with WUNTRACED a child
- * stopped since the last report is reported (W_STOPPED), with
+ * process group -pid. A zombie marked released is reaped (one not
+ * yet marked is a child still running to this call); with WUNTRACED
+ * a child stopped since the last report is reported (W_STOPPED), with
  * WCONTINUED one continued (W_CONTINUED), each once; WNOHANG returns
  * 0 instead of waiting; ECHILD when no child matches; a signal to
  * take restarts or interrupts the wait (ERESTARTSYS). With rusage not
@@ -706,6 +726,9 @@ uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st
                 continue;
             found = true;
             if (c->state == PROC_ZOMBIE) {
+                if (c->released == 0)
+                    continue;                        /* still exiting: its mm, descriptors or filesystem
+                                                        context not yet dropped (proc_thread_exit) */
                 z = c;
                 break;
             }

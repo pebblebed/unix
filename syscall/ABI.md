@@ -685,7 +685,13 @@ bodies):
                        the status word is Linux's (exit code << 8,
                        the signal number, stop signal << 8 | 0x7f,
                        0xffff), written only when a pid is the
-                       answer (not on WNOHANG's 0); a signal to take
+                       answer (not on WNOHANG's 0); a child that
+                       has exited is collected only once its
+                       memory, descriptors and working directory
+                       are let go, and its SIGCHLD comes then too,
+                       as on Linux (proc/INVARIANTS.md, "A wait
+                       follows the release"; user/t_exitwait.c);
+                       a signal to take
                        restarts the wait or returns EINTR, as its
                        handler's SA_RESTART says. A rusage, when
                        given, is written after the status and only

@@ -1326,6 +1326,10 @@ Map of the source tree:
                          t_tmpstress the boot test's judge of the
                          tmpfs under four threads (links among them
                          since w2f), run as init;
+                         t_exitwait (PEB-1155: a wait collects a
+                         child only after its exit has let go of
+                         its memory, descriptors and directory,
+                         against the reference kernel's);
                          t_tmpmount (w2g: mount(2) of "tmpfs", its
                          options, statfs's counts, ENOSPC by pages
                          and by nodes, umount2, against the

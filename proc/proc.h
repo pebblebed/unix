@@ -98,9 +98,10 @@ struct proc {
      * INVARIANTS.md, "A group's record outlives every wake of it"):
      * the table's, from the group's making until the wait4 that reaps
      * it, the exit of a group with no parent or the tree's free of an
-     * orphaned zombie drops it, one for each exiting child between its
-     * section and its wake of this group, and a vfork parent's across
-     * its wait, which reads this group's vfork_done. Taken under
+     * orphaned zombie drops it, the group's own last thread's from
+     * the section that makes it a zombie to the one that marks it
+     * released, and a vfork parent's across its wait, which reads
+     * this group's vfork_done. Taken under
      * proc_lock, dropped with or without it, atomically; the record
      * is freed at the last. */
     uint64_t refs;
@@ -130,6 +131,13 @@ struct proc {
      * set from clear, so a standard signal sent again while pending
      * keeps its first sender, as on Linux; read when it is taken. */
     struct sigsender sigfrom[64];                /* NSIG, syscall/syscall.h */
+    /* 1 once the last thread out has dropped the group's mm,
+     * descriptors and filesystem context; 0 until then, a zombie
+     * included. Under proc_lock; set once, by that thread
+     * (proc_thread_exit), and wait4 collects only a zombie that has
+     * it (proc/INVARIANTS.md, "A wait follows the release"). Last
+     * in the record, so no other word's offset moved. */
+    uint64_t released;
 };
 
 struct sigact {

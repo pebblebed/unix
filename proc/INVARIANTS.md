@@ -243,8 +243,8 @@ at the mm's last put; a group reaches its space through its mm, and
 struct proc::space is that pointer kept beside it. The group
 object itself is freed at its last reference, struct proc::refs: the
 table's, dropped by the wait4 that collects it or at once when its
-parent is gone, and a waker's, "A group's record outlives every wake
-of it" below.)
+parent is gone, an exiting last thread's own and a vfork parent's,
+"A group's record outlives every wake of it" below.)
 
 One mm a space (PLAN.md, m6). The address space as clone shares
 it is the mm (proc/mm.h): the space, one lock (class mm) and the
@@ -501,18 +501,23 @@ INVARIANTS.md, "Sleep queue").
 A group's record outlives every wake of it. A wake of a group's
 channel counts the group's wake_seq up, a write to the record, so the
 record is not freed before the wake is done. Each wake is made in one
-of three ways (proc.c, the head): under proc_lock, where the group
+of two ways (proc.c, the head): under proc_lock, where the group
 woken is on the table (its state or a parent word read in the same
-section) or is the caller's own to free; by a thread of the group,
-which is live, so on the table, while the thread is in it; or, for
-the one wake that follows a release by a thread with no other stake
-(an exiting group's of its parent, made after the group's space,
-descriptors and filesystem context are dropped, the order Linux
-keeps), across a counted reference the waker took in its section
-(struct proc::refs; proc_hold, proc_put). A record is freed at its
-last reference: the table's, dropped where the record leaves the
-table (the reap, the exit of a group with no parent, the tree's free
-of an orphaned zombie), a waker's, or a vfork parent's.
+section) or is the caller's own to free; or by a thread of the group,
+which is live, so on the table, while the thread is in it. An exiting
+group's wake of its parent, made after the group's mm, descriptors
+and filesystem context are dropped ("A wait follows the release",
+below), is of the first kind since 2026-12-03: made in the exit's
+second section, of the parent word read there; until then it was
+made outside the lock across a reference to the parent. What that
+last thread reads after its drops is its own group's record, which
+it holds by a counted reference from its first section to past its
+second (struct proc::refs; proc_hold, proc_put): with init gone, a
+parent's exit frees its zombie children (proc_tree_exit), the
+exiting one among them. A record is freed at its last reference: the
+table's, dropped where the record leaves the table (the reap, the
+exit of a group with no parent, the tree's free of an orphaned
+zombie), an exiting last thread's, or a vfork parent's.
 The same holds of the one read of a group's record by a thread that
 holds nothing of the group: a vfork parent's wait reads its child's
 vfork_done under proc_lock each time round, and another thread of
@@ -538,6 +543,86 @@ three boots of three; the same judge on the kernel after pw1 woke
 none, and its exit's wake met a parent already reaped about 45
 times a boot, the record kept. By reading and testing; the proofs
 over proc.c are owed (PLAN.md, proof backlog).
+
+A wait follows the release (PEB-1155, 2026-12-03). A wait4 that
+collects a group comes after the group's last thread has dropped the
+group's mm, its descriptor table and its filesystem context, and so
+does the SIGCHLD that tells the parent of the exit. So what the
+group held through them (a mount kept busy by its working directory
+or by an open file, a pipe's other end kept from end-of-file) is
+let go before its parent can learn that it is gone, as on the
+reference kernel, whose exit_notify follows exit_mm, exit_files and
+exit_fs. A zombie whose drops are not done is to wait4 a child
+still running: found, and not ready (WNOHANG answers 0).
+Held by trusted C, read (2026-12-03); no theorem is of this order.
+The lines, in proc/proc.c:
+  proc_thread_exit. The last thread out makes the zombie in its
+    first section of proc_lock (proc_tree_exit, emitted) and takes
+    the mm, the table and the context off the record there. After
+    that section's release stand mm_put, fdtable_put and
+    fscontext_put, in that order, and after them the acquire of a
+    second section, which stores p->released = 1, sends SIGCHLD
+    (notify_parent) and wakes the parent's channel, the parent
+    being p->parent as that section reads it (init, if the first
+    parent has exited meanwhile; nobody, if init has too). That
+    store is the word's only one; a record starts zeroed
+    (proc_new). The section panics on a group that is not a zombie
+    or is already marked.
+  sys_wait4. A zombie child is taken only where c->released is
+    read not 0, under proc_lock, in the section that reaps it; one
+    not marked is passed over and counts as a child found.
+No wake is lost to the mark: it is the form of "No lost wakeup",
+above. wait4 tests the mark and reads its group's wake_seq in one
+section of proc_lock and blocks on that count; the second section
+sets the mark under proc_lock and wakes the parent's channel before
+it releases, so a parent that tested before the mark blocks on a
+count the wake has passed, and one that tests after sees the mark.
+The second section's panic is of a state no user action reaches: the
+zombie's state is stored by this thread in its first section and by
+nothing after, the record is kept by this thread's reference, and
+the mark is stored here alone, once a group, there being one last
+thread (a zombie has no thread to clone another).
+wait4 is the only reader that tells user space of an exit: waitid
+and pidfd_open are ENOSYS and there is no procfs. The other readers
+of the state (kill and its kin, the orphaned-group checks, the
+tree's free of an orphaned zombie) ask whether a group is live, and
+a zombie is not live from its first section, marked or not; kill of
+a zombie not yet collected answers 0, as on the reference kernel.
+What it does not say. A child's getppid answers init from its
+parent's first section, before that parent's drops (the reference
+kernel reparents after them). The mm's put is of the group's reference:
+the space goes at the last group's on it (a CLONE_VM sibling's, a
+vfork parent's), the files and the context likewise at their last
+share's. A vfork parent is released by vfork_done, set in the first
+section, so it may run before the drops; the child has no thread
+by then and writes nothing ("vfork suspends the caller", below),
+and the reference kernel releases it before the descriptors' and
+the context's drops too; the wait4 it then makes is as above. The
+orphaned process group's SIGHUP and the terminal's hangup are sent
+in the first section, before the drops, where the reference kernel
+sends them after; nothing judges that. At an exec nothing is
+collected: the old mm is put and the close-on-exec descriptors
+closed before a vfork parent is released (proc/exec.c, exec_into).
+On executions: user/t_exitwait.c, a program of the differential
+test. Its child holds one thing, has written 8 MB of its own (the
+mm's put comes first and is slow), and exits never having blocked,
+so that it is on another CPU than its parent, which asks with
+WNOHANG until the child is collected and then at once for what the
+child held; eight rounds a case. Before the mark (b8d9302), eight
+runs of eight failed; of eight rounds, over the eight runs: the
+unmount of the child's working directory was taken in 3 to 5, of a
+mount its descriptor was on in 2 to 6, a read of the pipe whose
+one write end it held was end-of-file in 1 to 7, the unmount in a
+SIGCHLD handler that had collected it in 0 (once 1), and of an
+orphan's directory, collected by init, in 0 to 4. A last line
+counts the collectings whose every WNOHANG answer before the
+child's pid was 0. A wait that
+blocks was woken after the drops then as now, and a woken child
+runs on its waker's CPU (scheduler/INVARIANTS.md, "A thread's
+home"), which is why the differential test's t_tmpmount, whose
+parent wakes its child and then waits, lost this race only 2 runs
+in 7. With the mark, every line of both programs agreed with the
+reference kernel's in twenty runs of twenty.
 
 exec is atomic from user space. Either the calling thread returns to
 user mode in the new image with the old image entirely gone, or it
