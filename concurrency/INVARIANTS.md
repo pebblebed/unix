@@ -1243,8 +1243,36 @@ the lock's own words and locals) and its one check of the bodies,
   wherever a bound is stated; lendlock2's are not changed.
   wake_bounded runs from after the clear of the owner word through
   the wake, so through the free or the hand of the gate.
-  NOT PROVED YET, of the gate lock: progress
-  (`taken`), `lent` and its three clauses, the bound for the
+  That a wanted lock is taken (piece six, 2026-12-03;
+  gatelock_progress.lean): `acquire_bounded_from`, the contract's
+  `Live` of the gate listing with the bound ACQ_MAX n S D, under
+  lendlock2's `Want` (GoodOp, NoNest) read at the gate listing's
+  pcs. TAKEN is the compare-and-swap of the owner word at 254,
+  which only the thread the gate names runs. The measure has three
+  phases where lendlock2's has two: the lock held (the holder's
+  rank to its clear of the owner word, as lendlock2); the owner
+  word clear and the gate naming a thread (`gate_step`, new: the
+  release that has not yet freed or handed the gate, a thread
+  between the gate won and the owner word, at most GA_MAX steps
+  of its own, or a sleeper handed the gate, for whom the handing
+  release is awaited until it has woken it); both clear (the
+  least-ranked candidate, as lendlock2's free phase with the
+  gate's compare-and-swap for the owner word's). PHASE_B_MAX n
+  bounds the second and third together and is larger than
+  lendlock2's by GA_MAX and one slow release. Two invariants are
+  new with the gate: `no_owe_reach`, a release on its
+  empty-turnstile exit (308..310), where it frees a gate it still
+  holds, finds the lock owing no wake, because no thread enrols
+  under the release's chain; and `hand_pend_reach`, a sleeper its
+  lock's gate names is WAKING or the release that handed it the
+  gate stands between the hand (388) and its wake (392). No lost
+  wake-up (`cov_reach`) reads the gate where lendlock2 reads the
+  owner word. Witness: `asleep_want`, 2 CPUs, one asleep on a
+  lock the other holds off its CPU.
+  `Live` is that SOME thread takes the lock: a thread that has
+  not lost may still be passed, and NoNest is still a hypothesis.
+  NOT PROVED YET, of the gate lock: `lent` and its three clauses,
+  the bound for the
   particular waiter, that a thread handed the gate has LOST, and
   the tie of the renamed bodies to the program: the family's later
   pieces. And what
