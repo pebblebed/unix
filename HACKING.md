@@ -32,7 +32,7 @@ under TCG and the kernel panics).
 One-time differential-test setup (user ELF binaries are built, not
 checked in, except `user/bin/busybox`):
 
-    tools/musl-build.sh                   # static musl 1.2.5 (~10 s; auto-run on first build)
+    tools/musl-build.sh                   # static musl 1.2.5 (~20 s; auto-run on first build)
     tools/busybox-build.sh                # /bin/sh (only when rebuilding busybox)
     tools/fetch-linux.sh                  # Alpine Linux 6.12 bzImage for test/diff
 
@@ -277,6 +277,13 @@ Working in parallel
     (disk and `.lake` survive): run long builds as harness-tracked
     background commands and verify `uptime`/process before trusting
     status files.
+  - musl's source is pinned in `tools/musl-build.sh`: the release
+    tarball by SHA-256, else the git tag by commit, and the script
+    refuses a tree that differs. If neither of musl's hosts answers
+    (both were down together three times on 2026-12-03), wait, or
+    put a copy of `musl-1.2.5.tar.gz` with the pinned SHA-256 at
+    `~/src/musl-src/`; do not link the differential tests against
+    another libc.
 - **Landing on `main`**: develop on `main` (no feature PRs, no
   force-pushes). Commit and push gated work directly to `origin/main`
   in small gated commits, then update Linear (and `doc/plan-board.html`
