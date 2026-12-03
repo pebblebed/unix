@@ -176,7 +176,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-12-03, 01:30 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-12-03, 01:50 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>34</b><span>items built, 9 with open parts</span></div>
     <div class="stat"><b>0</b><span>rows in flight, of 36 open (54 pieces of work)</span></div>
@@ -442,7 +442,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <div class="rows">
 <div class="row wide" id="row-T1"><span class="code">T1</span><ol class="chain">
 <li class="card landed"><h4>A futex requeue to the same word counts the remaining waiters once (PEB-1127)</h4><p>DONE. In the final wake batch the kernel walks the locked bucket once. The proof counts matching waiters and bounds the emitted scan at eight instructions per bucket entry plus four. The differential test checks the result with and without a wake and wakes those left on the original word. Landed 2 December from another session; the whole test set here: build clean, 48 differential programs pass, 244 of 245 boot checks (the one failure is the next row&#x27;s flake, in a test this change does not touch).</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-proc">proc/</span><span class="fly">landed</span></div></li>
-<li class="card ready"><h4>The futex fix left the kernel&#x27;s requeue outside the sleep-queue proofs (PEB-1145)</h4><p>Found in review, 2 December. The fix emits a new body for the requeue: a branch that counts when the two words are the same and moves as before when they differ. The model program that every concurrent sleep-queue theorem is about still has the old body with no branch. So the list invariant, the wake and kick theorems and the x86 memory-model proof are theorems of a requeue the kernel no longer runs. The build cannot see it: its check compares the printed C with the C in the tree, and nothing ties a printed body to the body the proofs use. By reading, the new scan is safe: it writes nothing shared and reads only under the lock. To do: prove the emitted body, or leave the proved body as the emitted one and give the count its own function and proof; and add a build check that a printed body is the proved one, with a survey of the other emitted modules for the same drift.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="start">can start</span></div></li>
+<li class="card ready"><h4>The futex fix left the kernel&#x27;s requeue outside the sleep-queue proofs (PEB-1145)</h4><p>Found in review, 2 December. The fix emits a new body for the requeue: a branch that counts when the two words are the same and moves as before when they differ. The model program that every concurrent sleep-queue theorem is about still has the old body with no branch. So the list invariant, the wake and kick theorems and the x86 memory-model proof are theorems of a requeue the kernel no longer runs. The build cannot see it: its check compares the printed C with the C in the tree, and nothing ties a printed body to the body the proofs use. By reading, the new scan is safe: it writes nothing shared and reads only under the lock. In flight since 3 December, on the owner&#x27;s word, in a session of the coordinator&#x27;s: the kernel&#x27;s behaviour stays as it is (the count is taken under the same hold of the lock as the wake, as Linux does), the model program is made to call exactly the body that is printed, and the proofs are ported to it. With it: a statement of the count in the concurrent model, a build check that a printed body is the proved one, and a survey of the other emitted modules for the same drift.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="start">can start</span></div></li>
 </ol></div>
 <div class="row" id="row-T2"><span class="code">T2</span><ol class="chain">
 <li class="card ready"><h4>The exec wait ends, as a theorem (PEB-1111)</h4><p>After one thread takes the exec mark every other thread of the group leaves. That is by reading and by the judge today. A proof needs the callers in a model.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-proc">proc/</span><span class="start">can start</span></div></li>
@@ -532,7 +532,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (177 lines)</summary>
+  <details class="archive"><summary>Show the handoff (178 lines)</summary>
   <pre class="handoff">HANDOFF, 2026-12-02
 -------------------
 
@@ -542,8 +542,8 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (whole gate last run on `0ca93a3`,
-2026-12-02, clean; one boot check in 245, `t_netsock`&#x27;s frame count,
+**Main is gated and whole** (whole gate last run on `40ed1f1`,
+2026-12-03, clean; one boot check in 245, `t_netsock`&#x27;s frame count,
 failed once on `110e422` and 12 of 12 times not, `[PEB-1146]`). The
 gate from the root:
 1. `make` — zero warnings, 88 emitted-file match checks, census,
@@ -631,10 +631,11 @@ carry) when used.
   `scheduler/sleepq_same.lean` proves the count and the scan&#x27;s
   instruction bound, sequentially. Judge: `user/t_thread.c`, three
   waiters and 66 (across the syscall&#x27;s batch boundary), in the
-  differential gate. Open (`[PEB-1145]`): the `sleepq_requeue` now
-  emitted is `requeueChannels`, not the `requeue` the concurrent
-  sleep-queue theorems are of, and no build check ties a printed
-  body to a proved one.
+  differential gate. Open, in flight since 2026-12-03
+  (`[PEB-1145]`): the `sleepq_requeue` now emitted is
+  `requeueChannels`, not the `requeue` the concurrent sleep-queue
+  theorems are of, and no build check ties a printed body to a
+  proved one. The proofs are being ported to the emitted body.
 
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):

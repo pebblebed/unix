@@ -33,8 +33,8 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (whole gate last run on `0ca93a3`,
-2026-12-02, clean; one boot check in 245, `t_netsock`'s frame count,
+**Main is gated and whole** (whole gate last run on `40ed1f1`,
+2026-12-03, clean; one boot check in 245, `t_netsock`'s frame count,
 failed once on `110e422` and 12 of 12 times not, `[PEB-1146]`). The
 gate from the root:
 1. `make` — zero warnings, 88 emitted-file match checks, census,
@@ -122,10 +122,11 @@ carry) when used.
   `scheduler/sleepq_same.lean` proves the count and the scan's
   instruction bound, sequentially. Judge: `user/t_thread.c`, three
   waiters and 66 (across the syscall's batch boundary), in the
-  differential gate. Open (`[PEB-1145]`): the `sleepq_requeue` now
-  emitted is `requeueChannels`, not the `requeue` the concurrent
-  sleep-queue theorems are of, and no build check ties a printed
-  body to a proved one.
+  differential gate. Open, in flight since 2026-12-03
+  (`[PEB-1145]`): the `sleepq_requeue` now emitted is
+  `requeueChannels`, not the `requeue` the concurrent sleep-queue
+  theorems are of, and no build check ties a printed body to a
+  proved one. The proofs are being ported to the emitted body.
 
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):
@@ -204,7 +205,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `0ca93a3`; no
+under QEMU TCG, 4 CPUs, its gate clean at `40ed1f1`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
