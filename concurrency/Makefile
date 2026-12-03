@@ -30,7 +30,10 @@
 # one: lendlock2_apart.lean, lendlock2's acquire and release with
 # their names the lock's own, adaptive_lending.lean, those bodies
 # behind the adaptive lock's contract, and lendlock_text.lean, the
-# lending models' lock printing as adaptive.c),
+# lending models' lock printing as adaptive.c; and PEB-1144's piece
+# one: gatelock.lean, lendlock2's lock with a gate word that is
+# handed to a waiter that has lost, a model that emits nothing, and
+# adaptive_gate.lean, its bodies behind the adaptive lock's contract),
 # the
 # lending record
 # (lend.lean -> lend.c; its lake build
@@ -110,6 +113,7 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
          lendlock2_chain.lean \
          lendlock2_apart.lean lendlock2_equiv.lean adaptive_lending.lean lendlock_text.lean \
          adaptive_lending_join.lean $(ROOT)/model/Join.lean $(ROOT)/model/Pace.lean \
+         gatelock.lean adaptive_gate.lean \
          $(ROOT)/scheduler/whole4_prio.lean \
          adaptive.lean adaptive_words.lean adaptive_spec.lean adaptive_outlive.lean adaptive_contract.lean \
          $(ROOT)/model/Call.lean $(ROOT)/model/Flag.lean $(ROOT)/model/Wait.lean \
@@ -146,7 +150,8 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
 	  concurrency.lendlock2_order concurrency.lendlock2_rank concurrency.lendlock2_bound \
 	  concurrency.lendlock2_progress concurrency.lendlock2_chain \
 	  concurrency.adaptive_lending concurrency.lendlock_text \
-	  concurrency.adaptive_lending_join
+	  concurrency.adaptive_lending_join \
+	  concurrency.adaptive_gate
 
 turnstile.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@

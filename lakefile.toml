@@ -320,6 +320,8 @@ roots = [
   "concurrency.adaptive_lending",
   "concurrency.adaptive_lending_join",
   "concurrency.lendlock_text",
+  "concurrency.gatelock",
+  "concurrency.adaptive_gate",
   "concurrency.turnstile",
   "concurrency.turnstile2",
   "concurrency.turnstile2_inv",

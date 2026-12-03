@@ -1117,6 +1117,49 @@ the lock's own words and locals) and its one check of the bodies,
   cover_whole, and cover_owner: a held lock with sleepers, no chain
   lock held on it and no thread in transit, lends to its owner at a
   level at least as good as every sleeper's).
+  THE GATE-WORD LOCK (Linear PEB-1144; decided 2026-12-02 and
+  2026-12-03; piece one, 2026-12-03). The lock that is to be
+  switched in hands itself to a waiter that has LOST: one that
+  slept on the lock and, woken, found it taken, or that spun
+  ADAPTIVE_SPIN_MAX times. A release that wrote the next owner
+  into the owner word could not stand behind this contract
+  (`owner_step`, `Behind.rel_tail`, and model/Refine.lean's check
+  has no rule for a value read from the lock's own words), so the
+  hand-off is on a word of the lock's own, the GATE
+  (concurrency/gatelock.lean, a model beside lendlock2.lean,
+  emitting nothing). A thread takes the gate, by a compare-and-swap
+  or by being handed it, before it goes to the owner word; a
+  release clears the owner word first, then frees the gate, or,
+  under the chain lock, writes into it the sleeper it pops if that
+  one has lost. The owner word is the gate's shadow.
+  PROVED of it (concurrency/adaptive_gate.lean): `gate_behind`,
+  `Behind` of its acquire and release renamed apart, by one
+  evaluation of the two bodies (244 and 131 instructions), axioms
+  [propext]; the owner word is written at the acquire's one
+  compare-and-swap and at the release's first instruction
+  (`gate_owner_writes`); every client by one pass over its
+  abstract program (`gate_client`), the counter carried
+  (`mutual_exclusion_gate`). No pinned statement changed.
+  ONLY RUN (concurrency/gatelock_sim.py, `selftest`): every check
+  of lendlock2_sim.py that knows no pc, the holder read from the
+  gate; that the owner word is free or the gate's holder and its
+  compare-and-swap never fails (GZ); the mutants that must fail;
+  and the starving schedule of `barging_starves`, on which thread 2
+  has the lock within every 20,000 steps where lendlock2's never
+  has it.
+  NOT PROVED YET, of the gate lock: anything of its reachable
+  states. The first invariant, the wake, `taken`, `lent`, the
+  bound for the particular waiter, and the tie of the renamed
+  bodies to the program are the family's later pieces. And what
+  the hand-off is not: a COUNT. Between a waiter's loss and its
+  enrolment the lock can be taken and released by others, and a
+  release that read the flag clear has freed the gate before it
+  looks again; measured 2026-12-02, all threads at one level, on 4
+  and 8 CPUs, the most takings by others after a woken waiter's
+  loss were 4 and 5 (lendlock2: 6 and 21). What is to be proved is
+  a bound in steps for that waiter.
+  The kernel's lock is adaptive.c as it was, and barges, until the
+  lending switch (PEB-1099).
   NOT KEPT, OR NOT YET.
   - The join (PEB-1138): JOINED UNDER A STATED INTERFACE, which is
     ASSUMED. `lent` alone ends at the holder's own step, R and T in
