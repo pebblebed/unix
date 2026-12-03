@@ -1193,11 +1193,48 @@ the lock's own words and locals) and its one check of the bodies,
   p + better + 1 + a + n), the release redone: a release that reads
   the flag set does not take the fast path.
   The joining line is also run by pc (gatelock_sim.py, `inv`, K:).
-  NOT PROVED YET, of the gate lock: the lending and queue layers
-  (candidate, cover, counts, levels), strict priority, `taken`,
-  `lent`, the bound for the particular waiter, that a thread handed
-  the gate is `lost`, and the tie of the renamed bodies to the
-  program: the family's later pieces. And what
+  Whom a gate names (piece four, 2026-12-03;
+  concurrency/gatelock_hold.lean), the converse of the gate layer:
+  `gate_back`, a gate word that names a thread names its lock's
+  owner, or a thread whose lock it is and that stands where a
+  holder stands (the end of an acquire, the sleep loop where a
+  release hands the gate, a release before the gate is let go);
+  `gate_alive`, such a lock is alive; `handed_asleep`, the hand-off
+  writes the thread the release has just popped, another thread,
+  in its sleep loop on this lock, off `on`, BLOCKED.
+  Lending (piece four), lendlock2's layers with two definitions
+  read off the gate instead of the owner word. The CANDIDATE of a
+  loan (gatelock_cand.lean, `Cand`) is the thread at the gate, or a
+  release past its fast path's free of the gate and not yet through
+  its second look or its `lend_return`, or a thread in its acquire
+  or woken from its sleep: `owner_pinned`, `lends_to_cand`,
+  `retire_clean_inh`, `cand_step_pin`. A release is CLEARING
+  (gatelock_busy.lean) from its fast path's free of the gate, not
+  from its clear of the owner word; lendlock2's argument at the
+  release's one read of the flag stands at the SECOND look.
+  gatelock_cover.lean: `hop_lends`, `own_lent`.
+  gatelock_order.lean: `two_chains_ascend`, `ord_reach`, the stale
+  hop's four. gatelock_none.lean: `none_at`, `lts_gone`,
+  `scan_finds`. gatelock_count.lean: `lends_counted`,
+  `counts_exact`, `epri_covers`, `recycle_clean_loans`.
+  gatelock_busy.lean: `lends_or_busy`, `quiet_lends`.
+  gatelock_level.lean: `level_covers`, `level_quiet`,
+  `pop_takes_best`. gatelock_whole.lean: `cover_whole`, a lock with
+  a sleeper, no chain lock held on its chain and no release
+  clearing lends, at a level at least as good as the sleeper's;
+  `cover_gate`, and with no thread in transit it lends to the
+  thread at its GATE; `cover_owner`, and with no release between
+  its clear of the owner word and its free of the gate (pcs 272 to
+  275, a hypothesis lendlock2's theorem has not) that thread is the
+  owner; `cover_owner_nonvacuous`, a reachable state where all of
+  it holds.
+  Whom a gate names and whom a record may lend to are also run by
+  pc (gatelock_sim.py, `inv`, H: and C2:).
+  NOT PROVED YET, of the gate lock: rank, the bound and progress
+  (`taken`), `lent` and its three clauses, the bound for the
+  particular waiter, that a thread handed the gate has LOST, and
+  the tie of the renamed bodies to the program: the family's later
+  pieces. And what
   the hand-off is not: a COUNT. Between a waiter's loss and its
   enrolment the lock can be taken and released by others, and a
   release that read the flag clear has freed the gate before it

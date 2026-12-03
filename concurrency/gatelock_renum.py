@@ -99,7 +99,11 @@ SPANS = {'concurrency/lendlock2_view.lean': T2, 'concurrency/lendlock2_view_step
          'concurrency/lendlock2_lists.lean': T2, 'concurrency/lendlock2_flag.lean': T2,
          'concurrency/lendlock2_sleep.lean': T2,
          'concurrency/lendlock2_fifo.lean': T2 + [r'\b[fg]\d+\b', r'phi[AM] \w+ ≠ \d+'],
-         'concurrency/lendlock2_wake.lean': T2}
+         'concurrency/lendlock2_wake.lean': T2,
+         'concurrency/lendlock2_none.lean': T2,
+         'concurrency/lendlock2_level.lean': T2 + [r'\b[kq]\d+\b'],
+         # hypothesis names that only look like pcs
+         'concurrency/lendlock2_cover.lean': [r'\b[kq]\d+\b']}
 
 # A lower bound: `N ≤ `, `N <= `, `N < `, `range(N`.
 LOWER = re.compile(r'(?<![0-9.A-Za-z_])(\d+)(?= (≤|<=|<) )|(?<=range\()(\d+)')

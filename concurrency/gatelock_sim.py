@@ -13,8 +13,10 @@
 # every step: `I:`, every clause of the first invariant
 # (concurrency/gatelock_inv.lean, read by concurrency/gatelock_regen.py)
 # under its name there, and `G:`, every clause of the gate layer
-# (concurrency/gatelock_gate.lean); and `K:`, the joining line by pc
-# (concurrency/gatelock_view.lean's `Claim`).
+# (concurrency/gatelock_gate.lean); `K:`, the joining line by pc
+# (concurrency/gatelock_view.lean's `Claim`); `H:`, whom a gate names
+# (concurrency/gatelock_hold.lean); and `C2:`, whom a record may lend to
+# (concurrency/gatelock_cand.lean's `Cand`).
 #
 # At every step, as lendlock2_sim.py states them: M (mutual
 # exclusion), O (chain order), H (hops), W (a wake finds its thread
@@ -413,6 +415,59 @@ def check_claim(s, n):
         if pc == 329 and G('on', lv('t')) != lv('l'): return f'pop: cpu {k} pops {lv("t")}'
     return None
 
+def check_hold(s, n):
+    """Whom a gate names, by pc (concurrency/gatelock_hold.lean's `HInv`):
+    `back`, a gate names its lock's owner or a thread at a holder's place
+    on that lock; and the CPU's clauses, where its gate is not its
+    thread's (`mineW`, `hg1`, `freed`, `slow0`) and that a thread handed
+    the gate asleep is off `on` (`handOn`)."""
+    g = s['g']; cpus = s['cpu']
+    G = lambda w, i: g.get((w, i), 0)
+    hold = lambda p: (21 <= p <= 25 or 49 <= p <= 53 or 246 <= p <= 254 or 272 <= p <= 275
+                      or 282 <= p <= 310 or 313 <= p <= 388 or p == 390)
+    for y in range(0, NLOCKS + 2):
+        t = G('gate', y)
+        if 1 <= t <= n:
+            c = cpus[t - 1]
+            if not (G('owner', y) == t or (c['l'].get('l', 0) == y and hold(c['pc']))):
+                return f'back: lock {y} gate {t} at pc {c["pc"]}'
+    for k, c in enumerate(cpus):
+        pc, L, me = c['pc'], c['l'], k + 1
+        lv = lambda x: L.get(x, 0)
+        mine = G('gate', lv('l')) == me
+        if pc in (23, 49) and mine and lv('gt') not in (0, me): return f'mineW: cpu {k} pc {pc}'
+        if 273 <= pc <= 275 and lv('hg') == 0: return f'hg1: cpu {k} pc {pc}'
+        if 276 <= pc <= 281 and mine: return f'freed: cpu {k} pc {pc}'
+        if (282 <= pc <= 310 or 313 <= pc <= 388 or pc == 390) and lv('hg') == 0 and mine:
+            return f'slow0: cpu {k} pc {pc}'
+        if 246 <= pc <= 250 and mine and G('on', me) != 0: return f'handOn: cpu {k} pc {pc}'
+    return None
+
+def check_cand(s, n):
+    """Whom a record may lend to, by pc (concurrency/gatelock_cand.lean's
+    `Cand`): `pinned`, the thread a walker read at the lock it stands at is
+    a candidate of that lock; `lends`, a record lends only to a candidate
+    of its lock."""
+    g = s['g']; cpus = s['cpu']
+    G = lambda w, i: g.get((w, i), 0)
+    def cand(t, b):
+        if G('gate', b) == t: return True
+        if not 1 <= t <= n: return False
+        c = cpus[t - 1]; pc = c['pc']; L = c['l']
+        if L.get('l', 0) != b: return False
+        rel = 276 <= pc <= 277 or (pc == 278 and L.get('w', 0) != 0) or 281 <= pc <= 303
+        tran = (246 <= pc <= 250 and G('on', t) == 0) or 251 <= pc <= 254 or 17 <= pc <= 65
+        return rel or tran
+    for k, c in enumerate(cpus):
+        pc, L = c['pc'], c['l']
+        o = L.get('o', 0)
+        if (103 <= pc <= 106 or 113 <= pc <= 177) and o != 0 and not cand(o, L.get('x', 0)):
+            return f'pinned: cpu {k} pc {pc} read {o} at lock {L.get("x", 0)}'
+    for b in range(0, NLOCKS + 2):
+        t = G('inh', b)
+        if t != 0 and not cand(t, b): return f'lends: lock {b} lends to {t}'
+    return None
+
 def check(s, n, stats):
     g = s['g']; cpus = s['cpu']
     if INVCL is not None:
@@ -422,6 +477,10 @@ def check(s, n, stats):
         if bad: raise Bad('G: ' + bad)
         bad = check_claim(s, n)
         if bad: raise Bad('K: ' + bad)
+        bad = check_hold(s, n)
+        if bad: raise Bad('H: ' + bad)
+        bad = check_cand(s, n)
+        if bad: raise Bad('C2: ' + bad)
     for b in range(1, NLOCKS + 1):
         o = g.get(('owner', b), 0)
         if o and g.get(('gate', b), 0) != o: raise Bad(f'GZ: lock {b}: owner word {o}, gate {g.get(("gate", b), 0)}')
