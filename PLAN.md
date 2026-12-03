@@ -33,13 +33,15 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (whole gate last run on `b279337`,
-2026-12-03, clean; one boot check in 245, `t_netsock`'s frame count,
-failed once on `110e422` and 12 of 12 times not, `[PEB-1146]`). The
+**Main is gated and whole** (whole gate last run on `79b40e9`,
+2026-12-03, clean. Two harness flakes, each seen once and neither
+the kernel's: `t_netsock`'s frame count in the boot checks
+(`[PEB-1146]`), and a reference-kernel message landing on a
+program's last line in the differential run (`[PEB-1151]`)). The
 gate from the root:
 1. `make` — zero warnings, 88 emitted-file match checks, census,
-   `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`, and
-   `Guarantees.lean`.
+   `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
+   `bodycheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 245 boot checks across SMP
    QEMU boots.
 3. `test/diff/run.sh build/kernel.bin` — 48 differential programs
@@ -139,7 +141,11 @@ carry) when used.
   (`count_moved`, `count_added`); `count_same`'s assumption is
   discharged (`count_same_held`). Not stated: a trace theorem from
   the count's first instruction to its last, and any bound on the
-  scan as a preemption-off run (CORE_MAX is unbound).
+  scan as a preemption-off run (CORE_MAX is unbound,
+  `[PEB-1148]`). Open: the count is stated under SC only, its
+  x86-TSO form argued (`[PEB-1152]`); `fscontext_umask` is an
+  emitted write no theorem names (`[PEB-1150]`); `bodycheck`
+  does not read three generators (`[PEB-1153]`).
 
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):
@@ -221,7 +227,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `b279337`; no
+under QEMU TCG, 4 CPUs, its gate clean at `79b40e9`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
