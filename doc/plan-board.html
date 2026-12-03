@@ -176,7 +176,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-12-03, 15:10 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-12-03, 18:15 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>34</b><span>items built, 9 with open parts</span></div>
     <div class="stat"><b>1</b><span>rows in flight, of 36 open (56 pieces of work)</span></div>
@@ -367,7 +367,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 </ol></div>
 <div class="row wide" id="row-Y7"><span class="code">Y7</span><ol class="chain">
 <li class="card landed"><h4>A holder that is itself waiting for another lock (PEB-1139)</h4><p>LANDED 2 December. The acquire bound no longer stops where the holder of a wanted lock is blocked on a second lock: through a chain of such holders (A waits for B&#x27;s lock, B for C&#x27;s) the wanted lock is taken within the old bound times the number of lock classes. A three-CPU example of such a chain is checked in the build, so the statement is not empty, and every case the old theorem covered is still covered. Proof only; the kernel image is byte for byte the same. What it does not say, and cannot for this lock: that A itself gets the lock within a bound. The lock lets a newcomer take a just-released lock ahead of the thread woken for it, and nothing bounds how often. With nobody barging the bound covers the whole wait, and that is proved as its own statement. The lock in the kernel today has the same limit and always had.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span><span class="fly">landed</span></div></li>
-<li class="card ready"><h4>A bound for the particular waiter (PEB-1144)</h4><p>In flight since 3 December, when the owner chose the gate word. The owner decided on 2 December: the lock hands off, but only to a waiter that has already lost once, and before the lending switch. Two ways to build it were measured the same day on scratch copies; nothing landed. A true hand-off, where the release writes the next owner into the lock, cannot be built behind the contract at all: the checker that ties real code to the abstract lock has no rule for a release that names the next owner, so the checker, eleven pinned statements, the present lock and about 35 families of proofs above it would all change. Weeks. A reservation, where a waiter that has lost reserves the lock for itself in a private word and other threads that see the reservation stand aside, fits behind the contract unchanged (checked on the scratch code) and passes the lock&#x27;s simulator on 41 million steps. It promises less: after losing once a waiter can still be passed once by each thread that had already looked before the reservation was written. Eleven to thirteen days. Found for both: the known starving schedule never sleeps, it spins, so &#x27;has lost&#x27; must count a thread that spun out. A third way, a private gate word a thread must take before it may try for the lock, was measured the same evening: it fits behind the unchanged contract too, hands off exactly, needs nine to eleven days, and costs two more locked instructions on every uncontended acquire-and-release pair. None of the three makes &#x27;passed at most once&#x27; a count; each gives a bound. On 3 December the owner chose the gate word, accepting that cost. It is being built in day-sized pieces beside the lending lock, each behind the whole test set: first the lock&#x27;s code and the check that it fits the unchanged contract, then the bound for the particular waiter, the wake-up and progress theorems for the new release, and the limit on how often a queued thread can have a lent priority taken back in one wait. The kernel&#x27;s own lock does not change until the lending switch (Y2).</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span><span class="fly">in flight</span></div></li>
+<li class="card ready"><h4>A bound for the particular waiter (PEB-1144)</h4><p>In flight since 3 December, when the owner chose the gate word. The owner decided on 2 December: the lock hands off, but only to a waiter that has already lost once, and before the lending switch. Two ways to build it were measured the same day on scratch copies; nothing landed. A true hand-off, where the release writes the next owner into the lock, cannot be built behind the contract at all: the checker that ties real code to the abstract lock has no rule for a release that names the next owner, so the checker, eleven pinned statements, the present lock and about 35 families of proofs above it would all change. Weeks. A reservation, where a waiter that has lost reserves the lock for itself in a private word and other threads that see the reservation stand aside, fits behind the contract unchanged (checked on the scratch code) and passes the lock&#x27;s simulator on 41 million steps. It promises less: after losing once a waiter can still be passed once by each thread that had already looked before the reservation was written. Eleven to thirteen days. Found for both: the known starving schedule never sleeps, it spins, so &#x27;has lost&#x27; must count a thread that spun out. A third way, a private gate word a thread must take before it may try for the lock, was measured the same evening: it fits behind the unchanged contract too, hands off exactly, needs nine to eleven days, and costs two more locked instructions on every uncontended acquire-and-release pair. None of the three makes &#x27;passed at most once&#x27; a count; each gives a bound. On 3 December the owner chose the gate word, accepting that cost. It is being built in day-sized pieces beside the lending lock, each behind the whole test set: first the lock&#x27;s code and the check that it fits the unchanged contract, then the bound for the particular waiter, the wake-up and progress theorems for the new release, and the limit on how often a queued thread can have a lent priority taken back in one wait. The kernel&#x27;s own lock does not change until the lending switch (Y2). First piece LANDED 3 December: the gate-word lock as a model beside the lending lock (443 model instructions; it emits no C), and the proof that its acquire and release fit the unchanged contract, so every proof above the lock carries over to it without being looked at again; the first of them is carried as a check. The owner word is written at exactly the two places the contract names. Not yet proved: anything about the states the new lock can reach, which is what the remaining seven pieces are (that the gate excludes, that every sleeper is woken, progress, lending, the bound for the particular waiter, the limit on loans taken back). Until then those rest on its simulator, which passes with every planted fault caught and the known starving schedule no longer starving. The whole test set passed in the working session and here. The working session&#x27;s estimate for all eight pieces is 13 to 16 days.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span><span class="fly">in flight</span></div></li>
 </ol></div>
 </div></section>
 <section class="lane" aria-labelledby="lane-S">
@@ -513,7 +513,7 @@ code { font-family: var(--mono); font-size: 0.92em }
       <th scope="col">Emitted files</th><th scope="col">Largest trusted</th><th scope="col">Row that retires it</th></tr></thead>
     <tbody>
 <tr><th scope="row"><code>arch/x86_64</code></th><td class="n">2,060</td><td class="n">6,161</td><td class="n">25%</td><td class="n">19,561</td><td>entry.S, fpu.c, intr.c, sigframe.c, sigreturn.c, trap.c, uaccess_fixup.c, uaccess_site.S, uaccess_wrap.c</td><td>start.c (the boot exercise), mmu.c, user.c, entry.S</td><td>Hardware facts stay axioms.</td></tr>
-<tr><th scope="row"><code>concurrency</code></th><td class="n">381</td><td class="n">1,062</td><td class="n">26%</td><td class="n">120,791</td><td>adaptive.c, corelock.c, lend.c, turnstile.c, xcall.c</td><td>headers, the lock and cross-call primitives, xcall_handlers.c, lockorder.c (the run-time order check)</td><td>I2: the lock-order checker&#x27;s cost in the bounds. The rest is emitted but for primitives and the handlers.</td></tr>
+<tr><th scope="row"><code>concurrency</code></th><td class="n">381</td><td class="n">1,062</td><td class="n">26%</td><td class="n">121,886</td><td>adaptive.c, corelock.c, lend.c, turnstile.c, xcall.c</td><td>headers, the lock and cross-call primitives, xcall_handlers.c, lockorder.c (the run-time order check)</td><td>I2: the lock-order checker&#x27;s cost in the bounds. The rest is emitted but for primitives and the handlers.</td></tr>
 <tr><th scope="row"><code>threads</code></th><td class="n">233</td><td class="n">611</td><td class="n">28%</td><td class="n">17,691</td><td>thread.c, thread_alloc.c, thread_life.c</td><td>thread_alloc.c (the cache); exit and the reaper are emitted</td><td>No open row.</td></tr>
 <tr><th scope="row"><code>scheduler</code></th><td class="n">769</td><td class="n">1,166</td><td class="n">40%</td><td class="n">72,666</td><td>loop.c, runqueue.c, runqueue3.c, sleepq.c, wakelist.c</td><td>sched.c (glue around the loop), pollwait.c</td><td>S1 for the proofs. No row for sched.c.</td></tr>
 <tr><th scope="row"><code>time</code></th><td class="n">410</td><td class="n">291</td><td class="n">58%</td><td class="n">10,913</td><td>callout.c, epoch.c, handoff.c, tick.c</td><td>callout_glue.c and headers; callout.c and tick.c are emitted</td><td>I2 (the timer lock under the checker)</td></tr>
@@ -526,7 +526,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <tr><th scope="row"><code>lib</code></th><td class="n">122</td><td class="n">61</td><td class="n">67%</td><td class="n">893</td><td>string.c</td><td>strstr.c, panic.c; string.c&#x27;s five functions are emitted</td><td>No row.</td></tr>
     </tbody>
     <tfoot><tr><th scope="row">All</th><td class="n">16,597</td><td class="n">33,073</td>
-      <td class="n">33%</td><td class="n">476,483</td>
+      <td class="n">33%</td><td class="n">477,578</td>
       <td colspan="3">Lines count less than what they guard: the emitted share is the locks, the scheduler, the queues, the shootdown, the cross-call, the allocators of frames and regions, the reference counts of files and vnodes, and every user pointer the dispatcher takes.</td></tr></tfoot>
   </table>
   </div>
@@ -535,7 +535,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (200 lines)</summary>
+  <details class="archive"><summary>Show the handoff (205 lines)</summary>
   <pre class="handoff">HANDOFF, 2026-12-02
 -------------------
 
@@ -545,7 +545,7 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (whole gate last run on `79b40e9`,
+**Main is gated and whole** (whole gate last run on `f92d4b3`,
 2026-12-03, clean. Two harness flakes, each seen once and neither
 the kernel&#x27;s: `t_netsock`&#x27;s frame count in the boot checks
 (`[PEB-1146]`), and a reference-kernel message landing on a
@@ -697,10 +697,15 @@ Linear and `doc/plan-board.html`):
    unchanged contract (`Behind` by one `decide`), for two more
    locked instructions on an uncontended acquire-and-release;
    it gives a bound in steps for the particular waiter, not a
-   count of passes. In flight: it lands in pieces beside
-   `lendlock2` and is not switched in before the lending
-   switch); then x86-TSO (`[PEB-1140]`) and the bound&#x27;s size
-   (`[PEB-1141]`).
+   count of passes. In flight, eight pieces, not switched in
+   before the lending switch. Landed: the first (`f92d4b3`),
+   `concurrency/gatelock.lean` (443 instructions, emitting
+   nothing) and `adaptive_gate.lean`&#x27;s `gate_behind`, `Behind`
+   of its bodies against the unchanged pin; its simulator runs
+   the rest. Owed: every theorem of its reachable states (the
+   invariant, the wake, progress, lending, the per-waiter
+   bound, `LendingOwes`, the count of loans taken back)); then
+   x86-TSO (`[PEB-1140]`) and the bound&#x27;s size (`[PEB-1141]`).
    The boot gate&#x27;s requeue case failed 8 boots in 40 on a margin of
    its own (&quot;none has waited more than 2 rounds&quot;, no theorem): a
    loan made and returned re-links a queued thread at the tail of

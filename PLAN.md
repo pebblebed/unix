@@ -33,7 +33,7 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (whole gate last run on `79b40e9`,
+**Main is gated and whole** (whole gate last run on `f92d4b3`,
 2026-12-03, clean. Two harness flakes, each seen once and neither
 the kernel's: `t_netsock`'s frame count in the boot checks
 (`[PEB-1146]`), and a reference-kernel message landing on a
@@ -185,10 +185,15 @@ Linear and `doc/plan-board.html`):
    unchanged contract (`Behind` by one `decide`), for two more
    locked instructions on an uncontended acquire-and-release;
    it gives a bound in steps for the particular waiter, not a
-   count of passes. In flight: it lands in pieces beside
-   `lendlock2` and is not switched in before the lending
-   switch); then x86-TSO (`[PEB-1140]`) and the bound's size
-   (`[PEB-1141]`).
+   count of passes. In flight, eight pieces, not switched in
+   before the lending switch. Landed: the first (`f92d4b3`),
+   `concurrency/gatelock.lean` (443 instructions, emitting
+   nothing) and `adaptive_gate.lean`'s `gate_behind`, `Behind`
+   of its bodies against the unchanged pin; its simulator runs
+   the rest. Owed: every theorem of its reachable states (the
+   invariant, the wake, progress, lending, the per-waiter
+   bound, `LendingOwes`, the count of loans taken back)); then
+   x86-TSO (`[PEB-1140]`) and the bound's size (`[PEB-1141]`).
    The boot gate's requeue case failed 8 boots in 40 on a margin of
    its own ("none has waited more than 2 rounds", no theorem): a
    loan made and returned re-links a queued thread at the tail of
@@ -227,7 +232,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `79b40e9`; no
+under QEMU TCG, 4 CPUs, its gate clean at `f92d4b3`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
