@@ -33,7 +33,11 @@
 # lending models' lock printing as adaptive.c; and PEB-1144's piece
 # one: gatelock.lean, lendlock2's lock with a gate word that is
 # handed to a waiter that has lost, a model that emits nothing, and
-# adaptive_gate.lean, its bodies behind the adaptive lock's contract),
+# adaptive_gate.lean, its bodies behind the adaptive lock's contract;
+# and its piece two: gatelock_step.lean, lendlock2's first invariant
+# at gatelock.lean's pcs, which imports gatelock_data.lean, which
+# gatelock_regen.py writes from gatelock_inv.lean, and
+# gatelock_gate.lean, the gate word and the owner word its shadow),
 # the
 # lending record
 # (lend.lean -> lend.c; its lake build
@@ -114,6 +118,8 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
          lendlock2_apart.lean lendlock2_equiv.lean adaptive_lending.lean lendlock_text.lean \
          adaptive_lending_join.lean $(ROOT)/model/Join.lean $(ROOT)/model/Pace.lean \
          gatelock.lean adaptive_gate.lean \
+         gatelock_inv.lean gatelock_data.lean gatelock_step.lean gatelock_gate.lean \
+         gatelock_regen.py \
          $(ROOT)/scheduler/whole4_prio.lean \
          adaptive.lean adaptive_words.lean adaptive_spec.lean adaptive_outlive.lean adaptive_contract.lean \
          $(ROOT)/model/Call.lean $(ROOT)/model/Flag.lean $(ROOT)/model/Wait.lean \
@@ -151,7 +157,7 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
 	  concurrency.lendlock2_progress concurrency.lendlock2_chain \
 	  concurrency.adaptive_lending concurrency.lendlock_text \
 	  concurrency.adaptive_lending_join \
-	  concurrency.adaptive_gate
+	  concurrency.adaptive_gate concurrency.gatelock_gate
 
 turnstile.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@
@@ -209,6 +215,8 @@ check: $(GEN) $(AGEN) $(TGEN) $(LGEN) $(XGEN)
 	@echo "turnstile.c matches turnstile.lean"
 	cd $(ROOT) && python3 concurrency/lendlock_regen.py check
 	cd $(ROOT) && python3 concurrency/lendlock2_regen.py check
+	cd $(ROOT) && python3 concurrency/gatelock_regen.py check
+	cd $(ROOT) && python3 concurrency/gatelock_renum.py check
 	$(LGEN) | diff -u lend.c -
 	@echo "lend.c matches lend.lean"
 	$(XGEN) | diff -u xcall.c -

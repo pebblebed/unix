@@ -9,9 +9,12 @@
 # every check there that knows no pc is here, with "the lock's holder"
 # read from the gate word where that file reads the owner word, and
 # its walk's faults and directed schedules run on this listing too
-# (the walk is lendlock2's but for its first read). Not here: that
-# file's `inv` mode, whose clauses are lendlock2's invariant by pc;
-# this listing's comes with the module that states it.
+# (the walk is lendlock2's but for its first read). With `inv`, at
+# every step: `I:`, every clause of the first invariant
+# (concurrency/gatelock_inv.lean, read by concurrency/gatelock_regen.py)
+# under its name there, and `G:`, every clause of the gate layer
+# (concurrency/gatelock_gate.lean). Not here: that file's joining
+# line by pc (`K:`), which comes with the module that states it.
 #
 # At every step, as lendlock2_sim.py states them: M (mutual
 # exclusion), O (chain order), H (hops), W (a wake finds its thread
@@ -38,7 +41,7 @@
 #
 # From the repository root:
 #   python3 concurrency/gatelock_sim.py [runs] [n=4] [steps=N]
-#       [seed=N] [stall=P] [deep] [flat] [VARIANT] [sched=NAME]
+#       [seed=N] [stall=P] [deep] [flat] [inv] [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock_sim.py selftest
 # `flat` gives every thread one base level, so that no thread passes
@@ -114,6 +117,14 @@ for o in OPTS:
     if o.startswith('n='): NFIX = int(o[2:])
     if o.startswith('sched='): SCHED = o[6:]
 DEEP = 'deep' in OPTS
+INVCL = None
+if 'inv' in OPTS:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    sys.dont_write_bytecode = True
+    import gatelock_regen
+    gatelock_regen.roles_text()
+    INVCL = gatelock_regen.load_clauses()
+    assert [d['name'] for d in INVCL] == list(gatelock_regen.PY)
 FLAT = 'flat' in OPTS
 
 V = lambda x: ('.var', x)
@@ -370,6 +381,11 @@ def epri(g, t):
 
 def check(s, n, stats):
     g = s['g']; cpus = s['cpu']
+    if INVCL is not None:
+        bad = gatelock_regen.check_inv(s, n, INVCL)
+        if bad: raise Bad('I: ' + bad)
+        bad = gatelock_regen.check_gate(s, n)
+        if bad: raise Bad('G: ' + bad)
     for b in range(1, NLOCKS + 1):
         o = g.get(('owner', b), 0)
         if o and g.get(('gate', b), 0) != o: raise Bad(f'GZ: lock {b}: owner word {o}, gate {g.get(("gate", b), 0)}')
@@ -703,6 +719,16 @@ def selftest():
     r = subprocess.run(me + ['8'], capture_output=True, text=True)
     good = r.returncode == 0
     print(('ok   ' if good else 'BAD  ') + 'random runs (the listing): ' + r.stdout.strip().splitlines()[-1][:150])
+    ok = ok and good
+    # The two invariant layers by pc: they hold of the listing, and
+    # the gate layer catches the listing without the inner loop.
+    r = subprocess.run(me + ['2', 'inv'], capture_output=True, text=True)
+    good = r.returncode == 0
+    print(('ok   ' if good else 'BAD  ') + 'random runs, inv (the listing): ' + r.stdout.strip().splitlines()[-1][:150])
+    ok = ok and good
+    r = subprocess.run(me + ['10', 'inv', 'noshadow'], capture_output=True, text=True)
+    good = r.returncode == 1 and 'G: Gate.' in r.stdout
+    print(('ok   ' if good else 'BAD  ') + 'inv noshadow: ' + r.stdout.strip().splitlines()[0][:150])
     ok = ok and good
     for name, want in EXPECT.items():
         for var in ('', 'shortbound' if name == 'lastclass' else name):

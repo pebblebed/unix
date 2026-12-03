@@ -1147,10 +1147,39 @@ the lock's own words and locals) and its one check of the bodies,
   and the starving schedule of `barging_starves`, on which thread 2
   has the lock within every 20,000 steps where lendlock2's never
   has it.
-  NOT PROVED YET, of the gate lock: anything of its reachable
-  states. The first invariant, the wake, `taken`, `lent`, the
-  bound for the particular waiter, and the tie of the renamed
-  bodies to the program are the family's later pieces. And what
+  PROVED of its reachable states, on any number of CPUs under SC
+  (piece two, 2026-12-03), in two layers.
+  The first invariant (concurrency/gatelock_inv.lean, proved by
+  concurrency/gatelock_step.lean; lendlock2's, ported by
+  concurrency/gatelock_renum.py, its clauses as data by
+  concurrency/gatelock_regen.py) reads NO gate word, and treats the
+  acquire's one compare-and-swap of the owner word (pc 254) as one
+  that may lose. Of the gate listing it gives lendlock2_step.lean's
+  theorems: `mutual_exclusion`, `release_by_owner`,
+  `owner_on_stack`, `chain_exclusive`, `two_chains`,
+  `no_self_wait`, `lock_order`, `chain_asked`, `flag_under_chain`,
+  `used_alive`, `release_reads_alive`, `retired_unused`,
+  `class_read_alive`, `count_kept`, `count_not_back`,
+  `own_chain_named`.
+  The gate layer over it (concurrency/gatelock_gate.lean):
+  `gate_shadow`, a lock that has an owner has that thread at its
+  gate; `gate_held` and `gate_exclusive`, a CPU that holds a gate
+  (`GateHeld`: from the gate won or handed to the owner word won,
+  and in a release from the owner word cleared to the gate freed
+  or handed on) finds the gate word its thread's and the owner
+  word free, and no two CPUs hold one lock's gate;
+  `owner_cas_wins`, the compare-and-swap of the owner word finds
+  the word free, so it never loses and the acquire's outer loop,
+  kept for the contract's shape, runs once.
+  Both layers' clauses are also run at every step
+  (gatelock_sim.py, `inv`).
+  NOT PROVED YET, of the gate lock: the joining line but for its
+  three parts that read no queue, the queue's lists, the flag past
+  the fast path, the sleeper, the wake, the lending and queue
+  layers, `taken`, `lent`, the bound for the particular waiter,
+  that a gate is handed only to the thread just popped, and the
+  tie of the renamed bodies to the program: the family's later
+  pieces. And what
   the hand-off is not: a COUNT. Between a waiter's loss and its
   enrolment the lock can be taken and released by others, and a
   release that read the flag clear has freed the gate before it
