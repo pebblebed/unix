@@ -1173,13 +1173,31 @@ the lock's own words and locals) and its one check of the bodies,
   kept for the contract's shape, runs once.
   Both layers' clauses are also run at every step
   (gatelock_sim.py, `inv`).
-  NOT PROVED YET, of the gate lock: the joining line but for its
-  three parts that read no queue, the queue's lists, the flag past
-  the fast path, the sleeper, the wake, the lending and queue
-  layers, `taken`, `lent`, the bound for the particular waiter,
-  that a gate is handed only to the thread just popped, and the
-  tie of the renamed bodies to the program: the family's later
-  pieces. And what
+  The queue (piece three, 2026-12-03), on at most MAX_CPUS = 8
+  CPUs, lendlock2's layers at this listing's pcs:
+  concurrency/gatelock_view.lean and gatelock_view_step.lean, every
+  reachable state seen as a reachable state of turnstile2.lean's
+  program, with the joining line's invariant (`vinv_reach`); the
+  gate's instructions are stutters of that view, and the invariant
+  gains `gateB`, a gate names a thread or none, the thread written
+  at the hand-off being the one the release just popped, a real
+  thread. gatelock_lists.lean: `wake_finds_blocked`, `queue_lists`,
+  `joining_line`, `on_real`, `retire_clean_queue`,
+  `dead_untouched`, `recycle_clean_rest`. gatelock_flag.lean:
+  `waiters_flagged`, `flag_while_lends`. gatelock_sleep.lean:
+  `woke`, `sleep_st`, `st_on`, `asleep_above`, `popped`.
+  gatelock_fifo.lean: `pop_first`, `wake_order`,
+  `wake_order_level`, `leaves_by`, `enrol_last`, `move_last`.
+  gatelock_wake.lean: `flight_keep`, `releases_le`, `woken_within`
+  (while on level q at place p, releases begun are at most
+  p + better + 1 + a + n), the release redone: a release that reads
+  the flag set does not take the fast path.
+  The joining line is also run by pc (gatelock_sim.py, `inv`, K:).
+  NOT PROVED YET, of the gate lock: the lending and queue layers
+  (candidate, cover, counts, levels), strict priority, `taken`,
+  `lent`, the bound for the particular waiter, that a thread handed
+  the gate is `lost`, and the tie of the renamed bodies to the
+  program: the family's later pieces. And what
   the hand-off is not: a COUNT. Between a waiter's loss and its
   enrolment the lock can be taken and released by others, and a
   release that read the flag clear has freed the gate before it

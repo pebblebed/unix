@@ -13,8 +13,8 @@
 # every step: `I:`, every clause of the first invariant
 # (concurrency/gatelock_inv.lean, read by concurrency/gatelock_regen.py)
 # under its name there, and `G:`, every clause of the gate layer
-# (concurrency/gatelock_gate.lean). Not here: that file's joining
-# line by pc (`K:`), which comes with the module that states it.
+# (concurrency/gatelock_gate.lean); and `K:`, the joining line by pc
+# (concurrency/gatelock_view.lean's `Claim`).
 #
 # At every step, as lendlock2_sim.py states them: M (mutual
 # exclusion), O (chain order), H (hops), W (a wake finds its thread
@@ -379,6 +379,40 @@ def epri(g, t):
         if back(g, t, q) != lent(g, t, q): return q
     return b
 
+def check_claim(s, n):
+    """The joining line's invariant, by pc (concurrency/gatelock_view.lean's
+    `Claim`, proved by concurrency/gatelock_view_step.lean): `asleep`,
+    `same`, `scK`, `pass`, `stand`, as concurrency/lendlock2_sim.py states
+    them, at this listing's pcs (`same` with the proved clause's premise,
+    that the lock read is one: a walker that read none and has not yet
+    returned can see its thread enrol, 56, before the count moves, 57); `pop`, the thread a release pops is
+    enrolled on its lock; and `gateB`, a gate names a thread or none."""
+    g = s['g']; cpus = s['cpu']
+    G = lambda w, i: g.get((w, i), 0)
+    for y in range(0, NLOCKS + 2):
+        if G('gate', y) > n: return f'gateB: lock {y} gate {G("gate", y)}'
+    for k, c in enumerate(cpus):
+        pc, L, me = c['pc'], c['l'], k + 1
+        lv = lambda x: L.get(x, 0)
+        on = G('on', me)
+        if on and not (57 <= pc <= 250 and on == lv('l')): return f'asleep: cpu {k} pc {pc}'
+        o = lv('o'); ep, ono = G('ep', o), G('on', o)
+        if 178 <= pc <= 204 and lv('l2') != 0 and ep == lv('e0'):
+            opc = cpus[o - 1]['pc'] if 1 <= o <= n else 0
+            if not (ono == lv('l2') or (ono == 0 and not 36 <= opc <= 56)):
+                return f'same: cpu {k} pc {pc}, thread {o} on {ono} at {opc}'
+        if 186 <= pc <= 204 and ep == lv('e0') and ono == lv('l2') and lv('sc') != G('cls', lv('l2')) + 1:
+            return f'scK: cpu {k} pc {pc}'
+        if 209 <= pc <= 212 or 215 <= pc <= 239:
+            if ono != lv('l2') or lv('ch') != G('cls', lv('l2')) + 1 or not alive(g, lv('l2')):
+                return f'pass: cpu {k} pc {pc}'
+        if (pc == 240 or 101 <= pc <= 108 or 113 <= pc <= 179) and lv('ch') != 0:
+            x = lv('x')
+            if lv('ch') != G('cls', x) + 1 or not alive(g, x) or not any(G('on', t) == x for t in range(1, n + 1)):
+                return f'stand: cpu {k} pc {pc}'
+        if pc == 329 and G('on', lv('t')) != lv('l'): return f'pop: cpu {k} pops {lv("t")}'
+    return None
+
 def check(s, n, stats):
     g = s['g']; cpus = s['cpu']
     if INVCL is not None:
@@ -386,6 +420,8 @@ def check(s, n, stats):
         if bad: raise Bad('I: ' + bad)
         bad = gatelock_regen.check_gate(s, n)
         if bad: raise Bad('G: ' + bad)
+        bad = check_claim(s, n)
+        if bad: raise Bad('K: ' + bad)
     for b in range(1, NLOCKS + 1):
         o = g.get(('owner', b), 0)
         if o and g.get(('gate', b), 0) != o: raise Bad(f'GZ: lock {b}: owner word {o}, gate {g.get(("gate", b), 0)}')

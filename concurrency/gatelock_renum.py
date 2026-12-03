@@ -82,11 +82,24 @@ def old_to_new(p, lower=False):
     raise ValueError(p)
 
 
-KEEP = {
-    
-}
+# Lines that speak of turnstile2's program only.
+T2L = [r"^(?!.*\(s\.cpu).*(phi[AM] [pq]|s2'?\.cpu|\(t'?\.cpu|stepsK)"]
+KEEP = {'concurrency/lendlock2_lists.lean': T2L, 'concurrency/lendlock2_flag.lean': T2L}
 
-SPANS = {}
+# What is not a pc of the lending listing: turnstile2's pcs, where a
+# module speaks of both programs.
+T2 = [r'more91', r'then \d+$', r'rg 14 40 p \|\| rg 48 123 p', r'p - \d+',
+      r'`turnstile2` `\d+\.\.\d+`', r'< 17\b',
+      r'\d+ ≤ phi[AM] (?:\w+|\([^()]*\)\.pc)',
+      r'phi[AM] (?:\w+|\([^()]*\)\.pc) (?:≤|=|<) \d+',
+      r"\(t'?\.cpu \w+\)\.pc (?:=|≤|<) \d+", r'\.cpu j\)\.pc = \d+',
+      r"\(s2'?\.cpu (?:\w+|\([^()]*\))\)\.pc (?:=|≤|<) \d+",
+      r"\d+ ≤ \(s2'?\.cpu (?:\w+|\([^()]*\))\)\.pc"]
+SPANS = {'concurrency/lendlock2_view.lean': T2, 'concurrency/lendlock2_view_step.lean': T2,
+         'concurrency/lendlock2_lists.lean': T2, 'concurrency/lendlock2_flag.lean': T2,
+         'concurrency/lendlock2_sleep.lean': T2,
+         'concurrency/lendlock2_fifo.lean': T2 + [r'\b[fg]\d+\b', r'phi[AM] \w+ ≠ \d+'],
+         'concurrency/lendlock2_wake.lean': T2}
 
 # A lower bound: `N ≤ `, `N <= `, `N < `, `range(N`.
 LOWER = re.compile(r'(?<![0-9.A-Za-z_])(\d+)(?= (≤|<=|<) )|(?<=range\()(\d+)')
