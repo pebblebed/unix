@@ -1121,6 +1121,12 @@ masked stretches' bounds on them):
     if its channel still matches: it is still queued, as Linux
     counts it. The trusted syscall gives this scan its move budget
     once, in the last wake batch.
+    The scan is a run with preemption off, under the sleep-queue
+    lock and unmasked, of at most 8 * THREADS_MAX + 4 model
+    instructions: the longest section of a sleep-queue lock. No
+    bound charges it: INTR_OFF_MAX has no term for it (no masked
+    stretch takes a sleep-queue lock), and CORE_MAX, which would,
+    is backed by no theorem (PEB-1148).
 
 The sizes the instances fix are the cap's stand-ins, each compared
 with THREADS_MAX by one `decide` and read nowhere else in these
