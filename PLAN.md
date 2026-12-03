@@ -122,11 +122,14 @@ carry) when used.
   `scheduler/sleepq_same.lean` proves the count and the scan's
   instruction bound, sequentially. Judge: `user/t_thread.c`, three
   waiters and 66 (across the syscall's batch boundary), in the
-  differential gate. Open, in flight since 2026-12-03
-  (`[PEB-1145]`): the `sleepq_requeue` now emitted is
-  `requeueChannels`, not the `requeue` the concurrent sleep-queue
-  theorems are of, and no build check ties a printed body to a
-  proved one. The proofs are being ported to the emitted body.
+  differential gate. The sleep queues' program calls the
+  `sleepq_requeue` that is emitted, one term (`requeue`, the count
+  in it), and the concurrent theorems, the x86-TSO form, the cap and
+  the kick's bound are of it (`[PEB-1145]`, 363 instructions; the
+  emitted C did not change). Open (`[PEB-1145]`): the count has no
+  statement in the concurrent program yet (`count_same` assumes a
+  chain that does not change), and no build check ties a printed
+  body to a called one.
 
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):

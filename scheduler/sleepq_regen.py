@@ -47,52 +47,52 @@ sys.path.insert(0, '.')
 import model.clause_gen as CG
 from model.clause_gen import *
 
-N = 350
+N = 363
 KIND = {}
 def put(pcs, m):
     for p in pcs:
         KIND[p] = m
 
-put([68, 344], 'sq_dead hp')
+put([68, 357], 'sq_dead hp')
 put([0], 'sq_cur hp')
 put([1, 87], 'sq_ownst hp')
 put([80], 'sq_block hp')
 put([81], 'sq_serve hp')
-put([45, 46, 79, 292, 293], 'sq_irr hp')
-put([141, 218, 263, 339], 'sq_wake hp')
+put([45, 46, 79, 305, 306], 'sq_irr hp')
+put([141, 218, 276, 352], 'sq_wake hp')
 put([14], 'sq_markZ hp')
-put([139, 216, 261], 'sq_markNZ hp')
-put([310], 'sq_kcas hp')
-put([19, 97, 164, 314], 'sq_take1 hp')
+put([139, 216, 274], 'sq_markNZ hp')
+put([323], 'sq_kcas hp')
+put([19, 97, 164, 327], 'sq_take1 hp')
 put([172], 'sq_take2 hp')
-put([62, 147, 303, 341, 345], 'sq_rel1 hp')
-put([300], 'sq_rel2 hp')
+put([62, 147, 316, 354, 358], 'sq_rel1 hp')
+put([313], 'sq_rel2 hp')
 put([48], 'sq_v48 hp')
 put([53], 'sq_v53 hp')
 put([83], 'sq_v83 hp')
-put([311, 347], 'sq_vki hp')
-put([322], 'sq_vkm hp')
+put([324, 360], 'sq_vki hp')
+put([335], 'sq_vkm hp')
 put([82, 85], 'sq_lf hp with (have hst0 := st_asleep h hc k (by view_fact hp); '
                'have hst : s.g "state" ((s.cpu k).l "t") = 0 ∨ s.g "state" ((s.cpu k).l "t") = 3 := by '
                'rw [l_wT]; simpa only [BLOCKED, WAKING] using hst0)')
-put([110, 187, 229], 'sq_lf hp with have hsc := scan_head hc ((s.cpu k).l "i") (by omega) (by simp only [NQ]; omega)')
-put([118, 195, 237], 'sq_lf hp with (have hsc0 := (hh k).scan (by unfold scanning; omega); '
+put([110, 187, 242], 'sq_lf hp with have hsc := scan_head hc ((s.cpu k).l "i") (by omega) (by simp only [NQ]; omega)')
+put([118, 195, 250], 'sq_lf hp with (have hsc0 := (hh k).scan (by unfold scanning; omega); '
                      'have hsc := chain_next (hc.ls.chain ((s.cpu k).l "i") (by omega) (by simp only [NQ]; omega)) '
                      '(hsc0.resolve_left l_scanNZ))')
-put([321], 'sq_lf hp with have hko := kick_on h hc k hp')
+put([334], 'sq_lf hp with have hko := kick_on h hc k hp')
 put([47], 'sq_sqiW hp')
 put([54], 'sq_sqiWc hp')
-put([140, 217, 262, 338], 'sq_sqiOff hp')
-put([290], 'sq_sqiMv hp')
-put([130, 132, 207, 209, 252, 254, 271, 273, 329, 331], 'sq_relink hp')
-put([71, 73, 282, 284], 'sq_offE hp')
-put([137, 138, 214, 215, 259, 260, 278, 279, 336, 337], 'sq_offU hp')
-put([134, 211, 256, 275, 333], 'sq_tailU hp')
-put([78, 289], 'sq_tailE hp')
-put([136, 213, 258, 277, 335], 'sq_prvfix hp')
+put([140, 217, 275, 351], 'sq_sqiOff hp')
+put([303], 'sq_sqiMv hp')
+put([130, 132, 207, 209, 265, 267, 284, 286, 342, 344], 'sq_relink hp')
+put([71, 73, 295, 297], 'sq_offE hp')
+put([137, 138, 214, 215, 272, 273, 291, 292, 349, 350], 'sq_offU hp')
+put([134, 211, 269, 288, 346], 'sq_tailU hp')
+put([78, 302], 'sq_tailE hp')
+put([136, 213, 271, 290, 348], 'sq_prvfix hp')
 put([75, 77], 'sq_linkW hp')
-put([286, 288], 'sq_linkM hp')
-DEAD = {68, 344}
+put([299, 301], 'sq_linkM hp')
+DEAD = {68, 357}
 
 # ---- the reader, with `%` ----
 
@@ -128,7 +128,7 @@ ROLES = ['unlAt', 'enqAt', 'unlPre', 'unlMid', 'unlDone', 'enqPre', 'enqPost', '
 for r in ROLES:
     inv.add_role(r, *read_role(SRC, r))
 
-LK1 = '163 ≤ c.pc ∧ c.pc ≤ 305'   # lk1's own range: `lo` inside, `i` outside
+LK1 = '163 ≤ c.pc ∧ c.pc ≤ 318'   # lk1's own range: `lo` inside, `i` outside
 
 class Part(Clause):
     """One clause of a field the reader takes as two: `fwd` the term
@@ -209,11 +209,11 @@ open Model
 
 LK1_LEMMAS = '''/-! ## The lock of slot 1, by its range -/
 
-theorem lk1_lo (c : Cpu) (h : 163 ≤ c.pc ∧ c.pc ≤ 305) : lk1 c = c.l "lo" := by
+theorem lk1_lo (c : Cpu) (h : 163 ≤ c.pc ∧ c.pc ≤ 318) : lk1 c = c.l "lo" := by
   unfold lk1; split
   · rfl
   · contradiction
-theorem lk1_i (c : Cpu) (h : ¬ (163 ≤ c.pc ∧ c.pc ≤ 305)) : lk1 c = c.l "i" := by
+theorem lk1_i (c : Cpu) (h : ¬ (163 ≤ c.pc ∧ c.pc ≤ 318)) : lk1 c = c.l "i" := by
   unfold lk1; split
   · contradiction
   · rfl
@@ -387,7 +387,7 @@ def window(w):
 if __name__ == '__main__':
     out = sys.argv[1] if len(sys.argv) > 1 else 'scheduler'
     open(f'{out}/sleepq_data.lean', 'w').write(gen_data())
-    for m, ws in [(1, range(0, 4)), (2, range(4, 8)), (3, range(8, 12))]:
+    for m, ws in [(1, range(0, 4)), (2, range(4, 8)), (3, range(8, 13))]:
         CHECKS.clear()
         body = '\n'.join(window(w) for w in ws)
         text = (HEAD.format(a=ws[0], b=ws[-1]) + '/-! The kernel\'s checks of the steps, cited by the windows. -/\n\n'

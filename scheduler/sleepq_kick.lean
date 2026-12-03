@@ -7,15 +7,15 @@ import model.Progress
 # scheduler/sleepq_kick.lean
 
 The kick's rounds (PLAN.md, X12f; scheduler/INVARIANTS.md, "The
-kick's rounds"), of scheduler/sleepq.lean's program as it is (350
+kick's rounds"), of scheduler/sleepq.lean's program as it is (363
 instructions, X12a (ii)), for any number of CPUs up to NTH. Proofs
 only: no statement of the family changes, no instruction does.
 
-`sleepq_kick` goes round its loop (pc 347, the read of `sq_idx` that
+`sleepq_kick` goes round its loop (pc 360, the read of `sq_idx` that
 begins a new round) when the thread's index changed between the
 kick's read of it and its check under the lock it named. The
 theorem, `kick_rounds`: from its compare-and-swap of the mark (pc
-310) until it returns or its thread's mark is cleared (pc 14, a new
+323) until it returns or its thread's mark is cleared (pc 14, a new
 wait's first store, by the thread's own CPU), a kick goes round at
 most KICK_ROUNDS_MAX = 2 times.
 
@@ -89,9 +89,9 @@ publication, 2 a requeue's test of the mark it read, 3 a requeue's
 move, 4 a kick with an index read, 5 its test under the lock, 6 its
 way to the next round. -/
 def cls (p : Nat) : Nat :=
-  if 15 ≤ p ∧ p ≤ 47 then 1 else if p = 243 then 2 else if 265 ≤ p ∧ p ≤ 290 then 3
-  else if (312 ≤ p ∧ p ≤ 320) ∨ p = 348 then 4 else if p = 321 then 5
-  else if 345 ≤ p ∧ p ≤ 347 then 6 else 0
+  if 15 ≤ p ∧ p ≤ 47 then 1 else if p = 256 then 2 else if 278 ≤ p ∧ p ≤ 303 then 3
+  else if (325 ≤ p ∧ p ≤ 333) ∨ p = 361 then 4 else if p = 334 then 5
+  else if 358 ≤ p ∧ p ≤ 360 then 6 else 0
 
 /-- `t`'s own CPU between the clearing of its mark and its
 publication: two changes of its index to come. -/
@@ -213,23 +213,23 @@ def kOK (p : Nat) (ins : Instr) : Bool :=
 count) and publication, the requeue's read and test of the mark and
 its move, the kick's reads and its test, and a dead jump. -/
 def KX (p : Nat) : Prop :=
-  p = 14 ∨ p = 47 ∨ p = 242 ∨ p = 243 ∨ p = 290 ∨ p = 311 ∨ p = 320 ∨ p = 321 ∨ p = 344 ∨ p = 347
+  p = 14 ∨ p = 47 ∨ p = 255 ∨ p = 256 ∨ p = 303 ∨ p = 324 ∨ p = 333 ∨ p = 334 ∨ p = 357 ∨ p = 360
 
 instance : DecidablePred KX := fun p => by unfold KX; infer_instance
 
 set_option maxRecDepth 100000 in
 /-- Every instruction but those of `KX` passes: the program's text,
 read by the kernel. -/
-theorem k_tbl : allPcs progL 350 (fun p => decide (KX p)) kOK = true := by decide +kernel
+theorem k_tbl : allPcs progL 363 (fun p => decide (KX p)) kOK = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
 /-- No instruction switches. -/
-theorem plain_tbl : allPcs progL 350 (fun _ => false) (fun _ ins => ins.plain) = true := by decide +kernel
+theorem plain_tbl : allPcs progL 363 (fun _ => false) (fun _ ins => ins.plain) = true := by decide +kernel
 
 /-- The instruction at a CPU's pc, in every state the invariant
 admits. -/
 theorem ins_at {s : Sys n} (h : Inv s) (k : Fin n) : ∃ ins, prog[(s.cpu k).pc]? = some ins ∧ ins.plain = true := by
-  have hlt : (s.cpu k).pc < 350 := by have := (h.loc k).pcMax; omega
+  have hlt : (s.cpu k).pc < 363 := by have := (h.loc k).pcMax; omega
   obtain ⟨ins, hi, hp⟩ := allPcs_get plain_tbl hlt rfl
   exact ⟨ins, by rw [prog_eq]; exact hi, hp⟩
 
@@ -280,15 +280,15 @@ set_option maxHeartbeats 1000000 in
 clearing of it; the kick's round lowers it by one. -/
 theorem mu_step {s : Sys n} (h : Inv s) (k K : Fin n) (v t : Nat) (hm : s.g "mark" t ≠ 0)
     (hcl : ¬ Clears t (s.cpu k)) :
-    mu K t (step prog s k v) + (if k = K ∧ (s.cpu k).pc = 347 ∧ (s.cpu k).l "kt" = t then 1 else 0) ≤
+    mu K t (step prog s k v) + (if k = K ∧ (s.cpu k).pc = 360 ∧ (s.cpu k).l "kt" = t then 1 else 0) ≤
       mu K t s := by
   obtain ⟨ins, hi, hpl⟩ := ins_at h k
   rw [step_at hi hpl]
   have hl := h.loc k
   have hg := h.glob k
   by_cases hx : KX (s.cpu k).pc
-  · have hround : (s.cpu k).pc ≠ 347 →
-        (if k = K ∧ (s.cpu k).pc = 347 ∧ (s.cpu k).l "kt" = t then 1 else 0) = 0 := fun h0 => by
+  · have hround : (s.cpu k).pc ≠ 360 →
+        (if k = K ∧ (s.cpu k).pc = 360 ∧ (s.cpu k).l "kt" = t then 1 else 0) = 0 := fun h0 => by
       simp [h0]
     have hget : ∀ {p : Nat} {i : Instr}, (s.cpu k).pc = p → progL[p]? = some i → ins = i := by
       intro p i hp hq
@@ -329,13 +329,13 @@ theorem mu_step {s : Sys n} (h : Inv s) (k K : Fin n) (v t : Nat) (hm : s.g "mar
         refine frame_le (Or.inl rfl) ?_ (fun _ => ?_) (stale_le _ _ _)
         · rw [hOf_zero (by simp [execInstr, hp, cls])]; exact Nat.zero_le _
         · exact stale_if s (stale_zz (by simp [execInstr, hp, cls]) (by simp [hp, cls]))
-    · -- 242: the requeue reads the mark, which is set if it is `t`'s
+    · -- 255: the requeue reads the mark, which is set if it is `t`'s
       obtain rfl := hget hp rfl
       rw [hround (by omega)]
       refine post_le s K k t _ _ _ ?_
       simp only [execInstr]
       refine frame_le (Or.inl rfl) ?_ (fun _ => ?_) (stale_le _ _ _)
-      · have key : ∀ c' : Cpu, c'.pc = 243 → c'.l "nc" = (s.cpu k).l "nc" →
+      · have key : ∀ c' : Cpu, c'.pc = 256 → c'.l "nc" = (s.cpu k).l "nc" →
             c'.l "mk" = s.g "mark" ((s.cpu k).l "nc") → hOf t c' = 0 := by
           intro c' h1 h2 h3
           have hn : ¬ rqIn t c' := fun ⟨hh, hnc, _⟩ => by
@@ -346,7 +346,7 @@ theorem mu_step {s : Sys n} (h : Inv s) (k K : Fin n) (v t : Nat) (hm : s.g "mar
         rw [key _ (by simp [hp]) (by simp [upd_apply]) (by simp [upd_apply, Ref.eval_at, Ref.at_name, Expr.eval])]
         exact Nat.zero_le _
       · exact stale_if s (stale_zz (by simp [hp, cls]) (by simp [hp, cls]))
-    · -- 243: the test of the mark read
+    · -- 256: the test of the mark read
       obtain rfl := hget hp rfl
       rw [hround (by omega)]
       refine post_le s K k t _ _ _ ?_
@@ -363,7 +363,7 @@ theorem mu_step {s : Sys n} (h : Inv s) (k K : Fin n) (v t : Nat) (hm : s.g "mar
           rw [hOf_zero (by simp [cls])]; exact Nat.zero_le _
       · refine stale_if s ?_
         exact stale_zz (by by_cases hb : ((s.cpu k).l "mk" != 0) = true <;> simp [execInstr, Cond.eval, Expr.eval, hb, hp, cls]) (by simp [hp, cls])
-    · -- 290: the move's exchange of the index
+    · -- 303: the move's exchange of the index
       obtain rfl := hget hp rfl
       rw [hround (by omega)]
       refine post_le s K k t _ _ _ ?_
@@ -398,7 +398,7 @@ theorem mu_step {s : Sys n} (h : Inv s) (k K : Fin n) (v t : Nat) (hm : s.g "mar
         rw [hs]
         refine frame_le (Or.inl rfl) (Nat.zero_le _) (fun _ => ?_) (stale_le _ _ _)
         exact stale_if s (stale_zz (by simp [execInstr, hp, cls]) (by simp [hp, cls]))
-    · -- 311: the kick's first read of the index
+    · -- 324: the kick's first read of the index
       obtain rfl := hget hp rfl
       rw [hround (by omega)]
       refine post_le s K k t _ _ _ ?_
@@ -413,7 +413,7 @@ theorem mu_step {s : Sys n} (h : Inv s) (k K : Fin n) (v t : Nat) (hm : s.g "mar
         · rfl
       rw [show (execInstr s.g (s.cpu k) v (.load "i" (Ref.at "sqi" (.var "kt")))).1 = s.g from rfl, hz]
       exact Nat.zero_le _
-    · -- 320: the read under the lock
+    · -- 333: the read under the lock
       obtain rfl := hget hp rfl
       rw [hround (by omega)]
       refine post_le s K k t _ _ _ ?_
@@ -423,7 +423,7 @@ theorem mu_step {s : Sys n} (h : Inv s) (k K : Fin n) (v t : Nat) (hm : s.g "mar
       by_cases e1 : (s.cpu k).l "kt" = t
       · simp [stale, staleP, execInstr, upd_apply, hp, cls, e1, Expr.eval, eq_comm]
       · simp [stale, staleP, execInstr, upd_apply, e1]
-    · -- 321: the test under the lock
+    · -- 334: the test under the lock
       obtain rfl := hget hp rfl
       rw [hround (by omega)]
       refine post_le s K k t _ _ _ ?_
@@ -438,9 +438,9 @@ theorem mu_step {s : Sys n} (h : Inv s) (k K : Fin n) (v t : Nat) (hm : s.g "mar
           (by simp [hp, cls])) (fun _ => ?_) (stale_le _ _ _)
         refine stale_if s (Nat.le_of_eq ?_)
         simp [stale, staleP, execInstr, Cond.eval, Expr.eval, hb, hp, cls, e2]
-    · -- 344: dead
+    · -- 357: dead
       exact absurd hp hl.dead.2
-    · -- 347: the round
+    · -- 360: the round
       obtain rfl := hget hp rfl
       refine post_le s K k t _ _ _ ?_
       have hx1 : (execInstr s.g (s.cpu k) v (.load "i" (Ref.at "sqi" (.var "kt")))).1 = s.g := rfl
@@ -461,15 +461,15 @@ theorem mu_step {s : Sys n} (h : Inv s) (k K : Fin n) (v t : Nat) (hm : s.g "mar
           · rfl
         simp only [ite_true, hs2, hs1, hp, true_and]
         split <;> omega
-      · have : ¬ (k = K ∧ (s.cpu k).pc = 347 ∧ (s.cpu k).l "kt" = t) := fun hh => e hh.1.symm
+      · have : ¬ (k = K ∧ (s.cpu k).pc = 360 ∧ (s.cpu k).l "kt" = t) := fun hh => e hh.1.symm
         simp only [e, ite_false, this]
         omega
   · have hok : kOK (s.cpu k).pc ins = true := by
-      have hlt : (s.cpu k).pc < 350 := by have := hl.pcMax; omega
+      have hlt : (s.cpu k).pc < 363 := by have := hl.pcMax; omega
       obtain ⟨i, hi', hk⟩ := allPcs_get k_tbl hlt (decide_eq_false hx)
       rw [prog_eq, hi'] at hi; cases hi; exact hk
     obtain ⟨h1, h2, h3⟩ := k_of_ok (g := s.g) (v := v) hok t
-    have hr : ¬ (k = K ∧ (s.cpu k).pc = 347 ∧ (s.cpu k).l "kt" = t) := fun hh =>
+    have hr : ¬ (k = K ∧ (s.cpu k).pc = 360 ∧ (s.cpu k).l "kt" = t) := fun hh =>
       hx (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hh.2.1)))))))))
     simp only [hr, ite_false]
     refine post_le s K k t _ _ _ (frame_le h3 h1 (fun e => ?_) (stale_le _ _ _))
@@ -478,7 +478,7 @@ theorem mu_step {s : Sys n} (h : Inv s) (k K : Fin n) (v t : Nat) (hm : s.g "mar
 
 set_option maxRecDepth 100000 in
 /-- Every instruction but five writes no mark. -/
-theorem mark_tbl : allPcs progL 350 (fun p => decide (p = 14 ∨ p = 139 ∨ p = 216 ∨ p = 261 ∨ p = 310))
+theorem mark_tbl : allPcs progL 363 (fun p => decide (p = 14 ∨ p = 139 ∨ p = 216 ∨ p = 274 ∨ p = 323))
     (fun _ ins => ins.keepsW "mark") = true := by decide +kernel
 
 set_option maxHeartbeats 400000 in
@@ -489,8 +489,8 @@ theorem mark_step {s : Sys n} (h : Inv s) (k : Fin n) (v t : Nat) (hm : s.g "mar
     (hcl : ¬ Clears t (s.cpu k)) : (step prog s k v).g "mark" t ≠ 0 := by
   obtain ⟨ins, hi, hpl⟩ := ins_at h k
   have hl := h.loc k
-  by_cases hx : (s.cpu k).pc = 14 ∨ (s.cpu k).pc = 139 ∨ (s.cpu k).pc = 216 ∨ (s.cpu k).pc = 261 ∨
-      (s.cpu k).pc = 310
+  by_cases hx : (s.cpu k).pc = 14 ∨ (s.cpu k).pc = 139 ∨ (s.cpu k).pc = 216 ∨ (s.cpu k).pc = 274 ∨
+      (s.cpu k).pc = 323
   · rw [step_at hi hpl]
     have hget : ∀ {p : Nat} {i : Instr}, (s.cpu k).pc = p → progL[p]? = some i → ins = i := by
       intro p i hp hq
@@ -528,7 +528,7 @@ theorem mark_step {s : Sys n} (h : Inv s) (k : Fin n) (v t : Nat) (hm : s.g "mar
       · exact hm
   · have hk : ∀ i, prog[(s.cpu k).pc]? = some i → i.keepsW "mark" = true := by
       intro i hi'
-      have hlt : (s.cpu k).pc < 350 := by have := hl.pcMax; omega
+      have hlt : (s.cpu k).pc < 363 := by have := hl.pcMax; omega
       obtain ⟨j, hj, hk⟩ := allPcs_get mark_tbl hlt (decide_eq_false hx)
       rw [prog_eq, hj] at hi'; cases hi'; exact hk
     rw [step_keepsW hk]; exact hm
@@ -540,7 +540,7 @@ theorem cls_one {p : Nat} (h : cls p = 1) : 15 ≤ p ∧ p ≤ 47 := by
   repeat' (split at h)
   all_goals omega
 
-theorem cls_hand {p : Nat} (h : cls p = 2 ∨ cls p = 3) : p = 243 ∨ (265 ≤ p ∧ p ≤ 290) := by
+theorem cls_hand {p : Nat} (h : cls p = 2 ∨ cls p = 3) : p = 256 ∨ (278 ≤ p ∧ p ≤ 303) := by
   unfold cls at h
   repeat' (split at h)
   all_goals omega
@@ -567,7 +567,7 @@ theorem rq_hand {s : Sys n} (h : Inv s) {L : Nat → List Nat} (hc : Cross s.g L
   have hl := h.loc c
   obtain ⟨hk, hnc, _⟩ := hr
   have hp := cls_hand (by omega : cls (s.cpu c).pc = 2 ∨ cls (s.cpu c).pc = 3)
-  have hpc : 241 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 293 := by omega
+  have hpc : 254 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 306 := by omega
   have h0 : (s.cpu c).l "nc" ≠ 0 := hl.ncNZ (by omega)
   refine ⟨by rw [← hnc]; exact h0, ?_⟩
   have own_i := mover_owns hl (by omega) (Or.inl rfl)
@@ -577,7 +577,7 @@ theorem rq_hand {s : Sys n} (h : Inv s) {L : Nat → List Nat} (hc : Cross s.g L
     rcases (hh c).scan hs with e | e
     · exact absurd e h0
     · rw [← hnc]; exact ⟨e, own_i⟩
-  have hp' : 268 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 290 := by unfold scanning at hs; omega
+  have hp' : 281 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 303 := by unfold scanning at hs; omega
   have hut : (s.cpu c).l "ut" = (s.cpu c).l "nc" := hl.uMb (by omega)
   by_cases hu : unlPre (s.cpu c)
   · left
@@ -705,7 +705,7 @@ def rounds (K : Fin n) (t : Nat) : Sys n → Trace n → Nat
   | _, [] => 0
   | s, x :: σ =>
     if Clears t (s.cpu x.1) then 0
-    else (if x.1 = K ∧ (s.cpu x.1).pc = 347 ∧ (s.cpu x.1).l "kt" = t then 1 else 0) +
+    else (if x.1 = K ∧ (s.cpu x.1).pc = 360 ∧ (s.cpu x.1).l "kt" = t then 1 else 0) +
       rounds K t (step prog s x.1 x.2) σ
 
 /-- The ranking bounds the rounds: from a state with `t`'s mark set,
@@ -724,12 +724,12 @@ theorem rounds_ranked (hn : n ≤ NTH) (K : Fin n) (t : Nat) :
       omega
 
 /-- The theorem: a kick goes round at most KICK_ROUNDS_MAX times from
-its compare-and-swap of the mark (the CPU `K` at pc 310, for the
+its compare-and-swap of the mark (the CPU `K` at pc 323, for the
 thread `kt`) until the first clearing of the thread's mark after it,
 whatever every CPU does meanwhile; its later kicks for the same
 thread in the same stretch included. -/
 theorem kick_rounds {s : Sys n} (hn : n ≤ NTH) (hr : Reach prog (init n) s) (K : Fin n)
-    (hK : (s.cpu K).pc = 310) (v : Nat) (σ : Trace n) :
+    (hK : (s.cpu K).pc = 323) (v : Nat) (σ : Trace n) :
     rounds K ((s.cpu K).l "kt") (step prog s K v) σ ≤ KICK_ROUNDS_MAX := by
   have hi := inv_reach hn hr
   have hkr : (s.cpu K).l "kr" ≠ 0 := (hi.loc K).kR (by omega)
@@ -743,7 +743,7 @@ theorem kick_rounds {s : Sys n} (hn : n ≤ NTH) (hr : Reach prog (init n) s) (K
     split
     · simp only [Store.set_def, Ref.at_name, Ref.eval_at, Expr.eval, and_self, ite_true]; exact hkr
     · rename_i h0; simpa [Expr.eval, Ref.eval_at] using h0
-  have hc1 : ((step prog s K v).cpu K).pc = 311 := by
+  have hc1 : ((step prog s K v).cpu K).pc = 324 := by
     rw [hs1]; simp [execInstr, hK]
   have h1 := rounds_ranked hn K _ σ (hr.next K v) hm
   have h2 := chg_le (inv_reach hn (hr.next K v)) ((s.cpu K).l "kt")
@@ -756,7 +756,7 @@ theorem kick_rounds {s : Sys n} (hn : n ≤ NTH) (hr : Reach prog (init n) s) (K
 
 /-- A kick for `t` in flight on `c`: past its compare-and-swap, not
 yet returned. -/
-def kickOn (t : Nat) (c : Cpu) : Prop := 311 ≤ c.pc ∧ c.pc ≤ 348 ∧ c.l "kt" = t
+def kickOn (t : Nat) (c : Cpu) : Prop := 324 ≤ c.pc ∧ c.pc ≤ 361 ∧ c.l "kt" = t
 
 instance (t : Nat) (c : Cpu) : Decidable (kickOn t c) := by unfold kickOn; infer_instance
 
@@ -765,7 +765,7 @@ def flightRounds (K : Fin n) (t : Nat) : Sys n → Trace n → Nat
   | _, [] => 0
   | s, x :: σ =>
     if kickOn t (s.cpu K) then
-      (if x.1 = K ∧ (s.cpu x.1).pc = 347 ∧ (s.cpu x.1).l "kt" = t then 1 else 0) +
+      (if x.1 = K ∧ (s.cpu x.1).pc = 360 ∧ (s.cpu x.1).l "kt" = t then 1 else 0) +
         flightRounds K t (step prog s x.1 x.2) σ
     else 0
 
@@ -799,7 +799,7 @@ synchrony (`CancelSync`), every round of the kick is before any
 clearing of its thread's mark, and the kick goes round at most
 KICK_ROUNDS_MAX times from its compare-and-swap to its return. -/
 theorem timeout_kick_rounds {s : Sys n} (hn : n ≤ NTH) (hr : Reach prog (init n) s) (K : Fin n)
-    (hK : (s.cpu K).pc = 310) (v : Nat) (σ : Trace n)
+    (hK : (s.cpu K).pc = 323) (v : Nat) (σ : Trace n)
     (hsync : CancelSync K ((s.cpu K).l "kt") (step prog s K v) σ) :
     flightRounds K ((s.cpu K).l "kt") (step prog s K v) σ ≤ KICK_ROUNDS_MAX :=
   Nat.le_trans (flight_le_rounds K _ σ hsync) (kick_rounds hn hr K hK v σ)

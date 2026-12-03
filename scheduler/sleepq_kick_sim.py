@@ -71,22 +71,22 @@ TOP = 2          # the test loop's head, between operations
 # while K holds a stale read of it, `stale`. No step raises it while
 # t's mark is set but t's own clearing of its mark; K's round lowers
 # it; and `chg` is at most KICK_ROUNDS_MAX in every state.
-RQ_IN = 243      # a requeue's test of the mark it read
-RQ_MV = 290      # its exchange of the moved thread's index
+RQ_IN = 256      # a requeue's test of the mark it read
+RQ_MV = 303      # its exchange of the moved thread's index
 def chg(g, cpus, t):
     m = 1 if S.g_(g, 'sqi', t) != 0 else 0
     for c in cpus:
         p = c['pc']; L = c['l'].get
         if c['id'] + 1 == t and CLEAR + 1 <= p <= 47: m += 2
-        if ((p == RQ_IN and L('mk', 0) == 0) or 265 <= p <= RQ_MV) and L('nc', 0) == t \
+        if ((p == RQ_IN and L('mk', 0) == 0) or 278 <= p <= RQ_MV) and L('nc', 0) == t \
            and L('i', 0) != L('j', 0): m += 1
     return m
 def stale(g, c, t):
     p = c['pc']; L = c['l'].get
     if L('kt', 0) != t: return 0
-    if (312 <= p <= 320 or p == 348) and L('i', 0) != S.g_(g, 'sqi', t): return 1
-    if p == 321 and L('i2', 0) != L('i', 0): return 1
-    return 1 if 345 <= p <= 347 else 0
+    if (325 <= p <= 333 or p == 361) and L('i', 0) != S.g_(g, 'sqi', t): return 1
+    if p == 334 and L('i2', 0) != L('i', 0): return 1
+    return 1 if 358 <= p <= 360 else 0
 def mu(g, cpus, K, t): return chg(g, cpus, t) + stale(g, cpus[K], t)
 MU = {'checked': 0, 'rounds': 0, 'clearings': 0}
 
@@ -273,7 +273,10 @@ for name, tr in (('B', tb), ('C', tc)):
     print('%s: mu at every step from the kick\'s CAS, value*steps: %s' % (name, rle(tr)))
 rd = schedule_d(5)
 assert rd == 5
-worst, kicks, retries, ended = random_runs(60)
+# 240 runs: about half the requeues are to the same channel now and
+# count, moving nothing (PEB-1145), and 60 runs no longer met a wait
+# that a requeue ended on a set mark.
+worst, kicks, retries, ended = random_runs(240)
 assert not S.F, dict(S.F)
 assert retries > 0 and ended > 0 and worst <= KICK_ROUNDS_MAX
 print('A: one kick against %d requeues, %d round(s), %d steps; B: %d round(s); C: %d rounds' % (tries, ra, na, rb, rc))

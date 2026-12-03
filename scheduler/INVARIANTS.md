@@ -702,7 +702,11 @@ is still set and a wait clears the mark when it begins. Proved for any
 number of CPUs under sequential consistency over the sleep queues'
 program (scheduler/sleepq.lean; sleepq_inv.lean: lists_ok,
 wake_blocked, kick_in_flight, wait_reason, lock_excl) and emitted from
-it as sleepq.c; and under x86-TSO (sleepq_tso.lean, the same theorems
+it as sleepq.c: the program calls the bodies printed, the requeue's
+the one term with its move share by the channel key (to the same
+channel the count, to another the move; PEB-1145, until which the
+program's requeue was the move alone and the printed one was not
+it); and under x86-TSO (sleepq_tso.lean, the same theorems
 of the state with the store buffers drained, and the lists in memory
 well formed with the buffers as they are). The TSO form is of the
 queues' own program, whose block is an exchange and a spin; the

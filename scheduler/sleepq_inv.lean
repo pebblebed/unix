@@ -61,7 +61,9 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
   · exact inv_step_w9 s k v h (by omega) h9
   by_cases h10 : (s.cpu k).pc < 330
   · exact inv_step_w10 s k v h (by omega) h10
-  · exact inv_step_w11 s k v h (by omega)
+  by_cases h11 : (s.cpu k).pc < 360
+  · exact inv_step_w11 s k v h (by omega) h11
+  · exact inv_step_w12 s k v h (by omega)
 
 theorem inv_reach {s : Sys n} (hn : n ≤ NTH) (h : Reach prog (init n) s) : Inv s :=
   Reach.inv (inv_init hn) (fun s k v hs => inv_step s k v hs) h
@@ -90,9 +92,9 @@ theorem lists_ok {s : Sys n} (hn : n ≤ NTH) (h : Reach prog (init n) s) :
 
 /-- T2: every wake's compare-and-swap finds its thread BLOCKED. -/
 theorem wake_blocked {s : Sys n} (hn : n ≤ NTH) (h : Reach prog (init n) s) (c : Fin n) :
-    ((s.cpu c).pc = 141 ∨ (s.cpu c).pc = 218 ∨ (s.cpu c).pc = 263 →
+    ((s.cpu c).pc = 141 ∨ (s.cpu c).pc = 218 ∨ (s.cpu c).pc = 276 →
       s.g "state" ((s.cpu c).l "dt") = BLOCKED) ∧
-    ((s.cpu c).pc = 339 → s.g "state" ((s.cpu c).l "kt") = BLOCKED) := by
+    ((s.cpu c).pc = 352 → s.g "state" ((s.cpu c).l "kt") = BLOCKED) := by
   have hi := inv_reach hn h
   obtain ⟨L, hc, _⟩ := hi.lists
   have hl := hi.loc c
@@ -143,12 +145,12 @@ theorem wait_reason {s : Sys n} (hn : n ≤ NTH) (h : Reach prog (init n) s) (c 
 the list's lock (X12a (ii); X11c's (3)(a)): from the move's first
 instruction to the store of the new channel, the mark the requeue
 read is 0. A thread whose mark it found set it does not move: it is
-in the other arm, at `dequeue_wake` (pcs 244 to 263), with the mark
+in the other arm, at `dequeue_wake` (pcs 257 to 276), with the mark
 it read, which is not 0, as the reason. -/
 theorem requeue_moves_unmarked {s : Sys n} (hn : n ≤ NTH) (h : Reach prog (init n) s) (c : Fin n) :
-    (265 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 293 → (s.cpu c).l "mk" = 0) ∧
-    (244 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 261 →
-      (s.cpu c).l "mk" ≠ 0 ∧ (247 ≤ (s.cpu c).pc → (s.cpu c).l "reason" = (s.cpu c).l "mk")) := by
+    (278 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 306 → (s.cpu c).l "mk" = 0) ∧
+    (257 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 274 →
+      (s.cpu c).l "mk" ≠ 0 ∧ (260 ≤ (s.cpu c).pc → (s.cpu c).l "reason" = (s.cpu c).l "mk")) := by
   have hl := (inv_reach hn h).loc c
   exact ⟨hl.mk0, fun hp => ⟨hl.mkNZ hp, fun h1 => hl.rs3 ⟨h1, hp.2⟩⟩⟩
 

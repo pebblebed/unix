@@ -469,9 +469,9 @@ open Model Scheduler.Sleepq in
 finds its thread BLOCKED. -/
 theorem sleepq_wake_blocked {n : Nat} {s : Sys n} (hn : n ≤ NTH)
     (h : Reach Scheduler.Sleepq.prog (init n) s) (c : Fin n) :
-    ((s.cpu c).pc = 141 ∨ (s.cpu c).pc = 218 ∨ (s.cpu c).pc = 263 →
+    ((s.cpu c).pc = 141 ∨ (s.cpu c).pc = 218 ∨ (s.cpu c).pc = 276 →
       s.g "state" ((s.cpu c).l "dt") = Scheduler.Sleepq.BLOCKED) ∧
-    ((s.cpu c).pc = 339 → s.g "state" ((s.cpu c).l "kt") = Scheduler.Sleepq.BLOCKED) :=
+    ((s.cpu c).pc = 352 → s.g "state" ((s.cpu c).l "kt") = Scheduler.Sleepq.BLOCKED) :=
   Scheduler.Sleepq.wake_blocked hn h c
 
 open Model Scheduler.Sleepq in
@@ -495,7 +495,7 @@ def sleepQueues : Row where
   status := .backedInPart
   theorems := [``Scheduler.Sleepq.lists_ok, ``Scheduler.Sleepq.wake_blocked,
     ``Scheduler.Sleepq.kick_in_flight, ``Scheduler.Sleepq.wait_reason]
-  «instance» := ["sleepq.lean's `prog`: the sleep queues' bodies on n ≤ NTH CPUs and NQ queues, under sequential consistency (sleepq_tso.lean has the TSO twins, not restated here), from `init n`; its block is an exchange and a spin, not the loop's switch"]
+  «instance» := ["sleepq.lean's `prog`: the sleep queues' bodies, each the term sleepq_gen.lean prints (the requeue's with its move share by the channel key: the count to the same channel, the move to another), on n ≤ NTH CPUs and NQ queues, under sequential consistency (sleepq_tso.lean has the TSO twins, not restated here), from `init n`; its block is an exchange and a spin, not the loop's switch"]
   trusted := ["scheduler/sleepq_prims.h: the core lock (inlined), the channel hash, sched_wake's exchange",
     "callout_cancel waiting for a running function (Relies), so no timer kick outlives its wait"]
   notCovered := [

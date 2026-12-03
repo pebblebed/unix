@@ -75,18 +75,21 @@ def wakeFn : Fn :=
     retType := "uint64_t", retVal := some (.var "woken"), extraLocals := ["woken"] }
 def requeueFn : Fn :=
   { name := "sleepq_requeue", params := "struct wchan c, struct wchan d, uint64_t nwake, uint64_t nmove",
-    paramNames := ["c", "d", "nwake", "nmove"], body := requeueChannels, retType := "uint64_t",
+    paramNames := ["c", "d", "nwake", "nmove"], body := requeue, retType := "uint64_t",
     retVal := some (.var "done"), extraLocals := ["done", "i", "j"] }
 def kickFn : Fn :=
   { name := "sleepq_kick", params := "struct thread *kt, uint64_t kr", paramNames := ["kt", "kr"], body := kick }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
- * Generated from scheduler/sleepq.lean and sleepq_same.lean. Do
- * not edit. The Lean files hold the sleep queues' operations, the proofs
- * (scheduler/sleepq_inv.lean: lists_ok, wake_blocked, kick_in_flight,
- * wait_reason, requeue_moves_unmarked, lock_excl) and the printer
- * that produced this text. The
+ * Generated from scheduler/sleepq.lean. Do not edit. The Lean files
+ * hold the sleep queues' operations, the proofs and the printer that
+ * produced this text. The proofs are of the program that calls the
+ * bodies printed here, sleepq_requeue's included, the move share by
+ * the channel key (scheduler/sleepq_inv.lean: lists_ok, wake_blocked,
+ * kick_in_flight, wait_reason, requeue_moves_unmarked, lock_excl;
+ * sleepq_same.lean: count_same, the count of a requeue to the same
+ * channel, on a chain that does not change). The
  * lock calls are concurrency/corelock.c inlined in the proofs; the
  * channel hash (sleepq.h), sched_wake and the block (sleepq_prims.h),
  * the callout and the user access are the model's abstractions,

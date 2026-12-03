@@ -232,8 +232,8 @@ theorem ckL_90_91 : carryOK 90 91 none none [] 0 locCl = true := by decide +kern
 theorem ckG_90_91 : carryOK 90 91 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_91_92 : carryOK 91 92 (some "r") none [53] 0 locCl = true := by decide +kernel
 theorem ckG_91_92 : carryOK 91 92 (some "r") none [] 0 globCl = true := by decide +kernel
-theorem ckL_92_349 : carryOK 92 349 none none [] 0 locCl = true := by decide +kernel
-theorem ckG_92_349 : carryOK 92 349 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_92_362 : carryOK 92 362 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_92_362 : carryOK 92 362 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_93_94 : carryOK 93 94 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_93_94 : carryOK 93 94 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_93_150 : carryOK 93 150 none none [] 0 locCl = true := by decide +kernel
@@ -824,8 +824,8 @@ theorem inv_step_w3 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 90 ≤ 
     sq_local hp
   · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_rRet := (h.loc k).rRet; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 92
     cut_at hp l_chanA l_chanB l_wT l_wI l_rRet g_cur g_sqiRun g_running
-    have hLC := ckL_92_349
-    have hGC := ckG_92_349
+    have hLC := ckL_92_362
+    have hGC := ckG_92_362
     sq_local hp
   · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 93
     cut_at hp l_chanA l_chanB g_cur g_sqiRun g_running

@@ -122,7 +122,7 @@ theorem own2_owner {g : Store} {c : Cpu} (hl : LocOK c) (hg : GlobOK g c) (h : o
 theorem lk1_range {c : Cpu} (hl : LocOK c) (h : held1 c) : 1 ≤ lk1 c ∧ lk1 c ≤ NQ := by
   unfold held1 at h; unfold lk1
   have hch := hl.chanA
-  by_cases hr : 163 ≤ c.pc ∧ c.pc ≤ 305
+  by_cases hr : 163 ≤ c.pc ∧ c.pc ≤ 318
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hr)]
     have := hl.rLoHi (by omega); have := hl.rI (by omega); have := hl.rJ (by omega)
     have := hch (by omega); have := hl.chanDa (by omega)
@@ -232,15 +232,15 @@ def readsG (c : Cpu) (w : String) (i : Nat) : Prop :=
   (w = "sqi" ∧ ((i = c.l "t" ∧ (sqWin c ∨ c.pc = 76 ∨ (78 ≤ c.pc ∧ c.pc ≤ 81))) ∨
                 (i = c.id + 1 ∧ (c.pc ≤ 47 ∨ (55 ≤ c.pc ∧ c.pc ≤ 59) ∨
                   (60 ≤ c.pc ∧ c.pc ≤ 67 ∧ c.l "r" ≠ 0) ∨ 87 ≤ c.pc)) ∨
-                (i = c.l "kt" ∧ c.pc = 321 ∧ c.l "i2" = c.l "i") ∨
-                (i = c.l "dt" ∧ (c.pc = 141 ∨ c.pc = 218 ∨ c.pc = 263)) ∨ (i = c.l "kt" ∧ c.pc = 339) ∨
-                (i = c.l "nc" ∧ (c.pc = 272 ∨ (274 ≤ c.pc ∧ c.pc ≤ 290))))) ∨
+                (i = c.l "kt" ∧ c.pc = 334 ∧ c.l "i2" = c.l "i") ∨
+                (i = c.l "dt" ∧ (c.pc = 141 ∨ c.pc = 218 ∨ c.pc = 276)) ∨ (i = c.l "kt" ∧ c.pc = 352) ∨
+                (i = c.l "nc" ∧ (c.pc = 285 ∨ (287 ≤ c.pc ∧ c.pc ≤ 303))))) ∨
   (w = "state" ∧ i = c.id + 1 ∧ ((2 ≤ c.pc ∧ (c.pc ≤ 80 ∨ 88 ≤ c.pc)) ∨ c.pc = 87 ∨
                 ((c.pc = 83 ∨ c.pc = 86) ∧ c.l "st2" ≠ BLOCKED))) ∨
   (w = "mark" ∧ ((i = c.id + 1 ∧ 87 ≤ c.pc ∧ c.pc ≤ 91) ∨
                  (i = c.l "dt" ∧ ((140 ≤ c.pc ∧ c.pc ≤ 141) ∨ (217 ≤ c.pc ∧ c.pc ≤ 218) ∨
-                   (262 ≤ c.pc ∧ c.pc ≤ 263))) ∨
-                 (i = c.l "kt" ∧ ((c.pc = 323 ∧ c.l "mk" ≠ 0) ∨ (324 ≤ c.pc ∧ c.pc ≤ 339))))) ∨
+                   (275 ≤ c.pc ∧ c.pc ≤ 276))) ∨
+                 (i = c.l "kt" ∧ ((c.pc = 336 ∧ c.l "mk" ≠ 0) ∨ (337 ≤ c.pc ∧ c.pc ≤ 352))))) ∨
   ((w = "lk_owner" ∨ w = "lk_next") ∧ ((i = lk1 c ∧ held1 c) ∨ (i = c.l "hi" ∧ (held2 c ∨ fresh2 c))))
 
 theorem GlobOK.frame {g g' : Store} {c : Cpu} (h : GlobOK g c)
@@ -773,8 +773,8 @@ theorem mark_reader {s : Sys n} (h : Inv s) {L : Nat → List Nat} (hc : Cross s
       have := hl.ncNZ (by omega); have := hl.dD1b; have := hl.dD2b; have := hl.dD3b; omega
     obtain ⟨w, e1, e2, _⟩ := hc.th.pendSt c hne
     exact ⟨w, by omega, by omega⟩
-  · by_cases hon : (322 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 329) ∨ (s.cpu c).pc = 331
-    · have hm : j ∈ L ((s.cpu c).l (if (s.cpu c).pc ≤ 325 then "i" else "uq")) := by
+  · by_cases hon : (335 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 342) ∨ (s.cpu c).pc = 344
+    · have hm : j ∈ L ((s.cpu c).l (if (s.cpu c).pc ≤ 338 then "i" else "uq")) := by
         split
         · rw [e]; exact (hh c).kOn (by omega)
         · have := hl.uKb (by omega)
@@ -1360,9 +1360,9 @@ theorem wv_owns {c : Cpu} (hl : LocOK c) (hv : (view c).wv ≠ 0) :
     ownsQ c (view c).wq := by
   have hwv : (view c).wv = if sqWin c then c.l "t" else if utWin c then c.l "ut" else 0 := rfl
   have hwq : (view c).wq = if sqWin c then c.l "i" else if utWin c then c.l "uq" else 0 := rfl
-  have lk_lo : 163 ≤ c.pc ∧ c.pc ≤ 305 → lk1 c = c.l "lo" := fun h => by
+  have lk_lo : 163 ≤ c.pc ∧ c.pc ≤ 318 → lk1 c = c.l "lo" := fun h => by
     unfold lk1; simp only [h, and_self, ite_true]
-  have lk_i : ¬ (163 ≤ c.pc ∧ c.pc ≤ 305) → lk1 c = c.l "i" := fun h => by
+  have lk_i : ¬ (163 ≤ c.pc ∧ c.pc ≤ 318) → lk1 c = c.l "i" := fun h => by
     unfold lk1; simp only [h, ite_false]
   by_cases hw : sqWin c
   · simp only [hw, ite_true] at hwq
@@ -1372,13 +1372,13 @@ theorem wv_owns {c : Cpu} (hl : LocOK c) (hv : (view c).wv ≠ 0) :
     · simp only [hw, hu, ite_true, ite_false] at hwq
       rw [hwq]
       unfold utWin unlMid unlDone unlAt pending transit sqiLag at hu
-      by_cases hr : 163 ≤ c.pc ∧ c.pc ≤ 305
+      by_cases hr : 163 ≤ c.pc ∧ c.pc ≤ 318
       · have hua : c.l "uq" = c.l "i" := by
           by_cases r1 : 203 ≤ c.pc ∧ c.pc ≤ 218
           · exact hl.uD2a r1
-          · by_cases r2 : 267 ≤ c.pc ∧ c.pc ≤ 290
+          · by_cases r2 : 280 ≤ c.pc ∧ c.pc ≤ 303
             · exact hl.uMa r2
-            · by_cases r3 : 248 ≤ c.pc ∧ c.pc ≤ 263
+            · by_cases r3 : 261 ≤ c.pc ∧ c.pc ≤ 276
               · exact hl.uD3a r3
               · omega
         have := hl.rLoHi (by omega)
@@ -1389,7 +1389,7 @@ theorem wv_owns {c : Cpu} (hl : LocOK c) (hv : (view c).wv ≠ 0) :
       · have hua : c.l "uq" = c.l "i" := by
           by_cases r1 : 126 ≤ c.pc ∧ c.pc ≤ 141
           · exact hl.uD1a r1
-          · by_cases r2 : 325 ≤ c.pc ∧ c.pc ≤ 339
+          · by_cases r2 : 338 ≤ c.pc ∧ c.pc ≤ 352
             · exact hl.uKa r2
             · omega
         rw [hua]
@@ -1399,7 +1399,7 @@ theorem wv_owns {c : Cpu} (hl : LocOK c) (hv : (view c).wv ≠ 0) :
 /-- A kick that finds its thread's index unchanged under that lock finds
 the thread on that lock's list. -/
 theorem kick_on {s : Sys n} (h : Inv s) {L : Nat → List Nat} (hc : Cross s.g L (fun c => view (s.cpu c)))
-    (k : Fin n) (hp : (s.cpu k).pc = 321) (he : (s.cpu k).l "i2" = (s.cpu k).l "i") :
+    (k : Fin n) (hp : (s.cpu k).pc = 334) (he : (s.cpu k).l "i2" = (s.cpu k).l "i") :
     (s.cpu k).l "kt" ∈ L ((s.cpu k).l "i") := by
   have hl := h.loc k
   have hs := (h.glob k).kChk hp he
@@ -1676,7 +1676,7 @@ theorem sqi_reader {s : Sys n} (h : Inv s) (c : Fin n) {τ : Nat} (hr : readsG (
     have := hl.rLoHi (by omega); have := hl.rI (by omega); have := hl.chanA (by omega)
     refine ⟨by omega, ?_⟩
     by_cases el : (s.cpu c).l "i" = (s.cpu c).l "lo"
-    · exact Or.inl ⟨Or.inl (by unfold crit1; omega), by unfold lk1; simp only [show 163 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 305 by omega, and_self, ite_true]; exact el.symm⟩
+    · exact Or.inl ⟨Or.inl (by unfold crit1; omega), by unfold lk1; simp only [show 163 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 318 by omega, and_self, ite_true]; exact el.symm⟩
     · exact Or.inr ⟨Or.inl ⟨by omega, by omega⟩, by omega⟩
 
 /-- No other CPU reads `τ`'s lock index, when its own CPU, if other, is
@@ -1741,7 +1741,7 @@ theorem ph23_owns {c : Cpu} (h : (view c).ph = 2 ∨ (view c).ph = 3) : ownsQ c 
     show (if ph1 c ∨ c.pc = 76 ∨ (78 ≤ c.pc ∧ c.pc ≤ 81) then c.l "i" else 0) = c.l "i"
     rw [ite_eq_left_of_eq_true _ _ (eq_true (Or.inr hpc))]
   rw [eq]
-  exact Or.inl ⟨Or.inl (by unfold crit1; omega), by unfold lk1; simp only [show ¬ (163 ≤ c.pc ∧ c.pc ≤ 305) by omega, ite_false]⟩
+  exact Or.inl ⟨Or.inl (by unfold crit1; omega), by unfold lk1; simp only [show ¬ (163 ≤ c.pc ∧ c.pc ≤ 318) by omega, ite_false]⟩
 
 /-- The fields a lock index store's view change leaves. -/
 structure SameP (v' v : View) : Prop where
@@ -1945,12 +1945,12 @@ theorem Inv.step_sqiOff {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (τ : Nat
     · rw [set_sqi_ne (offne c hck)]; exact hm.offSqi c ho
 
 /-- A requeue in its section holds both its locks. -/
-theorem mover_owns {c : Cpu} (hl : LocOK c) (hp : 178 ≤ c.pc ∧ c.pc ≤ 300) {x : Nat}
+theorem mover_owns {c : Cpu} (hl : LocOK c) (hp : 178 ≤ c.pc ∧ c.pc ≤ 313) {x : Nat}
     (hx : x = c.l "i" ∨ x = c.l "j") : ownsQ c x := by
   have := hl.rLoHi (by omega)
   by_cases e : x = c.l "lo"
   · exact Or.inl ⟨Or.inl (by unfold crit1; omega), by
-      unfold lk1; simp only [show 163 ≤ c.pc ∧ c.pc ≤ 305 by omega, and_self, ite_true]; exact e.symm⟩
+      unfold lk1; simp only [show 163 ≤ c.pc ∧ c.pc ≤ 318 by omega, and_self, ite_true]; exact e.symm⟩
   · exact Or.inr ⟨Or.inl ⟨by omega, by omega⟩, by omega⟩
 
 /-- The requeue's exchange of the moved thread's lock index to its new

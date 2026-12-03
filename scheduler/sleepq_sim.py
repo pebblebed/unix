@@ -119,26 +119,26 @@ def g_(g, w, i): return g.get((w, i), 0)
 def L_(c, x): return c['l'].get(x, 0)
 def imp(a, b): return (not a) or b
 
-def unlAt(c, k): return c['pc'] in (127 + k, 204 + k, 249 + k, 268 + k, 326 + k)
-def enqAt(c, k): return c['pc'] in (71 + k, 282 + k)
+def unlAt(c, k): return c['pc'] in (127 + k, 204 + k, 262 + k, 281 + k, 339 + k)
+def enqAt(c, k): return c['pc'] in (71 + k, 295 + k)
 def unlPre(c): return any(unlAt(c, k) for k in (0, 1, 2, 3, 5))
 def unlMid(c): return any(unlAt(c, k) for k in (4, 6, 7, 9))
 def unlDone(c): return any(unlAt(c, k) for k in (8, 10, 11))
 def enqPre(c): return any(enqAt(c, k) for k in (0, 1, 2, 3, 4, 6))
 def enqPost(c): return any(enqAt(c, k) for k in (5, 7))
 def pending(c):
-    p = c['pc']; return p == 131 or 133 <= p <= 141 or p == 208 or 210 <= p <= 218 or p == 253 or 255 <= p <= 263 or p == 330 or 332 <= p <= 339
-def transit(c): p = c['pc']; return p == 272 or 274 <= p <= 286 or p == 288
-def sqiLag(c): return c['pc'] in (287, 289, 290)
-def scanning(c): p = c['pc']; return 110 <= p <= 126 or 187 <= p <= 203 or 229 <= p <= 248 or 265 <= p <= 267
-def lk1(c): return L_(c, 'lo') if 163 <= c['pc'] <= 305 else L_(c, 'i')
+    p = c['pc']; return p == 131 or 133 <= p <= 141 or p == 208 or 210 <= p <= 218 or p == 266 or 268 <= p <= 276 or p == 343 or 345 <= p <= 352
+def transit(c): p = c['pc']; return p == 285 or 287 <= p <= 299 or p == 301
+def sqiLag(c): return c['pc'] in (300, 302, 303)
+def scanning(c): p = c['pc']; return 110 <= p <= 126 or 187 <= p <= 203 or 242 <= p <= 261 or 278 <= p <= 280
+def lk1(c): return L_(c, 'lo') if 163 <= c['pc'] <= 318 else L_(c, 'i')
 def held1(c):
-    p = c['pc']; return 20 <= p <= 62 or 69 <= p <= 81 or 98 <= p <= 147 or 165 <= p <= 303 or 315 <= p <= 341 or p == 345
+    p = c['pc']; return 20 <= p <= 62 or 69 <= p <= 81 or 98 <= p <= 147 or 165 <= p <= 316 or 328 <= p <= 354 or p == 358
 def crit1(c):
-    p = c['pc']; return 25 <= p <= 62 or 69 <= p <= 81 or 103 <= p <= 147 or 170 <= p <= 303 or 320 <= p <= 341 or p == 345
-def fresh1(c): return c['pc'] in (21, 24, 99, 102, 166, 169, 316, 319)
-def held2(c): return 173 <= c['pc'] <= 300 and L_(c, 'hi') != L_(c, 'lo')
-def crit2(c): return 178 <= c['pc'] <= 300 and L_(c, 'hi') != L_(c, 'lo')
+    p = c['pc']; return 25 <= p <= 62 or 69 <= p <= 81 or 103 <= p <= 147 or 170 <= p <= 316 or 333 <= p <= 354 or p == 358
+def fresh1(c): return c['pc'] in (21, 24, 99, 102, 166, 169, 329, 332)
+def held2(c): return 173 <= c['pc'] <= 313 and L_(c, 'hi') != L_(c, 'lo')
+def crit2(c): return 178 <= c['pc'] <= 313 and L_(c, 'hi') != L_(c, 'lo')
 def fresh2(c): return c['pc'] in (174, 177)
 def sqWin(c):
     p = c['pc']; return 48 <= p <= 54 or (p in (60, 61) and L_(c, 'r') == 0) or 69 <= p <= 75 or p == 77
@@ -148,7 +148,7 @@ def ph1(c):
     return (49 <= p <= 53 and L_(c, 'mark') == 0) or (p in (60, 61) and L_(c, 'r') == 0) or 69 <= p <= 75 or p == 77
 def kicking(c):
     p = c['pc']
-    return (311 <= p <= 339 or 345 <= p <= 348) and imp(p in (312, 348), L_(c, 'i') != 0) and imp(p == 323, L_(c, 'mk') != 0)
+    return (324 <= p <= 352 or 358 <= p <= 361) and imp(p in (325, 361), L_(c, 'i') != 0) and imp(p == 336, L_(c, 'mk') != 0)
 
 def view(c):
     p = c['pc']
@@ -175,44 +175,44 @@ def chk(name, ok, info=None):
 
 def locok(c):
     p = c['pc']; l = lambda x: L_(c, x); i = c['id']
-    chk('pcMax', p <= 349); chk('dead', p != 68 and p != 344)
+    chk('pcMax', p <= 362); chk('dead', p != 68 and p != 357)
     chk('chan', imp(6 <= p, l('c.a') < 2 and l('c.b') < 2))
-    chk('chanD', imp(153 <= p <= 305, l('d.a') < 2 and l('d.b') < 2))
+    chk('chanD', imp(153 <= p <= 318, l('d.a') < 2 and l('d.b') < 2))
     chk('wT', imp(13 <= p <= 92, l('t') == i + 1))
     chk('wI', imp(14 <= p <= 92, l('i') == l('c.a') % 2 + 1))
     chk('kI', imp(96 <= p <= 149, l('i') == l('c.a') % 2 + 1))
-    chk('rI', imp(156 <= p <= 305, l('i') == l('c.a') % 2 + 1))
-    chk('rJ', imp(157 <= p <= 305, l('j') == l('d.a') % 2 + 1))
-    chk('rLoHi', imp(p == 160 or 163 <= p <= 305, (l('lo') == l('i') and l('hi') == l('j') and l('i') < l('j')) or
+    chk('rI', imp(156 <= p <= 318, l('i') == l('c.a') % 2 + 1))
+    chk('rJ', imp(157 <= p <= 318, l('j') == l('d.a') % 2 + 1))
+    chk('rLoHi', imp(p == 160 or 163 <= p <= 318, (l('lo') == l('i') and l('hi') == l('j') and l('i') < l('j')) or
                      (l('lo') == l('j') and l('hi') == l('i') and not l('i') < l('j'))), p)
     chk('rLo1', imp(p == 159, l('lo') == l('i') and l('i') < l('j')))
     chk('rLo2', imp(p == 162, l('lo') == l('j') and not l('i') < l('j')))
     chk('rLt', imp(p == 158, l('i') < l('j'))); chk('rGe', imp(p == 161, not l('i') < l('j')))
-    chk('hl2', imp(171 <= p <= 178 or p == 300, l('hi') != l('lo')))
+    chk('hl2', imp(171 <= p <= 178 or p == 313, l('hi') != l('lo')))
     chk('eW1', imp(70 <= p <= 78, l('eq') == l('i'))); chk('eW2', imp(71 <= p <= 78, l('et') == l('t')))
-    chk('eM1', imp(281 <= p <= 289, l('eq') == l('j'))); chk('eM2', imp(282 <= p <= 289, l('et') == l('nc')))
+    chk('eM1', imp(294 <= p <= 302, l('eq') == l('j'))); chk('eM2', imp(295 <= p <= 302, l('et') == l('nc')))
     chk('uD1a', imp(126 <= p <= 141, l('uq') == l('i'))); chk('uD1b', imp(127 <= p <= 141, l('ut') == l('nc')))
     chk('uD2a', imp(203 <= p <= 218, l('uq') == l('i'))); chk('uD2b', imp(204 <= p <= 218, l('ut') == l('nc')))
-    chk('uMa', imp(267 <= p <= 290, l('uq') == l('i'))); chk('uMb', imp(268 <= p <= 290, l('ut') == l('nc')))
-    chk('uD3a', imp(248 <= p <= 263, l('uq') == l('i'))); chk('uD3b', imp(249 <= p <= 263, l('ut') == l('nc')))
-    chk('dD3a', imp(245 <= p <= 263, l('dq') == l('i'))); chk('dD3b', imp(246 <= p <= 263, l('dt') == l('nc')))
-    chk('rs3', imp(247 <= p <= 261, l('reason') == l('mk')))
-    chk('mkNZ', imp(244 <= p <= 261, l('mk') != 0)); chk('mk0', imp(265 <= p <= 293, l('mk') == 0))
-    chk('uKa', imp(325 <= p <= 339, l('uq') == l('i'))); chk('uKb', imp(326 <= p <= 339, l('ut') == l('kt')))
+    chk('uMa', imp(280 <= p <= 303, l('uq') == l('i'))); chk('uMb', imp(281 <= p <= 303, l('ut') == l('nc')))
+    chk('uD3a', imp(261 <= p <= 276, l('uq') == l('i'))); chk('uD3b', imp(262 <= p <= 276, l('ut') == l('nc')))
+    chk('dD3a', imp(258 <= p <= 276, l('dq') == l('i'))); chk('dD3b', imp(259 <= p <= 276, l('dt') == l('nc')))
+    chk('rs3', imp(260 <= p <= 274, l('reason') == l('mk')))
+    chk('mkNZ', imp(257 <= p <= 274, l('mk') != 0)); chk('mk0', imp(278 <= p <= 306, l('mk') == 0))
+    chk('uKa', imp(338 <= p <= 352, l('uq') == l('i'))); chk('uKb', imp(339 <= p <= 352, l('ut') == l('kt')))
     chk('dD1a', imp(123 <= p <= 141, l('dq') == l('i'))); chk('dD1b', imp(124 <= p <= 141, l('dt') == l('nc')))
     chk('rs1', imp(125 <= p <= 139, l('reason') == 1))
     chk('dD2a', imp(200 <= p <= 218, l('dq') == l('i'))); chk('dD2b', imp(201 <= p <= 218, l('dt') == l('nc')))
     chk('rs2', imp(202 <= p <= 216, l('reason') == 1))
-    chk('nq', imp(110 <= p <= 120 or 187 <= p <= 197 or 229 <= p <= 239, l('nq') == l('i')))
-    chk('ncZ', imp(p in (108, 109, 185, 186, 227, 228), l('nc') == 0))
-    chk('scanNZ', imp(113 <= p <= 118 or 190 <= p <= 195 or 232 <= p <= 237, l('nc') != 0))
-    chk('ncNZ', imp(122 <= p <= 141 or 199 <= p <= 218 or 241 <= p <= 293, l('nc') != 0))
-    chk('rIJ', imp(266 <= p <= 290, l('i') != l('j')))
-    chk('kT', imp(308 <= p <= 348, 1 <= l('kt') <= NTH)); chk('kTc', imp(p == 307, l('kt') < NTH))
-    chk('kR', imp(310 <= p <= 348, l('kr') != 0))
-    chk('kNZ', imp(313 <= p <= 341 or p == 345, l('i') != 0))
-    chk('kQ', imp(312 <= p <= 341 or 345 <= p <= 348, l('i') <= NQ), (p, l('i')))
-    chk('kI2', imp(322 <= p <= 340, l('i2') == l('i')))
+    chk('nq', imp(110 <= p <= 120 or 187 <= p <= 197 or 242 <= p <= 252, l('nq') == l('i')))
+    chk('ncZ', imp(p in (108, 109, 185, 186, 240, 241), l('nc') == 0))
+    chk('scanNZ', imp(113 <= p <= 118 or 190 <= p <= 195 or 245 <= p <= 250, l('nc') != 0))
+    chk('ncNZ', imp(122 <= p <= 141 or 199 <= p <= 218 or 254 <= p <= 306, l('nc') != 0))
+    chk('rIJ', imp(279 <= p <= 303, l('i') != l('j')))
+    chk('kT', imp(321 <= p <= 361, 1 <= l('kt') <= NTH)); chk('kTc', imp(p == 320, l('kt') < NTH))
+    chk('kR', imp(323 <= p <= 361, l('kr') != 0))
+    chk('kNZ', imp(326 <= p <= 354 or p == 358, l('i') != 0))
+    chk('kQ', imp(325 <= p <= 354 or 358 <= p <= 361, l('i') <= NQ), (p, l('i')))
+    chk('kI2', imp(335 <= p <= 353, l('i2') == l('i')))
     chk('rRet', imp(p in (57, 59) or 62 <= p <= 67 or p == 92, l('r') != 0))
     chk('mk56', imp(p == 56, l('mark') != 0))
     chk('r0', imp(45 <= p <= 55, l('r') == 0))
@@ -229,19 +229,19 @@ def globok(g, c):
     chk('awake', imp(p == 87, g_(g, 'state', me) == WAKING))
     chk('st2', imp(p in (83, 86) and l('st2') != BLOCKED, g_(g, 'state', me) == WAKING))
     chk('markW', imp(87 <= p <= 91, g_(g, 'mark', me) != 0))
-    chk('kChk', imp(p == 321 and l('i2') == l('i'), g_(g, 'sqi', l('kt')) == l('i')))
-    chk('markD', imp(140 <= p <= 141 or 217 <= p <= 218 or 262 <= p <= 263, g_(g, 'mark', l('dt')) != 0))
+    chk('kChk', imp(p == 334 and l('i2') == l('i'), g_(g, 'sqi', l('kt')) == l('i')))
+    chk('markD', imp(140 <= p <= 141 or 217 <= p <= 218 or 275 <= p <= 276, g_(g, 'mark', l('dt')) != 0))
     # not a clause of the Lean invariant: the mark the requeue read is the mark still
-    chk('mkEq', imp(244 <= p <= 261, g_(g, 'mark', l('nc')) == l('mk')))
-    chk('markK', imp((p == 323 and l('mk') != 0) or 324 <= p <= 339, g_(g, 'mark', l('kt')) != 0))
+    chk('mkEq', imp(257 <= p <= 274, g_(g, 'mark', l('nc')) == l('mk')))
+    chk('markK', imp((p == 336 and l('mk') != 0) or 337 <= p <= 352, g_(g, 'mark', l('kt')) != 0))
     chk('tk1', imp(held1(c), g_(g, 'lk_owner', lk1(c)) <= l('tk') < g_(g, 'lk_next', lk1(c))))
     chk('cr1', imp(crit1(c), l('tk') == g_(g, 'lk_owner', lk1(c))))
     chk('fr1', imp(fresh1(c), l('sv') <= g_(g, 'lk_owner', lk1(c))))
     chk('tk2', imp(held2(c), g_(g, 'lk_owner', l('hi')) <= l('tk2') < g_(g, 'lk_next', l('hi'))))
     chk('cr2', imp(crit2(c), l('tk2') == g_(g, 'lk_owner', l('hi'))))
     chk('fr2', imp(fresh2(c), l('sv2') <= g_(g, 'lk_owner', l('hi'))))
-    chk('sqiZ', imp(p in (141, 218, 263), g_(g, 'sqi', l('dt')) == 0) and imp(p == 339, g_(g, 'sqi', l('kt')) == 0))
-    chk('mvSqi', imp(p == 272 or 274 <= p <= 290, g_(g, 'sqi', l('nc')) == l('i')))
+    chk('sqiZ', imp(p in (141, 218, 276), g_(g, 'sqi', l('dt')) == 0) and imp(p == 352, g_(g, 'sqi', l('kt')) == 0))
+    chk('mvSqi', imp(p == 285 or 287 <= p <= 303, g_(g, 'sqi', l('nc')) == l('i')))
 
 def holdok(g, L, c):
     p = c['pc']; l = lambda x: L_(c, x); Lq = lambda q: L.get(q, [])
@@ -263,9 +263,9 @@ def holdok(g, L, c):
             adj = any(lq[k] == l('p') and lq[k + 1] == l('nx') for k in range(len(lq) - 1))
             chk('unlH', imp(l('p') != 0, adj) and g_(g, 'prv', l('nx')) == l('ut'))
     chk('scan', imp(scanning(c), l('nc') == 0 or l('nc') in Lq(l('i'))))
-    chk('kOn', imp(322 <= p <= 325, l('kt') in Lq(l('i'))))
+    chk('kOn', imp(335 <= p <= 338, l('kt') in Lq(l('i'))))
     chk('wLink', imp(p == 76 or 78 <= p <= 81, l('t') in Lq(l('i'))))
-    chk('mvOn', imp(291 <= p <= 293, l('nc') in Lq(l('j'))))
+    chk('mvOn', imp(304 <= p <= 306, l('nc') in Lq(l('j'))))
 
 def cross(g, L, V, n):
     Lq = lambda q: L.get(q, [])

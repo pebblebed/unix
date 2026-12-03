@@ -27,7 +27,7 @@ under the source lock, bounded in sleepq_same.lean (`count_same`).
 The kick's retries were not bounded by the cap, nor by anything:
 `sleepq_kick` reads its thread's queue index, takes that queue's
 lock, reads the index again, and goes round if a requeue moved the
-thread meanwhile (pcs 312 to 348), and until 2026-11-15 each round
+thread meanwhile (pcs 325 to 361), and until 2026-11-15 each round
 was one requeue by another CPU, of the same thread, as many as
 asked. The owner chose X11c's (3)(a) (PLAN.md, X12a (ii)): a requeue
 no longer moves a thread whose mark is set

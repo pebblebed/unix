@@ -1022,7 +1022,10 @@ Map of the source tree:
       sleepq.lean        the sleep queues: one doubly linked list per
                          sleepq lock (class sleepq, the lock a blocker
                          holds across the switch), the wait, wake,
-                         requeue and kick, for any number of CPUs; the
+                         requeue (to another channel the move, to the
+                         same one a count; the one term the test calls
+                         and sleepq_gen.lean prints) and kick, for any
+                         number of CPUs; the
                          invariant (each CPU's view: the thread it
                          holds off a list, the words it lets lag, its
                          tickets); sleepq_frame.lean and
@@ -1040,9 +1043,12 @@ Map of the source tree:
                          (threads/thread_wakers.lean): the thread a
                          wake or kick holds is asleep in its wait, on
                          no list, in no other waker's hand;
+                         sleepq_same.lean the same-channel count on a
+                         chain that does not change (count_same);
                          sleepq_gen.lean prints sleepq.c;
                          sleepq_sim.py checks the invariant on random
-                         interleavings
+                         interleavings; sleepq_renum.py the family's
+                         renumbering when the count joined the program
       sleepq.c           generated; sleepq.h (the hash and the wait
                          wrappers, trusted), sleepq_prims.h (the
                          storage, the block, the callout's kick)

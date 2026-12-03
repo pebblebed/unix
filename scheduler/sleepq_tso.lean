@@ -23,18 +23,22 @@ exchange of the thread's lock index, and its loads come before its
 first store, so nothing is loaded there with a store pending. Two
 windows hold loads. The waiter's enqueue reads its lock's tail word
 (72) after clearing its own thread's link. The requeue is the long
-one: it stores a moved thread's new channel last (292, 293), and then
+one: it stores a moved thread's new channel last (305, 306), and then
 goes round its loop with those two stores pending, scanning the list
-(the head at 229, each thread's channel at 232 and 233, its link at
-237), reading the next thread's links (268, 269) and the new list's
-tail (283), eight plain loads in all, before the next exchange.
-Since X12a (ii) it reads the mark of the thread it found (242), a
+(the head at 242, each thread's channel at 245 and 246, its link at
+250), reading the next thread's links (281, 282) and the new list's
+tail (296), eight plain loads in all, before the next exchange.
+Since X12a (ii) it reads the mark of the thread it found (255), a
 word a kick's compare-and-swap writes under no lock and which is
-therefore in no stable set: a fence (241) comes first, so that load
+therefore in no stable set: a fence (254) comes first, so that load
 is made with nothing pending and lies outside every window (`Wsq`
-leaves out 242 and 243). Where the mark is set the requeue ends the
-wait by dequeue_wake, whose two loads (249, 250) are of the thread's
-links, as the move's are.
+leaves out 255 and 256). Where the mark is set the requeue ends the
+wait by dequeue_wake, whose two loads (262, 263) are of the thread's
+links, as the move's are. A requeue to the same channel counts and
+moves nothing (225 to 235): its four plain loads (the head, each
+thread's channel and link) follow the wake share, whose last
+instruction is an exchange or a local's, so they are made with
+nothing pending and lie in no window.
 
 The stable set of a CPU in the requeue's loop is therefore the head
 and the tail of its two locks and the list words of every thread
@@ -95,9 +99,9 @@ and the requeue's loop, from one thread's channel stores round to the
 next thread's exchange, or to the release. -/
 def Wsq (pc : Nat) : Bool :=
   decide ((14 ≤ pc ∧ pc ≤ 19) ∨ (45 ≤ pc ∧ pc ≤ 47) ∨ (71 ≤ pc ∧ pc ≤ 80) ∨
-          (130 ≤ pc ∧ pc ≤ 140) ∨ (207 ≤ pc ∧ pc ≤ 217) ∨ (225 ≤ pc ∧ pc ≤ 241) ∨
-          (244 ≤ pc ∧ pc ≤ 290) ∨
-          (292 ≤ pc ∧ pc ≤ 300) ∨ pc = 303 ∨ (329 ≤ pc ∧ pc ≤ 338))
+          (130 ≤ pc ∧ pc ≤ 140) ∨ (207 ≤ pc ∧ pc ≤ 217) ∨ (238 ≤ pc ∧ pc ≤ 254) ∨
+          (257 ≤ pc ∧ pc ≤ 303) ∨
+          (305 ≤ pc ∧ pc ≤ 313) ∨ pc = 316 ∨ (342 ≤ pc ∧ pc ≤ 351))
 
 set_option maxRecDepth 100000 in
 theorem windows_check : windowsCheck prog Wsq = true := by decide +kernel
@@ -107,30 +111,30 @@ theorem windows : Windows prog (fun pc => Wsq pc = true) := Windows.of_check win
 /-- The waiter's enqueue up to its load of the tail. -/
 def enW (pc : Nat) : Bool := decide (pc = 71 ∨ pc = 72)
 /-- The requeue's loop, up to its releases. -/
-def rqW (pc : Nat) : Bool := decide ((225 ≤ pc ∧ pc ≤ 290) ∨ (292 ≤ pc ∧ pc ≤ 299))
+def rqW (pc : Nat) : Bool := decide ((238 ≤ pc ∧ pc ≤ 303) ∨ (305 ≤ pc ∧ pc ≤ 312))
 
 /-- The plain loads inside a window. -/
 def LD : List (Nat × Ref) :=
-  [(72, tailOf (v "eq")), (229, headOf (v "nq")), (232, wcaOf (v "nc")), (233, wcbOf (v "nc")),
-   (237, nxtOf (v "nc")), (249, prvOf (v "ut")), (250, nxtOf (v "ut")), (268, prvOf (v "ut")),
-   (269, nxtOf (v "ut")), (283, tailOf (v "eq"))]
+  [(72, tailOf (v "eq")), (242, headOf (v "nq")), (245, wcaOf (v "nc")), (246, wcbOf (v "nc")),
+   (250, nxtOf (v "nc")), (262, prvOf (v "ut")), (263, nxtOf (v "ut")), (281, prvOf (v "ut")),
+   (282, nxtOf (v "ut")), (296, tailOf (v "eq"))]
 
 /-- The writes of a head or a tail word: the pc and the local that
 holds the lock's index. -/
 def WH : List (Nat × String) :=
-  [(75, "eq"), (78, "eq"), (130, "uq"), (134, "uq"), (207, "uq"), (211, "uq"), (252, "uq"),
-   (256, "uq"), (271, "uq"),
-   (275, "uq"), (286, "eq"), (289, "eq"), (329, "uq"), (333, "uq")]
+  [(75, "eq"), (78, "eq"), (130, "uq"), (134, "uq"), (207, "uq"), (211, "uq"), (265, "uq"),
+   (269, "uq"), (284, "uq"),
+   (288, "uq"), (299, "eq"), (302, "eq"), (342, "uq"), (346, "uq")]
 
 /-- The writes of a thread's list words (its channel, its links, its
 lock index): the pc and the local that holds the thread. -/
 def WN : List (Nat × String) :=
   [(45, "t"), (46, "t"), (47, "t"), (54, "t"), (71, "et"), (73, "et"), (77, "tl"), (132, "p"),
    (136, "nx"), (137, "ut"), (138, "ut"), (140, "dt"), (209, "p"), (213, "nx"), (214, "ut"),
-   (215, "ut"), (217, "dt"), (254, "p"), (258, "nx"), (259, "ut"), (260, "ut"), (262, "dt"),
-   (273, "p"), (277, "nx"), (278, "ut"), (279, "ut"), (282, "et"),
-   (284, "et"), (288, "tl"), (290, "nc"), (292, "nc"), (293, "nc"), (331, "p"), (335, "nx"),
-   (336, "ut"), (337, "ut"), (338, "kt")]
+   (215, "ut"), (217, "dt"), (267, "p"), (271, "nx"), (272, "ut"), (273, "ut"), (275, "dt"),
+   (286, "p"), (290, "nx"), (291, "ut"), (292, "ut"), (295, "et"),
+   (297, "et"), (301, "tl"), (303, "nc"), (305, "nc"), (306, "nc"), (344, "p"), (348, "nx"),
+   (349, "ut"), (350, "ut"), (351, "kt")]
 
 def isHT (w : String) : Bool := w == "head" || w == "tail"
 def isNode (w : String) : Bool := w == "wca" || w == "wcb" || w == "nxt" || w == "prv" || w == "sqi"
@@ -253,7 +257,7 @@ def Stab (s : Sys n) (j : Fin n) (w : String) (x : Nat) : Prop :=
 a thread's list word by the holder of the lock its index names, or
 while its index names none. -/
 
-theorem own_i {c : Cpu} (hn : ¬ (163 ≤ c.pc ∧ c.pc ≤ 305)) (hc : crit1 c) : ownsQ c (c.l "i") :=
+theorem own_i {c : Cpu} (hn : ¬ (163 ≤ c.pc ∧ c.pc ≤ 318)) (hc : crit1 c) : ownsQ c (c.l "i") :=
   Or.inl ⟨Or.inl hc, by unfold lk1; simp only [hn, ite_false]⟩
 
 theorem lag0 {c : Cpu} (h : ¬ sqiLag c) : (view c).lag = 0 := by simp [view, h]
@@ -267,7 +271,7 @@ theorem getLastD_mem {l : List Nat} (h : l.getLastD 0 ≠ 0) : l.getLastD 0 ∈ 
   · subst e; simp
 
 /-- The requeue's two locks are its `i` and `j`. -/
-theorem lohi {c : Cpu} (hl : LocOK c) (hp : 163 ≤ c.pc ∧ c.pc ≤ 305) :
+theorem lohi {c : Cpu} (hl : LocOK c) (hp : 163 ≤ c.pc ∧ c.pc ≤ 318) :
     (c.l "i" = c.l "lo" ∨ c.l "i" = c.l "hi") ∧ (c.l "j" = c.l "lo" ∨ c.l "j" = c.l "hi") := by
   rcases hl.rLoHi (Or.inr hp) with ⟨e1, e2, -⟩ | ⟨e1, e2, -⟩
   · exact ⟨Or.inl e1.symm, Or.inr e2.symm⟩
@@ -294,18 +298,18 @@ theorem head_owns {s : Sys n} (h : Inv s) (i : Fin n) {x : String}
   · exact readsL_owns hl (Or.inr (Or.inl ⟨Or.inr (by unfold unlMid unlAt; omega), rfl⟩))   -- 134
   · exact readsL_owns hl (Or.inr (Or.inl ⟨Or.inl (by unfold unlPre unlAt; omega), rfl⟩))   -- 207
   · exact readsL_owns hl (Or.inr (Or.inl ⟨Or.inr (by unfold unlMid unlAt; omega), rfl⟩))   -- 211
-  · exact readsL_owns hl (Or.inr (Or.inl ⟨Or.inl (by unfold unlPre unlAt; omega), rfl⟩))   -- 252
-  · exact readsL_owns hl (Or.inr (Or.inl ⟨Or.inr (by unfold unlMid unlAt; omega), rfl⟩))   -- 256
-  · exact readsL_owns hl (Or.inr (Or.inl ⟨Or.inl (by unfold unlPre unlAt; omega), rfl⟩))   -- 271
-  · exact readsL_owns hl (Or.inr (Or.inl ⟨Or.inr (by unfold unlMid unlAt; omega), rfl⟩))   -- 275
-  · exact enq_owns hl (Or.inl (by unfold enqPre enqAt; omega))   -- 286
-  · exact enq_owns hl (Or.inr (by unfold enqPost enqAt; omega))   -- 289
-  · exact readsL_owns hl (Or.inr (Or.inl ⟨Or.inl (by unfold unlPre unlAt; omega), rfl⟩))   -- 329
-  · exact readsL_owns hl (Or.inr (Or.inl ⟨Or.inr (by unfold unlMid unlAt; omega), rfl⟩))   -- 333
+  · exact readsL_owns hl (Or.inr (Or.inl ⟨Or.inl (by unfold unlPre unlAt; omega), rfl⟩))   -- 265
+  · exact readsL_owns hl (Or.inr (Or.inl ⟨Or.inr (by unfold unlMid unlAt; omega), rfl⟩))   -- 269
+  · exact readsL_owns hl (Or.inr (Or.inl ⟨Or.inl (by unfold unlPre unlAt; omega), rfl⟩))   -- 284
+  · exact readsL_owns hl (Or.inr (Or.inl ⟨Or.inr (by unfold unlMid unlAt; omega), rfl⟩))   -- 288
+  · exact enq_owns hl (Or.inl (by unfold enqPre enqAt; omega))   -- 299
+  · exact enq_owns hl (Or.inr (by unfold enqPost enqAt; omega))   -- 302
+  · exact readsL_owns hl (Or.inr (Or.inl ⟨Or.inl (by unfold unlPre unlAt; omega), rfl⟩))   -- 342
+  · exact readsL_owns hl (Or.inr (Or.inl ⟨Or.inr (by unfold unlMid unlAt; omega), rfl⟩))   -- 346
 
 /-- The waiter's own thread, its index naming its lock. -/
 theorem n2 {g : Store} {c : Cpu} {x : String} (hl : LocOK c) (hg : GlobOK g c) (hw : sqWin c)
-    (hx : c.l x = c.l "t") (hcr : crit1 c) (hnr : ¬ (163 ≤ c.pc ∧ c.pc ≤ 305)) :
+    (hx : c.l x = c.l "t") (hcr : crit1 c) (hnr : ¬ (163 ≤ c.pc ∧ c.pc ≤ 318)) :
     g "sqi" (c.l x) = 0 ∨ ownsQ c (g "sqi" (c.l x)) := by
   have _ := hl
   rw [hx, hg.wSqi (Or.inl hw)]
@@ -378,7 +382,7 @@ theorem n6 {s : Sys n} {L : Nat → List Nat} (hc : Cross s.g L (fun c => view (
 
 /-- The thread a requeue is moving: its index names the old lock. -/
 theorem n7 {g : Store} {c : Cpu} {x : String} (hl : LocOK c) (hg : GlobOK g c)
-    (hp : 274 ≤ c.pc ∧ c.pc ≤ 290) (hx : c.l x = c.l "nc") :
+    (hp : 287 ≤ c.pc ∧ c.pc ≤ 303) (hx : c.l x = c.l "nc") :
     g "sqi" (c.l x) = 0 ∨ ownsQ c (g "sqi" (c.l x)) := by
   rw [hx, hg.mvSqi (Or.inr hp)]
   exact Or.inr (mover_owns hl (by omega) (Or.inl rfl))
@@ -387,7 +391,7 @@ theorem n7 {g : Store} {c : Cpu} {x : String} (hl : LocOK c) (hg : GlobOK g c)
 list (`mvOn`, the clause this module added to the invariant). -/
 theorem n8 {s : Sys n} (h : Inv s) {L : Nat → List Nat}
     (hc : Cross s.g L (fun c => view (s.cpu c))) (hh : ∀ c, HoldOK s.g L (s.cpu c)) (i : Fin n)
-    (hp : 291 ≤ (s.cpu i).pc ∧ (s.cpu i).pc ≤ 293) :
+    (hp : 304 ≤ (s.cpu i).pc ∧ (s.cpu i).pc ≤ 306) :
     s.g "sqi" ((s.cpu i).l "nc") = 0 ∨ ownsQ (s.cpu i) (s.g "sqi" ((s.cpu i).l "nc")) := by
   have hown := mover_owns (h.loc i) (by omega) (x := (s.cpu i).l "j") (Or.inr rfl)
   rw [sqi_of_held h hc i hown ((hh i).mvOn hp) (lag0 (by unfold sqiLag; omega))]
@@ -439,45 +443,45 @@ theorem node_owns {s : Sys n} (h : Inv s) (i : Fin n) {x : String}
   · exact n6 hc i (by unfold pending; omega) (by rw [hl.dD2b (by omega), hl.uD2b (by omega)])
       (by rw [hl.uD2b (by omega)]; exact hl.ncNZ (by omega))
       (by rw [hl.uD2a (by omega)]; exact mover_owns hl (by omega) (Or.inl rfl)) (by unfold sqWin; omega)   -- 217
-  · exact n4 h hc hh i (by unfold unlAt; omega)   -- 254
-  · exact n5 h hc hh i (by unfold unlAt; omega)   -- 258
+  · exact n4 h hc hh i (by unfold unlAt; omega)   -- 267
+  · exact n5 h hc hh i (by unfold unlAt; omega)   -- 271
   · exact n6 hc i (by unfold pending; omega) rfl
       (by rw [hl.uD3b (by omega)]; exact hl.ncNZ (by omega))
-      (by rw [hl.uD3a (by omega)]; exact mover_owns hl (by omega) (Or.inl rfl)) (by unfold sqWin; omega)   -- 259
+      (by rw [hl.uD3a (by omega)]; exact mover_owns hl (by omega) (Or.inl rfl)) (by unfold sqWin; omega)   -- 272
   · exact n6 hc i (by unfold pending; omega) rfl
       (by rw [hl.uD3b (by omega)]; exact hl.ncNZ (by omega))
-      (by rw [hl.uD3a (by omega)]; exact mover_owns hl (by omega) (Or.inl rfl)) (by unfold sqWin; omega)   -- 260
+      (by rw [hl.uD3a (by omega)]; exact mover_owns hl (by omega) (Or.inl rfl)) (by unfold sqWin; omega)   -- 273
   · exact n6 hc i (by unfold pending; omega) (by rw [hl.dD3b (by omega), hl.uD3b (by omega)])
       (by rw [hl.uD3b (by omega)]; exact hl.ncNZ (by omega))
-      (by rw [hl.uD3a (by omega)]; exact mover_owns hl (by omega) (Or.inl rfl)) (by unfold sqWin; omega)   -- 262
-  · exact n4 h hc hh i (by unfold unlAt; omega)   -- 273
-  · exact n5 h hc hh i (by unfold unlAt; omega)   -- 277
-  · exact n7 hl hg (by omega) (hl.uMb (by omega))   -- 278
-  · exact n7 hl hg (by omega) (hl.uMb (by omega))   -- 279
-  · exact n7 hl hg (by omega) (hl.eM2 (by omega))   -- 282
-  · exact n7 hl hg (by omega) (hl.eM2 (by omega))   -- 284
-  · exact n3 h hc hh i (by unfold enqAt; omega)   -- 288
-  · exact n7 hl hg (by omega) rfl   -- 290
-  · exact n8 h hc hh i (by omega)   -- 292
-  · exact n8 h hc hh i (by omega)   -- 293
-  · exact n4 h hc hh i (by unfold unlAt; omega)   -- 331
-  · exact n5 h hc hh i (by unfold unlAt; omega)   -- 335
+      (by rw [hl.uD3a (by omega)]; exact mover_owns hl (by omega) (Or.inl rfl)) (by unfold sqWin; omega)   -- 275
+  · exact n4 h hc hh i (by unfold unlAt; omega)   -- 286
+  · exact n5 h hc hh i (by unfold unlAt; omega)   -- 290
+  · exact n7 hl hg (by omega) (hl.uMb (by omega))   -- 291
+  · exact n7 hl hg (by omega) (hl.uMb (by omega))   -- 292
+  · exact n7 hl hg (by omega) (hl.eM2 (by omega))   -- 295
+  · exact n7 hl hg (by omega) (hl.eM2 (by omega))   -- 297
+  · exact n3 h hc hh i (by unfold enqAt; omega)   -- 301
+  · exact n7 hl hg (by omega) rfl   -- 303
+  · exact n8 h hc hh i (by omega)   -- 305
+  · exact n8 h hc hh i (by omega)   -- 306
+  · exact n4 h hc hh i (by unfold unlAt; omega)   -- 344
+  · exact n5 h hc hh i (by unfold unlAt; omega)   -- 348
   · exact n6 hc i (by unfold pending; omega) rfl
       (by rw [hl.uKb (by omega)]; have := hl.kT (by omega); omega)
-      (by rw [hl.uKa (by omega)]; exact own_i (by omega) (by unfold crit1; omega)) (by unfold sqWin; omega)   -- 336
+      (by rw [hl.uKa (by omega)]; exact own_i (by omega) (by unfold crit1; omega)) (by unfold sqWin; omega)   -- 349
   · exact n6 hc i (by unfold pending; omega) rfl
       (by rw [hl.uKb (by omega)]; have := hl.kT (by omega); omega)
-      (by rw [hl.uKa (by omega)]; exact own_i (by omega) (by unfold crit1; omega)) (by unfold sqWin; omega)   -- 337
+      (by rw [hl.uKa (by omega)]; exact own_i (by omega) (by unfold crit1; omega)) (by unfold sqWin; omega)   -- 350
   · exact n6 hc i (by unfold pending; omega) (hl.uKb (by omega)).symm
       (by rw [hl.uKb (by omega)]; have := hl.kT (by omega); omega)
-      (by rw [hl.uKa (by omega)]; exact own_i (by omega) (by unfold crit1; omega)) (by unfold sqWin; omega)   -- 338
+      (by rw [hl.uKa (by omega)]; exact own_i (by omega) (by unfold crit1; omega)) (by unfold sqWin; omega)   -- 351
 
 /-! ## What is loaded in a window is stable -/
 
 /-- A thread on the requeue's first list names that lock. -/
 theorem rq_sqi {s : Sys n} (h : Inv s) {L : Nat → List Nat}
     (hc : Cross s.g L (fun c => view (s.cpu c))) (k : Fin n) {τ : Nat}
-    (hp : 225 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 286) (hτ : τ ∈ L ((s.cpu k).l "i")) :
+    (hp : 238 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 299) (hτ : τ ∈ L ((s.cpu k).l "i")) :
     s.g "sqi" τ = (s.cpu k).l "lo" ∨ s.g "sqi" τ = (s.cpu k).l "hi" := by
   have hl := h.loc k
   rw [sqi_of_held h hc k (mover_owns hl (by omega) (Or.inl rfl)) hτ (lag0 (by unfold sqiLag; omega))]
@@ -637,9 +641,9 @@ theorem lists_mem_tso (hn : n ≤ NTH) (h : ReachT prog (initT n) T) :
 
 /-- Every wake's compare-and-swap finds its thread BLOCKED. -/
 theorem wake_blocked_tso (hn : n ≤ NTH) (h : ReachT prog (initT n) T) (c : Fin n) :
-    ((T.view.cpu c).pc = 141 ∨ (T.view.cpu c).pc = 218 ∨ (T.view.cpu c).pc = 263 →
+    ((T.view.cpu c).pc = 141 ∨ (T.view.cpu c).pc = 218 ∨ (T.view.cpu c).pc = 276 →
       T.view.g "state" ((T.view.cpu c).l "dt") = BLOCKED) ∧
-    ((T.view.cpu c).pc = 339 → T.view.g "state" ((T.view.cpu c).l "kt") = BLOCKED) :=
+    ((T.view.cpu c).pc = 352 → T.view.g "state" ((T.view.cpu c).l "kt") = BLOCKED) :=
   wake_blocked hn (sleepq_tso hn h) c
 
 /-- A thread on a lock's list with its mark set has a kick in flight

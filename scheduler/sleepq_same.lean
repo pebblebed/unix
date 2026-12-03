@@ -7,27 +7,6 @@ set_option warningAsError true
 namespace Scheduler.Sleepq
 open Model Run
 
-/-- Called with the source lock held after the wake share. Each matching
-waiter stays on its channel, including one whose kick is in flight. -/
-private def countMore : Cond := .and (.ne (v "nc") NONE) (.lt (v "moved") (v "nmove"))
-
-private def countOne : Stmt := seqs [
-  .load "wa" (wcaOf (v "nc")),
-  .load "wb" (wcbOf (v "nc")),
-  .ite (.and (.eq (v "wa") (v "c.a")) (.eq (v "wb") (v "c.b")))
-    (.assign "moved" (.add (v "moved") (.lit 1))) .skip,
-  .load "nc" (nxtOf (v "nc"))]
-
-def countSame : Stmt := seqs [
-  .load "nc" (headOf (v "i")),
-  .assign "moved" (.lit 0),
-  .«while» countMore countOne,
-  .assign "done" (.add (v "done") (v "moved"))]
-
-/-- Dispatch by the full channel key. Different channels can share a bucket. -/
-def requeueChannels : Stmt := requeueWith
-  (.ite (.and (.eq (v "c.a") (v "d.a")) (.eq (v "c.b") (v "d.b"))) countSame moveWaiters)
-
 /-- Compare both words, including when several channels hash to one lock. -/
 def matchesChannel (g : Store) (a b t : Nat) : Bool :=
   g "wca" t == a && g "wcb" t == b

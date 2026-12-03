@@ -1017,7 +1017,7 @@ def write_report(sims, path):
             for r in surv:
                 key = f"{name} {r['k']}"
                 auto = auto_reading(s, r)
-                reading = READINGS.get(key)
+                reading = READINGS.get(key) if READ_OF.get(name, s['n']) == s['n'] else None
                 if reading is None and auto is None and name in FALLBACK:
                     reading = FALLBACK[name](r)
                 if reading is None and auto is not None:
@@ -1068,6 +1068,10 @@ def write_report(sims, path):
 # then says "not read" until these are read again.
 READINGS = {}
 FALLBACK = {}
+# The length of the program a simulator's readings below were made of,
+# where its program has changed since and they were not read again:
+# they are then of other mutants, and the report says "not read".
+READ_OF = {'sleepq': 326}
 
 
 def read(name, ks, text):
@@ -1868,6 +1872,10 @@ def tty_rw_fallback(r):
 FALLBACK['tty_rw'] = tty_rw_fallback
 
 SUMMARY = """## Gaps, most serious first
+
+The sleepq entries below (3, 5, 9, part of 11 and 12, and the two
+unsettled ones) name mutants and pcs of the earlier sleepq program;
+see its section. The properties are stated as they were found there.
 
 Each is a property no check of the simulator states, named by the
 survivors that break it; the owner decides which become clauses.

@@ -10,9 +10,9 @@ says of the thread a wake holds at its compare-and-swap, in the form
 the lifetime theorem's join takes it. Nothing is proved again: these
 are clauses of `Cross` (`member`, `pendSt`, `offNot`, `pendU`) read
 at the four instructions that wake: the wake's `sched_wake` (pc
-141), the requeue's two (218, its wake share; 263, where it ends
+141), the requeue's two (218, its wake share; 276, where it ends
 the wait of a thread whose mark is set, since X12a (ii)) and the
-kick's (pc 339).
+kick's (pc 352).
 
 * `wake_takes_one`: the thread in a waker's hand is some CPU's
   thread asleep in its wait (phase 4: it linked itself under the
@@ -38,10 +38,10 @@ open Model
 variable {n : Nat}
 
 /-- At a wake's compare-and-swap. -/
-def atWake (c : Cpu) : Prop := c.pc = 141 ∨ c.pc = 218 ∨ c.pc = 263 ∨ c.pc = 339
+def atWake (c : Cpu) : Prop := c.pc = 141 ∨ c.pc = 218 ∨ c.pc = 276 ∨ c.pc = 352
 
 /-- The thread in a CPU's hand there. -/
-def waking (c : Cpu) : Nat := if c.pc = 339 then c.l "kt" else c.l "dt"
+def waking (c : Cpu) : Nat := if c.pc = 352 then c.l "kt" else c.l "dt"
 
 theorem hand_off {s : Sys n} (hi : Inv s) (c : Fin n) (hp : atWake (s.cpu c)) :
     (view (s.cpu c)).off = waking (s.cpu c) ∧ waking (s.cpu c) ≠ 0 := by

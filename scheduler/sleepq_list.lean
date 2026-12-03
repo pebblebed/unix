@@ -75,8 +75,8 @@ theorem nodup_mid_not_mem {pre post : List Nat} {u : Nat} (hnd : (pre ++ u :: po
 /-- Where a CPU's `HoldOK` reads the lists. -/
 def readsL (c : Cpu) (q : Nat) : Prop :=
   (enqPost c ∧ q = c.l "eq") ∨ ((unlPre c ∨ unlMid c) ∧ q = c.l "uq") ∨ (scanning c ∧ q = c.l "i") ∨
-  ((322 ≤ c.pc ∧ c.pc ≤ 325) ∧ q = c.l "i") ∨ ((c.pc = 76 ∨ (78 ≤ c.pc ∧ c.pc ≤ 81)) ∧ q = c.l "i") ∨
-  ((291 ≤ c.pc ∧ c.pc ≤ 293) ∧ q = c.l "j")
+  ((335 ≤ c.pc ∧ c.pc ≤ 338) ∧ q = c.l "i") ∨ ((c.pc = 76 ∨ (78 ≤ c.pc ∧ c.pc ≤ 81)) ∧ q = c.l "i") ∨
+  ((304 ≤ c.pc ∧ c.pc ≤ 306) ∧ q = c.l "j")
 
 theorem HoldOK.frameL {g : Store} {L L' : Nat → List Nat} {c : Cpu} (h : HoldOK g L c)
     (hf : ∀ q, readsL c q → L' q = L q) : HoldOK g L' c := by
@@ -96,7 +96,7 @@ theorem HoldOK.frameL {g : Store} {L L' : Nat → List Nat} {c : Cpu} (h : HoldO
 
 /-- A CPU reads only the list of a lock it holds. -/
 theorem readsL_owns {c : Cpu} (hl : LocOK c) {q : Nat} (hr : readsL c q) : ownsQ c q := by
-  have own_i : ¬ (163 ≤ c.pc ∧ c.pc ≤ 305) → crit1 c → ownsQ c (c.l "i") := fun hn hc =>
+  have own_i : ¬ (163 ≤ c.pc ∧ c.pc ≤ 318) → crit1 c → ownsQ c (c.l "i") := fun hn hc =>
     Or.inl ⟨Or.inl hc, by unfold lk1; simp only [hn, ite_false]⟩
   unfold readsL enqPost enqAt unlPre unlMid unlAt scanning at hr
   rcases hr with ⟨hp, e⟩ | ⟨hp, e⟩ | ⟨hp, e⟩ | ⟨hp, e⟩ | ⟨hp, e⟩ | ⟨hp, e⟩ <;> subst e
@@ -107,9 +107,9 @@ theorem readsL_owns {c : Cpu} (hl : LocOK c) {q : Nat} (hr : readsL c q) : ownsQ
     · rw [hl.uD1a (by omega)]; exact own_i (by omega) (by unfold crit1; omega)
     · by_cases r2 : c.pc ≤ 218
       · rw [hl.uD2a (by omega)]; exact mover_owns hl (by omega) (Or.inl rfl)
-      · by_cases r3 : c.pc ≤ 263
+      · by_cases r3 : c.pc ≤ 276
         · rw [hl.uD3a (by omega)]; exact mover_owns hl (by omega) (Or.inl rfl)
-        · by_cases r4 : c.pc ≤ 290
+        · by_cases r4 : c.pc ≤ 303
           · rw [hl.uMa (by omega)]; exact mover_owns hl (by omega) (Or.inl rfl)
           · rw [hl.uKa (by omega)]; exact own_i (by omega) (by unfold crit1; omega)
   · by_cases r1 : c.pc ≤ 126
@@ -634,7 +634,7 @@ theorem sqi_of_held {s : Sys n} (h : Inv s) {L : Nat → List Nat} (hc : Cross s
 theorem mid_vac {c : Cpu} (hpc : unlAt c 4 ∨ unlAt c 6) :
     ¬ enqPre c ∧ ¬ (enqAt c 2 ∨ enqAt c 3 ∨ enqAt c 4 ∨ enqAt c 6) ∧ ¬ (enqAt c 3 ∨ enqAt c 4 ∨ enqAt c 6) ∧
     ¬ enqPost c ∧ ¬ unlPre c ∧ ¬ (unlAt c 2 ∨ unlAt c 3 ∨ unlAt c 5) ∧ ¬ scanning c ∧
-    ¬ (322 ≤ c.pc ∧ c.pc ≤ 325) ∧ ¬ (c.pc = 76 ∨ (78 ≤ c.pc ∧ c.pc ≤ 81)) := by
+    ¬ (335 ≤ c.pc ∧ c.pc ≤ 338) ∧ ¬ (c.pc = 76 ∨ (78 ≤ c.pc ∧ c.pc ≤ 81)) := by
   unfold enqPre enqPost enqAt unlPre unlAt scanning at *
   omega
 
@@ -938,7 +938,7 @@ theorem Inv.step_tail {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (q v : Nat)
             unfold enqPre enqAt at hp'
             by_cases hw : (s.cpu c).pc ≤ 81
             · rw [hl.eW1 (by omega)]
-              exact Or.inl ⟨Or.inl (by unfold crit1; omega), by unfold lk1; simp only [show ¬ (163 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 305) by omega, ite_false]⟩
+              exact Or.inl ⟨Or.inl (by unfold crit1; omega), by unfold lk1; simp only [show ¬ (163 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 318) by omega, ite_false]⟩
             · rw [hl.eM1 (by omega)]; exact mover_owns hl (by omega) (Or.inr rfl)
           exact hck (h.excl hc (by rw [e]; exact ho) hown)
       · exact hck (h.excl hc (by rw [e]; exact readsL_owns (h.loc c) (Or.inr (Or.inl ⟨Or.inr hp, rfl⟩))) hown)
@@ -1395,7 +1395,7 @@ theorem enq_owns {c : Cpu} (hl : LocOK c) (he : enqPre c ∨ enqPost c) : ownsQ 
   by_cases hw : c.pc ≤ 81
   · rw [hl.eW1 (by omega)]
     exact Or.inl ⟨Or.inl (by unfold crit1; omega), by
-      unfold lk1; simp only [show ¬ (163 ≤ c.pc ∧ c.pc ≤ 305) by omega, ite_false]⟩
+      unfold lk1; simp only [show ¬ (163 ≤ c.pc ∧ c.pc ≤ 318) by omega, ite_false]⟩
   · rw [hl.eM1 (by omega)]; exact mover_owns hl (by omega) (Or.inr rfl)
 
 theorem owns_range {c : Cpu} (hl : LocOK c) {q : Nat} (h : ownsQ c q) : 1 ≤ q ∧ q ≤ NQ := by
@@ -1407,7 +1407,7 @@ theorem owns_range {c : Cpu} (hl : LocOK c) {q : Nat} (h : ownsQ c q) : 1 ≤ q 
 theorem post_vac {c : Cpu} (hpc : enqAt c 5 ∨ enqAt c 7) :
     ¬ enqPre c ∧ ¬ (enqAt c 2 ∨ enqAt c 3 ∨ enqAt c 4 ∨ enqAt c 6) ∧ ¬ (enqAt c 3 ∨ enqAt c 4 ∨ enqAt c 6) ∧
     ¬ unlPre c ∧ ¬ (unlAt c 2 ∨ unlAt c 3 ∨ unlAt c 5) ∧ ¬ unlMid c ∧ ¬ scanning c ∧
-    ¬ (322 ≤ c.pc ∧ c.pc ≤ 325) := by
+    ¬ (335 ≤ c.pc ∧ c.pc ≤ 338) := by
   unfold enqPre enqAt unlPre unlMid unlAt scanning at *
   omega
 
