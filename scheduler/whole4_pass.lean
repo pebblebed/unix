@@ -5,11 +5,11 @@ import scheduler.whole4_checked
 /-!
 # scheduler/whole4_pass.lean
 
-The whole checked pass (PLAN.md, G8p, Part 2, landing L1 and the
-depth assertion's landing after it): SCHED_MAX of the program the
-kernel runs in the build the kernel is (the default,
-LOCKORDER_CHECK=1), with the lock-order checker's wrappers inside the
-masked pass and inside the work of every holder it waits behind.
+The whole checked pass (PLAN.md, G8p, Part 2, landing L1, the depth
+assertion after it, and PEB-1129's constant-time class lookup):
+SCHED_MAX of the program the kernel runs, with the permanent lock-order
+checker's wrappers inside the masked pass and inside the work of every
+holder it waits behind.
 
 scheduler/whole4_live.lean bounds a pass for any `Costs`. This module
 binds them to concurrency/lockorder_cost.lean's counts of the
@@ -20,27 +20,27 @@ for one queue operation (`PassExtra`), and concludes
 the awaited steps of the model and the checker's source steps
 attached to them come to at most
 
-    SCHED_MAX_C n = DRAIN_BATCH * (96 + 93 n) + 663 + 558 n
+    SCHED_MAX_C n = DRAIN_BATCH * (60 + 93 n) + 447 + 558 n
 
-(`sched_max_c_eq`), 10 383 at four CPUs (`sched_max_c_four`). The
+(`sched_max_c_eq`), 9 591 at four CPUs (`sched_max_c_four`). The
 model's own steps are 4 883 of that (`whole4_live.lean`'s
 `SCHED_MAX 4`); the rest is the checker: 22 acquires' admissions at
-90 each, and a record and a drop, 40, in every tenure counted.
+54 each, and a record and a drop, 40, in every tenure counted.
 
 ## What is charged, and where
 
-* The admission (`admit`): the wrapper's class lookup, its order check
-  against the CPU's record and its way to the ticket
-  (lockorder_cost.lean, `admissionCost`, at most `ADMISSION_RQ
-  MAX_CPUS` = 90 by `admission_le_rq`), at the caller's own
-  `preempt_disable` of an acquire. Only the pass's own acquires are
-  charged: a holder ahead made its admission before it had a ticket,
-  when nobody waited on it. The order check makes a trip a core lock
-  the CPU holds. That it holds at most one where it takes a
-  run-queue-class lock is not assumed: core_check panics otherwise
-  (lockorder.c, RQ_UNDER; the owner, 2026-11-27), and a returning
-  admission's witness carries the test passed (`Admission.gate`). The
-  bound is of a kernel that has not panicked.
+* The admission (`admit`): the wrapper's constant-time class lookup,
+  its order check against the CPU's record and its way to the ticket
+  (lockorder_cost.lean, `admissionCost`, at most `ADMISSION_RQ` = 54
+  by `admission_le_rq`), at the caller's own `preempt_disable` of an
+  acquire. Only the pass's own acquires are charged: a holder ahead made
+  its admission before it had a ticket, when nobody waited on it. The
+  order check makes a trip a core lock the CPU holds. That it holds at
+  most one where it takes a run-queue-class lock is not assumed:
+  core_check panics otherwise (lockorder.c, RQ_UNDER; the owner,
+  2026-11-27), and a returning admission's witness carries the test
+  passed (`Admission.gate`). The bound is of a kernel that has not
+  panicked.
 * The record (`record`): at the step that enters a lock section, of
   the pass's CPU or of the holder it waits on (`recordPath`, 22).
 * The drop (`release`): at the step that advances a queue's owner
@@ -75,44 +75,44 @@ open Model Concurrency.LockOrder
 
 variable {n : Nat} {s : Sys n}
 
-/-- The default build's costs: a tenure of the loop's own, and the
+/-- The kernel's costs: a tenure of the loop's own, and the
 checker's four returning paths. -/
 def CHECKED : Costs :=
-  { core := Whole3.CORE, adm := ADMISSION_RQ Loop.MAXCPUS, record := recordPath.length,
+  { core := Whole3.CORE, adm := ADMISSION_RQ, record := recordPath.length,
     drop := QUEUE_DROP_MAX, serve := servePath.length }
 
 theorem checked_ok : CHECKED.OK := ⟨Nat.le_refl _, by decide⟩
 
-/-- **SCHED_MAX of the running text, checked build.** -/
+/-- **SCHED_MAX of the running text.** -/
 def SCHED_MAX_C (n : Nat) : Nat := SCHED_MAX_OF CHECKED n
 
 theorem sched_max_c_eq (n : Nat) (hn : 0 < n) :
-    SCHED_MAX_C n = DB * (96 + 93 * n) + 663 + 558 * n := by
+    SCHED_MAX_C n = DB * (60 + 93 * n) + 447 + 558 * n := by
   have e : (n - 1) * 93 + 93 = n * 93 := by
     have : n = (n - 1) + 1 := by omega
     rw [this, Nat.succ_mul]; simp
-  have h1 : ADMISSION_RQ Loop.MAXCPUS = 90 := by decide
+  have h1 : ADMISSION_RQ = 54 := by decide
   have h2 : recordPath.length = 22 := by decide
   have h3 : QUEUE_DROP_MAX = 18 := by decide
-  have hTB : TB CHECKED n = 96 + 93 * n := by
+  have hTB : TB CHECKED n = 60 + 93 * n := by
     simp only [TB, LKE, WAIT, Costs.tenure, CHECKED, Whole3.CORE, h1, h2, h3]; omega
-  have hB : B142 CHECKED n = 652 + 558 * n := by
+  have hB : B142 CHECKED n = 436 + 558 * n := by
     simp only [B142, B192, RB, FIN0, LKE, LKP, WAIT, Costs.tenure, CHECKED, Whole3.CORE, h1,
       h2, h3]; omega
   unfold SCHED_MAX_C SCHED_MAX_OF
   rw [hTB, hB]; omega
 
-theorem sched_max_c_four : SCHED_MAX_C 4 = 10383 := by decide
+theorem sched_max_c_four : SCHED_MAX_C 4 = 9591 := by decide
 
 /-- What the same pass would be charged were nothing known of what
 the CPU holds at an acquire, a trip for every entry of a full record:
 the figure before the checker asserted RQ_UNDER, for comparison. -/
 theorem sched_max_unasserted_four :
-    SCHED_MAX_OF { CHECKED with adm := ADMISSION_MAX Loop.MAXCPUS + rqGate.length } 4 = 14343 := by
+    SCHED_MAX_OF { CHECKED with adm := ADMISSION_MAX + rqGate.length } 4 = 13551 := by
   decide
 
-/-- The plain bound at four CPUs, for comparison: the model's steps,
-the build with no checker. -/
+/-- The model's own steps at four CPUs, for comparison (without the
+checker's wrappers). -/
 theorem sched_max_four : SCHED_MAX 4 = 4883 := by decide
 
 /-! ## What a step is charged -/

@@ -825,14 +825,8 @@ theorem thread_exit_straight {n : Nat} {s0 s : Sys n} (k : Fin n)
 
 open Arch.IntrOff in
 /-- intr_off_max.lean, `intr_off_max_4`: the figure at four CPUs, of
-the text the kernel runs in the default build. -/
-theorem intr_off_max_at_4 : INTR_OFF_MAX 4 = 12012 := Arch.IntrOff.intr_off_max_4
-
-open Arch.IntrOff in
-/-- intr_off_max.lean, `intr_off_max_plain_4`: the same text with no
-checker (LOCKORDER_CHECK=0). -/
-theorem intr_off_max_plain_at_4 : INTR_OFF_MAX_OF Build.plain 4 = 6141 :=
-  Arch.IntrOff.intr_off_max_plain_4
+the text the kernel runs. -/
+theorem intr_off_max_at_4 : INTR_OFF_MAX 4 = 11113 := Arch.IntrOff.intr_off_max_4
 
 open Model in
 /-- intr_off_max.lean, `pass` (whole4_pass.lean's `checked_pass_bounded`
@@ -840,7 +834,7 @@ under the chain's constant): a pass of the loop the kernel runs, from
 the drain's first exchange to the return, takes at most PASS_MAX n =
 SCHED_MAX_C n + FPU_SYNC_MAX steps of the CPUs awaited with the
 lock-order checker's source steps at them, SCHED_MAX_C n = DRAIN_BATCH
-* (96 + 93 n) + 663 + 558 n: the drain is in batches, and the cap on
+* (60 + 93 n) + 447 + 558 n: the drain is in batches, and the cap on
 threads is not in it. -/
 theorem intr_pass_bounded {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
     (hr : Reach Scheduler.Whole4.prog (init n) s) (hp : (s.cpu d).pc = 83) {σ : Trace n}
@@ -915,7 +909,7 @@ def interruptLatency : Row where
   guarantee := "Interrupt latency"
   status := .backedInPart
   theorems := [``Arch.IntrOff.chain_bounded, ``Arch.IntrOff.chain_bounded_of,
-    ``Arch.IntrOff.intr_off_max_4, ``Arch.IntrOff.intr_off_max_plain_4,
+    ``Arch.IntrOff.intr_off_max_4,
     ``Arch.IntrOff.pass, ``Arch.IntrOff.pass_of, ``Arch.IntrOff.runnable_work,
     ``Scheduler.Whole4.checked_pass_bounded, ``Scheduler.Whole4.pass_bounded,
     ``Scheduler.Whole4.work_bounded,
@@ -930,10 +924,10 @@ def interruptLatency : Row where
     ``Arch.FpuDefer.sync_bounded, ``Arch.FpuDefer.self_bounded]
   «instance» := [
     "the definition (arch/x86_64/hal/intr_off_max.lean): INTR_OFF_MAX n := INTR_OFF_MAX_OF Build.checked n = max (ALONE_MAX n) (HEAD_MAX n + PASS_MAX n + TAIL_MAX), in the tree's named constants and the number of CPUs (the cap on threads is in no term since X12b); the scope from a CPU's first unmask after boot, panic and halt excepted; the unit model steps of the CPU and of the CPUs it waits on, and the lock-order checker's source steps charged to them (concurrency/lockorder_cost.lean's counts)",
-    "of the text the kernel runs and the build it is (G8p, Part 2, L2, 2026-11-28): the pass and make_runnable_here's enqueue are scheduler/whole4.lean's, the loop whose enqueue reads the thread's level under the queue's lock; Build.checked is LOCKORDER_CHECK=1, what `make` builds and every test boots; Build.plain (LOCKORDER_CHECK=0, which nothing in the tree builds) is 6141 at n = 4; a Build's sched.core, a tenure's cost to those behind it, is a parameter (pass_of, for every Costs the ranking admits)",
+    "of the text the kernel runs (G8p, Part 2, L2, 2026-11-28; PEB-1129, 2026-12-01): the pass and make_runnable_here's enqueue are scheduler/whole4.lean's, the loop whose enqueue reads the thread's level under the queue's lock; Build.checked is the kernel's permanent lock-order checker (LOCKORDER_CHECK=0 removed); a Build's sched.core, a tenure's cost to those behind it, is a parameter (pass_of, for every Costs the ranking admits)",
     "chain_bounded, with no hypothesis since X12d: arithmetic over the definitions, for every n: a Shape is a stretch alone or a head, a pass and a tail, and its cost the sum of its links' constants. It is a theorem of the constants, of no program: no one program has a whole chain",
-    "the pass, as the definition has it: whole4.lean's prog on n ≤ NCPU CPUs, a CheckedPass trace: steps of the CPUs awaited (Aw d), each once and with the checker's work at it by a PassExtra witness; SCHED_MAX_C n = DRAIN_BATCH * (96 + 93 n) + 663 + 558 n, the program's batch of two standing in for DRAIN_BATCH (whole4_live.lean, batch_le); of a kernel whose checker has not panicked (it asserts what the count needs of the locks held: scheduler/Guarantees.lean, \"The scheduler is bounded\")",
-    "the callout lock in the default build: the wrapper's admission before the ticket, at most ADMISSION_CALLOUT = 201 (lockorder_cost.lean, callout_admission_bounded: at most ADAPTIVE_NCLASS trips of the mixed check and CALLOUT_UNDER = 4 of the order check, the second a theorem of the checker's model), and a record and a drop in each tenure (callout_wait_c.lean, lock_wait_charged, of callout.lean's program); CALLOUT_SEG_MAX 4 = 1377",
+    "the pass, as the definition has it: whole4.lean's prog on n ≤ NCPU CPUs, a CheckedPass trace: steps of the CPUs awaited (Aw d), each once and with the checker's work at it by a PassExtra witness; SCHED_MAX_C n = DRAIN_BATCH * (60 + 93 n) + 447 + 558 n, the program's batch of two standing in for DRAIN_BATCH (whole4_live.lean, batch_le); of a kernel whose checker has not panicked (it asserts what the count needs of the locks held: scheduler/Guarantees.lean, \"The scheduler is bounded\")",
+    "the callout lock: the wrapper's admission before the ticket, at most ADMISSION_CALLOUT = 94 (lockorder_cost.lean, callout_admission_bounded: constant-time mixed_check mask and at most CALLOUT_UNDER = 4 trips of the order check, a theorem of the checker's model), and a record and a drop in each tenure (callout_wait_c.lean, lock_wait_charged, of callout.lean's program); CALLOUT_SEG_MAX 4 = 1270",
     "the callout's sections: callout.lean's prog on any n CPUs and any schedule, the CPU's own steps from its ticket's service to past its unmask; CALLOUT_SET_MAX := 25, CALLOUT_CANCEL_MAX := 25, CALLOUT_RUN_MAX := 39 + 13 * CALLOUT_BATCH (a section of the pass, to its unmask; the function is called after it), CALLOUT_BATCH := 16, proposed; none has a term in the number of callouts since X12c (the lists doubly linked and in no order, the pass's walk in batches from a cursor); NCO = 4 callouts in the instance",
     "the ends around a pass (masked_ends.lean): nine straight-line programs written from the trusted C's text, the pass a prim of one step, the CPU's own steps on any run; ENDS_MAX := 13, EXIT_MAX := 12 (thread_exit whole: no loop since X12d)",
     "thread_exit's straight line: thread_life.lean's prog (pcs 44 to 58) and life2.lean's (190 to 202), any n CPUs, any schedule, the CPU's own steps; EXIT_PUSH_MAX := 15 and 13, the mark and six ghost assignments counted, which are no C",
@@ -954,7 +948,7 @@ def interruptLatency : Row where
     "time/INVARIANTS.md, \"Who arms\": two callouts a thread, by reading, so CALLOUTS_MAX; devices (the UART, the PIT)"]
   notCovered := [
     "INTR_OFF_MAX n bounds the sum of the links' constants along a chain (chain_bounded); that a CPU of the kernel is unmasked within it is not a theorem: the links are theorems of different programs in different units (a CPU's own steps; steps of the CPUs awaited) and what joins them is the trusted list. No composed program has a gate, a stub, a pass and a tail.",
-    "No longer owed (X12c): the callout lock's wait, at most n - 1 tenures ahead by the ticket lock's order, is callout_wait.lean's lock_wait_bounded, in steps of the CPUs awaited, and CALLOUT_SEG_MAX n is the way to the ticket (4, read), the wrapper's admission, that wait with its charges and the section (intr_off_max.lean, callout_seg_eq). The sleep queue's sections, owed until X12a, are on no masked chain any more. At n = 4 INTR_OFF_MAX is 12 012 steps (intr_off_max_4), the pass 10 389 of it (pass_max_4: sixteen trips of the drain, X12b, the checker inside each queue operation and each tenure waited behind) and a callout segment 1 377, and the tail 223, 122 of it the return to ring 3 with its callees' steps, re-read and corrected from 40 on 2026-11-28; with no checker 6 141; until 2026-11-28 the figure here was 6 924, of the enqueue before 2026-11-16 and of no checker; before X12b it was 260 915, the pass a drain of THREADS_MAX threads, 259 745; before X12c it was 309 183, four tenures of a callout lock whose sections walked a list of CALLOUTS_MAX 49 284 of that; before X12a (i) 16 339 591, the callout lock's wait behind kicks 16 079 692.",
+    "No longer owed (X12c): the callout lock's wait, at most n - 1 tenures ahead by the ticket lock's order, is callout_wait.lean's lock_wait_bounded, in steps of the CPUs awaited, and CALLOUT_SEG_MAX n is the way to the ticket (4, read), the wrapper's admission, that wait with its charges and the section (intr_off_max.lean, callout_seg_eq). The sleep queue's sections, owed until X12a, are on no masked chain any more. At n = 4 INTR_OFF_MAX is 11 113 steps (intr_off_max_4), the pass 9 597 of it (pass_max_4: sixteen trips of the drain, X12b, the constant-time checker inside each queue operation and each tenure waited behind) and a callout segment 1 270, and the tail 223, 122 of it the return to ring 3 with its callees' steps, re-read and corrected from 40 on 2026-11-28; before PEB-1129 (constant-time core_class and mixed_check) it was 12 012; until 2026-11-28 the figure here was 6 924, of the enqueue before 2026-11-16 and of no checker; before X12b it was 260 915, the pass a drain of THREADS_MAX threads, 259 745; before X12c it was 309 183, four tenures of a callout lock whose sections walked a list of CALLOUTS_MAX 49 284 of that; before X12a (i) 16 339 591, the callout lock's wait behind kicks 16 079 692.",
     "Not in the theorem: a stretch that never unmasks (panic, the stop stub, the halt); boot before a CPU's first unmask; and the message for an unexpected vector (hal/trap.c: a printk masked behind the console lock and the UART's poll, a device, no constant).",
     "The pass's theorem is of n ≤ NCPU = 4 CPUs and twelve thread records; the callout's of four callouts; the definition is written for any n.",
     "With lending off, as the tree is. With a lender in the tree a masked CPU can also wait behind a requeue's tenure: the definition takes the tenure's cost as a parameter (Build.sched.core, at least CORE), so the switch changes an instance; that the lender's own steps keep the pass's ranking is a lemma the switch owes.",
@@ -981,7 +975,7 @@ def preemptibleByDefault : Row where
   notCovered := [
     "A discipline on how the kernel is written, with no theorem possible in the tree as it stands: no model covers the whole kernel's code, its locks or its declarations.",
     "\"Any kernel code may be preempted by a higher-priority thread\": the scheduler's preemption theorems are of its own programs (scheduler/INVARIANTS.md, \"Preemption is bounded\"); that every other piece of code runs preemptible unless it says otherwise is not stated.",
-    "\"No big lock\" and \"each shared datum names its guard at its declaration\" are checked by review; the run-time lock-order check (LOCKORDER_CHECK, concurrency/lockorder.h) checks the order of acquisitions on the runs the tests make, not the naming.",
+    "\"No big lock\" and \"each shared datum names its guard at its declaration\" are checked by review; the run-time lock-order check (concurrency/lockorder.h) checks the order of acquisitions on the runs the tests make, not the naming.",
     "That many threads may be in one entry at once is what the proved modules' test programs exercise (any n CPUs in the same bodies), but only for those modules' bodies."]
 
 /-! ## 8. Interrupts are threads

@@ -145,22 +145,22 @@ file's trusted list). It is the
 single bound from which all responsiveness guarantees in the tree
 are derived: a stub runs within it, and so do the longest spin-lock
 section and a waiting cross-call initiator's masked poll.
-What it is on x86_64 in the default build, since 2026-11-28 (PLAN.md,
-G8p, Part 2): INTR_OFF_MAX n = max (the longest stretch with no pass)
-(the longest head + a pass of the scheduler + the longest tail),
-12 012 steps at four CPUs, 1 400 + 10 389 + 223; with no lock-order
-checker, which nothing builds, 6 141 (1 039 + 4 889 + 213). Theorems
-of the text the kernel runs: the pass (scheduler/whole4_pass.lean:
-the loop whose enqueue reads a thread's level under the queue's
-lock, the checker inside it and inside the tenures it waits behind);
-in the head the callout lock's wait and sections (4 * 293) and its
-two ends (23); in the tail the entry code's 64. By reading: the
-checker's own steps wherever charged (counts of its trusted C, read
-that day), the head's admission (201, its trips a theorem of the
-checker's model) and four steps to the ticket, and the tail's other
-159: the return to ring 3 with its callees (122, re-read that day
-and corrected from 40), its wrapper (10) and the system call's edge
-(27). The terms by reading other than that return and the dispatch
+What it is on x86_64, since 2026-11-28 (PLAN.md, G8p, Part 2) and
+PEB-1129 (2026-12-01, constant-time lock-order lookup and removal of
+LOCKORDER_CHECK=0): INTR_OFF_MAX n = max (the longest stretch with no
+pass) (the longest head + a pass of the scheduler + the longest tail),
+11 113 steps at four CPUs, 1 293 + 9 597 + 223 (before PEB-1129,
+12 012). Theorems of the text the kernel runs: the pass
+(scheduler/whole4_pass.lean: the loop whose enqueue reads a thread's
+level under the queue's lock, the checker inside it and inside the
+tenures it waits behind); in the head the callout lock's wait and
+sections (4 * 293) and its two ends (23); in the tail the entry code's
+64. By reading: the checker's own steps wherever charged (counts of its
+trusted C), the head's admission (94, its trips a theorem of the
+checker's model; constant in ADAPTIVE_NCLASS) and four steps to the
+ticket, and the tail's other 159: the return to ring 3 with its callees
+(122, re-read that day and corrected from 40), its wrapper (10) and the
+system call's edge (27). The terms by reading other than that return and the dispatch
 pair are as counted before and are to be re-derived (PEB-1128).
 Conditional on: a kernel whose checker has not panicked (it asserts
 what the count needs of the locks a CPU holds); lending off; the

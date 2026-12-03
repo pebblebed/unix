@@ -43,7 +43,7 @@ private def sample (late : Bool) : Option (Nat × Nat × Nat) := do
 end CheckedQueueTest
 
 def main : IO Unit := do
-  for (late, expected) in [(false, (132, 160, 334)), (true, (130, 138, 310))] do
+  for (late, expected) in [(false, (132, 160, 333)), (true, (130, 138, 309))] do
     let actual := CheckedQueueTest.sample late
     if actual != some expected then
       throw (IO.userError s!"checked queue (late={late}) expected {expected}, got {actual}")

@@ -41,10 +41,10 @@ least CORE: the lending switch changes an instance, not a
 definition), the callout lock's admission and its record and drop,
 the two entry wrappers, and the longest masked part of a wrapper
 alone. `INTR_OFF_MAX_OF B n` and `chain_bounded_of` are for any
-build; `INTR_OFF_MAX n` is the default build's, `Build.checked`, the
-kernel that `make` builds and every test boots;
-`INTR_OFF_MAX_OF Build.plain n` is LOCKORDER_CHECK=0's, which nothing
-in the tree builds.
+`Build`; `INTR_OFF_MAX n` is the kernel's (`Build.checked`), with the
+permanent lock-order checker (owner decision, 2026-11-28; PEB-1129
+removed `LOCKORDER_CHECK=0` and made `core_class` and `mixed_check`
+constant-time).
 
 The scope and the unit, as the owner ruled (2026-11-15): from a
 CPU's first unmask after boot; panic and halt excepted (they never
@@ -258,15 +258,11 @@ structure Build where
   /-- The longest masked part of a wrapper whose caller is not masked. -/
   wrapper : Nat
 
-/-- LOCKORDER_CHECK=0: nothing wrapped. -/
-def Build.plain : Build :=
-  { sched := Scheduler.Whole4.PLAIN, calloutAdm := 0, callout := ⟨0, 0⟩, dispatch := 0,
-    dispatchBack := 0, userReturn := 0, wrapper := 0 }
-
 open Concurrency.LockOrder in
-/-- The default build, LOCKORDER_CHECK=1: concurrency/lockorder_cost.lean's
-counts. A callout lock's drop is the newest entry's (the segment is
-masked and takes no other lock; by reading). -/
+/-- The kernel's build (permanent lock-order checker; PEB-1129):
+concurrency/lockorder_cost.lean's counts. A callout lock's drop is the
+newest entry's (the segment is masked and takes no other lock; by
+reading). -/
 def Build.checked : Build :=
   { sched := Scheduler.Whole4.CHECKED, calloutAdm := ADMISSION_CALLOUT,
     callout := ⟨recordPath.length, dropCost 1 0⟩, dispatch := dispatchWrapIn.length,
@@ -432,9 +428,9 @@ def ALONE_MAX (n : Nat) : Nat := ALONE_MAX_OF Build.checked n
 /-- **INTR_OFF_MAX**: the longest a CPU runs masked, from its first
 unmask after boot, panic and halt excepted, in model steps of the
 CPU and of the CPUs it waits on and the lock-order checker's source
-steps charged to them, on `n` CPUs, of the text the kernel runs in
-the build `make` builds (LOCKORDER_CHECK=1): the longest stretch
-with no pass, or the longest head, a pass and the longest tail. -/
+steps charged to them, on `n` CPUs, of the text the kernel runs: the
+longest stretch with no pass, or the longest head, a pass and the
+longest tail. -/
 def INTR_OFF_MAX (n : Nat) : Nat := INTR_OFF_MAX_OF Build.checked n
 
 theorem intr_off_max_def (n : Nat) :
@@ -467,33 +463,26 @@ theorem chain_bounded (n : Nat) (c : Shape) : c.cost Build.checked n ≤ INTR_OF
   chain_bounded_of Build.checked n c
 
 /-- The figure at four CPUs, in model steps and the checker's source
-steps: the pass is 10 389 of it, sixteen trips of the drain and the
-pick with the checker inside each queue operation and inside every
-tenure waited behind (`pass_max_4`); the head 1 400, sleep_ticks
-behind four tenures of a callout lock, its admission 201 of that
-(`head_max_4`); the tail 223, the system call's, 122 of it the
-return to ring 3 with its callees counted. Until L2 (2026-11-28) the figure here
-was 6 924, of the enqueue before 2026-11-16 and of no checker, and
-was not a bound on what the kernel ran. Before X12a (i) it was
-16 339 591, the callout lock's wait behind kicks 16 079 715 of that;
-before X12c 309 183; before X12b 260 915. No term has the number of
-callouts or of threads. -/
-theorem intr_off_max_4 : INTR_OFF_MAX 4 = 12012 := by decide +kernel
+steps: the pass is 9 597 of it, sixteen trips of the drain and the
+pick with the constant-time checker inside each queue operation and
+inside every tenure waited behind (`pass_max_4`); the head 1 293,
+sleep_ticks behind four tenures of a callout lock, its admission 94 of
+that (`head_max_4`); the tail 223, the system call's, 122 of it the
+return to ring 3 with its callees counted. Before PEB-1129 (constant-
+time `core_class` and `mixed_check`) this was 12 012. Until L2
+(2026-11-28) the figure here was 6 924, of the enqueue before
+2026-11-16 and of no checker, and was not a bound on what the kernel
+ran. Before X12a (i) it was 16 339 591, the callout lock's wait behind
+kicks 16 079 715 of that; before X12c 309 183; before X12b 260 915. No
+term has the number of callouts, threads, or adaptive lock classes. -/
+theorem intr_off_max_4 : INTR_OFF_MAX 4 = 11113 := by decide +kernel
 
 /-- Its terms at four CPUs: the pass, the largest; the head; the
 tail. -/
-theorem pass_max_4 : PASS_MAX 4 = 10389 := by decide +kernel
-theorem head_max_4 : HEAD_MAX 4 = 1400 := by decide +kernel
+theorem pass_max_4 : PASS_MAX 4 = 9597 := by decide +kernel
+theorem head_max_4 : HEAD_MAX 4 = 1293 := by decide +kernel
 theorem tail_max_is : TAIL_MAX = 223 := by decide +kernel
 theorem exit_max_is : (Head.exit).cost Build.checked 4 = 12 := by decide +kernel
-
-/-- With no checker (LOCKORDER_CHECK=0, which nothing in the tree
-builds): the same text, the wrappers' terms nothing. -/
-theorem intr_off_max_plain_4 : INTR_OFF_MAX_OF Build.plain 4 = 6141 := by decide +kernel
-
-/-- A build that charges no less is bounded by no less: the default
-build's figure bounds the plain build's stretches too. -/
-theorem plain_le_checked_4 : INTR_OFF_MAX_OF Build.plain 4 ≤ INTR_OFF_MAX 4 := by decide +kernel
 
 /-! ## The links, each with its theorem
 
@@ -525,10 +514,10 @@ theorem pass_of (B : Build) (hK : B.sched.OK) {n : Nat} {s : Sys n}
       s σ c) : c ≤ PASS_MAX_OF B n :=
   Nat.le_trans (Scheduler.Whole4.pass_bounded hK hn d hr hp ha) (Nat.le_add_right _ _)
 
-/-- The default build's pass is an expression in `n` and DRAIN_BATCH:
+/-- The kernel's pass is an expression in `n` and DRAIN_BATCH:
 the cap on threads is not in it. -/
 theorem pass_eq (n : Nat) (hn : 0 < n) : PASS_MAX n =
-    Scheduler.WakeBatch.DRAIN_BATCH * (96 + 93 * n) + 663 + 558 * n +
+    Scheduler.WakeBatch.DRAIN_BATCH * (60 + 93 * n) + 447 + 558 * n +
       Arch.FpuDefer.FPU_SYNC_MAX := by
   unfold PASS_MAX PASS_MAX_OF
   rw [show Scheduler.Whole4.SCHED_MAX_OF Build.checked.sched n = Scheduler.Whole4.SCHED_MAX_C n
@@ -543,9 +532,9 @@ theorem runnable_work (B : Build) (hK : B.sched.OK) {n : Nat} {s : Sys n} (d : F
       s σ c) : c ≤ Scheduler.Whole4.WORK_OF B.sched n :=
   Scheduler.Whole4.work_bounded hK d hr hp ha
 
-/-- Both builds' costs are ones the ranking admits. -/
-theorem builds_ok : Build.checked.sched.OK ∧ Build.plain.sched.OK :=
-  ⟨Scheduler.Whole4.checked_ok, Scheduler.Whole4.plain_ok⟩
+/-- The kernel build's costs are ones the ranking admits. -/
+theorem checked_build_ok : Build.checked.sched.OK :=
+  Scheduler.Whole4.checked_ok
 
 /-- The address-space switch's masked stretch, a stretch of its own
 where the switch is entered unmasked (the copy's, hal/user.c's
@@ -614,22 +603,16 @@ theorem callout_seg_eq (B : Build) (n : Nat) (hn : 1 ≤ n) :
   unfold CALLOUT_SEG_OF CALLOUT_TENURE_MAX
   simp only [Nat.add_assoc]
 
-/-- With nothing charged it is the segment as it was. -/
-theorem callout_seg_plain (n : Nat) : CALLOUT_SEG_OF Build.plain n = CALLOUT_SEG_PLAIN n := by
-  simp [CALLOUT_SEG_OF, CALLOUT_SEG_PLAIN, Build.plain]
-
-/-- The callout lock's admission in the default build, by the
-checker's model: over a record its acquires and drops reach, with the
-order check passed, for a thread holding at most ADAPTIVE_NCLASS
-adaptive classes (concurrency/lockorder_cost.lean,
-`callout_admission_bounded`; lockorder_held.lean, `callout_under`). -/
+/-- The callout lock's admission, by the checker's model: over a record
+its acquires and drops reach, with the order check passed
+(concurrency/lockorder_cost.lean, `callout_admission_bounded`;
+lockorder_held.lean, `callout_under`). Constant in ADAPTIVE_NCLASS. -/
 theorem callout_admission {cls : Nat → Concurrency.LockOrder.CoreClass} {h : List Nat}
-    {l mixed : Nat} (reach : Concurrency.LockOrder.HeldReach cls h)
+    {l : Nat} (reach : Concurrency.LockOrder.HeldReach cls h)
     (callout : cls l = .callout)
-    (ok : ∀ e ∈ h, Concurrency.LockOrder.refuses cls e l = false)
-    (hm : mixed ≤ Concurrency.LockOrder.ADAPTIVE_NCLASS) :
-    Concurrency.LockOrder.calloutAdmissionCost mixed h.length ≤ Build.checked.calloutAdm :=
-  Concurrency.LockOrder.callout_admission_bounded reach callout ok hm
+    (ok : ∀ e ∈ h, Concurrency.LockOrder.refuses cls e l = false) :
+    Concurrency.LockOrder.calloutAdmissionCost h.length ≤ Build.checked.calloutAdm :=
+  Concurrency.LockOrder.callout_admission_bounded reach callout ok
 
 theorem callout_run {n : Nat} {s : Sys n} (k : Fin n)
     (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 27)

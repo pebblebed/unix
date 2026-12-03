@@ -39,6 +39,7 @@ setup = r"""
 #include <assert.h>
 #include <setjmp.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,7 +52,7 @@ static _Noreturn void panicked(void) { if (catcher != NULL) longjmp(*catcher, 1)
 struct corelock { uint64_t next, owner; };
 struct ccb { struct corelock rq_lock, pin_lock; uint64_t preempt_count, need_resched; };
 static struct ccb ccb[MAX_CPUS];
-static struct corelock sleepq_lock[NSLEEPQ + 1], callout_lock[MAX_CPUS];
+static struct corelock sleepq_lock[NSLEEPQ + 1];
 static unsigned me, tests, checks, leaf_calls, probes, moves, masks, restores, schedules;
 static bool enabled;
 static uint64_t cpu_id(void) { return me; }
@@ -60,9 +61,9 @@ static void intr_set(bool was) { assert(!enabled); restores++; enabled = was; }
 static void schedule(unsigned why) { assert(why == SCHED_YIELD && !enabled); schedules++; }
 static void pause(void) { abort(); }
 """
-lookup = queue_prefix("static uint64_t core_class(struct corelock *l, void *caller)", "    if (l == &kva_region_lock)")
+lookup = queue_prefix("static uint64_t core_class(struct corelock *l, void *caller)", "    if (l >= &sleepq_lock[0]")
 for field in ["rq_lock", "pin_lock"]:
-    expression = f"l == &ccb[i].{field}"
+    expression = f"off == offsetof(struct ccb, {field})"
     lookup = instrument(lookup, expression, f"(tests++, {expression})")
 mixed = queue_prefix("static void mixed_check(uint64_t c, void *caller)", "    struct thread *t")
 check = function(checker, "static void core_check(struct core_held *h, struct corelock *l, uint64_t c, void *caller)")
@@ -84,9 +85,9 @@ release = instrument(release, "    (void)__atomic_fetch_add", """    assert(mask
     assert(ccb[me].preempt_count == core_held[me].n + 1 && schedules == 0);
     (void)__atomic_fetch_add""")
 
-parts = [*defs, setup, checker[checker.index("enum layer {"):checker.index("static const uint64_t class_key")],
+parts = [*defs, setup, checker[checker.index("enum layer {"):checker.index("/* The bitmask of adaptive classes")],
          checker[checker.index("enum core_class {"):checker.index("static const char *const core_name")],
-         checker[checker.index("static const uint64_t core_key"):checker.index("/* The scheduler's core classes")],
+         checker[checker.index("#define CORE_KEY_KVAREGION"):checker.index("/* The adaptive classes whose being held")],
          leaf, lookup, checker[checker.index("struct core_held {"):checker.index("/* The first core lock")],
          mixed, check, function(prims, "static inline void preempt_disable(void)"),
          function(prims, "static inline void preempt_enable(void)"),
@@ -139,7 +140,7 @@ int main(void) {
         tests = checks = probes = moves = masks = restores = schedules = leaf_calls = 0;
         uint64_t ticket = lock->next;
         __wrap_corelock_acquire(lock);
-        assert(tests == 2 * slot + pin + 1 && checks == depth);
+        assert(tests == pin + 1 && checks == depth);
         assert(leaf_calls == 1 + depth + depth / 2);
         assert(enabled == (bool)was && masks == 5 && restores == 5 && schedules == 0);
         assert(ccb[me].preempt_count == depth + 1 && lock->owner == ticket && lock->next == ticket + 1);

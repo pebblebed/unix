@@ -170,34 +170,23 @@ OBJS := arch/$(ARCH)/boot/boot.o \
 
 LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
 
-# The lock order checked at run time (mk/flags.mk, LOCKORDER_CHECK;
-# concurrency/lockorder.h). The link binds every caller of these nine
-# to concurrency/lockorder.c's __wrap_ functions; the emitted objects
-# are built as with the option off. One core lock is file-local
-# where it is defined (kstack_lock), so the link takes a copy of its
-# object with that one symbol made global (LOCKORDER_GLOBAL: the
-# copy's sections are the object's, byte for byte). The stamp's name
-# carries the value, so a change of it rebuilds every object.
-LOCKORDER_STAMP := build/lockorder-$(LOCKORDER_CHECK).stamp
-LOCKORDER_GLOBAL :=
-ifeq ($(LOCKORDER_CHECK),1)
+# The lock order checked at run time (concurrency/lockorder.h), a
+# permanent part of the kernel (owner decision, 2026-11-28). The link
+# binds every caller of these nine to concurrency/lockorder.c's __wrap_
+# functions; the emitted objects stand outside them unchanged. One core
+# lock is file-local where it is defined (kstack_lock), so the link
+# takes a copy of its object with that one symbol made global
+# (LOCKORDER_GLOBAL: the copy's sections are the object's, byte for
+# byte).
 OBJS += concurrency/lockorder.o
 LOCKORDER_LDFLAGS := --wrap=adaptive_acquire --wrap=adaptive_release \
                      --wrap=thread_exit --wrap=user_return_prepare --wrap=intr_dispatch \
                      --wrap=corelock_acquire --wrap=corelock_release \
                      --wrap=corelock_serve --wrap=xcall_issue
 LOCKORDER_GLOBAL := vm/kstack.o
-endif
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
 all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck corelocksites sealcheck contractpin
-
-$(LOCKORDER_STAMP):
-	@mkdir -p build
-	@rm -f build/lockorder-*.stamp
-	@touch $@
-
-$(OBJS): $(LOCKORDER_STAMP)
 
 build/lockorder/vm/kstack.o: vm/kstack.o
 	@mkdir -p $(dir $@)

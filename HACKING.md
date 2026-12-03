@@ -99,12 +99,13 @@ builds and post-link audits:
    - `tools/contractpin.py` against `concurrency/adaptive_contract.pin`
      (pinned contract statements and axioms have not drifted).
 
-**Lock-order checker (permanent; `LOCKORDER_CHECK=1` default, `[PEB-1129]`
-retires `=0`).** `ld.lld --wrap` wraps adaptive locks, core locks,
-`xcall_issue`, `thread_exit`, `user_return_prepare`, and `intr_dispatch`
-with `concurrency/lockorder.c`. Scheduler core locks (`sleepq`, `rq`)
-are leaves (exempt under adaptive locks; taking another core lock under
-them panics). A new core lock address must be registered in
+**Lock-order checker (permanent, `[PEB-1129]`).** `ld.lld --wrap` wraps
+adaptive locks, core locks, `xcall_issue`, `thread_exit`,
+`user_return_prepare`, and `intr_dispatch` with
+`concurrency/lockorder.c`. Class lookup (`core_class`) and the mixed
+check (`mixed_check`) are constant-time. Scheduler core locks (`sleepq`,
+`rq`) are leaves (exempt under adaptive locks; taking another core lock
+under them panics). A new core lock address must be registered in
 `lockorder.c`'s `core_class` or boot panics.
 
 

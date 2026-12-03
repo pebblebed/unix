@@ -54,9 +54,17 @@ carry) when used.
 
 **Recent core completions (2026-11-28 to 2026-12-01)**:
 - **Scheduler proof port (`[PEB-1095]`, `whole4*`) — DONE**: safety,
-  pass bounds (`SCHED_MAX_C 4 = 10,383` checked / `4,883` unchecked),
-  `INTR_OFF_MAX` (`12,012` checked / `6,141` unchecked at 4 CPUs),
-  liveness, tick/IPI, TSO, and doc restatements (`L1`–`L4`) all landed.
+  pass bound (`SCHED_MAX_C 4 = 9,591`, `4,883` of it the scheduler's
+  own steps), `INTR_OFF_MAX` (`11,113` at 4 CPUs), liveness,
+  tick/IPI, TSO, and doc restatements (`L1`–`L4`) all landed.
+- **The lock-order checker made constant-time (`[PEB-1129]`)**: a
+  lock's class comes from its address and the mixed check is one
+  precomputed mask (`concurrency/lockorder.c`, trusted C, counted
+  in `concurrency/lockorder_cost.lean`). `LOCKORDER_CHECK=0` and
+  `Build.plain` are gone: the kernel has one build. `SCHED_MAX_C 4`
+  fell from 10,383 to 9,591 and `INTR_OFF_MAX 4` from 12,012 to
+  11,113. Open: no test ties the mask's keys to
+  `concurrency/LOCKORDER` (`[PEB-1147]`).
 - **Sealed adaptive lock (`[PEB-1115]`, `[PEB-1124]`, `[PEB-1125]`
   pt. 1) — DONE**: clients prove against the pinned contract
   (`concurrency/adaptive_contract.pin`) with no hardcoded client PCs;
@@ -139,12 +147,10 @@ Linear and `doc/plan-board.html`):
 3. **Audit hand-counted `INTR_OFF_MAX` terms (`[PEB-1128]`)**:
    return-to-ring-3 was off by 3x (40 -> 122); re-derive the remaining
    5–6 hand-counted terms.
-4. **Make lock-order checker cheap (`[PEB-1129]`)**: constant-time
-   class lookup and remove `LOCKORDER_CHECK=0` (owner decision,
-   2026-11-28). Done in pull request 1, not merged: reviewed, and
-   the whole gate passes on it merged onto `110e422`; it takes
-   `INTR_OFF_MAX` at 4 CPUs from 12,012 to 11,113. The 16-class cap
-   (`[PEB-1118]`) is the same code.
+4. **The lock-order checker's 16-class cap (`[PEB-1118]`)** and a
+   test that ties its mask to `concurrency/LOCKORDER`
+   (`[PEB-1147]`); the checker itself is now constant-time
+   (`[PEB-1129]`, done).
 5. **Lending follow-ups**: `lent` is joined to the scheduler's
    `prio_bounded` (`[PEB-1138]`, `lending_joined`); left of it
    (`[PEB-1142]`), the requeue's stretch as a third side of the joint
@@ -256,8 +262,8 @@ Standing decisions
   is handed the lock at the next release (`[PEB-1144]`).
 - **Strict priority is the liveness promise** (2026-12-02): a level
   waits while a better one is runnable on its CPU (`[PEB-1137]`).
-- **Lock-order checker is permanent** (2026-11-28): make its class
-  lookup constant-time and remove `LOCKORDER_CHECK=0` (`[PEB-1129]`).
+- **Lock-order checker is permanent** (2026-11-28): its lookup is
+  constant-time and there is no build without it (`[PEB-1129]`).
 - **Hardware assumptions count as backed** (2026-11-28): a guarantee
   whose only remaining gap is a named hardware assumption (from one
   centralized list) counts as `backed`.
@@ -287,7 +293,7 @@ Milestone summary
 | Boot, SMP, APIC, interrupts, handoff (M1–M6) | Done | 4-CPU QEMU TCG; `arch/x86_64/` |
 | Scheduler core, wake batching, sleepq, `INTR_OFF_MAX` | Core done | `[PEB-1128]`, `[PEB-1130]`, `[PEB-1143]` |
 | Adaptive lock, contracts & seal, priority lending | Proved with open qualifications | Contract sealed; `[PEB-1098]` proved, joined to the scheduler under an assumed interface (`[PEB-1138]`), nested holders covered (`[PEB-1139]`); open `[PEB-1140]`–`[PEB-1142]`, `[PEB-1144]`; switch `[PEB-1099]` awaits `[PEB-1125]` pt. 2, `[PEB-1142]`, `[PEB-1144]` |
-| Lock-order checker | Permanent | Optimize & drop unchecked build (`[PEB-1129]`) |
+| Lock-order checker | Permanent, constant-time | `[PEB-1129]` done; `[PEB-1118]`, `[PEB-1147]` open |
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |
 | Threads, processes, `mm`, exec, signals | Mostly done | `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |
 | VFS, fd tables, vnodes, pipes, `epoll`/`poll`, TTY | Mostly done | Contracts & joins: `[PEB-1123]`/`[PEB-1078]` |

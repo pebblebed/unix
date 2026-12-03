@@ -20,16 +20,16 @@ chosen it is recorded here, with how it was obtained.
                  L2, all 2026-11-28). The kernel's enqueue since
                  2026-11-16 is sched_enqueue_lent
                  (scheduler/runqueue3.c: it reads the thread's level
-                 under the queue's lock), and the default build
-                 (LOCKORDER_CHECK=1, what `make` builds and every test
-                 boots) binds every caller of corelock_acquire,
+                 under the queue's lock), and the kernel permanently
+                 binds every caller of corelock_acquire,
                  corelock_release, corelock_serve, intr_dispatch and
                  user_return_prepare to concurrency/lockorder.c's
-                 wrappers, whose work runs wherever the caller runs.
-                 Until L2 the expression had the pass of the loop before
-                 (scheduler/whole3_live.lean) and no term for a wrapper
-                 but the check alone: its 6 924 at n = 4 was not a bound
-                 on what the kernel ran. Now the pass and
+                 wrappers (owner decision, 2026-11-28; PEB-1129 removed
+                 LOCKORDER_CHECK=0), whose work runs wherever the caller
+                 runs. Until L2 the expression had the pass of the loop
+                 before (scheduler/whole3_live.lean) and no term for a
+                 wrapper but the check alone: its 6 924 at n = 4 was not
+                 a bound on what the kernel ran. Now the pass and
                  make_runnable_here's enqueue are
                  scheduler/whole4.lean's, and every link in which a
                  wrapper runs masked has its steps: the definition takes
@@ -37,18 +37,16 @@ chosen it is recorded here, with how it was obtained.
                  scheduler's Costs, the callout lock's admission and its
                  record and drop, the two entry wrappers, the longest
                  masked part of a wrapper alone), INTR_OFF_MAX_OF B n
-                 and chain_bounded_of are for any build, and
-                 INTR_OFF_MAX n is Build.checked's, the default build's.
-                 Build.plain is LOCKORDER_CHECK=0's, which nothing in
-                 the tree builds: 6 141 at n = 4 (intr_off_max_plain_4).
+                 and chain_bounded_of are for any `Build`, and
+                 INTR_OFF_MAX n is Build.checked's, the kernel's.
                  The pass (scheduler/whole4_pass.lean,
                  checked_pass_bounded; scheduler/INVARIANTS.md, "The
                  scheduler is bounded", has the expression and its
                  terms): on n <= NCPU CPUs, in steps of the CPUs awaited
                  plus the checker's source steps charged to them,
-                 SCHED_MAX_C n = DRAIN_BATCH * (96 + 93 n) + 663 + 558
-                 n, 10 383 at n = 4; 4 883 with no checker. Nothing is
-                 assumed of what the pass's CPU holds: the checker
+                 SCHED_MAX_C n = DRAIN_BATCH * (60 + 93 n) + 447 + 558
+                 n, 9 591 at n = 4 (4 883 in model steps alone). Nothing
+                 is assumed of what the pass's CPU holds: the checker
                  panics where a run-queue-class lock is taken over more
                  than RQ_UNDER = 1 core lock, and where the lock a
                  finish serves is not the one core lock held
@@ -56,8 +54,8 @@ chosen it is recorded here, with how it was obtained.
                  owner, 2026-11-27: a panic before a state nobody has
                  read), so the bound is of a kernel that has not
                  panicked, and each admission is charged one trip of the
-                 order check (ADMISSION_RQ MAX_CPUS = 90: the class
-                 lookup's scan of MAX_CPUS slots is 45 of it). Measured
+                 order check (ADMISSION_RQ = 54: constant-time ccb[]
+                 offset lookup, 9, independent of MAX_CPUS, PEB-1129). Measured
                  before the assertion was placed, over every boot case
                  and every differential program (110 boots): no
                  run-queue-class acquire over more than one, the one a
@@ -156,13 +154,13 @@ chosen it is recorded here, with how it was obtained.
                    store since X12d; of the emitted program itself,
                    threads/thread_exit_bound.lean, exit_bounded)
                    CALLOUT_SEG_MAX n = CALLOUT_ENTER_MAX (4, R: the mask
-                   to the ticket) + ADMISSION_CALLOUT (201: the
-                   wrapper's admission before the ticket; T of the
-                   checker's model for the order check's trips, at most
-                   CALLOUT_UNDER = 4, lockorder_held.lean,
-                   callout_under; R for the count of the path and for
-                   the mixed check's trips, at most ADAPTIVE_NCLASS =
-                   16, 112 of the 201) + n * (6 + CALLOUT_SECTION_MAX +
+                   to the ticket) + ADMISSION_CALLOUT (94: the wrapper's
+                   admission before the ticket; T of the checker's model
+                   for the order check's trips, at most CALLOUT_UNDER =
+                   4, lockorder_held.lean, callout_under; R for the
+                   count of the path, with mixed_check a single bitmask
+                   test independent of ADAPTIVE_NCLASS, PEB-1129) + n *
+                   (6 + CALLOUT_SECTION_MAX +
                    22 + 18): the end of a spin, a section, the wrapper's
                    record and its drop, for its own tenure and for at
                    most n - 1 ahead, T (time/callout_wait_c.lean,
@@ -174,8 +172,8 @@ chosen it is recorded here, with how it was obtained.
                    of the CPUs whose tickets are served first;
                    intr_off_max.lean, callout_seg_eq;
                    time/callout_wait.lean, lock_wait_bounded, is the
-                   same with nothing charged, since X12c). 1 377 at n =
-                   4; 1 016 with no checker. Until then the n - 1
+                   same with nothing charged, since X12c). 1 270 at n =
+                   4 (1 016 in model steps alone). Until then the n - 1
                    tenures were the ticket lock's order by reading,
                    proved of the run queue's lock only;
                    CALLOUT_SECTION_MAX = 39 + 13 * CALLOUT_BATCH, T
@@ -264,15 +262,16 @@ chosen it is recorded here, with how it was obtained.
                  dispatch pair and the checker's counts) are as
                  counted before, a callee one step where their lines
                  say so, and are to be re-derived: PEB-1128.
-                 At n = 4 the expression is 12 012 steps
-                 (intr_off_max_4): the head 1 400 (sleep_ticks and a
-                 callout segment of 1 377: the wrapper's admission, 201,
+                 At n = 4 the expression is 11 113 steps
+                 (intr_off_max_4): the head 1 293 (sleep_ticks and a
+                 callout segment of 1 270: the wrapper's admission, 94,
                  four tenures of the callout lock, each at most 293, and
-                 the four steps to the ticket), the pass 10 389 (sixteen
-                 trips of the drain at 468, and 2 901), the tail 223
-                 (pass_max_4, head_max_4, tail_max_is). With no checker,
-                 6 141. Until L2 (2026-11-28) the figure here was 6 924,
-                 of the enqueue before 2026-11-16 and of no checker.
+                 the four steps to the ticket), the pass 9 597 (sixteen
+                 trips of the drain at 432, and 2 685), the tail 223
+                 (pass_max_4, head_max_4, tail_max_is). Before PEB-1129
+                 it was 12 012. Until L2 (2026-11-28) the figure here
+                 was 6 924, of the enqueue before 2026-11-16 and of no
+                 checker.
                  Before X12b it was 260 915, the pass 259 745 of it, a
                  drain of THREADS_MAX = 1024 threads. Before X12c it was
                  309 183, the head 49 307 (each tenure a walk of
@@ -3707,7 +3706,7 @@ establishes is taken as an axiom by everything that runs after it.
     due); a callout's function takes no callout lock and arms no
     callout.
   concurrency/lockorder.c, the lock order checked at run time
-    (LOCKORDER_CHECK, on unless a build says 0; lockorder.h). Trusted
+    (permanent, lockorder.h; PEB-1129). Trusted
     C around the emitted calls, bound to every caller of
     adaptive_acquire, adaptive_release, thread_exit,
     user_return_prepare, intr_dispatch, corelock_acquire,

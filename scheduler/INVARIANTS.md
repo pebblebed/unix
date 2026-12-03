@@ -111,9 +111,9 @@ higher-priority thread sleeps on runs at least at that priority, or
 a thread of at least that priority is on its way to lend it.
 (concurrency/INVARIANTS.md)
 
-Checked core locks. In the default build (LOCKORDER_CHECK=1), on the
-paths that return, a CPU holding a run-queue lock takes no other core
-lock, so the lock is the newest entry of its record when released.
+Checked core locks. On the paths that return, a CPU holding a
+run-queue lock takes no other core lock, so the lock is the newest
+entry of its record when released.
 (concurrency/INVARIANTS.md, the end of "Rank order")
 
 Wakeups are not lost. Every wakeup results in the thread being inserted
@@ -1016,21 +1016,23 @@ served tenure's cost to those behind it), is within
 51; n at most NCPU): DRAIN_BATCH + 6 queue operations, each at most
 adm + n * (core + record + drop) with its own tenure among the n,
 and the pass's own steps between them. Its instances:
-  with nothing charged (the build with LOCKORDER_CHECK=0, and the
-  model's own steps), SCHED_MAX n = DRAIN_BATCH * (6 + 53 * n) + 123
+  with nothing charged (the model's own steps, for comparison),
+  SCHED_MAX n = DRAIN_BATCH * (6 + 53 * n) + 123
   + 318 * n (`schedule_bounded`, `sched_max_eq`): 4 883 at n = 4.
   It is below whole3_live's expression although the section is 19
   longer, because that ranking budgeted n tenures ahead of a ticket
   and this one the n - 1 there can be (`wait_le`);
-  in the default build, with concurrency/lockorder_cost.lean's
-  counts (record 22; drop 18 of a run-queue lock, the newest held;
-  admission ADMISSION_RQ MAX_CPUS = 90: the class lookup's scan of
-  the MAX_CPUS slots, 45; the way in and to the ticket, 30; the
-  test below, 3; one trip of the order check, 12),
-  SCHED_MAX_C n = DRAIN_BATCH * (96 + 93 * n) + 663 +
-  558 * n (`checked_pass_bounded`, `sched_max_c_eq`), 10 383 at
-  n = 4 (`sched_max_c_four`). The order check makes a trip a core
-  lock the CPU holds, and nothing is assumed of how many those are:
+  with the permanent lock-order checker's counts
+  (concurrency/lockorder_cost.lean: record 22; drop 18 of a run-queue
+  lock, the newest held; admission ADMISSION_RQ = 54: constant-time
+  ccb[] offset lookup, 9, independent of MAX_CPUS; the way in and to
+  the ticket, 30; the test below, 3; one trip of the order check, 12;
+  PEB-1129),
+  SCHED_MAX_C n = DRAIN_BATCH * (60 + 93 * n) + 447 +
+  558 * n (`checked_pass_bounded`, `sched_max_c_eq`), 9 591 at
+  n = 4 (`sched_max_c_four`; 10 383 before PEB-1129). The order check
+  makes a trip a core lock the CPU holds, and nothing is assumed of
+  how many those are:
   the checker panics where a run-queue-class lock is taken over
   more than RQ_UNDER = 1 core lock (concurrency/lockorder.c,
   core_check's first test, since 2026-11-28; the owner, 2026-11-27:
@@ -1039,7 +1041,7 @@ and the pass's own steps between them. Its instances:
   serve. So the bound is of a kernel that has not panicked, and
   the witness of a returning admission carries the test passed
   (whole4_checked.lean, `Admission.gate`). Were a trip charged for
-  every entry of the record, 16, the same pass would be 14 343
+  every entry of the record, 16, the same pass would be 13 551
   (`sched_max_unasserted_four`).
 The finish's corelock_serve is the wrapper's and then the real serve,
 one `prim` step of the program. The wrapper panics unless the lock is

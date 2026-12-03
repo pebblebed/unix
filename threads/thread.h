@@ -172,13 +172,11 @@ struct thread {
     uint64_t place;                      /* the turn of the next thread it makes, plus one; 0 before
                                             its first (scheduler/sched.c, make_runnable). The
                                             thread's own */
-#if LOCKORDER_CHECK
     uint64_t lock_classes;               /* the adaptive classes it holds, bit enum adaptive_class,
                                             and the interrupt and exception entries it is inside
-                                            (concurrency/lockorder.c, a debug check); last, where no
-                                            offset moves. The thread's own */
+                                            (concurrency/lockorder.c); last, where no offset moves.
+                                            The thread's own */
     uint64_t lock_entries;
-#endif
 };
 
 /* The exec buffer: the path and the packed argument and environment

@@ -47,19 +47,23 @@ defs = [re.search(r"(?m)^#define MAX_CPUS \d+.*$", ccb)[0],
         re.search(r"(?m)^#define CORE_DEPTH \d+$", checker)[0],
         re.search(r"(?m)^#define RQ_UNDER \d+$", checker)[0]]
 assert re.search(r"def RQ_UNDER : Nat := (\d+)", model)[1] == defs[-1].split()[-1], "RQ_UNDER"
-# lockorder_cost.lean's ADAPTIVE_NCLASS, the most trips of mixed_check,
-# is adaptive.h's: the enumerators before ADAPTIVE_NCLASS.
+# Every enum adaptive_class before ADAPTIVE_NCLASS must be listed in
+# CORE_FORBID (also checked at compile time by _Static_assert).
 adaptive = (root / "concurrency/adaptive.h").read_text()
-cost = (root / "concurrency/lockorder_cost.lean").read_text()
 names = re.search(r"enum adaptive_class \{([^}]*)\}", adaptive)[1]
 names = [x.split("=")[0].strip() for x in re.sub(r"/\*.*?\*/", "", names, flags=re.S).split(",")]
 names = [x for x in names if x]
 assert names[-1] == "ADAPTIVE_NCLASS", names
-assert int(re.search(r"def ADAPTIVE_NCLASS : Nat := (\d+)", cost)[1]) == len(names) - 1, "ADAPTIVE_NCLASS"
+forbid_block = re.search(r"#define CORE_FORBID\(ckey\) \((.*?)\)\n", checker, flags=re.S)[1]
+forbid_names = re.findall(r"FORBID_IF\((\w+),", forbid_block)
+assert set(forbid_names) == set(names[:-1]) and len(forbid_names) == len(names) - 1, (
+    f"CORE_FORBID {forbid_names} against enum adaptive_class {names[:-1]}"
+)
 setup = r"""
 #include <assert.h>
 #include <setjmp.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -274,6 +278,16 @@ int main(void)
     for (unsigned i = 0; i < CORE_NCLASS; i++)
         if (core_leaf(i) != LEAF(i))
             fail("core_leaf against CoreClass.leaf");
+    /* A non-lock field inside ccb[] must not match CORE_RQ. */
+    {
+        jmp_buf here;
+        catcher = &here;
+        if (setjmp(here) == 0) {
+            (void)core_class((struct corelock *)&ccb[0].preempt_count, NULL);
+            fail("core_class accepted a non-lock address inside ccb[]");
+        }
+        catcher = NULL;
+    }
     add(sleepq_lock, NSLEEPQ + 1);
     add(callout_lock, CPUS);
     for (unsigned i = 0; i < CPUS; i++) {
@@ -318,9 +332,9 @@ int main(void)
 
 leaf_test = " || ".join(f"(c) == CORE_{name.upper()}" for name in leaves)
 parts = [*defs, setup, f"#define LEAF(c) ({leaf_test})",
-         checker[checker.index("enum layer {"):checker.index("static const uint64_t class_key")],
+         checker[checker.index("enum layer {"):checker.index("/* The bitmask of adaptive classes")],
          checker[checker.index("enum core_class {"):checker.index("static const char *const core_name")],
-         checker[checker.index("static const uint64_t core_key"):checker.index("/* The scheduler's core classes")],
+         checker[checker.index("#define CORE_KEY_KVAREGION"):checker.index("/* The adaptive classes whose being held")],
          function(checker, "static bool core_leaf(uint64_t c)"),
          function(checker, "static uint64_t core_class(struct corelock *l, void *caller)"),
          checker[checker.index("struct core_held {"):checker.index("/* The first core lock")],

@@ -74,47 +74,31 @@ theorem forward_count (h : Forward n i moves) : moves = n - i := by
   | done hi => omega
   | next hi _ ih => omega
 
-/-- core_class checks the regular lock then the pinned lock at each
-CPU. A hit terminates the walk immediately, including on the last CPU. -/
-inductive QueueLookup (rq pin : Nat → Nat) (key limit : Nat) : Nat → Nat → Prop where
-  | regular {i} : i < limit → rq i = key → QueueLookup rq pin key limit i 1
-  | pinned {i} : i < limit → rq i ≠ key → pin i = key → QueueLookup rq pin key limit i 2
-  | next {i tests} : i < limit → rq i ≠ key → pin i ≠ key →
-      QueueLookup rq pin key limit (i + 1) tests → QueueLookup rq pin key limit i (2 + tests)
+/-- core_class locates a run-queue lock in constant time by its byte
+offset within ccb[]: regular matches the first offset test (1 test),
+pinned matches the second (2 tests). Independent of MAX_CPUS (PEB-1129). -/
+inductive QueueLookup (rqOff pinOff off : Nat) : Nat → Prop where
+  | regular : off = rqOff → QueueLookup rqOff pinOff off 1
+  | pinned : off ≠ rqOff → off = pinOff → QueueLookup rqOff pinOff off 2
 
-theorem queue_lookup_bounded (h : QueueLookup rq pin key limit i tests) :
-    tests ≤ 2 * (limit - i) := by
-  induction h with
-  | regular hi _ => omega
-  | pinned hi _ _ => omega
-  | next hi _ _ _ ih => omega
+theorem queue_lookup_bounded {rqOff pinOff off tests}
+    (h : QueueLookup rqOff pinOff off tests) : tests ≤ 2 := by
+  cases h <;> omega
 
-theorem queue_lookup_exists (present : ∃ j, i ≤ j ∧ j < limit ∧ (rq j = key ∨ pin j = key)) :
-    ∃ tests, QueueLookup rq pin key limit i tests := by
-  obtain ⟨j, start, last, member⟩ := present
-  have room : i < limit := by omega
-  by_cases regular : rq i = key
-  · exact ⟨1, .regular room regular⟩
-  by_cases pinned : pin i = key
-  · exact ⟨2, .pinned room regular pinned⟩
-  have distinct : i ≠ j := by
-    intro same; cases same
-    exact member.elim regular pinned
-  have after : i < j := by omega
-  obtain ⟨tests, rest⟩ := queue_lookup_exists (i := i + 1)
-    ⟨j, after, last, member⟩
-  exact ⟨_, .next room regular pinned rest⟩
-termination_by limit - i
+theorem queue_lookup_exists {rqOff pinOff off} (present : off = rqOff ∨ off = pinOff) :
+    ∃ tests, QueueLookup rqOff pinOff off tests := by
+  by_cases regular : off = rqOff
+  · exact ⟨1, .regular regular⟩
+  · exact ⟨2, .pinned regular (present.resolve_left regular)⟩
 
-/-- The two loops before the real acquire on a queue-class lock.
-The mixed adaptive-class check returns immediately for this class. -/
-theorem before_queue_ticket {rq pin key limit tests n checks}
-    (lookup : QueueLookup rq pin key limit 0 tests) (depth : DepthReach n)
+/-- The constant-time lookup and the order check before the real acquire
+on a queue-class lock. The mixed adaptive-class check returns immediately
+for this class. -/
+theorem before_queue_ticket {rqOff pinOff off tests n checks}
+    (lookup : QueueLookup rqOff pinOff off tests) (depth : DepthReach n)
     (check : Forward n 0 checks) :
-    tests ≤ 2 * limit ∧ checks ≤ CORE_DEPTH := by
-  constructor
-  · simpa using queue_lookup_bounded lookup
-  · simpa [forward_count check] using depth_bounded depth
+    tests ≤ 2 ∧ checks ≤ CORE_DEPTH :=
+  ⟨queue_lookup_bounded lookup, by simpa [forward_count check] using depth_bounded depth⟩
 
 /-- Of all returning executions, moving the oldest lock out of a full
 array attains both maxima. The search also reads the matching entry. -/

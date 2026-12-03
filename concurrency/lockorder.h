@@ -1,9 +1,9 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The lock order checked at run time (concurrency/LOCKORDER; PLAN.md,
- * "The lock order checked at run time", L1). Trusted C, a debug
- * option: built when LOCKORDER_CHECK is 1, the default (mk/flags.mk;
- * `make LOCKORDER_CHECK=0` builds today's kernel), and on in all
- * testing. Nothing proved relies on it: it is a check
+ * "The lock order checked at run time", L1; PEB-1129). Trusted C, a
+ * permanent part of the kernel (owner decision, 2026-11-28). Nothing
+ * proved relies on its adaptive checks; the scheduler's checked bound
+ * relies on its returning core paths
  * (arch/x86_64/INVARIANTS.md, "concurrency/lockorder.c").
  *
  * How a call reaches it. The link passes ld.lld
@@ -14,9 +14,9 @@
  * trusted C and assembly alike, is bound to __wrap_<name> here, and
  * __real_<name> to the definition. The emitted objects
  * (concurrency/adaptive.o, threads/thread_life.o, hal/trap.o,
- * hal/entry.o) are built from their files as emitted, by the same
- * rules as with the option off; the wrappers stand outside them. No
- * emitted file changes and no pc of a proved program moves.
+ * hal/entry.o) are built from their files as emitted; the wrappers
+ * stand outside them. No emitted file changes and no pc of a proved
+ * program moves.
  *
  * The set. Each thread keeps, in struct thread's lock_classes
  * (threads/thread.h, at the end of line 2, where no offset that
@@ -94,8 +94,8 @@ struct trap_frame;
 
 /* False until the boot CPU is about to unmask for the first time,
  * true from then on: arch/x86_64/boot/start.c defines it and stores
- * it once, in the instruction before that unmask (whatever
- * LOCKORDER_CHECK is). Read by the adaptive wrappers' masked test. */
+ * it once, in the instruction before that unmask. Read by the
+ * adaptive wrappers' masked test. */
 extern bool boot_cpu_unmasked;
 
 /* The wrappers, which the link binds callers to. */
