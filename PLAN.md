@@ -33,13 +33,13 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (whole gate last run on `f92d4b3`,
+**Main is gated and whole** (whole gate last run on `f7b9c0d`,
 2026-12-03, clean. Two harness flakes, each seen once and neither
 the kernel's: `t_netsock`'s frame count in the boot checks
 (`[PEB-1146]`), and a reference-kernel message landing on a
 program's last line in the differential run (`[PEB-1151]`)). The
 gate from the root:
-1. `make` — zero warnings, 88 emitted-file match checks, census,
+1. `make` — zero warnings, 89 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
    `bodycheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 245 boot checks across SMP
@@ -146,6 +146,12 @@ carry) when used.
   x86-TSO form argued (`[PEB-1152]`); `fscontext_umask` is an
   emitted write no theorem names (`[PEB-1150]`); `bodycheck`
   does not read three generators (`[PEB-1153]`).
+- **musl's source pinned (`[PEB-1154]`)**: `tools/musl-build.sh`
+  fetches the release tarball by SHA-256, else the git tag by
+  commit, and refuses a tree that differs; the libc built is byte
+  for byte the one before. Open: musl's two hosts go down together
+  (three times on 2026-12-03), and a fresh container then has no
+  libc for the differential gate; a mirror is the owner's choice.
 
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):
@@ -189,10 +195,14 @@ Linear and `doc/plan-board.html`):
    before the lending switch. Landed: the first (`f92d4b3`),
    `concurrency/gatelock.lean` (443 instructions, emitting
    nothing) and `adaptive_gate.lean`'s `gate_behind`, `Behind`
-   of its bodies against the unchanged pin; its simulator runs
-   the rest. Owed: every theorem of its reachable states (the
-   invariant, the wake, progress, lending, the per-waiter
-   bound, `LendingOwes`, the count of loans taken back)); then
+   of its bodies against the unchanged pin; and the second
+   (`f4c8fa5`), of every reachable state: lendlock2's first
+   invariant at the new pcs (`gatelock_step.lean`) and the
+   gate's layer over it (`gatelock_gate.lean`: `gate_shadow`,
+   `gate_exclusive`, `owner_cas_wins`). Its simulator runs the
+   rest. Owed: the view and lists, the wake, progress, lending,
+   the per-waiter bound, `LendingOwes`, the count of loans
+   taken back); then
    x86-TSO (`[PEB-1140]`) and the bound's size (`[PEB-1141]`).
    The boot gate's requeue case failed 8 boots in 40 on a margin of
    its own ("none has waited more than 2 rounds", no theorem): a
@@ -232,7 +242,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `f92d4b3`; no
+under QEMU TCG, 4 CPUs, its gate clean at `f7b9c0d`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
