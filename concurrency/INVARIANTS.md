@@ -1230,7 +1230,20 @@ the lock's own words and locals) and its one check of the bodies,
   it holds.
   Whom a gate names and whom a record may lend to are also run by
   pc (gatelock_sim.py, `inv`, H: and C2:).
-  NOT PROVED YET, of the gate lock: rank, the bound and progress
+  The ranks and their bounds (piece five, 2026-12-03), lendlock2's
+  at the gate listing's pcs (gatelock_rank, gatelock_bound:
+  rank_step, tenure_bounded, wait_bounded, pop_bounded,
+  wake_bounded, move_bounded, woken_within_best). The static rank
+  tables are computed afresh for the 443 instructions and checked
+  by the kernel's decide. The gate lock has its own constants:
+  LEND_OWN is 1530 here (lendlock2: 1529), the block path being
+  one store longer; LEND_HOP is 256 in both; LEND_POP is 198 + 2 *
+  LEND_SCAN here (lendlock2: 192 + 2 * LEND_SCAN), the release's
+  hand of the gate being longer than one wake. They are names
+  wherever a bound is stated; lendlock2's are not changed.
+  wake_bounded runs from after the clear of the owner word through
+  the wake, so through the free or the hand of the gate.
+  NOT PROVED YET, of the gate lock: progress
   (`taken`), `lent` and its three clauses, the bound for the
   particular waiter, that a thread handed the gate has LOST, and
   the tie of the renamed bodies to the program: the family's later

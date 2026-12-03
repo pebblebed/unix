@@ -43,7 +43,9 @@
 # flag, sleeper and wake order at gatelock.lean's pcs; and its piece
 # four: gatelock_hold.lean, whom a gate names, and gatelock_cand.lean
 # to gatelock_whole.lean, lendlock2's lending and queue layers with
-# the candidate of a loan and the clearing release read off the gate),
+# the candidate of a loan and the clearing release read off the gate;
+# and its piece five: gatelock_rank.lean and gatelock_bound.lean,
+# lendlock2's ranks and bounds with tables computed for its pcs),
 # the
 # lending record
 # (lend.lean -> lend.c; its lake build
@@ -129,7 +131,7 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
          gatelock_sleep.lean gatelock_fifo.lean gatelock_wake.lean \
          gatelock_hold.lean gatelock_cand.lean gatelock_cover.lean gatelock_order.lean \
          gatelock_none.lean gatelock_count.lean gatelock_busy.lean gatelock_level.lean \
-         gatelock_whole.lean \
+         gatelock_whole.lean gatelock_rank.lean gatelock_bound.lean \
          gatelock_regen.py \
          $(ROOT)/scheduler/whole4_prio.lean \
          adaptive.lean adaptive_words.lean adaptive_spec.lean adaptive_outlive.lean adaptive_contract.lean \
@@ -169,7 +171,7 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
 	  concurrency.adaptive_lending concurrency.lendlock_text \
 	  concurrency.adaptive_lending_join \
 	  concurrency.adaptive_gate concurrency.gatelock_gate concurrency.gatelock_wake \
-	  concurrency.gatelock_whole
+	  concurrency.gatelock_whole concurrency.gatelock_bound
 
 turnstile.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@

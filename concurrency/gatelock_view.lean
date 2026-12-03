@@ -422,7 +422,7 @@ structure ClaimCpu (s : Sys n) (c : Cpu) : Prop where
   asleep : s.g "on" (c.id + 1) ≠ 0 →
     57 ≤ c.pc ∧ c.pc ≤ 250 ∧ s.g "on" (c.id + 1) = c.l "l"
   /-- `K: same` — while `l2 ≠ 0` and `ep[o] = e0`, `o` is on `l2`, or off `on`
-  and outside `36..47` (cannot re-enrol without bumping `ep[o]` at 35). -/
+  and outside `36..56` (cannot re-enrol without bumping `ep[o]` at 35). -/
   same : (178 ≤ c.pc ∧ c.pc ≤ 204) → c.l "l2" ≠ 0 → s.g "ep" (c.l "o") = c.l "e0" →
     s.g "on" (c.l "o") = c.l "l2" ∨
     (s.g "on" (c.l "o") = 0 ∧ ∀ j : Fin n, j.val + 1 = c.l "o" →
@@ -438,7 +438,7 @@ structure ClaimCpu (s : Sys n) (c : Cpu) : Prop where
   e1K : c.pc = 204 → c.l "ml" = c.l "l2" → c.l "e1" = c.l "e0" →
     s.g "on" (c.l "o") = c.l "l2" ∧ c.l "ch" = s.g "cls" (c.l "l2") + 1 ∧
     s.g "gets" (c.l "l2") % 2 = 0
-  /-- `K: pass` / `A:` — past a pass of the re-check (`209..203` or `215..230`). -/
+  /-- `K: pass` / `A:` — past a pass of the re-check (`209..212` or `215..239`). -/
   passK : ((209 ≤ c.pc ∧ c.pc ≤ 212) ∨ (215 ≤ c.pc ∧ c.pc ≤ 239)) →
     s.g "on" (c.l "o") = c.l "l2" ∧ c.l "ch" = s.g "cls" (c.l "l2") + 1 ∧
     s.g "gets" (c.l "l2") % 2 = 0

@@ -272,9 +272,9 @@ structure ECpu (g : Store) (c : Cpu) : Prop where
   /-- The scan has found no level yet. -/
   e4 : ((352 ≤ c.pc ∧ c.pc ≤ 359) ∨ (362 ≤ c.pc ∧ c.pc ≤ 364)) → c.l "p" = 4
   eq : ((357 ≤ c.pc ∧ c.pc ≤ 359) ∨ (362 ≤ c.pc ∧ c.pc ≤ 364)) → c.l "q" ≤ 4
-  /-- `tq` holds `lts[l]` throughout the scan (`353..340`). -/
+  /-- `tq` holds `lts[l]` throughout the scan (`353..364`). -/
   rq : (353 ≤ c.pc ∧ c.pc ≤ 364) → c.l "tq" = g "lts" (c.l "l")
-  /-- Inside the loop body (`358..336`), `q < 4`. -/
+  /-- Inside the loop body (`358..360`), `q < 4`. -/
   rqp : (358 ≤ c.pc ∧ c.pc ≤ 360) → c.l "q" < 4
   /-- The levels below `q` are empty. -/
   eb : ((357 ≤ c.pc ∧ c.pc ≤ 359) ∨ (362 ≤ c.pc ∧ c.pc ≤ 364)) → ∀ j, j < c.l "q" →

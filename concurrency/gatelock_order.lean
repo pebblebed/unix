@@ -38,10 +38,10 @@ variable {n : Nat} {s : Sys n}
 /-! ## Current chain of a walk -/
 
 /-- The chain the walk currently stands at: `oc` when `ch = 0` (at the walker's
-own lock `l`), otherwise `ch`. Purely local; unchanged across `177..179`. -/
+own lock `l`), otherwise `ch`. Purely local; unchanged across `177..188`. -/
 def curCh (c : Cpu) : Nat := if c.l "ch" = 0 then c.l "oc" else c.l "ch"
 
-/-- At any pinned pc (`103..97` or `113..168`), `curCh` equals `cls[x] + 1`. -/
+/-- At any pinned pc (`103..106` or `113..177`), `curCh` equals `cls[x] + 1`. -/
 theorem curCh_eq_cls_pin (hI : Inv s) (hK : Claim s) {c : Fin n}
     (hp : pinP (s.cpu c).pc) :
     curCh (s.cpu c) = s.g "cls" ((s.cpu c).l "x") + 1 := by
@@ -368,7 +368,7 @@ theorem ord_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) : OInv s := 
 /-- Pcs in a hop after `189 -> 190` and before `load ml on[o]` at `202`. -/
 abbrev staleHopP (p : Nat) : Prop := p = 190 ∨ p = 192 ∨ (195 ≤ p ∧ p ≤ 202)
 
-/-- A hop in `190..195` whose target `o` has already left `l2` or bumped `ep[o]`.
+/-- A hop in `190..204` whose target `o` has already left `l2` or bumped `ep[o]`.
 Once true, `staleHop` is preserved by every step until pc `204`, where it forces
 the re-check to fail (`204 -> 205 -> 206 -> 207 -> 241`) and exit the walk. -/
 def staleHop (s : Sys n) (c : Cpu) : Prop :=
@@ -429,7 +429,7 @@ theorem staleHop_step_self (hI : Inv s) (c : Fin n) (v : Nat)
     (hs : staleHop s (s.cpu c)) (h204 : (s.cpu c).pc ≠ 204) :
     staleHop (step prog s c v) ((step prog s c v).cpu c) := by
   rcases hs with ⟨hp, hch, hst⟩ | ⟨hp, hst⟩ | ⟨hp, _⟩
-  · -- pc in {190, 192, 195..193}
+  · -- pc in {190, 192, 195..202}
     have hcases : (s.cpu c).pc = 190 ∨ (s.cpu c).pc = 192 ∨ (s.cpu c).pc = 195 ∨
         (s.cpu c).pc = 196 ∨ (s.cpu c).pc = 197 ∨ (s.cpu c).pc = 198 ∨
         (s.cpu c).pc = 199 ∨ (s.cpu c).pc = 200 ∨ (s.cpu c).pc = 201 ∨

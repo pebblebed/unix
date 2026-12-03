@@ -69,8 +69,8 @@ theorem aI_val (k : Fin n) : (aI k).val = k.val := rfl
 theorem aI_of {i : Fin (n + n)} {k : Fin n} (h : i.val + 1 = k.val + 1) : i = aI k :=
   Fin.ext (by simp only [aI]; omega)
 
-/-- An agent that is linked or asleep (`39..46`) is a thread's agent (`aI j`), since `mI` is
-always in `{0, 3, 108..121}`. -/
+/-- An agent that is linked or asleep (`31..46`) is a thread's agent (`aI j`), since `mI` is
+always in `{0, 3, 99..121}`. -/
 theorem real_agent (hR : Rel s s2) {i : Fin (n + n)}
     (h : 31 ≤ (s2.cpu i).pc ∧ (s2.cpu i).pc ≤ 46) : ∃ j : Fin n, i = aI j := by
   rcases agent_cases i with ⟨j, rfl⟩ | ⟨j, rfl⟩
@@ -117,7 +117,7 @@ theorem sleep_on_blocked {m : Nat} {t : Sys m} (hi : Concurrency.Turnstile2.Inv 
 
 /-! ## Read from the view and `Claim` -/
 
-/-- `woke`: outside `57..241`, the thread sleeps on no lock. -/
+/-- `woke`: outside `57..250`, the thread sleeps on no lock. -/
 def Woke (s : Sys n) : Prop :=
   ∀ k : Fin n, ((s.cpu k).pc ≤ 56 ∨ 251 ≤ (s.cpu k).pc) → s.g "on" (k.val + 1) = 0
 
@@ -127,7 +127,7 @@ theorem woke (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) : Woke s := by
   have := asleep_of_view hn (inv_reach h) (view_reach hn h) k (by omega)
   simpa [(inv_reach h).ids k] using this
 
-/-- `asleepAbove`: a thread whose `on` names a lock is in `57..241` on its own lock. -/
+/-- `asleepAbove`: a thread whose `on` names a lock is in `57..250` on its own lock. -/
 def AsleepAbove (s : Sys n) : Prop :=
   ∀ k : Fin n, s.g "on" (k.val + 1) ≠ 0 →
     (57 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 250) ∧ s.g "on" (k.val + 1) = (s.cpu k).l "l"
@@ -140,7 +140,7 @@ theorem asleep_above (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) : AsleepA
   rw [hI.ids k] at this
   exact ⟨⟨this.1, this.2.1⟩, this.2.2⟩
 
-/-- `sleepSt`: in the sleep (`245..241`), a thread that sleeps on a lock is `BLOCKED`. -/
+/-- `sleepSt`: in the sleep (`245..250`), a thread that sleeps on a lock is `BLOCKED`. -/
 def SleepSt (s : Sys n) : Prop :=
   ∀ k : Fin n, (245 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 250) → s.g "on" (k.val + 1) ≠ 0 →
     s.g "state" (k.val + 1) = BLOCKED
@@ -185,7 +185,7 @@ theorem st_on (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) : StOn s := by
 
 /-! ## The layer: the popper's lock is its thread's CPU's (`PopL`, `Popped`) -/
 
-/-- The thread a release has popped: `t`, except during the turnstile swap (`340..324`),
+/-- The thread a release has popped: `t`, except during the turnstile swap (`340..348`),
 which holds it in `wk`. -/
 def pT (c : Cpu) : Nat := if 340 ≤ c.pc ∧ c.pc ≤ 348 then c.l "wk" else c.l "t"
 
@@ -428,7 +428,7 @@ theorem popl_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) : PopL s :=
     obtain ⟨s2, hR, hT, -⟩ := view_inv hn hr
     exact popl_step hT hR ih i v
 
-/-- `Popped`: a thread a release has popped (`323..361`) is in its sleep loop (`246..241`)
+/-- `Popped`: a thread a release has popped (`323..392`) is in its sleep loop (`246..250`)
 on the popper's lock, `BLOCKED`, with `on = 0` from pc `330` on. -/
 def Popped (s : Sys n) : Prop :=
   ∀ k : Fin n, popP (s.cpu k).pc → ∃ j : Fin n, j.val + 1 = pT (s.cpu k) ∧

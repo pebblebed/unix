@@ -89,7 +89,7 @@ def WakeFindsBlocked (s : Sys n) : Prop :=
   ∀ c : Fin n, (s.cpu c).pc = 392 → s.g "state" ((s.cpu c).l "t") = BLOCKED
 
 /-- **A wake finds its thread `BLOCKED`.** The thread a release popped
-(`306..361`) is asleep and stays `BLOCKED` until the popper's CAS at pc `392`. -/
+(`306..392`) is asleep and stays `BLOCKED` until the popper's CAS at pc `392`. -/
 theorem wake_finds_blocked (hn : n ≤ MAX_CPUS)
     (h : Reach prog (init n) s) : WakeFindsBlocked s := by
   intro c hp
@@ -130,7 +130,7 @@ theorem queue_lists (hn : n ≤ MAX_CPUS)
 
 /-! ## Joining line (`A:`) -/
 
-/-- **`A:`** — past a pass of the hop's re-check (`209..203` or `215..230`),
+/-- **`A:`** — past a pass of the hop's re-check (`209..212` or `215..239`),
 `o` is enrolled on `l2`, `ch` is `l2`'s chain, and `l2` is alive. -/
 def JoiningLine (s : Sys n) : Prop :=
   ∀ c : Fin n,
@@ -356,7 +356,7 @@ theorem dead_untouched (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
 
 /-! ## Recycle cleanliness (`R:`, queue/rest half) -/
 
-/-- **`R:` (queue/rest half)** — a thread recycling its record (`417..395`) is off
+/-- **`R:` (queue/rest half)** — a thread recycling its record (`417..426`) is off
 `on`, not `BLOCKED`, off every queue list, not being popped or moved, holds no chain,
 and holds no lock reference. -/
 def RecycleCleanRest (s : Sys n) : Prop :=

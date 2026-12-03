@@ -92,7 +92,7 @@ theorem cnt_upd {P : Cpu → Prop} (h : ∀ c : Fin n, P (s.cpu c)) (k : Fin n) 
 theorem idx_inj {t p a q : Nat} (hp : p < 4) (hq : q < 4) :
     t * 4 + p = a * 4 + q ↔ t = a ∧ p = q := by omega
 
-/-- A recycling thread (`417..395`) is not a candidate of any lock. -/
+/-- A recycling thread (`417..426`) is not a candidate of any lock. -/
 theorem rec_not_cand (hI : Inv s) (hC : CInv s) (h : Cnt s) {c : Fin n}
     (hr : 417 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 426) (b : Nat) :
     ¬ Cand s (c.val + 1) b := by
@@ -109,7 +109,7 @@ theorem rec_not_cand (hI : Inv s) (hC : CInv s) (h : Cnt s) {c : Fin n}
     · unfold relWin at h1; omega
     · unfold tranWin at h2; omega
 
-/-- A recycling thread (`417..395`) has no lock lending to it (`lockSum = 0`). -/
+/-- A recycling thread (`417..426`) has no lock lending to it (`lockSum = 0`). -/
 theorem rec_lockSum_zero (hI : Inv s) (hC : CInv s) (h : Cnt s) {c : Fin n}
     (hr : 417 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 426) (p : Nat) :
     lockSum s.g (c.val + 1) p NLOCKS = 0 := by
@@ -119,7 +119,7 @@ theorem rec_lockSum_zero (hI : Inv s) (hC : CInv s) (h : Cnt s) {c : Fin n}
   rw [he] at hcand
   exact rec_not_cand hI hC h hr b hcand
 
-/-- No CPU `j` has `J (c.val + 1) p (s.cpu j) ≠ 0` while `c` is recycling (`417..395`). -/
+/-- No CPU `j` has `J (c.val + 1) p (s.cpu j) ≠ 0` while `c` is recycling (`417..426`). -/
 theorem rec_J_zero (hI : Inv s) (hC : CInv s) (hPop : Popped s) (hV : Cov s) (h : Cnt s)
     {c : Fin n} (hr : 417 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 426) (j : Fin n) (p : Nat) :
     J (c.val + 1) p (s.cpu j) = 0 := by
@@ -1004,7 +1004,7 @@ theorem counts_exact (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
   omega
 
 /-- **`R:` (loan half)** — a recycling thread across the whole recycle sequence
-(`417..395`) has no record lending to it, no CPU in `J` for it, and
+(`417..426`) has no record lending to it, no CPU in `J` for it, and
 `lent = back` at every level not in the one-instruction zeroing window
 `421 -> 422` (`pc = 422 ∧ q = p`).
 (At pc `422`, `lent` is zeroed before `back`, so `back > lent = 0` transiently;

@@ -126,6 +126,12 @@ def map_line(ln, spans=()):
         return str(old_to_new(v)) if 17 <= v <= OLD_LEN else m.group(1)
     for sp in spans:
         ln = sp.sub(lambda m: hold(m.group(0)), ln)
+    def both(m):
+        a, b = int(m.group(1)), int(m.group(2))
+        if not (17 <= a <= OLD_LEN and 17 <= b <= OLD_LEN):
+            return hold(m.group(0))
+        return hold('%d..%d' % (old_to_new(a, True), old_to_new(b)))
+    ln = re.sub(r'(?<![0-9.])(\d+)\.\.(\d+)', both, ln)
     ln = LOWER.sub(lo, ln)
     ln = INT.sub(any_, ln)
     while '\x00' in ln:
@@ -198,6 +204,17 @@ def check():
             # Not the map's fault: the test's own flow is new here.
             print('note: old %d (new %d) jumped to %d; the twin jumps to %d, not %d'
                   % (p, old_to_new(p), t0, t1, old_to_new(t0)))
+    # A port maps the first end of a prose range `a..b` and used to
+    # leave the second: no ported file may hold a range that runs down.
+    here = os.path.dirname(os.path.abspath(__file__))
+    for f in sorted(os.listdir(here)):
+        if not (f.startswith('gatelock_') and f.endswith('.lean')):
+            continue
+        for i, ln in enumerate(open(os.path.join(here, f)), 1):
+            for a, b in re.findall(r'(?<![0-9.])(\d+)\.\.(\d+)', ln):
+                if int(b) < int(a):
+                    bad += 1
+                    print('%s:%d: range %s..%s runs down' % (f, i, a, b))
     print('gatelock_renum: %s' % ('the map is the listings\'' if not bad else 'FAIL'))
     sys.exit(1 if bad else 0)
 

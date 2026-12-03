@@ -327,7 +327,7 @@ roots = [
   "concurrency.gatelock_fifo", "concurrency.gatelock_wake", "concurrency.gatelock_hold", "concurrency.gatelock_cand",
   "concurrency.gatelock_cover", "concurrency.gatelock_order", "concurrency.gatelock_none",
   "concurrency.gatelock_count", "concurrency.gatelock_busy", "concurrency.gatelock_level",
-  "concurrency.gatelock_whole",
+  "concurrency.gatelock_whole", "concurrency.gatelock_rank", "concurrency.gatelock_bound",
   "concurrency.adaptive_gate",
   "concurrency.turnstile",
   "concurrency.turnstile2",

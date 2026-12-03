@@ -1755,7 +1755,7 @@ def noSwitch : Instr → Bool
   | _ => true
 
 set_option maxRecDepth 100000 in
-/-- Decidable check that instruction `ins` at pc `p` never moves into `36..47`. -/
+/-- Decidable check that instruction `ins` at pc `p` never moves into `36..56`. -/
 theorem enter36Tbl : allPcs progL.1 443 (fun p => p == 35 || rg 36 56 p)
     (fun p ins => noSwitch ins && (ins.nextPcs p).all fun q => !rg 36 56 q) = true := by
   decide +kernel
@@ -1788,7 +1788,7 @@ theorem claim_other (hI : Inv s) (hT : Concurrency.Turnstile2.Inv s2) (hR : Rel 
     intro hp
     have hcs := (hI.cpu k).csId (Or.inl (by omega)); have hid := hI.ids k
     step_simp hp prog_eq; simp [Store.set_def, hcs, hid]
-  -- Helper: if `e0 = s'.g "ep" o` for `c` in `178..195`, then `s.g "ep" o = e0` AND `k` did not bump `ep[o]`.
+  -- Helper: if `e0 = s'.g "ep" o` for `c` in `178..204`, then `s.g "ep" o = e0` AND `k` did not bump `ep[o]`.
   have hep_eq : (178 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 204) →
       (step prog s k v).g "ep" ((s.cpu c).l "o") = (s.cpu c).l "e0" →
       s.g "ep" ((s.cpu c).l "o") = (s.cpu c).l "e0" ∧
@@ -1976,7 +1976,7 @@ def claimLocs : List String := ["l", "o", "e0", "l2", "sc", "ml", "e1", "ch", "x
 def claimWords : List String := ["on", "ep", "cls", "gets"]
 
 /-- Predicate checking that `ins` at pc `p` does not touch `claimWords` or `claimLocs`
-and does not cross into any new `ClaimCpu` range (nor leave `asleep` `57..241`). -/
+and does not cross into any new `ClaimCpu` range (nor leave `asleep` `57..250`). -/
 def claimFrameOK (p : Nat) (ins : Instr) : Bool :=
   ins.plain &&
   claimWords.all (fun w => ins.keepsW w) &&
@@ -1995,12 +1995,12 @@ def claimFrameOK (p : Nat) (ins : Instr) : Bool :=
     (!rg 113 240 q || rg 113 240 p) &&
     (!(rg 128 145 q || rg 157 174 q) || (rg 128 145 p || rg 157 174 p))
 
-/-- Every next pc is strictly outside `57..241`, where all 12 `ClaimCpu` clauses hold
+/-- Every next pc is strictly outside `57..250`, where all 12 `ClaimCpu` clauses hold
 from `asleep_of_view` alone. -/
 def claimOutOK (p : Nat) (ins : Instr) : Bool :=
   noSwitch ins && (ins.nextPcs p).all fun q => !rg 57 250 q
 
-/-- The 30 pcs (all in `56..241`) where `ClaimCpu` for `k` itself needs an explicit case. -/
+/-- The 30 pcs (all in `56..250`) where `ClaimCpu` for `k` itself needs an explicit case. -/
 def cPcs : List Nat :=
   [56, 57, 59, 99, 100, 102, 104, 106, 112, 127, 154, 156, 176, 177, 185, 189, 191,
    202, 203, 204, 208, 239, 240, 242, 247]
@@ -2095,7 +2095,7 @@ theorem claim_self_frame (hK : Claim s) {k : Fin n} {v : Nat} {ins : Instr}
   · simp only [ho]; exact hkc.oRange (by omega)
   · simp only [ht, ho]; exact hkc.tWalk (by omega)
 
-/-- Helper: if `k`'s post-state pc is not in `57..241`, then `on[k+1] = 0` using `Turnstile2.awake_off`
+/-- Helper: if `k`'s post-state pc is not in `57..250`, then `on[k+1] = 0` using `Turnstile2.awake_off`
 on the post-state view `s2'`. -/
 theorem asleep_of_view (hn : n ≤ MAX_CPUS) {s' : Sys n} (hI' : Inv s')
     (hV' : View s') (k : Fin n) (hout : ¬ (57 ≤ (s'.cpu k).pc ∧ (s'.cpu k).pc ≤ 250)) :
@@ -2108,7 +2108,7 @@ theorem asleep_of_view (hn : n ≤ MAX_CPUS) {s' : Sys n} (hI' : Inv s')
   rw [hR'.mem.lw "on" (by decide)] at hoff
   simpa [aI, hI'.ids k] using hoff
 
-/-- Any state where `k` is outside `57..241` satisfies `ClaimCpu` for `k` via `asleep_of_view`. -/
+/-- Any state where `k` is outside `57..250` satisfies `ClaimCpu` for `k` via `asleep_of_view`. -/
 theorem claimCpu_outside (hn : n ≤ MAX_CPUS) {s' : Sys n} (hI' : Inv s')
     (hV' : View s') (k : Fin n) (hout : ¬ (57 ≤ (s'.cpu k).pc ∧ (s'.cpu k).pc ≤ 250)) :
     ClaimCpu s' (s'.cpu k) where
