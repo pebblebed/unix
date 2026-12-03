@@ -116,7 +116,10 @@ the kernel spins or loops indefinitely at supervisor privilege.
 For a futex requeue to the same word, the final wake batch counts the
 remaining waiters by walking the locked bucket once. For W threads in
 the bucket, the move share takes at most 8 * W + 4 model instructions
-(scheduler/sleepq_same.lean, `count_same`). By reading proc/sys.c, the
+(scheduler/sleepq_same.lean, `count_same`; its hypothesis, a chain
+that does not change, holds in the concurrent program under the held
+lock, and W is at most THREADS_MAX: scheduler/sleepq_count.lean,
+`count_same_held`). By reading proc/sys.c, the
 wake budget is capped at THREADS_MAX, with at most FUTEX_BATCH wakes
 per lock acquisition, and the syscall returns after that final scan.
 

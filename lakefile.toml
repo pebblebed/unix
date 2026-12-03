@@ -517,6 +517,7 @@ roots = [
   "scheduler.sleepq",
   "scheduler.sleepq_cap",
   "scheduler.sleepq_same",
+  "scheduler.sleepq_count",
   "scheduler.sleepq_frame",
   "scheduler.sleepq_gen",
   "scheduler.sleepq_inv",

@@ -130,9 +130,16 @@ carry) when used.
   a generator prints stands in a program of its module
   (`tools/bodycheck.py`; 275 of 318 do, 43 are listed with their
   reasons in `tools/bodycheck.allow`, none a second case of this
-  gap); it does not say what is proved of the program found. Open
-  (`[PEB-1145]`): the count has no statement in the concurrent
-  program yet (`count_same` assumes a chain that does not change).
+  gap); it does not say what is proved of the program found. The
+  count is stated in the concurrent program
+  (`scheduler/sleepq_count.lean`): under the held lock no other
+  CPU's step changes the list (`bucket_stable`), and what the
+  requeue adds to its answer is the number of threads on the locked
+  list whose channel is the one asked for, capped at `nmove`
+  (`count_moved`, `count_added`); `count_same`'s assumption is
+  discharged (`count_same_held`). Not stated: a trace theorem from
+  the count's first instruction to its last, and any bound on the
+  scan as a preemption-off run (CORE_MAX is unbound).
 
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):

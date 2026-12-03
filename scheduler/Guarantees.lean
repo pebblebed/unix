@@ -5,6 +5,7 @@ import scheduler.whole3_pass
 import scheduler.loop_irq3
 import scheduler.loop_step
 import scheduler.sleepq_inv
+import scheduler.sleepq_count
 import scheduler.runqueue2_thm
 import scheduler.runqueue2_bound
 import scheduler.runqueue3_thm
@@ -490,12 +491,27 @@ theorem sleepq_wait_reason {n : Nat} {s : Sys n} (hn : n ≤ NTH)
     (s.cpu c).l "r" ≠ 0 :=
   Scheduler.Sleepq.wait_reason hn h c hp
 
+open Model Scheduler.Sleepq in
+/-- sleepq_count.lean, `count_moved`: at the instruction that adds
+the count of a requeue to the same channel to its answer (pc 235),
+the CPU holds the lock of its channel, and `moved` is the number of
+threads on that lock's list whose channel is `c`, capped at `nmove`. -/
+theorem sleepq_count_moved {n : Nat} {s : Sys n} (hn : n ≤ NTH)
+    (h : Reach Scheduler.Sleepq.prog (init n) s) (c : Fin n) (hp : (s.cpu c).pc = 235)
+    {l : List Nat} (hl : Chain (Nxt s.g) (s.g "head" ((s.cpu c).l "i")) l) :
+    ownsQ (s.cpu c) ((s.cpu c).l "i") ∧ (s.cpu c).l "i" = (s.cpu c).l "c.a" % 2 + 1 ∧
+    (s.cpu c).l "moved" = min ((s.cpu c).l "nmove")
+      (l.countP (matchesChannel s.g ((s.cpu c).l "c.a") ((s.cpu c).l "c.b"))) :=
+  Scheduler.Sleepq.count_moved hn h c hp hl
+
 def sleepQueues : Row where
   guarantee := "Sleep queues"
   status := .backedInPart
   theorems := [``Scheduler.Sleepq.lists_ok, ``Scheduler.Sleepq.wake_blocked,
-    ``Scheduler.Sleepq.kick_in_flight, ``Scheduler.Sleepq.wait_reason]
-  «instance» := ["sleepq.lean's `prog`: the sleep queues' bodies, each the term sleepq_gen.lean prints (the requeue's with its move share by the channel key: the count to the same channel, the move to another), on n ≤ NTH CPUs and NQ queues, under sequential consistency (sleepq_tso.lean has the TSO twins, not restated here), from `init n`; its block is an exchange and a spin, not the loop's switch"]
+    ``Scheduler.Sleepq.kick_in_flight, ``Scheduler.Sleepq.wait_reason,
+    ``Scheduler.Sleepq.count_moved]
+  «instance» := ["sleepq.lean's `prog`: the sleep queues' bodies, each the term sleepq_gen.lean prints (the requeue's with its move share by the channel key: the count to the same channel, the move to another), on n ≤ NTH CPUs and NQ queues, under sequential consistency (sleepq_tso.lean has the TSO twins, not restated here), from `init n`; its block is an exchange and a spin, not the loop's switch",
+    "count_moved: the same program and CPUs; `l` is any chain from the held lock's head in that state, the invariant's list; it is of the state at pc 235, not of a run from the count's first instruction"]
   trusted := ["scheduler/sleepq_prims.h: the core lock (inlined), the channel hash, sched_wake's exchange",
     "callout_cancel waiting for a running function (Relies), so no timer kick outlives its wait"]
   notCovered := [
@@ -880,6 +896,8 @@ def count (st : Status) : Nat := (index.filter (·.status == st)).length
 #guard_msgs in #print axioms sleepq_kick_in_flight
 /-- info: 'Scheduler.Guarantees.sleepq_wait_reason' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms sleepq_wait_reason
+/-- info: 'Scheduler.Guarantees.sleepq_count_moved' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms sleepq_count_moved
 /-- info: 'Scheduler.Guarantees.drained_listed_enter_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms drained_listed_enter_bounded
 /-- info: 'Scheduler.Guarantees.drained_drain_takes' depends on axioms: [propext] -/

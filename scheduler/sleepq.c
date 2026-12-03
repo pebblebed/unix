@@ -5,8 +5,9 @@
  * bodies printed here, sleepq_requeue's included, the move share by
  * the channel key (scheduler/sleepq_inv.lean: lists_ok, wake_blocked,
  * kick_in_flight, wait_reason, requeue_moves_unmarked, lock_excl;
- * sleepq_same.lean: count_same, the count of a requeue to the same
- * channel, on a chain that does not change). The
+ * sleepq_count.lean: count_moved, what a requeue to the same
+ * channel adds to its answer is the number of threads on the held
+ * lock's list whose channel is that one, capped at nmove). The
  * lock calls are concurrency/corelock.c inlined in the proofs; the
  * channel hash (sleepq.h), sched_wake and the block (sleepq_prims.h),
  * the callout and the user access are the model's abstractions,

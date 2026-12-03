@@ -1106,8 +1106,21 @@ masked stretches' bounds on them):
     share counts the lesser of the request and the number of remaining
     matching waiters. It preserves shared memory and takes at most
     8 * list length + 4 model instructions (sleepq_same.lean,
-    `count_same`, on a stable bucket chain). The trusted syscall gives
-    this scan its move budget once, in the last wake batch.
+    `count_same`, the count run alone on a chain that does not
+    change). In the concurrent program the chain does not change:
+    while a CPU holds a lock no other CPU's step writes the lock's
+    head or the link or the channel of a thread on its list
+    (sleepq_count.lean, `bucket_stable`), and the count's own
+    instructions store nothing (`count_quiet`). So at the instruction
+    that adds the count to the answer, what is added is the number of
+    threads on the held lock's list whose channel is the one asked
+    for, both words, capped at the move budget (`count_moved`,
+    `count_added`), and `count_same`'s hypothesis holds where the
+    count begins, of a list at most THREADS_MAX long
+    (`count_same_held`). A thread whose kick is in flight is counted
+    if its channel still matches: it is still queued, as Linux
+    counts it. The trusted syscall gives this scan its move budget
+    once, in the last wake batch.
 
 The sizes the instances fix are the cap's stand-ins, each compared
 with THREADS_MAX by one `decide` and read nowhere else in these

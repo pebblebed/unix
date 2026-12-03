@@ -173,5 +173,7 @@ theorem lock_excl {s : Sys n} (hn : n ≤ NTH) (h : Reach prog (init n) s) {c c'
 #guard_msgs in #print axioms wait_reason
 /-- info: 'Scheduler.Sleepq.lock_excl' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms lock_excl
+/-- info: 'Scheduler.Sleepq.requeue_moves_unmarked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms requeue_moves_unmarked
 
 end Scheduler.Sleepq

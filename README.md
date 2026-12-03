@@ -1045,6 +1045,11 @@ Map of the source tree:
                          no list, in no other waker's hand;
                          sleepq_same.lean the same-channel count on a
                          chain that does not change (count_same);
+                         sleepq_count.lean the count in the
+                         concurrent program: the chain is stable
+                         under the held lock, and what is added to
+                         the answer is the matching threads on the
+                         locked list, capped (count_moved);
                          sleepq_gen.lean prints sleepq.c;
                          sleepq_sim.py checks the invariant on random
                          interleavings; sleepq_renum.py the family's
