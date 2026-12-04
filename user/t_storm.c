@@ -36,14 +36,28 @@
  *     that narrow, and the proof is what says there is none. After
  *     each round the count is waited for, to within SLACK, so the
  *     next round finds its records in the cache;
- *   - "frames back": the frames held by every owner, the stacks and
- *     the page tables among them, are after the last round what they
- *     were after the warm-up. A thread's unit and stack are kept in
- *     the caches when it is reaped, so the warm-up, of MANY + SPARE
- *     threads alive at once, is the most the rounds ever hold, and a
- *     round that leaked would take frames the warm-up did not. The
- *     threads run on stacks of this program's own array, so the
- *     process maps nothing new after the warm-up.
+ *   - "frames back": the frames held by every owner but the slab,
+ *     the stacks and the page tables among them, are after the last
+ *     round what they were after the warm-up, and so is the sum of
+ *     the free frames and the slab's. A thread's unit and stack are
+ *     kept in the caches when it is reaped, so the warm-up, of MANY
+ *     + SPARE threads alive at once, is the most the rounds ever
+ *     hold, and a round that leaked a frame would take one the
+ *     warm-up did not. The threads run on stacks of this program's
+ *     own array, so the process maps nothing new after the warm-up.
+ *     The slab's own count is not compared (PEB-1160): how many
+ *     frames a size class holds is not a function of how many of its
+ *     objects are out. Measured, 777 boots: this line was 0 in 18,
+ *     and in the 11 of them where the slab was counted class by
+ *     class the objects out were the same after the warm-up and at
+ *     the end in every class, while the 1024-byte class sat in one
+ *     frame more (6 boots) or one fewer (5). So what this line no
+ *     longer judges is a leaked slab object that keeps a frame the
+ *     slab would have given back; the comparison before did not
+ *     judge it either, since an object leaked into a frame other
+ *     objects keep moves no frame, and it failed on no leak at all.
+ *     The exact judge is the objects out, class by class, which the
+ *     kernel does not yet count for a test.
  * The numbers are not printed: they are this kernel's alone. */
 #include <errno.h>
 #include <fcntl.h>
@@ -64,6 +78,7 @@
 
 #define MEM_GETFRAMES 0x89f8            /* files/mem.h */
 #define MEM_FRAMES_WORDS 19
+#define W_SLAB 2                        /* the slab's frames (FRAME_OWNER_SLAB) */
 #define W_TEST 3                        /* the busy threads' passing test frames */
 #define W_LIVE 18
 
@@ -115,14 +130,16 @@ static int read_count(struct count *c)
     return ioctl(frames_fd, MEM_GETFRAMES, c->w);
 }
 
-/* The same frames held by every owner and the stack cache (t_frames.c
- * has why the test frames and the thread counts are left out). */
+/* The same frames held by every owner but the slab, and the same
+ * stack cache; the free frames, the test's and the slab's as one
+ * sum (t_frames.c has why the test frames and the thread counts are
+ * left out; the head of this file, why the slab's are summed). */
 static int same(const struct count *a, const struct count *b)
 {
     for (int i = 1; i <= 16; i++)
-        if (i != W_TEST && a->w[i] != b->w[i])
+        if (i != W_TEST && i != W_SLAB && a->w[i] != b->w[i])
             return 0;
-    return a->w[0] + a->w[W_TEST] == b->w[0] + b->w[W_TEST];
+    return a->w[0] + a->w[W_TEST] + a->w[W_SLAB] == b->w[0] + b->w[W_TEST] + b->w[W_SLAB];
 }
 
 /* A quiet moment: past the reaper's period, two reads 100 ms apart

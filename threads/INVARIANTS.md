@@ -528,7 +528,9 @@ one pusher's hand and not BLOCKED, that the reaper reads no link of
 such a thread, and that no zombie is lost; each refuses three wrong
 programs (`noblocked`, `nolink`, `linkfirst`). In the kernel:
 user/t_storm.c, many threads exiting at once on four CPUs, round
-after round, every one reaped and the frames back where they were.
+after round, every one reaped and the frames back where they were:
+every owner's but the slab's, whose frames are judged only in sum
+with the free ones (PEB-1160; the test's head has why).
 
 Reading the CPU's block. A word of the CPU control block reached
 through this_ccb() or cpu_id() is two loads, the CPU's index and then
