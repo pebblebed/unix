@@ -36,8 +36,9 @@ local socket paths, more networking) are filed in Linear and held.
 **Main is gated, with one fault seen three times and not
 yet explained** (priority lending on since `f9e9edf`,
 2026-12-04; the whole gate last run here on `8991f3e`,
-clean, and `4876f05` over it is the same kernel bytes. The fault, `[PEB-1168]`: about one plain boot in
-1,500 on one machine, 0 in 480 on another; one child of
+clean, and `4876f05` over it is the same kernel bytes. The
+fault, `[PEB-1168]`: about one plain boot in 1,500 on one
+machine, 0 in 480 on another; one child of
 init's eight-process step runs its system calls some fifty
 times slower than its siblings; no panic, nothing stuck.
 Found on the way and mended: the tick judged a running
