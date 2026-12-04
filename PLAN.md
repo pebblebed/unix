@@ -35,11 +35,13 @@ local socket paths, more networking) are filed in Linear and held.
 
 **Main is gated, with one stall seen once and not yet
 explained** (priority lending on since `f9e9edf`, 2026-12-04;
-the whole gate last run here on `c94f308`, clean; `67300dc`'s
-own gate clean. The stall, `[PEB-1168]`: one plain boot in
-311 on `67300dc`'s kernel, 0 in 480 on `c94f308`'s; init's
-eight-process step never ends and CPU 0 goes silent, no
-panic. Lending mended the inversion that hung `t_storm`
+the whole gate last run here on `d4aaca7`, clean. The stall,
+`[PEB-1168]`: one plain boot in about 1,100 on one machine,
+0 in 480 on another; init's eight-process step never ends
+and CPU 0 goes silent, no panic. Found by reading on the
+way, a second fault, its mend in flight: the tick judges a
+running thread by the level it was queued at (`[PEB-1169]`).
+Lending mended the inversion that hung `t_storm`
 (`[PEB-1157]`, closed: 0 hangs in 400 boots). Seen and
 not the kernel's: a reference-kernel message on a program's
 line (`[PEB-1151]`, twice); `t_thread` hung on the reference
@@ -160,9 +162,13 @@ carry) when used.
 - **musl's source pinned (`[PEB-1154]`)**: `tools/musl-build.sh`
   fetches the release tarball by SHA-256, else the git tag by
   commit, and refuses a tree that differs; the libc built is byte
-  for byte the one before. Open: musl's two hosts go down together
-  (three times on 2026-12-03), and a fresh container then has no
-  libc for the differential gate; a mirror is the owner's choice.
+  for byte the one before. Decided by the owner (2026-12-04):
+  a copy on GitHub, since musl's two hosts go down together
+  (three times on 2026-12-03). Prepared, not pushed: the
+  release tarball in this repository (`third_party/`), tried
+  first, same checksum; a libc built from it with no network
+  is byte for byte the gate's. It waits on the owner's word
+  for the sentence `COPYRIGHT` then needs (the file is musl's).
 - **A wait follows the exit's releases (`[PEB-1155]`) — DONE**:
   `wait4` could collect a child before the child's files, cwd and
   memory were released (`t_tmpmount` failed on it twice in seven
@@ -206,14 +212,37 @@ carry) when used.
   it is not a sleeper nobody woke (the wait and exit pairing
   reads sound). Killed by reading: an unmasked lender
   waiting for itself (nothing in interrupt context takes a
-  run-queue lock), and a spinner that never blocks. Leading
-  suspect, not found by reading: a loan never taken back
-  from a busy thread that never blocks (a lock that dies
-  while its record lends, of which the model's retire says
-  nothing, or the release's fast path). In hand: a watchdog
-  on scratch that panics with a stuck CPU's current, loans
-  and held locks; a judge repeating the step; the lock's
-  simulator run with "a free lock lends to nobody" checked.
+  run-queue lock), a spinner that never blocks, and a loan
+  never taken back (the model keeps the counts, the simulator
+  checks them). Not it either, though real: `[PEB-1169]`
+  below needs a runner that computes without end, and the
+  log's busy threads all report from other CPUs. Being read:
+  CPU 0 idle with work queued and nothing telling it (an
+  idle CPU's tick asks for nothing). Counts: 1 stall in about
+  1,100 plain boots on one machine, 0 in 480 on another. In
+  hand: a watchdog on scratch that panics with a stuck CPU's
+  current, levels, loans and held locks; 2,000 boots running.
+- **The tick judges a runner by a stale level (`[PEB-1169]`,
+  found by reading, mend in flight)**: `sched_tick` reads
+  `qlv`, the level a thread was queued at. A loan taken back
+  by another thread while the borrower runs reaches nobody
+  (the requeue finds it on no queue), so a runner at a stale
+  level 0 is never asked to pass while only worse levels
+  wait: "preemption is bounded" is unbounded across a loan.
+  In main since `f9e9edf`. Mend: a directed judge
+  (`selftest=waive`) shown to fail; then the tick judging by
+  the level now (`lend_epri`), `STUB_TICK_MAX` and the stub
+  terms of `INTR_OFF_MAX` restated from the listing; then the
+  requeue marking the borrower's CPU, in the lending switch's
+  last change of `runqueue3.lean`.
+- **A wake gives a worse level a turn (`[PEB-1170]`, open,
+  by reading)**: a wake on a CPU always asks it for a pass,
+  and the pass picks before it queues the outgoing thread, so
+  a queued thread of a worse level runs ahead of the runner
+  that outranks it. In the proved loop; `prio_pop` is true
+  and speaks of queued threads only. Bounded per wake by the
+  next tick, no floor on the sum. Weighed with pull by level
+  (`[PEB-726]`), not mended in `[PEB-1169]`.
 - **Boot tests and the boot cache of thread records
   (`[PEB-1166]`, landed `67300dc`)**: a thread whose maker
   may not block draws on the boot cache alone
@@ -323,7 +352,9 @@ Linear and `doc/plan-board.html`):
    enroller does. 0 such wakes; nothing added uncontended; the
    pin unchanged and its checks passing on scratch; the model
    596 instructions (the walk is inlined twice; the emitted C
-   gains one call). 10 to 11.5 days: the seven pieces carried
+   gains one call). Decided by the owner (2026-12-04): make
+   the change, after the lending switch's remaining pieces.
+   10 to 11.5 days: the seven pieces carried
    over (`vinv_reach` the risk), then `waiter_handed` (an
    enrolled thread that has lost leaves the queue holding the
    gate, no hypothesis) and `waiter_bounded` (its wait in
@@ -367,15 +398,16 @@ Linear and `doc/plan-board.html`):
    `*_lend.lean` files); `tools/adaptiveinit.py` checks all
    20 locks' construction. The uncontended pair is the same
    instructions as before (24 and 6); the kernel grew a page.
-   Next, in two pieces, about 4 days, behind `[PEB-1168]`:
-   (a) at its gate: the lender's requeue taken masked, by a
+   The lender's requeue is taken masked since `d4aaca7`, by a
    trusted wrapper around the emitted requeue that sets a
    per-CPU word the lock-order checker reads in place of the
-   flag (`tools/lendersites.py` pins its one caller); (b) the
-   one change of `runqueue3.lean`: the count of
-   loans taken back from a thread in one stay on a run queue,
-   compared with `LEND_BACK_MAX` and a panic past it; the
-   boot gate reads the worst count. The owner's open choice
+   flag (`tools/lendersites.py` pins its one caller). Next,
+   after `[PEB-1169]`'s tick mend: the one change of
+   `runqueue3.lean`, carrying the count of loans taken back
+   from a thread in one stay on a run queue, compared with
+   `LEND_BACK_MAX` and a panic past it (the boot gate reads
+   the worst count), and the requeue marking a running
+   borrower's CPU to reschedule. The owner's open choice
    (panic at a measured limit, or the counter alone) is that
    constant's value. The count's clear is trusted C, read
    and not proved. Then `[PEB-1165]`, the pass's bound with a
