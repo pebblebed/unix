@@ -646,6 +646,11 @@ void fuse_selftest(void)
     st_start(1, ST_HOLD, 0xBBBB);
     st_wait(&st_.s[0].done, 1, "the first held sender");
     st_wait(&st_.s[1].done, 1, "the second held sender");
+    /* The daemon counts the pair after its two replies, and each
+     * reply wakes a sender, so both senders can be done before the
+     * count is written: wait for the count too before reading it
+     * (PEB-1161). */
+    st_wait(&st_.out_of_order, 1, "the daemon's count of the pair");
     if (st_.s[0].r != 0 || st_.s[0].got != 0xAAAA || st_.s[1].r != 0 || st_.s[1].got != 0xBBBB ||
         __atomic_load_n(&st_.out_of_order, __ATOMIC_ACQUIRE) != 1)
         panic("fuse selftest: out of order: %lx %lx, %lx %lx", st_.s[0].r, st_.s[0].got, st_.s[1].r, st_.s[1].got);
