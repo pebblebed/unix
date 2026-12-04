@@ -34,8 +34,7 @@ new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
 **Main is gated and whole** (whole gate last run here on
-`a7cdaaf`, 2026-12-04, clean; `7e3ff85` above it clean in its
-working session. Differential failures seen on
+`1b4d66a`, 2026-12-04, clean. Differential failures seen on
 unchanged kernel bytes and not the kernel's: a reference-kernel
 message on a program's line (`[PEB-1151]`, twice), `t_thread` hung
 on the reference kernel (`[PEB-1159]`, once), `t_netsock`'s frame
@@ -239,15 +238,20 @@ Linear and `doc/plan-board.html`):
    from its loss to the hand there is no bound as written (a
    release's second look wakes a sleeper without the gate, 20
    of 1,520 wakes of lost sleepers on the simulator). A change
-   closes it there (the second look retakes the gate before
-   any pop: 0 such wakes, no cost uncontended, 450
-   instructions, the pin unchanged) for 7 to 8.5 days: the
-   seven pieces carried over, a new bound from enrolment, and
-   a lending gap it opens (a lost retake leaves sleepers and
-   no loan; a one-hop re-lend does not reach past a holder
-   that is itself asleep, and a walk there is 2 to 3 days
-   more). Two shapes are being compared on the simulator. The
-   owner's decision, not yet made);
+   closes it there: the release's second look retakes the gate
+   before any pop, and a release that loses the retake returns
+   its loan and walks the chain from the gate's thread, as an
+   enroller does. 0 such wakes; nothing added uncontended; the
+   pin unchanged and its checks passing on scratch; the model
+   594 instructions (the walk is inlined twice; the emitted C
+   gains one call). 10 to 11.5 days: the seven pieces carried
+   over (`vinv_reach` the risk), then `waiter_handed` (an
+   enrolled thread that has lost leaves the queue holding the
+   gate, no hypothesis) and `waiter_bounded` (its wait in
+   awaited steps, under `GoodOp` and `NoNest`). A taker that
+   lends to itself was tried and is broken (an unbounded
+   window before the self-lend). The owner's decision, not yet
+   made);
    then
    x86-TSO (`[PEB-1140]`) and the bound's size (`[PEB-1141]`).
    The boot gate's requeue case failed 8 boots in 40 on a margin of
@@ -288,7 +292,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `a7cdaaf`; no
+under QEMU TCG, 4 CPUs, its gate clean at `1b4d66a`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
