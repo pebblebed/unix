@@ -716,8 +716,8 @@ static void kthread_inversion(void *arg)
  * either way; then the two threads are told to stop.
  *
  * VOID if the borrower was not running at the lent level when the
- * loan was taken back, or if the thread that makes the two was not
- * on the CPU asked. A pass that comes by another road within the
+ * loan was taken back, or if no maker ran on another CPU than the
+ * judge's in eight tries. A pass that comes by another road within the
  * borrower's slice (any wake that lands on that CPU asks for one)
  * queues it again at its own level and mends the state by luck:
  * the case can pass on a kernel with the fault, and cannot fail on
@@ -747,33 +747,58 @@ static void kthread_stale_witness(void *arg)
     thread_exit();
 }
 
-/* The maker, on the borrower's CPU with preemption off, so that the
- * three steps are one stretch there: the borrower, pinned (a thread
- * is pinned only by its creator's CPU); its loan, by hand (counted,
- * then the requeue, lend_inherit's order), which puts it at level 0
- * of the pinned queue; and the witness, pinned at level 1, queued
- * behind it. The maker's exit is the pass that picks the borrower.
- * No wake is owed to either afterwards. */
-static bool storm_pay(unsigned n);
+/* The makers. Every thread of this case is made by a thread that
+ * MAY BLOCK (preemption and interrupts on), so that a make which
+ * finds the cache of units empty refills it from the slab
+ * (threads/INVARIANTS.md, "Creation never blocks": only a creator
+ * that may not block draws on the cache alone, and panics when it
+ * is empty). Until Linear PEB-1169's mend of this case the borrower
+ * and the witness were made under preempt_disable, after the judge
+ * had paid two units into the cache: but the cache is everyone's,
+ * the judge's own make of the maker drew one of the two (a creator
+ * that may block takes from the cache while it has units), and so
+ * did any other thread making one then; the witness's make, the
+ * second, found none and panicked, about 1 boot in 15 on the
+ * coordinating machine.
+ *
+ * A thread is pinned only to its creator's CPU, and a creator that
+ * may block may move. So two steps: the maker, made on another CPU
+ * than the judge's and not pinned, makes the pin thread PINNED,
+ * wherever the maker then is; the pin thread cannot move, says
+ * which CPU that is, and makes the two there. If it is the judge's
+ * own CPU (the maker was stolen) it makes nothing and says so, and
+ * the judge asks again.
+ *
+ * The pin thread's order: the witness (its peer, level 1); the
+ * borrower at its base 2, which cannot take the CPU from a level-1
+ * thread; what the judge reads; and LAST the loan by hand (counted,
+ * then the requeue, lend_inherit's order), after which the borrower
+ * outranks its maker and nothing more is owed by it. */
 static struct thread *stale_b;
-static uint64_t stale_made;                  /* 1 made; 2 the maker was not on the CPU asked */
+static uint64_t stale_made;                  /* 1 made; 2 the pin thread was on the judge's CPU */
+static uint64_t stale_cpu;                   /* the CPU the two are pinned to, once made */
 
-static void kthread_stale_maker(void *arg)
+static void kthread_stale_pin(void *arg)
 {
-    uint64_t x = (uint64_t)arg;
-    preempt_disable();
-    if (cpu_id() != x) {
-        preempt_enable();
+    if (cpu_id() == (uint64_t)arg) {
         __atomic_store_n(&stale_made, 2, __ATOMIC_RELEASE);
         thread_exit();
     }
+    (void)thread_create_pinned("stale-witness", kthread_stale_witness, NULL, 1);
     struct thread *b = thread_create_pinned("stale-busy", kthread_stale_busy, NULL, 2);
+    __atomic_store_n(&stale_b, b, __ATOMIC_RELEASE);
+    __atomic_store_n(&stale_cpu, cpu_id(), __ATOMIC_RELEASE);
+    __atomic_store_n(&stale_made, 1, __ATOMIC_RELEASE);
+    preempt_disable();                       /* sched_relevel's contract: its caller holds a chain lock */
     __atomic_fetch_add(&b->lent[0], 1, __ATOMIC_ACQ_REL);
     sched_relevel(b, 0);
-    (void)thread_create_pinned("stale-witness", kthread_stale_witness, NULL, 1);
-    __atomic_store_n(&stale_b, b, __ATOMIC_RELEASE);
-    __atomic_store_n(&stale_made, 1, __ATOMIC_RELEASE);
     preempt_enable();
+    thread_exit();
+}
+
+static void kthread_stale_maker(void *arg)
+{
+    (void)thread_create_pinned("stale-pin", kthread_stale_pin, arg, 1);
     thread_exit();
 }
 
@@ -783,25 +808,31 @@ static void kthread_stale(void *arg)
     boot_creators_wait();
     /* This thread is pinned (kmain makes it so): it must not come to
      * wait on the borrower's CPU, behind the thread it is to judge.
-     * And the maker creates with preemption off, from the boot's
-     * cache of units alone: its two are paid for here first. */
-    uint64_t x = (cpu_id() + 1) % smp_online();
-    struct ccb *cx = ccb_at(x);
-    if (smp_online() < 2 || !storm_pay(2)) {
-        printk("stale: VOID, one cpu or no memory for two threads\n");
+     * It waits for the boot's creators that may not block, above,
+     * and every make of the case is by a thread that may block. */
+    uint64_t me_cpu = cpu_id();
+    if (smp_online() < 2) {
+        printk("stale: VOID, one cpu\n");
         thread_exit();
     }
-    thread_create_on("stale-maker", kthread_stale_maker, (void *)x, 1, cx);
     uint64_t w = 0;
-    while (w < 200 && __atomic_load_n(&stale_made, __ATOMIC_ACQUIRE) == 0) {
-        sleep_ticks(1);
-        w++;
+    for (unsigned tries = 0; tries < 8; tries++) {
+        __atomic_store_n(&stale_made, 0, __ATOMIC_RELEASE);
+        /* another CPU than this one, a different one each try */
+        thread_create_on("stale-maker", kthread_stale_maker, (void *)me_cpu, 1,
+                         ccb_at((me_cpu + 1 + tries % (smp_online() - 1)) % smp_online()));
+        for (w = 0; w < 200 && __atomic_load_n(&stale_made, __ATOMIC_ACQUIRE) == 0; w++)
+            sleep_ticks(1);
+        if (__atomic_load_n(&stale_made, __ATOMIC_ACQUIRE) != 2)
+            break;
     }
     if (__atomic_load_n(&stale_made, __ATOMIC_ACQUIRE) != 1) {
-        printk("stale: VOID, the maker did not run on cpu %lu (it was stolen, or never ran)\n", x);
+        printk("stale: VOID, no maker ran on another cpu than the judge's, %lu, in 8 tries\n", me_cpu);
         __atomic_store_n(&stale_stop, 1, __ATOMIC_RELEASE);
         thread_exit();
     }
+    uint64_t x = __atomic_load_n(&stale_cpu, __ATOMIC_ACQUIRE);
+    struct ccb *cx = ccb_at(x);
     struct thread *b = __atomic_load_n(&stale_b, __ATOMIC_ACQUIRE);
     for (w = 0; w < 100 && !(__atomic_load_n(&b->state, __ATOMIC_ACQUIRE) == THREAD_RUNNING &&
                              __atomic_load_n(&b->qlv, __ATOMIC_ACQUIRE) == 0); w++)
