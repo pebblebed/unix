@@ -33,22 +33,24 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated, with one kernel fault known and its mend in
-flight** (whole gate last run here on `e879083`, 2026-12-04,
-clean. The fault: an unbounded priority inversion, lending
+**Main is gated, with two kernel faults known and both mends in
+flight** (whole gate last run here on `c19c0df`, 2026-12-04,
+clean. Fault one: an unbounded priority inversion, lending
 off; `t_storm` hangs on it after its warm-up in about 1 boot
 in 40 (`[PEB-1157]`), so a whole gate fails on it about that
-often. Its mend, the lending switch (`[PEB-1099]`), is in
-flight by the owner's decision of 2026-12-04. Seen and
+often. Its mend, the lending switch (`[PEB-1099]`), is at its
+last gate. Fault two: clone answers before the new thread's
+id is in place (`[PEB-1163]`); `t_thread` prints `raise in a
+thread saw 0` on it rarely, once in a gate here. Seen and
 not the kernel's: a reference-kernel message on a program's
 line (`[PEB-1151]`, twice); `t_thread` hung on the reference
 kernel (`[PEB-1159]`, once); `t_netsock`'s frame count in the
 boot checks (`[PEB-1146]`, once)). The
 gate from the root:
-1. `make` — zero warnings, 90 emitted-file match checks, census,
+1. `make` — zero warnings, 91 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
    `bodycheck`, and `Guarantees.lean`.
-2. `test/boot/run.sh build/kernel.bin` — 245 boot checks across SMP
+2. `test/boot/run.sh build/kernel.bin` — 246 boot checks across SMP
    QEMU boots.
 3. `test/diff/run.sh build/kernel.bin` — 50 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
@@ -203,6 +205,21 @@ carry) when used.
   added to it; the boot exercise's levels hid the race (3
   panics in 150 boots with them equal). Mended in `c5a7677`,
   trusted C.
+- **clone answers before the thread's id is in place
+  (`[PEB-1163]`, in flight)**: found by the gate on `832871b`.
+  The new thread can run before its `CLONE_PARENT_SETTID` word
+  is stored, so it reads its own tid as 0 (about 22% of rounds
+  on a fresh page, 0.6% on a page in use; the reference never).
+  And a new thread writes its own `utid` at first run, so its
+  maker's `tkill` answers ESRCH until then (98.5% of probes).
+  The mend is trusted C: clone in two phases in `proc/proc.c`,
+  the dispatcher byte-identical, and the maker writes `utid`.
+  A failed store is ignored, as the reference does. Judge
+  `user/t_clonetid.c`, the 51st differential program. It gates
+  after the lending switch lands. Left and written down
+  (`[PEB-1164]`): a tid pointer in the kernel's half answers
+  EFAULT; a few-instruction window before the thread is
+  listed; no `CLONE_CHILD_SETTID`.
 - **A test fault on the reference side (`[PEB-1159]`)**:
   `t_thread`'s same-word requeue case hung on the reference
   kernel once; a restarted wait goes back to the test's staging
@@ -304,24 +321,31 @@ Linear and `doc/plan-board.html`):
    same-word scan, at most `8 * THREADS_MAX + 4` steps with
    preemption off, is now its largest term (`[PEB-1148]`).
 7. **Priority lending switch (`[PEB-1099]`, in flight, first in
-   order)**: emit and switch `adaptive.c` to `lendlock2` as
-   proved (never `origin/wip/G8s`). It is the mend of
-   `[PEB-1157]`; the owner put it ahead of the gate word on
-   2026-12-04. 7 to 9.5 days in gated pieces, the plan of
-   pieces first. `INVARIANTS.md` says at the switch what is
-   assumed: the clients' x86-TSO theorems are of the previous
-   bodies (`[PEB-1125]` pt. 2); the lock's bounds SC only
-   (`[PEB-1140]`); the join (`[PEB-1142]`); no waiter has a
-   bound (the gate word's, `[PEB-1144]`). On scratch: all 12
-   clients' passes hold under the lending bodies; the printer
-   needs no change; the lending record is keyed by the lock in
-   the model and by the turnstile in `lend.c` (to settle). The
-   judge `selftest=inversion` lands dark first and is turned
-   on by the switching piece. Open, the owner's: the count of
-   loans taken back is unproved for `lendlock2`, so the panic
-   decided on 2026-12-03 would be at a measured limit, or a
-   counter the boot gate reads until the gate word proves one.
-   `[PEB-1141]` before its bounds are cited.
+   order)**: the kernel's lock becomes `lendlock2` as proved
+   (never `origin/wip/G8s`). It is the mend of `[PEB-1157]`;
+   the owner put it ahead of the gate word on 2026-12-04.
+   Landed and gated: the lending record is the lock's
+   (`1da0aec`); the lending lock emitted whole, compiled every
+   build, not linked (`4a84846`, `4b642d3`); the judge
+   `selftest=inversion`, not yet in the boot run (`832871b`);
+   every SC theorem of every client restated over the lending
+   bodies, seventeen `*_lend.lean` files (`43a2941` to
+   `2e73cf9`); a loan reaches the run queue, with the lock
+   order's new form `RQ_UNDER_LENT` (`c19c0df`). At its gate:
+   the switch itself, which links `lendlock2.o`, removes
+   `adaptive.c` and `turnstile.c`, and puts the judge in the
+   boot run. After it: the count of loans taken back (the
+   owner's open decision: a panic at a measured limit, or a
+   counter the boot gate reads; either is now a change of
+   `runqueue3.lean`), then clean-up. What the switch assumes
+   or weakens, each said in `INVARIANTS.md`: the clients'
+   x86-TSO theorems are of the previous bodies (`[PEB-1125]`
+   pt. 2); the lock's bounds SC only (`[PEB-1140]`); the join
+   (`[PEB-1142]`); no waiter has a bound (`[PEB-1144]`);
+   `INTR_OFF_MAX` and the scheduler pass's bound become
+   numbers of the kernel before the switch until the lemma
+   that a lender's requeue keeps the pass's ranking is proved
+   (`[PEB-1165]`). `[PEB-1141]` before its bounds are cited.
 8. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
    proofs from the abstract lock contract rather than inlined listings;
    a precondition of the lending switch (the lending lock stores
@@ -334,7 +358,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `e879083`; no
+under QEMU TCG, 4 CPUs, its gate clean at `c19c0df`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
