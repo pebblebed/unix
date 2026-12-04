@@ -33,14 +33,15 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated, with one stall seen once and not yet
-explained** (priority lending on since `f9e9edf`, 2026-12-04;
-the whole gate last run here on `d4aaca7`, clean. The stall,
-`[PEB-1168]`: one plain boot in about 1,100 on one machine,
-0 in 480 on another; init's eight-process step never ends
-and CPU 0 goes silent, no panic. Found by reading on the
-way, a second fault, its mend in flight: the tick judges a
-running thread by the level it was queued at (`[PEB-1169]`).
+**Main is gated, with one fault seen three times and not
+yet explained** (priority lending on since `f9e9edf`,
+2026-12-04; the whole gate last run here on `8991f3e`,
+clean. The fault, `[PEB-1168]`: about one plain boot in
+1,500 on one machine, 0 in 480 on another; one child of
+init's eight-process step runs its system calls some fifty
+times slower than its siblings; no panic, nothing stuck.
+Found on the way and mended: the tick judged a running
+thread by the level it was queued at (`[PEB-1169]`).
 Lending mended the inversion that hung `t_storm`
 (`[PEB-1157]`, closed: 0 hangs in 400 boots). Seen and
 not the kernel's: a reference-kernel message on a program's
@@ -51,7 +52,7 @@ gate from the root:
 1. `make` — zero warnings, 89 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
    `bodycheck`, and `Guarantees.lean`.
-2. `test/boot/run.sh build/kernel.bin` — 250 boot checks across SMP
+2. `test/boot/run.sh build/kernel.bin` — 267 boot checks across SMP
    QEMU boots.
 3. `test/diff/run.sh build/kernel.bin` — 51 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
@@ -71,7 +72,9 @@ carry) when used.
   Since the lending switch (`f9e9edf`) the two bounds are
   numbers of the kernel before it: a masked pass can wait
   behind a lender's requeue, and the lemma that the lender's
-  steps keep the pass's ranking is owed (`[PEB-1165]`).
+  steps keep the pass's ranking is owed (`[PEB-1165]`), as
+  is the proof that the lists stay well formed with a lender
+  and the loop together (`[PEB-1171]`, first of the two).
 - **The lock-order checker made constant-time (`[PEB-1129]`)**: a
   lock's class comes from its address and the mixed check is one
   precomputed mask (`concurrency/lockorder.c`, trusted C, counted
@@ -204,37 +207,35 @@ carry) when used.
   having the lock in 6 to 25 ticks of 600). `t_storm` alone:
   0 hangs in 400 boots. A count, not a proof: the lock's
   theorems are SC only and no waiter has a bound.
-- **A stall with one CPU silent (`[PEB-1168]`, open, first
-  in order)**: seen once, at `[PEB-1166]`'s gate: init forks
-  seven children that loop on a system call and exit; six
-  exit, then nothing, and no exercise line names CPU 0
-  again though the others run on. So something keeps CPU 0;
-  it is not a sleeper nobody woke (the wait and exit pairing
-  reads sound). Killed by reading: an unmasked lender
-  waiting for itself (nothing in interrupt context takes a
-  run-queue lock), a spinner that never blocks, and a loan
-  never taken back (the model keeps the counts, the simulator
-  checks them). Not it either, though real: `[PEB-1169]`
-  below needs a runner that computes without end, and the
-  log's busy threads all report from other CPUs. Being read:
-  CPU 0 idle with work queued and nothing telling it (an
-  idle CPU's tick asks for nothing). Counts: 1 stall in about
-  1,100 plain boots on one machine, 0 in 480 on another. In
-  hand: a watchdog on scratch that panics with a stuck CPU's
-  current, levels, loans and held locks; 2,000 boots running.
-- **The tick judges a runner by a stale level (`[PEB-1169]`,
-  found by reading, mend in flight)**: `sched_tick` reads
-  `qlv`, the level a thread was queued at. A loan taken back
-  by another thread while the borrower runs reaches nobody
-  (the requeue finds it on no queue), so a runner at a stale
-  level 0 is never asked to pass while only worse levels
-  wait: "preemption is bounded" is unbounded across a loan.
-  In main since `f9e9edf`. Mend: a directed judge
-  (`selftest=waive`) shown to fail; then the tick judging by
-  the level now (`lend_epri`), `STUB_TICK_MAX` and the stub
-  terms of `INTR_OFF_MAX` restated from the listing; then the
-  requeue marking the borrower's CPU, in the lending switch's
-  last change of `runqueue3.lean`.
+- **One process runs fifty times slow (`[PEB-1168]`, open,
+  first in order)**: three times in about 4,500 plain boots
+  on one machine. init forks seven children that loop on a
+  system call and exit; six exit in under a second; the
+  seventh is a quarter done at 14 s. Caught with dumps: init
+  blocked in `wait4` as it should be; the child RUNNING at
+  its own level, no loan, every lock free, no signal
+  pending, its counter sound and falling by one a call. So
+  not the scheduler's queues and not lending (withdrawn by
+  the dumps and by reading). Lead, not yet measured with
+  the machine left alone: some 3,500 interrupts a second on
+  that CPU, the reschedule interrupt among them. The step
+  alone, late in boot, is clean in 6,600 rounds: the moment
+  matters. In hand: a scratch kernel counting, per CPU,
+  interrupts by vector, passes, space switches and FPU
+  restores, read three times at the next catch.
+- **The tick judged a runner by a stale level (`[PEB-1169]`,
+  landed `ea4714a`, `8991f3e`)**: `sched_tick` read `qlv`,
+  the level a thread was queued at; a loan taken back by
+  another thread while the borrower ran reached nobody, so a
+  runner at a stale level 0 was never asked to pass. Shown by
+  a directed case (`selftest=stale`: ran on in 22 boots of
+  24) and mended twice over: the tick judges by the level
+  now (`lend_epri`; `STUB_TICK_MAX` 167, `INTR_OFF_MAX`
+  unchanged), and a requeue that finds its thread running
+  asks that CPU for a pass when a better level waits there.
+  Each has its own case (`selftest=stale`, and with
+  `nolook`). The cases build the state by hand; the lock's
+  own path to it is read, and counted on the simulator only.
 - **A wake gives a worse level a turn (`[PEB-1170]`, open,
   by reading)**: a wake on a CPU always asks it for a pass,
   and the pass picks before it queues the outgoing thread, so
@@ -243,6 +244,26 @@ carry) when used.
   and speaks of queued threads only. Bounded per wake by the
   next tick, no floor on the sum. Weighed with pull by level
   (`[PEB-726]`), not mended in `[PEB-1169]`.
+- **The lists with a lender and the loop together
+  (`[PEB-1171]`, open, in flight)**: the loop's proof that
+  the run queue's lists are well formed (`link_reach`, by
+  refinement to `whole3` and its list invariant) is of the
+  loop alone. A lender's requeue unlinks a queued thread and
+  links it again under the queue's lock: a place for a
+  thread that the proof has no word for. Nothing is known to
+  be wrong: the requeue, the enqueue and the pick are proved
+  together in `runqueue3`'s own family, and by reading
+  nothing else writes the queue's words. Unproved: that the
+  loop keeps that family's callers' discipline with lenders
+  about. Order, the coordinator's choice and the owner's to
+  reverse: the joint system (the loop on n CPUs, n lenders,
+  one store) and the run-queue lock's discipline with a
+  lender as one more party, each its own gated piece; then
+  the joint invariant (8 to 10 days; precedent `whole3_q*`,
+  `whole3_jf`); then the bounds (`[PEB-1165]`, 6 days), over
+  n CPUs and n lenders, an over-count and said to be one. If
+  the invariant's plan is nearer 15 days, the bounds may
+  land between, under a named hypothesis of five clauses.
 - **Boot tests and the boot cache of thread records
   (`[PEB-1166]`, landed `67300dc`)**: a thread whose maker
   may not block draws on the boot cache alone
@@ -401,18 +422,18 @@ Linear and `doc/plan-board.html`):
    The lender's requeue is taken masked since `d4aaca7`, by a
    trusted wrapper around the emitted requeue that sets a
    per-CPU word the lock-order checker reads in place of the
-   flag (`tools/lendersites.py` pins its one caller). Next,
-   after `[PEB-1169]`'s tick mend: the one change of
-   `runqueue3.lean`, carrying the count of loans taken back
-   from a thread in one stay on a run queue, compared with
-   `LEND_BACK_MAX` and a panic past it (the boot gate reads
-   the worst count), and the requeue marking a running
-   borrower's CPU to reschedule. The owner's open choice
-   (panic at a measured limit, or the counter alone) is that
-   constant's value. The count's clear is trusted C, read
-   and not proved. Then `[PEB-1165]`, the pass's bound with a
-   lender beside (4 to 6 days, after this change, since its
-   proofs are indexed by `runqueue3`'s listing). Then
+   flag (`tools/lendersites.py` pins its one caller). Since
+   `8991f3e` the requeue counts the loans taken back from a
+   thread in one stay on a run queue and panics past
+   `LEND_BACK_MAX` (shipped as none; the figure is the
+   owner's open choice). Measured on the locks' own loans: 0
+   in 24 boots; the boot gate fails above 16, a margin and no
+   bound. The count's clear and the worst-count word are
+   trusted C, read and not proved. Next, in flight, in this
+   order: the run queue's lists with a lender and the loop
+   together (`[PEB-1171]`, 8 to 10 days), then `[PEB-1165]`,
+   the pass's bound with a lender beside (6 days; the
+   lender's masked tenure is 69). Then
    clean-up (one copy of duplicated helpers, stale prose,
    the `lend.lean` rename). What the switch assumes
    or weakens, each said in `INVARIANTS.md`: the clients'
