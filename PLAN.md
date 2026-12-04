@@ -36,7 +36,7 @@ local socket paths, more networking) are filed in Linear and held.
 **Main is gated, with one fault seen three times and not
 yet explained** (priority lending on since `f9e9edf`,
 2026-12-04; the whole gate last run here on `8991f3e`,
-clean. The fault, `[PEB-1168]`: about one plain boot in
+clean, and `4876f05` over it is the same kernel bytes. The fault, `[PEB-1168]`: about one plain boot in
 1,500 on one machine, 0 in 480 on another; one child of
 init's eight-process step runs its system calls some fifty
 times slower than its siblings; no panic, nothing stuck.
@@ -256,9 +256,11 @@ carry) when used.
   nothing else writes the queue's words. Unproved: that the
   loop keeps that family's callers' discipline with lenders
   about. Order, the coordinator's choice and the owner's to
-  reverse: the joint system (the loop on n CPUs, n lenders,
-  one store) and the run-queue lock's discipline with a
-  lender as one more party, each its own gated piece; then
+  reverse: the joint system (the loop on n CPUs, m lenders,
+  one store; landed `3a7da1c`, `whole4_la.lean`, proving
+  only that a lender stays on the requeue's path); the
+  run-queue lock's discipline with a lender as one more
+  party, its own gated piece, next; then
   the joint invariant (8 to 10 days; precedent `whole3_q*`,
   `whole3_jf`); then the bounds (`[PEB-1165]`, 6 days), over
   n CPUs and n lenders, an over-count and said to be one. If
@@ -429,7 +431,9 @@ Linear and `doc/plan-board.html`):
    owner's open choice). Measured on the locks' own loans: 0
    in 24 boots; the boot gate fails above 16, a margin and no
    bound. The count's clear and the worst-count word are
-   trusted C, read and not proved. Next, in flight, in this
+   trusted C, read and not proved (the clear's axiom line
+   cited a theorem for a fact only read; said since
+   `4876f05`, a theorem with `[PEB-1171]`). Next, in flight, in this
    order: the run queue's lists with a lender and the loop
    together (`[PEB-1171]`, 8 to 10 days), then `[PEB-1165]`,
    the pass's bound with a lender beside (6 days; the
