@@ -20,6 +20,12 @@ an mm that is allocated. `group_mm_live_lend` is the words' theorem.
 "Inside a call of the lock" is said through the contract's map
 (`inLockL`), so no pc of the inlined program is named by its number.
 
+Not stated here: that `progLend`, which is the contract's inlining
+of the abstract program, is the test written with the lending bodies
+(proc/mm_c.lean's `test_inline`, of the present ones). The
+generators print the present bodies until the switch, so that
+statement is the switching piece's (PEB-1099, S5).
+
 This module imports the lending leaf and the abstract program only:
 it reaches nothing of the present bodies (tools/sealcheck.py), and
 it changes no statement of proc/mm_c.lean, which stays the theorem

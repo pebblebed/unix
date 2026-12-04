@@ -5,22 +5,28 @@ import files.tmpfs_held_thm
 /-!
 # files/tmpfs_held_lend.lean
 
-files/tmpfs_held_thm.lean's theorems of a tmpfs mount's counts of the program with the LENDING acquire and release inlined
-(`progLend`; PEB-1099, S4b), carried from the program over the
-lock's specification by the lending bodies' contract
-(concurrency/adaptive_lending.lean, `lending_frame`), as files/tmpfs_held_c.lean
-carries them to the present bodies. One pass over the abstract
-program (`respects_lend`: it reads nothing that is the lock's own,
-the lending bodies' names among them); no instruction of the
-program with the lending bodies is examined, and no pc of it is
-named by its number: a site is said through the contract's map
-(`lmap`).
+files/tmpfs_held_thm.lean's theorems of a tmpfs mount's counts, of the
+program with the LENDING acquire and release inlined (`progLend`;
+PEB-1099, S4b), carried from the program over the lock's specification
+by the lending bodies' contract (concurrency/adaptive_lending.lean,
+`lending_frame`), as files/tmpfs_held_c.lean carries them to the
+present bodies. One pass over the abstract program (`respects_lend`:
+it reads nothing that is the lock's own, the lending bodies' names
+among them); no instruction of the program with the lending bodies is
+examined, and no pc of it is named by its number: a site is said
+through the contract's map (`lmap`).
 
-This module imports the lending leaf and the abstract program only:
-it reaches nothing of the present bodies (tools/sealcheck.py) and
-changes no statement of files/tmpfs_held_c.lean, which stays the theorem
-of the kernel's lock until the switch. Sequential consistency only:
-the x86-TSO theorems are of the present bodies (PEB-1125, part 2).
+Not stated here: that `progLend`, which is the contract's inlining
+of the abstract program, is the test written with the lending bodies
+(files/tmpfs_held_c.lean's `test_inline`, of the present ones). The
+generators print the present bodies until the switch, so that
+statement is the switching piece's (PEB-1099, S5).
+
+This module imports the lending leaf and the abstract program only: it
+reaches nothing of the present bodies (tools/sealcheck.py) and changes
+no statement of files/tmpfs_held_c.lean, which stays the theorem of
+the kernel's lock until the switch. Sequential consistency only: the
+x86-TSO theorems are of the present bodies (PEB-1125, part 2).
 -/
 
 set_option warningAsError true

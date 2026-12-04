@@ -5,16 +5,16 @@ import files.fdg_vinv
 /-!
 # files/fdg_lend.lean
 
-files/fdg_vinv.lean's theorems of the growing descriptor table of the program with the LENDING acquire and release inlined
-(`progLend`; PEB-1099, S4b), carried from the program over the
-lock's specification by the lending bodies' contract
-(concurrency/adaptive_lending.lean, `lending_frame`), as files/fdg_cinv.lean
-carries them to the present bodies. One pass over the abstract
-program (`respects_lend`: it reads nothing that is the lock's own,
-the lending bodies' names among them); no instruction of the
-program with the lending bodies is examined, and no pc of it is
-named by its number: a site is said through the contract's map
-(`lmap`).
+files/fdg_vinv.lean's theorems of the growing descriptor table, of the
+program with the LENDING acquire and release inlined (`progLend`;
+PEB-1099, S4b), carried from the program over the lock's specification
+by the lending bodies' contract (concurrency/adaptive_lending.lean,
+`lending_frame`), as files/fdg_cinv.lean carries them to the present
+bodies. One pass over the abstract program (`respects_lend`: it reads
+nothing that is the lock's own, the lending bodies' names among them);
+no instruction of the program with the lending bodies is examined, and
+no pc of it is named by its number: a site is said through the
+contract's map (`lmap`).
 
 One statement differs in form from files/fdg_cinv.lean's. `c_view_lend`
 says the words that are the same in the logical program's state are
@@ -23,6 +23,12 @@ storage's (`isP`); fdg_cinv.lean's `c_view` has no `isL` clause
 because its map does not keep the three logical words. The lending
 contract's map keeps every word but the lock's own, so the clause is
 written here; what is claimed of the other words is the same.
+
+Not stated here: that `progLend`, which is the contract's inlining
+of the abstract program, is the test written with the lending bodies
+(files/fdg_cinv.lean's `test_inline`, of the present ones). The
+generators print the present bodies until the switch, so that
+statement is the switching piece's (PEB-1099, S5).
 
 This module imports the lending leaf and the abstract program only:
 it reaches nothing of the present bodies (tools/sealcheck.py) and
@@ -68,9 +74,10 @@ theorem refines_lend {s : Sys n} (h : Reach progLend (init n) s) :
 /-- **The concrete program through its tables.** Every state it
 reaches stands, through the lock's pc map and then through each
 table's storage and size, beside a state of the logical program,
-which has the invariant: the kept words that are not a table's (logical,
-`isL`, or of a storage, `isP`) are the same, and a table's slot, flag and mark there is
-the word of its storage here, below its size. -/
+which has the invariant: the kept words that are not a table's
+(logical, `isL`, or of a storage, `isP`) are the same, and a table's
+slot, flag and mark there is the word of its storage here, below its
+size. -/
 theorem c_view_lend {s : Sys n} (h : Reach progLend (init n) s) :
     ∃ sA : Sys n, Inv sA ∧
       (∀ w, lmap.keepW w = true → ¬ isL w → ¬ isP w → ∀ i, s.g w i = sA.g w i) ∧

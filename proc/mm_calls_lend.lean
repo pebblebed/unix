@@ -17,6 +17,12 @@ none runs an emitted call on an untouched entry
 (`respects_lend`); no instruction of the program with the lending
 bodies is examined, and no pc of it is named by its number.
 
+Not stated here: that `progLend`, which is the contract's inlining
+of the abstract program, is the client written with the lending
+bodies (proc/mm_calls_c.lean's `client_inline`, of the present
+ones). The generators print the present bodies until the switch, so
+that statement is the switching piece's (PEB-1099, S5).
+
 This module imports the lending leaf and the abstract program only:
 it reaches nothing of the present bodies (tools/sealcheck.py) and
 changes no statement of proc/mm_calls_c.lean. Sequential consistency

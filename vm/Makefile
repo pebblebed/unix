@@ -12,7 +12,10 @@
 # (kva_region_count.lean) and the pool (kva_region_pool.lean) are
 # proof-only and nothing emitted imports
 # them, so they are named in the lake build lines; the eviction's
-# protocol (space_evict.lean, a model) likewise. The switch, the
+# protocol (space_evict.lean, a model) likewise; and kva_lend.lean,
+# space_lend.lean and cow_lend.lean, which are kva_c.lean's,
+# space_c.lean's and cow_ref.lean's theorems of the programs with
+# the LENDING lock's bodies inlined (PEB-1099, S4b). The switch, the
 # handler, the eviction and the put (space_switch.lean ->
 # space_switch.c; its generator imports the invariant, the stores,
 # the step theorem, space_switch_thm and space_switch_masked;
@@ -43,17 +46,17 @@ MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean
 all: kva.o kva_table.o kva_region.o kva_region_table.o slot_arena.o slot_arena_table.o kstack.o \
      space.o space_vm.o space_switch.o
 
-$(KGEN): kva.lean kva_c.lean kva_tso.lean kva_walk_tso.lean kva_gen.lean tlb.lean tlb_untouched.lean $(ROOT)/model/DRF.lean \
+$(KGEN): kva.lean kva_c.lean kva_lend.lean $(ROOT)/concurrency/adaptive_lending.lean kva_tso.lean kva_walk_tso.lean kva_gen.lean tlb.lean tlb_untouched.lean $(ROOT)/model/DRF.lean \
          $(ROOT)/model/Lag.lean $(ROOT)/model/Switch.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build kva_gen vm.kva_tso vm.kva_walk_tso vm.tlb_untouched
+	cd $(ROOT) && $(LAKE) build kva_gen vm.kva_tso vm.kva_walk_tso vm.tlb_untouched vm.kva_lend
 
 kva.c: $(KGEN)
 	$(KGEN) > $@.tmp && mv $@.tmp $@
 
-$(SGEN): space.lean space_thr.lean $(wildcard space_step*.lean) space_sim.lean space_c.lean space_tso.lean space_walk_tso.lean space_evict.lean space_prot.lean space_gen.lean tlb.lean cow.lean cow_inv.lean \
+$(SGEN): space.lean space_thr.lean $(wildcard space_step*.lean) space_sim.lean space_c.lean space_lend.lean cow_lend.lean $(ROOT)/concurrency/adaptive_lending.lean space_tso.lean space_walk_tso.lean space_evict.lean space_prot.lean space_gen.lean tlb.lean cow.lean cow_inv.lean \
          cow_lem.lean cow_step.lean cow_thm.lean cow_tso.lean cow_ref.lean cow_ref_tlb.lean cow_ref_tso.lean cow_tlb.lean \
          $(ROOT)/memory_management/page_alloc/share.lean $(ROOT)/model/DRF.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build space_gen vm.space_tso vm.space_walk_tso vm.space_evict vm.cow_tso vm.cow_ref vm.cow_ref_tlb vm.cow_ref_tso vm.cow_tlb
+	cd $(ROOT) && $(LAKE) build space_gen vm.space_tso vm.space_walk_tso vm.space_evict vm.cow_tso vm.cow_ref vm.cow_ref_tlb vm.cow_ref_tso vm.cow_tlb vm.cow_lend vm.space_lend
 
 space_vm.c: $(SGEN)
 	$(SGEN) > $@.tmp && mv $@.tmp $@

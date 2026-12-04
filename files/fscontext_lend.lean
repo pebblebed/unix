@@ -5,23 +5,29 @@ import files.fscontext_reach
 /-!
 # files/fscontext_lend.lean
 
-files/fscontext_reach.lean's invariant of the filesystem contexts'
-and their vnodes' counts, and the theorems read off it, of the program with the LENDING acquire and release inlined
-(`progLend`; PEB-1099, S4b), carried from the program over the
-lock's specification by the lending bodies' contract
-(concurrency/adaptive_lending.lean, `lending_frame`), as files/fscontext_inv.lean
-carries them to the present bodies. One pass over the abstract
-program (`respects_lend`: it reads nothing that is the lock's own,
-the lending bodies' names among them); no instruction of the
-program with the lending bodies is examined, and no pc of it is
-named by its number: a site is said through the contract's map
-(`lmap`).
+files/fscontext_reach.lean's invariant of the filesystem contexts' and
+their vnodes' counts, and the theorems read off it, of the program
+with the LENDING acquire and release inlined (`progLend`; PEB-1099,
+S4b), carried from the program over the lock's specification by the
+lending bodies' contract (concurrency/adaptive_lending.lean,
+`lending_frame`), as files/fscontext_inv.lean carries them to the
+present bodies. One pass over the abstract program (`respects_lend`:
+it reads nothing that is the lock's own, the lending bodies' names
+among them); no instruction of the program with the lending bodies is
+examined, and no pc of it is named by its number: a site is said
+through the contract's map (`lmap`).
 
-This module imports the lending leaf and the abstract program only:
-it reaches nothing of the present bodies (tools/sealcheck.py) and
-changes no statement of files/fscontext_inv.lean, which stays the theorem
-of the kernel's lock until the switch. Sequential consistency only:
-the x86-TSO theorems are of the present bodies (PEB-1125, part 2).
+Not stated here: that `progLend`, which is the contract's inlining
+of the abstract program, is the test written with the lending bodies
+(files/fscontext_inv.lean's `test_inline`, of the present ones). The
+generators print the present bodies until the switch, so that
+statement is the switching piece's (PEB-1099, S5).
+
+This module imports the lending leaf and the abstract program only: it
+reaches nothing of the present bodies (tools/sealcheck.py) and changes
+no statement of files/fscontext_inv.lean, which stays the theorem of
+the kernel's lock until the switch. Sequential consistency only: the
+x86-TSO theorems are of the present bodies (PEB-1125, part 2).
 -/
 
 set_option warningAsError true
@@ -61,7 +67,8 @@ theorem heldC_proj_lend (c : Cpu) : heldC (lmap.proj c) = heldC c := rfl
 theorem stake_proj_lend (c : Cpu) (t : Nat) : stake (lmap.proj c) t ↔ stake c t := Iff.rfl
 theorem tearing_proj_lend (c : Cpu) : tearing (lmap.proj c) ↔ tearing c := Iff.rfl
 
-/-- Every state the program with the lending bodies reaches is, through the map, one the proof covers. -/
+/-- Every state the program with the lending bodies reaches is,
+through the map, one the proof covers. -/
 theorem refines_lend {s : Sys n} (h : Reach progLend (init n) s) :
     ∃ s', Inv s' ∧ (∀ w i, lmap.keepW w = true → s.g w i = s'.g w i) ∧
       ∀ c, lmap.abs (s.cpu c) = lmap.proj (s'.cpu c) := by
@@ -78,9 +85,9 @@ theorem slots_eq_lend {s s' : Sys n} (hw : ∀ w i, lmap.keepW w = true → s.g 
     countBelow s.g "slot" x SB = countBelow s'.g "slot" x SB :=
   countBelow_congr SB (fun j _ => hw "slot" j rfl)
 
-/-- The vnode count, at the lending bodies: a vnode's count is the number
-of contexts' root and current-directory words naming it,
-plus the references the CPUs hold (in an operation, or the caller's). -/
+/-- The vnode count, at the lending bodies: a vnode's count is the
+number of contexts' root and current-directory words naming it, plus
+the references the CPUs hold (in an operation, or the caller's). -/
 theorem vnode_count_lend {s : Sys n} (h : Reach progLend (init n) s) (x : Nat) (hx : 1 ≤ x) :
     s.g "vcnt" x = countBelow s.g "slot" x SB + cpuSum s.cpu (fun c => (heldV (lmap.abs c)).count x) := by
   obtain ⟨s', hi, hw, hc⟩ := refines_lend h
@@ -106,8 +113,8 @@ theorem named_live_lend {s : Sys n} (h : Reach progLend (init n) s) (x : Nat) (h
   have e := vnode_count_lend h x hx
   have := countBelow_pos s.g "slot" x SB j hj hs; omega
 
-/-- The share count: a context's count is the shares held, and the one in
-the test's mailbox. -/
+/-- The share count: a context's count is the shares held, and the one
+in the test's mailbox. -/
 theorem context_count_lend {s : Sys n} (h : Reach progLend (init n) s) (t : Nat) (ht : 1 ≤ t) :
     s.g "refs" t = (if s.g "box" 0 = t then 1 else 0) + cpuSum s.cpu (fun c => (heldC (lmap.abs c)).count t) := by
   obtain ⟨s', hi, hw, hc⟩ := refines_lend h
@@ -115,9 +122,10 @@ theorem context_count_lend {s : Sys n} (h : Reach progLend (init n) s) (t : Nat)
   congr 1
   exact (cpuSum_congr (fun c => by simp only [hc c, heldC_proj_lend])).symm
 
-/-- The last put closes the context alone: while a CPU closes it (with no
-lock), no other CPU holds a share of it, has a stake in it (its lock, a
-fill of it, its allocation), or can take it from the mailbox. -/
+/-- The last put closes the context alone: while a CPU closes it (with
+no lock), no other CPU holds a share of it, has a stake in it (its
+lock, a fill of it, its allocation), or can take it from the mailbox.
+-/
 theorem teardown_alone_lend {s : Sys n} (h : Reach progLend (init n) s) (c : Fin n) (t : Nat)
     (ht : tearing (lmap.abs (s.cpu c))) (et : (s.cpu c).l "fc" = t) :
     s.g "box" 0 ≠ t ∧ ∀ c', c' ≠ c →

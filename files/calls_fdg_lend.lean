@@ -25,6 +25,12 @@ them of `progLend` would reach both pairs of bodies. They follow
 from `refines_lend` by the same composition once that chain stands
 on the abstract side alone.
 
+Not stated here: that `progLend`, which is the contract's inlining
+of the abstract program, is the joined test written with the lending
+bodies (files/calls_fdg_inv_tab.lean's `test_inline`, of the present
+ones). The generators print the present bodies until the switch, so
+that statement is the switching piece's (PEB-1099, S5).
+
 This module imports the lending leaf and the abstract program only:
 it reaches nothing of the present bodies (tools/sealcheck.py).
 Sequential consistency only (PEB-1125, part 2, for x86-TSO).
