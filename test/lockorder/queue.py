@@ -34,7 +34,8 @@ def queue_prefix(signature, next_path):
 
 defs = [re.search(r"(?m)^#define MAX_CPUS \d+.*$", ccb)[0],
         re.search(r"(?m)^#define CORE_DEPTH \d+$", checker)[0],
-        re.search(r"(?m)^#define RQ_UNDER \d+$", checker)[0]]
+        re.search(r"(?m)^#define RQ_UNDER \d+$", checker)[0],
+        re.search(r"(?m)^#define RQ_UNDER_LENT \d+$", checker)[0]]
 setup = r"""
 #include <assert.h>
 #include <setjmp.h>
@@ -53,7 +54,7 @@ struct corelock { uint64_t next, owner; };
 struct ccb { struct corelock rq_lock, pin_lock; uint64_t preempt_count, need_resched; };
 static struct ccb ccb[MAX_CPUS];
 static struct corelock sleepq_lock[NSLEEPQ + 1];
-static unsigned me, tests, checks, leaf_calls, probes, moves, masks, restores, schedules;
+static unsigned me, tests, checks, looks, leaf_calls, probes, moves, masks, restores, schedules;
 static bool enabled;
 static uint64_t cpu_id(void) { return me; }
 static bool intr_disable(void) { bool was = enabled; masks++; enabled = false; return was; }
@@ -66,8 +67,10 @@ for field in ["rq_lock", "pin_lock"]:
     expression = f"off == offsetof(struct ccb, {field})"
     lookup = instrument(lookup, expression, f"(tests++, {expression})")
 mixed = queue_prefix("static void mixed_check(uint64_t c, void *caller)", "    struct thread *t")
-check = function(checker, "static void core_check(struct core_held *h, struct corelock *l, uint64_t c, void *caller)")
+check = function(checker, "static void core_check(struct core_held *h, struct corelock *l, uint64_t c, void *caller,\n"
+                 "                       bool unmasked)")
 check = instrument(check, "uint64_t d = h->cls[i]", "checks++; assert(!enabled); uint64_t d = h->cls[i]")
+check = instrument(check, "lent = h->cls[k] == CORE_SLEEPQ;", "looks++, lent = h->cls[k] == CORE_SLEEPQ;")
 leaf = function(checker, "static bool core_leaf(uint64_t c)")
 leaf = instrument(leaf, "return core_key", "leaf_calls++; return core_key")
 drop = function(checker, "static void core_drop(struct corelock *l, void *caller)")
@@ -112,6 +115,9 @@ int main(void) {
              * before its order check makes a trip. */
             me = (slot + 1) % MAX_CPUS;
             core_held[me].n = depth;
+            /* Not all sleep-queue locks: no lender's (below). */
+            for (unsigned i = 0; i < depth; i++)
+                core_held[me].cls[i] = i % 2 ? CORE_SLEEPQ : CORE_CALLOUT;
             enabled = was;
             checks = 0;
             jmp_buf here;
@@ -153,6 +159,53 @@ int main(void) {
         assert(ccb[me].preempt_count == depth && schedules == (depth == 0));
         cases++;
     }
+    /* A lender's: over more than RQ_UNDER held, every one a
+     * sleep-queue lock, the acquire returns when the caller is
+     * unmasked and at most RQ_UNDER_LENT are held, after a look at
+     * each and an order check of a trip each
+     * (lockorder_cost.lean, lentGate); masked, or over more, it
+     * panics before its order check makes a trip. */
+    unsigned lent = 0;
+    for (unsigned slot = 0; slot < MAX_CPUS; slot++)
+    for (unsigned pin = 0; pin <= 1; pin++)
+    for (unsigned depth = RQ_UNDER + 1; depth <= RQ_UNDER_LENT + 1; depth++)
+    for (unsigned was = 0; was <= 1; was++) {
+        me = (slot + 1) % MAX_CPUS;
+        struct corelock *lock = pin ? &ccb[slot].pin_lock : &ccb[slot].rq_lock;
+        struct core_held *h = &core_held[me];
+        h->n = depth;
+        for (unsigned i = 0; i < depth; i++) {
+            h->lock[i] = &older[i];
+            h->cls[i] = CORE_SLEEPQ;
+        }
+        ccb[me].preempt_count = depth;
+        ccb[me].need_resched = 1;
+        enabled = was;
+        tests = checks = looks = masks = restores = schedules = leaf_calls = 0;
+        jmp_buf here;
+        catcher = &here;
+        bool returned = false;
+        if (setjmp(here) == 0) {
+            __wrap_corelock_acquire(lock);
+            returned = true;
+        }
+        catcher = NULL;
+        assert(returned == (was == 1 && depth <= RQ_UNDER_LENT));
+        if (returned) {
+            assert(looks == depth && checks == depth && enabled);
+            assert(h->n == depth + 1 && h->lock[depth] == lock && h->cls[depth] == CORE_RQ);
+            probes = moves = 0;
+            __wrap_corelock_release(lock);
+            assert(probes == 1 && moves == 0 && h->n == depth && enabled);
+            lent++;
+        } else {
+            assert(checks == 0);
+            ccb[me].preempt_count = 0;
+            refused++;
+        }
+        h->n = 0;
+        ccb[me].preempt_count = 0;
+    }
     /* The serve: the one lock held, served with one mask and no
      * search; anything else held, or another lock, panics. */
     for (unsigned held = 0; held <= 2; held++)
@@ -187,8 +240,9 @@ int main(void) {
         }
     }
     printf("checked queues: %u paths, both lock kinds and interrupt states; %u serves of the one"
-           " lock held; %u panics, over more than RQ_UNDER = %u held and at a serve not alone\n",
-           cases, serves, refused, RQ_UNDER);
+           " lock held; %u panics, over more than RQ_UNDER = %u held and at a serve not alone;"
+           " %u lender's acquires over RQ_UNDER_LENT = %u sleep-queue locks, unmasked\n",
+           cases, serves, refused, RQ_UNDER, lent, RQ_UNDER_LENT);
 }
 """
 with tempfile.TemporaryDirectory() as tmp:

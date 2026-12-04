@@ -277,18 +277,35 @@ static const char *core_first_held(void)
  * are asserted here, not assumed (the owner, 2026-11-27: a panic
  * before a state nobody has read). */
 #define RQ_UNDER 1
+/* And what a LENDER may take one under (LOCKORDER, "Lending";
+ * PEB-1099): two, both sleep-queue locks, its own lock's chain and
+ * the chain of the one hop its walk stands at
+ * (concurrency/lendlock2.c, lend_walk: the loan it makes there
+ * requeues the thread lent to, sched_requeue_lent). A lender is a
+ * thread in its own context, interrupts on; a pass and a stub run
+ * masked and keep RQ_UNDER. */
+#define RQ_UNDER_LENT 2
 
 /* Taking l of class c: the order against what this CPU holds. A class
  * after c held panics; so does c itself held, but for sleepq, whose
  * instances a requeue nests in index order (sleepq.c, the lower
  * first), where the index must be above every one held; so does any
  * class but a scheduler one held under a scheduler one (a leaf); so
- * does a run-queue-class lock taken with more than RQ_UNDER held. */
-static void core_check(struct core_held *h, struct corelock *l, uint64_t c, void *caller)
+ * does a run-queue-class lock taken with more than RQ_UNDER held,
+ * but by a lender (unmasked: the caller's interrupts were on) with
+ * at most RQ_UNDER_LENT, every one a sleep-queue lock. */
+static void core_check(struct core_held *h, struct corelock *l, uint64_t c, void *caller,
+                       bool unmasked)
 {
-    if (c == CORE_RQ && h->n > RQ_UNDER)
-        panic("lock order: rq taken holding %lu core locks, more than %d, the first %s, "
-              "caller %p, cpu %lu", h->n, RQ_UNDER, core_name[h->cls[0]], caller, cpu_id());
+    if (c == CORE_RQ && h->n > RQ_UNDER) {
+        bool lent = unmasked && h->n <= RQ_UNDER_LENT;
+        for (uint64_t k = 0; lent && k < h->n; k++)
+            lent = h->cls[k] == CORE_SLEEPQ;
+        if (!lent)
+            panic("lock order: rq taken holding %lu core locks, more than %d (a lender's %d "
+                  "sleep-queue locks), the first %s, caller %p, cpu %lu", h->n, RQ_UNDER,
+                  RQ_UNDER_LENT, core_name[h->cls[0]], caller, cpu_id());
+    }
     for (uint64_t i = 0; i < h->n; i++) {
         uint64_t d = h->cls[i];
         bool bad = d > c || (d == c && (c != CORE_SLEEPQ || h->lock[i] >= l)) ||
@@ -325,7 +342,7 @@ void __wrap_corelock_acquire(struct corelock *l)
     preempt_disable();      /* the CPU checked is the one taking it */
     bool was = intr_disable();
     struct core_held *h = core_mine();
-    core_check(h, l, c, caller);
+    core_check(h, l, c, caller, was);
     intr_set(was);
     __real_corelock_acquire(l);
     was = intr_disable();

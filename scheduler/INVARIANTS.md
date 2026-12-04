@@ -252,8 +252,12 @@ Who takes what from here.
   lock's contract". It CANNOT
   yet take the requeue beside the pass (whole3_q's family is of
   sched_requeue, which nothing calls): that is the lending switch's
-  own lemma, with RQ_UNDER re-stated for a lender
-  (concurrency/INVARIANTS.md, "Rank order").
+  own lemma. RQ_UNDER is re-stated for a lender (PEB-1099,
+  2026-12-04; concurrency/LOCKORDER, "Lending"): an unmasked
+  caller may take a queue's lock over RQ_UNDER_LENT = 2
+  sleep-queue locks, a pass keeps RQ_UNDER = 1 and its bound. A
+  lender's hold of a queue's lock, and a pass's wait for a queue
+  lock a lender holds, are in no bound here.
 
 WHAT THE KERNEL RUNS, AND WHAT THE LOOP'S THEOREMS ARE OF (PLAN.md,
 G8p). Since 2026-11-16 the kernel's home enqueue is
@@ -1037,7 +1041,8 @@ and the pass's own steps between them. Its instances:
   n = 4 (`sched_max_c_four`; 10 383 before PEB-1129). The order check
   makes a trip a core lock the CPU holds, and nothing is assumed of
   how many those are:
-  the checker panics where a run-queue-class lock is taken over
+  the checker panics where a run-queue-class lock is taken by a
+  masked caller, as a pass is, over
   more than RQ_UNDER = 1 core lock (concurrency/lockorder.c,
   core_check's first test, since 2026-11-28; the owner, 2026-11-27:
   a panic before a state nobody has read). The one is the

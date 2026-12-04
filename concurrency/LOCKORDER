@@ -50,8 +50,61 @@ across its pass, and refuses the serve of a lock that is not the one
 core lock its CPU holds. Nothing in the tree takes rq above one (a
 requeue's two sleepq locks wake through the wake lists and take no
 rq; arch/x86_64/INVARIANTS.md, concurrency/lockorder.c, has the
-argument), so the rule is the tree's own, now checked. RQ_UNDER is
-of the kernel with lending off: the lending switch re-states it.
+argument), so the rule is the tree's own, now checked.
+
+Lending (PEB-1099, 2026-12-04; re-stated before lending is on, as
+the paragraph above said it would be). A LENDER takes rq under TWO
+sleep-queue locks. A blocker holds its own lock's chain lock; its
+walk (concurrency/lendlock2.c, lend_walk) lends at each lock on the
+way, and each loan requeues the thread lent to (lend_changed,
+sched_relevel, sched_requeue_lent: rq). At the walker's own lock
+that is rq under one. At a hop the walker also holds the chain lock
+of the lock the hop's thread sleeps on, so rq under two.
+Why the two ascend, by the walk's own text and not by the classes'
+order: the walk asks for a second chain lock only when
+adaptive_chain_asleep answers one, and that answers the chain a
+sleeping thread's record names only if it is ABOVE the walker's own
+(`mc < sc`), else none and the walk ends; and the walk lets a hop's
+lock go before it asks for the next (the thread's enrolment count
+and its lock are read again under the new lock, and the walk ends
+if either moved). So a walker holds its own chain's lock and at
+most one more, of a higher index, taken with nothing above it held:
+no cycle among sleep-queue locks, and rq stays innermost, nothing
+taken under it.
+What the test costs lending: a walk ENDS at a hop whose thread's
+record names no chain above the walker's own, and lends no further.
+Under the rank order above that is never a live chain: a thread
+asleep on lock B while it holds lock A took B after A, so B's class
+is later than A's and its chain above A's; along a chain of blocked
+holders the classes strictly ascend from the walker's own lock, so
+every hop's chain is above the walker's and the test passes. The
+kernel's sixteen classes make such chains at most sixteen long and
+none that descends or stays level: two locks of one class are never
+held together (the checker panics on the nesting; kva and space
+share a rank and never nest). What fails the test is a STALE
+record: the thread woke and its record now names another chain, or
+none; the walk then ends, as it does when the thread's enrolment
+count has moved, and whoever that thread next sleeps behind is lent
+to by that thread's own walk when it enrols. concurrency/
+INVARIANTS.md, "Priority is lent", has the theorems.
+The checker's rule: rq over more than RQ_UNDER = 1 core lock
+panics, unless the caller is UNMASKED (a thread in its own context,
+as a lender is; a pass and a stub are masked and keep the one) and
+holds at most RQ_UNDER_LENT = 2, every one a sleep-queue lock
+(concurrency/lockorder.c, core_check; lockorder_held.lean's acquire
+has the premise, test/lockorder/held.py walks the C against it and
+queue.py every case of it). The cost: a lender's first test looks
+at each held entry's class, two looks, and its order check makes
+two trips where a pass's makes one; a pass's own admission runs the
+instructions it ran before, and the lender's is within the same
+ADMISSION_MAX (lockorder_cost.lean, `admission_lent_le`: the bound
+counts a trip for every entry of a full record), so no masked
+stretch's bound grows. Shown and not only argued: the boot's
+requeue exercise requeues as a lender does, two sleep-queue locks
+held (arch/x86_64/boot/start.c, rqx_relevel_as_lender), in a kernel
+that does not lend yet. NOT in any bound: how long an rq lock is
+held or waited for under two sleep-queue locks (no bound is backed
+on a core lock's tenure, scheduler/INVARIANTS.md).
 
 Settled (PLAN.md, decision 16): files is above vm, one direction.
 files takes vm's locks under its own (exec maps frames; a read may

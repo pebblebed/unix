@@ -12,10 +12,16 @@ The drop of a run-queue lock therefore compares once and moves nothing.
 
 core_check also panics when a run-queue-class lock is taken with more
 than RQ_UNDER core locks held (the assertion of 2026-11-28; PLAN.md,
-G8p): the returning acquire of one found at most RQ_UNDER entries, so
-its order check made at most that many trips (`rq_over`), and a record
-with a run-queue lock in it has at most RQ_UNDER + 1 entries
-(`rq_shallow`).
+G8p), but by a LENDER (Linear PEB-1099: a thread unmasked, in its
+lending walk) with at most RQ_UNDER_LENT, every one a sleep-queue
+lock. So the returning acquire of one found at most RQ_UNDER_LENT
+entries, at most RQ_UNDER unless they were all sleep-queue locks
+(the acquire's last premise), and a record with a run-queue lock in
+it has at most RQ_UNDER_LENT + 1 entries (`rq_shallow`). The model
+has no interrupt flag: that the deeper acquire is an unmasked one is
+the C's test, walked by test/lockorder/held.py; a pass's own
+acquires, masked, keep RQ_UNDER, which the scheduler's checked pass
+takes as its admissions' `gate`.
 
 A lock is its address and its class is core_class's, a function of the
 address. The model takes the check and the append as one step. Between
@@ -54,13 +60,20 @@ def refuses (cls : Nat → CoreClass) (held l : Nat) : Bool :=
 under, the sleep-queue lock a blocker holds across its pass. -/
 def RQ_UNDER : Nat := 1
 
+/-- lockorder.c's RQ_UNDER_LENT: what a lender may take one under,
+its own lock's chain and the chain of the hop its walk stands at,
+both sleep-queue locks. -/
+def RQ_UNDER_LENT : Nat := 2
+
 /-- One CPU's core_held, oldest first, over returning acquires and drops.
 The acquire's capacity test is the panic before the append; its last
 premise is core_check's first test, of a run-queue-class lock. -/
 inductive HeldReach (cls : Nat → CoreClass) : List Nat → Prop where
   | initial : HeldReach cls []
   | acquire {h l} : HeldReach cls h → (∀ e ∈ h, refuses cls e l = false) →
-      h.length ≠ CORE_DEPTH → (cls l = .rq → h.length ≤ RQ_UNDER) → HeldReach cls (h ++ [l])
+      h.length ≠ CORE_DEPTH →
+      (cls l = .rq → h.length ≤ RQ_UNDER ∨
+        (h.length ≤ RQ_UNDER_LENT ∧ ∀ e ∈ h, cls e = .sleepq)) → HeldReach cls (h ++ [l])
   | drop {pre post l} : HeldReach cls (pre ++ l :: post) → l ∉ post →
       HeldReach cls (pre ++ post)
 
@@ -110,9 +123,9 @@ theorem rq_below {cls : Nat → CoreClass} {h : List Nat} {l : Nat} (queue : cls
   cases c : cls e <;> simp_all [refuses, CoreClass.rank, CoreClass.leaf]
 
 /-- A record with a run-queue lock in it is short: the lock is the
-newest (`rq_newest`) and was taken over at most RQ_UNDER. -/
+newest (`rq_newest`) and was taken over at most RQ_UNDER_LENT. -/
 theorem rq_shallow {cls : Nat → CoreClass} {h : List Nat} (r : HeldReach cls h) :
-    ∀ l ∈ h, cls l = .rq → h.length ≤ RQ_UNDER + 1 := by
+    ∀ l ∈ h, cls l = .rq → h.length ≤ RQ_UNDER_LENT + 1 := by
   induction r with
   | initial => intro l hl; simp at hl
   | @acquire h l' _ ok _ gate _ =>
@@ -124,7 +137,8 @@ theorem rq_shallow {cls : Nat → CoreClass} {h : List Nat} (r : HeldReach cls h
     · simp only [List.mem_singleton] at hin
       subst hin
       have := gate queue
-      simp only [List.length_append, List.length_cons, List.length_nil]
+      simp only [List.length_append, List.length_cons, List.length_nil, RQ_UNDER,
+        RQ_UNDER_LENT] at this ⊢
       omega
   | @drop pre post l' _ _ ih =>
     intro l hl queue

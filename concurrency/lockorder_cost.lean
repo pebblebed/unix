@@ -83,6 +83,50 @@ theorem admission_le {rqOff pinOff off tests depth} {leaves : List Bool}
   simp [checkTrip, checkGuard, CORE_DEPTH, RQ_UNDER, rqGate] at *
   omega
 
+/-- core_check's first test when a LENDER takes a run-queue-class
+lock over more than RQ_UNDER (lockorder.c, RQ_UNDER_LENT; Linear
+PEB-1099): after `rqGate`'s three, the caller's flag, the count
+against RQ_UNDER_LENT, and a look at each held entry's class, every
+one a sleep-queue lock. Written from the C by hand, as the paths
+above; test/lockorder/queue.py counts the looks. -/
+def lentGate (depth : Nat) : List String :=
+  rqGate ++ ["test unmasked", "test at most RQ_UNDER_LENT"] ++
+    (List.replicate depth ["test lent and k below n", "load held class", "test sleepq",
+      "increment k"]).flatten ++ ["test lent and k below n", "test lent"]
+
+def admissionCostLent (tests : Nat) (leaves : List Bool) : Nat :=
+  lookupCost tests + checkStart.length + (lentGate leaves.length).length +
+    (leaves.map (fun b => (checkTrip b).length)).sum + takeTicket.length
+
+/-- **The lender's admission is within the same bound.** A returning
+admission of a run-queue-class lock over at most RQ_UNDER_LENT held
+locks, its first test the lender's longer one, costs no more than
+ADMISSION_MAX, which counts an order-check trip for every entry of a
+full record. So the checker's masked stretch at an acquire, the term
+INTR_OFF_MAX has for it, is not lengthened by a lender's second
+lock. -/
+theorem admission_lent_le {rqOff pinOff off tests depth} {leaves : List Bool}
+    (lookup : QueueLookup rqOff pinOff off tests) (h : DepthReach depth)
+    (check : Forward depth 0 leaves.length) (gate : depth ≤ RQ_UNDER_LENT) :
+    admissionCostLent tests leaves ≤ ADMISSION_MAX := by
+  obtain ⟨nt, -⟩ := before_queue_ticket lookup h check
+  have nc : leaves.length = depth := by simpa using forward_count check
+  have trips := checks_le leaves
+  have hl : leaves.length ≤ 2 := by simpa [RQ_UNDER_LENT] using (nc ▸ gate : leaves.length ≤ RQ_UNDER_LENT)
+  have hm := Nat.mul_le_mul_right (checkTrip true).length hl
+  have hg : (lentGate leaves.length).length ≤ 3 + 2 + 2 * 4 + 2 := by
+    rcases Nat.lt_or_ge leaves.length 1 with h0 | h1
+    · have : leaves.length = 0 := by omega
+      simp [lentGate, rqGate, this]
+    · rcases Nat.lt_or_ge leaves.length 2 with h1' | h2
+      · have : leaves.length = 1 := by omega
+        simp [lentGate, rqGate, this]
+      · have : leaves.length = 2 := by omega
+        simp [lentGate, rqGate, this]
+  unfold admissionCostLent ADMISSION_MAX lookupCost
+  simp [checkTrip, checkGuard, CORE_DEPTH] at *
+  omega
+
 /-- The order check's part of an admission over `depth` held core
 locks, without core_check's first test: a trip a held lock.
 `ADMISSION_MAX` is this at the record's size. -/

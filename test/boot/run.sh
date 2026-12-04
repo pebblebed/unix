@@ -297,6 +297,11 @@ expect serial "three rounds with movers on several cpus" sh -c "[ \$(grep -c '^r
 expect serial "every such round requeued both ways, none off its level" sh -c "[ \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus, [1-9][0-9]* requeues answered 1 and [1-9][0-9]* answered 0, [0-9] of 8 threads ran beside the movers and none has waited more than [0-9]* rounds (a note), [0-9]* looked at on a queue, 0 not at their level' '$serial') -eq \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus' '$serial') ]"
 expect serial "some thread was looked at on a queue" grep -q "^requeue: round [0-9]*, movers on [2-9] cpus, .* [1-9][0-9]* looked at on a queue" "$serial"
 expect serial "no yielder is lost" sh -c "! grep -q '^requeue: round [0-9]*, LOST' '$serial'"
+# PEB-1099: in each round a mover also requeues as a lender's walk
+# does at a hop, holding two sleep-queue chain locks in index order,
+# and the lock-order checker lets the run-queue lock be taken under
+# them (RQ_UNDER_LENT; a panic is the case's own "no panic" line).
+expect serial "a requeue under two sleep-queue locks, as a lender's" grep -q "^requeue: round [0-9]*, [1-9][0-9]* requeues as a lender's, under two sleep-queue locks" "$serial"
 # Every yielder ran in each round's quiet stretch, or the case is out
 # of time: the kernel's "out of time" line for each that had not and
 # is still queued or running. A lost one is the wrong line above and

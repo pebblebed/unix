@@ -28,6 +28,8 @@
 #include "scheduler/sched.h"
 #include "scheduler/ccb.h"
 #include "scheduler/runqueue.h"
+#include "scheduler/sleepq.h"
+#include "concurrency/corelock.h"
 #include "arch/x86_64/hal/smp.h"
 #include "threads/thread_prims.h"
 #include "threads/thread_alloc_prims.h"
@@ -1580,7 +1582,7 @@ static void kthread_storm(void *arg)
 static bool rqx_wanted;
 static struct thread *rqx_thread[RQX_THREADS];
 static uint64_t rqx_runs[RQX_THREADS];
-static uint64_t rqx_go, rqx_inside, rqx_cpus, rqx_one, rqx_zero;
+static uint64_t rqx_go, rqx_inside, rqx_cpus, rqx_one, rqx_zero, rqx_two;
 
 static void kthread_rqx_yielder(void *arg)
 {
@@ -1597,6 +1599,24 @@ static void rqx_requeue(struct thread *t)
         __atomic_fetch_add(&rqx_one, 1, __ATOMIC_ACQ_REL);
     else
         __atomic_fetch_add(&rqx_zero, 1, __ATOMIC_ACQ_REL);
+}
+
+/* As a lender's walk requeues at a hop (concurrency/lendlock2.c,
+ * lend_walk; PEB-1099): holding two sleep-queue chain locks, the
+ * lower index first, it calls sched_relevel, which takes the
+ * thread's run-queue lock under both. The lock-order checker judges
+ * it here, in a kernel that does not lend yet: a run-queue lock
+ * over RQ_UNDER_LENT sleep-queue locks, by a thread unmasked
+ * (concurrency/lockorder.c). The two are any two chains. */
+static void rqx_relevel_as_lender(struct thread *t, uint64_t x)
+{
+    uint64_t a = 1 + (x >> 44) % (NSLEEPQ - 1), b = a + 1 + (x >> 52) % (NSLEEPQ - a);
+    corelock_acquire(SQ_LOCK(a));
+    corelock_acquire(SQ_LOCK(b));
+    sched_relevel(t, 0);
+    corelock_release(SQ_LOCK(b));
+    corelock_release(SQ_LOCK(a));
+    __atomic_fetch_add(&rqx_two, 1, __ATOMIC_ACQ_REL);
 }
 
 /* Pinned by its maker to the CPU that one ran on; one a CPU, a
@@ -1618,6 +1638,8 @@ static void kthread_rqx_mover(void *arg)
                 for (unsigned w = (x >> 20) & 31; w != 0; w--)
                     __asm__ volatile("pause");
                 __atomic_fetch_add(&t->back[RQX_LENT], 1, __ATOMIC_ACQ_REL);
+                if (((x >> 40) & 7) == 0)
+                    rqx_relevel_as_lender(t, x);
                 rqx_requeue(t);
             }
         }
@@ -1833,6 +1855,8 @@ static void kthread_rqx(void *arg)
                round, movers, __atomic_exchange_n(&rqx_one, 0, __ATOMIC_ACQ_REL),
                __atomic_exchange_n(&rqx_zero, 0, __ATOMIC_ACQ_REL), ran, RQX_THREADS, waited, looked,
                stale, quiet, RQX_THREADS, took, (uint64_t)RQX_QUIET, several);
+        printk("requeue: round %lu, %lu requeues as a lender's, under two sleep-queue locks\n", round,
+               __atomic_exchange_n(&rqx_two, 0, __ATOMIC_ACQ_REL));
     }
 }
 

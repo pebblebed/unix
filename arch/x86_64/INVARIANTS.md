@@ -48,7 +48,10 @@ chosen it is recorded here, with how it was obtained.
                  n, 9 591 at n = 4 (4 883 in model steps alone). Nothing
                  is assumed of what the pass's CPU holds: the checker
                  panics where a run-queue-class lock is taken over more
-                 than RQ_UNDER = 1 core lock, and where the lock a
+                 than RQ_UNDER = 1 core lock by a masked caller, as
+                 a pass is (an unmasked lender may take one over
+                 RQ_UNDER_LENT = 2 sleep-queue locks), and where
+                 the lock a
                  finish serves is not the one core lock held
                  (lockorder.c, core_check and __wrap_corelock_serve; the
                  owner, 2026-11-27: a panic before a state nobody has
@@ -3395,8 +3398,12 @@ establishes is taken as an axiom by everything that runs after it.
     twelve initialisers (ADAPTIVE_INIT's argument); nothing checks
     it.
   The lending record's glue, around concurrency/lend.c (generated
-    from lend.lean): lend_prims.h's lend_changed, which does
-    nothing, as in the model; threads/thread_alloc_unit.c, which zeroes
+    from lend.lean): lend_prims.h's lend_changed, which the model
+    gives no effect and which calls sched_relevel (runqueue3.c,
+    emitted: a queued thread is moved to the level its counts say;
+    the caller's own thread marks its CPU to reschedule), the
+    caller's "own" being t == thread_self(), since 2026-12-04;
+    threads/thread_alloc_unit.c, which zeroes
     a thread's record at birth and at recycling (counts equal), and
     ADAPTIVE_INIT (concurrency/adaptive.h), which gives every lock
     no inheritor: the two are the model's init. The inheritor and
@@ -3790,7 +3797,9 @@ establishes is taken as an axiom by everything that runs after it.
     call sites' assumption), and intr_dispatch's counts on the thread
     it read before the call, which a stub does not switch from.
     Trusted of the two panics of 2026-11-28 (a run-queue-class lock
-    taken over more than RQ_UNDER = 1 core lock; a serve of a lock not
+    taken over more than RQ_UNDER = 1 core lock, or by an unmasked
+    caller over more than RQ_UNDER_LENT = 2 or over one that is not
+    a sleep-queue lock, since 2026-12-04; a serve of a lock not
     held alone): that no path reaches them, a user program's included,
     so they are assertions of the design and never an answer to a user's
     call. By reading (R, 2026-11-28, the lines named; PLAN.md, G8p, Part
@@ -3888,10 +3897,23 @@ establishes is taken as an axiom by everything that runs after it.
     So no path, a user's or the kernel's, takes a queue's lock above one
     core lock or serves a lock not held alone; the panics are of a
     kernel that broke (2) or (3), which is what an assertion is for.
-    RQ_UNDER = 1 is of the kernel with lending off: a lender will call
-    sched_requeue_lent under what its turnstile's walk holds, and the
-    lending switch (PEB-1099) must measure that and re-state RQ_UNDER
-    before it turns lending on.
+    RQ_UNDER = 1 was of the kernel with lending off. RE-STATED
+    (PEB-1099, 2026-12-04), before lending is on: a lender calls
+    sched_requeue_lent under what its walk holds, its own lock's
+    chain lock and at a hop one more, above it (concurrency/
+    LOCKORDER, "Lending", has why they ascend, from lend_walk's
+    text). So an UNMASKED caller may take a queue's lock over
+    RQ_UNDER_LENT = 2 core locks if both are sleep-queue locks; a
+    masked one, a pass or a stub, keeps RQ_UNDER, so (1) to (5)
+    above stand as they are for every path they name. What reaches
+    the new allowance today: the boot's requeue exercise alone
+    (start.c, rqx_relevel_as_lender, a thread, interrupts on, two
+    sleep-queue locks in index order), run by the boot test, which
+    is the measurement; a user's call reaches it only through an
+    adaptive lock's block, at the lending switch. Trusted of it:
+    that a lender is unmasked where it requeues (an adaptive lock
+    is never taken masked, concurrency/adaptive.h), which is what
+    lets the checker tell it from a pass.
   lib/strstr.c. Trusted C, the one routine of lib/string.h not
     emitted: strstr(h, nd) returns h if nd is empty, else the first
     address in h, before h's NUL, at which strncmp(h, nd,

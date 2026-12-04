@@ -646,9 +646,21 @@ included (its wakes under two sleep-queue locks go to the wake
 lists and take no run-queue lock, and no pass begins while a core
 lock holds the preemption count above 0); the argument, by reading,
 is arch/x86_64/INVARIANTS.md's line for concurrency/lockorder.c.
-RQ_UNDER = 1 is of the kernel with lending off: a lender will call
-the requeue under its turnstile's locks, and the lending switch
-measures that and re-states it.
+RQ_UNDER = 1 was of the kernel with lending off. RE-STATED for a
+lender (PEB-1099, 2026-12-04; concurrency/LOCKORDER, "Lending",
+has the argument whole): a caller that is UNMASKED, a thread in
+its own context, may take a run-queue-class lock with RQ_UNDER_LENT
+= 2 held, every one a sleep-queue lock: a walker's own lock's chain
+and the chain of the hop it stands at, which is above its own by
+the walk's own test. A pass and a stub are masked and keep RQ_UNDER,
+so the pass's bound and its witness's `gate` are as they were.
+lockorder_held.lean's acquire has both in its last premise and
+rq_shallow says RQ_UNDER_LENT + 1; the model has no interrupt flag,
+so that the deeper acquire is an unmasked one is the C's test,
+walked by test/lockorder/held.py (three new mutants of it caught)
+and queue.py. A lender's admission is within ADMISSION_MAX
+(lockorder_cost.lean, `admission_lent_le`). Exercised before
+lending is on by the boot's requeue case.
 
 Core sections are bounded. No core lock is held for more than CORE_MAX
 instructions, proved per critical section by step counting. The first
@@ -1450,7 +1462,28 @@ and turnstile.c's place. The walk takes a second chain lock only
 ABOVE its own lock's: adaptive_chain_asleep answers a chain only
 if it is above the walker's (`mc < sc`), and the walk lets the
 hop's lock go before it asks for the next, so it holds its own
-chain's lock and at most one more, in ascending index. Owed: the
+chain's lock and at most one more, in ascending index. WHAT THAT
+TEST COSTS THE PROMISE: nothing on a live chain, by the rank order.
+A walk ends at a hop whose thread's record names no chain above
+the walker's own. In the model a thread asleep on a lock while it
+holds another took the second at a later class (the test program
+asks only upward; `lock_order`, lendlock2_step.lean: a ticket is
+drawn only for a chain above every chain held), so along a chain of
+blocked holders every hop's chain is above the walker's and the
+walk goes on: `hop_lends` and the cover (`cover_whole`,
+`cover_owner`) are of all such chains, and LendingOwes's `lent` is
+of a holder off its CPU however long the chain to it. In the kernel
+the same order is the checker's ("Rank order": a lock of an earlier
+or the same class taken while one is held panics), so a descending
+or level chain of blocked holders is a kernel that has already
+panicked, not a state lending must serve; its sixteen classes make
+a chain at most sixteen locks long where the model's three make it
+three. What does fail the test is a stale record (the thread woke;
+its record names another chain or none): the walk ends there, and
+that thread's own walk lends onward when it next enrols. NOT
+PROVED of the kernel: that its callers keep the rank order is the
+checker's panic, run, and the per-client readings above; the
+model's proof is of its own test. Owed: the
 calls reaching the kernel (the switch), and the
 requeue of a thread whose level changes (the scan it will use,
 lend_epri, is in: "Lending record", above). The lock with all of

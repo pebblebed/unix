@@ -45,8 +45,10 @@ defs = [re.search(r"(?m)^#define MAX_CPUS \d+.*$", ccb)[0],
         re.search(r"(?m)^#define NSLEEPQ \d+.*$", sleepq)[0],
         re.search(r"(?m)^#define VIRTQ_LOCKS\s+\d+.*$", virtq)[0],
         re.search(r"(?m)^#define CORE_DEPTH \d+$", checker)[0],
-        re.search(r"(?m)^#define RQ_UNDER \d+$", checker)[0]]
-assert re.search(r"def RQ_UNDER : Nat := (\d+)", model)[1] == defs[-1].split()[-1], "RQ_UNDER"
+        re.search(r"(?m)^#define RQ_UNDER \d+$", checker)[0],
+        re.search(r"(?m)^#define RQ_UNDER_LENT \d+$", checker)[0]]
+assert re.search(r"def RQ_UNDER : Nat := (\d+)", model)[1] == defs[-2].split()[-1], "RQ_UNDER"
+assert re.search(r"def RQ_UNDER_LENT : Nat := (\d+)", model)[1] == defs[-1].split()[-1], "RQ_UNDER_LENT"
 # Every enum adaptive_class before ADAPTIVE_NCLASS must be listed in
 # CORE_FORBID (also checked at compile time by _Static_assert).
 adaptive = (root / "concurrency/adaptive.h").read_text()
@@ -129,7 +131,7 @@ static unsigned npool;
 static void add(struct corelock *l, unsigned count) { while (count--) pool[npool++] = l++; }
 
 #define CPUS (MAX_CPUS < 4 ? MAX_CPUS : 4)
-static unsigned walks, acquires, refused, queue_drops, deepest, deepest_under, stubs, serves;
+static unsigned walks, acquires, refused, queue_drops, deepest, deepest_under, stubs, serves, lent_takes;
 
 static void fail(const char *what)
 {
@@ -203,8 +205,17 @@ static bool attempt(int take, struct corelock *l)
     }
     if (take) {
         acquires++;
-        if (c == CORE_RQ && below > RQ_UNDER)
-            fail("a run-queue lock taken over more than RQ_UNDER");
+        if (c == CORE_RQ && below > RQ_UNDER) {
+            /* lockorder_held.lean's acquire, its last premise: over
+             * more than RQ_UNDER only a lender's, unmasked, over at
+             * most RQ_UNDER_LENT, every one a sleep-queue lock. */
+            bool lent = was && below <= RQ_UNDER_LENT;
+            for (unsigned i = 0; i < below; i++)
+                lent = lent && saved.cls[i] == CORE_SLEEPQ;
+            if (!lent)
+                fail("a run-queue lock taken over more than RQ_UNDER and not as a lender's");
+            lent_takes++;
+        }
         if (c == CORE_RQ && below > deepest_under)
             deepest_under = below;
     } else if (c == CORE_RQ) {
@@ -325,8 +336,11 @@ int main(void)
     }
     printf("core_held: %u walks, %u acquires returned and %u refused, %u in stubs;"
            " %u run-queue drops, each the newest entry; %u serves, each of the one lock held;"
-           " deepest %u, under a run-queue lock %u\n",
-           walks, acquires, refused, stubs, queue_drops, serves, deepest, deepest_under);
+           " deepest %u, under a run-queue lock %u; %u run-queue locks taken as a lender's,"
+           " unmasked over RQ_UNDER_LENT sleep-queue locks\n",
+           walks, acquires, refused, stubs, queue_drops, serves, deepest, deepest_under, lent_takes);
+    if (lent_takes == 0)
+        fail("no walk took a run-queue lock as a lender does");
 }
 """
 
@@ -348,13 +362,18 @@ parts = [*defs, setup, f"#define LEAF(c) ({leaf_test})",
          function(checker, "void __wrap_corelock_release(struct corelock *l)"),
          "@SERVE@",
          walk]
-check = function(checker, "static void core_check(struct core_held *h, struct corelock *l, uint64_t c, void *caller)")
+check = function(checker, "static void core_check(struct core_held *h, struct corelock *l, uint64_t c, void *caller,\n"
+                 "                       bool unmasked)")
 
 # Each mutant weakens one clause of core_check that the claim needs.
 serve = function(checker, "void __wrap_corelock_serve(struct corelock *l)")
 
 mutants = {
     "under": ("if (c == CORE_RQ && h->n > RQ_UNDER)", "if (c == CORE_RQ && h->n > RQ_UNDER + 1)"),
+    "masked": ("bool lent = unmasked && h->n <= RQ_UNDER_LENT;", "bool lent = h->n <= RQ_UNDER_LENT;"),
+    "deeper": ("bool lent = unmasked && h->n <= RQ_UNDER_LENT;",
+               "bool lent = unmasked && h->n <= RQ_UNDER_LENT + 1;"),
+    "chains": ("lent = h->cls[k] == CORE_SLEEPQ;", "lent = true;"),
     "leaf": ("d > c || (d == c && (c != CORE_SLEEPQ || h->lock[i] >= l)) ||\n"
              "                   (core_leaf(d) && !core_leaf(c))",
              "d > c || (d == c && (c != CORE_SLEEPQ || h->lock[i] >= l))"),
