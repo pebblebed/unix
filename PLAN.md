@@ -33,12 +33,13 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated, with one kernel fault known and its mend a
-decision** (whole gate last run here on `e879083`, 2026-12-04,
+**Main is gated, with one kernel fault known and its mend in
+flight** (whole gate last run here on `e879083`, 2026-12-04,
 clean. The fault: an unbounded priority inversion, lending
 off; `t_storm` hangs on it after its warm-up in about 1 boot
 in 40 (`[PEB-1157]`), so a whole gate fails on it about that
-often. Its mend is the lending switch (`[PEB-1099]`). Seen and
+often. Its mend, the lending switch (`[PEB-1099]`), is in
+flight by the owner's decision of 2026-12-04. Seen and
 not the kernel's: a reference-kernel message on a program's
 line (`[PEB-1151]`, twice); `t_thread` hung on the reference
 kernel (`[PEB-1159]`, once); `t_netsock`'s frame count in the
@@ -277,7 +278,7 @@ Linear and `doc/plan-board.html`):
    awaited steps, under `GoodOp` and `NoNest`). A taker that
    lends to itself was tried and is broken (an unbounded
    window before the self-lend). The owner's decision, not yet
-   made, and second to the order in item 7);
+   made; the gate word is paused behind the switch, item 7);
    then
    x86-TSO (`[PEB-1140]`) and the bound's size (`[PEB-1141]`).
    The boot gate's requeue case failed 8 boots in 40 on a margin of
@@ -302,23 +303,25 @@ Linear and `doc/plan-board.html`):
    lock's tenure (`preemptionBounded` is `notBacked`); the futex
    same-word scan, at most `8 * THREADS_MAX + 4` steps with
    preemption off, is now its largest term (`[PEB-1148]`).
-7. **Priority lending switch (`[PEB-1099]`)**: emit and switch
-   `adaptive.c` to `lendlock2` (never `origin/wip/G8s`). It is
-   the mend of `[PEB-1157]`, so its order is the owner's open
-   decision. Recommended: now, with `lendlock2` as proved, 7
-   to 9.5 days, the gate word after it behind the sealed
-   contract; `INVARIANTS.md` then says what is assumed (the
-   clients' x86-TSO theorems are of the previous bodies,
-   `[PEB-1125]` pt. 2; the join, `[PEB-1142]`; no waiter has a
-   bound; a counter checked by the boot gate where the panic
-   was decided, the count being unproved for `lendlock2`). The
-   other order: gated on those and the hand-off
-   (`[PEB-1144]`), three weeks or more with the hang in the
-   gate. On scratch: all 12 clients' passes hold under both
-   bodies; the printer needs no change; the lending record is
-   keyed by the lock in the model and by the turnstile in
-   `lend.c` (to settle). `[PEB-1140]` and `[PEB-1141]` before
-   its bounds are cited.
+7. **Priority lending switch (`[PEB-1099]`, in flight, first in
+   order)**: emit and switch `adaptive.c` to `lendlock2` as
+   proved (never `origin/wip/G8s`). It is the mend of
+   `[PEB-1157]`; the owner put it ahead of the gate word on
+   2026-12-04. 7 to 9.5 days in gated pieces, the plan of
+   pieces first. `INVARIANTS.md` says at the switch what is
+   assumed: the clients' x86-TSO theorems are of the previous
+   bodies (`[PEB-1125]` pt. 2); the lock's bounds SC only
+   (`[PEB-1140]`); the join (`[PEB-1142]`); no waiter has a
+   bound (the gate word's, `[PEB-1144]`). On scratch: all 12
+   clients' passes hold under the lending bodies; the printer
+   needs no change; the lending record is keyed by the lock in
+   the model and by the turnstile in `lend.c` (to settle). The
+   judge `selftest=inversion` lands dark first and is turned
+   on by the switching piece. Open, the owner's: the count of
+   loans taken back is unproved for `lendlock2`, so the panic
+   decided on 2026-12-03 would be at a measured limit, or a
+   counter the boot gate reads until the gate word proves one.
+   `[PEB-1141]` before its bounds are cited.
 8. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
    proofs from the abstract lock contract rather than inlined listings;
    a precondition of the lending switch (the lending lock stores
@@ -393,6 +396,10 @@ Standing decisions
   queued thread whose lent priority is taken back rejoins the
   back of its own level's line; the count per wait is proved and
   the kernel panics past it (`[PEB-1099]`).
+- **Lending is switched in ahead of the hand-off lock**
+  (2026-12-04): `lendlock2` as proved replaces `adaptive.c`
+  first, to mend `[PEB-1157]`; the gate word follows behind the
+  sealed contract (`[PEB-1099]`, `[PEB-1144]`).
 - **Strict priority is the liveness promise** (2026-12-02): a level
   waits while a better one is runnable on its CPU (`[PEB-1137]`).
 - **Lock-order checker is permanent** (2026-11-28): its lookup is
@@ -425,7 +432,7 @@ Milestone summary
 | --- | --- | --- |
 | Boot, SMP, APIC, interrupts, handoff (M1–M6) | Done | 4-CPU QEMU TCG; `arch/x86_64/` |
 | Scheduler core, wake batching, sleepq, `INTR_OFF_MAX` | Core done | `[PEB-1128]`, `[PEB-1130]`, `[PEB-1143]` |
-| Adaptive lock, contracts & seal, priority lending | Proved with open qualifications | Contract sealed; `[PEB-1098]` proved, joined to the scheduler under an assumed interface (`[PEB-1138]`), nested holders covered (`[PEB-1139]`); open `[PEB-1140]`–`[PEB-1142]`, `[PEB-1144]`; switch `[PEB-1099]` awaits `[PEB-1125]` pt. 2, `[PEB-1142]`, `[PEB-1144]` |
+| Adaptive lock, contracts & seal, priority lending | Proved with open qualifications | Contract sealed; `[PEB-1098]` proved, joined to the scheduler under an assumed interface (`[PEB-1138]`), nested holders covered (`[PEB-1139]`); open `[PEB-1140]`–`[PEB-1142]`, `[PEB-1144]`; switch `[PEB-1099]` in flight ahead of `[PEB-1125]` pt. 2, `[PEB-1142]`, `[PEB-1144]` (owner, 2026-12-04), its assumptions to be stated |
 | Lock-order checker | Permanent, constant-time | `[PEB-1129]` done; `[PEB-1118]`, `[PEB-1147]` open |
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |
 | Threads, processes, `mm`, exec, signals | Mostly done | `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |
