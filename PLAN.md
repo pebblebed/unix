@@ -34,12 +34,10 @@ new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
 **Main is gated; priority lending is on since `f9e9edf`**
-(2026-12-04; the whole gate run here on that kernel, at
-`0ca68db`, clean; `91781aa`'s own gate clean. Lending is the
-mend of the priority inversion that hung `t_storm` in about
-1 boot in 40 (`[PEB-1157]`); its judge passes in the boot
-run, and the count of hangs over 400 boots is being taken.
-No other kernel fault is known open. Seen and
+(2026-12-04; the whole gate last run here on `c94f308`,
+clean. Lending mended the priority inversion that hung
+`t_storm` in about 1 boot in 40 (`[PEB-1157]`, closed: 0
+hangs in 400 boots). No kernel fault is known open. Seen and
 not the kernel's: a reference-kernel message on a program's
 line (`[PEB-1151]`, twice); `t_thread` hung on the reference
 kernel (`[PEB-1159]`, once); `t_netsock`'s frame count in the
@@ -182,8 +180,8 @@ carry) when used.
   parent itself (`7e3ff85`, trusted C; judge `t_orphanwait`,
   which forces both cases). The notice is always SIGCHLD; clone's
   `exit_signal` is not modelled.
-- **A priority inversion hung `t_storm` (`[PEB-1157]`, mended
-  by the lending switch, the hang count being taken)**: in
+- **A priority inversion hung `t_storm` (`[PEB-1157]`, closed,
+  mended by the lending switch)**: in
   about 1 boot in 40 the program stopped after its warm-up
   line, no panic (3 of 88 on `7e3ff85`; 0 of 150 before
   `[PEB-724]`). Found: a level-2 thread of the boot exercise
@@ -193,18 +191,23 @@ carry) when used.
   and strict priority never running the holder. Since
   `f9e9edf` the waiter lends its level. The judge, the boot
   case `selftest=inversion`, builds the inversion on purpose
-  (failed 22 boots of 22 before; the waiter now has the lock
-  in about 22 ticks of 600). It closes on 0 hangs in 400
-  `t_storm` boots.
-- **Boot tests and the boot cache of thread records**: a
-  thread made with preemption off draws on the boot cache
-  alone (`THREAD_CACHE_BOOT`) and panics when it is empty;
-  the network device's thread is made so. The judge emptied
-  it once (its threads now exit early); it waits for
-  bring-up since `f9e9edf`. `kthread_storm`, `kthread_rqx`
-  and the spawner have the same shape and only timing
-  protects them (`[PEB-1166]`; `threads/INVARIANTS.md`,
-  "Creation never blocks").
+  (failed 22 boots of 22 before; now 40 of 40, the waiter
+  having the lock in 6 to 25 ticks of 600). `t_storm` alone:
+  0 hangs in 400 boots. A count, not a proof: the lock's
+  theorems are SC only and no waiter has a bound.
+- **Boot tests and the boot cache of thread records
+  (`[PEB-1166]`, at its gate)**: a thread whose maker may not
+  block draws on the boot cache alone (`THREAD_CACHE_BOOT`,
+  32) and panics when it is empty; the network device's
+  thread is the one made under `preempt_disable`. The judge
+  emptied it once (its threads now exit early) and waits for
+  bring-up since `f9e9edf`. By reading: `kthread_storm` and
+  `kthread_rqx` pay a fresh unit for each thread first and
+  cannot empty it; the spawner could, and gets the same wait.
+  The count that makes the rule hold (26 of 32 at 8 CPUs)
+  goes in `threads/INVARIANTS.md`. Beside it (`[PEB-1167]`):
+  the serial and keyboard lines are routed to "this CPU"
+  after their pinned thread is made, preemption on between.
 - **`t_storm`'s frame line (`[PEB-1160]`)**: "frames back 0"
   came in 18 boots of 777 with nothing leaked: the same live
   slab objects sat in one frame more or fewer (the 1024-byte
@@ -345,11 +348,20 @@ Linear and `doc/plan-board.html`):
    `*_lend.lean` files); `tools/adaptiveinit.py` checks all
    20 locks' construction. The uncontended pair is the same
    instructions as before (24 and 6); the kernel grew a page.
-   Left: the count of loans taken back (the owner's open
-   decision: a panic at a measured limit, or a counter the
-   boot gate reads; either is a change of `runqueue3.lean`),
-   then clean-up (one copy of duplicated helpers, stale
-   prose, the `lend.lean` rename). What the switch assumes
+   Next, planned, 4 to 5 days: one change of `runqueue3.lean`
+   carrying (a) the lender's requeue taken masked, between
+   two primitives that set a per-CPU word the lock-order
+   checker reads in place of the flag, and (b) the count of
+   loans taken back from a thread in one stay on a run queue,
+   compared with `LEND_BACK_MAX` and a panic past it; the
+   boot gate reads the worst count. The owner's open choice
+   (panic at a measured limit, or the counter alone) is that
+   constant's value. The count's clear is trusted C, read
+   and not proved. Then `[PEB-1165]`, the pass's bound with a
+   lender beside (4 to 6 days, after this change, since its
+   proofs are indexed by `runqueue3`'s listing). Then
+   clean-up (one copy of duplicated helpers, stale prose,
+   the `lend.lean` rename). What the switch assumes
    or weakens, each said in `INVARIANTS.md`: the clients'
    x86-TSO theorems are of the previous bodies (`[PEB-1125]`
    pt. 2); the lock's bounds SC only (`[PEB-1140]`); the join
