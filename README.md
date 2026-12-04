@@ -421,7 +421,10 @@ Map of the source tree:
                          beside it, under sequential consistency:
                          proc/mm_lend, mm_calls_lend; files/
                          tmpfs_held_lend, fscontext_lend, fdg_lend,
-                         calls_fdg_lend and calls_fdg_inv_lend;
+                         calls_fdg_lend, calls_fdg_inv_lend and
+                         fdg_thm_lend; vcount_lend (vcount_c's, by
+                         a three-call contract of its own);
+                         unmasked_lend;
                          vm/cow_lend, cow_tlb_lend, kva_lend,
                          space_lend; memory_management/page_alloc/
                          frame_lend, slab_alloc/slab_lend;

@@ -11,8 +11,9 @@
 # the program with its slots in storages onto the one the invariant
 # is over; fdg_cinv.lean the lock's real bodies under it
 # (fdg_lend.lean, and beside their own files fscontext_lend.lean,
-# tmpfs_held_lend.lean, calls_fdg_lend.lean and
-# calls_fdg_inv_lend.lean: the same of the LENDING lock's bodies,
+# tmpfs_held_lend.lean, calls_fdg_lend.lean,
+# calls_fdg_inv_lend.lean, fdg_thm_lend.lean, vcount_lend.lean and
+# unmasked_lend.lean: the same of the LENDING lock's bodies,
 # PEB-1099, S4b, proof only, named on the lake build lines);
 # fdg_foot.lean the footprint argument under x86-TSO, of any program
 # with the table's text in it, over fdg_tso_data.lean and
@@ -144,7 +145,7 @@ FDLEAN := fdg.lean fdg_lem.lean fdg_data.lean fdg_step.lean fdg_w1.lean fdg_w2.l
           fdg_w8.lean fdg_w9.lean fdg_w10.lean fdg_w11.lean fdg_w12.lean fdg_w13.lean fdg_w14.lean fdg_inv.lean \
           fdg_view.lean fdg_vstep.lean fdg_v1.lean fdg_v2.lean fdg_v3.lean fdg_v4.lean fdg_v5.lean fdg_v6.lean fdg_v7.lean fdg_vinv.lean fdg_cinv.lean fdg_ctab.lean \
           fdg_tso_data.lean fdg_tso_chk.lean fdg_tso_key.lean fdg_foot.lean fdg_tso.lean \
-          fdg_thm.lean fd_gen.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean \
+          fdg_thm.lean fdg_thm_lend.lean fd_gen.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean \
           $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean $(ROOT)/model/Trie.lean \
           $(ROOT)/model/Count.lean $(ROOT)/model/Refine.lean $(ROOT)/model/Chain.lean \
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
@@ -160,7 +161,7 @@ VNLEAN := vnode.lean vnode_data.lean vnode_step.lean vnode_w1.lean vnode_w2.lean
           $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean $(ROOT)/model/Progress.lean
 
 VCLEAN := vcount_model.lean vnode_gauge.lean fscontext_gauge.lean vcount.lean vcount_step.lean \
-          vcount_inv.lean vcount_c.lean $(ROOT)/model/Sim.lean
+          vcount_inv.lean vcount_c.lean vcount_lend.lean $(ROOT)/concurrency/adaptive_lending.lean $(ROOT)/model/Sim.lean
 
 PLEAN  := path.lean path_gen.lean path_run.lean naming.lean alone.lean walk_last.lean walk.lean walk_text.lean \
           walk_j.lean walk_jp.lean walk_facts.lean walk_own.lean walk_inv.lean walk_same.lean
@@ -198,7 +199,7 @@ $(MEMGEN): mem.lean mem_tso.lean mem_gen.lean $(MODEL) $(ROOT)/model/Lag.lean
 	cd $(ROOT) && $(LAKE) build mem_gen files.mem_tso
 
 $(FDGEN): $(FDLEAN) $(MODEL)
-	cd $(ROOT) && $(LAKE) build fd_gen files.fdg_cinv files.fdg_tso files.fdg_thm files.fdg_lend
+	cd $(ROOT) && $(LAKE) build fd_gen files.fdg_cinv files.fdg_tso files.fdg_thm files.fdg_lend files.fdg_thm_lend
 
 rw.c: $(RWGEN)
 	$(RWGEN) > $@.tmp && mv $@.tmp $@
@@ -216,7 +217,7 @@ fscontext.c: $(FSGEN)
 	$(FSGEN) > $@.tmp && mv $@.tmp $@
 
 $(VNGEN): $(VNLEAN) $(VCLEAN) $(FSLEAN) $(MODEL)
-	cd $(ROOT) && $(LAKE) build vnode_gen files.vcount_c files.vnode_path
+	cd $(ROOT) && $(LAKE) build vnode_gen files.vcount_c files.vnode_path files.vcount_lend
 
 vnode.c: $(VNGEN)
 	$(VNGEN) > $@.tmp && mv $@.tmp $@
@@ -453,10 +454,10 @@ fdcall.c: $(FCGEN)
 	$(FCGEN) > $@.tmp && mv $@.tmp $@
 
 $(VCGEN): vncall.lean vncall_gen.lean calls_vn.lean calls_vn_tab.lean calls_vn_sim.lean calls_vn_path.lean \
-          unmasked.lean resolve.lean cwdcall.lean opencall.lean fdcall.lean pack.lean $(VNLEAN) \
+          unmasked.lean unmasked_lend.lean fscontext_lend.lean fdg_lend.lean resolve.lean cwdcall.lean opencall.lean fdcall.lean pack.lean $(VNLEAN) \
           $(MODEL) $(ROOT)/model/Seq.lean $(ROOT)/model/Sim.lean $(ROOT)/model/Trie.lean \
           $(ROOT)/model/TSO.lean $(ROOT)/model/Erase.lean
-	cd $(ROOT) && $(LAKE) build vncall_gen files.calls_vn_sim files.calls_vn_path files.unmasked model.Erase
+	cd $(ROOT) && $(LAKE) build vncall_gen files.calls_vn_sim files.calls_vn_path files.unmasked files.unmasked_lend model.Erase
 
 vncall.c: $(VCGEN)
 	$(VCGEN) > $@.tmp && mv $@.tmp $@

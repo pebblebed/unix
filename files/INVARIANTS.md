@@ -240,7 +240,9 @@ masked", has the lock's half and all that is read):
     (a tmpfs file's index, under its node's lock), mtabd_unmasked
     (the mount lock), fuse_node_unmasked, epoll_unmasked,
     pipe2_unmasked, fscontext_unmasked and fdg_unmasked (each of
-    the listing with the lock's real bodies too), unixname_unmasked
+    the listing with the lock's real bodies too, and of the one
+    with the LENDING bodies, files/unmasked_lend.lean, PEB-1099,
+    S4b), unixname_unmasked
     (the local sockets' names, n2f.2's) and vnode_unmasked
     (the references and the walk: vfs_step, vfs_walk and its
     loop). And the stubs' programs name nothing of this layer
@@ -280,8 +282,10 @@ CPUs; carried to the LENDING bodies too, PEB-1099, S4b, sequential
 consistency only, the x86-TSO theorems staying of the present bodies,
 PEB-1125, part 2: files/fdg_lend.lean, fscontext_lend.lean and
 tmpfs_held_lend.lean their files' theorems, calls_fdg_lend.lean the
-joined program's refinement and calls_fdg_inv_lend.lean the nine
-theorems read off it; under the lending contract's map, which keeps every word but the
+joined program's refinement, calls_fdg_inv_lend.lean the nine
+theorems read off it and fdg_thm_lend.lean files/fdg_thm.lean's ten
+and the two counts, not `access_out`, which stands on the x86-TSO
+argument's check of every instruction; under the lending contract's map, which keeps every word but the
 lock's own, fdg_lend.lean's view excludes the table's three logical
 words, slot, cloex and resv, by name, where the present one excludes
 them by not keeping them), each of a state the program reaches beside a state of the
@@ -1061,7 +1065,10 @@ vcount_c.lean, for any number of CPUs): every CPU runs a round of
 vnode.lean's test or of fscontext.lean's as it chooses, the vnode in
 its hand passing between them (a walk's result set as a current
 directory, a context's root opened or mounted on), over the lock's
-real bodies and vnode.c's own vnode_put at fscontext's calls of it.
+real bodies and vnode.c's own vnode_put at fscontext's calls of it
+(and over the LENDING bodies, files/vcount_lend.lean, PEB-1099, S4b:
+the same four theorems by a three-call contract of its own, under
+sequential consistency only).
 vnode_count_c, in every state that program reaches a vnode's count is
 the filesystems' own references, the contexts' root and
 current-directory words naming it, the open files' words, the mounts'
