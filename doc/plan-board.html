@@ -176,12 +176,12 @@ code { font-family: var(--mono); font-size: 0.92em }
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-12-04, 17:03 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-12-04, 17:36 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>34</b><span>items built, 9 with open parts</span></div>
     <div class="stat"><b>2</b><span>rows in flight, of 37 open (65 pieces of work)</span></div>
     <div class="stat"><b>3</b><span>questions open with the owner</span></div>
-    <div class="stat"><b>34%</b><span>of kernel C lines are emitted from proofs</span></div>
+    <div class="stat"><b>33%</b><span>of kernel C lines are emitted from proofs</span></div>
   </div>
 </header>
 
@@ -468,7 +468,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <li class="card landed"><h4>A parent can collect an exited child before the child&#x27;s files, directory and memory are released (PEB-1155)</h4><p>LANDED 4 December, in two gated pieces. Found by the gate on 3 December: a test that unmounts a filesystem right after waiting for a child that was using it got &#x27;busy&#x27; where Linux gets success, twice in seven whole runs. An exiting process marks itself collectable and tells its parent before it has let go of its open files, its working directory and its memory, so a quick parent sees the exit while the child still holds them. A new test fails 8 times in 8 on today&#x27;s kernel. The mend: a second mark, set only after everything is released, and wait collects only a child that has both. The mend was first landed in hand-written, trusted code with the new test, and then its two key lines (the store of the mark, and wait&#x27;s test of it) were replaced by code emitted from Lean with the order proved: a child is collectable only after its releases, and the mark once set stays. Read and not proved: that the surrounding hand-written exit and wait are the ones the proof is about, and that no wake-up is lost. Written down as not covered: four smaller things an exiting process still does before its releases (what its children see as their parent, a hang-up signal to an orphaned group, the terminal&#x27;s hang-up, and the release of a parent waiting in vfork). The whole test set passed on both pieces in the working session and here, and the unmount test that found the fault agreed with Linux 20 runs in 20.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-proc">proc/</span><span class="fly">landed</span></div></li>
 <li class="card landed"><h4>A zombie handed to init does not wake an init that is already waiting (PEB-1156)</h4><p>LANDED 4 December. Found on 3 December beside the fault above. When a process exits its children pass to init. If one of them has already exited and init is asleep waiting for any child, nothing wakes it, and it sleeps on with a child to collect. Linux wakes the new parent and signals it. A 40-line probe shows it: Linux returns the child, this kernel prints nothing. Mended in hand-written, trusted code: at the hand-over init is signalled and woken for a child that has finished its releases; a child caught between exiting and releasing wakes its new parent itself when it is done. A new test, the 50th differential program, forces both cases and hung on the old kernel. Nothing of it is proved. One difference from Linux left as it was everywhere in this kernel: the signal is always SIGCHLD, where Linux lets a process choose another at clone. The whole test set passed in the working session and here.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-proc">proc/</span><span class="fly">landed</span></div></li>
 <li class="card waits"><h4>A priority inversion hangs a program that makes many threads, in about 1 boot in 40 (PEB-1157)</h4><p>FOUND 4 December and MENDED the same day by the lending switch (Y2), which the owner put first; the proof that it is gone, 400 boots of the test with hangs counted, is being taken. The test for the cure runs in every boot check and passes. What follows is the fault as found. The thread-storm test makes and joins 96 threads over six rounds. In about 1 boot in 40, on a machine doing nothing else, it printed its first line and then nothing more, with no panic. The cause is a priority inversion, the textbook kind. A low-priority kernel thread (one of the busy threads the boot checks run beside everything) is taken off its CPU while it holds the lock of the allocator of memory frames. The test&#x27;s main thread, of better priority, needs that lock to make a thread, and waits. The threads it has already made, also of better priority, are spinning politely on every CPU until the main thread says go. The scheduler is strict: it never runs a worse priority while a better one wants a CPU. So the holder never runs, never lets go, and go is never said. The standard cure is priority lending: the holder borrows the waiter&#x27;s priority, runs, and lets go. That is proved here and not yet switched in. Evidence: the state of a hung boot was captured and shows exactly this; the hang first appears on the commit that began spreading new threads across CPUs (0 hangs in 150 boots before it, 8 in 150 after); and with the busy threads given the same priority as everyone else, 0 hangs in 147 boots. No user program can cause it by itself today, because user programs cannot choose a priority; it needs the boot checks&#x27; low-priority threads beside it. It becomes anyone&#x27;s hang the day priorities are reachable from user programs. A test for the cure is written and waiting on scratch: a low-priority holder, yielding threads on every CPU, a better-priority waiter that must get the lock within a bound. It fails 22 boots of 22 on today&#x27;s kernel and passes when the holder is given the waiter&#x27;s priority by hand. Until the switch, the whole test set fails on this program about once in 40 runs.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="after">after the lending switch (Y2)</span></div></li>
-<li class="card"><h4>A new thread can read its own id as 0, and cannot be signalled by its maker until it has run (PEB-1163)</h4><p>FOUND 4 December by the whole test set here: one program printed one wrong line, once. It is a real fault in the kernel&#x27;s thread creation, in plain C and not in proved code, and it has two sides. One: when a program makes a thread it names a word where the kernel must write the new thread&#x27;s id. The kernel let the new thread start running first and wrote the word after. The C library keeps a thread&#x27;s own id in exactly that word, so a thread that ran at once and sent itself a signal sent it to thread 0, which fails. Measured with a test written for it: wrong in about 22 rounds in 100 when the word is on a page nobody has touched, about 6 in 1,000 otherwise; never on Linux. Two: the kernel finds a thread to signal by an id the new thread writes for itself when it first runs, so the maker&#x27;s signal to a thread it has just made is answered &#x27;no such thread&#x27; about 98 times in 100. That breaks cancelling or signalling a thread straight after creating it. The mend is small and prototyped: the kernel writes the word, then makes the thread; and the maker writes the id. On the prototype the new test is right in 5 boots of 5 and the rest of the test set still passes. Also found by measuring Linux rather than assuming: when that word cannot be written, Linux makes the thread anyway and says nothing; this kernel answered an error and made the thread too. Mended the same way. Three small differences are left and written down (PEB-1164), none met by any program here. The mend is at its test run now, on top of the lending switch.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-proc">proc/</span></div></li>
+<li class="card landed"><h4>A new thread can read its own id as 0, and cannot be signalled by its maker until it has run (PEB-1163)</h4><p>LANDED 4 December, found the same day by the whole test set here: one program printed one wrong line, once. It was a real fault in the kernel&#x27;s thread creation, in plain C and not in proved code, and it has two sides. One: when a program makes a thread it names a word where the kernel must write the new thread&#x27;s id. The kernel let the new thread start running first and wrote the word after. The C library keeps a thread&#x27;s own id in exactly that word, so a thread that ran at once and sent itself a signal sent it to thread 0, which fails. Measured with a test written for it: wrong in about 22 rounds in 100 when the word is on a page nobody has touched, about 6 in 1,000 otherwise; never on Linux. Two: the kernel finds a thread to signal by an id the new thread writes for itself when it first runs, so the maker&#x27;s signal to a thread it has just made is answered &#x27;no such thread&#x27; about 98 times in 100. That breaks cancelling or signalling a thread straight after creating it. The mend is small and is in: the kernel writes the word, then makes the thread; and the maker writes the id. The new test, the 51st program compared with Linux, is right in 25 boots of 25, five of them on the lending kernel, and the whole test set passed on it in the working session. Also found by measuring Linux rather than assuming: when that word cannot be written, Linux makes the thread anyway and says nothing; this kernel answered an error and made the thread too. Mended the same way. Three small differences are left and written down (PEB-1164), none met by any program here. It went in on top of the lending switch.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-proc">proc/</span><span class="fly">landed</span></div></li>
 </ol></div>
 </div></section>
 <section class="lane" aria-labelledby="lane-G">
@@ -528,19 +528,19 @@ code { font-family: var(--mono); font-size: 0.92em }
     <tbody>
 <tr><th scope="row"><code>arch/x86_64</code></th><td class="n">2,060</td><td class="n">6,339</td><td class="n">25%</td><td class="n">19,561</td><td>entry.S, fpu.c, intr.c, sigframe.c, sigreturn.c, trap.c, uaccess_fixup.c, uaccess_site.S, uaccess_wrap.c</td><td>start.c (the boot exercise), mmu.c, user.c, entry.S</td><td>Hardware facts stay axioms.</td></tr>
 <tr><th scope="row"><code>concurrency</code></th><td class="n">609</td><td class="n">1,150</td><td class="n">35%</td><td class="n">151,275</td><td>corelock.c, lend.c, lendlock2.c, xcall.c</td><td>headers, the lock and cross-call primitives, xcall_handlers.c, lockorder.c (the run-time order check)</td><td>I2: the lock-order checker&#x27;s cost in the bounds. The rest is emitted but for primitives and the handlers.</td></tr>
-<tr><th scope="row"><code>threads</code></th><td class="n">233</td><td class="n">655</td><td class="n">26%</td><td class="n">17,691</td><td>thread.c, thread_alloc.c, thread_life.c</td><td>thread_alloc.c (the cache); exit and the reaper are emitted</td><td>No open row.</td></tr>
-<tr><th scope="row"><code>scheduler</code></th><td class="n">769</td><td class="n">1,168</td><td class="n">40%</td><td class="n">72,666</td><td>loop.c, runqueue.c, runqueue3.c, sleepq.c, wakelist.c</td><td>sched.c (glue around the loop), pollwait.c</td><td>S1 for the proofs. No row for sched.c.</td></tr>
+<tr><th scope="row"><code>threads</code></th><td class="n">233</td><td class="n">656</td><td class="n">26%</td><td class="n">17,691</td><td>thread.c, thread_alloc.c, thread_life.c</td><td>thread_alloc.c (the cache); exit and the reaper are emitted</td><td>No open row.</td></tr>
+<tr><th scope="row"><code>scheduler</code></th><td class="n">769</td><td class="n">1,170</td><td class="n">40%</td><td class="n">72,666</td><td>loop.c, runqueue.c, runqueue3.c, sleepq.c, wakelist.c</td><td>sched.c (glue around the loop), pollwait.c</td><td>S1 for the proofs. No row for sched.c.</td></tr>
 <tr><th scope="row"><code>time</code></th><td class="n">410</td><td class="n">291</td><td class="n">58%</td><td class="n">10,913</td><td>callout.c, epoch.c, handoff.c, tick.c</td><td>callout_glue.c and headers; callout.c and tick.c are emitted</td><td>I2 (the timer lock under the checker)</td></tr>
 <tr><th scope="row"><code>memory_management</code></th><td class="n">474</td><td class="n">460</td><td class="n">51%</td><td class="n">13,991</td><td>boot_alloc.c, frame.c, share.c, slab.c</td><td>boot_map.c, the tables, headers; the slab and the boot allocator are emitted</td><td>No open row.</td></tr>
 <tr><th scope="row"><code>vm</code></th><td class="n">547</td><td class="n">1,961</td><td class="n">22%</td><td class="n">28,983</td><td>kva.c, kva_region.c, slot_arena.c, space_switch.c, space_vm.c</td><td>space.c, kstack.c; the region allocator is emitted</td><td>A1 to A3</td></tr>
 <tr><th scope="row"><code>syscall</code></th><td class="n">2,916</td><td class="n">963</td><td class="n">75%</td><td class="n">9,024</td><td>dispatch.c, ucopy.c</td><td>syscall.h, dispatch_prims.h</td><td>No open row.</td></tr>
 <tr><th scope="row"><code>files</code></th><td class="n">6,876</td><td class="n">13,889</td><td class="n">33%</td><td class="n">151,141</td><td>cwdcall.c, epoll.c, eventfd.c, fcntl.c, fd.c, fdcall.c, fdtab.c, flight.c, fscontext.c, fuse.c, fuse_node.c, fuse_opts.c, fuse_reply.c, ifs.c, mem.c, mtab.c, mtabd.c, netdev.c, opencall.c, pack.c, path.c, pipe.c, pipe2call.c, pollscan.c, resolve.c, rw.c, sock.c, tmpfs_dir.c, tmpfs_held.c, tmpfs_opts.c, tmpfs_pages.c, unixname.c, vncall.c, vnode.c</td><td>vfs.c (the path&#x27;s text, the mount table), calls.c, tmpfs.c, fuse.c, sock.c, epoll.c; the pipe, the counts and the name pools are emitted</td><td>F1, F2 and F4; the call layer is PEB-1083 in Linear</td></tr>
-<tr><th scope="row"><code>proc</code></th><td class="n">977</td><td class="n">4,167</td><td class="n">19%</td><td class="n">19,425</td><td>exec_load.c, exec_stack.c, exitmark.c, mm.c, proc_table.c, proc_tree.c, sigfatal.c, sigmask.c, sigtake.c</td><td>proc.c, sys.c, exec.c, signal.c; the mm&#x27;s count is emitted</td><td>A2, T1, T3, G1</td></tr>
+<tr><th scope="row"><code>proc</code></th><td class="n">977</td><td class="n">4,239</td><td class="n">19%</td><td class="n">19,425</td><td>exec_load.c, exec_stack.c, exitmark.c, mm.c, proc_table.c, proc_tree.c, sigfatal.c, sigmask.c, sigtake.c</td><td>proc.c, sys.c, exec.c, signal.c; the mm&#x27;s count is emitted</td><td>A2, T1, T3, G1</td></tr>
 <tr><th scope="row"><code>devices</code></th><td class="n">869</td><td class="n">2,352</td><td class="n">27%</td><td class="n">15,447</td><td>console_io.c, ldisc.c, pci_cfg.c, tty_io.c, virtq.c</td><td>tty.c, printk.c; tty_write and console_write are emitted</td><td>F3 for the console; the terminal is PEB-714 in Linear</td></tr>
 <tr><th scope="row"><code>lib</code></th><td class="n">122</td><td class="n">61</td><td class="n">67%</td><td class="n">893</td><td>string.c</td><td>strstr.c, panic.c; string.c&#x27;s five functions are emitted</td><td>No row.</td></tr>
     </tbody>
-    <tfoot><tr><th scope="row">All</th><td class="n">16,862</td><td class="n">33,456</td>
-      <td class="n">34%</td><td class="n">511,010</td>
+    <tfoot><tr><th scope="row">All</th><td class="n">16,862</td><td class="n">33,531</td>
+      <td class="n">33%</td><td class="n">511,010</td>
       <td colspan="3">Lines count less than what they guard: the emitted share is the locks, the scheduler, the queues, the shootdown, the cross-call, the allocators of frames and regions, the reference counts of files and vnodes, and every user pointer the dispatcher takes.</td></tr></tfoot>
   </table>
   </div>
@@ -549,7 +549,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (345 lines)</summary>
+  <details class="archive"><summary>Show the handoff (343 lines)</summary>
   <pre class="handoff">HANDOFF, 2026-12-02
 -------------------
 
@@ -560,15 +560,12 @@ new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
 **Main is gated; priority lending is on since `f9e9edf`**
-(2026-12-04; that commit&#x27;s own gate clean, the whole gate
-last run here on `c19c0df`, clean. Lending is the mend of
-the priority inversion that hung `t_storm` in about 1 boot
-in 40 (`[PEB-1157]`); its judge passes in the boot run, and
-the count of hangs over 400 boots is being taken. One kernel
-fault known, its mend at its gate: clone answers before the
-new thread&#x27;s id is in place (`[PEB-1163]`); `t_thread`
-prints `raise in a thread saw 0` on it rarely, once in a
-gate here. Seen and
+(2026-12-04; the whole gate run here on that kernel, at
+`0ca68db`, clean; `91781aa`&#x27;s own gate clean. Lending is the
+mend of the priority inversion that hung `t_storm` in about
+1 boot in 40 (`[PEB-1157]`); its judge passes in the boot
+run, and the count of hangs over 400 boots is being taken.
+No other kernel fault is known open. Seen and
 not the kernel&#x27;s: a reference-kernel message on a program&#x27;s
 line (`[PEB-1151]`, twice); `t_thread` hung on the reference
 kernel (`[PEB-1159]`, once); `t_netsock`&#x27;s frame count in the
@@ -579,7 +576,7 @@ gate from the root:
    `bodycheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 250 boot checks across SMP
    QEMU boots.
-3. `test/diff/run.sh build/kernel.bin` — 50 differential programs
+3. `test/diff/run.sh build/kernel.bin` — 51 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
 
 Work that passes the gate is committed and pushed directly to
@@ -732,8 +729,8 @@ carry) when used.
   it once (its threads now exit early); it waits for
   bring-up since `f9e9edf`. `kthread_storm`, `kthread_rqx`
   and the spawner have the same shape and only timing
-  protects them (`threads/INVARIANTS.md`, &quot;Creation never
-  blocks&quot;).
+  protects them (`[PEB-1166]`; `threads/INVARIANTS.md`,
+  &quot;Creation never blocks&quot;).
 - **`t_storm`&#x27;s frame line (`[PEB-1160]`)**: &quot;frames back 0&quot;
   came in 18 boots of 777 with nothing leaked: the same live
   slab objects sat in one frame more or fewer (the 1024-byte
@@ -746,21 +743,22 @@ carry) when used.
   added to it; the boot exercise&#x27;s levels hid the race (3
   panics in 150 boots with them equal). Mended in `c5a7677`,
   trusted C.
-- **clone answers before the thread&#x27;s id is in place
-  (`[PEB-1163]`, in flight)**: found by the gate on `832871b`.
-  The new thread can run before its `CLONE_PARENT_SETTID` word
-  is stored, so it reads its own tid as 0 (about 22% of rounds
-  on a fresh page, 0.6% on a page in use; the reference never).
-  And a new thread writes its own `utid` at first run, so its
-  maker&#x27;s `tkill` answers ESRCH until then (98.5% of probes).
-  The mend is trusted C: clone in two phases in `proc/proc.c`,
-  the dispatcher byte-identical, and the maker writes `utid`.
-  A failed store is ignored, as the reference does. Judge
-  `user/t_clonetid.c`, the 51st differential program. It gates
-  after the lending switch lands. Left and written down
-  (`[PEB-1164]`): a tid pointer in the kernel&#x27;s half answers
-  EFAULT; a few-instruction window before the thread is
-  listed; no `CLONE_CHILD_SETTID`.
+- **clone&#x27;s tid word and a new thread&#x27;s id (`[PEB-1163]`)**:
+  found by the gate on `832871b`, mended in `91781aa`. A new
+  thread could run before its `CLONE_PARENT_SETTID` word was
+  stored and read its own tid as 0 (about 22% of rounds on a
+  fresh page, 0.6% on a page in use; the reference never).
+  And it wrote its own `utid` at first run, so its maker&#x27;s
+  `tkill` answered ESRCH until then (98.5% of probes). Now
+  clone is in two parts in `proc/proc.c` (trusted C; the
+  dispatcher byte-identical): the word is stored, then the
+  thread made, and the maker writes `utid`. A failed store is
+  ignored, as the reference does. Judge `user/t_clonetid.c`,
+  the 51st differential program: 25 boots of 25 as the
+  reference. Left and written down (`[PEB-1164]`): a tid
+  pointer in the kernel&#x27;s half answers EFAULT; a
+  few-instruction window before the thread is listed; no
+  `CLONE_CHILD_SETTID`.
 - **A test fault on the reference side (`[PEB-1159]`)**:
   `t_thread`&#x27;s same-word requeue case hung on the reference
   kernel once; a restarted wait goes back to the test&#x27;s staging

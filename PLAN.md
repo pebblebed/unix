@@ -34,15 +34,12 @@ new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
 **Main is gated; priority lending is on since `f9e9edf`**
-(2026-12-04; that commit's own gate clean, the whole gate
-last run here on `c19c0df`, clean. Lending is the mend of
-the priority inversion that hung `t_storm` in about 1 boot
-in 40 (`[PEB-1157]`); its judge passes in the boot run, and
-the count of hangs over 400 boots is being taken. One kernel
-fault known, its mend at its gate: clone answers before the
-new thread's id is in place (`[PEB-1163]`); `t_thread`
-prints `raise in a thread saw 0` on it rarely, once in a
-gate here. Seen and
+(2026-12-04; the whole gate run here on that kernel, at
+`0ca68db`, clean; `91781aa`'s own gate clean. Lending is the
+mend of the priority inversion that hung `t_storm` in about
+1 boot in 40 (`[PEB-1157]`); its judge passes in the boot
+run, and the count of hangs over 400 boots is being taken.
+No other kernel fault is known open. Seen and
 not the kernel's: a reference-kernel message on a program's
 line (`[PEB-1151]`, twice); `t_thread` hung on the reference
 kernel (`[PEB-1159]`, once); `t_netsock`'s frame count in the
@@ -53,7 +50,7 @@ gate from the root:
    `bodycheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 250 boot checks across SMP
    QEMU boots.
-3. `test/diff/run.sh build/kernel.bin` — 50 differential programs
+3. `test/diff/run.sh build/kernel.bin` — 51 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
 
 Work that passes the gate is committed and pushed directly to
@@ -206,8 +203,8 @@ carry) when used.
   it once (its threads now exit early); it waits for
   bring-up since `f9e9edf`. `kthread_storm`, `kthread_rqx`
   and the spawner have the same shape and only timing
-  protects them (`threads/INVARIANTS.md`, "Creation never
-  blocks").
+  protects them (`[PEB-1166]`; `threads/INVARIANTS.md`,
+  "Creation never blocks").
 - **`t_storm`'s frame line (`[PEB-1160]`)**: "frames back 0"
   came in 18 boots of 777 with nothing leaked: the same live
   slab objects sat in one frame more or fewer (the 1024-byte
@@ -220,21 +217,22 @@ carry) when used.
   added to it; the boot exercise's levels hid the race (3
   panics in 150 boots with them equal). Mended in `c5a7677`,
   trusted C.
-- **clone answers before the thread's id is in place
-  (`[PEB-1163]`, in flight)**: found by the gate on `832871b`.
-  The new thread can run before its `CLONE_PARENT_SETTID` word
-  is stored, so it reads its own tid as 0 (about 22% of rounds
-  on a fresh page, 0.6% on a page in use; the reference never).
-  And a new thread writes its own `utid` at first run, so its
-  maker's `tkill` answers ESRCH until then (98.5% of probes).
-  The mend is trusted C: clone in two phases in `proc/proc.c`,
-  the dispatcher byte-identical, and the maker writes `utid`.
-  A failed store is ignored, as the reference does. Judge
-  `user/t_clonetid.c`, the 51st differential program. It gates
-  after the lending switch lands. Left and written down
-  (`[PEB-1164]`): a tid pointer in the kernel's half answers
-  EFAULT; a few-instruction window before the thread is
-  listed; no `CLONE_CHILD_SETTID`.
+- **clone's tid word and a new thread's id (`[PEB-1163]`)**:
+  found by the gate on `832871b`, mended in `91781aa`. A new
+  thread could run before its `CLONE_PARENT_SETTID` word was
+  stored and read its own tid as 0 (about 22% of rounds on a
+  fresh page, 0.6% on a page in use; the reference never).
+  And it wrote its own `utid` at first run, so its maker's
+  `tkill` answered ESRCH until then (98.5% of probes). Now
+  clone is in two parts in `proc/proc.c` (trusted C; the
+  dispatcher byte-identical): the word is stored, then the
+  thread made, and the maker writes `utid`. A failed store is
+  ignored, as the reference does. Judge `user/t_clonetid.c`,
+  the 51st differential program: 25 boots of 25 as the
+  reference. Left and written down (`[PEB-1164]`): a tid
+  pointer in the kernel's half answers EFAULT; a
+  few-instruction window before the thread is listed; no
+  `CLONE_CHILD_SETTID`.
 - **A test fault on the reference side (`[PEB-1159]`)**:
   `t_thread`'s same-word requeue case hung on the reference
   kernel once; a restarted wait goes back to the test's staging
@@ -372,7 +370,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `f9e9edf`; no
+under QEMU TCG, 4 CPUs, its gate clean at `91781aa`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
