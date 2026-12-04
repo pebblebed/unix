@@ -736,7 +736,7 @@ def sched_releaser():
     return own_steps
 
 # From the count's add to the releaser's choice of its queue, its own
-# steps: 70 to 73, 149 to 142.
+# steps: 70 to 73, 149 to 151.
 RESCHED_OWN = 7
 
 def schedules(tso):

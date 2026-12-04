@@ -37,7 +37,7 @@ staleness is owed:
 
 A CPU is in `phase` from its entry to the section with the thread to
 its store of `qlv`: the requeue's 94 to 107 and 113 to 136, the
-enqueue's 161 to 175. `Owing`: past the add and before the first
+enqueue's 161 to 184. `Owing`: past the add and before the first
 read of `qof` (68 to 74); with a read of `qof` that is not 0 and is
 still the word (75, 79); spinning for the lock of the queue the word
 still names (80 to 87); under it with the second read naming it (88).

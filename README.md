@@ -928,6 +928,10 @@ Map of the source tree:
                          system (PEB-1171): its states and steps,
                          and that a lender stays on the requeue's
                          path; what is not yet proved of the two
+      whole4_lt.lean     the queues' locks of that system: the
+                         lock's invariant over CPUs and lenders,
+                         a lender and a CPU never in one queue's
+                         section; a lender's tenure, 69
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

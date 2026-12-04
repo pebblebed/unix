@@ -164,8 +164,14 @@ that the loop keeps their callers' discipline with a lender about
 (it hands the enqueue only a thread that is on no list and in no
 other hand), and the loop's proof of that goes through the lists.
 The joint system is scheduler/whole4_la.lean (n CPUs of the loop,
-m lenders on the requeue's path, one store); so far it proves only
-that a lender stays on that path. Also of the loop alone, each one:
+m lenders on the requeue's path, one store). Proved of it so far:
+a lender stays on that path (lpath_reach); and the queues' LOCKS
+are sound of the two together (whole4_lt.lean, jsafe_reach: the
+loop's own lock invariant over the CPUs and the lenders as n + m
+parties), so a lender inside a queue's section and a CPU of the
+loop inside a section of the same queue never coexist, nor two
+lenders (lender_excludes, lenders_exclude). Nothing yet of the
+lists. Also of the loop alone, each one:
 the pass's bound and SCHED_MAX_C and INTR_OFF_MAX with it
 (PEB-1165), fairness, the tick's bound, root liveness,
 prio_bounded, and the x86-TSO twins.
@@ -373,7 +379,9 @@ symbolic cost of a tenure, `core`, under the hypothesis that it is
 at least the loop's own longest (CORE = 53, the pick's; the enqueue's
 is 40, `enqueue_tenure_le_core`); a lender's requeue is a tenure of
 69 by its own program's count (6 and REQUEUE_SECTION_MAX,
-runqueue3_bound.lean, requeue_section_bounded; 63 until the count
+runqueue3_bound.lean, requeue_section_bounded; in Lean since
+whole4_lt.lean: LENDER_TENURE_MAX, lender_tenure_four, and
+core_lt_lender that it is above CORE; 63 until the count
 of loans taken back came into the section, PEB-1099's S6: a hand
 figure that PEB-1165's lemma must take as it now is), taken MASKED
 since PEB-1099's S6 (the lender's bracket, scheduler/lender_prims.h, trusted), so no

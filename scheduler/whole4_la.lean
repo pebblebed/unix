@@ -132,12 +132,13 @@ inductive JReach : Joint n m → Prop
 
 /-- A lender is on its path: choosing its thread; or moving a count
 and testing which arm, its mode the lender's (2); or in relevel's
-other arm, `self` being 0, up to the call's return. -/
+other arm, `self` being 0, up to the call's return, and never at one
+of the four pcs after a jump that no branch targets. -/
 def LPath (c : Cpu) : Prop :=
   (3 ≤ c.pc ∧ c.pc ≤ 5) ∨
   ((c.pc = 6 ∨ (63 ≤ c.pc ∧ c.pc ≤ 70)) ∧ c.l "mode" = 2) ∨
   (c.pc = 71 ∧ c.l "self" = 0) ∨
-  (74 ≤ c.pc ∧ c.pc ≤ 149)
+  (74 ≤ c.pc ∧ c.pc ≤ 149 ∧ c.pc ≠ 78 ∧ c.pc ≠ 93 ∧ c.pc ≠ 102 ∧ c.pc ≠ 112)
 
 /-- Closes a goal about one evaluated step of the lender's text. -/
 macro "lclose" : tactic => `(tactic| first
@@ -176,7 +177,8 @@ theorem lpath_c (s : Sys m) (j : Fin m) (v : Nat)
 
 /-- Relevel's other arm, to the call's return: 74 to 148. -/
 theorem lpath_d (s : Sys m) (j : Fin m) (v : Nat)
-    (h1 : 74 ≤ (s.cpu j).pc) (h2 : (s.cpu j).pc ≤ 148) :
+    (h1 : 74 ≤ (s.cpu j).pc) (h2 : (s.cpu j).pc ≤ 148)
+    (hd : (s.cpu j).pc ≠ 78 ∧ (s.cpu j).pc ≠ 93 ∧ (s.cpu j).pc ≠ 102 ∧ (s.cpu j).pc ≠ 112) :
     LPath ((step RunQueue3.prog s j v).cpu j) := by
   pc_cases (s.cpu j).pc : 74 .. 149 with hp
   all_goals first
@@ -187,11 +189,11 @@ theorem lpath_d (s : Sys m) (j : Fin m) (v : Nat)
 theorem lpath_step (s : Sys m) (j : Fin m) (v : Nat) (h : LPath (s.cpu j))
     (hne : (s.cpu j).pc ≠ LRET) : LPath ((step RunQueue3.prog s j v).cpu j) := by
   unfold LRET at hne
-  rcases h with ⟨h1, h2⟩ | ⟨h1, hm⟩ | ⟨hp, hs⟩ | ⟨h1, h2⟩
+  rcases h with ⟨h1, h2⟩ | ⟨h1, hm⟩ | ⟨hp, hs⟩ | ⟨h1, h2, hd⟩
   · exact lpath_a s j v h1 h2
   · exact lpath_b s j v h1 hm
   · exact lpath_c s j v hp hs
-  · exact lpath_d s j v h1 (by omega)
+  · exact lpath_d s j v h1 (by omega) hd
 
 /-- **Every lender is on the requeue's path**, in every state the
 joined system reaches. -/

@@ -44,7 +44,7 @@ variable {n : Nat}
 /-! ## Roles -/
 
 /-- Holds a ticket for lock `q`: from the fetch-add to the release.
-The requeue's three releases are pcs 89, 108 and 137. -/
+The requeue's three releases are pcs 89, 108 and 143. -/
 def holding (c : Cpu) : Prop :=
   (82 ≤ c.pc ∧ c.pc ≤ 89) ∨ (94 ≤ c.pc ∧ c.pc ≤ 108) ∨ (113 ≤ c.pc ∧ c.pc ≤ 143) ∨
   (21 ≤ c.pc ∧ c.pc ≤ 48) ∨ (155 ≤ c.pc ∧ c.pc ≤ 186)

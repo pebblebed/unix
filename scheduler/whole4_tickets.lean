@@ -197,24 +197,69 @@ private theorem special_cases : ∀ p ∈ special,
     (p = 73 ∨ p = 133 ∨ p = 182 ∨ p = 270) ∨
     p ∈ [42,43,45,46,102,103,105,106,155,156,158,159,239,240,242,243] := by decide
 
+/-! ## The step form
+
+One step of a CPU keeps the lock's invariant, of ANY state that has
+it and whose saved contexts are outside the lock code: not only of
+the states this program reaches by itself. scheduler/whole4_lt.lean
+uses it of the loop with lenders beside it (Linear PEB-1171), a
+lender standing in the system as one more party at the locks. -/
+
+/-- No saved context is inside the lock code. -/
+def SavedOut (s : Sys n) : Prop := savedOutside s
+
+theorem savedOut_init (n : Nat) : SavedOut (init n) := fun _ => rfl
+
+theorem savedOut_step {s : Sys n} (h : SavedOut s) (k : Fin n) (v : Nat) :
+    SavedOut (step prog s k v) := saved_step h k v
+
+/-- It is a fact of the saved contexts alone. -/
+theorem SavedOut.of_ctx {n' : Nat} {s : Sys n} {s' : Sys n'} (h : SavedOut s)
+    (e : s'.ctx = s.ctx) : SavedOut s' := fun t => by
+  show phase (s'.ctx t).pc = 0; rw [e]; exact h t
+
+/-- **A step of a CPU keeps the lock's invariant.** -/
+theorem tickets_step {s : Sys n} (safe : TicketsSafe s) (saved : SavedOut s) (k : Fin n)
+    (v : Nat) : TicketsSafe (step prog s k v) := by
+  by_cases hb : (s.cpu k).pc < 284
+  · by_cases hs : (s.cpu k).pc ∈ special
+    · rcases special_cases _ hs with c | t | r | p
+      · exact context_step k v safe saved c
+      · exact take_step k v safe t
+      · exact release_step k v safe r
+      · exact polling_step k v safe p
+    · obtain ⟨ins, hi, hf⟩ := allPcs_get frameChecked hb (by simpa using hs)
+      exact frameStep k v safe hi hf
+  · have endPC : prog[(s.cpu k).pc]? = none := List.getElem?_eq_none (by rw [size_is]; omega)
+    rwa [step_none endPC]
+
+/-- The lock's view of a CPU, by its public name: its phase at the
+lock (Whole3's pcs 41, a ticket held; 42, the owner word just read;
+46, the section; 0, none of them) and its queue, ticket and reading
+under Whole3's names. -/
+def lockView (c : Cpu) : Cpu := view c
+
+theorem ticketsSafe_iff (s : Sys n) : TicketsSafe s ↔ Whole3.LockInv (mapCpu lockView s) :=
+  Iff.rfl
+
+/-- The view at four pcs, one of each phase, of the enqueue's first
+site: what a party that is not a CPU of the loop is given to stand
+at (whole4_lt.lean). -/
+theorem lockView_at {c : Cpu} {p ph : Nat}
+    (h : (p = 47 ∧ ph = 46) ∨ (p = 43 ∧ ph = 42) ∨ (p = 42 ∧ ph = 41) ∨ (p = 0 ∧ ph = 0))
+    (hp : c.pc = p) :
+    lockView c = { pc := ph, id := 0, l := fun x =>
+      if x = "eq" then c.l "eq" else if x = "ek" then c.l "ek" else c.l "es" } := by
+  rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+    simp [lockView, view, phase, loc, pick, hp]
+
 theorem tickets_safe {s : Sys n} (hr : Reach prog (init n) s) : TicketsSafe s := by
   induction hr with
   | refl =>
     refine ⟨fun _ => Nat.le_refl _, fun _ => ?_, fun _ _ _ hh => ?_⟩
     · simp [mapCpu, view, init, phase, Whole3.LockCpu, Whole3.holding, Whole3.inCrit, Whole3.freshSv]
     · simp [mapCpu, view, init, phase, Whole3.holding] at hh
-  | @next s k v hr ih =>
-    by_cases hb : (s.cpu k).pc < 284
-    · by_cases hs : (s.cpu k).pc ∈ special
-      · rcases special_cases _ hs with c | t | r | p
-        · exact context_step k v ih (saved_reach hr) c
-        · exact take_step k v ih t
-        · exact release_step k v ih r
-        · exact polling_step k v ih p
-      · obtain ⟨ins, hi, hf⟩ := allPcs_get frameChecked hb (by simpa using hs)
-        exact frameStep k v ih hi hf
-    · have endPC : prog[(s.cpu k).pc]? = none := List.getElem?_eq_none (by rw [size_is]; omega)
-      rwa [step_none endPC]
+  | @next s k v hr ih => exact tickets_step ih (saved_reach hr) k v
 
 private def releases (p : Nat) := [73, 133, 182, 270].contains p
 
