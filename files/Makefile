@@ -11,9 +11,9 @@
 # the program with its slots in storages onto the one the invariant
 # is over; fdg_cinv.lean the lock's real bodies under it
 # (fdg_lend.lean, and beside their own files fscontext_lend.lean,
-# tmpfs_held_lend.lean and calls_fdg_lend.lean: the same of the
-# LENDING lock's bodies, PEB-1099, S4b, proof only, named on the
-# lake build lines);
+# tmpfs_held_lend.lean, calls_fdg_lend.lean and
+# calls_fdg_inv_lend.lean: the same of the LENDING lock's bodies,
+# PEB-1099, S4b, proof only, named on the lake build lines);
 # fdg_foot.lean the footprint argument under x86-TSO, of any program
 # with the table's text in it, over fdg_tso_data.lean and
 # fdg_tso_chk.lean, and fdg_tso.lean that argument of the program
@@ -444,10 +444,10 @@ fuse_node.c: $(FNDGEN)
 
 $(FCGEN): fdcall.lean fdcall_gen.lean \
           calls_fdg.lean calls_fdg_tab.lean calls_fdg_sim.lean calls_fdg_ci.lean \
-          calls_fdg_inv_tab.lean calls_fdg_lend.lean calls_fdg_ctab.lean calls_fdg_inv.lean calls_fdg_tso.lean \
+          calls_fdg_inv_tab.lean calls_fdg_lend.lean calls_fdg_inv_lend.lean calls_fdg_ctab.lean calls_fdg_inv.lean calls_fdg_tso.lean \
           fdtab.lean fcntl.lean pipe2call.lean \
           $(FDLEAN) $(MODEL) $(ROOT)/model/Seq.lean $(ROOT)/model/Sim.lean
-	cd $(ROOT) && $(LAKE) build fdcall_gen files.calls_fdg_tso files.calls_fdg_lend
+	cd $(ROOT) && $(LAKE) build fdcall_gen files.calls_fdg_tso files.calls_fdg_lend files.calls_fdg_inv_lend
 
 fdcall.c: $(FCGEN)
 	$(FCGEN) > $@.tmp && mv $@.tmp $@

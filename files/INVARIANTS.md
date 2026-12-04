@@ -280,8 +280,8 @@ CPUs; carried to the LENDING bodies too, PEB-1099, S4b, sequential
 consistency only, the x86-TSO theorems staying of the present bodies,
 PEB-1125, part 2: files/fdg_lend.lean, fscontext_lend.lean and
 tmpfs_held_lend.lean their files' theorems, calls_fdg_lend.lean the
-joined program's refinement and not yet the nine theorems read off
-it; under the lending contract's map, which keeps every word but the
+joined program's refinement and calls_fdg_inv_lend.lean the nine
+theorems read off it; under the lending contract's map, which keeps every word but the
 lock's own, fdg_lend.lean's view excludes the table's three logical
 words, slot, cloex and resv, by name, where the present one excludes
 them by not keeping them), each of a state the program reaches beside a state of the

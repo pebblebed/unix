@@ -16,14 +16,13 @@ program with the lending bodies is examined and no pc of it named.
 Carried here: the refinement (`sim_lend`) and the frame
 (`refines_lend`: every state reached with the lending bodies is,
 through the map, a state files/calls_fdg.lean's `prog` reaches).
-NOT carried here: the nine theorems files/calls_fdg_inv.lean reads
-off the present bodies' program through the table's program
-(open_file_count, freed_unheld, call_holds and the rest). They are
+The nine theorems files/calls_fdg_inv.lean reads off the present
+bodies' program through the table's program (open_file_count,
+freed_unheld, call_holds and the rest) are carried by
+files/calls_fdg_inv_lend.lean, a module of its own: they are
 composed with files/calls_fdg_ci.lean's map, whose modules import
-files/fdg_cinv.lean and so the present bodies; a module that states
-them of `progLend` would reach both pairs of bodies. They follow
-from `refines_lend` by the same composition once that chain stands
-on the abstract side alone.
+files/fdg_cinv.lean and so the present bodies, and this one stays
+clear of them.
 
 Not stated here: that `progLend`, which is the contract's inlining
 of the abstract program, is the joined test written with the lending

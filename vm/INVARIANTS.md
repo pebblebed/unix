@@ -218,7 +218,8 @@ release inlined, in the same statements with the lending contract's
 map for the present one (`unmap_clean_lend`, `destroy_clean_lend`,
 `trim_clean_lend`, `narrow_clean_lend`, `count_mappings_lend`,
 `writable_single_lend`, `mapped_live_lend`, `ref_live_lend`,
-`writable_kept_lend`); not carried, cow_ref_tlb.lean's `share_clean_c`.
+`writable_kept_lend`), and cow_tlb_lend.lean cow_ref_tlb.lean's
+(`share_clean_lend`).
 On the boot CPU before any other CPU runs, its idle
 context takes adaptive locks uncontended (concurrency/INVARIANTS.md,
 "Who holds what"): kstack_init maps the first stacks this way, as

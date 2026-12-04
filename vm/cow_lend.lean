@@ -28,9 +28,10 @@ of the abstract program, is the test written with the lending bodies
 generators print the present bodies until the switch, so that
 statement is the switching piece's (PEB-1099, S5).
 
-Not carried either: the link to the TLB machine, `share_clean_c`
-(vm/cow_ref_tlb.lean). Two lemmas it stands on, of the abstract
-program, are in that module, which imports the present bodies.
+The link to the TLB machine (vm/cow_ref_tlb.lean's `share_clean_c`)
+is carried by vm/cow_tlb_lend.lean, a module of its own because the
+two lemmas it stands on, of the abstract program, are in a module
+that imports the present bodies.
 Sequential consistency only: the x86-TSO theorems
 (vm/cow_ref_tso.lean) are of the present bodies (PEB-1125, part 2).
 

@@ -401,6 +401,7 @@ roots = [
   "memory_management.slab_alloc.slab_list",
   "memory_management.slab_alloc.slab_step",
   "memory_management.slab_alloc.slab_thm",
+  "memory_management.slab_alloc.slab_lend",
   "memory_management.slab_alloc.slab_tso",
 ]
 
@@ -608,6 +609,7 @@ roots = [
   "vm.cow_lem",
   "vm.cow_ref",
   "vm.cow_lend",
+  "vm.cow_tlb_lend",
   "vm.cow_ref_tlb",
   "vm.cow_ref_tso",
   "vm.cow_step",
@@ -1011,6 +1013,7 @@ roots = [
   "files.calls_fdg_ci",
   "files.calls_fdg_inv_tab",
   "files.calls_fdg_lend",
+  "files.calls_fdg_inv_lend",
   "files.calls_fdg_ctab",
   "files.calls_fdg_inv",
   "files.calls_fdg_tso",

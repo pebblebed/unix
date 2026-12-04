@@ -28,7 +28,8 @@ others of S4b, does examine the program with the lending bodies:
 checks by evaluation over its instructions (`closedL`, `sect_embL`,
 `outside_writesL`, `outside_next`, and the two instructions at the
 section's ends, `at_ent` and `at_exit`), as ldisc_real.lean has of
-the program with the present bodies.
+the program with the present bodies. They are this module's build
+time, about 75 s where the other carries take a few.
 
 The map is the contract's with its pc map read from the one-pass
 table (`Contract.phiT`; `lmap_eq`: it is the contract's map), so the

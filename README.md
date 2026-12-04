@@ -414,7 +414,18 @@ Map of the source tree:
                          open qualifications
                          (concurrency/INVARIANTS.md, "The adaptive
                          lock's contract"). Lending is off and
-                         `lockContract` is the present bodies'
+                         `lockContract` is the present bodies'.
+                         The present contract's twelve clients are
+                         carried to these bodies too (PEB-1099,
+                         S4b), each by a file named *_lend.lean
+                         beside it, under sequential consistency:
+                         proc/mm_lend, mm_calls_lend; files/
+                         tmpfs_held_lend, fscontext_lend, fdg_lend,
+                         calls_fdg_lend and calls_fdg_inv_lend;
+                         vm/cow_lend, cow_tlb_lend, kva_lend,
+                         space_lend; memory_management/page_alloc/
+                         frame_lend, slab_alloc/slab_lend;
+                         devices/tty/ldisc_lend
       adaptive_lending_join.lean  the lending lock's bound on a
                          holder's stretch off its CPU joined to the
                          scheduler's priority-filtered bound (Linear

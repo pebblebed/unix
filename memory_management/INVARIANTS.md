@@ -132,10 +132,10 @@ These three are carried to the LENDING bodies too (PEB-1099, S4b;
 page_alloc/frame_lend.lean, `one_owner_lend`, `freed_once_lend`,
 `frames_lend`, of the program with the lending acquire and release
 inlined), under sequential consistency only: the x86-TSO theorems
-stay of the present bodies (PEB-1125, part 2). The slab's theorems
-(slab_alloc/slab_thm.lean) are not yet carried: their forms over the
-lock's specification are in that module, which imports the present
-bodies.
+stay of the present bodies (PEB-1125, part 2). The slab's eight
+(slab_alloc/slab_thm.lean, from `objects_disjoint` to
+`section_bounded`) are carried so too, by slab_alloc/slab_lend.lean
+(`objects_disjoint_lend` and the rest).
 
 Share count (page_alloc/share.lean -> share.c, emitted). frame_share
 takes a reference and is called only by a holder of one; frame_drop
