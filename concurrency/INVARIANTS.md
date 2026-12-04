@@ -1271,18 +1271,38 @@ the lock's own words and locals) and its one check of the bodies,
   lock the other holds off its CPU.
   `Live` is that SOME thread takes the lock: a thread that has
   not lost may still be passed, and NoNest is still a hypothesis.
+  The waiter's bound (piece seven, 2026-12-04; gatelock_waiter.lean):
+  the hand of the gate is exact. `hand_enters`: a release's hand
+  (388) leaves the gate naming the thread it has just popped, the
+  owner word clear. `handed_lost`: at 388 that thread's `lost`
+  word is set, so the hand is only to a thread that has LOST (the
+  word is stored at enrolment from `lo`, set where a woken thread
+  goes round again and where a thread has spun ADAPTIVE_SPIN_MAX
+  times). `handed_takes`: from the hand the awaited CPUs (the
+  handing release to its wake, then the handed thread) take at
+  most GA_MAX steps between them before the handed thread has
+  taken the lock; `handed_exit`: nothing passes it, the one step
+  that ends the handed state being its own compare-and-swap of the
+  owner word, which wins.
+  It is a bound in STEPS from the hand and NOT a COUNT of passes,
+  and there is NO theorem from a waiter's loss to the hand. The
+  one way that stretch fails for a thread that has lost and is
+  enrolled: a release already past a first look that read the flag
+  clear when the waiter enrolled. It has freed the gate; its second
+  look sees the flag and wakes the waiter WITHOUT the gate, and the
+  waiter races and can lose again. Every release whose first look
+  comes after the enrolment keeps the gate and hands it. Measured,
+  not proved (gatelock_sim.py, 2026-12-04, 3,000,000 steps each,
+  one level): of the wakes of sleepers that had lost, 20 of 1520
+  were without the gate on 4 CPUs and 7 of 1116 on 8. A variant of
+  the release that holds the gate at every pop is under decision
+  (PEB-1144) and is not in this listing. Also measured
+  (2026-12-02, 2026-12-03), the most takings by others after a
+  woken waiter's loss: one level, 4 on 4 CPUs and 5 on 8
+  (lendlock2: 6 and 21); mixed levels, 12.
   NOT PROVED YET, of the gate lock: `lent` and its three clauses,
-  the bound for the
-  particular waiter, that a thread handed the gate has LOST, and
-  the tie of the renamed bodies to the program: the family's later
-  pieces. And what
-  the hand-off is not: a COUNT. Between a waiter's loss and its
-  enrolment the lock can be taken and released by others, and a
-  release that read the flag clear has freed the gate before it
-  looks again; measured 2026-12-02, all threads at one level, on 4
-  and 8 CPUs, the most takings by others after a woken waiter's
-  loss were 4 and 5 (lendlock2: 6 and 21). What is to be proved is
-  a bound in steps for that waiter.
+  the count of loans taken back in one wait, and the tie of the
+  renamed bodies to the program: the family's later pieces.
   The kernel's lock is adaptive.c as it was, and barges, until the
   lending switch (PEB-1099).
   NOT KEPT, OR NOT YET.

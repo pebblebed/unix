@@ -47,7 +47,8 @@
 # and its piece five: gatelock_rank.lean and gatelock_bound.lean,
 # lendlock2's ranks and bounds with tables computed for its pcs;
 # and its piece six: gatelock_progress.lean, that a wanted lock is
-# taken, with the gate named as a phase of its own),
+# taken, with the gate named as a phase of its own; and its piece
+# seven: gatelock_waiter.lean, the handed waiter's bound),
 # the
 # lending record
 # (lend.lean -> lend.c; its lake build
@@ -134,7 +135,7 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
          gatelock_hold.lean gatelock_cand.lean gatelock_cover.lean gatelock_order.lean \
          gatelock_none.lean gatelock_count.lean gatelock_busy.lean gatelock_level.lean \
          gatelock_whole.lean gatelock_rank.lean gatelock_bound.lean \
-         gatelock_progress.lean \
+         gatelock_progress.lean gatelock_waiter.lean \
          gatelock_regen.py \
          $(ROOT)/scheduler/whole4_prio.lean \
          adaptive.lean adaptive_words.lean adaptive_spec.lean adaptive_outlive.lean adaptive_contract.lean \
@@ -174,7 +175,7 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
 	  concurrency.adaptive_lending concurrency.lendlock_text \
 	  concurrency.adaptive_lending_join \
 	  concurrency.adaptive_gate concurrency.gatelock_gate concurrency.gatelock_wake \
-	  concurrency.gatelock_whole concurrency.gatelock_progress
+	  concurrency.gatelock_whole concurrency.gatelock_waiter
 
 turnstile.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@
