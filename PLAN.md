@@ -33,16 +33,19 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated, with one suspected kernel fault under search**
-(whole gate last run here on `1b4d66a`, 2026-12-04, clean. The
-fault: `t_storm` hangs after its warm-up in about 1 boot in 40,
-on an idle machine, since before `fb6c71e`; where is not known
-(`[PEB-1157]`, in flight), so a whole gate fails on it about
-that often. Differential failures not the kernel's: a
-reference-kernel message on a program's line (`[PEB-1151]`,
-twice), `t_thread` hung on the reference kernel (`[PEB-1159]`,
-once), `t_netsock`'s frame count in the boot checks
-(`[PEB-1146]`, once)). The
+**Main is gated, with one kernel fault known and its mend a
+decision** (whole gate last run here on `1b4d66a`, 2026-12-04,
+clean. The fault: an unbounded priority inversion, lending
+off; `t_storm` hangs on it after its warm-up in about 1 boot
+in 40 (`[PEB-1157]`), so a whole gate fails on it about that
+often. Its mend is the lending switch (`[PEB-1099]`). Not the
+kernel's: `t_storm`'s "frames back" line, about 1 boot in 40
+(`[PEB-1160]`, in flight); the fuse selftest reading a count
+before it is written, a rare boot panic (`[PEB-1161]`, in
+flight); a reference-kernel message on a program's line
+(`[PEB-1151]`, twice); `t_thread` hung on the reference
+kernel (`[PEB-1159]`, once); `t_netsock`'s frame count in the
+boot checks (`[PEB-1146]`, once)). The
 gate from the root:
 1. `make` — zero warnings, 90 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
@@ -177,16 +180,31 @@ carry) when used.
   parent itself (`7e3ff85`, trusted C; judge `t_orphanwait`,
   which forces both cases). The notice is always SIGCHLD; clone's
   `exit_signal` is not modelled.
-- **`t_storm` hangs (`[PEB-1157]`, in flight)**: 96 threads made
-  and joined over six rounds; in 5 boots of 202 the program
-  stops after its warm-up line and prints no more, with no
-  panic (3 of 88 on `7e3ff85`, 2 of 114 on `fb6c71e`). By
-  reading, a join that never returns: a missed wake on a
-  cleared tid word, or a thread that never ran. Being done: the
-  state of a hung boot captured, and the fault dated against
-  `[PEB-1127]`, `[PEB-724]`, `[PEB-1137]`, `[PEB-1095]`. Apart
-  from it, one wrong frame count in 66 runs alone, read as the
-  test's margin (the boot exercise keeps making threads).
+- **A priority inversion hangs `t_storm` (`[PEB-1157]`)**: in
+  about 1 boot in 40 the program stops after its warm-up line,
+  no panic (3 of 88 on `7e3ff85`; 0 of 150 before `[PEB-724]`).
+  Found: a level-2 thread of the boot exercise is preempted
+  holding `frame_lock`; the test's main thread (level 1) waits
+  for it inside `clone` holding `slab_lock`; level-1 storm
+  threads yield on every CPU, and strict priority never runs
+  the holder. With the exercise's busy threads at level 1: 0
+  hangs in 147. User space cannot reach levels, so today only
+  the exercise provokes it. The mend is the lending switch
+  (`[PEB-1099]`); its judge, a boot case `selftest=inversion`
+  (fails 22 boots of 22 today), is on scratch and lands with
+  the switch.
+- **`t_storm`'s frame line (`[PEB-1160]`, in flight)**: "frames
+  back 0" in 11 boots of 387. The test's fault: the same live
+  slab objects sit in one frame more or fewer (the 1024-byte
+  class, both ways), so the slab's frame count is not a
+  function of its objects out. The test will compare free +
+  slab as one sum; objects out per class is the exact form,
+  later.
+- **The fuse selftest reads a count early (`[PEB-1161]`, in
+  flight)**: its out-of-order step reads the daemon's count
+  before the daemon adds to it; the boot exercise's levels hid
+  the race (3 panics in 150 boots with them equal). The
+  selftest will wait for the count.
 - **A test fault on the reference side (`[PEB-1159]`)**:
   `t_thread`'s same-word requeue case hung on the reference
   kernel once; a restarted wait goes back to the test's staging
@@ -254,7 +272,7 @@ Linear and `doc/plan-board.html`):
    its loan and walks the chain from the gate's thread, as an
    enroller does. 0 such wakes; nothing added uncontended; the
    pin unchanged and its checks passing on scratch; the model
-   594 instructions (the walk is inlined twice; the emitted C
+   596 instructions (the walk is inlined twice; the emitted C
    gains one call). 10 to 11.5 days: the seven pieces carried
    over (`vinv_reach` the risk), then `waiter_handed` (an
    enrolled thread that has lost leaves the queue holding the
@@ -262,7 +280,7 @@ Linear and `doc/plan-board.html`):
    awaited steps, under `GoodOp` and `NoNest`). A taker that
    lends to itself was tried and is broken (an unbounded
    window before the self-lend). The owner's decision, not yet
-   made);
+   made, and second to the order in item 7);
    then
    x86-TSO (`[PEB-1140]`) and the bound's size (`[PEB-1141]`).
    The boot gate's requeue case failed 8 boots in 40 on a margin of
@@ -288,9 +306,22 @@ Linear and `doc/plan-board.html`):
    same-word scan, at most `8 * THREADS_MAX + 4` steps with
    preemption off, is now its largest term (`[PEB-1148]`).
 7. **Priority lending switch (`[PEB-1099]`)**: emit and switch
-   `adaptive.c` to `lendlock2` (never `origin/wip/G8s`). Gated on
-   `[PEB-1125]` pt. 2, `[PEB-1142]` and the hand-off (`[PEB-1144]`);
-   `[PEB-1140]` and `[PEB-1141]` before its bounds are cited.
+   `adaptive.c` to `lendlock2` (never `origin/wip/G8s`). It is
+   the mend of `[PEB-1157]`, so its order is the owner's open
+   decision. Recommended: now, with `lendlock2` as proved, 7
+   to 9.5 days, the gate word after it behind the sealed
+   contract; `INVARIANTS.md` then says what is assumed (the
+   clients' x86-TSO theorems are of the previous bodies,
+   `[PEB-1125]` pt. 2; the join, `[PEB-1142]`; no waiter has a
+   bound; a counter checked by the boot gate where the panic
+   was decided, the count being unproved for `lendlock2`). The
+   other order: gated on those and the hand-off
+   (`[PEB-1144]`), three weeks or more with the hang in the
+   gate. On scratch: all 12 clients' passes hold under both
+   bodies; the printer needs no change; the lending record is
+   keyed by the lock in the model and by the turnstile in
+   `lend.c` (to settle). `[PEB-1140]` and `[PEB-1141]` before
+   its bounds are cited.
 8. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
    proofs from the abstract lock contract rather than inlined listings;
    a precondition of the lending switch (the lending lock stores
