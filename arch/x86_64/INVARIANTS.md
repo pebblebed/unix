@@ -3442,9 +3442,18 @@ establishes is taken as an axiom by everything that runs after it.
     the turnstile); the lock's ts for the model's `lts`. That
     LEND_LEVELS is NPRIO is lendlock2.h's assertion. turnstile_block
     writes over its parameter b (the model's `b = base[self]`); the
-    chain is read again before the sleep. Not yet emitted, and
-    declared in lendlock2.h for the compile: lend_walk and
-    adaptive_chain_of.
+    chain is read again before the sleep. The two bodies and the
+    walk add: pause and corelock_acquire and corelock_release on
+    SQ_LOCK of a chain, as adaptive.c has them; `current[me]` read
+    as thread_self(), as adaptive_gen.lean spells it. A lock's
+    chain is EMITTED here, where the present lock's is trusted
+    (adaptive_prims.h, adaptive_chain): the model's `cls + 1`,
+    which is that function while a class has one chain
+    (lendlock2.h asserts NSLEEPQ == ADAPTIVE_NCLASS); with a band
+    of more the two would differ and the assertion fails the
+    build. ADAPTIVE_CHAIN_END is ADAPTIVE_NCLASS + 1 in the C and
+    NCLASS + 1 = 4 in the model, whose theorems are of 3 classes
+    (tools/census.allow has the line and why).
   memory_management/boot_map.c and boot_alloc_prims.h, the trusted
     half of the boot allocator whose regions, bump and hand-over are
     the emitted memory_management/boot_alloc.c (boot_alloc.lean: no

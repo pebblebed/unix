@@ -7,19 +7,186 @@
  *
  * BUILT AND NOT LINKED until the lending switch (Linear PEB-1099):
  * every build compiles this file under the kernel's flags, and the
- * kernel links concurrency/turnstile.c, whose two functions' names
- * are here. The chain lock is held by the caller; sched_block,
- * sched_wake and turnstile_count are turnstile_prims.h; the lending
- * record is concurrency/lend.c.
+ * kernel links concurrency/adaptive.c and turnstile.c, whose
+ * functions' names are here, with adaptive_prims.h's adaptive_chain.
+ * The chain locks are the sleep queues' (corelock.c on
+ * scheduler/sleepq.h's table); sched_block, sched_wake and
+ * turnstile_count are turnstile_prims.h; the lending record is
+ * concurrency/lend.c.
  */
 #include <stdint.h>
 #include "concurrency/lendlock2.h"
 #include "concurrency/turnstile_prims.h"
 
+void adaptive_acquire(struct adaptive *l);
+void adaptive_release(struct adaptive *l);
+uint64_t adaptive_chain(struct adaptive *l);
+uint64_t adaptive_chain_of(struct adaptive *l);
+uint64_t adaptive_chain_asleep(struct thread *o, struct adaptive *l);
+void lend_walk(struct adaptive *l, uint64_t p);
 uint64_t turnstile_best(struct adaptive *l, uint64_t p);
 void turnstile_change_pri(struct adaptive *l2, struct thread *o, uint64_t p);
 void turnstile_block(struct adaptive *l, uint64_t b);
 uint64_t turnstile_wakeone(struct adaptive *l);
+
+void adaptive_acquire(struct adaptive *l)
+{
+    uint64_t b;
+    struct ccb *me __attribute__((unused));
+    struct thread *self;
+    struct thread *old;
+    uint64_t st;
+    me = this_ccb();
+    self = thread_self();
+    while (1) {
+        old = THREAD_NONE;
+        (void)__atomic_compare_exchange_n(&l->owner, &old, self, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+        if (old == THREAD_NONE) {
+            return;
+        }
+        st = __atomic_load_n(&old->state, __ATOMIC_ACQUIRE);
+        if (st == THREAD_RUNNING) {
+            pause();
+        } else {
+            b = adaptive_chain(l);
+            corelock_acquire(SQ_LOCK(b));
+            (void)__atomic_exchange_n(&l->waiters, 1, __ATOMIC_ACQ_REL);
+            old = THREAD_NONE;
+            (void)__atomic_compare_exchange_n(&l->owner, &old, self, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+            if (old == THREAD_NONE) {
+                corelock_release(SQ_LOCK(b));
+                return;
+            } else {
+                turnstile_block(l, b);
+            }
+        }
+    }
+}
+
+void adaptive_release(struct adaptive *l)
+{
+    uint64_t b;
+    uint64_t more;
+    uint64_t w;
+    (void)__atomic_exchange_n(&l->owner, THREAD_NONE, __ATOMIC_ACQ_REL);
+    w = __atomic_load_n(&l->waiters, __ATOMIC_ACQUIRE);
+    if (w == 0) {
+        return;
+    }
+    b = adaptive_chain(l);
+    corelock_acquire(SQ_LOCK(b));
+    more = turnstile_wakeone(l);
+    if (more == 0) {
+        (void)__atomic_exchange_n(&l->waiters, 0, __ATOMIC_ACQ_REL);
+    }
+    corelock_release(SQ_LOCK(b));
+}
+
+uint64_t adaptive_chain(struct adaptive *l)
+{
+    struct thread *cs;
+    uint64_t kc;
+    uint64_t oc __attribute__((unused));
+    uint64_t b;
+    cs = thread_self();
+    (void)__atomic_fetch_add(&cs->ep, 1, __ATOMIC_ACQ_REL);
+    kc = __atomic_load_n(&l->cls, __ATOMIC_ACQUIRE);
+    __atomic_store_n(&cs->tchain, kc + 1, __ATOMIC_RELEASE);
+    oc = kc + 1;
+    b = kc + 1;
+    return b;
+}
+
+uint64_t adaptive_chain_of(struct adaptive *l)
+{
+    uint64_t kc;
+    uint64_t ch;
+    kc = __atomic_load_n(&l->cls, __ATOMIC_ACQUIRE);
+    ch = kc + 1;
+    return ch;
+}
+
+uint64_t adaptive_chain_asleep(struct thread *o, struct adaptive *l)
+{
+    uint64_t sc;
+    uint64_t kc;
+    uint64_t mc;
+    uint64_t ch;
+    sc = __atomic_load_n(&o->tchain, __ATOMIC_ACQUIRE);
+    kc = __atomic_load_n(&l->cls, __ATOMIC_ACQUIRE);
+    mc = kc + 1;
+    if (mc < sc && sc < ADAPTIVE_CHAIN_END) {
+        ch = sc;
+    } else {
+        ch = 0;
+    }
+    return ch;
+}
+
+void lend_walk(struct adaptive *l, uint64_t p)
+{
+    uint64_t ok;
+    uint64_t ch;
+    struct adaptive *x;
+    struct thread *o;
+    struct adaptive *ts;
+    struct thread *t;
+    uint64_t e0;
+    struct adaptive *l2;
+    struct adaptive *ml;
+    uint64_t e1;
+    uint64_t q;
+    x = l;
+    ch = 0;
+    while (1) {
+        o = __atomic_load_n(&x->owner, __ATOMIC_ACQUIRE);
+        if (o == THREAD_NONE) {
+            o = __atomic_load_n(&x->inheritor, __ATOMIC_ACQUIRE);
+        }
+        if (o == THREAD_NONE) {
+            if (ch != 0) {
+                corelock_release(SQ_LOCK(ch));
+            }
+            return;
+        }
+        p = turnstile_best(x, p);
+        ts = x;
+        t = o;
+        ok = lend_inherit(ts, t, p);
+        if (ok == 0) {
+            lend_waive(ts);
+            t = o;
+            ok = lend_inherit(ts, t, p);
+        }
+        e0 = __atomic_load_n(&o->ep, __ATOMIC_ACQUIRE);
+        l2 = __atomic_load_n(&o->on, __ATOMIC_ACQUIRE);
+        if (ch != 0) {
+            corelock_release(SQ_LOCK(ch));
+        }
+        if (l2 == ADAPTIVE_NONE) {
+            return;
+        }
+        ch = adaptive_chain_asleep(o, l);
+        if (ch == 0) {
+            return;
+        }
+        corelock_acquire(SQ_LOCK(ch));
+        ml = __atomic_load_n(&o->on, __ATOMIC_ACQUIRE);
+        e1 = __atomic_load_n(&o->ep, __ATOMIC_ACQUIRE);
+        if (e1 != e0 || ml != l2) {
+            corelock_release(SQ_LOCK(ch));
+            return;
+        }
+        q = __atomic_load_n(&o->tpri, __ATOMIC_ACQUIRE);
+        if (p < q) {
+        } else {
+            corelock_release(SQ_LOCK(ch));
+            return;
+        }
+        turnstile_change_pri(l2, o, p);
+        x = l2;
+    }
+}
 
 uint64_t turnstile_best(struct adaptive *l, uint64_t p)
 {

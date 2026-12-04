@@ -1435,14 +1435,23 @@ the lock's two bounds are proved, the scheduler outside it ("The
 adaptive lock's contract", WHAT THE LENDING FAMILY GUARANTEES, with
 what they leave open). EMITTED, BUILT AND NOT LINKED (PEB-1099,
 2026-12-04; concurrency/lendlock2.c, by lendlock2_gen.lean, from
-lendlock2.lean's own statements): the turnstile's queue by level
+lendlock2.lean's own statements): the lock's two bodies
+(adaptive_acquire, adaptive_release: `acquire` and `release`, 229
+and 115 instructions at pcs 15 and 256 of `prog`, the stretches
+`lending_prog_bodies` names); a lock's chain as its three callers
+ask it (adaptive_chain, adaptive_chain_of, adaptive_chain_asleep);
+the blocker's walk (lend_walk); and the turnstile's queue by level
 (turnstile_best, turnstile_change_pri, and turnstile_block and
 turnstile_wakeone with the lending record's calls in them). Each
 printed body is a stretch of lendlock2.lean's `prog`, the program
 the lending family's theorems are of (tools/bodycheck.py); no line
-of it runs until the lending switch, when it takes turnstile.c's
-place. Owed: the
-blocker's walk, the calls from the adaptive lock's block and release, and the
+of it runs until the lending switch, when it takes adaptive.c's
+and turnstile.c's place. The walk takes a second chain lock only
+ABOVE its own lock's: adaptive_chain_asleep answers a chain only
+if it is above the walker's (`mc < sc`), and the walk lets the
+hop's lock go before it asks for the next, so it holds its own
+chain's lock and at most one more, in ascending index. Owed: the
+calls reaching the kernel (the switch), and the
 requeue of a thread whose level changes (the scan it will use,
 lend_epri, is in: "Lending record", above). The lock with all of
 these in it is a model, emitting nothing: concurrency/lendlock.lean,

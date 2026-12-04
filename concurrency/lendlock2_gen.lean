@@ -10,15 +10,20 @@ cannot be emitted from a model whose proofs fail. The printer's
 context, functions and header live here with `main`, not in a
 proof module (HACKING.md, "Build times").
 
-Printed so far (S2): the turnstile by level, `turnstile_best`,
-`turnstile_change_pri`, `turnstile_block` and `turnstile_wakeone`.
-Each `Fn`'s body is the term lendlock2.lean's `acquire` and
-`release` call (`bestBody "l"`, `changePriBody "l2" "o"`, `block`,
-`wakeone`), so it is a stretch of lendlock2.lean's `prog`
-(tools/bodycheck.py).
+Printed: the lock's two bodies, `adaptive_acquire` and
+`adaptive_release`; the chain of a lock as its three callers ask
+it, `adaptive_chain`, `adaptive_chain_of`, `adaptive_chain_asleep`;
+the blocker's walk, `lend_walk`; and the turnstile by level,
+`turnstile_best`, `turnstile_change_pri`, `turnstile_block`,
+`turnstile_wakeone`. Each `Fn`'s body is lendlock2.lean's own
+term: `acquire`, `release`, `walk`, `block`, `wakeone`,
+`bestBody "l"`, `changePriBody "l2" "o"`, and for the three chain
+functions the body of the call that names them (`callBody`), so
+each is a stretch of lendlock2.lean's `prog` (tools/bodycheck.py).
 
-BUILT AND NOT LINKED until the lending switch: two of these have
-the names concurrency/turnstile.c links today. concurrency/Makefile
+BUILT AND NOT LINKED until the lending switch: five of these have
+the names concurrency/adaptive.c, adaptive_prims.h and turnstile.c
+give the kernel today. concurrency/Makefile
 compiles lendlock2.c in every build under the kernel's flags; the
 root Makefile's link does not name it. -/
 
@@ -64,12 +69,14 @@ def ctx : Ctx where
     | "head", .add (.mul (.var tq) _) (.var p) => some s!"{tq}->lhead[{p}]"
     | "tail", .add (.mul (.var tq) _) (.var p) => some s!"{tq}->ltail[{p}]"
     | "current", .cpu => some "thread_self()"
+    | "current", .var "me" => some "thread_self()"
     | _, _ => none
   plain   := fun g => g = "current"
   prim    := fun p => s!"{p}()"
   cpu     := "cpu_id()"
   localType := fun x =>
-    if ["self", "t", "tl", "n", "pv", "wk", "h", "i", "o"].contains x then "struct thread *"
+    if ["self", "old", "cs", "t", "tl", "n", "pv", "wk", "h", "i", "o"].contains x then "struct thread *"
+    else if x = "me" then "struct ccb *"
     else if x = "tq" ∨ x = "m" then "struct turnstile *"
     else if ["l", "ts", "x", "l2", "ml"].contains x then "struct adaptive *"
     else "uint64_t"
@@ -85,6 +92,37 @@ def ctx : Ctx where
     else if x = "current" ∨ x = "blk" then "struct ccb *"
     else "uint64_t"
 
+/-- The body of a call: what the proofs inline where the C has the
+call's text. -/
+def callBody : Stmt → Stmt
+  | .call _ b => b
+  | s => s
+
+def acquireFn : Fn :=
+  { name := "adaptive_acquire", params := "struct adaptive *l", paramNames := ["l"], body := acquire,
+    extraLocals := ["b"], ghost := ["me"] }
+def releaseFn : Fn :=
+  { name := "adaptive_release", params := "struct adaptive *l", paramNames := ["l"], body := release,
+    extraLocals := ["b", "more"] }
+/-- `b = adaptive_chain(l)` (P2): the caller's enrolment count, its
+`tchain` word, and the chain of `l`'s class. `oc` is the model's
+second name for the answer. -/
+def chainFn : Fn :=
+  { name := "adaptive_chain", params := "struct adaptive *l", paramNames := ["l"],
+    body := callBody (chainEnrol "b" "l"), retType := "uint64_t", retVal := some (.var "b"),
+    ghost := ["oc"] }
+/-- `ch = adaptive_chain_of(l)` (P1). -/
+def chainOfFn : Fn :=
+  { name := "adaptive_chain_of", params := "struct adaptive *l", paramNames := ["l"],
+    body := callBody (chainOf "ch" "l"), retType := "uint64_t", retVal := some (.var "ch") }
+/-- `ch = adaptive_chain_asleep(o, l)` (P3). -/
+def chainAsleepFn : Fn :=
+  { name := "adaptive_chain_asleep", params := "struct thread *o, struct adaptive *l",
+    paramNames := ["o", "l"], body := callBody chainAsleep, retType := "uint64_t",
+    retVal := some (.var "ch") }
+def walkFn : Fn :=
+  { name := "lend_walk", params := "struct adaptive *l, uint64_t p", paramNames := ["l", "p"],
+    body := walk, extraLocals := ["ok", "ch"] }
 def bestFn : Fn :=
   { name := "turnstile_best", params := "struct adaptive *l, uint64_t p", paramNames := ["l", "p"],
     body := bestBody "l", retType := "uint64_t", retVal := some (.var "p") }
@@ -109,10 +147,12 @@ def header : String :=
  *
  * BUILT AND NOT LINKED until the lending switch (Linear PEB-1099):
  * every build compiles this file under the kernel's flags, and the
- * kernel links concurrency/turnstile.c, whose two functions' names
- * are here. The chain lock is held by the caller; sched_block,
- * sched_wake and turnstile_count are turnstile_prims.h; the lending
- * record is concurrency/lend.c.
+ * kernel links concurrency/adaptive.c and turnstile.c, whose
+ * functions' names are here, with adaptive_prims.h's adaptive_chain.
+ * The chain locks are the sleep queues' (corelock.c on
+ * scheduler/sleepq.h's table); sched_block, sched_wake and
+ * turnstile_count are turnstile_prims.h; the lending record is
+ * concurrency/lend.c.
  */
 #include <stdint.h>
 #include \"concurrency/lendlock2.h\"
@@ -123,5 +163,8 @@ end Concurrency.LendLock2
 
 def main : IO Unit :=
   IO.print (Model.emit Concurrency.LendLock2.ctx Concurrency.LendLock2.header
-    [Concurrency.LendLock2.bestFn, Concurrency.LendLock2.changePriFn,
+    [Concurrency.LendLock2.acquireFn, Concurrency.LendLock2.releaseFn,
+     Concurrency.LendLock2.chainFn, Concurrency.LendLock2.chainOfFn,
+     Concurrency.LendLock2.chainAsleepFn, Concurrency.LendLock2.walkFn,
+     Concurrency.LendLock2.bestFn, Concurrency.LendLock2.changePriFn,
      Concurrency.LendLock2.blockFn, Concurrency.LendLock2.wakeoneFn])
