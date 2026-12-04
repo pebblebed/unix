@@ -1,0 +1,174 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
+import scheduler.whole4_lt
+
+/-!
+# scheduler/whole4_lq.lean
+
+What "the run queues are sound of the loop and a lender together"
+MEANS, in the joined system's own terms (Linear PEB-1171): the
+statements, and no proof of them yet.
+
+STATEMENTS ONLY. Every definition here is a proposition about a
+state of scheduler/whole4_la.lean's joined system, written with the
+loop's pcs and locals and the lender's, and with nothing that a
+proof may later introduce to reach it (no stand-in CPU, no abstract
+program). They are written FIRST so that whatever relation a proof
+uses is judged by whether it yields them. Nothing in this file is a
+theorem about a reachable state; a file that proves one of them
+says so there and scheduler/INVARIANTS.md cites that file.
+
+## The places a thread can be, at the queues
+
+    on a list          `Q i`, the witness of list `i = q * NPRIO + p`
+    in an enqueue      a CPU of the loop inside one of its three
+                       enqueues with the thread in `et`: from the
+                       choice of the thread to the release
+                       (`enqHand`; sites 35..73, 95..133, 232..270,
+                       each from the pc after `et` is set)
+    popped             a CPU of the loop that has unlinked the head
+                       in its pick and not yet released (`popHand`,
+                       174..182, the thread in `next`)
+    moved              a lender between its unlink and its link
+                       (`lenderMoving`, RunQueue3.moving on its path)
+
+A thread a CPU is RUNNING, one on a wake list, one in a waker's hand
+before any enqueue: those places are the wake lists' half of the
+work and are not named here; the statements below are of the
+queues' side and say "on no list" of such a thread through
+`OffLists`.
+
+## The windows in which the membership words run behind
+
+A thread's `qof` and `qlv` say which list it is on, except while a
+party under the queue's lock is between two of its stores:
+
+    `linkingAt`    linked, `qlv` not yet written: the enqueue's
+                   66..71 (head) and 70..71 (tail) and their twins
+                   at the other sites; the lender's 131, 135, 136
+    `unlinkedAt`   `qof` names the queue and the thread is not on
+                   the list the words name: the enqueue from its
+                   exchange to its store of `qlv` (48..71, 108..131,
+                   245..268); the pick from its unlink to its clear
+                   of `qof` (174..177); the lender from its unlink
+                   to its store of `qlv` (119..136 but 120)
+
+These are scheduler/runqueue3_inv.lean's `linking` and `unlinked`
+at the loop's pcs.
+-/
+
+set_option warningAsError true
+
+namespace Scheduler.Whole4
+open Model
+
+variable {n m : Nat}
+
+/-- Levels a queue has. -/
+abbrev NPRIO : Nat := RunQueue3.NPRIO
+
+/-- The list successor in the joined system's store. -/
+def JNxt (x : Joint n m) (a b : Nat) : Prop := x.p.g "qnext" a = b
+
+/-! ## Where a party is -/
+
+/-- A CPU of the loop inside an enqueue of `τ`, at any of the three
+sites, from the thread's choice to the release. -/
+def enqHand (c : Cpu) (τ : Nat) : Prop :=
+  c.l "et" = τ ∧ ((35 ≤ c.pc ∧ c.pc ≤ 73) ∨ (95 ≤ c.pc ∧ c.pc ≤ 133) ∨ (232 ≤ c.pc ∧ c.pc ≤ 270))
+
+/-- The same before its exchange of `qof`: the thread is chosen and
+the queue's lock asked for or held, nothing of the thread written. -/
+def enqBefore (c : Cpu) (τ : Nat) : Prop :=
+  c.l "et" = τ ∧ ((35 ≤ c.pc ∧ c.pc ≤ 47) ∨ (95 ≤ c.pc ∧ c.pc ≤ 107) ∨ (232 ≤ c.pc ∧ c.pc ≤ 244))
+
+/-- A CPU of the loop whose pick has unlinked `τ` and not released. -/
+def popHand (c : Cpu) (τ : Nat) : Prop := c.l "next" = τ ∧ τ ≠ 0 ∧ 174 ≤ c.pc ∧ c.pc ≤ 182
+
+/-- A lender between its unlink of `τ` and its link. -/
+def lenderMoving (c : Cpu) (τ : Nat) : Prop := RunQueue3.moving c τ
+
+/-- An enqueue of the loop has linked `τ` and not yet stored `qlv`. -/
+def cpuLinking (c : Cpu) (τ : Nat) : Prop :=
+  c.l "et" = τ ∧ ((66 ≤ c.pc ∧ c.pc ≤ 71) ∨ (126 ≤ c.pc ∧ c.pc ≤ 131) ∨ (263 ≤ c.pc ∧ c.pc ≤ 268))
+
+/-- `qof[τ]` names the queue and `τ` is not on the list its words
+name, by a CPU of the loop: its enqueue from the exchange to the
+store of `qlv`, or its pick from the unlink to the clear. -/
+def cpuUnlinked (c : Cpu) (τ : Nat) : Prop :=
+  (c.l "et" = τ ∧ ((48 ≤ c.pc ∧ c.pc ≤ 71) ∨ (108 ≤ c.pc ∧ c.pc ≤ 131) ∨ (245 ≤ c.pc ∧ c.pc ≤ 268))) ∨
+  (c.l "next" = τ ∧ 174 ≤ c.pc ∧ c.pc ≤ 177)
+
+/-- Some party has linked `τ` and not written its level. -/
+def linkingAt (x : Joint n m) (τ : Nat) : Prop :=
+  (∃ k, cpuLinking (x.p.cpu k) τ) ∨ ∃ j, RunQueue3.linking (x.ag j) τ
+
+/-- Some party holds `τ` off the list its words name. -/
+def unlinkedAt (x : Joint n m) (τ : Nat) : Prop :=
+  (∃ k, cpuUnlinked (x.p.cpu k) τ) ∨ ∃ j, RunQueue3.unlinked (x.ag j) τ
+
+/-! ## The statements -/
+
+/-- S1. THE LISTS ARE LISTS: every list is a chain from its head by
+the link word, without a repeat, and no thread is on two. -/
+def ListsOK (x : Joint n m) (Q : Nat → List Nat) : Prop :=
+  (∀ i, Chain (JNxt x) (x.p.g "qhead" i) (Q i)) ∧
+  (∀ i, (Q i).Nodup) ∧
+  (∀ i i' τ, τ ∈ Q i → τ ∈ Q i' → i = i')
+
+/-- S2. THE MEMBERSHIP WORDS: a thread on a list says which, and a
+thread that names a queue is on the list it names, outside the
+windows above. -/
+def WordsOK (x : Joint n m) (Q : Nat → List Nat) : Prop :=
+  (∀ q p τ, p < NPRIO → τ ∈ Q (q * NPRIO + p) → ¬ linkingAt x τ →
+     x.p.g "qof" τ = q + 1 ∧ x.p.g "qlv" τ = p) ∧
+  (∀ τ, x.p.g "qof" τ ≠ 0 → ¬ unlinkedAt x τ →
+     x.p.g "qlv" τ < NPRIO ∧ τ ∈ Q ((x.p.g "qof" τ - 1) * NPRIO + x.p.g "qlv" τ))
+
+/-- S3. A LENDER MOVES ONLY A THREAD THAT IS WHERE ITS WORDS SAY:
+inside its section, past its second look and its level's test and
+before its unlink's first store (pcs 113 to 118), its thread is on
+the list of the lender's queue at the level `qlv` names. This is
+what the unlink assumes. -/
+def LenderFinds (x : Joint n m) (Q : Nat → List Nat) : Prop :=
+  ∀ j, 113 ≤ (x.ag j).pc → (x.ag j).pc ≤ 118 →
+    x.p.g "qlv" ((x.ag j).l "t") < NPRIO ∧
+    (x.ag j).l "t" ∈ Q ((x.ag j).l "q" * NPRIO + x.p.g "qlv" ((x.ag j).l "t"))
+
+/-- S4. AN ENQUEUE'S THREAD NAMES NO QUEUE BEFORE THE EXCHANGE, and
+is on no list: what the trusted clear of a thread's count of loans
+taken back rests on (scheduler/sched.c, sched_enqueue_home), and why
+a lender that reads `qof` then reads 0 and has nothing to mend. -/
+def EnqueueFresh (x : Joint n m) (Q : Nat → List Nat) : Prop :=
+  ∀ k τ, enqBefore (x.p.cpu k) τ → x.p.g "qof" τ = 0 ∧ ∀ i, τ ∉ Q i
+
+/-- S5. RUNNABLE IS ON A LIST, POPPED OR BEING MOVED; and a thread
+on a list, its enqueue done, is RUNNABLE. (An enqueue links before
+it stores the state: the three pcs after the link at each site are
+the excuse.) -/
+def RunnableOK (x : Joint n m) (Q : Nat → List Nat) : Prop :=
+  (∀ τ, x.p.g "state" τ = Threads.RUNNABLE →
+     (∃ i, τ ∈ Q i) ∨ (∃ k, popHand (x.p.cpu k) τ) ∨ ∃ j, lenderMoving (x.ag j) τ) ∧
+  (∀ i τ, τ ∈ Q i → (∀ k, ¬ enqHand (x.p.cpu k) τ) → x.p.g "state" τ = Threads.RUNNABLE)
+
+/-- S6. ONE PLACE, at the queues: a thread in an enqueue's hands
+before its link, a thread a pick has popped, and a thread a lender
+is moving are each on no list; and no thread is in two of those
+hands, or in one kind of hand twice. -/
+def OnePlace (x : Joint n m) (Q : Nat → List Nat) : Prop :=
+  (∀ k τ, enqBefore (x.p.cpu k) τ → ∀ i, τ ∉ Q i) ∧
+  (∀ k τ, popHand (x.p.cpu k) τ → ∀ i, τ ∉ Q i) ∧
+  (∀ j τ, lenderMoving (x.ag j) τ → ∀ i, τ ∉ Q i) ∧
+  (∀ j j' τ, lenderMoving (x.ag j) τ → lenderMoving (x.ag j') τ → j = j') ∧
+  (∀ j k τ, lenderMoving (x.ag j) τ → ¬ enqHand (x.p.cpu k) τ ∧ ¬ popHand (x.p.cpu k) τ) ∧
+  (∀ k k' τ, enqHand (x.p.cpu k) τ → enqHand (x.p.cpu k') τ → k = k') ∧
+  (∀ k k' τ, popHand (x.p.cpu k) τ → popHand (x.p.cpu k') τ → k = k') ∧
+  (∀ k k' τ, τ ≠ 0 → enqHand (x.p.cpu k) τ → ¬ popHand (x.p.cpu k') τ)
+
+/-- **The statement of PEB-1171's queue half**: some witness of the
+lists makes all six hold. To be proved of every state the joined
+system reaches; NOT PROVED HERE. -/
+def QueuesSound (x : Joint n m) : Prop :=
+  ∃ Q : Nat → List Nat,
+    ListsOK x Q ∧ WordsOK x Q ∧ LenderFinds x Q ∧ EnqueueFresh x Q ∧ RunnableOK x Q ∧ OnePlace x Q
+
+end Scheduler.Whole4

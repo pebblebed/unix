@@ -932,6 +932,13 @@ Map of the source tree:
                          lock's invariant over CPUs and lenders,
                          a lender and a CPU never in one queue's
                          section; a lender's tenure, 69
+      whole4_lq.lean     what "the queues are sound of the two
+                         together" means, in that system's own
+                         terms: STATEMENTS ONLY, nothing proved
+      whole4_ls.lean     the loop's three enqueues and its pick
+                         are runqueue3's text, instruction for
+                         instruction, and a step in them is the
+                         same step on the store
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

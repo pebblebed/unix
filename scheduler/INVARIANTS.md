@@ -170,8 +170,25 @@ are sound of the two together (whole4_lt.lean, jsafe_reach: the
 loop's own lock invariant over the CPUs and the lenders as n + m
 parties), so a lender inside a queue's section and a CPU of the
 loop inside a section of the same queue never coexist, nor two
-lenders (lender_excludes, lenders_exclude). Nothing yet of the
-lists. Also of the loop alone, each one:
+lenders (lender_excludes, lenders_exclude). Of the lists, NOT YET
+A THEOREM OF ANY REACHABLE STATE: what is to be proved is written
+down in the joined system's own terms (whole4_lq.lean, QueuesSound:
+the lists are lists; the membership words say where a thread is,
+outside two named windows; a lender about to unlink has its thread
+on the list its words name; an enqueue's thread names no queue and
+is on no list before the exchange; RUNNABLE is on a list, popped or
+being moved; no thread in two hands), statements only. Proved
+toward it (whole4_ls.lean): the loop's three enqueues and its pick
+ARE runqueue3's text, instruction for instruction with locals
+renamed (siteA_ok, siteB_ok, siteC_ok, pick_ok, decided of the two
+listings), and a step of the loop inside one of them is the same
+step on the store as runqueue3's program takes at the matching pc
+with corresponding locals (lockstep), so runqueue3's invariant is
+kept across it by runqueue3's own step theorem (siteA_keeps, of the
+arrival's enqueue). What is missing between that and QueuesSound:
+the relation that seats a CPU of runqueue3's program at each of the
+loop's roles, the loop's steps outside the four stretches, and the
+wake lists. Also of the loop alone, each one:
 the pass's bound and SCHED_MAX_C and INTR_OFF_MAX with it
 (PEB-1165), fairness, the tick's bound, root liveness,
 prio_bounded, and the x86-TSO twins.
