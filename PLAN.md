@@ -33,11 +33,14 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated; priority lending is on since `f9e9edf`**
-(2026-12-04; the whole gate last run here on `c94f308`,
-clean. Lending mended the priority inversion that hung
-`t_storm` in about 1 boot in 40 (`[PEB-1157]`, closed: 0
-hangs in 400 boots). No kernel fault is known open. Seen and
+**Main is gated, with one stall seen once and not yet
+explained** (priority lending on since `f9e9edf`, 2026-12-04;
+the whole gate last run here on `c94f308`, clean; `67300dc`'s
+own gate clean. The stall, `[PEB-1168]`: one plain boot in
+311 on `67300dc`'s kernel, 0 in 480 on `c94f308`'s; init's
+eight-process step never ends and CPU 0 goes silent, no
+panic. Lending mended the inversion that hung `t_storm`
+(`[PEB-1157]`, closed: 0 hangs in 400 boots). Seen and
 not the kernel's: a reference-kernel message on a program's
 line (`[PEB-1151]`, twice); `t_thread` hung on the reference
 kernel (`[PEB-1159]`, once); `t_netsock`'s frame count in the
@@ -195,19 +198,35 @@ carry) when used.
   having the lock in 6 to 25 ticks of 600). `t_storm` alone:
   0 hangs in 400 boots. A count, not a proof: the lock's
   theorems are SC only and no waiter has a bound.
+- **A stall with one CPU silent (`[PEB-1168]`, open, first
+  in order)**: seen once, at `[PEB-1166]`'s gate: init forks
+  seven children that loop on a system call and exit; six
+  exit, then nothing, and no exercise line names CPU 0
+  again though the others run on. So something keeps CPU 0;
+  it is not a sleeper nobody woke (the wait and exit pairing
+  reads sound). Killed by reading: an unmasked lender
+  waiting for itself (nothing in interrupt context takes a
+  run-queue lock), and a spinner that never blocks. Leading
+  suspect, not found by reading: a loan never taken back
+  from a busy thread that never blocks (a lock that dies
+  while its record lends, of which the model's retire says
+  nothing, or the release's fast path). In hand: a watchdog
+  on scratch that panics with a stuck CPU's current, loans
+  and held locks; a judge repeating the step; the lock's
+  simulator run with "a free lock lends to nobody" checked.
 - **Boot tests and the boot cache of thread records
-  (`[PEB-1166]`, at its gate)**: a thread whose maker may not
-  block draws on the boot cache alone (`THREAD_CACHE_BOOT`,
-  32) and panics when it is empty; the network device's
-  thread is the one made under `preempt_disable`. The judge
-  emptied it once (its threads now exit early) and waits for
-  bring-up since `f9e9edf`. By reading: `kthread_storm` and
-  `kthread_rqx` pay a fresh unit for each thread first and
-  cannot empty it; the spawner could, and gets the same wait.
-  The count that makes the rule hold (26 of 32 at 8 CPUs)
-  goes in `threads/INVARIANTS.md`. Beside it (`[PEB-1167]`):
-  the serial and keyboard lines are routed to "this CPU"
-  after their pinned thread is made, preemption on between.
+  (`[PEB-1166]`, landed `67300dc`)**: a thread whose maker
+  may not block draws on the boot cache alone
+  (`THREAD_CACHE_BOOT`, 32) and panics when it is empty; the
+  network device's thread is the one made under
+  `preempt_disable`. The judge emptied it once and waits for
+  bring-up since `f9e9edf`; the spawner now waits too.
+  `kthread_storm` and `kthread_rqx` pay a fresh unit for
+  each thread first. The count that makes the rule hold (26
+  of 32 at 8 CPUs) is in `threads/INVARIANTS.md`. Beside it
+  (`[PEB-1167]`, waiting): the serial and keyboard lines are
+  routed to "this CPU" after their pinned thread is made,
+  preemption on between.
 - **`t_storm`'s frame line (`[PEB-1160]`)**: "frames back 0"
   came in 18 boots of 777 with nothing leaked: the same live
   slab objects sat in one frame more or fewer (the 1024-byte
@@ -348,10 +367,12 @@ Linear and `doc/plan-board.html`):
    `*_lend.lean` files); `tools/adaptiveinit.py` checks all
    20 locks' construction. The uncontended pair is the same
    instructions as before (24 and 6); the kernel grew a page.
-   Next, planned, 4 to 5 days: one change of `runqueue3.lean`
-   carrying (a) the lender's requeue taken masked, between
-   two primitives that set a per-CPU word the lock-order
-   checker reads in place of the flag, and (b) the count of
+   Next, in two pieces, about 4 days, behind `[PEB-1168]`:
+   (a) at its gate: the lender's requeue taken masked, by a
+   trusted wrapper around the emitted requeue that sets a
+   per-CPU word the lock-order checker reads in place of the
+   flag (`tools/lendersites.py` pins its one caller); (b) the
+   one change of `runqueue3.lean`: the count of
    loans taken back from a thread in one stay on a run queue,
    compared with `LEND_BACK_MAX` and a panic past it; the
    boot gate reads the worst count. The owner's open choice
@@ -382,7 +403,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `91781aa`; no
+under QEMU TCG, 4 CPUs, its gate clean at `67300dc`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
