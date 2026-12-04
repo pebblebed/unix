@@ -166,7 +166,12 @@ sequentially consistent program reaches, and a CPU outside the
 section has nothing buffered, so what a call did is in memory when
 its release has returned. Assumed, not proved: that tty.c
 takes and releases the lock around each call as that program does,
-and tty_emit (arch/x86_64/INVARIANTS.md).
+and tty_emit (arch/x86_64/INVARIANTS.md). Carried to the LENDING
+bodies too (PEB-1099, S4b; devices/tty/ldisc_lend.lean, `mutex`,
+`free_good`, `section_run`, `enter_good` and `section_spec` of the
+program with the lending acquire and release inlined, in the same
+statements), under sequential consistency only: the x86-TSO theorem
+stays of the present bodies (PEB-1125, part 2).
 The simulator, devices/tty/ldisc_sim.lean, ran the program beside
 the specification first.
 

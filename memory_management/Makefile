@@ -26,10 +26,10 @@ all: page_alloc/frame.o page_alloc/share.o page_alloc/frame_table.o boot_alloc.o
      slab_alloc/slab.o \
      slab_alloc/slab_table.o
 
-$(FGEN): page_alloc/frame.lean page_alloc/frame_c.lean page_alloc/frame_call.lean page_alloc/frame_tso.lean page_alloc/frame_gen.lean \
+$(FGEN): page_alloc/frame.lean page_alloc/frame_c.lean page_alloc/frame_lend.lean $(ROOT)/concurrency/adaptive_lending.lean page_alloc/frame_call.lean page_alloc/frame_tso.lean page_alloc/frame_gen.lean \
          $(ROOT)/model/DRF.lean $(ROOT)/model/Call.lean $(ROOT)/model/CallAt.lean $(ROOT)/concurrency/adaptive_call.lean \
          $(ROOT)/concurrency/adaptive_contract.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build frame_gen memory_management.page_alloc.frame_tso memory_management.page_alloc.frame_call
+	cd $(ROOT) && $(LAKE) build frame_gen memory_management.page_alloc.frame_tso memory_management.page_alloc.frame_call memory_management.page_alloc.frame_lend
 
 page_alloc/frame.c: $(FGEN)
 	$(FGEN) > $@.tmp && mv $@.tmp $@

@@ -386,6 +386,7 @@ srcDir = "."
 roots = [
   "memory_management.page_alloc.frame",
   "memory_management.page_alloc.frame_c",
+  "memory_management.page_alloc.frame_lend",
   "memory_management.page_alloc.frame_call",
   "memory_management.page_alloc.frame_gen",
   "memory_management.page_alloc.frame_tso",
@@ -1415,6 +1416,7 @@ roots = [
   "devices.tty.ldisc_lock",
   "devices.tty.ldisc_ready",
   "devices.tty.ldisc_real",
+  "devices.tty.ldisc_lend",
   "devices.tty.ldisc_ring",
   "devices.tty.ldisc_sig",
   "devices.tty.ldisc_take",

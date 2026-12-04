@@ -7,7 +7,9 @@
 # line, with ldisc_wait.lean, no lost wakeup around the discipline
 # (it imports ldisc_ready.lean, when a read becomes possible, on the
 # specification; ldisc_wait_sim.lean is its simulator, run by hand),
-# and with ldisc_sig.lean, the keyboard's signals on the specification.
+# and with ldisc_sig.lean, the keyboard's signals on the specification;
+# and with ldisc_lend.lean, ldisc_real.lean's theorems of the program
+# with the LENDING lock's bodies inlined (PEB-1099, S4b).
 # tty_io.lean (over tty_lockA.lean, the lock alone) is tty_input, a
 # byte's entry; tty_rw.lean (over tty_lockF.lean, the lock as a flat
 # program) is tty_input, tty_read, tty_poll, tty_ioctl and tty_write
@@ -40,11 +42,11 @@ MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean
 all: ldisc.o tty_io.o
 
 $(GEN): ldisc.lean ldisc_ring.lean ldisc_input.lean ldisc_take.lean ldisc_latch.lean ldisc_lock.lean \
-        ldisc_real.lean \
+        ldisc_real.lean ldisc_lend.lean $(ROOT)/concurrency/adaptive_lending.lean $(ROOT)/model/CallAt.lean \
         ldisc_tso.lean ldisc_ready.lean ldisc_wait.lean ldisc_sig.lean ldisc_gen.lean \
         $(MODEL) $(ROOT)/model/Refine.lean $(ROOT)/model/DRF.lean \
         $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
-	cd $(ROOT) && $(LAKE) build ldisc_gen devices.tty.ldisc_tso devices.tty.ldisc_wait devices.tty.ldisc_sig
+	cd $(ROOT) && $(LAKE) build ldisc_gen devices.tty.ldisc_tso devices.tty.ldisc_wait devices.tty.ldisc_sig devices.tty.ldisc_lend
 
 $(GENIO): tty_io.lean tty_lockA.lean tty_lockF.lean tty_rw.lean tty_rw_wait.lean tty_rw_reach.lean ldisc_set.lean \
           tty_rw_res.lean \
