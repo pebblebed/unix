@@ -3423,6 +3423,28 @@ establishes is taken as an axiom by everything that runs after it.
     (turnstile_step.lean: fifos, wake_finds_blocked, ownership). These
     are the effects concurrency/adaptive.lean assumes of its two
     abstract call bodies (PLAN.md, item 7c).
+  The lending lock's glue, around concurrency/lendlock2.c
+    (generated from lendlock2.lean by lendlock2_gen.lean; proved in
+    the lendlock2 family, adaptive_lending.lean its leaf). BUILT
+    AND NOT LINKED until the lending switch (PEB-1099): the root
+    Makefile's `dark` compiles it in every build and no line of it
+    runs, so what follows binds the switch and is taken by nothing
+    yet. As the turnstile's: turnstile_prims.h's sched_block and
+    turnstile_count, sched_wake, and thread_self() for the model's
+    read of the current thread (lendlock2_gen.lean, `indexedE`:
+    the two loads under one mask). The model's words are the C's
+    fields by the generator's spelling, read once: a thread's on,
+    ep, tpri, tchain, tsprev (threads/thread.h, zeroed with the
+    record at birth and at recycling, the model's init) and its
+    base, which is prio; a turnstile's lhead and ltail for the
+    model's heads and tails at `turnstile * NPRIO + level`, and
+    waiters for its count (concurrency/turnstile.h, zeroed with
+    the turnstile); the lock's ts for the model's `lts`. That
+    LEND_LEVELS is NPRIO is lendlock2.h's assertion. turnstile_block
+    writes over its parameter b (the model's `b = base[self]`); the
+    chain is read again before the sleep. Not yet emitted, and
+    declared in lendlock2.h for the compile: lend_walk and
+    adaptive_chain_of.
   memory_management/boot_map.c and boot_alloc_prims.h, the trusted
     half of the boot allocator whose regions, bump and hand-over are
     the emitted memory_management/boot_alloc.c (boot_alloc.lean: no

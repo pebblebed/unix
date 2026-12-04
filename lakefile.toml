@@ -21,6 +21,7 @@ defaultTargets = [
   "adaptive_gen",
   "turnstile_gen",
   "lend_gen",
+  "lendlock2_gen",
   "xcall_gen",
   "thread_gen",
   "thread_life_gen",
@@ -304,6 +305,7 @@ roots = [
   "concurrency.lendlock2_flag",
   "concurrency.lendlock2_sleep",
   "concurrency.lendlock2_fifo",
+  "concurrency.lendlock2_gen",
   "concurrency.lendlock2_wake",
   "concurrency.lendlock2_cand",
   "concurrency.lendlock2_cover",
@@ -875,6 +877,11 @@ root = "concurrency.adaptive_gen"
 name = "turnstile_gen"
 srcDir = "."
 root = "concurrency.turnstile_gen"
+
+[[lean_exe]]
+name = "lendlock2_gen"
+srcDir = "."
+root = "concurrency.lendlock2_gen"
 
 [[lean_exe]]
 name = "lend_gen"

@@ -487,7 +487,10 @@ Map of the source tree:
                          (G8s, G8t): 412 instructions, its
                          first layer proved (lendlock2_inv, _data,
                          _step); the rest of its family, under SC,
-                         on at most MAX_CPUS CPUs (PEB-1098):
+                         on at most MAX_CPUS CPUs (PEB-1098);
+                         lendlock2_gen.lean prints lendlock2.c,
+                         built and not linked until the lending
+                         switch (PEB-1099):
       lendlock2_apart.lean  lendlock2's acquire and release as they
                          enter the adaptive lock's contract: their
                          28 locals and 18 words `ll_<name>`, the

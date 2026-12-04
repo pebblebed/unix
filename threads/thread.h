@@ -29,6 +29,7 @@
  * kernel's, which is bounded by memory. */
 struct thread;
 struct turnstile;
+struct adaptive;
 struct space;
 struct proc;
 struct exec_buf;
@@ -76,6 +77,21 @@ struct thread {
     /* Guard: the chain lock of the turnstile the thread is enrolled
      * on; concurrency/turnstile.h. */
     struct thread *tsnext;
+    /* The lending lock's words (concurrency/lendlock2.c, built and
+     * not linked until the lending switch, PEB-1099; nothing reads
+     * or writes them before it). tsprev: the queue by level is
+     * doubly linked, so that a sleeper can be moved. on: the lock
+     * the thread is enrolled on, ADAPTIVE_NONE none. tpri: its level
+     * on that turnstile. Guard of the three: as tsnext. ep: how
+     * many times it has set out to sleep or to wake, a locked add
+     * by the thread itself. tchain: the chain it last set out
+     * under, stored by the thread and read by a walker under that
+     * chain's lock or none (concurrency/lendlock2.lean, P2, P3). */
+    struct thread *tsprev;
+    struct adaptive *on;
+    uint64_t tpri;
+    uint64_t ep;
+    uint64_t tchain;
     /* The turnstile this thread owns (NULL: the one born with it).
      * Guard: the thread while running; the chain lock while it is
      * enrolled, when a waker hands it one. */

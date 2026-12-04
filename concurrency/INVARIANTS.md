@@ -1433,7 +1433,15 @@ effective priority is today always the base and this guarantee is
 not yet kept. Of the lending lock's own program, lendlock2.lean,
 the lock's two bounds are proved, the scheduler outside it ("The
 adaptive lock's contract", WHAT THE LENDING FAMILY GUARANTEES, with
-what they leave open). Owed: the turnstile's queue by level, the
+what they leave open). EMITTED, BUILT AND NOT LINKED (PEB-1099,
+2026-12-04; concurrency/lendlock2.c, by lendlock2_gen.lean, from
+lendlock2.lean's own statements): the turnstile's queue by level
+(turnstile_best, turnstile_change_pri, and turnstile_block and
+turnstile_wakeone with the lending record's calls in them). Each
+printed body is a stretch of lendlock2.lean's `prog`, the program
+the lending family's theorems are of (tools/bodycheck.py); no line
+of it runs until the lending switch, when it takes turnstile.c's
+place. Owed: the
 blocker's walk, the calls from the adaptive lock's block and release, and the
 requeue of a thread whose level changes (the scan it will use,
 lend_epri, is in: "Lending record", above). The lock with all of

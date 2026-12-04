@@ -187,7 +187,16 @@ LOCKORDER_LDFLAGS := --wrap=adaptive_acquire --wrap=adaptive_release \
 LOCKORDER_GLOBAL := vm/kstack.o
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
-all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck corelocksites sealcheck contractpin bodycheck
+all: lean build/kernel.bin dark build/initramfs.cpio guarantees census stubcheck corelocksites sealcheck contractpin bodycheck
+
+# Emitted C that is BUILT AND NOT LINKED (Linear PEB-1099): the
+# lending lock, whose functions have names the kernel links today
+# from concurrency/adaptive.c and turnstile.c. Compiled in every
+# build under the kernel's flags, so that a header's change that
+# breaks it breaks the build; OBJS does not name it. The lending
+# switch moves it to OBJS and removes this target.
+DARK_OBJS := concurrency/lendlock2.o
+dark: $(DARK_OBJS)
 
 build/lockorder/vm/kstack.o: vm/kstack.o
 	@mkdir -p $(dir $@)
@@ -246,8 +255,8 @@ gen-tty: lean | gen-console
 devices/tty/ldisc.c devices/tty/tty_io.c: gen-tty ;
 
 gen-concurrency: lean | gen-tty
-	+$(GEN) -C concurrency corelock.c adaptive.c turnstile.c lend.c xcall.c check
-concurrency/corelock.c concurrency/adaptive.c concurrency/turnstile.c concurrency/lend.c concurrency/xcall.c: gen-concurrency ;
+	+$(GEN) -C concurrency corelock.c adaptive.c turnstile.c lend.c lendlock2.c xcall.c check
+concurrency/corelock.c concurrency/adaptive.c concurrency/turnstile.c concurrency/lend.c concurrency/lendlock2.c concurrency/xcall.c: gen-concurrency ;
 
 gen-threads: lean | gen-concurrency
 	+$(GEN) -C threads thread.c thread_life.c thread_alloc.c check
@@ -392,7 +401,7 @@ build/initramfs.cpio: user/initramfs.manifest user/sh.session tools/mkinitrd.py 
 	python3 -I tools/mkinitrd.py user/initramfs.manifest $@
 
 # Header dependencies, so a changed header rebuilds its users.
--include $(OBJS:.o=.d)
+-include $(OBJS:.o=.d) $(DARK_OBJS:.o=.d)
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -421,8 +430,8 @@ disasm: build/kernel.elf
 	$(OBJDUMP) -d $< | less
 
 clean:
-	rm -rf build $(OBJS) $(OBJS:.o=.d) concurrency/lockorder.o concurrency/lockorder.d
+	rm -rf build $(OBJS) $(OBJS:.o=.d) $(DARK_OBJS) $(DARK_OBJS:.o=.d) concurrency/lockorder.o concurrency/lockorder.d
 	$(MAKE) -C user clean
 
 FORCE:
-.PHONY: all run run-gui test disasm clean guarantees census stubcheck corelocksites sealcheck contractpin bodycheck lean user-progs $(GEN_DIRS) FORCE
+.PHONY: all dark run run-gui test disasm clean guarantees census stubcheck corelocksites sealcheck contractpin bodycheck lean user-progs $(GEN_DIRS) FORCE

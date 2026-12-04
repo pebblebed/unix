@@ -85,10 +85,11 @@ AGEN := $(ROOT)/.lake/build/bin/adaptive_gen
 TGEN := $(ROOT)/.lake/build/bin/turnstile_gen
 XGEN := $(ROOT)/.lake/build/bin/xcall_gen
 LGEN := $(ROOT)/.lake/build/bin/lend_gen
+LL2GEN := $(ROOT)/.lake/build/bin/lendlock2_gen
 MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Tactics.lean \
          $(ROOT)/model/Refine.lean $(ROOT)/model/Cut.lean $(ROOT)/model/Frame.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: corelock.o adaptive.o turnstile.o lend.o xcall.o xcall_handlers.o
+all: corelock.o adaptive.o turnstile.o lend.o lendlock2.o xcall.o xcall_handlers.o
 
 $(GEN): corelock.lean corelock_gen.lean lockorder_bound.lean lockorder_held.lean lockorder_cost.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build corelock_gen concurrency.lockorder_cost
@@ -194,6 +195,18 @@ $(LGEN): lend.lean lend_scan.lean lend_gen.lean $(MODEL) $(ROOT)/model/Count.lea
 lend.c: $(LGEN)
 	$(LGEN) > $@.tmp && mv $@.tmp $@
 
+# The lending lock's C (lendlock2.lean -> lendlock2.c, by
+# lendlock2_gen.lean; Linear PEB-1099). The generator imports
+# adaptive_lending.lean, the lending family's leaf, which $(AGEN)'s
+# rule builds. BUILT AND NOT LINKED until the lending switch: the
+# root Makefile compiles lendlock2.o in every build (`dark`) and
+# its link does not name it.
+$(LL2GEN): lendlock2_gen.lean lendlock2.lean adaptive_lending.lean $(AGEN) $(MODEL)
+	cd $(ROOT) && $(LAKE) build lendlock2_gen
+
+lendlock2.c: $(LL2GEN)
+	$(LL2GEN) > $@.tmp && mv $@.tmp $@
+
 $(XGEN): xcall.lean xcall2.lean xcall2_irq.lean xcall2_tso.lean xcall2_tso_irq.lean xcall2_bound.lean xcall2_lists.lean xcall2_bound_t.lean xcall2_owe.lean xcall2_call.lean xcall2_masked.lean xcall_irq.lean xcall_tso.lean xcall_tso_irq.lean xcall_gen.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Count.lean \
          $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(ROOT)/model/Wait.lean $(ROOT)/model/TSOIrq.lean $(ROOT)/model/Pace.lean $(ROOT)/model/Window.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build xcall_gen concurrency.xcall_tso_irq concurrency.xcall2 concurrency.xcall2_irq concurrency.xcall2_tso_irq concurrency.xcall2_bound concurrency.xcall2_lists concurrency.xcall2_bound_t concurrency.xcall2_owe concurrency.xcall2_call concurrency.xcall2_masked
@@ -209,6 +222,10 @@ xcall_handlers.o: xcall_handlers.c xcall.h xcall_prims.h $(ROOT)/arch/x86_64/hal
 	$(CC) $(CFLAGS) -c $< -o $@
 
 turnstile.o: turnstile.c turnstile.h turnstile_prims.h adaptive.h $(ROOT)/threads/thread.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+lendlock2.o: lendlock2.c lendlock2.h turnstile.h turnstile_prims.h lend.h adaptive.h \
+             $(ROOT)/threads/thread.h $(ROOT)/scheduler/ccb.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 lend.o: lend.c lend.h lend_prims.h adaptive.h $(ROOT)/threads/thread.h $(ROOT)/scheduler/ccb.h
@@ -237,10 +254,12 @@ check: $(GEN) $(AGEN) $(TGEN) $(LGEN) $(XGEN)
 	cd $(ROOT) && python3 concurrency/gatelock_renum.py check
 	$(LGEN) | diff -u lend.c -
 	@echo "lend.c matches lend.lean"
+	$(LL2GEN) | diff -u lendlock2.c -
+	@echo "lendlock2.c matches lendlock2.lean"
 	$(XGEN) | diff -u xcall.c -
 	@echo "xcall.c matches xcall2.lean"
 
 clean:
-	rm -f corelock.o corelock.c.tmp adaptive.o adaptive.c.tmp turnstile.o turnstile.c.tmp lend.o lend.c.tmp xcall.o xcall.c.tmp xcall_handlers.o
+	rm -f corelock.o corelock.c.tmp adaptive.o adaptive.c.tmp turnstile.o turnstile.c.tmp lend.o lend.c.tmp lendlock2.o lendlock2.c.tmp xcall.o xcall.c.tmp xcall_handlers.o
 
 .PHONY: all check clean
