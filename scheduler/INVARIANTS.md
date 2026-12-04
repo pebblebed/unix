@@ -939,8 +939,51 @@ of a pinned thread of the running thread's level before the slice's
 end, or of a worse level at all; a pass entered otherwise picks it,
 and the next tick finds the better level queued and asks again.
 Policy keeps only interrupt threads, of the best level, pinned,
-where the two orders agree. The running thread's level is the level
-it was last queued at (qlv); the heads are read with no lock, one
+where the two orders agree. The running thread's level is ITS LEVEL
+NOW, by its base and its lending counts (lend_epri(cur, cur->prio);
+since Linear PEB-1169, 2026-12-04). Until then the tick judged it by
+qlv, the level it was last queued at, and that was a fault of the
+kernel that lends: a loan taken back by ANOTHER thread while the
+borrower runs reaches no queue (sched_requeue_lent finds the thread
+on none and does nothing, and only a thread that gives back its own
+loan marks its CPU, "A releaser reschedules" above), so the
+borrower's qlv stayed the lent level, the tick saw every queued
+thread as worse, and a borrower that never blocked or yielded was
+never asked for a pass: "Preemption is bounded" unbounded, not late
+by a tick. The boot's case selftest=stale makes that state by hand
+and judges it (22 boots of 24 ran on before the mend; the case
+shows the tick's fault, not the lock's own path to the state, a
+barger and a blocker in a releaser's window; it can pass on a
+kernel with the fault, a wake landing on that CPU inside the
+borrower's slice queuing it again by luck, 2 boots of 24, and
+cannot fail on one without it; a VOID, the state not made, fails
+the boot run: test/boot/run.sh has the case's meaning). The counts
+are read
+with no lock: prio is never written after creation; lent and back
+move by locked adds on any CPU, under chain locks the tick does not
+hold, and lend_epri's answer is the base or a level lent at some
+instant of the scan (concurrency/lend.h; lend_scan.lean), so a
+stale answer is a pass too many or one tick late, never neither:
+the next tick reads again, and the counts do not move while nothing
+lends. NOT MENDED BY THIS: the delay until the next tick, up to T,
+after a level falls or rises under a running thread (shortened
+when sched_relevel marks the thread's CPU, owed with PEB-1099's S6);
+and an IDLE CPU, whose tick asks for nothing whatever is queued
+(the case above). THE KNOWN WAY THE STATE ARISES in the lock itself
+(concurrency/lendlock2.c, read; not made on purpose by any test):
+a borrower B, lent through a lock it holds, releases; between its
+exchange of the owner word and its taking of the chain lock to give
+the loan back, a barger takes the lock and a third thread blocks on
+it, whose walk finds the record lending to B with another owner,
+waives it (lend_waive: the requeue finds B on no queue) and lends
+to the barger; B then finds the record not its own and returns
+nothing, so the arm that would have marked B's own CPU never runs.
+(A waive of a WOKEN thread's loan changes no level: the woken
+thread is the best waiter, lent the next best's level, no better
+than its own.) Three threads in a window of a few instructions of
+a release; how often is not measured. Closing it at the source,
+sched_relevel marking the CPU of a thread it finds on no queue, is
+owed with PEB-1099's S6. The heads are read with no lock, one
 aligned load each, on the CPU that alone adds to those queues, so a
 read is stale only by a stealer's pop: one pass that finds nothing
 better, which keeps the thread or picks a worse level that the next

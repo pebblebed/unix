@@ -29,6 +29,7 @@
 #include "scheduler/ccb.h"
 #include "scheduler/runqueue.h"
 #include "scheduler/lender_prims.h"
+#include "concurrency/lend.h"
 #include "scheduler/sleepq.h"
 #include "concurrency/corelock.h"
 #include "arch/x86_64/hal/smp.h"
@@ -680,6 +681,168 @@ static void kthread_inversion(void *arg)
            : got ? "the waiter has the lock" : "the waiter does NOT have the lock",
            w, (unsigned)INV_BOUND, __atomic_load_n(&inv_yields, __ATOMIC_RELAXED));
     __atomic_store_n(&inv_stop, 1, __ATOMIC_RELEASE);
+    thread_exit();
+}
+
+/* "selftest=stale": the judge of a borrower left running at a level
+ * it no longer has (Linear PEB-1169). EXPECTED TO
+ * FAIL until the tick judges the running thread by its level now:
+ * no case of test/boot/run.sh boots it until then.
+ *
+ * The fault. A thread lent a better level is queued and picked at
+ * it; its qlv is that level. If the loan is then taken back by
+ * ANOTHER thread while the borrower runs (a blocker's walk that
+ * waives the record, concurrency/lendlock2.c), lend_changed's
+ * requeue finds the borrower on no queue and does nothing, and
+ * nobody tells its CPU. The tick (scheduler/sched.c, sched_tick)
+ * judges the runner by qlv: with only worse levels queued it never
+ * asks for a pass. A borrower that never blocks or yields keeps its
+ * CPU.
+ *
+ * The case makes that state by hand, as the requeue exercise makes
+ * its loans: the walk's own path to it is a race of three threads
+ * in a releaser's window and cannot be forced. On another CPU a
+ * level-2 thread, pinned, computes and never yields. It is lent
+ * level 0 and so runs; a level-1 thread, pinned to the same CPU,
+ * is queued behind it, rightly. Then the loan is counted back and
+ * sched_relevel called, from this thread on another CPU, as
+ * lend_waive does. The judge: the borrower is queued again at its
+ * own level within STALE_BOUND ticks, and in that time no tick on
+ * its CPU counts in kept_ticks (sched_tick counts there a tick
+ * that found the runner's slice spent and only a worse level
+ * queued, and let it run on: after the loan is back the queued
+ * level-1 thread is not worse than the borrower, so a count is the
+ * tick judging by a level the thread no longer has). One line
+ * either way; then the two threads are told to stop.
+ *
+ * VOID if the borrower was not running at the lent level when the
+ * loan was taken back, or if the thread that makes the two was not
+ * on the CPU asked. A pass that comes by another road within the
+ * borrower's slice (any wake that lands on that CPU asks for one)
+ * queues it again at its own level and mends the state by luck:
+ * the case can pass on a kernel with the fault, and cannot fail on
+ * one without it. */
+#define STALE_BOUND 20
+static bool stale_wanted;
+static uint64_t stale_stop, stale_ran, stale_spins;
+
+static void kthread_stale_busy(void *arg)
+{
+    (void)arg;
+    while (__atomic_load_n(&stale_stop, __ATOMIC_ACQUIRE) == 0)
+        __atomic_fetch_add(&stale_spins, 1, __ATOMIC_RELAXED);
+    thread_exit();
+}
+
+/* The level-1 thread queued on the borrower's CPU: it yields for
+ * ever, so that a worse level than the lent one is always queued
+ * there, and counts its turns. */
+static void kthread_stale_witness(void *arg)
+{
+    (void)arg;
+    while (__atomic_load_n(&stale_stop, __ATOMIC_ACQUIRE) == 0) {
+        __atomic_fetch_add(&stale_ran, 1, __ATOMIC_RELAXED);
+        sched_yield();
+    }
+    thread_exit();
+}
+
+/* The maker, on the borrower's CPU with preemption off, so that the
+ * three steps are one stretch there: the borrower, pinned (a thread
+ * is pinned only by its creator's CPU); its loan, by hand (counted,
+ * then the requeue, lend_inherit's order), which puts it at level 0
+ * of the pinned queue; and the witness, pinned at level 1, queued
+ * behind it. The maker's exit is the pass that picks the borrower.
+ * No wake is owed to either afterwards. */
+static bool storm_pay(unsigned n);
+static struct thread *stale_b;
+static uint64_t stale_made;                  /* 1 made; 2 the maker was not on the CPU asked */
+
+static void kthread_stale_maker(void *arg)
+{
+    uint64_t x = (uint64_t)arg;
+    preempt_disable();
+    if (cpu_id() != x) {
+        preempt_enable();
+        __atomic_store_n(&stale_made, 2, __ATOMIC_RELEASE);
+        thread_exit();
+    }
+    struct thread *b = thread_create_pinned("stale-busy", kthread_stale_busy, NULL, 2);
+    __atomic_fetch_add(&b->lent[0], 1, __ATOMIC_ACQ_REL);
+    sched_relevel(b, 0);
+    (void)thread_create_pinned("stale-witness", kthread_stale_witness, NULL, 1);
+    __atomic_store_n(&stale_b, b, __ATOMIC_RELEASE);
+    __atomic_store_n(&stale_made, 1, __ATOMIC_RELEASE);
+    preempt_enable();
+    thread_exit();
+}
+
+static void kthread_stale(void *arg)
+{
+    (void)arg;
+    boot_creators_wait();
+    /* This thread is pinned (kmain makes it so): it must not come to
+     * wait on the borrower's CPU, behind the thread it is to judge.
+     * And the maker creates with preemption off, from the boot's
+     * cache of units alone: its two are paid for here first. */
+    uint64_t x = (cpu_id() + 1) % smp_online();
+    struct ccb *cx = ccb_at(x);
+    if (smp_online() < 2 || !storm_pay(2)) {
+        printk("stale: VOID, one cpu or no memory for two threads\n");
+        thread_exit();
+    }
+    thread_create_on("stale-maker", kthread_stale_maker, (void *)x, 1, cx);
+    uint64_t w = 0;
+    while (w < 200 && __atomic_load_n(&stale_made, __ATOMIC_ACQUIRE) == 0) {
+        sleep_ticks(1);
+        w++;
+    }
+    if (__atomic_load_n(&stale_made, __ATOMIC_ACQUIRE) != 1) {
+        printk("stale: VOID, the maker did not run on cpu %lu (it was stolen, or never ran)\n", x);
+        __atomic_store_n(&stale_stop, 1, __ATOMIC_RELEASE);
+        thread_exit();
+    }
+    struct thread *b = __atomic_load_n(&stale_b, __ATOMIC_ACQUIRE);
+    for (w = 0; w < 100 && !(__atomic_load_n(&b->state, __ATOMIC_ACQUIRE) == THREAD_RUNNING &&
+                             __atomic_load_n(&b->qlv, __ATOMIC_ACQUIRE) == 0); w++)
+        sleep_ticks(1);
+    sleep_ticks(3);                          /* the witness waits behind a thread that rightly outranks it */
+    bool running = __atomic_load_n(&b->state, __ATOMIC_ACQUIRE) == THREAD_RUNNING &&
+                   __atomic_load_n(&b->qof, __ATOMIC_ACQUIRE) == 0 &&
+                   __atomic_load_n(&b->qlv, __ATOMIC_ACQUIRE) == 0;
+    /* The loan taken back by another thread: counted back, then
+     * lend_changed's call for a thread not the caller's own. */
+    __atomic_fetch_add(&b->back[0], 1, __ATOMIC_ACQ_REL);
+    sched_relevel(b, 0);
+    uint64_t kept0 = __atomic_load_n(&cx->kept_ticks, __ATOMIC_RELAXED);
+    uint64_t ran0 = __atomic_load_n(&stale_ran, __ATOMIC_RELAXED);
+    /* From here the borrower's level is 2 by its counts. Every tick
+     * on its CPU that finds it running, its slice spent, and only
+     * the witness's level queued, and lets it run on, counts in
+     * kept_ticks: the tick judged it by the level it no longer has. */
+    uint64_t waited = 0;
+    while (waited < STALE_BOUND &&
+           __atomic_load_n(&b->state, __ATOMIC_ACQUIRE) == THREAD_RUNNING &&
+           __atomic_load_n(&b->qlv, __ATOMIC_ACQUIRE) == 0) {
+        sleep_ticks(1);
+        waited++;
+    }
+    uint64_t qlv = __atomic_load_n(&b->qlv, __ATOMIC_ACQUIRE);
+    uint64_t now = lend_epri(b, b->prio);
+    uint64_t kept1 = __atomic_load_n(&cx->kept_ticks, __ATOMIC_RELAXED);
+    uint64_t ran1 = __atomic_load_n(&stale_ran, __ATOMIC_RELAXED);
+    bool stale = waited == STALE_BOUND || kept1 != kept0;
+    printk("stale: a level-2 borrower pinned on cpu %lu, lent level 0 and running at it, a level-1 yielder "
+           "pinned there; the loan taken back by another thread: %s (%lu ticks of %u at the lent level after "
+           "it; the cpu's kept ticks %lu more; the borrower's qlv %lu, its level by its counts %lu; the "
+           "yielder's turns %lu before, %lu after; %lu spins)\n",
+           x,
+           !running ? "VOID, the borrower was not running at the lent level when the loan was taken back"
+           : stale ? "the borrower ran on at the level it no longer has"
+           : "the borrower was queued again at its own level",
+           waited, (unsigned)STALE_BOUND, kept1 - kept0, qlv, now, ran0, ran1 - ran0,
+           __atomic_load_n(&stale_spins, __ATOMIC_RELAXED));
+    __atomic_store_n(&stale_stop, 1, __ATOMIC_RELEASE);
     thread_exit();
 }
 
@@ -2089,6 +2252,8 @@ static void selftest(const char *cmdline)
     p += sizeof "selftest=" - 1;
     if (strncmp(p, "inversion", 9) == 0) {
         inversion_wanted = true;             /* its thread is made in kmain, with the exercise's */
+    } else if (strncmp(p, "stale", 5) == 0) {
+        stale_wanted = true;                 /* likewise */
     } else if (strncmp(p, "stop", 4) == 0) {
         stop_requested = true;               /* the vmtest thread panics later */
     } else if (strncmp(p, "overrun", 7) == 0) {
@@ -2218,6 +2383,8 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     thread_create("burst", kthread_burst, NULL, 1);
     if (inversion_wanted)
         thread_create("inversion", kthread_inversion, NULL, 1);
+    if (stale_wanted)
+        thread_create_pinned("stale", kthread_stale, NULL, 1);
     if (storm_wanted)
         thread_create_pinned("storm", kthread_storm, NULL, 1);
     if (rqx_wanted)

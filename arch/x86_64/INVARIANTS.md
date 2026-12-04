@@ -293,9 +293,14 @@ chosen it is recorded here, with how it was obtained.
                  of it the drain's batch, DRAIN_BATCH * (96 + 93 n): 7
                  488 at n = 4. No term grows with THREADS_MAX since X12b
                  (the drain in batches) or with CALLOUTS_MAX since X12c.
-  STUB_MAX       127 model steps of the stub's own CPU
+  STUB_MAX       167 model steps of the stub's own CPU
                  (hal/stub_max.lean, stubs_bounded): the largest of
-                 STUB_TICK_MAX = 127 (hal/timer_stub.lean; 43 until
+                 STUB_TICK_MAX = 167 (hal/timer_stub.lean; 127 until
+                 PEB-1169, 2026-12-04, when sched_tick came to read
+                 the running thread's level now, lend_epri's scan
+                 of its lending counts written out, a trip a level
+                 and NPRIO trips at most; INTR_OFF_MAX 4 stood
+                 again, intr_off_max_4; 43 until
                  PEB-1137, when sched_tick came to read the two
                  queues' heads at each of NPRIO levels, 21 steps a
                  level as modelled, and to count; 46 until X12c,
@@ -331,13 +336,20 @@ chosen it is recorded here, with how it was obtained.
                  the paths those modules write, a load, store, test,
                  RMW or me() an instruction; that wrmsr (the EOI, the
                  ICR) is one step and does not wait. sched_tick
-                 since 2026-12-02 (PEB-1137) is the slice's count
+                 since 2026-12-02 (PEB-1137) is the slice's count,
+                 since 2026-12-04 (PEB-1169) the running thread's
+                 level now (lend_epri(cur, cur->prio), the C that
+                 concurrency/lend.lean emits, its loop written out
+                 in timer_stub.lean as NPRIO trips, a trip two
+                 aligned loads of the thread's counts with no lock
+                 and a test; trusted there: that prio is at most
+                 NPRIO, so the text's trips are all it makes),
                  and a look at its CPU's two queues, NPRIO trips
                  written out in timer_stub.lean line for line (a
                  trip: the pinned head and the stealable head of a
                  level, one aligned load each with no lock, and
-                 which of better, the running thread's own (its
-                 qlv) or worse the level is), then what it asks: a
+                 which of better, the running thread's own or
+                 worse the level is), then what it asks: a
                  better level queued, need-resched and a count
                  (ccb.below_ticks); else its own level queued and
                  the slice spent, need-resched; else a worse level

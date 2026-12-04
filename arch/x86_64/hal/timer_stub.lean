@@ -87,6 +87,24 @@ def tickTrip (p : Nat) : Stmt :=
           .skip])
       .skip]
 
+/-- One trip of lend_epri's scan (concurrency/lend.c, emitted; called
+by sched_tick for the runner's level now), at level `q`: the loop's
+own test, the two counts, back before lent, and the answer if they
+differ. The emitted scan returns from inside its loop; here a found
+answer skips the trips after it (`fd`), which no path is longer
+for. -/
+def levelTrip (q : Nat) : Stmt :=
+  Time.Callout.seqs [
+    .assign "q" (.lit q),
+    .ite (.and (.eq (.var "fd") (.lit 0)) (.lt (.var "q") (.var "bs")))
+      (Time.Callout.seqs [
+        .load "bk" (Ref.at "back" (.add (.mul (.var "cur") (.lit NPRIO)) (.lit q))),
+        .load "ln" (Ref.at "lent" (.add (.mul (.var "cur") (.lit NPRIO)) (.lit q))),
+        .ite (.ne (.var "bk") (.var "ln"))
+          (Time.Callout.seqs [.assign "lv" (.lit q), .assign "fd" (.lit 1)])
+          .skip])
+      .skip]
+
 /-- What the tick does with what it saw:
 
     if (better != 0) { c->below_ticks++; c->need_resched = 1; }
@@ -116,7 +134,8 @@ def tickAsk : Stmt :=
     if (cur == c->idle) return;
     sl = c->slice;
     if (sl > 0) c->slice = --sl;
-    lv = cur->qlv;
+    lv = lend_epri(cur, cur->prio);       (since PEB-1169: the runner's
+                                           level now, not cur->qlv)
     better = 0, peer = 0, worse = 0;
     for (p = 0; p < NPRIO; p++) {
         any = 0;
@@ -132,8 +151,11 @@ def tickAsk : Stmt :=
 
 The loop is written out, a trip a level and the last step and test
 after them: NPRIO is a constant of the C, so the text has NPRIO trips
-and no way back. The heads are named as the C's fields; the run
-queue's own modules call them one array, which no bound reads. -/
+and no way back. So is lend_epri's scan (`levelTrip`): its base is a
+thread's prio, at most NPRIO (thread_fill's callers, read), so NPRIO
+trips are every trip it can make. The heads are named as the C's
+fields; the run queue's own modules call them one array, which no
+bound reads. -/
 def schedTick : Stmt :=
   Time.Callout.seqs [
     meS "c",
@@ -149,7 +171,10 @@ def schedTick : Stmt :=
             .assign "sl" (.sub (.var "sl") (.lit 1)),
             .store (Ref.at "slice" (.var "c")) (.var "sl")])
           .skip,
-        .load "lv" (Ref.at "qlv" (.var "cur")),
+        .load "bs" (Ref.at "prio" (.var "cur")),
+        .assign "fd" (.lit 0)] ++
+        (List.range NPRIO).map levelTrip ++
+        [.ite (.eq (.var "fd") (.lit 0)) (.assign "lv" (.var "bs")) .skip,
         .assign "better" (.lit 0),
         .assign "peer" (.lit 0),
         .assign "worse" (.lit 0)] ++
@@ -209,7 +234,7 @@ theorem prog_ok : lineOK prog = true := by decide +kernel
 
 /-- The most steps the timer's stub takes, from its first instruction
 to its return: the longest path through its text. -/
-def STUB_TICK_MAX : Nat := 127
+def STUB_TICK_MAX : Nat := 167
 
 theorem rank_zero : rank prog 0 = STUB_TICK_MAX := by decide +kernel
 

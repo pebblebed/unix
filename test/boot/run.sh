@@ -766,6 +766,36 @@ expect serial "the waiter has the lock within the bound" grep -q "^inversion: a 
 expect serial "no panic, exception or halt" no_fault
 end_case
 
+begin_case "selftest=stale (a borrower whose loan was taken back is queued again at its own level)"
+# The judge of Linear PEB-1169 (arch/x86_64/boot/start.c,
+# "selftest=stale"). A level-2 thread pinned to another CPU, lent
+# level 0 by hand and running at it, a level-1 yielder pinned there
+# behind it; the loan is taken back from another CPU, which reaches
+# no queue, the borrower being on none. The tick must judge the
+# runner by its level now: the borrower is queued again at its own
+# level within the case's bound, and no tick on that CPU counts in
+# kept_ticks meanwhile. Before the mend the tick judged by the level
+# the thread was last queued at and the borrower ran on: 22 boots
+# of 24.
+# WHAT A PASS SHOWS, AND DOES NOT. The state is made by hand, as the
+# requeue case makes its loans: the case shows the tick's judgement,
+# not the lock's own path to the state (a barger and a blocker in a
+# releaser's window, scheduler/INVARIANTS.md). And it can pass on a
+# kernel with the fault: any wake landing on that CPU inside the
+# borrower's slice asks for a pass, which queues it again by luck
+# (2 boots of 24 so). It cannot fail on a kernel without it. VOID
+# (the borrower was not running at the lent level when the loan was
+# taken back, or the maker was not on the CPU asked) fails here.
+fail=0
+settle_max=40; deadline=50
+boot "selftest=stale" "^stale: " || boot_failed
+settle_max=12; deadline=20
+expect serial "banner"           grep -q "$banner" "$serial"
+expect serial "the judge's line is a verdict, not VOID" sh -c "grep -q '^stale: ' '$serial' && ! grep -q '^stale: .*VOID' '$serial'"
+expect serial "the borrower was queued again at its own level, no tick kept it" grep -q "^stale: a level-2 borrower pinned on cpu [0-3], lent level 0 and running at it, a level-1 yielder pinned there; the loan taken back by another thread: the borrower was queued again at its own level ([0-9]* ticks of 20 at the lent level after it; the cpu's kept ticks 0 more; the borrower's qlv 2, its level by its counts 2; " "$serial"
+expect serial "no panic, exception or halt" no_fault
+end_case
+
 begin_case "selftest=div0"
 fail=0
 boot "selftest=div0" || boot_failed

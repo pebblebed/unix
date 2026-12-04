@@ -30,6 +30,7 @@
 #include "scheduler/wakelist.h"
 #include "threads/thread.h"
 #include "concurrency/turnstile.h"
+#include "concurrency/lend.h"
 #include "threads/thread_prims.h"
 #include "arch/x86_64/hal/intr.h"
 #include "arch/x86_64/hal/ctx.h"
@@ -421,7 +422,19 @@ void sched_tick(void)
     uint64_t sl = c->slice;
     if (sl > 0)
         c->slice = --sl;
-    uint64_t lv = cur->qlv;
+    /* The runner's level NOW, by its base and its lending counts,
+     * and not qlv, the level it was last queued at: a loan taken
+     * back by another thread while this one runs reaches no queue
+     * (sched_requeue_lent finds it on none), and a thread judged by
+     * the level it no longer has, with only worse levels queued,
+     * was never asked for a pass (Linear PEB-1169; the
+     * boot's case selftest=stale). Read with no lock: prio is never
+     * written after creation; the counts move by locked adds on any
+     * CPU, and lend_epri's answer is the base or a level lent at
+     * some instant of the scan (concurrency/lend.h), so a stale
+     * answer is a pass too many or a tick late, and the next tick
+     * reads again. */
+    uint64_t lv = lend_epri(cur, cur->prio);
     uint64_t better = 0, peer = 0, worse = 0;
     for (uint64_t p = 0; p < NPRIO; p++) {
         uint64_t any = 0;
