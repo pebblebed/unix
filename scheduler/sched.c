@@ -57,6 +57,19 @@ static uint64_t home_queue(const struct thread *t)
  * the counts are all 0 and the level read is the base. */
 void sched_enqueue_home(struct thread *t)
 {
+    /* A new stay on a run queue begins: the count of loans taken
+     * back in the last one (thread.h, qback) is folded into this
+     * CPU's high-water mark and cleared. TRUSTED, read: t is on no
+     * queue here (WAKING, or RUNNING on this CPU), so qof is 0 and no
+     * requeue writes the count: one that read qof earlier holds a
+     * lock qof no longer names, looks again and does nothing
+     * (runqueue3_zero.lean, requeue_zero). The emitted enqueue
+     * below is not touched. */
+    struct ccb *c = me();
+    uint64_t nb = __atomic_load_n(&t->qback, __ATOMIC_ACQUIRE);
+    if (nb > c->qback_hw)
+        c->qback_hw = nb;
+    __atomic_store_n(&t->qback, 0, __ATOMIC_RELEASE);
     sched_enqueue_lent(home_queue(t), t);
 }
 
@@ -469,6 +482,30 @@ uint64_t sched_below_ticks(void)
     uint64_t n = 0;
     for (uint64_t i = 0; i < MAX_CPUS; i++)
         n += __atomic_load_n(&ccb[i].below_ticks, __ATOMIC_RELAXED);
+    return n;
+}
+
+/* The most loans taken back from one thread in one stay on a run
+ * queue, over every CPU's mark (ccb.h, qback_hw): of the stays that
+ * have ended in a new enqueue. A thread queued now is not in it. */
+uint64_t sched_qback_hw(void)
+{
+    uint64_t n = 0;
+    for (uint64_t i = 0; i < MAX_CPUS; i++) {
+        uint64_t h = __atomic_load_n(&ccb[i].qback_hw, __ATOMIC_RELAXED);
+        if (h > n)
+            n = h;
+    }
+    return n;
+}
+
+uint64_t sched_look_off;
+
+uint64_t sched_look_sends(void)
+{
+    uint64_t n = 0;
+    for (uint64_t i = 0; i < MAX_CPUS; i++)
+        n += __atomic_load_n(&ccb[i].look_sends, __ATOMIC_RELAXED);
     return n;
 }
 

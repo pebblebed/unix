@@ -21,9 +21,9 @@ variable {n : Nat}
 /-- `CpuOK` as the conjunction of its clauses, for `simp` at a known pc
 (printed by scheduler/runqueue3_mkstep.py). -/
 theorem cpuOK_iff {g : Store} {Q : Nat → List Nat} {c : Cpu} : CpuOK g Q c ↔
-    (c.pc ≠ 78 ∧ c.pc ≠ 93 ∧ c.pc ≠ 102 ∧ c.pc ≠ 112 ∧ c.pc ≠ 160) ∧
+    (c.pc ≠ 78 ∧ c.pc ≠ 93 ∧ c.pc ≠ 102 ∧ c.pc ≠ 112 ∧ c.pc ≠ 169) ∧
     ((c.pc = 4 ∨ c.pc = 9) → c.l "t" < NTHREADS) ∧
-    ((c.pc = 5 ∨ c.pc = 6 ∨ (10 ≤ c.pc ∧ c.pc ≤ 17) ∨ (64 ≤ c.pc ∧ c.pc ≤ 141)) → 1 ≤ c.l "t") ∧
+    ((c.pc = 5 ∨ c.pc = 6 ∨ (10 ≤ c.pc ∧ c.pc ≤ 17) ∨ (64 ≤ c.pc ∧ c.pc ≤ 150)) → 1 ≤ c.l "t") ∧
     ((c.pc = 63 ∧ 1 < c.l "mode") → 1 ≤ c.l "t") ∧
     ((c.pc = 6 ∨ c.pc = 15 ∨ c.pc = 17 ∨ c.pc = 55 ∨ c.pc = 59 ∨ c.pc = 61 ∨ c.pc = 63 ∨ (64 ≤ c.pc ∧ c.pc ≤ 70)) → c.l "mode" ≤ 3) ∧
     ((c.pc = 15 ∨ c.pc = 17) → c.l "mode" ≤ 1) ∧
@@ -33,20 +33,20 @@ theorem cpuOK_iff {g : Store} {Q : Nat → List Nat} {c : Cpu} : CpuOK g Q c ↔
     ((64 ≤ c.pc ∧ c.pc ≤ 70) → 2 ≤ c.l "mode") ∧
     ((c.pc = 71) → c.l "self" + 2 = c.l "mode" ∧ c.l "mode" ≤ 3) ∧
     ((c.pc = 72 ∨ c.pc = 73) → c.l "self" = 1) ∧
-    ((74 ≤ c.pc ∧ c.pc ≤ 139) → c.l "self" = 0) ∧
-    ((c.pc = 140) → c.l "self" ≤ 1) ∧
-    ((c.pc = 141) → c.l "mode" ≤ 1) ∧
+    ((74 ≤ c.pc ∧ c.pc ≤ 148) → c.l "self" = 0) ∧
+    ((c.pc = 149) → c.l "self" ≤ 1) ∧
+    ((c.pc = 150) → c.l "mode" ≤ 1) ∧
     ((c.pc = 13) → c.l "bp" < NPRIO) ∧
     ((c.pc = 66 ∨ c.pc = 67 ∨ c.pc = 69) → c.l "pl" < NPRIO) ∧
-    ((c.pc = 101 ∨ (106 ≤ c.pc ∧ c.pc ≤ 139)) → c.l "p" < NPRIO) ∧
-    (((c.pc = 63 ∨ c.pc = 142) ∧ c.l "mode" = 1) → c.l "t" ≠ 0) ∧
-    ((143 ≤ c.pc ∧ c.pc ≤ 176) → c.l "t" ≠ 0) ∧
+    ((c.pc = 101 ∨ (106 ≤ c.pc ∧ c.pc ≤ 145)) → c.l "p" < NPRIO) ∧
+    (((c.pc = 63 ∨ c.pc = 151) ∧ c.l "mode" = 1) → c.l "t" ≠ 0) ∧
+    ((152 ≤ c.pc ∧ c.pc ≤ 185) → c.l "t" ≠ 0) ∧
     ((51 ≤ c.pc ∧ c.pc ≤ 61) → c.l "t" ≠ 0) ∧
     ((c.pc = 88 ∧ c.l "on" = c.l "q" + 1) → g "qof" (c.l "t") = c.l "q" + 1) ∧
-    (((94 ≤ c.pc ∧ c.pc ≤ 108) ∨ (113 ≤ c.pc ∧ c.pc ≤ 137)) → g "qof" (c.l "t") = c.l "q" + 1) ∧
-    ((152 ≤ c.pc ∧ c.pc ≤ 176) → g "qof" (c.l "t") = c.l "q" + 1) ∧
-    (((95 ≤ c.pc ∧ c.pc ≤ 105) ∨ (153 ≤ c.pc ∧ c.pc ≤ 163)) → c.l "bs" < NPRIO) ∧
-    (((97 ≤ c.pc ∧ c.pc ≤ 100) ∨ c.pc = 103 ∨ (155 ≤ c.pc ∧ c.pc ≤ 158) ∨ c.pc = 161) → c.l "sq" < c.l "bs") ∧
+    (((94 ≤ c.pc ∧ c.pc ≤ 108) ∨ (113 ≤ c.pc ∧ c.pc ≤ 143)) → g "qof" (c.l "t") = c.l "q" + 1) ∧
+    ((161 ≤ c.pc ∧ c.pc ≤ 185) → g "qof" (c.l "t") = c.l "q" + 1) ∧
+    (((95 ≤ c.pc ∧ c.pc ≤ 105) ∨ (162 ≤ c.pc ∧ c.pc ≤ 172)) → c.l "bs" < NPRIO) ∧
+    (((97 ≤ c.pc ∧ c.pc ≤ 100) ∨ c.pc = 103 ∨ (164 ≤ c.pc ∧ c.pc ≤ 167) ∨ c.pc = 170) → c.l "sq" < c.l "bs") ∧
     ((c.pc = 107 ∨ c.pc = 114) → c.l "lv" = g "qlv" (c.l "t")) ∧
     ((c.pc = 108) → g "qlv" (c.l "t") = c.l "p") ∧
     ((115 ≤ c.pc ∧ c.pc ≤ 124) → c.l "i" = c.l "q" * NPRIO + c.l "lv" ∧ c.l "lv" < NPRIO) ∧
@@ -76,20 +76,20 @@ theorem cpuOK_iff {g : Store} {Q : Nat → List Nat} {c : Cpu} : CpuOK g Q c ↔
     ((40 ≤ c.pc ∧ c.pc ≤ 43) → g "qof" (c.l "t") = c.l "q" + 1) ∧
     (((40 ≤ c.pc ∧ c.pc ≤ 44) ∨ c.pc = 46) → c.l "t" ≠ 0) ∧
     ((c.pc = 47) → c.l "old" = RUNNABLE) ∧
-    ((c.pc = 159 ∨ (164 ≤ c.pc ∧ c.pc ≤ 176)) → c.l "p" < NPRIO) ∧
-    (((165 ≤ c.pc ∧ c.pc ≤ 176) ∨ (126 ≤ c.pc ∧ c.pc ≤ 137)) → c.l "i" = c.l "q" * NPRIO + c.l "p") ∧
-    (((166 ≤ c.pc ∧ c.pc ≤ 176) ∨ (127 ≤ c.pc ∧ c.pc ≤ 136)) → g "qnext" (c.l "t") = 0) ∧
-    ((c.pc = 167 ∨ c.pc = 128) → c.l "hh" = g "qhead" (c.l "i")) ∧
-    ((c.pc = 168 ∨ c.pc = 169 ∨ c.pc = 129 ∨ c.pc = 130) → g "qhead" (c.l "i") = 0) ∧
-    ((c.pc = 169 ∨ c.pc = 130) → g "qprev" (c.l "t") = 0) ∧
-    (((171 ≤ c.pc ∧ c.pc ≤ 173) ∨ (132 ≤ c.pc ∧ c.pc ≤ 134)) → g "qhead" (c.l "i") ≠ 0) ∧
-    ((c.pc = 172 ∨ c.pc = 173 ∨ c.pc = 133 ∨ c.pc = 134) → c.l "tl" = g "qtail" (c.l "i")) ∧
-    ((c.pc = 173 ∨ c.pc = 134) → g "qprev" (c.l "t") = c.l "tl") ∧
-    ((c.pc = 170 ∨ (174 ≤ c.pc ∧ c.pc ≤ 176) ∨ c.pc = 131 ∨ (135 ≤ c.pc ∧ c.pc ≤ 137)) → (Q (c.l "i")).getLast? = some (c.l "t")) ∧
-    ((c.pc = 176 ∨ c.pc = 137) → g "qlv" (c.l "t") = c.l "p") := by
+    ((c.pc = 168 ∨ (173 ≤ c.pc ∧ c.pc ≤ 185)) → c.l "p" < NPRIO) ∧
+    (((174 ≤ c.pc ∧ c.pc ≤ 185) ∨ (126 ≤ c.pc ∧ c.pc ≤ 143)) → c.l "i" = c.l "q" * NPRIO + c.l "p") ∧
+    (((175 ≤ c.pc ∧ c.pc ≤ 185) ∨ (127 ≤ c.pc ∧ c.pc ≤ 136)) → g "qnext" (c.l "t") = 0) ∧
+    ((c.pc = 176 ∨ c.pc = 128) → c.l "hh" = g "qhead" (c.l "i")) ∧
+    ((c.pc = 177 ∨ c.pc = 178 ∨ c.pc = 129 ∨ c.pc = 130) → g "qhead" (c.l "i") = 0) ∧
+    ((c.pc = 178 ∨ c.pc = 130) → g "qprev" (c.l "t") = 0) ∧
+    (((180 ≤ c.pc ∧ c.pc ≤ 182) ∨ (132 ≤ c.pc ∧ c.pc ≤ 134)) → g "qhead" (c.l "i") ≠ 0) ∧
+    ((c.pc = 181 ∨ c.pc = 182 ∨ c.pc = 133 ∨ c.pc = 134) → c.l "tl" = g "qtail" (c.l "i")) ∧
+    ((c.pc = 182 ∨ c.pc = 134) → g "qprev" (c.l "t") = c.l "tl") ∧
+    ((c.pc = 179 ∨ (183 ≤ c.pc ∧ c.pc ≤ 185) ∨ c.pc = 131 ∨ (135 ≤ c.pc ∧ c.pc ≤ 143)) → (Q (c.l "i")).getLast? = some (c.l "t")) ∧
+    ((c.pc = 185 ∨ (137 ≤ c.pc ∧ c.pc ≤ 143)) → g "qlv" (c.l "t") = c.l "p") := by
   constructor
   · intro h
-    exact ⟨h.dead, h.t4, h.t5, h.t63, h.mode3, h.m17, h.m6, h.m55, h.m59, h.m64, h.selfM, h.self1, h.self0, h.selfB, h.mode141, h.bp13, h.plB, h.pRq, h.t142, h.tEnq, h.tRun, h.on88, h.ofRq, h.ofEnq, h.bsB, h.sqB, h.lv107, h.same, h.iRm, h.inRm, h.pvRm, h.nxRm, h.pv118, h.pv120, h.gap, h.nx122, h.nx124, h.p27, h.s21, h.s22, h.s23, h.s24, h.s25, h.s26, h.s27, h.s28, h.s30, h.s31, h.s32, h.nx40, h.nx41, h.iPop, h.ofPop, h.tPop, h.old47, h.pIns, h.iIns, h.next0, h.hh, h.head0, h.prev0, h.headNe, h.tl, h.prevTl, h.last, h.lvIns⟩
+    exact ⟨h.dead, h.t4, h.t5, h.t63, h.mode3, h.m17, h.m6, h.m55, h.m59, h.m64, h.selfM, h.self1, h.self0, h.selfB, h.mode150, h.bp13, h.plB, h.pRq, h.t151, h.tEnq, h.tRun, h.on88, h.ofRq, h.ofEnq, h.bsB, h.sqB, h.lv107, h.same, h.iRm, h.inRm, h.pvRm, h.nxRm, h.pv118, h.pv120, h.gap, h.nx122, h.nx124, h.p27, h.s21, h.s22, h.s23, h.s24, h.s25, h.s26, h.s27, h.s28, h.s30, h.s31, h.s32, h.nx40, h.nx41, h.iPop, h.ofPop, h.tPop, h.old47, h.pIns, h.iIns, h.next0, h.hh, h.head0, h.prev0, h.headNe, h.tl, h.prevTl, h.last, h.lvIns⟩
   · rintro ⟨hd, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37, h38, h39, h40, h41, h42, h43, h44, h45, h46, h47, h48, h49, h50, h51, h52, h53, h54, h55, h56, h57, h58, h59, h60, h61, h62, h63, h64⟩
     exact ⟨hd, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37, h38, h39, h40, h41, h42, h43, h44, h45, h46, h47, h48, h49, h50, h51, h52, h53, h54, h55, h56, h57, h58, h59, h60, h61, h62, h63, h64⟩
 
@@ -108,7 +108,7 @@ theorem own_t {c : Cpu} {τ : Nat} (h : own c τ) : c.l "t" = τ := by
 
 theorem own_pc {c : Cpu} {τ : Nat} (h : own c τ) :
     (11 ≤ c.pc ∧ c.pc ≤ 15) ∨ c.pc = 17 ∨ (40 ≤ c.pc ∧ c.pc ≤ 57) ∨ c.pc = 60 ∨ c.pc = 61 ∨
-    (63 ≤ c.pc ∧ c.pc ≤ 73) ∨ (140 ≤ c.pc ∧ c.pc ≤ 176) := by
+    (63 ≤ c.pc ∧ c.pc ≤ 73) ∨ (149 ≤ c.pc ∧ c.pc ≤ 185) := by
   unfold own arr popped run pre enq at h; omega
 
 theorem insDone_own {c : Cpu} {τ : Nat} (h : insDone c τ) : own c τ :=

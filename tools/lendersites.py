@@ -29,6 +29,20 @@ What it checks.
     once in concurrency/lockorder.c, and nowhere else. No text but
     lender_prims.h has `lender =`.
 
+  - Since the requeue counts the loans it takes back (Linear
+    PEB-1099, S6) and marks a runner it cannot requeue (PEB-1169):
+    sched_mark_runner( and lend_back_panic( are each defined in
+    lender_prims.h and called once, in scheduler/runqueue3.c (the
+    emitted relevel and requeue); a member `qback` is named once in
+    runqueue3.c (the requeue's add under the queue's lock) and
+    twice in scheduler/sched.c (sched_enqueue_home's read and its
+    clear); `qback_hw` three times, in sched.c alone. The look's
+    count `look_sends` is added to in lender_prims.h alone and read
+    in sched.c; its off-switch `sched_look_off` is read in
+    lender_prims.h, defined in sched.c, and named in
+    arch/x86_64/boot/start.c twice (the boot word "nolook" that
+    sets it, and the judge's line that prints it), nowhere else.
+
 What a passing run does NOT show: that the bracket masks (the two
 functions' own text, read; the lock-order checker panics on a
 lender's run-queue acquire with interrupts on, at a hop); that a
@@ -124,6 +138,15 @@ def main():
     want("a member `lender`", r"(->|\.)\s*lender\b", {PRIMS: 4, "concurrency/lockorder.c": 1})
     want("a store `lender =`", r"\blender\s*=(?!=)", {PRIMS: 2})
     want("the declaration `uint64_t lender;`", r"\buint64_t\s+lender\s*;", {"scheduler/ccb.h": 1})
+    # The count of loans taken back and the mark (PEB-1099, S6;
+    # PEB-1169): one writer of each word, one caller of each helper.
+    want("sched_mark_runner(", r"\bsched_mark_runner\s*\(", {PRIMS: 1, "scheduler/runqueue3.c": 1})
+    want("lend_back_panic(", r"\blend_back_panic\s*\(", {PRIMS: 1, "scheduler/runqueue3.c": 1})
+    want("a member `qback`", r"(->|\.)\s*qback\b", {"scheduler/runqueue3.c": 1, "scheduler/sched.c": 2})
+    want("a member `qback_hw`", r"(->|\.)\s*qback_hw\b", {"scheduler/sched.c": 3})
+    want("a member `look_sends`", r"(->|\.)\s*look_sends\b", {PRIMS: 1, "scheduler/sched.c": 1})
+    want("the word `sched_look_off`", r"\bsched_look_off\b",
+         {PRIMS: 1, "scheduler/sched.c": 1, "scheduler/sched.h": 1, "arch/x86_64/boot/start.c": 2})
     # The definition in runqueue3.c is a definition, and the call in
     # the prims is inside lender_requeue.
     t = files.get("scheduler/runqueue3.c", "")

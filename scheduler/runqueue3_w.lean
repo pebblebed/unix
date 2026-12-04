@@ -8,13 +8,13 @@ The stores of scheduler/runqueue3.lean's program that write a word
 and leave every list as it was, one theorem a pc (`inv_pcN`): each
 keeps the invariant of scheduler/runqueue3_inv.lean.
 
-    qnext[t] := 0          126, 165    t off every list
-    qprev[t] := 0 or tl    129, 133, 168, 172    the same
-    qtail[i] := t          135, 174    the tail catches up with a link
+    qnext[t] := 0          126, 174    t off every list
+    qprev[t] := 0 or tl    129, 133, 177, 181    the same
+    qtail[i] := t          135, 183    the tail catches up with a link
     qtail[i] := pv         122         and with a removal of the last
-    qlv[t] := p            136, 175    t linked: the membership words
+    qlv[t] := p            136, 184    t linked: the membership words
                                        now say so
-    qof[t] := q + 1        151    the enqueue's exchange: t is the
+    qof[t] := q + 1        160    the enqueue's exchange: t is the
                                   CPU's own, and named no queue
     qof[t] := 0            43     the pop: t off its list
     qprev[nx] := pv or 0   124, 41     the mirror catches up
@@ -34,10 +34,10 @@ variable {n : Nat}
 
 /-- A thread a CPU owns names no queue, outside the pop's window
 before it clears the word (40 to 43) and the enqueue from its
-exchange (152 on). -/
+exchange (161 on). -/
 theorem Inv.own_qof0 {s : Sys n} (h : Inv s) {Q : Nat → List Nat} (hQ : QOK s Q) {k : Fin n}
     {τ : Nat} (ho : own (s.cpu k) τ) (h1 : ¬ (40 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 43))
-    (h2 : ¬ (152 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 176)) : s.g "qof" τ = 0 := by
+    (h2 : ¬ (161 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 185)) : s.g "qof" τ = 0 := by
   apply Classical.byContradiction
   intro h0
   have hni : ¬ insDone (s.cpu k) τ := by unfold insDone; omega
@@ -504,12 +504,12 @@ theorem inv_pc43 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
             · subst e; exact Or.inr (Or.inl (hK.ofPop (by omega)))
             · exact Or.inl (by simp [Store.set_def, e])) }
 
-theorem inv_pc165 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 165) : Inv (step prog s k v) := by
+theorem inv_pc174 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 174) : Inv (step prog s k v) := by
   have e : step prog s k v =
       { s with g := s.g.set "qnext" ((s.cpu k).l "t") (0),
                cpu := upd s.cpu k
-                 { s.cpu k with pc := 166 } } := by
+                 { s.cpu k with pc := 175 } } := by
     step_simp hp
   rw [e]
   obtain ⟨Q, hQ⟩ := h.q
@@ -551,12 +551,12 @@ theorem inv_pc165 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
             · exact Or.inl (by simp [Store.set_def, e]))
           (fun τ => Or.inl (by simp [Store.set_def])) }
 
-theorem inv_pc168 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 168) : Inv (step prog s k v) := by
+theorem inv_pc177 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 177) : Inv (step prog s k v) := by
   have e : step prog s k v =
       { s with g := s.g.set "qprev" ((s.cpu k).l "t") (0),
                cpu := upd s.cpu k
-                 { s.cpu k with pc := 169 } } := by
+                 { s.cpu k with pc := 178 } } := by
     step_simp hp
   rw [e]
   obtain ⟨Q, hQ⟩ := h.q
@@ -598,12 +598,12 @@ theorem inv_pc168 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
             · exact Or.inl (by simp [Store.set_def, e]))
           (fun τ => Or.inl (by simp [Store.set_def])) }
 
-theorem inv_pc172 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 172) : Inv (step prog s k v) := by
+theorem inv_pc181 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 181) : Inv (step prog s k v) := by
   have e : step prog s k v =
       { s with g := s.g.set "qprev" ((s.cpu k).l "t") ((s.cpu k).l "tl"),
                cpu := upd s.cpu k
-                 { s.cpu k with pc := 173 } } := by
+                 { s.cpu k with pc := 182 } } := by
     step_simp hp
   rw [e]
   obtain ⟨Q, hQ⟩ := h.q
@@ -645,12 +645,12 @@ theorem inv_pc172 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
             · exact Or.inl (by simp [Store.set_def, e]))
           (fun τ => Or.inl (by simp [Store.set_def])) }
 
-theorem inv_pc174 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 174) : Inv (step prog s k v) := by
+theorem inv_pc183 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 183) : Inv (step prog s k v) := by
   have e : step prog s k v =
       { s with g := s.g.set "qtail" ((s.cpu k).l "i") ((s.cpu k).l "t"),
                cpu := upd s.cpu k
-                 { s.cpu k with pc := 175 } } := by
+                 { s.cpu k with pc := 184 } } := by
     step_simp hp
   rw [e]
   obtain ⟨Q, hQ⟩ := h.q
@@ -687,12 +687,12 @@ theorem inv_pc174 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
           (fun τ => Or.inl (by simp [Store.set_def]))
           (fun τ => Or.inl (by simp [Store.set_def])) }
 
-theorem inv_pc175 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 175) : Inv (step prog s k v) := by
+theorem inv_pc184 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 184) : Inv (step prog s k v) := by
   have e : step prog s k v =
       { s with g := s.g.set "qlv" ((s.cpu k).l "t") ((s.cpu k).l "p"),
                cpu := upd s.cpu k
-                 { s.cpu k with pc := 176 } } := by
+                 { s.cpu k with pc := 185 } } := by
     step_simp hp
   rw [e]
   obtain ⟨Q, hQ⟩ := h.q
@@ -749,12 +749,12 @@ theorem inv_pc175 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
             · exact Or.inl (by simp [Store.set_def, e]))
           (fun τ => Or.inl (by simp [Store.set_def])) }
 
-theorem inv_pc151 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 151) : Inv (step prog s k v) := by
+theorem inv_pc160 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 160) : Inv (step prog s k v) := by
   have e : step prog s k v =
       { s with g := s.g.set "qof" ((s.cpu k).l "t") ((s.cpu k).l "q" + 1),
                cpu := upd s.cpu k
-                 { s.cpu k with pc := 152, l := upd (s.cpu k).l "_" (s.g "qof" ((s.cpu k).l "t")) } } := by
+                 { s.cpu k with pc := 161, l := upd (s.cpu k).l "_" (s.g "qof" ((s.cpu k).l "t")) } } := by
     step_simp hp
   rw [e]
   obtain ⟨Q, hQ⟩ := h.q

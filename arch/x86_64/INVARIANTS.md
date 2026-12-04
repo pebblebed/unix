@@ -85,7 +85,9 @@ chosen it is recorded here, with how it was obtained.
                  (lend_changed, sched_relevel). A Build's sched.core
                  is the cost of a tenure to those behind it, at least
                  CORE = 53; with lenders a masked CPU can also wait
-                 behind a requeue's tenure, 63 by its own count,
+                 behind a requeue's tenure, 69 by its own count
+                 (63 until PEB-1099's S6 put the count of loans
+                 taken back in the section),
                  taken masked since PEB-1099's S6 (lender_prims.h,
                  below); and that the lender's steps keep the
                  pass's ranking is a lemma NOT PROVED (PEB-1165;
@@ -3689,6 +3691,45 @@ establishes is taken as an axiom by everything that runs after it.
     by concurrency/lend.c alone (since the lending switch, called by
     the lending lock, concurrency/lendlock2.c) and by the test
     below. t->epri is written at creation and read by nothing now.
+    Since PEB-1099's S6 it also ends the thread's last stay's count
+    of loans taken back: a load of t->qback, a compare with and
+    perhaps a store to this CPU's ccb.qback_hw, a store of 0 to
+    t->qback, then the call. Assumed, read: t is on no queue there
+    (its three callers hand it a WAKING thread or the pass's
+    outgoing one), so no requeue writes the word meanwhile
+    (runqueue3_zero.lean: a requeue that finds qof changed writes
+    nothing); the mark is this CPU's alone, its callers masked. The
+    emitted enqueue is not touched and knows nothing of the word.
+  scheduler/lender_prims.h's sched_mark_runner and lend_back_panic
+    (PEB-1099's S6; Linear PEB-1169, (b)): the two primitives the
+    emitted relevel and requeue call (scheduler/runqueue3.lean,
+    `.prim`, a step that writes nothing in the model).
+    lend_back_panic is a panic with the thread's id and its count.
+    sched_mark_runner(t), called when the lender's requeue answers
+    0: for each online CPU one aligned load of its ccb.current with
+    no lock; at the one whose current is t, and never the caller's
+    own, lend_epri(t, t->prio) and one aligned load of each queue
+    head better than that level, and smp_send_resched to that CPU
+    if one is not THREAD_NONE. Assumed, read: it takes no lock,
+    writes no word of any model (the ICR's wrmsr apart), and has no
+    loop on another CPU's state: at most smp_online() + 2 * NPRIO
+    loads and the scan's NPRIO trips. Its reads may all be stale;
+    what a stale read costs is in scheduler/INVARIANTS.md, "A
+    runner the requeue cannot reach": nothing proved leans on it.
+    Its length is in the lender's walk, inside the hold of the
+    walk's chain locks (sleep-queue class), preemption off,
+    outside every masked stretch (lender_leave has run): in no
+    bound here, INTR_OFF_MAX does not move, and the walk's bound
+    (PEB-1165) must count it. smp_send_resched there: one wrmsr,
+    no lock, as sched_stub_wake calls it today from wakers that
+    hold a sleep-queue lock with preemption off. Two words beside
+    it, test's: ccb.look_sends, added to at each send (this CPU's
+    alone, preemption being off), and sched_look_off, read first,
+    which the boot word "nolook" sets so that the boot's judge
+    sees the tick's rule alone (start.c; no other writer, by
+    tools/lendersites.py).
+    Checked of the source by every build: one caller each
+    (tools/lendersites.py).
   boot/start.c's requeue exercise (kthread_rqx, kthread_rqx_mover,
     kthread_rqx_yielder, kthread_rqx_pin; PLAN.md, G8p), started
     only by "requeue" on the command line (the boot test's case of
@@ -3991,7 +4032,9 @@ establishes is taken as an axiom by everything that runs after it.
     bracket's two ends, the lent admission (within ADMISSION_MAX,
     lockorder_cost.lean, admission_lent_le), the wait for the
     ticket (the tenures of at most n - 1 others), the requeue's
-    section (requeue_section_bounded), the record and the drop
+    section (requeue_section_bounded: REQUEUE_SECTION_MAX, six
+    steps longer since the count of loans taken back is in it,
+    scheduler/INVARIANTS.md), the record and the drop
     (recordPath, which has no loop; QUEUE_DROP_MAX, by rq_drop,
     the run-queue lock being the newest entry at a lender's depth
     too). It is in no figure of INTR_OFF_MAX yet: the figure is

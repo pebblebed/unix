@@ -73,8 +73,8 @@ theorem loc_unique {s : Sys n} (h : Inv s) {Q : Nat → List Nat} (hQ : QOK s Q)
 
 /-- CPU `c` is at a pc where `CpuOK` reads a word of its thread. -/
 def claims (c : Cpu) : Prop :=
-  (94 ≤ c.pc ∧ c.pc ≤ 108) ∨ (113 ≤ c.pc ∧ c.pc ≤ 137) ∨ (39 ≤ c.pc ∧ c.pc ≤ 43) ∨
-  (152 ≤ c.pc ∧ c.pc ≤ 176)
+  (94 ≤ c.pc ∧ c.pc ≤ 108) ∨ (113 ≤ c.pc ∧ c.pc ≤ 143) ∨ (39 ≤ c.pc ∧ c.pc ≤ 43) ∨
+  (161 ≤ c.pc ∧ c.pc ≤ 185)
 
 theorem claims_inCrit {c : Cpu} (h : claims c) : inCrit c := by
   unfold claims at h; unfold inCrit; omega
@@ -100,11 +100,11 @@ theorem claims_loc {s : Sys n} (h : Inv s) {Q : Nat → List Nat} (hQ : QOK s Q)
   by_cases h3 : (s.cpu c).pc = 119 ∨ (121 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 130) ∨
       (132 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 134)
   · exact Or.inr (Or.inl ⟨rfl, h3⟩)
-  by_cases h4 : (s.cpu c).pc = 131 ∨ (135 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 137)
+  by_cases h4 : (s.cpu c).pc = 131 ∨ (135 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 143)
   · have hm := mem_of_getLast? (hk.last (by omega))
     rw [hk.iIns (by omega)] at hm
     exact Or.inl ⟨_, hk.pRq (by omega), hm⟩
-  by_cases h5 : (s.cpu c).pc = 170 ∨ (174 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 176)
+  by_cases h5 : (s.cpu c).pc = 179 ∨ (183 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 185)
   · have hm := mem_of_getLast? (hk.last (by omega))
     rw [hk.iIns (by omega)] at hm
     exact Or.inl ⟨_, hk.pIns (by omega), hm⟩
@@ -180,17 +180,17 @@ theorem CpuOK.congr {g g' : Store} {Q Q' : Nat → List Nat} {c : Cpu} (h : CpuO
     intro hr lev hl e; rw [e]; exact ⟨hhead hr _ hl, htail hr _ hl, hQ hr _ hl⟩
   have hiRm : (115 ≤ c.pc ∧ c.pc ≤ 124) → _ := fun hp =>
     hi (by unfold inCrit; omega) _ (h.iRm hp).2 (h.iRm hp).1
-  have hiRq : (126 ≤ c.pc ∧ c.pc ≤ 137) → _ := fun hp =>
+  have hiRq : (126 ≤ c.pc ∧ c.pc ≤ 143) → _ := fun hp =>
     hi (by unfold inCrit; omega) _ (h.pRq (by omega)) (h.iIns (by omega))
-  have hiEn : (165 ≤ c.pc ∧ c.pc ≤ 176) → _ := fun hp =>
+  have hiEn : (174 ≤ c.pc ∧ c.pc ≤ 185) → _ := fun hp =>
     hi (by unfold inCrit; omega) _ (h.pIns (by omega)) (h.iIns (by omega))
   have hiPop : (c.pc = 40 ∨ c.pc = 41) → _ := fun hp =>
     hi (by unfold inCrit; omega) _ (h.iPop hp).2 (h.iPop hp).1
-  have hW : (94 ≤ c.pc ∧ c.pc ≤ 108) ∨ (113 ≤ c.pc ∧ c.pc ≤ 137) ∨ (39 ≤ c.pc ∧ c.pc ≤ 43) ∨
-      (152 ≤ c.pc ∧ c.pc ≤ 176) → _ := fun hp => hw hp
+  have hW : (94 ≤ c.pc ∧ c.pc ≤ 108) ∨ (113 ≤ c.pc ∧ c.pc ≤ 143) ∨ (39 ≤ c.pc ∧ c.pc ≤ 43) ∨
+      (161 ≤ c.pc ∧ c.pc ≤ 185) → _ := fun hp => hw hp
   exact {
-    dead := h.dead, t4 := h.t4, t5 := h.t5, pRq := h.pRq, t142 := h.t142, tEnq := h.tEnq,
-    tRun := h.tRun, mode141 := h.mode141, iRm := h.iRm, pv118 := h.pv118, pv120 := h.pv120,
+    dead := h.dead, t4 := h.t4, t5 := h.t5, pRq := h.pRq, t151 := h.t151, tEnq := h.tEnq,
+    tRun := h.tRun, mode150 := h.mode150, iRm := h.iRm, pv118 := h.pv118, pv120 := h.pv120,
     nx122 := h.nx122, nx124 := h.nx124, p27 := h.p27, s25 := h.s25, nx41 := h.nx41,
     iPop := h.iPop, tPop := h.tPop, old47 := h.old47, pIns := h.pIns, iIns := h.iIns
     t63 := h.t63, mode3 := h.mode3, m17 := h.m17, m6 := h.m6, m55 := h.m55, m59 := h.m59,
@@ -242,21 +242,21 @@ theorem CpuOK.congr {g g' : Store} {Q Q' : Nat → List Nat} {c : Cpu} (h : CpuO
       · rw [(hiEn (by omega)).1]; exact h.hh (Or.inl hp)
       · rw [(hiRq (by omega)).1]; exact h.hh (Or.inr hp)
     head0 := fun hp => by
-      rcases (by omega : (165 ≤ c.pc ∧ c.pc ≤ 176) ∨ (126 ≤ c.pc ∧ c.pc ≤ 137)) with a | a
+      rcases (by omega : (174 ≤ c.pc ∧ c.pc ≤ 185) ∨ (126 ≤ c.pc ∧ c.pc ≤ 143)) with a | a
       · rw [(hiEn a).1]; exact h.head0 hp
       · rw [(hiRq a).1]; exact h.head0 hp
     prev0 := fun hp => by rw [(hW (by omega)).2.2.1]; exact h.prev0 hp
     headNe := fun hp => by
-      rcases (by omega : (165 ≤ c.pc ∧ c.pc ≤ 176) ∨ (126 ≤ c.pc ∧ c.pc ≤ 137)) with a | a
+      rcases (by omega : (174 ≤ c.pc ∧ c.pc ≤ 185) ∨ (126 ≤ c.pc ∧ c.pc ≤ 143)) with a | a
       · rw [(hiEn a).1]; exact h.headNe hp
       · rw [(hiRq a).1]; exact h.headNe hp
     tl := fun hp => by
-      rcases (by omega : (165 ≤ c.pc ∧ c.pc ≤ 176) ∨ (126 ≤ c.pc ∧ c.pc ≤ 137)) with a | a
+      rcases (by omega : (174 ≤ c.pc ∧ c.pc ≤ 185) ∨ (126 ≤ c.pc ∧ c.pc ≤ 143)) with a | a
       · rw [(hiEn a).2.1]; exact h.tl hp
       · rw [(hiRq a).2.1]; exact h.tl hp
     prevTl := fun hp => by rw [(hW (by omega)).2.2.1]; exact h.prevTl hp
     last := fun hp => by
-      rcases (by omega : (165 ≤ c.pc ∧ c.pc ≤ 176) ∨ (126 ≤ c.pc ∧ c.pc ≤ 137)) with a | a
+      rcases (by omega : (174 ≤ c.pc ∧ c.pc ≤ 185) ∨ (126 ≤ c.pc ∧ c.pc ≤ 143)) with a | a
       · rw [(hiEn a).2.2]; exact h.last hp
       · rw [(hiRq a).2.2]; exact h.last hp
     lvIns := fun hp => by rw [(hW (by omega)).2.1]; exact h.lvIns hp }

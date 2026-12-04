@@ -220,7 +220,13 @@ theorems (a thread on one is in its wait), not a theorem of one
 program; thread_free panics on a turnstile in use, and, since the
 lending switch (PEB-1099), on a thread that exits enrolled on a
 lock or lent a level (threads/thread_alloc_unit.c: the zeroing of
-its lending counts is the proofs' initial state only then).
+its lending counts is the proofs' initial state only then). The
+record's word qback (thread.h, since PEB-1099's S6: the loans
+taken back from it in its present stay on a run queue) is the run
+queue's, written under the lock of the queue qof names and cleared
+at each enqueue (scheduler/INVARIANTS.md, "A stay on a run queue
+counts its loans taken back"); the reset zeroes it with the rest,
+and a zombie is on no queue.
 
 The same of the scheduler's real program with a thread's making and
 its end in it, and no discipline assumed of the run (life2_thm.lean,

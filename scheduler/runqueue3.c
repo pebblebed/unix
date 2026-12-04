@@ -92,6 +92,7 @@ uint64_t sched_requeue_lent(struct thread *t)
     uint64_t q;
     uint64_t bs;
     uint64_t lv;
+    uint64_t nb;
     on = __atomic_load_n(&t->qof, __ATOMIC_ACQUIRE);
     if (on == 0) {
         rq = 0;
@@ -115,6 +116,12 @@ uint64_t sched_requeue_lent(struct thread *t)
     }
     runqueue_unlink(q, t);
     runqueue_link(q, t, p);
+    if (lv < p) {
+        nb = __atomic_fetch_add(&t->qback, 1, __ATOMIC_ACQ_REL);
+        if (LEND_BACK_MAX < nb + 1) {
+            lend_back_panic(t, nb + 1);
+        }
+    }
     corelock_release(RQ_LOCK(q));
     rq = 1;
     return rq;
@@ -122,9 +129,13 @@ uint64_t sched_requeue_lent(struct thread *t)
 
 void sched_relevel(struct thread *t, uint64_t self)
 {
+    uint64_t rq;
     if (self != 0) {
         __atomic_store_n(&ccb[cpu_id()].need_resched, 1, __ATOMIC_RELEASE);
     } else {
-        (void)lender_requeue(t);
+        rq = lender_requeue(t);
+        if (rq == 0) {
+            sched_mark_runner(t);
+        }
     }
 }

@@ -715,6 +715,14 @@ static void kthread_inversion(void *arg)
  * tick judging by a level the thread no longer has). One line
  * either way; then the two threads are told to stop.
  *
+ * TWO FORMS (Linear PEB-1169, (a) and (b)). As it boots, the
+ * taking back is followed by the look (sched_mark_runner): the
+ * judge of the look is that it sent exactly one reschedule
+ * interrupt for it and the borrower was queued again before that
+ * CPU's second tick. With "nolook" beside it the look does nothing
+ * and the judge is of the tick's rule alone: no send, queued again
+ * within the bound, no tick kept. The line's end says which.
+ *
  * VOID if the borrower was not running at the lent level when the
  * loan was taken back, or if no maker ran on another CPU than the
  * judge's in eight tries. A pass that comes by another road within the
@@ -724,6 +732,34 @@ static void kthread_inversion(void *arg)
  * one without it. */
 #define STALE_BOUND 20
 static bool stale_wanted;
+
+/* "lendback" on the command line: the reporter of the requeue's
+ * count (Linear PEB-1099, S6; threads/thread.h, qback). Each move of
+ * a queued thread to a worse level, a loan taken back, puts it at
+ * the tail of that level; the requeue counts them per stay on a run
+ * queue and panics past LEND_BACK_MAX (scheduler/runqueue.h), and
+ * each enqueue folds the stay's count into its CPU's high-water
+ * mark. This thread prints the largest mark when it rises, so that
+ * a boot's last such line is the most any ended stay held. NOT in
+ * it: a thread still queued when the line is printed. On a boot with
+ * "requeue" the loans are the exercise's, made by hand; on any other
+ * they are the adaptive locks' own. */
+static bool lendback_wanted;
+
+static void kthread_lendback(void *arg)
+{
+    (void)arg;
+    uint64_t said = UINT64_MAX;
+    for (;;) {
+        uint64_t hw = sched_qback_hw();
+        if (hw != said) {
+            printk("lendback: the most loans taken back from one thread in one stay on a run queue, "
+                   "of the stays ended so far: %lu\n", hw);
+            said = hw;
+        }
+        sleep_ticks(20);
+    }
+}
 static uint64_t stale_stop, stale_ran, stale_spins;
 
 static void kthread_stale_busy(void *arg)
@@ -843,21 +879,31 @@ static void kthread_stale(void *arg)
                    __atomic_load_n(&b->qlv, __ATOMIC_ACQUIRE) == 0;
     /* The loan taken back by another thread: counted back, then
      * lend_changed's call for a thread not the caller's own. */
-    __atomic_fetch_add(&b->back[0], 1, __ATOMIC_ACQ_REL);
-    sched_relevel(b, 0);
     uint64_t kept0 = __atomic_load_n(&cx->kept_ticks, __ATOMIC_RELAXED);
     uint64_t ran0 = __atomic_load_n(&stale_ran, __ATOMIC_RELAXED);
+    uint64_t sends0 = sched_look_sends();
+    preempt_disable();                       /* sched_relevel's contract: its caller holds a chain lock */
+    uint64_t t0 = __atomic_load_n(&cx->ticks, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&b->back[0], 1, __ATOMIC_ACQ_REL);
+    sched_relevel(b, 0);
+    preempt_enable();
     /* From here the borrower's level is 2 by its counts. Every tick
      * on its CPU that finds it running, its slice spent, and only
      * the witness's level queued, and lets it run on, counts in
      * kept_ticks: the tick judged it by the level it no longer has. */
+    /* Watched without sleeping, by that CPU's own count of ticks:
+     * the look (sched_mark_runner, called by the relevel above when
+     * the requeue finds the borrower on no queue) asks for the pass
+     * at once, the tick's rule at the next tick, and the line says
+     * how many of that CPU's ticks came first. */
     uint64_t waited = 0;
     while (waited < STALE_BOUND &&
            __atomic_load_n(&b->state, __ATOMIC_ACQUIRE) == THREAD_RUNNING &&
            __atomic_load_n(&b->qlv, __ATOMIC_ACQUIRE) == 0) {
-        sleep_ticks(1);
-        waited++;
+        pause();
+        waited = __atomic_load_n(&cx->ticks, __ATOMIC_RELAXED) - t0;
     }
+    uint64_t sends1 = sched_look_sends();
     uint64_t qlv = __atomic_load_n(&b->qlv, __ATOMIC_ACQUIRE);
     uint64_t now = lend_epri(b, b->prio);
     uint64_t kept1 = __atomic_load_n(&cx->kept_ticks, __ATOMIC_RELAXED);
@@ -866,13 +912,14 @@ static void kthread_stale(void *arg)
     printk("stale: a level-2 borrower pinned on cpu %lu, lent level 0 and running at it, a level-1 yielder "
            "pinned there; the loan taken back by another thread: %s (%lu ticks of %u at the lent level after "
            "it; the cpu's kept ticks %lu more; the borrower's qlv %lu, its level by its counts %lu; the "
-           "yielder's turns %lu before, %lu after; %lu spins)\n",
+           "yielder's turns %lu before, %lu after; %lu spins; the look %s, %lu sent)\n",
            x,
            !running ? "VOID, the borrower was not running at the lent level when the loan was taken back"
            : stale ? "the borrower ran on at the level it no longer has"
            : "the borrower was queued again at its own level",
            waited, (unsigned)STALE_BOUND, kept1 - kept0, qlv, now, ran0, ran1 - ran0,
-           __atomic_load_n(&stale_spins, __ATOMIC_RELAXED));
+           __atomic_load_n(&stale_spins, __ATOMIC_RELAXED),
+           __atomic_load_n(&sched_look_off, __ATOMIC_RELAXED) != 0 ? "off" : "on", sends1 - sends0);
     __atomic_store_n(&stale_stop, 1, __ATOMIC_RELEASE);
     thread_exit();
 }
@@ -2336,6 +2383,10 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     selftest(cmdline);
     if (strstr(cmdline, "storm") != NULL)
         storm_wanted = mt_skip = true;       /* the boot test's storm case */
+    if (strstr(cmdline, "nolook") != NULL)   /* selftest=stale's second form: the tick's rule alone */
+        __atomic_store_n(&sched_look_off, 1, __ATOMIC_RELEASE);
+    if (strstr(cmdline, "lendback") != NULL)
+        lendback_wanted = true;              /* the reporter of the requeue's count */
     if (strstr(cmdline, "requeue") != NULL)
         rqx_wanted = mt_skip = true;         /* the boot test's requeue case */
     if (strstr(cmdline, "fusetest") != NULL)
@@ -2416,6 +2467,8 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
         thread_create("inversion", kthread_inversion, NULL, 1);
     if (stale_wanted)
         thread_create_pinned("stale", kthread_stale, NULL, 1);
+    if (lendback_wanted)
+        thread_create("lendback", kthread_lendback, NULL, 1);
     if (storm_wanted)
         thread_create_pinned("storm", kthread_storm, NULL, 1);
     if (rqx_wanted)

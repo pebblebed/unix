@@ -5,8 +5,8 @@ import scheduler.runqueue3_fr
 # scheduler/runqueue3_lock.lean
 
 The steps of scheduler/runqueue3.lean's program on the lock words:
-the three fetch-adds that take a ticket (pcs 81, 20, 145) and the
-five that serve the next (89, 108, 137, 48, 177). Each keeps the
+the three fetch-adds that take a ticket (pcs 81, 20, 154) and the
+five that serve the next (89, 108, 143, 48, 186). Each keeps the
 invariant of scheduler/runqueue3_inv.lean (`inv_pcN`). The list
 facts do not read the lock words (`QOK.g_congr`), and the lock
 invariant is the first runqueue.lean's, taken and served.
@@ -26,53 +26,54 @@ open Model
 variable {n : Nat}
 
 /-- Two stores that agree off the lock words and the words no clause
-of the lists reads: the lending counts, need-resched, and the bases
-(a base is read as a level: `Inv.frame` asks for the bound). -/
+of the lists reads: the lending counts, need-resched, the bases (a
+base is read as a level: `Inv.frame` asks for the bound), and the
+requeue's count of loans taken back. -/
 def SameQ (g g' : Store) : Prop :=
   ∀ a i, a ≠ "lk_next" → a ≠ "lk_owner" → a ≠ "lent" → a ≠ "back" → a ≠ "need_resched" →
-    a ≠ "prio" → g' a i = g a i
+    a ≠ "prio" → a ≠ "qback" → g' a i = g a i
 
 theorem CpuOK.g_congr {g g' : Store} {Q : Nat → List Nat} {c : Cpu} (h : CpuOK g Q c)
     (hs : SameQ g g') : CpuOK g' Q c := by
-  have e1 : ∀ i, g' "qof" i = g "qof" i := fun i => hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-  have e2 : ∀ i, g' "qlv" i = g "qlv" i := fun i => hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-  have e3 : ∀ i, g' "qprev" i = g "qprev" i := fun i => hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-  have e4 : ∀ i, g' "qnext" i = g "qnext" i := fun i => hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-  have e5 : ∀ i, g' "qhead" i = g "qhead" i := fun i => hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-  have e6 : ∀ i, g' "qtail" i = g "qtail" i := fun i => hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+  have e1 : ∀ i, g' "qof" i = g "qof" i := fun i => hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+  have e2 : ∀ i, g' "qlv" i = g "qlv" i := fun i => hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+  have e3 : ∀ i, g' "qprev" i = g "qprev" i := fun i => hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+  have e4 : ∀ i, g' "qnext" i = g "qnext" i := fun i => hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+  have e5 : ∀ i, g' "qhead" i = g "qhead" i := fun i => hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+  have e6 : ∀ i, g' "qtail" i = g "qtail" i := fun i => hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
   simp only [cpuOK_iff, found, notFound, emptyBelow, e1, e2, e3, e4, e5, e6] at h ⊢
   exact h
 
 theorem RoleOK.g_congr {g g' : Store} {c : Cpu} (h : RoleOK g c) (hs : SameQ g g') :
     RoleOK g' c := by
-  have e : ∀ i, g' "state" i = g "state" i := fun i => hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+  have e : ∀ i, g' "state" i = g "state" i := fun i => hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
   simp only [RoleOK, e] at h ⊢; exact h
 
 theorem QOK.g_congr {s : Sys n} {Q : Nat → List Nat} (h : QOK s Q) {g' : Store}
     (hs : SameQ s.g g') : QOK { s with g := g' } Q where
   chain := fun i => by
     show Chain (Nxt _) (g' "qhead" i) (Q i)
-    rw [hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]
-    exact (h.chain i).congr_on fun a _ b => by simp [Nxt, hs "qnext" a (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]
+    rw [hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]
+    exact (h.chain i).congr_on fun a _ b => by simp [Nxt, hs "qnext" a (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]
   nodup := h.nodup
   disj := h.disj
   tail := fun i a hl hns => by
-    show g' "qtail" i = a; rw [hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact h.tail i a hl hns
+    show g' "qtail" i = a; rw [hs _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact h.tail i a hl hns
   mirror := fun i l1 b l2 e hns => by
-    show g' "qprev" b = _; rw [hs _ b (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact h.mirror i l1 b l2 e hns
+    show g' "qprev" b = _; rw [hs _ b (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact h.mirror i l1 b l2 e hns
   memOf := fun q p τ hp hm hns => by
     show g' "qof" τ = _ ∧ g' "qlv" τ = _
-    rw [hs _ τ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hs _ τ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]
+    rw [hs _ τ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hs _ τ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]
     exact h.memOf q p τ hp hm hns
   ofMem := fun τ h0 hns => by
-    have e1 := hs "qof" τ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-    have e2 := hs "qlv" τ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    have e1 := hs "qof" τ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    have e2 := hs "qlv" τ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     show g' "qlv" τ < _ ∧ τ ∈ Q ((g' "qof" τ - 1) * NPRIO + g' "qlv" τ)
     rw [e1, e2]; exact h.ofMem τ (by rw [← e1]; exact h0) hns
   memS := fun i τ hm hni => by
     show g' "state" τ = RUNNABLE ∧ _
-    rw [hs _ τ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact h.memS i τ hm hni
-  runQ := fun τ hst => h.runQ τ (by rw [← hs "state" τ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hst)
+    rw [hs _ τ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact h.memS i τ hm hni
+  runQ := fun τ hst => h.runQ τ (by rw [← hs "state" τ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hst)
   ownNQ := h.ownNQ
   movNQ := h.movNQ
   cpus := fun c => (h.cpus c).g_congr hs
@@ -96,7 +97,7 @@ theorem Inv.frame {s : Sys n} (k : Fin n) (c' : Cpu) (g' : Store) (h : Inv s)
     (hcpu : ∀ Q, QOK s Q → CpuOK s.g Q c') :
     Inv { s with g := g', cpu := upd s.cpu k c' } := by
   obtain ⟨Q, hQ⟩ := h.q
-  have est : ∀ τ, g' "state" τ = s.g "state" τ := fun τ => hs _ τ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+  have est : ∀ τ, g' "state" τ = s.g "state" τ := fun τ => hs _ τ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
   refine ⟨ids_upd k c' h.ids hid, hlock,
           all_upd (s := { s with g := g' }) (P := fun c => RoleOK g' c)
             (fun c => (h.roles c).g_congr hs) (hrole.g_congr hs),
@@ -210,7 +211,7 @@ macro "frame_step" k:ident h:ident hp:ident lk:term : tactic =>
       have hk := hQ0.cpus $k
       simp [cpuOK_iff, found, notFound, NPRIO, NTHREADS, $hp:ident, upd_apply] at hk
       refine Inv.frame $k _ _ $h
-        (fun a i h1 h2 h3 h4 h5 h6 => by simp [Store.set_def, h1, h2, h3, h4, h5, h6])
+        (fun a i h1 h2 h3 h4 h5 h6 h7 => by simp [Store.set_def, h1, h2, h3, h4, h5, h6, h7])
         (fun τ => by simpa [Store.set_def] using ($h).prio τ) rfl
         ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ $lk ?_ ?_
       · intro τ
@@ -238,7 +239,7 @@ macro "frame_stepP" k:ident h:ident hp:ident lk:term:max pr:term:max : tactic =>
       have hk := hQ0.cpus $k
       simp [cpuOK_iff, found, notFound, NPRIO, NTHREADS, $hp:ident, upd_apply] at hk
       refine Inv.frame $k _ _ $h
-        (fun a i h1 h2 h3 h4 h5 h6 => by simp [Store.set_def, h1, h2, h3, h4, h5, h6])
+        (fun a i h1 h2 h3 h4 h5 h6 h7 => by simp [Store.set_def, h1, h2, h3, h4, h5, h6, h7])
         $pr rfl
         ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ $lk ?_ ?_
       · intro τ
@@ -283,12 +284,12 @@ theorem inv_pc20 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
   frame_step k h hp (LockInv.take k _ h.lock (by simp) (by simp)
     (by simp [inCrit]) (by simp [freshSv]))
 
-theorem inv_pc145 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 145) : Inv (step prog s k v) := by
+theorem inv_pc154 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 154) : Inv (step prog s k v) := by
   have e : step prog s k v =
       { s with g := s.g.set "lk_next" ((s.cpu k).l "q") (s.g "lk_next" ((s.cpu k).l "q") + 1),
                cpu := upd s.cpu k
-                 { s.cpu k with pc := 146, l := upd (s.cpu k).l "tk" (s.g "lk_next" ((s.cpu k).l "q")) } } := by
+                 { s.cpu k with pc := 155, l := upd (s.cpu k).l "tk" (s.g "lk_next" ((s.cpu k).l "q")) } } := by
     step_simp hp
   rw [e]
   frame_step k h hp (LockInv.take k _ h.lock (by simp) (by simp)
@@ -316,12 +317,12 @@ theorem inv_pc108 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
   frame_step k h hp (LockInv.serve k _ h.lock (by unfold inCrit; omega) (by simp [holding])
     (by simp [freshSv]))
 
-theorem inv_pc137 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 137) : Inv (step prog s k v) := by
+theorem inv_pc143 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 143) : Inv (step prog s k v) := by
   have e : step prog s k v =
       { s with g := s.g.set "lk_owner" ((s.cpu k).l "q") (s.g "lk_owner" ((s.cpu k).l "q") + 1),
                cpu := upd s.cpu k
-                 { s.cpu k with pc := 138, l := upd (s.cpu k).l "_" (s.g "lk_owner" ((s.cpu k).l "q")) } } := by
+                 { s.cpu k with pc := 144, l := upd (s.cpu k).l "_" (s.g "lk_owner" ((s.cpu k).l "q")) } } := by
     step_simp hp
   rw [e]
   frame_step k h hp (LockInv.serve k _ h.lock (by unfold inCrit; omega) (by simp [holding])
@@ -338,12 +339,12 @@ theorem inv_pc48 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
   frame_step k h hp (LockInv.serve k _ h.lock (by unfold inCrit; omega) (by simp [holding])
     (by simp [freshSv]))
 
-theorem inv_pc177 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 177) : Inv (step prog s k v) := by
+theorem inv_pc186 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 186) : Inv (step prog s k v) := by
   have e : step prog s k v =
       { s with g := s.g.set "lk_owner" ((s.cpu k).l "q") (s.g "lk_owner" ((s.cpu k).l "q") + 1),
                cpu := upd s.cpu k
-                 { s.cpu k with pc := 178, l := upd (s.cpu k).l "_" (s.g "lk_owner" ((s.cpu k).l "q")) } } := by
+                 { s.cpu k with pc := 187, l := upd (s.cpu k).l "_" (s.g "lk_owner" ((s.cpu k).l "q")) } } := by
     step_simp hp
   rw [e]
   frame_step k h hp (LockInv.serve k _ h.lock (by unfold inCrit; omega) (by simp [holding])
@@ -372,6 +373,18 @@ theorem inv_pc69 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
       { s with g := s.g.set "back" ((s.cpu k).l "t" * 4 + (s.cpu k).l "pl") (s.g "back" ((s.cpu k).l "t" * 4 + (s.cpu k).l "pl") + 1),
                cpu := upd s.cpu k
                  { s.cpu k with pc := 70, l := upd (s.cpu k).l "_" (s.g "back" ((s.cpu k).l "t" * 4 + (s.cpu k).l "pl")) } } := by
+    step_simp hp
+  rw [e]
+  frame_step k h hp (by lock_same k h hp)
+
+/-- The requeue's count of a loan taken back: one add to a word no
+clause reads. -/
+theorem inv_pc138 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 138) : Inv (step prog s k v) := by
+  have e : step prog s k v =
+      { s with g := s.g.set "qback" ((s.cpu k).l "t") (s.g "qback" ((s.cpu k).l "t") + 1),
+               cpu := upd s.cpu k
+                 { s.cpu k with pc := 139, l := upd (s.cpu k).l "nb" (s.g "qback" ((s.cpu k).l "t")) } } := by
     step_simp hp
   rw [e]
   frame_step k h hp (by lock_same k h hp)

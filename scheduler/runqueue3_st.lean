@@ -6,7 +6,7 @@ import scheduler.runqueue3_fr
 
 The steps of scheduler/runqueue3.lean's program on a state word: the
 wake CAS (pc 10), the claim CAS (46), the block store (57) and the
-enqueue's RUNNABLE store (176). Each keeps the invariant of
+enqueue's RUNNABLE store (185). Each keeps the invariant of
 scheduler/runqueue3_inv.lean (`inv_pcN`), by `Inv.state_step`: the
 CPU that writes a thread's state word is the only one that owns or
 moves the thread, before and after.
@@ -282,15 +282,15 @@ theorem inv_pc57 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
   have hk := hK
   (cpu_eval hp hk) <;> first | exact hk | omega | (simp_all; done)
 
-theorem inv_pc176 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 176) : Inv (step prog s k v) := by
+theorem inv_pc185 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 185) : Inv (step prog s k v) := by
   obtain ⟨Q, hQ⟩ := h.q
   have hK := hQ.cpus k
   have hlast := hK.last (by omega)
   have e : step prog s k v =
       { s with g := s.g.set "state" ((s.cpu k).l "t") (2),
                cpu := upd s.cpu k
-                 { s.cpu k with pc := 177 } } := by
+                 { s.cpu k with pc := 186 } } := by
     step_simp hp
   rw [e]
   have hown : own (s.cpu k) ((s.cpu k).l "t") :=

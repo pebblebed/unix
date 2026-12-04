@@ -154,6 +154,14 @@ uint64_t sched_below_ticks(void);
 /* Those that found the running thread's slice spent and only a worse
  * level queued there: the thread ran on. */
 uint64_t sched_kept_ticks(void);
+uint64_t sched_qback_hw(void);
+/* The look at a runner the requeue cannot reach (lender_prims.h,
+ * sched_mark_runner): how many reschedule interrupts it has sent,
+ * over all CPUs; and a word that turns the look off, set only by
+ * the boot word "nolook", so that the boot's judge can see the
+ * tick's rule alone. 0 in every other boot. */
+uint64_t sched_look_sends(void);
+extern uint64_t sched_look_off;
 
 /* Called by entry.S after the dispatcher, interrupts masked: preempt
  * if need-resched is set and preemption is enabled. */

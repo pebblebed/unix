@@ -96,7 +96,7 @@ def load_prog(name, length):
     assert len(prog) == length, len(prog)
     return prog
 
-NEW = load_prog('runqueue3.lean', 181)
+NEW = load_prog('runqueue3.lean', 190)
 OLD = load_prog('runqueue2.lean', 143)
 
 NPRIO, NQ, NT = 4, 3, 6
@@ -205,11 +205,11 @@ def chain(g, i):
 
 def holding(c):
     pc = c['pc']
-    return rg(pc, 82, 89) or rg(pc, 94, 108) or rg(pc, 113, 137) or rg(pc, 21, 48) or rg(pc, 146, 177)
-def fresh_sv(c): return c['pc'] in (83, 86, 22, 25, 147, 150)
+    return rg(pc, 82, 89) or rg(pc, 94, 108) or rg(pc, 113, 143) or rg(pc, 21, 48) or rg(pc, 155, 186)
+def fresh_sv(c): return c['pc'] in (83, 86, 22, 25, 156, 159)
 def in_crit(c):
     pc = c['pc']
-    return rg(pc, 87, 89) or rg(pc, 94, 108) or rg(pc, 113, 137) or rg(pc, 26, 48) or rg(pc, 151, 177)
+    return rg(pc, 87, 89) or rg(pc, 94, 108) or rg(pc, 113, 143) or rg(pc, 26, 48) or rg(pc, 160, 186)
 def arr(c):
     pc = c['pc']
     return (pc == 11 and L_(c, 'old') == BLOCKED) or pc in (12, 13, 14) or (pc in (15, 17) and L_(c, 'mode') == 1)
@@ -218,28 +218,28 @@ def run(c):
     pc = c['pc']; m = L_(c, 'mode')
     return L_(c, 't') != 0 and (rg(pc, 47, 57) or pc == 60 or (pc == 61 and m in (1, 3))
                                  or (rg(pc, 63, 70) and m == 3)
-                                 or (pc in (71, 72, 73, 140) and L_(c, 'self') == 1))
-def pre(c): return c['pc'] in (63, 141, 142) and L_(c, 'mode') == 1
-def enq(c): return rg(c['pc'], 143, 176)
+                                 or (pc in (71, 72, 73, 149) and L_(c, 'self') == 1))
+def pre(c): return c['pc'] in (63, 150, 151) and L_(c, 'mode') == 1
+def enq(c): return rg(c['pc'], 152, 185)
 def own(c): return arr(c) or popped(c) or run(c) or pre(c) or enq(c)
-def ins_done(c): return c['pc'] in (170, 174, 175, 176)
+def ins_done(c): return c['pc'] in (179, 183, 184, 185)
 def moving(c):
     pc = c['pc']
     return pc == 119 or rg(pc, 121, 130) or rg(pc, 132, 134)
-def linking(c): return c['pc'] in (170, 174, 175, 131, 135, 136)
+def linking(c): return c['pc'] in (179, 183, 184, 131, 135, 136)
 def publishing(c):
     pc = c['pc']
-    return rg(pc, 152, 169) or rg(pc, 171, 173)
+    return rg(pc, 161, 178) or rg(pc, 180, 182)
 def unlinked(c): return rg(c['pc'], 40, 43) or moving(c) or publishing(c)
 def stale(c):
     pc = c['pc']
-    return pc in (170, 174, 131, 135, 122) or (pc in (119, 121) and L_(c, 'nx') == 0)
+    return pc in (179, 183, 131, 135, 122) or (pc in (119, 121) and L_(c, 'nx') == 0)
 def prev_stale(c): return c['pc'] in (119, 121, 124, 40, 41)
 def lender(c):
     "past the add of a count of a thread that is not its own"
     pc = c['pc']
     return (pc in (68, 70) and L_(c, 'mode') == 2) or (pc == 71 and L_(c, 'mode') == 2) \
-        or (rg(pc, 74, 139) and L_(c, 'self') == 0)
+        or (rg(pc, 74, 145) and L_(c, 'self') == 0)
 
 def empty_below(g, q, m): return all(gget(g, ('qhead', q * NPRIO + x)) == 0 for x in range(m))
 def found(g, c):
@@ -250,9 +250,9 @@ def not_found(g, c):
     return L_(c, 't') == 0 and L_(c, 'p') <= NPRIO and empty_below(g, L_(c, 'q'), L_(c, 'p'))
 
 def scan_pcs(pc):
-    "the scan's base in this CPU's call, or None: the requeue's (95), the enqueue's (153)"
+    "the scan's base in this CPU's call, or None: the requeue's (95), the enqueue's (162)"
     if rg(pc, 95, 105): return 95
-    if rg(pc, 153, 163): return 153
+    if rg(pc, 162, 172): return 162
     return None
 
 def cpu_ok(g, Q, c):
@@ -266,8 +266,8 @@ def cpu_ok(g, Q, c):
         return any((Qi[k - 1] if k else 0) == pv and (Qi[k] if k < len(Qi) else 0) == nx
                    for k in range(len(Qi) + 1))
     cl = [
-        ('dead', True, lambda: pc not in (78, 93, 102, 112, 160)),
-        ('mode141', pc == 141, lambda: l('mode') <= 1),
+        ('dead', True, lambda: pc not in (78, 93, 102, 112, 169)),
+        ('mode150', pc == 150, lambda: l('mode') <= 1),
         ('mode3', pc in (6, 15, 17, 55, 59, 61, 63) or rg(pc, 64, 70), lambda: l('mode') <= 3),
         ('m17', pc in (15, 17), lambda: l('mode') <= 1),
         ('m6', pc == 6, lambda: l('mode') == 2),
@@ -277,16 +277,16 @@ def cpu_ok(g, Q, c):
         ('m64', rg(pc, 64, 70), lambda: 2 <= l('mode')),
         ('selfM', pc == 71, lambda: l('self') + 2 == l('mode') and l('mode') <= 3),
         ('self1', pc in (72, 73), lambda: l('self') == 1),
-        ('self0', rg(pc, 74, 139), lambda: l('self') == 0),
-        ('selfB', pc == 140, lambda: l('self') <= 1),
+        ('self0', rg(pc, 74, 148), lambda: l('self') == 0),
+        ('selfB', pc == 149, lambda: l('self') <= 1),
         ('t4', pc in (4, 9), lambda: t < NT),
-        ('t5', pc in (5, 6) or rg(pc, 10, 17) or rg(pc, 64, 141), lambda: 1 <= t),
+        ('t5', pc in (5, 6) or rg(pc, 10, 17) or rg(pc, 64, 150), lambda: 1 <= t),
         ('t63', pc == 63 and l('mode') > 1, lambda: 1 <= t),
         ('bp13', pc == 13, lambda: l('bp') < NPRIO),
-        ('pRq', pc == 101 or rg(pc, 106, 139), lambda: p < NPRIO),
+        ('pRq', pc == 101 or rg(pc, 106, 145), lambda: p < NPRIO),
         ('on88', pc == 88 and l('on') == q + 1, lambda: G('qof', t) == q + 1),
-        ('ofRq', rg(pc, 94, 108) or rg(pc, 113, 137), lambda: G('qof', t) == q + 1),
-        ('ofEnq', rg(pc, 152, 176), lambda: G('qof', t) == q + 1),
+        ('ofRq', rg(pc, 94, 108) or rg(pc, 113, 143), lambda: G('qof', t) == q + 1),
+        ('ofEnq', rg(pc, 161, 185), lambda: G('qof', t) == q + 1),
         ('bsB', sb is not None, lambda: l('bs') < NPRIO),
         ('sqB', sb is not None and (2 <= so <= 5 or so == 8), lambda: l('sq') < l('bs')),
         ('lv107', pc in (107, 114), lambda: lv == G('qlv', t)),
@@ -300,8 +300,8 @@ def cpu_ok(g, Q, c):
         ('gap', pc in (119, 121, 122, 124), gap),
         ('nx122', pc == 122, lambda: nx == 0),
         ('nx124', pc == 124, lambda: nx != 0),
-        ('t142', pc in (63, 142) and l('mode') == 1, lambda: t != 0),
-        ('tEnq', rg(pc, 143, 176), lambda: t != 0),
+        ('t151', pc in (63, 151) and l('mode') == 1, lambda: t != 0),
+        ('tEnq', rg(pc, 152, 185), lambda: t != 0),
         ('tRun', rg(pc, 51, 61), lambda: t != 0),
         ('s21', pc in (28, 36), lambda: not_found(g, c) or found(g, c)),
         ('s22', pc == 29, lambda: not_found(g, c) and p < NPRIO),
@@ -323,17 +323,17 @@ def cpu_ok(g, Q, c):
         ('tPop', rg(pc, 40, 44) or pc == 46, lambda: t != 0),
         ('old47', pc == 47, lambda: l('old') == RUNNABLE),
         ('p27', pc == 27, lambda: p == 0),
-        ('pIns', pc == 159 or rg(pc, 164, 176), lambda: p < NPRIO),
-        ('iIns', rg(pc, 165, 176) or rg(pc, 126, 137), lambda: i == q * NPRIO + p),
-        ('next0', rg(pc, 166, 176) or rg(pc, 127, 136), lambda: G('qnext', t) == 0),
-        ('hh', pc in (167, 128), lambda: l('hh') == G('qhead', i)),
-        ('head0', pc in (168, 169, 129, 130), lambda: G('qhead', i) == 0),
-        ('prev0', pc in (169, 130), lambda: G('qprev', t) == 0),
-        ('headNe', pc in (171, 172, 173, 132, 133, 134), lambda: G('qhead', i) != 0),
-        ('tl', pc in (172, 173, 133, 134), lambda: l('tl') == G('qtail', i)),
-        ('prevTl', pc in (173, 134), lambda: G('qprev', t) == l('tl')),
-        ('last', pc in (170, 174, 175, 176, 131, 135, 136, 137), lambda: last == t),
-        ('lvIns', pc in (176, 137), lambda: G('qlv', t) == p),
+        ('pIns', pc == 168 or rg(pc, 173, 185), lambda: p < NPRIO),
+        ('iIns', rg(pc, 174, 185) or rg(pc, 126, 143), lambda: i == q * NPRIO + p),
+        ('next0', rg(pc, 175, 185) or rg(pc, 127, 136), lambda: G('qnext', t) == 0),
+        ('hh', pc in (176, 128), lambda: l('hh') == G('qhead', i)),
+        ('head0', pc in (177, 178, 129, 130), lambda: G('qhead', i) == 0),
+        ('prev0', pc in (178, 130), lambda: G('qprev', t) == 0),
+        ('headNe', pc in (180, 181, 182, 132, 133, 134), lambda: G('qhead', i) != 0),
+        ('tl', pc in (181, 182, 133, 134), lambda: l('tl') == G('qtail', i)),
+        ('prevTl', pc in (182, 134), lambda: G('qprev', t) == l('tl')),
+        ('last', pc in (179, 183, 184, 185, 131, 135, 136) or rg(pc, 137, 143), lambda: last == t),
+        ('lvIns', pc == 185 or rg(pc, 137, 143), lambda: G('qlv', t) == p),
     ]
     for name, when, what in cl:
         if when and not what():
@@ -383,7 +383,7 @@ def inv(g, cpus):
         if own(c) and not ins_done(c) and t in where: raise Bad(f'QOK.ownNQ: cpu {a}')
         if moving(c) and t in where: raise Bad(f'QOK.movNQ: cpu {a}')
         cpu_ok(g, Q, c)
-        if c['pc'] in (108, 137):
+        if c['pc'] in (108, 143):
             i = L_(c, 'q') * NPRIO + L_(c, 'p')
             if not (t in Q[i] and G('qof', t) == L_(c, 'q') + 1 and G('qlv', t) == L_(c, 'p')
                     and G('state', t) == RUNNABLE):
@@ -414,7 +414,7 @@ def inv(g, cpus):
 
 # The level's layer (runqueue3_lent.lean). A CPU inside a lock section
 # with thread t, from its entry to its store of qlv (the requeue's 94
-# to 107 and 113 to 136, the enqueue's 152 to 175), is `Sound` when
+# to 107 and 113 to 136, the enqueue's 161 to 184), is `Sound` when
 # what its scan has read so far is what memory says now: the levels
 # passed have equal counts, a count in hand is the word's, and past
 # the scan `p` is the level. A lender outside the section is `Owing`:
@@ -424,11 +424,11 @@ def inv(g, cpus):
 
 def in_phase(c):
     pc = c['pc']
-    return rg(pc, 94, 107) or rg(pc, 113, 136) or rg(pc, 152, 175)
+    return rg(pc, 94, 107) or rg(pc, 113, 136) or rg(pc, 161, 184)
 
 def sound(g, c):
     pc = c['pc']; t = L_(c, 't'); base = gget(g, ('prio', t))
-    if pc in (94, 152): return True
+    if pc in (94, 161): return True
     sb = scan_pcs(pc)
     if sb is None:
         return L_(c, 'p') == best(g, t, base)
@@ -461,7 +461,7 @@ def owing(g, c):
 def inside(c):
     "runqueue3_lent.lean's `inside`"
     pc = c['pc']
-    return (pc in (68, 70, 71) and L_(c, 'mode') == 2) or rg(pc, 74, 136) or rg(pc, 152, 175)
+    return (pc in (68, 70, 71) and L_(c, 'mode') == 2) or rg(pc, 74, 136) or rg(pc, 161, 184)
 
 def lent_queued(g, cpus):
     for t in range(1, NT + 1):
@@ -488,7 +488,7 @@ def check_new(s):
     inv(g, cpus)
     level_layer(g, cpus)
     for c in cpus:      # the releaser's mark, in memory once its store has drained
-        if c['pc'] in (73, 140) and L_(c, 'self') == 1 and gget(g, ('need_resched', c['id'])) != 1:
+        if c['pc'] in (73, 149) and L_(c, 'self') == 1 and gget(g, ('need_resched', c['id'])) != 1:
             raise Bad(f'a releaser at {c["pc"]} is not marked')
 
 # ---- the present text: runqueue2.lean's listing, the level read
@@ -499,7 +499,7 @@ BASE_OLD = {t: (t - 1) % NPRIO for t in range(1, NT + 1)}
 def old_inside(c):
     "from the count's add (made with the choice of p at 5) to the requeue's return; an enqueue from its read"
     pc = c['pc']
-    return rg(pc, 6, 61) or rg(pc, 117, 137)
+    return rg(pc, 6, 61) or rg(pc, 117, 143)
 
 def check_old(s):
     g = s['g']
@@ -528,15 +528,15 @@ def old_step(s, k, v, bump=None):
 def mutant(name):
     P = list(NEW)
     if name == 'plain':
-        assert P[151][0] == '.xchg'
-        P[151] = ('.store', P[151][2], P[151][3])
+        assert P[160][0] == '.xchg'
+        P[160] = ('.store', P[160][2], P[160][3])
     elif name == 'late':
-        # the scan (152 to 163) before the exchange: the exchange moves to 163's place
-        x = P[151]; P[151:163] = P[152:164]; P[163] = x
-        for i in range(151, 163):
+        # the scan (161 to 172) before the exchange: the exchange moves to 172's place
+        x = P[160]; P[160:172] = P[161:173]; P[172] = x
+        for i in range(160, 172):
             ins = P[i]
-            if ins[0] == '.br': P[i] = ('.br', ins[1], ins[2] - 1 if ins[2] != 164 else 163)
-            elif ins[0] == '.jmp': P[i] = ('.jmp', ins[1] - 1 if ins[1] != 164 else 163)
+            if ins[0] == '.br': P[i] = ('.br', ins[1], ins[2] - 1 if ins[2] != 173 else 172)
+            elif ins[0] == '.jmp': P[i] = ('.jmp', ins[1] - 1 if ins[1] != 173 else 172)
     elif name == 'clear':
         # qof cleared when the removal's last store is done, set at the insert's last
         pass
@@ -580,7 +580,7 @@ def one_run(seed, n, steps, stats, tso, mut=None):
             continue
         if rnd.random() < 0.002:
             stall[k] = rnd.randrange(50, 600)
-        elif pc in (75, 79, 80, 81, 152, 164, 106, 125) and rnd.random() < 0.3:
+        elif pc in (75, 79, 80, 81, 161, 173, 106, 125) and rnd.random() < 0.3:
             stall[k] = rnd.randrange(5, 200)
         if stall[k]:
             continue
@@ -591,7 +591,7 @@ def one_run(seed, n, steps, stats, tso, mut=None):
                 b = ev(c, ins[2])
                 v = v % {64: NT, 16: NQ}.get(b, b)
                 if pc in (3, 8) and rnd.random() < 0.7: v = v % 2      # crowd two threads
-            if pc == 137: stats['moved'] += 1
+            if pc == 143: stats['moved'] += 1
             elif pc == 76: stats['off'] += 1
             elif pc == 89: stats['left'] += 1
             elif pc == 108: stats['same'] += 1
@@ -673,10 +673,10 @@ def sched_two_lenders(old, **kw):
         d.to(1, 62, op=2, t=T - 1, w=0, pl=0); d.to(1, 0)  # B: lent[T][0], reads 0, requeues
         d.to(0, 62); d.to(0, 0)                            # A requeues at 1
     else:
-        d.to(0, 177, op=0, t=T - 1, bp=3, q=0); d.to(0, 0)
+        d.to(0, 186, op=0, t=T - 1, bp=3, q=0); d.to(0, 0)
         d.to(0, 80, op=2, t=T - 1, w=0, pl=1)              # A: lent[T][1], has read qof, before its lock
-        d.to(1, 140, op=2, t=T - 1, w=0, pl=0); d.to(1, 0)
-        d.to(0, 140); d.to(0, 0)
+        d.to(1, 149, op=2, t=T - 1, w=0, pl=0); d.to(1, 0)
+        d.to(0, 149); d.to(0, 0)
     d.settle()
     return gget(d.s['g'], ('qlv', T))
 
@@ -688,10 +688,10 @@ def sched_lender_enqueue(old, **kw):
         d.to(1, 62, op=2, t=T - 1, w=0, pl=0); d.to(1, 0)  # the lender: qof is 0, returns 0
         d.to(0, 0, q=0)                                    # the enqueue inserts at 3
     else:
-        d.to(0, 164, op=0, t=T - 1, bp=3, q=0)             # exchanged qof, scanned (3), before the insert
-        d.to(1, (80, 140), op=2, t=T - 1, w=0, pl=0)       # the lender reads qof: the queue's
+        d.to(0, 173, op=0, t=T - 1, bp=3, q=0)             # exchanged qof, scanned (3), before the insert
+        d.to(1, (80, 149), op=2, t=T - 1, w=0, pl=0)       # the lender reads qof: the queue's
         d.to(0, 0)                                         # the enqueue inserts at 3 and releases
-        d.to(1, 140); d.to(1, 0)                           # the lender requeues at 0
+        d.to(1, 149); d.to(1, 0)                           # the lender requeues at 0
     d.settle()
     return gget(d.s['g'], ('qlv', T))
 
@@ -704,28 +704,28 @@ def sched_lender_mover(old, **kw):
         d.to(1, 62, op=2, t=T - 1, w=0, pl=0); d.to(1, 0)  # B: qof is 0, returns 0
         d.to(0, 62); d.to(0, 0)
     else:
-        d.to(0, 177, op=0, t=T - 1, bp=3, q=0); d.to(0, 0)
+        d.to(0, 186, op=0, t=T - 1, bp=3, q=0); d.to(0, 0)
         d.to(0, 125, op=2, t=T - 1, w=0, pl=1)             # A: unlinked T; qof still names the queue
         d.to(1, 80, op=2, t=T - 1, w=0, pl=0)              # B reads qof, waits for the lock
-        d.to(0, 140); d.to(0, 0)
-        d.to(1, 140); d.to(1, 0)
+        d.to(0, 149); d.to(0, 0)
+        d.to(1, 149); d.to(1, 0)
     d.settle()
     return gget(d.s['g'], ('qlv', T))
 
 def sched_releaser():
     "4 (the mend): T (base 3) runs lent 0; U (base 1) waits; T gives back: marked, enqueued at 3, U picked"
     d = Drive(False); T, U = 4, 2; s = d.s
-    d.to(0, 177, op=0, t=T - 1, bp=3, q=0); d.to(0, 0)                 # T queued at 3
-    d.to(1, 140, op=2, t=T - 1, w=0, pl=0); d.to(1, 0)                 # lent 0: requeued at 0
+    d.to(0, 186, op=0, t=T - 1, bp=3, q=0); d.to(0, 0)                 # T queued at 3
+    d.to(1, 149, op=2, t=T - 1, w=0, pl=0); d.to(1, 0)                 # lent 0: requeued at 0
     assert gget(s['g'], ('qlv', T)) == 0
     d.to(0, 52, op=1, q=0)                                             # cpu 0 picks T, runs it
     assert L_(s['cpu'][0], 't') == T
-    d.to(1, 177, op=0, t=U - 1, bp=1, q=0); d.to(1, 0)                 # U queued at 1
+    d.to(1, 186, op=0, t=U - 1, bp=1, q=0); d.to(1, 0)                 # U queued at 1
     own_steps = 0
     d.to(0, 70, b=2, w=1, pl=0)                                        # T gives back level 0
-    while s['cpu'][0]['pc'] != 143:
-        d.to(0, s['cpu'][0]['pc'] + 1 if s['cpu'][0]['pc'] not in (73, 141) else
-             {73: 140, 141: 142}[s['cpu'][0]['pc']])
+    while s['cpu'][0]['pc'] != 152:
+        d.to(0, s['cpu'][0]['pc'] + 1 if s['cpu'][0]['pc'] not in (73, 150) else
+             {73: 149, 150: 151}[s['cpu'][0]['pc']])
         own_steps += 1
         if own_steps > RESCHED_OWN: raise Bad('the releaser is not at its enqueue')
     if gget(view(s), ('need_resched', 0)) != 1: raise Bad('the releaser is not marked')
@@ -736,7 +736,7 @@ def sched_releaser():
     return own_steps
 
 # From the count's add to the releaser's choice of its queue, its own
-# steps: 70 to 73, 140 to 142.
+# steps: 70 to 73, 149 to 142.
 RESCHED_OWN = 7
 
 def schedules(tso):

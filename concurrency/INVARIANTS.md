@@ -946,9 +946,29 @@ the lock's own words and locals) and its one check of the bodies,
     lock (PEB-1144, the gate word) is what that is for; its seven
     pieces stand as models and it is paused.
   - THE COUNT OF LOANS TAKEN BACK in one wait is not proved for
-    this lock, and nothing in the kernel counts it (the owner's
-    choice of a panic or a counter the boot checks is open; PEB-
-    1099, piece S6).
+    this lock. Since PEB-1099's S6 (2026-12-04) the kernel COUNTS
+    what stands nearest to it at the run queue: the loans taken
+    back from a thread in one stay on a run queue (the requeue's
+    moves of it to a worse level; t->qback, under the queue's
+    lock), with a panic past LEND_BACK_MAX and a reporter's line
+    (scheduler/INVARIANTS.md, "A stay on a run queue counts its
+    loans taken back"). It is a count per stay, not per wait on a
+    lock, and of queued threads only: a loan taken back from a
+    RUNNING or a sleeping thread is in no count. LEND_BACK_MAX is
+    none until the owner sets a figure; 0 was the most in every
+    boot of the kernel's own locks measured.
+  - A WAIVE CAN FALL ON A RELEASER (Linear PEB-1169). A walker
+    that finds the record lending to a thread which no longer owns
+    the lock waives that loan; if the thread is inside its own
+    release (owner word cleared, loan not yet given back) it then
+    returns nothing itself and marks no CPU. Counted in the
+    simulator (lendlock2_sim.py, waive_rel: 109 of 120 waives in
+    40 runs, 19 008 acquisitions; a rate of that schedule only).
+    What the scheduler does about it is its own text
+    (scheduler/INVARIANTS.md: the tick judges a runner by its
+    level now; sched_relevel looks at the CPU of a thread it
+    finds on no queue). No theorem of this directory is about it:
+    `lent`'s clauses are of sleepers and owners.
   - A LOCK DIES BY READING. In the model a lock is retired by the
     test program's own step, and then has no owner and no
     turnstile, nobody asleep on it and no CPU in a call or a walk

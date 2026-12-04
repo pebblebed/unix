@@ -349,9 +349,11 @@ whatever the lending counts hold. (3) and (4) are stated for a
 symbolic cost of a tenure, `core`, under the hypothesis that it is
 at least the loop's own longest (CORE = 53, the pick's; the enqueue's
 is 40, `enqueue_tenure_le_core`); a lender's requeue is a tenure of
-63 by its own program's count (runqueue3_bound.lean,
-requeue_section_bounded), taken MASKED since PEB-1099's S6 (the
-lender's bracket, scheduler/lender_prims.h, trusted), so no
+69 by its own program's count (6 and REQUEUE_SECTION_MAX,
+runqueue3_bound.lean, requeue_section_bounded; 63 until the count
+of loans taken back came into the section, PEB-1099's S6: a hand
+figure that PEB-1165's lemma must take as it now is), taken MASKED
+since PEB-1099's S6 (the lender's bracket, scheduler/lender_prims.h, trusted), so no
 interrupt lengthens it. NOT PROVED (PEB-1165), and (3) and (4)
 are of the kernel only under it: that a lender's steps keep the
 pass's ranking, with `core` at least the requeue's tenure. The switch was to change `core`
@@ -860,11 +862,50 @@ x86-TSO). The family's other theorems are the second's at its pcs
 (runqueue3_thm.lean; runqueue3_zero.lean: a requeue that returns 0
 wrote nothing), and the sections are bounded as before:
 SECTION_MAX = 30 + 10 * NPRIO still, the pick's; the requeue's
-section is at most REQUEUE_SECTION_MAX = 33 + 6 * NPRIO steps (41
-in the second family) and the enqueue's ENQUEUE_SECTION_MAX = 19 +
-6 * NPRIO (15), the scan a trip of six steps a level below the base
-(runqueue3_bound.lean, section_bounded, requeue_section_bounded,
-enqueue_section_bounded).
+section is at most REQUEUE_SECTION_MAX = 39 + 6 * NPRIO steps (41
+in the second family; 33 + 6 * NPRIO until PEB-1099's S6, when the
+count below came into the section, six steps) and the enqueue's
+ENQUEUE_SECTION_MAX = 19 + 6 * NPRIO (15), the scan a trip of six
+steps a level below the base (runqueue3_bound.lean,
+section_bounded, requeue_section_bounded,
+enqueue_section_bounded). SECTION_MAX is the largest of the three
+for NPRIO of at least 3; proved at the kernel's 4.
+A stay on a run queue counts its loans taken back (Linear PEB-1099,
+S6, 2026-12-04; the owner's decision of 2026-12-03). A requeue
+that moves a thread to a WORSE level, a loan taken back, puts it at
+the tail of that level, behind peers that may never yield; nothing
+proved bounds how many times one stay can suffer that (the bound
+above runs from the last requeue). So the requeue counts: under
+the queue's lock, after the move, one locked add to the thread's
+word qback, and a panic if the count passes LEND_BACK_MAX
+(scheduler/runqueue.h). The count is cleared when the thread is
+next enqueued (sched_enqueue_home, scheduler/sched.c), which first
+folds it into its CPU's high-water mark (ccb.qback_hw).
+Proved: the listing with the count in it keeps every theorem of
+the family, the add a step that writes a word no clause reads
+(runqueue3_lock.lean, inv_pc138; runqueue3_lent_step.lean,
+lent_pc138), and its section's bound. NOT proved, and nothing is:
+anything about the count's value. It stands by reading: no loop,
+one add, one test, under the lock the thread's qof names. Trusted:
+the clear and the fold, in trusted C outside the emitted enqueue,
+on a thread that is on no queue, when no requeue writes the word
+(a requeue that read qof earlier looks again under a lock qof no
+longer names and writes nothing: runqueue3_zero.lean,
+requeue_zero); and that the mark is this CPU's alone, written in a
+pass or masked. LEND_BACK_MAX is UINT64_MAX, none: the count is
+kept and reported, the panic cannot fire, until the owner sets a
+figure. Measured, the reporter's line (boot word "lendback"), a
+figure of stays that have ENDED (a thread still queued when the
+line is printed is not in it): on the adaptive locks' own loans,
+0 in 22 boots of 22 (20 under user/t_storm.c, 2 of the default
+init); on the boot's requeue exercise, whose movers lend and take
+back by hand without pause, thousands in one stay (3086 in one
+boot): a figure for the panic below that needs the exercise's
+threads set apart. The boot test fails a boot on the locks' own
+loans whose figure is above 16 (test/boot/run.sh, "lendback"): 16
+is a measurement's margin and no bound, there so that somebody
+looks; the exercise's figure is a note there, named as not the
+locks'.
 A releaser reschedules. A running thread is on no list, so
 lend_changed has nothing to requeue when a thread gives back a
 level it was lent; its level may have fallen below a thread's that
@@ -879,12 +920,44 @@ before;
 marked_bounded: the tick's discipline with the clock at the slice),
 the pass enqueuing the thread at its level and claiming the best of
 the queue. Read, not proved: that preempt_enable at the release of
-the chain lock the releaser holds honours the mark. Not covered: a
-thread running on ANOTHER CPU whose level falls (a waive by a
-walker) runs on until its tick; and a requeue that raises a queued
-thread above what its queue's CPU is running does not send that
-CPU a reschedule interrupt: "Preemption is bounded" below is not
-yet kept across a loan.
+the chain lock the releaser holds honours the mark.
+A runner the requeue cannot reach is looked at (Linear PEB-1169,
+(b), 2026-12-04). A thread running on ANOTHER CPU whose level
+changes (a waive by a walker, a loan to a running holder) is on no
+queue: the requeue answers 0, and sched_relevel then calls
+sched_mark_runner(t) (scheduler/lender_prims.h): it finds the CPU
+whose current thread is t, reads t's level now, and if a BETTER
+level is queued on that CPU sends it the reschedule interrupt, the
+tick's first rule asked now. Not an unconditional pass: a pass
+picks before it queues the thread it takes the CPU from (PEB-1170),
+so with nothing better queued it would give the CPU to a worse
+thread, and a holder just lent a level would lose the CPU it was
+lent it for. TRUSTED, read, in no theorem: the call is in the
+listing (a primitive's step), its body is not. Every read in it is
+one aligned load with no lock and may be stale: a miss is mended
+by that CPU's next tick, which judges its runner by its level now
+(below), a look that sees too much is one pass too many. Not
+covered still: a requeue that RAISES a queued thread above what
+its queue's CPU is running answers 1 and sends nothing; the tick
+there finds a better level queued and asks, within T. And the
+releaser's own mark above is a pass whatever is queued, PEB-1170's
+shape, as before.
+The look's judge (test/boot/run.sh, "selftest=stale"): the hand-made
+state of the tick's case, the loan taken back from another CPU;
+the look must have sent exactly one reschedule interrupt for it
+(ccb.look_sends, counted where it sends) and the borrower be
+queued again before its CPU's second tick, no tick kept. With the
+boot word "nolook" the look does nothing (sched_look_off, read
+first in it; set by that word alone) and the same state judges the
+tick. What the judge does not show: the lock's own path to the
+state, or the look's behaviour when what it reads is stale.
+WHAT THE LOOK'S CALLER HOLDS: preemption off and its walk's chain
+locks (sleep-queue class), unmasked. Its loads and its one wrmsr
+are inside that hold, once for each requeue of the walk that
+answers 0, in no masked stretch: INTR_OFF_MAX does not move. No
+bound of a chain lock's hold is restated for it here: the walk's
+bound is PEB-1165's, against this listing, and must count at most
+smp_online() + 2 * NPRIO loads, the scan and one wrmsr a hop.
 Not yet: sched_enqueue_home calls sched_enqueue_lent (G8p), and
 lend_changed is sched_relevel since PEB-1099 (S4), with the lending
 lock its caller since the switch (S5). The loop with
@@ -957,7 +1030,10 @@ barger and a blocker in a releaser's window; it can pass on a
 kernel with the fault, a wake landing on that CPU inside the
 borrower's slice queuing it again by luck, 2 boots of 24, and
 cannot fail on one without it; a VOID, the state not made, fails
-the boot run: test/boot/run.sh has the case's meaning). The counts
+the boot run: test/boot/run.sh has the case's meaning; since
+sched_mark_runner the case has two forms, "selftest=stale nolook"
+with the look turned off, which judges this rule alone, and
+"selftest=stale", which judges the look: below). The counts
 are read
 with no lock: prio is never written after creation; lent and back
 move by locked adds on any CPU, under chain locks the tick does not
@@ -967,7 +1043,9 @@ stale answer is a pass too many or one tick late, never neither:
 the next tick reads again, and the counts do not move while nothing
 lends. NOT MENDED BY THIS: the delay until the next tick, up to T,
 after a level falls or rises under a running thread (shortened
-when sched_relevel marks the thread's CPU, owed with PEB-1099's S6);
+since PEB-1099's S6 where a better level is queued there:
+sched_mark_runner, "A runner the requeue cannot reach" above,
+trusted and best effort; the tick remains the rule);
 and an IDLE CPU, whose tick asks for nothing whatever is queued
 (the case above). THE KNOWN WAY THE STATE ARISES in the lock itself
 (concurrency/lendlock2.c, read; not made on purpose by any test):
@@ -981,9 +1059,14 @@ nothing, so the arm that would have marked B's own CPU never runs.
 (A waive of a WOKEN thread's loan changes no level: the woken
 thread is the best waiter, lent the next best's level, no better
 than its own.) Three threads in a window of a few instructions of
-a release; how often is not measured. Closing it at the source,
-sched_relevel marking the CPU of a thread it finds on no queue, is
-owed with PEB-1099's S6. The heads are read with no lock, one
+a release. How often: in the lock's simulator
+(concurrency/lendlock2_sim.py, waive_rel) 109 of 120 waives in 40
+runs fell on a thread inside its own release, 19 008 acquisitions:
+a rate of that simulator's schedule, which says the window is
+entered and not how often a machine enters it. Since PEB-1099's S6
+sched_relevel looks at the CPU of a thread it finds on no queue
+(sched_mark_runner, above), so the state is asked about at its
+source as well as at the next tick. The heads are read with no lock, one
 aligned load each, on the CPU that alone adds to those queues, so a
 read is stale only by a stealer's pop: one pass that finds nothing
 better, which keeps the thread or picks a worse level that the next

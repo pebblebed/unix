@@ -84,6 +84,13 @@
 # And one that is not must-fail:
 #   bumplate  P2's count after its store. No check fails and none
 #             should: see PLAN.md, "G8t".
+# Two counts beside the checks (Linear PEB-1169): of the `waives`,
+# `waive_rel` are of a thread inside a release of its own (it has
+# cleared the owner word; its own giving back will find the record
+# lending elsewhere, and its CPU is marked by nobody), `waive_awake`
+# of a thread awake otherwise. A RATE OF THIS SIMULATOR'S SCHEDULE,
+# a step an instruction of a thread chosen at random with stalls: it
+# says the window is entered, not how often a machine enters it.
 # `deep` biases the simulator's choices towards a chain of blocked
 # owners across classes: a new lock's class is its index less one
 # more often than not, and a thread asks for a lock above its top.
@@ -280,6 +287,14 @@ def exec1(s, k, v, stats):
             if c['walk']: c['hopw'] = (l.get('t', 0), l.get('x', 0), None, None)
         if r[0] == 'back' and ins[2][2][1][1] == V('i'):
             s['waived'].add(r[1] // NPRIO); stats['waives'] += 1
+            # THE WINDOW (Linear PEB-1169): the thread waived is inside a
+            # release of its own, past its clearing of the owner word
+            # and before its release's end, so its own giving back
+            # finds the record lending elsewhere and marks no CPU;
+            # or it is awake otherwise (woken, not yet the owner).
+            d = s['cpu'][r[1] // NPRIO - 1]
+            if d['clearing']: stats['waive_rel'] += 1
+            elif not (d['asleep'] and g.get(('state', r[1] // NPRIO), 0) == BLOCKED): stats['waive_awake'] += 1
     elif h == '.cas':
         r = ref(c, ins[2]); touch(s, c, r, ins)
         old = g.get(r, 0)
@@ -695,7 +710,7 @@ def selftest():
 
 STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops', 'passes', 'clamped',
              'refused', 'waives', 'recycles', 'retires', 'quiet', 'covered', 'hopping', 'quiet_all',
-             'e1', 'e1_waived')
+             'e1', 'e1_waived', 'waive_rel', 'waive_awake')
 
 def main():
     if 'selftest' in OPTS: selftest()

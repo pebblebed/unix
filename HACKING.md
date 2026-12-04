@@ -99,7 +99,9 @@ builds and post-link audits:
      or names its lending record; source text only).
    - `tools/lendersites.py` (`sched_requeue_lent` is called by the
      lender's bracket alone, `scheduler/lender_prims.h`, and nothing else
-     writes `ccb.lender`; source text only).
+     writes `ccb.lender`; the requeue's count `qback` and the helpers
+     `sched_mark_runner` and `lend_back_panic` each have their one
+     writer or caller; source text only).
    - `tools/sealcheck.py` against `tools/sealcheck.allow` (no module
      above the adaptive lock imports real bodies, the kernel's lending
      ones or the previous ones, without a listed reason).

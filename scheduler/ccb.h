@@ -53,6 +53,14 @@ struct ccb {
     uint64_t kept_ticks;                     /* ticks that found the running thread's slice spent, nothing of
                                                 its level or better queued here and a worse level queued:
                                                 it ran on (sched_tick; MEM_GETSCHED) */
+    uint64_t qback_hw;                       /* the most loans taken back from one thread in one stay on a
+                                                run queue (thread.h, qback), of the threads this CPU has
+                                                enqueued: folded in by sched_enqueue_home before it clears
+                                                the thread's count; this CPU alone writes it, masked or in
+                                                a pass; a thread still queued is not yet in it */
+    uint64_t look_sends;                     /* reschedule interrupts sched_mark_runner has sent FROM this
+                                                CPU (scheduler/lender_prims.h; Linear PEB-1169, (b)): its
+                                                caller has preemption off; read by the boot's judge */
     uint64_t lender;                         /* 1 while this CPU is inside a lender's requeue, masked
                                                 (scheduler/lender_prims.h: set by lender_enter, cleared by
                                                 lender_leave, written by nothing else, which

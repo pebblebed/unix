@@ -84,10 +84,21 @@ void sched_enqueue_lent(uint64_t q, struct thread *t);
  * from its queue before the lock). The caller's contract is
  * sched_requeue's. */
 uint64_t sched_requeue_lent(struct thread *t);   /* called by lender_requeue alone (lender_prims.h) */
+/* The most loans a thread may have taken back in one stay on a run
+ * queue (thread.h, qback): the requeue counts each move to a worse
+ * level under the queue's lock and panics past this (Linear
+ * PEB-1099, S6; the owner's decision of 2026-12-03). Each such move
+ * puts the thread at the tail of its level, behind peers that never
+ * yield; no theorem bounds how many a stay can hold, so the constant
+ * is the kernel's statement of how many it will run with. UINT64_MAX
+ * is "none": the count is kept and reported (ccb.h, qback_hw), the
+ * panic cannot fire. */
+#define LEND_BACK_MAX UINT64_MAX
 /* What a change of t's lending counts owes the scheduler: the body of
  * lend_changed for a kernel that lends. self is not 0 when t is the
  * caller's own running thread: its CPU is marked to reschedule
  * (need_resched), the pass that follows enqueuing it at its level;
- * any other thread is requeued. Preemption off (the caller holds a
- * chain lock). */
+ * any other thread is requeued, and one found on no queue has the
+ * CPU it runs on looked at (sched_mark_runner, lender_prims.h).
+ * Preemption off (the caller holds a chain lock). */
 void sched_relevel(struct thread *t, uint64_t self);

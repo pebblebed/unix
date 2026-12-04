@@ -34,11 +34,15 @@ def ctx : Ctx where
     else if g = "qprev" then s!"{i}->qprev"
     else if g = "qof" then s!"{i}->qof"
     else if g = "qlv" then s!"{i}->qlv"
+    else if g = "qback" then s!"{i}->qback"
     else if g = "prio" then s!"{i}->prio"
     else if g = "need_resched" then s!"ccb[{i}].need_resched"
     else if g = "qhead" then s!"RQ_HEAD({i})"
     else if g = "qtail" then s!"RQ_TAIL({i})" else s!"{g}[{i}]"
-  prim    := fun p => s!"{p}()"
+  prim    := fun p =>
+    if p = "lend_back_panic" then "lend_back_panic(t, nb + 1)"
+    else if p = "sched_mark_runner" then "sched_mark_runner(t)"
+    else s!"{p}()"
   cpu     := "cpu_id()"
   localType := fun x =>
     if x = "t" ∨ x = "hh" ∨ x = "tl" ∨ x = "nx" ∨ x = "pv" then "struct thread *" else "uint64_t"
@@ -46,7 +50,8 @@ def ctx : Ctx where
     if x = "qnext" ∨ x = "qprev" ∨ x = "qhead" ∨ x = "qtail" then "struct thread *"
     else "uint64_t"
   indexType := fun x =>
-    if x = "state" ∨ x = "qnext" ∨ x = "qprev" ∨ x = "qof" ∨ x = "qlv" ∨ x = "prio" then
+    if x = "state" ∨ x = "qnext" ∨ x = "qprev" ∨ x = "qof" ∨ x = "qlv" ∨ x = "prio" ∨
+       x = "qback" then
       "struct thread *"
     else "uint64_t"
 
@@ -65,7 +70,7 @@ def requeueFn : Fn :=
     retType := "uint64_t", retVal := some (.var "rq") }
 def relevelFn : Fn :=
   { name := "sched_relevel", params := "struct thread *t, uint64_t self",
-    paramNames := ["t", "self"], body := relevel }
+    paramNames := ["t", "self"], body := relevel, extraLocals := ["rq"] }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.

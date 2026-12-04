@@ -102,7 +102,9 @@ pcs, printed or ported by scheduler/runqueue3_mkstep.py (`map`: for
 each pc of runqueue2.lean's listing the pc of the same instruction
 here; the second family's 5 and 116, the test's choice of a level,
 and 45, 58 and 137, the stores of qof in the removal and the insert,
-have no image; 43 pcs are new): the invariant runqueue3_inv.lean, its
+have no image; 52 pcs are new, the count of loans taken back, 137
+to 142, and the mark of a thread found on no queue, 146 to 148,
+among them since PEB-1099's S6): the invariant runqueue3_inv.lean, its
 step theorem runqueue3_loc, _lock, _w, _st and _qs.lean over
 runqueue3_lem, _fr and _q.lean, the theorems runqueue3_thm.lean, the
 section bound runqueue3_bound.lean, x86-TSO runqueue3_tso.lean, the
@@ -246,9 +248,35 @@ def pick : Stmt := seqs [
     .skip,
   .call "corelock_release(RQ_LOCK(q))" release]
 
+/-- The loans taken back from `t` in this stay on a run queue
+(threads/thread.h, qback): written under the lock of the queue
+`qof[t]` names, here alone; cleared by the trusted enqueue's caller
+while the thread is on no queue (scheduler/sched.c,
+sched_enqueue_home). -/
+def qbackOf (t : Expr) : Ref := Ref.at "qback" t
+
+/-- The most loans a thread may have taken back in one stay on a run
+queue (scheduler/runqueue.h, LEND_BACK_MAX): a constant of the C; no
+theorem reads its value. -/
+def cBACKMAX : Expr := .sym "LEND_BACK_MAX" 2
+
+/-- The requeue's count, after its move and under the queue's lock:
+a move to a worse level (`lv < p`) is a loan taken back, and puts
+the thread at the tail of that level behind peers that never yield
+(concurrency/INVARIANTS.md, "Priority is lent"). One locked add to
+the thread's count, and a panic past the constant. No theorem is
+about the count: it has no loop and writes one word that nothing
+else here reads. -/
+def backCount : Stmt :=
+  .ite (.lt (.var "lv") (.var "p"))
+    (.seq (.fetchAdd "nb" (qbackOf (.var "t")) (.lit 1))
+          (.ite (.lt cBACKMAX (.add (.var "nb") (.lit 1))) (.prim "lend_back_panic") .skip))
+    .skip
+
 /-- `rq = sched_requeue(t)`: move `t` to the level its base and its
 lending counts say, on the queue it is on, if it is on one. No lock
-held on entry. -/
+held on entry. A move to a worse level is counted before the lock
+is released (`backCount`). -/
 def requeue : Stmt := .block (seqs [
   .load "on" (qofOf (.var "t")),
   .ite (.eq (.var "on") (.lit 0)) (.seq (.assign "rq" (.lit 0)) .ret) .skip,
@@ -264,6 +292,7 @@ def requeue : Stmt := .block (seqs [
     (seqs [.call "corelock_release(RQ_LOCK(q))" release, .assign "rq" (.lit 1), .ret]) .skip,
   .call "runqueue_unlink(q, t)" remove,
   .call "runqueue_link(q, t, p)" insert,
+  backCount,
   .call "corelock_release(RQ_LOCK(q))" release,
   .assign "rq" (.lit 1)])
 
@@ -277,11 +306,20 @@ lender_requeue(t), trusted (scheduler/lender_prims.h): the requeue
 below with the CPU masked and marked a lender around it, so that
 its tenure of the run-queue lock is this listing's own section and
 no interrupt stub's (PEB-1099, S6; PEB-1165). The model has no
-interrupt flag: the mask is that header's text, read. -/
+interrupt flag: the mask is that header's text, read. A requeue
+that answers 0 found the thread on no queue: it may be RUNNING on
+another CPU at the level it has just lost or gained, where no
+queue's order can reach it, so that CPU is marked
+(sched_mark_runner(t), trusted, scheduler/lender_prims.h: a look at
+each CPU's current thread with no lock; Linear PEB-1169's (b)). The
+model's step is a primitive's: nothing proved here reads the mark,
+and a look that misses is mended by the next tick, which judges the
+runner by its level now. -/
 def relevel : Stmt :=
   .ite (.ne (.var "self") (.lit 0))
     (.store nrsHere (.lit 1))
-    (.call "(void)lender_requeue(t)" requeue)
+    (.seq (.call "rq = lender_requeue(t)" requeue)
+          (.ite (.eq (.var "rq") (.lit 0)) (.prim "sched_mark_runner") .skip))
 
 /-- One of `t`'s lending counts moves: what concurrency/lend.lean's
 three writers do before they call lend_changed. -/
@@ -342,12 +380,12 @@ def test : Stmt :=
 def prog : List Instr := compile test 0
 
 set_option maxRecDepth 16000 in
-theorem prog_length : prog.length = 181 := by decide
+theorem prog_length : prog.length = 190 := by decide
 
 set_option maxRecDepth 16000 in
 theorem prog_eq : prog =
     [
-      .br .tt 181,   -- 0
+      .br .tt 190,   -- 0
       .choose "op" (.lit 3),   -- 1
       .br (.eq (.var "op") (.lit 2)) 7,   -- 2
       .choose "t" (.lit 64),   -- 3
@@ -410,7 +448,7 @@ theorem prog_eq : prog =
       .assign "mode" (.lit 3),   -- 60
       .jmp 63,   -- 61
       .assign "mode" (.lit 0),   -- 62
-      .br (.lt (.lit 1) (.var "mode")) 142,   -- 63
+      .br (.lt (.lit 1) (.var "mode")) 151,   -- 63
       .choose "w" (.lit 2),   -- 64
       .choose "pl" (.lit 4),   -- 65
       .br (.eq (.var "w") (.lit 0)) 69,   -- 66
@@ -420,11 +458,11 @@ theorem prog_eq : prog =
       .assign "self" (.sub (.var "mode") (.lit 2)),   -- 70
       .br (.ne (.var "self") (.lit 0)) 74,   -- 71
       .store (Ref.at "need_resched" .cpu) (.lit 1),   -- 72
-      .jmp 140,   -- 73
+      .jmp 149,   -- 73
       .load "on" (Ref.at "qof" (.var "t")),   -- 74
       .br (.eq (.var "on") (.lit 0)) 79,   -- 75
       .assign "rq" (.lit 0),   -- 76
-      .jmp 140,   -- 77
+      .jmp 146,   -- 77
       .jmp 79,   -- 78
       .assign "q" (.sub (.var "on") (.lit 1)),   -- 79
       .prim "preempt_disable",   -- 80
@@ -439,7 +477,7 @@ theorem prog_eq : prog =
       .fetchAdd "_" (Ref.at "lk_owner" (.var "q")) (.lit 1),   -- 89
       .prim "preempt_enable",   -- 90
       .assign "rq" (.lit 0),   -- 91
-      .jmp 140,   -- 92
+      .jmp 146,   -- 92
       .jmp 94,   -- 93
       .load "bs" (Ref.at "prio" (.var "t")),   -- 94
       .assign "sq" (.lit 0),   -- 95
@@ -458,7 +496,7 @@ theorem prog_eq : prog =
       .fetchAdd "_" (Ref.at "lk_owner" (.var "q")) (.lit 1),   -- 108
       .prim "preempt_enable",   -- 109
       .assign "rq" (.lit 1),   -- 110
-      .jmp 140,   -- 111
+      .jmp 146,   -- 111
       .jmp 113,   -- 112
       .load "lv" (Ref.at "qlv" (.var "t")),   -- 113
       .assign "i" (.add (.mul (.var "q") (.lit 4)) (.var "lv")),   -- 114
@@ -484,50 +522,59 @@ theorem prog_eq : prog =
       .store (Ref.at "qnext" (.var "tl")) (.var "t"),   -- 134
       .store (Ref.at "qtail" (.var "i")) (.var "t"),   -- 135
       .store (Ref.at "qlv" (.var "t")) (.var "p"),   -- 136
-      .fetchAdd "_" (Ref.at "lk_owner" (.var "q")) (.lit 1),   -- 137
-      .prim "preempt_enable",   -- 138
-      .assign "rq" (.lit 1),   -- 139
-      .assign "mode" (.var "self"),   -- 140
+      .br (.lt (.var "lv") (.var "p")) 143,   -- 137
+      .fetchAdd "nb" (Ref.at "qback" (.var "t")) (.lit 1),   -- 138
+      .br (.lt (.sym "LEND_BACK_MAX" 2) (.add (.var "nb") (.lit 1))) 142,   -- 139
+      .prim "lend_back_panic",   -- 140
       .jmp 142,   -- 141
-      .br (.eq (.var "mode") (.lit 1)) 180,   -- 142
-      .choose "q" (.lit 16),   -- 143
-      .prim "preempt_disable",   -- 144
-      .fetchAdd "tk" (Ref.at "lk_next" (.var "q")) (.lit 1),   -- 145
-      .load "sv" (Ref.at "lk_owner" (.var "q")),   -- 146
-      .br (.ne (.var "sv") (.var "tk")) 151,   -- 147
-      .prim "pause",   -- 148
-      .load "sv" (Ref.at "lk_owner" (.var "q")),   -- 149
-      .jmp 147,   -- 150
-      .xchg "_" (Ref.at "qof" (.var "t")) (.add (.var "q") (.lit 1)),   -- 151
-      .load "bs" (Ref.at "prio" (.var "t")),   -- 152
-      .assign "sq" (.lit 0),   -- 153
-      .br (.lt (.var "sq") (.var "bs")) 163,   -- 154
-      .load "bk" (Ref.at "back" (.add (.mul (.var "t") (.lit 4)) (.var "sq"))),   -- 155
-      .load "ln" (Ref.at "lent" (.add (.mul (.var "t") (.lit 4)) (.var "sq"))),   -- 156
-      .br (.ne (.var "bk") (.var "ln")) 161,   -- 157
-      .assign "p" (.var "sq"),   -- 158
-      .jmp 164,   -- 159
-      .jmp 161,   -- 160
-      .assign "sq" (.add (.var "sq") (.lit 1)),   -- 161
-      .jmp 154,   -- 162
-      .assign "p" (.var "bs"),   -- 163
-      .assign "i" (.add (.mul (.var "q") (.lit 4)) (.var "p")),   -- 164
-      .store (Ref.at "qnext" (.var "t")) (.sym "THREAD_NONE" 0),   -- 165
-      .load "hh" (Ref.at "qhead" (.var "i")),   -- 166
-      .br (.eq (.var "hh") (.sym "THREAD_NONE" 0)) 171,   -- 167
-      .store (Ref.at "qprev" (.var "t")) (.sym "THREAD_NONE" 0),   -- 168
-      .store (Ref.at "qhead" (.var "i")) (.var "t"),   -- 169
-      .jmp 174,   -- 170
-      .load "tl" (Ref.at "qtail" (.var "i")),   -- 171
-      .store (Ref.at "qprev" (.var "t")) (.var "tl"),   -- 172
-      .store (Ref.at "qnext" (.var "tl")) (.var "t"),   -- 173
-      .store (Ref.at "qtail" (.var "i")) (.var "t"),   -- 174
-      .store (Ref.at "qlv" (.var "t")) (.var "p"),   -- 175
-      .store (Ref.at "state" (.var "t")) (.lit 2),   -- 176
-      .fetchAdd "_" (Ref.at "lk_owner" (.var "q")) (.lit 1),   -- 177
-      .prim "preempt_enable",   -- 178
-      .jmp 180,   -- 179
-      .jmp 0   -- 180
+      .jmp 143,   -- 142
+      .fetchAdd "_" (Ref.at "lk_owner" (.var "q")) (.lit 1),   -- 143
+      .prim "preempt_enable",   -- 144
+      .assign "rq" (.lit 1),   -- 145
+      .br (.eq (.var "rq") (.lit 0)) 149,   -- 146
+      .prim "sched_mark_runner",   -- 147
+      .jmp 149,   -- 148
+      .assign "mode" (.var "self"),   -- 149
+      .jmp 151,   -- 150
+      .br (.eq (.var "mode") (.lit 1)) 189,   -- 151
+      .choose "q" (.lit 16),   -- 152
+      .prim "preempt_disable",   -- 153
+      .fetchAdd "tk" (Ref.at "lk_next" (.var "q")) (.lit 1),   -- 154
+      .load "sv" (Ref.at "lk_owner" (.var "q")),   -- 155
+      .br (.ne (.var "sv") (.var "tk")) 160,   -- 156
+      .prim "pause",   -- 157
+      .load "sv" (Ref.at "lk_owner" (.var "q")),   -- 158
+      .jmp 156,   -- 159
+      .xchg "_" (Ref.at "qof" (.var "t")) (.add (.var "q") (.lit 1)),   -- 160
+      .load "bs" (Ref.at "prio" (.var "t")),   -- 161
+      .assign "sq" (.lit 0),   -- 162
+      .br (.lt (.var "sq") (.var "bs")) 172,   -- 163
+      .load "bk" (Ref.at "back" (.add (.mul (.var "t") (.lit 4)) (.var "sq"))),   -- 164
+      .load "ln" (Ref.at "lent" (.add (.mul (.var "t") (.lit 4)) (.var "sq"))),   -- 165
+      .br (.ne (.var "bk") (.var "ln")) 170,   -- 166
+      .assign "p" (.var "sq"),   -- 167
+      .jmp 173,   -- 168
+      .jmp 170,   -- 169
+      .assign "sq" (.add (.var "sq") (.lit 1)),   -- 170
+      .jmp 163,   -- 171
+      .assign "p" (.var "bs"),   -- 172
+      .assign "i" (.add (.mul (.var "q") (.lit 4)) (.var "p")),   -- 173
+      .store (Ref.at "qnext" (.var "t")) (.sym "THREAD_NONE" 0),   -- 174
+      .load "hh" (Ref.at "qhead" (.var "i")),   -- 175
+      .br (.eq (.var "hh") (.sym "THREAD_NONE" 0)) 180,   -- 176
+      .store (Ref.at "qprev" (.var "t")) (.sym "THREAD_NONE" 0),   -- 177
+      .store (Ref.at "qhead" (.var "i")) (.var "t"),   -- 178
+      .jmp 183,   -- 179
+      .load "tl" (Ref.at "qtail" (.var "i")),   -- 180
+      .store (Ref.at "qprev" (.var "t")) (.var "tl"),   -- 181
+      .store (Ref.at "qnext" (.var "tl")) (.var "t"),   -- 182
+      .store (Ref.at "qtail" (.var "i")) (.var "t"),   -- 183
+      .store (Ref.at "qlv" (.var "t")) (.var "p"),   -- 184
+      .store (Ref.at "state" (.var "t")) (.lit 2),   -- 185
+      .fetchAdd "_" (Ref.at "lk_owner" (.var "q")) (.lit 1),   -- 186
+      .prim "preempt_enable",   -- 187
+      .jmp 189,   -- 188
+      .jmp 0   -- 189
     ] := by
   decide
 

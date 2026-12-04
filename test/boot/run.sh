@@ -240,6 +240,11 @@ end_case() {
 # The requeue case, a function so that REQUEUE_ONLY=1 runs it alone
 # (Linear PEB-1143: its rounds measured over many boots; with
 # BOOT_KEEP, above, each boot's serial log is kept).
+# The reporter of the requeue's count (boot word "lendback"; the
+# case of that name below): the last figure printed, and the check
+# the cases on the locks' own loans make of it.
+lendback_last() { grep '^lendback: ' "$serial" | tail -1 | tr -d '\r' | sed 's/.*so far: //'; }
+lendback_le16() { n=$(lendback_last); [ -n "$n" ] && [ "$n" -le 16 ]; }
 case_requeue() {
 begin_case "requeue (requeues and enqueues from several CPUs at once)"
 # PLAN.md, G8p: with "requeue" on the command line eight threads of
@@ -290,7 +295,7 @@ begin_case "requeue (requeues and enqueues from several CPUs at once)"
 # count it.
 fail=0
 settle_max=40; deadline=50
-boot "requeue init=/bin/hello" "^requeue: round .* [3-9] rounds from several cpus\|panic:" || boot_failed
+boot "lendback requeue init=/bin/hello" "^requeue: round .* [3-9] rounds from several cpus\|panic:" || boot_failed
 settle_max=12; deadline=20
 expect serial "banner"           grep -q "$banner" "$serial"
 expect serial "three rounds with movers on several cpus" sh -c "[ \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus' '$serial') -ge 3 ]"
@@ -316,6 +321,10 @@ if grep -q '^requeue: round [0-9]*, out of time' "$serial"; then
 else
     expect serial "every yielder ran in each quiet stretch, or is lost" sh -c "[ \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus, .* 8 of 8 ran in the quiet stretch' '$serial') -eq \$(( \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus' '$serial') - \$(grep '^requeue: round [0-9]*, LOST' '$serial' | cut -d, -f1 | sort -u | wc -l) )) ]"
 fi
+# The requeue's count here is of loans made by hand without pause,
+# no lock's (PEB-1143's shape: the same threads moved to the tail
+# again and again). A note, not a check; thousands were seen.
+echo "  note: the exercise's hand-made loans, not the locks': $(lendback_last) taken back in one ended stay"
 expect serial "no panic, exception or halt" no_fault
 end_case
 }
@@ -785,14 +794,80 @@ begin_case "selftest=stale (a borrower whose loan was taken back is queued again
 # borrower's slice asks for a pass, which queues it again by luck
 # (2 boots of 24 so). It cannot fail on a kernel without it. VOID
 # (the borrower was not running at the lent level when the loan was
-# taken back, or the maker was not on the CPU asked) fails here.
+# taken back, or no maker ran on another CPU than the judge's) fails
+# here.
+# TWO FORMS, since sched_relevel looks at the CPU of a thread it
+# finds on no queue (sched_mark_runner; PEB-1169's (b)). This one,
+# the kernel as it boots: the taking back is followed by that look,
+# and the judge is of THE LOOK: it sent exactly one reschedule
+# interrupt, and the borrower was queued again before its CPU's
+# second tick (0 or 1 ticks: the interrupt and a tick can cross),
+# no tick kept. It does not judge the tick's rule: the next case
+# does, with the look turned off. What this one does not show: that
+# the look finds a runner the lock's own path leaves (the state is
+# made by hand), or anything of its reads when they are stale.
 fail=0
 settle_max=40; deadline=50
-boot "selftest=stale" "^stale: " || boot_failed
+boot "selftest=stale" "^stale: \|panic:" || boot_failed
 settle_max=12; deadline=20
 expect serial "banner"           grep -q "$banner" "$serial"
 expect serial "the judge's line is a verdict, not VOID" sh -c "grep -q '^stale: ' '$serial' && ! grep -q '^stale: .*VOID' '$serial'"
-expect serial "the borrower was queued again at its own level, no tick kept it" grep -q "^stale: a level-2 borrower pinned on cpu [0-3], lent level 0 and running at it, a level-1 yielder pinned there; the loan taken back by another thread: the borrower was queued again at its own level ([0-9]* ticks of 20 at the lent level after it; the cpu's kept ticks 0 more; the borrower's qlv 2, its level by its counts 2; " "$serial"
+expect serial "the look sent one interrupt and the borrower was queued again before a second tick" grep -q "^stale: a level-2 borrower pinned on cpu [0-3], lent level 0 and running at it, a level-1 yielder pinned there; the loan taken back by another thread: the borrower was queued again at its own level ([01] ticks of 20 at the lent level after it; the cpu's kept ticks 0 more; the borrower's qlv 2, its level by its counts 2; .*; the look on, 1 sent)" "$serial"
+expect serial "no panic, exception or halt" no_fault
+end_case
+
+begin_case "selftest=stale nolook (the tick alone judges the runner by its level now)"
+# The same state with the look turned off ("nolook" sets
+# sched_look_off, which sched_mark_runner reads first; no other
+# boot sets it): the judge of THE TICK'S RULE, PEB-1169's (a), as
+# the case was before the look existed. The look sends nothing; the
+# borrower is queued again within the bound by the tick that finds
+# a better level than its level now queued, and no tick counts in
+# kept_ticks. As above it can pass on a kernel with the tick's
+# fault (a wake's pass by luck) and cannot fail on one without it.
+fail=0
+settle_max=40; deadline=50
+boot "selftest=stale nolook" "^stale: \|panic:" || boot_failed
+settle_max=12; deadline=20
+expect serial "banner"           grep -q "$banner" "$serial"
+expect serial "the judge's line is a verdict, not VOID" sh -c "grep -q '^stale: ' '$serial' && ! grep -q '^stale: .*VOID' '$serial'"
+expect serial "with no look, the tick queued the borrower again at its own level and kept none" grep -q "^stale: a level-2 borrower pinned on cpu [0-3], lent level 0 and running at it, a level-1 yielder pinned there; the loan taken back by another thread: the borrower was queued again at its own level ([0-9]* ticks of 20 at the lent level after it; the cpu's kept ticks 0 more; the borrower's qlv 2, its level by its counts 2; .*; the look off, 0 sent)" "$serial"
+expect serial "no panic, exception or halt" no_fault
+end_case
+
+begin_case "lendback (the requeue's count of loans taken back, on the locks' own loans)"
+# Linear PEB-1099, S6. The requeue counts, under the queue's lock,
+# each move of a queued thread to a worse level, a loan taken back,
+# per stay on a run queue (threads/thread.h, qback), and panics past
+# LEND_BACK_MAX (scheduler/runqueue.h; UINT64_MAX, none, until the
+# owner sets a figure). "lendback" starts the reporter: a line when
+# the largest count of any ENDED stay rises (a thread still queued
+# when the line is printed is not in it). Two boots whose loans are
+# the adaptive locks' own: user/t_storm.c, which contends them from
+# many processes, and the default init. THE CHECK: the last figure
+# of each is at most 16. 16 IS A MEASUREMENT'S MARGIN AND NO BOUND:
+# 0 was the figure in 22 boots of 22 when the case was written, no
+# theorem bounds it, and the kernel's own constant is none; a boot
+# above 16 fails here so that somebody looks. The requeue case's
+# loans are made by hand, not by any lock, and reach thousands in a
+# stay (PEB-1143's shape): its figure is not checked.
+fail=0
+settle_max=100; deadline=110
+boot "lendback init=/bin/t_storm" "^t: done\|panic:" || boot_failed
+settle_max=12; deadline=20
+expect serial "banner"           grep -q "$banner" "$serial"
+expect serial "the storm ended"  grep -q "^t: done" "$serial"
+expect serial "the reporter's line" grep -q "^lendback: the most loans taken back from one thread in one stay on a run queue, of the stays ended so far: [0-9]*" "$serial"
+expect serial "under the storm, at most 16 in one ended stay (a measurement's margin, no bound): $(lendback_last)" lendback_le16
+expect serial "no panic, exception or halt" no_fault
+end_case
+
+begin_case "lendback, the default init (the same count, the same margin)"
+fail=0
+boot "lendback" "^hello\|panic:" || boot_failed
+expect serial "banner"           grep -q "$banner" "$serial"
+expect serial "the reporter's line, default init" grep -q "^lendback: the most loans taken back from one thread in one stay on a run queue, of the stays ended so far: [0-9]*" "$serial"
+expect serial "default init, at most 16 in one ended stay (a measurement's margin, no bound): $(lendback_last)" lendback_le16
 expect serial "no panic, exception or halt" no_fault
 end_case
 

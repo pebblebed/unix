@@ -12,8 +12,8 @@ scheduler/runqueue3_inv.lean.
     qhead[i] := nx     39    the pop
     qhead[i] := nx     118    the removal of a head
     qnext[pv] := nx    120    the removal after a predecessor
-    qhead[i] := t      130, 169    the link onto an empty list
-    qnext[tl] := t     134, 173    the link after the last
+    qhead[i] := t      130, 178    the link onto an empty list
+    qnext[tl] := t     134, 182    the link after the last
 
 The unlinks are `QOK.erase` and the links `QOK.append`
 (scheduler/runqueue3_q.lean); what each needs of the other CPUs is
@@ -139,7 +139,7 @@ theorem Inv.no_stale {s : Sys n} (h : Inv s) {Q : Nat → List Nat} (hQ : QOK s 
   have hC := hQ.cpus c
   have hcc : inCrit (s.cpu c) := by unfold inCrit; omega
   have hin : ∃ lev', lev' < NPRIO ∧ (s.cpu c).l "i" = (s.cpu c).l "q" * NPRIO + lev' := by
-    by_cases h1 : (s.cpu c).pc = 170 ∨ (s.cpu c).pc = 174
+    by_cases h1 : (s.cpu c).pc = 179 ∨ (s.cpu c).pc = 183
     · exact ⟨_, hC.pIns (by omega), hC.iIns (by omega)⟩
     · by_cases h2 : (s.cpu c).pc = 131 ∨ (s.cpu c).pc = 135
       · exact ⟨_, hC.pRq (by omega), hC.iIns (by omega)⟩
@@ -368,12 +368,12 @@ theorem inv_pc120 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
 
 /-! ## The links -/
 
-theorem inv_pc169 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 169) : Inv (step prog s k v) := by
+theorem inv_pc178 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 178) : Inv (step prog s k v) := by
   have e : step prog s k v =
       { s with g := s.g.set "qhead" ((s.cpu k).l "i") ((s.cpu k).l "t"),
                cpu := upd s.cpu k
-                 { s.cpu k with pc := 170 } } := by
+                 { s.cpu k with pc := 179 } } := by
     step_simp hp
   rw [e]
   obtain ⟨Q, hQ⟩ := h.q
@@ -406,7 +406,7 @@ theorem inv_pc169 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (by simp [Store.set_def]) (by simp [Store.set_def]) (by simp [Store.set_def])
     (by simp [Store.set_def]) (by simp [Store.set_def]) hprevt
     (by simp [linking]) (by simp [stale])
-    (fun hni => absurd (by simp [insDone] : insDone { s.cpu k with pc := 170 } ((s.cpu k).l "t"))
+    (fun hni => absurd (by simp [insDone] : insDone { s.cpu k with pc := 179 } ((s.cpu k).l "t"))
       (by have := hni k; simpa only [upd_same] using this))
     hoth (fun _ => by simp [insDone]) (by roles_ne hp) (fun τ => by simp [moving])
     (by roles hp) (by roles_ne hp) (by roles hp) (by roles hp) (by roles hp) (by roles hp)
@@ -479,12 +479,12 @@ theorem inv_pc130 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
       (fun j hj => setQ_ne Q _ (fun e => hj _ hlev (e.trans hi)))
       (fun τ => Or.inl (by simp [Store.set_def])) (fun τ => Or.inl (by simp [Store.set_def]))
 
-theorem inv_pc173 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 173) : Inv (step prog s k v) := by
+theorem inv_pc182 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 182) : Inv (step prog s k v) := by
   have e : step prog s k v =
       { s with g := s.g.set "qnext" ((s.cpu k).l "tl") ((s.cpu k).l "t"),
                cpu := upd s.cpu k
-                 { s.cpu k with pc := 174 } } := by
+                 { s.cpu k with pc := 183 } } := by
     step_simp hp
   rw [e]
   obtain ⟨Q, hQ⟩ := h.q
@@ -535,7 +535,7 @@ theorem inv_pc173 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (by simp [Store.set_def]) (by simp [Store.set_def]) (by simp [Store.set_def])
     (by simp [Store.set_def]) (by simp [Store.set_def]) hprevt
     (by simp [linking]) (by simp [stale])
-    (fun hni => absurd (by simp [insDone] : insDone { s.cpu k with pc := 174 } ((s.cpu k).l "t"))
+    (fun hni => absurd (by simp [insDone] : insDone { s.cpu k with pc := 183 } ((s.cpu k).l "t"))
       (by have := hni k; simpa only [upd_same] using this))
     hoth (fun _ => by simp [insDone]) (by roles_ne hp) (fun τ => by simp [moving])
     (by roles hp) (by roles_ne hp) (by roles hp) (by roles hp) (by roles hp) (by roles hp)

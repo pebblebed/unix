@@ -10,7 +10,7 @@ scheduler/runqueue3_inv.lean. Most are `local_step`, evaluation at
 the pc, printed by scheduler/runqueue3_mkstep.py (`loc`); the pop's
 scan, the dead pcs, the removal's index (pc 114, which reads where
 the thread stands from its membership words) and the two loads of a
-base (94, 152: a base is a level) are by hand at the end.
+base (94, 161: a base is a level) are by hand at the end.
 -/
 
 set_option warningAsError true
@@ -429,7 +429,7 @@ theorem inv_pc63 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
       step_simp hp <;> simp [hc]
     rw [e]; local_step' k h hp hc
   · have e : step prog s k v =
-        { s with cpu := upd s.cpu k { s.cpu k with pc := 142 } } := by
+        { s with cpu := upd s.cpu k { s.cpu k with pc := 151 } } := by
       step_simp hp <;> simp [hc]
     rw [e]; local_step' k h hp hc
 
@@ -481,7 +481,7 @@ theorem inv_pc71 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
 theorem inv_pc73 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 73) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 140 } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 149 } } := by
     step_simp hp
   rw [e]; local_step k h hp
 
@@ -514,7 +514,7 @@ theorem inv_pc76 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
 theorem inv_pc77 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 77) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 140 } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 146 } } := by
     step_simp hp
   rw [e]; local_step k h hp
 
@@ -608,7 +608,7 @@ theorem inv_pc91 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
 theorem inv_pc92 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 92) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 140 } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 146 } } := by
     step_simp hp
   rw [e]; local_step k h hp
 
@@ -728,7 +728,7 @@ theorem inv_pc110 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
 theorem inv_pc111 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 111) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 140 } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 146 } } := by
     step_simp hp
   rw [e]; local_step k h hp
 
@@ -831,17 +831,41 @@ theorem inv_pc132 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     step_simp hp
   rw [e]; local_step k h hp
 
-theorem inv_pc138 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 138) : Inv (step prog s k v) := by
+theorem inv_pc144 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 144) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 139 } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 145 } } := by
     step_simp hp
   rw [e]; local_step k h hp
 
+theorem inv_pc137 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 137) : Inv (step prog s k v) := by
+  by_cases hc : (s.cpu k).l "lv" < (s.cpu k).l "p"
+  · have e : step prog s k v =
+        { s with cpu := upd s.cpu k { s.cpu k with pc := 138 } } := by
+      step_simp hp <;> simp [hc]
+    rw [e]; local_step' k h hp hc
+  · have e : step prog s k v =
+        { s with cpu := upd s.cpu k { s.cpu k with pc := 143 } } := by
+      step_simp hp <;> simp [hc]
+    rw [e]; local_step' k h hp hc
+
 theorem inv_pc139 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 139) : Inv (step prog s k v) := by
+  by_cases hc : 2 < (s.cpu k).l "nb" + 1
+  · have e : step prog s k v =
+        { s with cpu := upd s.cpu k { s.cpu k with pc := 140 } } := by
+      step_simp hp <;> simp [hc]
+    rw [e]; local_step' k h hp hc
+  · have e : step prog s k v =
+        { s with cpu := upd s.cpu k { s.cpu k with pc := 142 } } := by
+      step_simp hp <;> simp [hc]
+    rw [e]; local_step' k h hp hc
+
+theorem inv_pc140 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 140) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 140, l := upd (s.cpu k).l "rq" (1) } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 141 } } := by
     step_simp hp
   rw [e]; local_step k h hp
 
@@ -854,48 +878,29 @@ theorem inv_pc141 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
 
 theorem inv_pc142 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 142) : Inv (step prog s k v) := by
-  by_cases hc : (s.cpu k).l "mode" = 1
-  · have e : step prog s k v =
-        { s with cpu := upd s.cpu k { s.cpu k with pc := 143 } } := by
-      step_simp hp <;> simp [hc]
-    rw [e]; local_step' k h hp hc
-  · have e : step prog s k v =
-        { s with cpu := upd s.cpu k { s.cpu k with pc := 180 } } := by
-      step_simp hp <;> simp [hc]
-    rw [e]; local_step' k h hp hc
-
-theorem inv_pc143 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 143) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 144, l := upd (s.cpu k).l "q" (if v < 16 then v else 0) } } := by
-    step_simp hp <;> rfl
-  rw [e]; local_step k h hp
-
-theorem inv_pc144 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 144) : Inv (step prog s k v) := by
-  have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 145 } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 143 } } := by
     step_simp hp
   rw [e]; local_step k h hp
 
 theorem inv_pc146 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 146) : Inv (step prog s k v) := by
-  have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 147, l := upd (s.cpu k).l "sv" (s.g "lk_owner" ((s.cpu k).l "q")) } } := by
-    step_simp hp
-  rw [e]; local_step k h hp
+  by_cases hc : (s.cpu k).l "rq" = 0
+  · have e : step prog s k v =
+        { s with cpu := upd s.cpu k { s.cpu k with pc := 147 } } := by
+      step_simp hp <;> simp [hc]
+    rw [e]; local_step' k h hp hc
+  · have e : step prog s k v =
+        { s with cpu := upd s.cpu k { s.cpu k with pc := 149 } } := by
+      step_simp hp <;> simp [hc]
+    rw [e]; local_step' k h hp hc
 
 theorem inv_pc147 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 147) : Inv (step prog s k v) := by
-  by_cases hc : (s.cpu k).l "sv" = (s.cpu k).l "tk"
-  · have e : step prog s k v =
-        { s with cpu := upd s.cpu k { s.cpu k with pc := 151 } } := by
-      step_simp hp <;> simp [hc]
-    rw [e]; local_step' k h hp hc
-  · have e : step prog s k v =
-        { s with cpu := upd s.cpu k { s.cpu k with pc := 148 } } := by
-      step_simp hp <;> simp [hc]
-    rw [e]; local_step' k h hp hc
+  have e : step prog s k v =
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 148 } } := by
+    step_simp hp
+  rw [e]; local_step k h hp
 
 theorem inv_pc148 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 148) : Inv (step prog s k v) := by
@@ -904,156 +909,222 @@ theorem inv_pc148 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     step_simp hp
   rw [e]; local_step k h hp
 
-theorem inv_pc149 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 149) : Inv (step prog s k v) := by
+theorem inv_pc145 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 145) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 150, l := upd (s.cpu k).l "sv" (s.g "lk_owner" ((s.cpu k).l "q")) } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 146, l := upd (s.cpu k).l "rq" (1) } } := by
     step_simp hp
   rw [e]; local_step k h hp
 
 theorem inv_pc150 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 150) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 147 } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 151 } } := by
     step_simp hp
+  rw [e]; local_step k h hp
+
+theorem inv_pc151 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 151) : Inv (step prog s k v) := by
+  by_cases hc : (s.cpu k).l "mode" = 1
+  · have e : step prog s k v =
+        { s with cpu := upd s.cpu k { s.cpu k with pc := 152 } } := by
+      step_simp hp <;> simp [hc]
+    rw [e]; local_step' k h hp hc
+  · have e : step prog s k v =
+        { s with cpu := upd s.cpu k { s.cpu k with pc := 189 } } := by
+      step_simp hp <;> simp [hc]
+    rw [e]; local_step' k h hp hc
+
+theorem inv_pc152 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 152) : Inv (step prog s k v) := by
+  have e : step prog s k v =
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 153, l := upd (s.cpu k).l "q" (if v < 16 then v else 0) } } := by
+    step_simp hp <;> rfl
   rw [e]; local_step k h hp
 
 theorem inv_pc153 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 153) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 154, l := upd (s.cpu k).l "sq" (0) } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 154 } } := by
     step_simp hp
   rw [e]; local_step k h hp
-
-theorem inv_pc154 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 154) : Inv (step prog s k v) := by
-  by_cases hc : (s.cpu k).l "sq" < (s.cpu k).l "bs"
-  · have e : step prog s k v =
-        { s with cpu := upd s.cpu k { s.cpu k with pc := 155 } } := by
-      step_simp hp <;> simp [hc]
-    rw [e]; local_step' k h hp hc
-  · have e : step prog s k v =
-        { s with cpu := upd s.cpu k { s.cpu k with pc := 163 } } := by
-      step_simp hp <;> simp [hc]
-    rw [e]; local_step' k h hp hc
 
 theorem inv_pc155 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 155) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 156, l := upd (s.cpu k).l "bk" (s.g "back" ((s.cpu k).l "t" * 4 + (s.cpu k).l "sq")) } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 156, l := upd (s.cpu k).l "sv" (s.g "lk_owner" ((s.cpu k).l "q")) } } := by
     step_simp hp
   rw [e]; local_step k h hp
 
 theorem inv_pc156 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 156) : Inv (step prog s k v) := by
-  have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 157, l := upd (s.cpu k).l "ln" (s.g "lent" ((s.cpu k).l "t" * 4 + (s.cpu k).l "sq")) } } := by
-    step_simp hp
-  rw [e]; local_step k h hp
+  by_cases hc : (s.cpu k).l "sv" = (s.cpu k).l "tk"
+  · have e : step prog s k v =
+        { s with cpu := upd s.cpu k { s.cpu k with pc := 160 } } := by
+      step_simp hp <;> simp [hc]
+    rw [e]; local_step' k h hp hc
+  · have e : step prog s k v =
+        { s with cpu := upd s.cpu k { s.cpu k with pc := 157 } } := by
+      step_simp hp <;> simp [hc]
+    rw [e]; local_step' k h hp hc
 
 theorem inv_pc157 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 157) : Inv (step prog s k v) := by
-  by_cases hc : (s.cpu k).l "bk" = (s.cpu k).l "ln"
-  · have e : step prog s k v =
-        { s with cpu := upd s.cpu k { s.cpu k with pc := 161 } } := by
-      step_simp hp <;> simp [hc]
-    rw [e]; local_step' k h hp hc
-  · have e : step prog s k v =
-        { s with cpu := upd s.cpu k { s.cpu k with pc := 158 } } := by
-      step_simp hp <;> simp [hc]
-    rw [e]; local_step' k h hp hc
+  have e : step prog s k v =
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 158 } } := by
+    step_simp hp
+  rw [e]; local_step k h hp
 
 theorem inv_pc158 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 158) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 159, l := upd (s.cpu k).l "p" ((s.cpu k).l "sq") } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 159, l := upd (s.cpu k).l "sv" (s.g "lk_owner" ((s.cpu k).l "q")) } } := by
     step_simp hp
   rw [e]; local_step k h hp
 
 theorem inv_pc159 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 159) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 164 } } := by
-    step_simp hp
-  rw [e]; local_step k h hp
-
-theorem inv_pc161 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 161) : Inv (step prog s k v) := by
-  have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 162, l := upd (s.cpu k).l "sq" ((s.cpu k).l "sq" + 1) } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 156 } } := by
     step_simp hp
   rw [e]; local_step k h hp
 
 theorem inv_pc162 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 162) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 154 } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 163, l := upd (s.cpu k).l "sq" (0) } } := by
     step_simp hp
   rw [e]; local_step k h hp
 
 theorem inv_pc163 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 163) : Inv (step prog s k v) := by
-  have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 164, l := upd (s.cpu k).l "p" ((s.cpu k).l "bs") } } := by
-    step_simp hp
-  rw [e]; local_step k h hp
+  by_cases hc : (s.cpu k).l "sq" < (s.cpu k).l "bs"
+  · have e : step prog s k v =
+        { s with cpu := upd s.cpu k { s.cpu k with pc := 164 } } := by
+      step_simp hp <;> simp [hc]
+    rw [e]; local_step' k h hp hc
+  · have e : step prog s k v =
+        { s with cpu := upd s.cpu k { s.cpu k with pc := 172 } } := by
+      step_simp hp <;> simp [hc]
+    rw [e]; local_step' k h hp hc
 
 theorem inv_pc164 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 164) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 165, l := upd (s.cpu k).l "i" ((s.cpu k).l "q" * 4 + (s.cpu k).l "p") } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 165, l := upd (s.cpu k).l "bk" (s.g "back" ((s.cpu k).l "t" * 4 + (s.cpu k).l "sq")) } } := by
+    step_simp hp
+  rw [e]; local_step k h hp
+
+theorem inv_pc165 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 165) : Inv (step prog s k v) := by
+  have e : step prog s k v =
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 166, l := upd (s.cpu k).l "ln" (s.g "lent" ((s.cpu k).l "t" * 4 + (s.cpu k).l "sq")) } } := by
     step_simp hp
   rw [e]; local_step k h hp
 
 theorem inv_pc166 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 166) : Inv (step prog s k v) := by
-  have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 167, l := upd (s.cpu k).l "hh" (s.g "qhead" ((s.cpu k).l "i")) } } := by
-    step_simp hp
-  rw [e]; local_step k h hp
+  by_cases hc : (s.cpu k).l "bk" = (s.cpu k).l "ln"
+  · have e : step prog s k v =
+        { s with cpu := upd s.cpu k { s.cpu k with pc := 170 } } := by
+      step_simp hp <;> simp [hc]
+    rw [e]; local_step' k h hp hc
+  · have e : step prog s k v =
+        { s with cpu := upd s.cpu k { s.cpu k with pc := 167 } } := by
+      step_simp hp <;> simp [hc]
+    rw [e]; local_step' k h hp hc
 
 theorem inv_pc167 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 167) : Inv (step prog s k v) := by
-  by_cases hc : (s.cpu k).l "hh" = 0
-  · have e : step prog s k v =
-        { s with cpu := upd s.cpu k { s.cpu k with pc := 168 } } := by
-      step_simp hp <;> simp [hc]
-    rw [e]; local_step' k h hp hc
-  · have e : step prog s k v =
-        { s with cpu := upd s.cpu k { s.cpu k with pc := 171 } } := by
-      step_simp hp <;> simp [hc]
-    rw [e]; local_step' k h hp hc
+  have e : step prog s k v =
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 168, l := upd (s.cpu k).l "p" ((s.cpu k).l "sq") } } := by
+    step_simp hp
+  rw [e]; local_step k h hp
+
+theorem inv_pc168 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 168) : Inv (step prog s k v) := by
+  have e : step prog s k v =
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 173 } } := by
+    step_simp hp
+  rw [e]; local_step k h hp
 
 theorem inv_pc170 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 170) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 174 } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 171, l := upd (s.cpu k).l "sq" ((s.cpu k).l "sq" + 1) } } := by
     step_simp hp
   rw [e]; local_step k h hp
 
 theorem inv_pc171 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 171) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 172, l := upd (s.cpu k).l "tl" (s.g "qtail" ((s.cpu k).l "i")) } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 163 } } := by
     step_simp hp
   rw [e]; local_step k h hp
 
-theorem inv_pc178 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 178) : Inv (step prog s k v) := by
+theorem inv_pc172 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 172) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 179 } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 173, l := upd (s.cpu k).l "p" ((s.cpu k).l "bs") } } := by
     step_simp hp
   rw [e]; local_step k h hp
+
+theorem inv_pc173 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 173) : Inv (step prog s k v) := by
+  have e : step prog s k v =
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 174, l := upd (s.cpu k).l "i" ((s.cpu k).l "q" * 4 + (s.cpu k).l "p") } } := by
+    step_simp hp
+  rw [e]; local_step k h hp
+
+theorem inv_pc175 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 175) : Inv (step prog s k v) := by
+  have e : step prog s k v =
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 176, l := upd (s.cpu k).l "hh" (s.g "qhead" ((s.cpu k).l "i")) } } := by
+    step_simp hp
+  rw [e]; local_step k h hp
+
+theorem inv_pc176 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 176) : Inv (step prog s k v) := by
+  by_cases hc : (s.cpu k).l "hh" = 0
+  · have e : step prog s k v =
+        { s with cpu := upd s.cpu k { s.cpu k with pc := 177 } } := by
+      step_simp hp <;> simp [hc]
+    rw [e]; local_step' k h hp hc
+  · have e : step prog s k v =
+        { s with cpu := upd s.cpu k { s.cpu k with pc := 180 } } := by
+      step_simp hp <;> simp [hc]
+    rw [e]; local_step' k h hp hc
 
 theorem inv_pc179 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 179) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 180 } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 183 } } := by
     step_simp hp
   rw [e]; local_step k h hp
 
 theorem inv_pc180 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 180) : Inv (step prog s k v) := by
+  have e : step prog s k v =
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 181, l := upd (s.cpu k).l "tl" (s.g "qtail" ((s.cpu k).l "i")) } } := by
+    step_simp hp
+  rw [e]; local_step k h hp
+
+theorem inv_pc187 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 187) : Inv (step prog s k v) := by
+  have e : step prog s k v =
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 188 } } := by
+    step_simp hp
+  rw [e]; local_step k h hp
+
+theorem inv_pc188 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 188) : Inv (step prog s k v) := by
+  have e : step prog s k v =
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 189 } } := by
+    step_simp hp
+  rw [e]; local_step k h hp
+
+theorem inv_pc189 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 189) : Inv (step prog s k v) := by
   have e : step prog s k v =
       { s with cpu := upd s.cpu k { s.cpu k with pc := 0 } } := by
     step_simp hp
@@ -1077,8 +1148,8 @@ theorem inv_pc112 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 112) : Inv (step prog s k v) := by
   obtain ⟨Q, hQ⟩ := h.q; exact absurd hp (hQ.cpus k).dead.2.2.2.1
 
-theorem inv_pc160 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 160) : Inv (step prog s k v) := by
+theorem inv_pc169 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 169) : Inv (step prog s k v) := by
   obtain ⟨Q, hQ⟩ := h.q; exact absurd hp (hQ.cpus k).dead.2.2.2.2
 
 theorem inv_pc27 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
@@ -1162,10 +1233,10 @@ theorem inv_pc70 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     have hf := hQ.cpus k
     (simp [cpuOK_iff, found, notFound, NPRIO, NTHREADS, hp] at hf ⊢) <;> omega
 
-theorem inv_pc140 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 140) : Inv (step prog s k v) := by
+theorem inv_pc149 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 149) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 141, l := upd (s.cpu k).l "mode" ((s.cpu k).l "self") } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 150, l := upd (s.cpu k).l "mode" ((s.cpu k).l "self") } } := by
     step_simp hp
   rw [e]; local_step3 k h hp
   · intro τ
@@ -1188,10 +1259,10 @@ theorem inv_pc94 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
   simp only [NPRIO] at hpr
   first | exact ⟨hf.1, hf.2.1, hf.2.2, hpr⟩ | exact ⟨hf.1, hf.2, hpr⟩ | exact ⟨hf, hpr⟩ | omega
 
-theorem inv_pc152 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 152) : Inv (step prog s k v) := by
+theorem inv_pc161 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 161) : Inv (step prog s k v) := by
   have e : step prog s k v =
-      { s with cpu := upd s.cpu k { s.cpu k with pc := 153, l := upd (s.cpu k).l "bs" (s.g "prio" ((s.cpu k).l "t")) } } := by
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 162, l := upd (s.cpu k).l "bs" (s.g "prio" ((s.cpu k).l "t")) } } := by
     step_simp hp
   rw [e]; local_step1 k h hp
   rename_i hf

@@ -46,15 +46,15 @@ variable {n : Nat}
 /-- Holds a ticket for lock `q`: from the fetch-add to the release.
 The requeue's three releases are pcs 89, 108 and 137. -/
 def holding (c : Cpu) : Prop :=
-  (82 ≤ c.pc ∧ c.pc ≤ 89) ∨ (94 ≤ c.pc ∧ c.pc ≤ 108) ∨ (113 ≤ c.pc ∧ c.pc ≤ 137) ∨
-  (21 ≤ c.pc ∧ c.pc ≤ 48) ∨ (146 ≤ c.pc ∧ c.pc ≤ 177)
+  (82 ≤ c.pc ∧ c.pc ≤ 89) ∨ (94 ≤ c.pc ∧ c.pc ≤ 108) ∨ (113 ≤ c.pc ∧ c.pc ≤ 143) ∨
+  (21 ≤ c.pc ∧ c.pc ≤ 48) ∨ (155 ≤ c.pc ∧ c.pc ≤ 186)
 /-- `sv` was just read from `lk_owner[q]`. -/
 def freshSv (c : Cpu) : Prop :=
-  c.pc = 83 ∨ c.pc = 86 ∨ c.pc = 22 ∨ c.pc = 25 ∨ c.pc = 147 ∨ c.pc = 150
+  c.pc = 83 ∨ c.pc = 86 ∨ c.pc = 22 ∨ c.pc = 25 ∨ c.pc = 156 ∨ c.pc = 159
 /-- Inside the lock section of queue `q`. -/
 def inCrit (c : Cpu) : Prop :=
-  (87 ≤ c.pc ∧ c.pc ≤ 89) ∨ (94 ≤ c.pc ∧ c.pc ≤ 108) ∨ (113 ≤ c.pc ∧ c.pc ≤ 137) ∨
-  (26 ≤ c.pc ∧ c.pc ≤ 48) ∨ (151 ≤ c.pc ∧ c.pc ≤ 177)
+  (87 ≤ c.pc ∧ c.pc ≤ 89) ∨ (94 ≤ c.pc ∧ c.pc ≤ 108) ∨ (113 ≤ c.pc ∧ c.pc ≤ 143) ∨
+  (26 ≤ c.pc ∧ c.pc ≤ 48) ∨ (160 ≤ c.pc ∧ c.pc ≤ 186)
 
 /-- Won the wake CAS for `τ`, not yet at the enqueue. -/
 def arr (c : Cpu) (τ : Nat) : Prop :=
@@ -68,35 +68,35 @@ def run (c : Cpu) (τ : Nat) : Prop :=
   c.l "t" = τ ∧ τ ≠ 0 ∧ ((47 ≤ c.pc ∧ c.pc ≤ 57) ∨ c.pc = 60 ∨
     (c.pc = 61 ∧ (c.l "mode" = 1 ∨ c.l "mode" = 3)) ∨
     ((63 ≤ c.pc ∧ c.pc ≤ 70) ∧ c.l "mode" = 3) ∨
-    ((c.pc = 71 ∨ c.pc = 72 ∨ c.pc = 73 ∨ c.pc = 140) ∧ c.l "self" = 1))
+    ((c.pc = 71 ∨ c.pc = 72 ∨ c.pc = 73 ∨ c.pc = 149) ∧ c.l "self" = 1))
 /-- About to enqueue `τ`, from any path. -/
 def pre (c : Cpu) (τ : Nat) : Prop :=
-  c.l "t" = τ ∧ (c.pc = 63 ∨ c.pc = 141 ∨ c.pc = 142) ∧ c.l "mode" = 1
+  c.l "t" = τ ∧ (c.pc = 63 ∨ c.pc = 150 ∨ c.pc = 151) ∧ c.l "mode" = 1
 /-- Inside `sched_enqueue(q, τ)`, up to and including the RUNNABLE store. -/
-def enq (c : Cpu) (τ : Nat) : Prop := c.l "t" = τ ∧ 143 ≤ c.pc ∧ c.pc ≤ 176
+def enq (c : Cpu) (τ : Nat) : Prop := c.l "t" = τ ∧ 152 ≤ c.pc ∧ c.pc ≤ 185
 /-- `τ` belongs to CPU `c` and no list owns it (except as `insDone`). -/
 def own (c : Cpu) (τ : Nat) : Prop := arr c τ ∨ popped c τ ∨ run c τ ∨ pre c τ ∨ enq c τ
 /-- An enqueue has linked `τ` and has not yet made it RUNNABLE. -/
 def insDone (c : Cpu) (τ : Nat) : Prop :=
-  c.l "t" = τ ∧ (c.pc = 170 ∨ (174 ≤ c.pc ∧ c.pc ≤ 176))
+  c.l "t" = τ ∧ (c.pc = 179 ∨ (183 ≤ c.pc ∧ c.pc ≤ 185))
 /-- A requeue has removed `τ` from its level and not yet linked it
 into its level. -/
 def moving (c : Cpu) (τ : Nat) : Prop :=
   c.l "t" = τ ∧ (c.pc = 119 ∨ (121 ≤ c.pc ∧ c.pc ≤ 130) ∨ (132 ≤ c.pc ∧ c.pc ≤ 134))
 /-- `τ` is linked and its `qlv` is not yet written. -/
 def linking (c : Cpu) (τ : Nat) : Prop :=
-  c.l "t" = τ ∧ (c.pc = 170 ∨ c.pc = 174 ∨ c.pc = 175 ∨ c.pc = 131 ∨ c.pc = 135 ∨ c.pc = 136)
+  c.l "t" = τ ∧ (c.pc = 179 ∨ c.pc = 183 ∨ c.pc = 184 ∨ c.pc = 131 ∨ c.pc = 135 ∨ c.pc = 136)
 /-- `qof[τ]` names the queue and `τ` is not on the list its words
 name: popped and not yet cleared (40 to 43); in a requeue's hands
 from its removal to its store of the level (119 to 136); in an
-enqueue's from its exchange to its store of the level (152 to 175). -/
+enqueue's from its exchange to its store of the level (161 to 184). -/
 def unlinked (c : Cpu) (τ : Nat) : Prop :=
   c.l "t" = τ ∧ ((40 ≤ c.pc ∧ c.pc ≤ 43) ∨ (119 ≤ c.pc ∧ c.pc ≤ 136 ∧ c.pc ≠ 120) ∨
-    (152 ≤ c.pc ∧ c.pc ≤ 175))
+    (161 ≤ c.pc ∧ c.pc ≤ 184))
 /-- List `i`'s tail word is behind its chain: a head or link was just
 written, or its last thread just removed, and the tail store is next. -/
 def stale (c : Cpu) (i : Nat) : Prop :=
-  c.l "i" = i ∧ (c.pc = 170 ∨ c.pc = 174 ∨ c.pc = 131 ∨ c.pc = 135 ∨ c.pc = 122 ∨
+  c.l "i" = i ∧ (c.pc = 179 ∨ c.pc = 183 ∨ c.pc = 131 ∨ c.pc = 135 ∨ c.pc = 122 ∨
     ((c.pc = 119 ∨ c.pc = 121) ∧ c.l "nx" = 0))
 /-- `qprev[b]` is behind the chain: the thread before `b` was just
 popped or removed. -/
@@ -129,9 +129,9 @@ def Gap (L : List Nat) (pv nx : Nat) : Prop :=
 the list witness (printed by scheduler/runqueue3_mkstep.py). -/
 structure CpuOK (g : Store) (Q : Nat → List Nat) (c : Cpu) : Prop where
   /-- The pcs after a jump that no branch targets are never reached. -/
-  dead : c.pc ≠ 78 ∧ c.pc ≠ 93 ∧ c.pc ≠ 102 ∧ c.pc ≠ 112 ∧ c.pc ≠ 160
+  dead : c.pc ≠ 78 ∧ c.pc ≠ 93 ∧ c.pc ≠ 102 ∧ c.pc ≠ 112 ∧ c.pc ≠ 169
   t4 : (c.pc = 4 ∨ c.pc = 9) → c.l "t" < NTHREADS
-  t5 : (c.pc = 5 ∨ c.pc = 6 ∨ (10 ≤ c.pc ∧ c.pc ≤ 17) ∨ (64 ≤ c.pc ∧ c.pc ≤ 141)) → 1 ≤ c.l "t"
+  t5 : (c.pc = 5 ∨ c.pc = 6 ∨ (10 ≤ c.pc ∧ c.pc ≤ 17) ∨ (64 ≤ c.pc ∧ c.pc ≤ 150)) → 1 ≤ c.l "t"
   t63 : (c.pc = 63 ∧ 1 < c.l "mode") → 1 ≤ c.l "t"
   mode3 : (c.pc = 6 ∨ c.pc = 15 ∨ c.pc = 17 ∨ c.pc = 55 ∨ c.pc = 59 ∨ c.pc = 61 ∨ c.pc = 63 ∨ (64 ≤ c.pc ∧ c.pc ≤ 70)) → c.l "mode" ≤ 3
   m17 : (c.pc = 15 ∨ c.pc = 17) → c.l "mode" ≤ 1
@@ -141,20 +141,20 @@ structure CpuOK (g : Store) (Q : Nat → List Nat) (c : Cpu) : Prop where
   m64 : (64 ≤ c.pc ∧ c.pc ≤ 70) → 2 ≤ c.l "mode"
   selfM : (c.pc = 71) → c.l "self" + 2 = c.l "mode" ∧ c.l "mode" ≤ 3
   self1 : (c.pc = 72 ∨ c.pc = 73) → c.l "self" = 1
-  self0 : (74 ≤ c.pc ∧ c.pc ≤ 139) → c.l "self" = 0
-  selfB : (c.pc = 140) → c.l "self" ≤ 1
-  mode141 : (c.pc = 141) → c.l "mode" ≤ 1
+  self0 : (74 ≤ c.pc ∧ c.pc ≤ 148) → c.l "self" = 0
+  selfB : (c.pc = 149) → c.l "self" ≤ 1
+  mode150 : (c.pc = 150) → c.l "mode" ≤ 1
   bp13 : (c.pc = 13) → c.l "bp" < NPRIO
   plB : (c.pc = 66 ∨ c.pc = 67 ∨ c.pc = 69) → c.l "pl" < NPRIO
-  pRq : (c.pc = 101 ∨ (106 ≤ c.pc ∧ c.pc ≤ 139)) → c.l "p" < NPRIO
-  t142 : ((c.pc = 63 ∨ c.pc = 142) ∧ c.l "mode" = 1) → c.l "t" ≠ 0
-  tEnq : (143 ≤ c.pc ∧ c.pc ≤ 176) → c.l "t" ≠ 0
+  pRq : (c.pc = 101 ∨ (106 ≤ c.pc ∧ c.pc ≤ 145)) → c.l "p" < NPRIO
+  t151 : ((c.pc = 63 ∨ c.pc = 151) ∧ c.l "mode" = 1) → c.l "t" ≠ 0
+  tEnq : (152 ≤ c.pc ∧ c.pc ≤ 185) → c.l "t" ≠ 0
   tRun : (51 ≤ c.pc ∧ c.pc ≤ 61) → c.l "t" ≠ 0
   on88 : (c.pc = 88 ∧ c.l "on" = c.l "q" + 1) → g "qof" (c.l "t") = c.l "q" + 1
-  ofRq : ((94 ≤ c.pc ∧ c.pc ≤ 108) ∨ (113 ≤ c.pc ∧ c.pc ≤ 137)) → g "qof" (c.l "t") = c.l "q" + 1
-  ofEnq : (152 ≤ c.pc ∧ c.pc ≤ 176) → g "qof" (c.l "t") = c.l "q" + 1
-  bsB : ((95 ≤ c.pc ∧ c.pc ≤ 105) ∨ (153 ≤ c.pc ∧ c.pc ≤ 163)) → c.l "bs" < NPRIO
-  sqB : ((97 ≤ c.pc ∧ c.pc ≤ 100) ∨ c.pc = 103 ∨ (155 ≤ c.pc ∧ c.pc ≤ 158) ∨ c.pc = 161) → c.l "sq" < c.l "bs"
+  ofRq : ((94 ≤ c.pc ∧ c.pc ≤ 108) ∨ (113 ≤ c.pc ∧ c.pc ≤ 143)) → g "qof" (c.l "t") = c.l "q" + 1
+  ofEnq : (161 ≤ c.pc ∧ c.pc ≤ 185) → g "qof" (c.l "t") = c.l "q" + 1
+  bsB : ((95 ≤ c.pc ∧ c.pc ≤ 105) ∨ (162 ≤ c.pc ∧ c.pc ≤ 172)) → c.l "bs" < NPRIO
+  sqB : ((97 ≤ c.pc ∧ c.pc ≤ 100) ∨ c.pc = 103 ∨ (164 ≤ c.pc ∧ c.pc ≤ 167) ∨ c.pc = 170) → c.l "sq" < c.l "bs"
   lv107 : (c.pc = 107 ∨ c.pc = 114) → c.l "lv" = g "qlv" (c.l "t")
   same : (c.pc = 108) → g "qlv" (c.l "t") = c.l "p"
   iRm : (115 ≤ c.pc ∧ c.pc ≤ 124) → c.l "i" = c.l "q" * NPRIO + c.l "lv" ∧ c.l "lv" < NPRIO
@@ -184,17 +184,17 @@ structure CpuOK (g : Store) (Q : Nat → List Nat) (c : Cpu) : Prop where
   ofPop : (40 ≤ c.pc ∧ c.pc ≤ 43) → g "qof" (c.l "t") = c.l "q" + 1
   tPop : ((40 ≤ c.pc ∧ c.pc ≤ 44) ∨ c.pc = 46) → c.l "t" ≠ 0
   old47 : (c.pc = 47) → c.l "old" = RUNNABLE
-  pIns : (c.pc = 159 ∨ (164 ≤ c.pc ∧ c.pc ≤ 176)) → c.l "p" < NPRIO
-  iIns : ((165 ≤ c.pc ∧ c.pc ≤ 176) ∨ (126 ≤ c.pc ∧ c.pc ≤ 137)) → c.l "i" = c.l "q" * NPRIO + c.l "p"
-  next0 : ((166 ≤ c.pc ∧ c.pc ≤ 176) ∨ (127 ≤ c.pc ∧ c.pc ≤ 136)) → g "qnext" (c.l "t") = 0
-  hh : (c.pc = 167 ∨ c.pc = 128) → c.l "hh" = g "qhead" (c.l "i")
-  head0 : (c.pc = 168 ∨ c.pc = 169 ∨ c.pc = 129 ∨ c.pc = 130) → g "qhead" (c.l "i") = 0
-  prev0 : (c.pc = 169 ∨ c.pc = 130) → g "qprev" (c.l "t") = 0
-  headNe : ((171 ≤ c.pc ∧ c.pc ≤ 173) ∨ (132 ≤ c.pc ∧ c.pc ≤ 134)) → g "qhead" (c.l "i") ≠ 0
-  tl : (c.pc = 172 ∨ c.pc = 173 ∨ c.pc = 133 ∨ c.pc = 134) → c.l "tl" = g "qtail" (c.l "i")
-  prevTl : (c.pc = 173 ∨ c.pc = 134) → g "qprev" (c.l "t") = c.l "tl"
-  last : (c.pc = 170 ∨ (174 ≤ c.pc ∧ c.pc ≤ 176) ∨ c.pc = 131 ∨ (135 ≤ c.pc ∧ c.pc ≤ 137)) → (Q (c.l "i")).getLast? = some (c.l "t")
-  lvIns : (c.pc = 176 ∨ c.pc = 137) → g "qlv" (c.l "t") = c.l "p"
+  pIns : (c.pc = 168 ∨ (173 ≤ c.pc ∧ c.pc ≤ 185)) → c.l "p" < NPRIO
+  iIns : ((174 ≤ c.pc ∧ c.pc ≤ 185) ∨ (126 ≤ c.pc ∧ c.pc ≤ 143)) → c.l "i" = c.l "q" * NPRIO + c.l "p"
+  next0 : ((175 ≤ c.pc ∧ c.pc ≤ 185) ∨ (127 ≤ c.pc ∧ c.pc ≤ 136)) → g "qnext" (c.l "t") = 0
+  hh : (c.pc = 176 ∨ c.pc = 128) → c.l "hh" = g "qhead" (c.l "i")
+  head0 : (c.pc = 177 ∨ c.pc = 178 ∨ c.pc = 129 ∨ c.pc = 130) → g "qhead" (c.l "i") = 0
+  prev0 : (c.pc = 178 ∨ c.pc = 130) → g "qprev" (c.l "t") = 0
+  headNe : ((180 ≤ c.pc ∧ c.pc ≤ 182) ∨ (132 ≤ c.pc ∧ c.pc ≤ 134)) → g "qhead" (c.l "i") ≠ 0
+  tl : (c.pc = 181 ∨ c.pc = 182 ∨ c.pc = 133 ∨ c.pc = 134) → c.l "tl" = g "qtail" (c.l "i")
+  prevTl : (c.pc = 182 ∨ c.pc = 134) → g "qprev" (c.l "t") = c.l "tl"
+  last : (c.pc = 179 ∨ (183 ≤ c.pc ∧ c.pc ≤ 185) ∨ c.pc = 131 ∨ (135 ≤ c.pc ∧ c.pc ≤ 143)) → (Q (c.l "i")).getLast? = some (c.l "t")
+  lvIns : (c.pc = 185 ∨ (137 ≤ c.pc ∧ c.pc ≤ 143)) → g "qlv" (c.l "t") = c.l "p"
 
 /-- The state word by ownership phase. -/
 def RoleOK (g : Store) (c : Cpu) : Prop :=
@@ -315,14 +315,14 @@ def LockExclusive (s : Sys n) : Prop :=
   ∀ c c', inCrit (s.cpu c) → inCrit (s.cpu c') → (s.cpu c).l "q" = (s.cpu c').l "q" → c = c'
 
 /-- The requeue's theorem (`requeue_moves`): at either release that
-returns 1 (pc 108, already at the level; pc 137, moved), `t` is
+returns 1 (pc 108, already at the level; pc 143, moved), `t` is
 RUNNABLE on the list of level `p` of queue `q`, the lock's queue, and
 its membership words say so. `p` is the level the requeue's scan
 returned; that it is the thread's level is runqueue3_lent.lean's. A
 requeue that returns 0 (pcs 76 and 89) has written no list word
 (scheduler/runqueue3_zero.lean). -/
 def Requeued (s : Sys n) : Prop :=
-  ∀ c, ((s.cpu c).pc = 108 ∨ (s.cpu c).pc = 137) →
+  ∀ c, ((s.cpu c).pc = 108 ∨ (s.cpu c).pc = 143) →
     onFifo s ((s.cpu c).l "q" * NPRIO + (s.cpu c).l "p") ((s.cpu c).l "t") ∧
     s.g "qof" ((s.cpu c).l "t") = (s.cpu c).l "q" + 1 ∧
     s.g "qlv" ((s.cpu c).l "t") = (s.cpu c).l "p" ∧

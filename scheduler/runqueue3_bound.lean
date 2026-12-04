@@ -17,14 +17,18 @@ lowers because `sq` is below the base and the base is a level (`sqB`,
 `bsB`). The sections, in the scheduler's constant:
 
     the pick       30 + 10 * NPRIO   as it was (SECTION_MAX)
-    the requeue    33 + 6 * NPRIO    was 41: the scan for the two
-                                     stores of qof (REQUEUE_SECTION_MAX)
+    the requeue    39 + 6 * NPRIO    was 41: the scan for the two
+                                     stores of qof, and since
+                                     PEB-1099's S6 the count of a
+                                     loan taken back, six steps
+                                     (REQUEUE_SECTION_MAX)
     the enqueue    19 + 6 * NPRIO    was 15: the exchange of qof,
                                      the load of the base and the
                                      scan (ENQUEUE_SECTION_MAX)
 
 `SECTION_MAX`, the largest, is what it was for every `NPRIO` of at
-least 1.
+least 3 (the requeue's 39 + 6 * NPRIO is at most 30 + 10 * NPRIO
+there; proved at the kernel's NPRIO, 4).
 -/
 
 set_option warningAsError true
@@ -38,18 +42,18 @@ variable {n : Nat}
 
 /-- Steps remaining, at most, in the lock section. -/
 def rank (c : Cpu) : Nat :=
-  if c.pc = 87 then 33 + 6 * NPRIO
-  else if c.pc = 88 then 32 + 6 * NPRIO
+  if c.pc = 87 then 39 + 6 * NPRIO
+  else if c.pc = 88 then 38 + 6 * NPRIO
   else if c.pc = 89 ∨ c.pc = 108 then 1
-  else if c.pc = 94 then 31 + 6 * NPRIO
-  else if c.pc = 95 then 30 + 6 * NPRIO
-  else if 96 ≤ c.pc ∧ c.pc ≤ 100 then (125 - c.pc) + 6 * (NPRIO - c.l "sq")
-  else if c.pc = 103 then 25 + 6 * (NPRIO - c.l "sq")
-  else if c.pc = 104 then 30 + 6 * (NPRIO - c.l "sq")
-  else if c.pc = 101 ∨ c.pc = 105 then 28
-  else if c.pc = 106 then 27
-  else if c.pc = 107 then 26
-  else if 113 ≤ c.pc ∧ c.pc ≤ 137 then 138 - c.pc
+  else if c.pc = 94 then 37 + 6 * NPRIO
+  else if c.pc = 95 then 36 + 6 * NPRIO
+  else if 96 ≤ c.pc ∧ c.pc ≤ 100 then (131 - c.pc) + 6 * (NPRIO - c.l "sq")
+  else if c.pc = 103 then 31 + 6 * (NPRIO - c.l "sq")
+  else if c.pc = 104 then 36 + 6 * (NPRIO - c.l "sq")
+  else if c.pc = 101 ∨ c.pc = 105 then 34
+  else if c.pc = 106 then 33
+  else if c.pc = 107 then 32
+  else if 113 ≤ c.pc ∧ c.pc ≤ 143 then 144 - c.pc
   else if c.pc = 26 then 30 + 10 * NPRIO
   else if c.pc = 27 then 29 + 10 * NPRIO
   else if 28 ≤ c.pc ∧ c.pc ≤ 36 then
@@ -60,14 +64,14 @@ def rank (c : Cpu) : Nat :=
        (if c.pc = 28 then 9 else if c.pc = 29 then 8 else if c.pc = 30 then 7
         else if c.pc = 31 then 6 else if c.pc = 35 then 2 else if c.pc = 36 then 10 else 0))
   else if 37 ≤ c.pc ∧ c.pc ≤ 48 then 49 - c.pc
-  else if c.pc = 151 then 19 + 6 * NPRIO
-  else if c.pc = 152 then 18 + 6 * NPRIO
-  else if c.pc = 153 then 17 + 6 * NPRIO
-  else if 154 ≤ c.pc ∧ c.pc ≤ 158 then (170 - c.pc) + 6 * (NPRIO - c.l "sq")
-  else if c.pc = 161 then 12 + 6 * (NPRIO - c.l "sq")
-  else if c.pc = 162 then 17 + 6 * (NPRIO - c.l "sq")
-  else if c.pc = 159 ∨ c.pc = 163 then 15
-  else if 164 ≤ c.pc ∧ c.pc ≤ 177 then 178 - c.pc
+  else if c.pc = 160 then 19 + 6 * NPRIO
+  else if c.pc = 161 then 18 + 6 * NPRIO
+  else if c.pc = 162 then 17 + 6 * NPRIO
+  else if 163 ≤ c.pc ∧ c.pc ≤ 167 then (179 - c.pc) + 6 * (NPRIO - c.l "sq")
+  else if c.pc = 170 then 12 + 6 * (NPRIO - c.l "sq")
+  else if c.pc = 171 then 17 + 6 * (NPRIO - c.l "sq")
+  else if c.pc = 168 ∨ c.pc = 172 then 15
+  else if 173 ≤ c.pc ∧ c.pc ≤ 186 then 187 - c.pc
   else 0
 
 /-- The bound, in model steps: the run-queue lock class is held for
@@ -75,7 +79,7 @@ at most this many. -/
 def SECTION_MAX : Nat := 30 + 10 * NPRIO
 /-- The requeue's section: its second look, the scan, the removal and
 the insert. -/
-def REQUEUE_SECTION_MAX : Nat := 33 + 6 * NPRIO
+def REQUEUE_SECTION_MAX : Nat := 39 + 6 * NPRIO
 /-- The enqueue's section: the exchange, the scan, the insert and the
 state store. -/
 def ENQUEUE_SECTION_MAX : Nat := 19 + 6 * NPRIO
@@ -115,7 +119,7 @@ theorem rank_le (c : Cpu) : rank c ≤ SECTION_MAX := by
   by_cases h10 : c.pc = 107
   · simp only [h10, and_self, ↓reduceIte]; omega
   simp only [h10, and_self, ↓reduceIte]
-  by_cases h11 : 113 ≤ c.pc ∧ c.pc ≤ 137
+  by_cases h11 : 113 ≤ c.pc ∧ c.pc ≤ 143
   · simp only [h11, and_self, ↓reduceIte]; omega
   simp only [h11, and_self, ↓reduceIte]
   by_cases h12 : c.pc = 26
@@ -130,33 +134,33 @@ theorem rank_le (c : Cpu) : rank c ≤ SECTION_MAX := by
   by_cases h15 : 37 ≤ c.pc ∧ c.pc ≤ 48
   · simp only [h15, and_self, ↓reduceIte]; omega
   simp only [h15, and_self, ↓reduceIte]
-  by_cases h16 : c.pc = 151
+  by_cases h16 : c.pc = 160
   · simp only [h16, and_self, ↓reduceIte]; omega
   simp only [h16, and_self, ↓reduceIte]
-  by_cases h17 : c.pc = 152
+  by_cases h17 : c.pc = 161
   · simp only [h17, and_self, ↓reduceIte]; omega
   simp only [h17, and_self, ↓reduceIte]
-  by_cases h18 : c.pc = 153
+  by_cases h18 : c.pc = 162
   · simp only [h18, and_self, ↓reduceIte]; omega
   simp only [h18, and_self, ↓reduceIte]
-  by_cases h19 : 154 ≤ c.pc ∧ c.pc ≤ 158
+  by_cases h19 : 163 ≤ c.pc ∧ c.pc ≤ 167
   · simp only [h19, and_self, ↓reduceIte]; omega
   simp only [h19, and_self, ↓reduceIte]
-  by_cases h20 : c.pc = 161
+  by_cases h20 : c.pc = 170
   · simp only [h20, and_self, ↓reduceIte]; omega
   simp only [h20, and_self, ↓reduceIte]
-  by_cases h21 : c.pc = 162
+  by_cases h21 : c.pc = 171
   · simp only [h21, and_self, ↓reduceIte]; omega
   simp only [h21, and_self, ↓reduceIte]
-  by_cases h22 : c.pc = 159 ∨ c.pc = 163
+  by_cases h22 : c.pc = 168 ∨ c.pc = 172
   · simp only [h22, and_self, ↓reduceIte]; omega
   simp only [h22, and_self, ↓reduceIte]
-  by_cases h23 : 164 ≤ c.pc ∧ c.pc ≤ 177
+  by_cases h23 : 173 ≤ c.pc ∧ c.pc ≤ 186
   · simp only [h23, and_self, ↓reduceIte]; omega
   simp only [h23, and_self, ↓reduceIte]
   omega
 
-theorem rank_le_requeue (c : Cpu) (h : 87 ≤ c.pc ∧ c.pc ≤ 137) : rank c ≤ REQUEUE_SECTION_MAX := by
+theorem rank_le_requeue (c : Cpu) (h : 87 ≤ c.pc ∧ c.pc ≤ 143) : rank c ≤ REQUEUE_SECTION_MAX := by
   unfold rank REQUEUE_SECTION_MAX NPRIO
   by_cases h0 : c.pc = 87
   · simp only [h0, and_self, ↓reduceIte]; omega
@@ -191,7 +195,7 @@ theorem rank_le_requeue (c : Cpu) (h : 87 ≤ c.pc ∧ c.pc ≤ 137) : rank c �
   by_cases h10 : c.pc = 107
   · simp only [h10, and_self, ↓reduceIte]; omega
   simp only [h10, and_self, ↓reduceIte]
-  by_cases h11 : 113 ≤ c.pc ∧ c.pc ≤ 137
+  by_cases h11 : 113 ≤ c.pc ∧ c.pc ≤ 143
   · simp only [h11, and_self, ↓reduceIte]; omega
   simp only [h11, and_self, ↓reduceIte]
   by_cases h12 : c.pc = 26
@@ -206,33 +210,33 @@ theorem rank_le_requeue (c : Cpu) (h : 87 ≤ c.pc ∧ c.pc ≤ 137) : rank c �
   by_cases h15 : 37 ≤ c.pc ∧ c.pc ≤ 48
   · simp only [h15, and_self, ↓reduceIte]; omega
   simp only [h15, and_self, ↓reduceIte]
-  by_cases h16 : c.pc = 151
+  by_cases h16 : c.pc = 160
   · simp only [h16, and_self, ↓reduceIte]; omega
   simp only [h16, and_self, ↓reduceIte]
-  by_cases h17 : c.pc = 152
+  by_cases h17 : c.pc = 161
   · simp only [h17, and_self, ↓reduceIte]; omega
   simp only [h17, and_self, ↓reduceIte]
-  by_cases h18 : c.pc = 153
+  by_cases h18 : c.pc = 162
   · simp only [h18, and_self, ↓reduceIte]; omega
   simp only [h18, and_self, ↓reduceIte]
-  by_cases h19 : 154 ≤ c.pc ∧ c.pc ≤ 158
+  by_cases h19 : 163 ≤ c.pc ∧ c.pc ≤ 167
   · simp only [h19, and_self, ↓reduceIte]; omega
   simp only [h19, and_self, ↓reduceIte]
-  by_cases h20 : c.pc = 161
+  by_cases h20 : c.pc = 170
   · simp only [h20, and_self, ↓reduceIte]; omega
   simp only [h20, and_self, ↓reduceIte]
-  by_cases h21 : c.pc = 162
+  by_cases h21 : c.pc = 171
   · simp only [h21, and_self, ↓reduceIte]; omega
   simp only [h21, and_self, ↓reduceIte]
-  by_cases h22 : c.pc = 159 ∨ c.pc = 163
+  by_cases h22 : c.pc = 168 ∨ c.pc = 172
   · simp only [h22, and_self, ↓reduceIte]; omega
   simp only [h22, and_self, ↓reduceIte]
-  by_cases h23 : 164 ≤ c.pc ∧ c.pc ≤ 177
+  by_cases h23 : 173 ≤ c.pc ∧ c.pc ≤ 186
   · simp only [h23, and_self, ↓reduceIte]; omega
   simp only [h23, and_self, ↓reduceIte]
   omega
 
-theorem rank_le_enqueue (c : Cpu) (h : 151 ≤ c.pc ∧ c.pc ≤ 177) : rank c ≤ ENQUEUE_SECTION_MAX := by
+theorem rank_le_enqueue (c : Cpu) (h : 160 ≤ c.pc ∧ c.pc ≤ 186) : rank c ≤ ENQUEUE_SECTION_MAX := by
   unfold rank ENQUEUE_SECTION_MAX NPRIO
   by_cases h0 : c.pc = 87
   · simp only [h0, and_self, ↓reduceIte]; omega
@@ -267,7 +271,7 @@ theorem rank_le_enqueue (c : Cpu) (h : 151 ≤ c.pc ∧ c.pc ≤ 177) : rank c �
   by_cases h10 : c.pc = 107
   · simp only [h10, and_self, ↓reduceIte]; omega
   simp only [h10, and_self, ↓reduceIte]
-  by_cases h11 : 113 ≤ c.pc ∧ c.pc ≤ 137
+  by_cases h11 : 113 ≤ c.pc ∧ c.pc ≤ 143
   · simp only [h11, and_self, ↓reduceIte]; omega
   simp only [h11, and_self, ↓reduceIte]
   by_cases h12 : c.pc = 26
@@ -282,28 +286,28 @@ theorem rank_le_enqueue (c : Cpu) (h : 151 ≤ c.pc ∧ c.pc ≤ 177) : rank c �
   by_cases h15 : 37 ≤ c.pc ∧ c.pc ≤ 48
   · simp only [h15, and_self, ↓reduceIte]; omega
   simp only [h15, and_self, ↓reduceIte]
-  by_cases h16 : c.pc = 151
+  by_cases h16 : c.pc = 160
   · simp only [h16, and_self, ↓reduceIte]; omega
   simp only [h16, and_self, ↓reduceIte]
-  by_cases h17 : c.pc = 152
+  by_cases h17 : c.pc = 161
   · simp only [h17, and_self, ↓reduceIte]; omega
   simp only [h17, and_self, ↓reduceIte]
-  by_cases h18 : c.pc = 153
+  by_cases h18 : c.pc = 162
   · simp only [h18, and_self, ↓reduceIte]; omega
   simp only [h18, and_self, ↓reduceIte]
-  by_cases h19 : 154 ≤ c.pc ∧ c.pc ≤ 158
+  by_cases h19 : 163 ≤ c.pc ∧ c.pc ≤ 167
   · simp only [h19, and_self, ↓reduceIte]; omega
   simp only [h19, and_self, ↓reduceIte]
-  by_cases h20 : c.pc = 161
+  by_cases h20 : c.pc = 170
   · simp only [h20, and_self, ↓reduceIte]; omega
   simp only [h20, and_self, ↓reduceIte]
-  by_cases h21 : c.pc = 162
+  by_cases h21 : c.pc = 171
   · simp only [h21, and_self, ↓reduceIte]; omega
   simp only [h21, and_self, ↓reduceIte]
-  by_cases h22 : c.pc = 159 ∨ c.pc = 163
+  by_cases h22 : c.pc = 168 ∨ c.pc = 172
   · simp only [h22, and_self, ↓reduceIte]; omega
   simp only [h22, and_self, ↓reduceIte]
-  by_cases h23 : 164 ≤ c.pc ∧ c.pc ≤ 177
+  by_cases h23 : 173 ≤ c.pc ∧ c.pc ≤ 186
   · simp only [h23, and_self, ↓reduceIte]; omega
   simp only [h23, and_self, ↓reduceIte]
   omega
@@ -326,21 +330,22 @@ theorem rank_dec {s : Sys n} (h : Inv s) (k : Fin n) (v : Nat)
       (s.cpu k).pc = 123 ∨ (s.cpu k).pc = 124 ∨ (s.cpu k).pc = 125 ∨ (s.cpu k).pc = 126 ∨
       (s.cpu k).pc = 127 ∨ (s.cpu k).pc = 128 ∨ (s.cpu k).pc = 129 ∨ (s.cpu k).pc = 130 ∨
       (s.cpu k).pc = 131 ∨ (s.cpu k).pc = 132 ∨ (s.cpu k).pc = 133 ∨ (s.cpu k).pc = 134 ∨
-      (s.cpu k).pc = 135 ∨ (s.cpu k).pc = 136 ∨ (s.cpu k).pc = 137 ∨ (s.cpu k).pc = 26 ∨
-      (s.cpu k).pc = 27 ∨ (s.cpu k).pc = 28 ∨ (s.cpu k).pc = 29 ∨ (s.cpu k).pc = 30 ∨
-      (s.cpu k).pc = 31 ∨ (s.cpu k).pc = 32 ∨ (s.cpu k).pc = 33 ∨ (s.cpu k).pc = 34 ∨
-      (s.cpu k).pc = 35 ∨ (s.cpu k).pc = 36 ∨ (s.cpu k).pc = 37 ∨ (s.cpu k).pc = 38 ∨
-      (s.cpu k).pc = 39 ∨ (s.cpu k).pc = 40 ∨ (s.cpu k).pc = 41 ∨ (s.cpu k).pc = 42 ∨
-      (s.cpu k).pc = 43 ∨ (s.cpu k).pc = 44 ∨ (s.cpu k).pc = 45 ∨ (s.cpu k).pc = 46 ∨
-      (s.cpu k).pc = 47 ∨ (s.cpu k).pc = 48 ∨ (s.cpu k).pc = 151 ∨ (s.cpu k).pc = 152 ∨
-      (s.cpu k).pc = 153 ∨ (s.cpu k).pc = 154 ∨ (s.cpu k).pc = 155 ∨ (s.cpu k).pc = 156 ∨
-      (s.cpu k).pc = 157 ∨ (s.cpu k).pc = 158 ∨ (s.cpu k).pc = 159 ∨ (s.cpu k).pc = 160 ∨
-      (s.cpu k).pc = 161 ∨ (s.cpu k).pc = 162 ∨ (s.cpu k).pc = 163 ∨ (s.cpu k).pc = 164 ∨
-      (s.cpu k).pc = 165 ∨ (s.cpu k).pc = 166 ∨ (s.cpu k).pc = 167 ∨ (s.cpu k).pc = 168 ∨
-      (s.cpu k).pc = 169 ∨ (s.cpu k).pc = 170 ∨ (s.cpu k).pc = 171 ∨ (s.cpu k).pc = 172 ∨
-      (s.cpu k).pc = 173 ∨ (s.cpu k).pc = 174 ∨ (s.cpu k).pc = 175 ∨ (s.cpu k).pc = 176 ∨
-      (s.cpu k).pc = 177) with
-    hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp
+      (s.cpu k).pc = 135 ∨ (s.cpu k).pc = 136 ∨ (s.cpu k).pc = 137 ∨ (s.cpu k).pc = 138 ∨
+      (s.cpu k).pc = 139 ∨ (s.cpu k).pc = 140 ∨ (s.cpu k).pc = 141 ∨ (s.cpu k).pc = 142 ∨
+      (s.cpu k).pc = 143 ∨ (s.cpu k).pc = 26 ∨ (s.cpu k).pc = 27 ∨ (s.cpu k).pc = 28 ∨
+      (s.cpu k).pc = 29 ∨ (s.cpu k).pc = 30 ∨ (s.cpu k).pc = 31 ∨ (s.cpu k).pc = 32 ∨
+      (s.cpu k).pc = 33 ∨ (s.cpu k).pc = 34 ∨ (s.cpu k).pc = 35 ∨ (s.cpu k).pc = 36 ∨
+      (s.cpu k).pc = 37 ∨ (s.cpu k).pc = 38 ∨ (s.cpu k).pc = 39 ∨ (s.cpu k).pc = 40 ∨
+      (s.cpu k).pc = 41 ∨ (s.cpu k).pc = 42 ∨ (s.cpu k).pc = 43 ∨ (s.cpu k).pc = 44 ∨
+      (s.cpu k).pc = 45 ∨ (s.cpu k).pc = 46 ∨ (s.cpu k).pc = 47 ∨ (s.cpu k).pc = 48 ∨
+      (s.cpu k).pc = 160 ∨ (s.cpu k).pc = 161 ∨ (s.cpu k).pc = 162 ∨ (s.cpu k).pc = 163 ∨
+      (s.cpu k).pc = 164 ∨ (s.cpu k).pc = 165 ∨ (s.cpu k).pc = 166 ∨ (s.cpu k).pc = 167 ∨
+      (s.cpu k).pc = 168 ∨ (s.cpu k).pc = 169 ∨ (s.cpu k).pc = 170 ∨ (s.cpu k).pc = 171 ∨
+      (s.cpu k).pc = 172 ∨ (s.cpu k).pc = 173 ∨ (s.cpu k).pc = 174 ∨ (s.cpu k).pc = 175 ∨
+      (s.cpu k).pc = 176 ∨ (s.cpu k).pc = 177 ∨ (s.cpu k).pc = 178 ∨ (s.cpu k).pc = 179 ∨
+      (s.cpu k).pc = 180 ∨ (s.cpu k).pc = 181 ∨ (s.cpu k).pc = 182 ∨ (s.cpu k).pc = 183 ∨
+      (s.cpu k).pc = 184 ∨ (s.cpu k).pc = 185 ∨ (s.cpu k).pc = 186) with
+    hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp
   · step_simp hp; (simp [rank, hp, NPRIO, upd_apply]) <;> omega
   · by_cases hc : (s.cpu k).l "on" = (s.cpu k).l "q" + 1
     · step_simp hp; (simp [hc, rank, hp, NPRIO, upd_apply]) <;> omega
@@ -400,6 +405,16 @@ theorem rank_dec {s : Sys n} (h : Inv s) (k : Fin n) (v : Nat)
   · step_simp hp; (simp [rank, hp, NPRIO, upd_apply]) <;> omega
   · step_simp hp; (simp [rank, hp, NPRIO, upd_apply]) <;> omega
   · step_simp hp; (simp [rank, hp, NPRIO, upd_apply]) <;> omega
+  · step_simp hp; (simp [rank, hp, NPRIO, upd_apply]) <;> omega
+  · step_simp hp; (simp [rank, hp, NPRIO, upd_apply]) <;> omega
+  · step_simp hp; (simp [rank, hp, NPRIO, upd_apply]) <;> omega
+  · by_cases hc : (s.cpu k).l "lv" < (s.cpu k).l "p"
+    · step_simp hp; (simp [hc, rank, hp, NPRIO, upd_apply]) <;> omega
+    · step_simp hp; (simp [hc, rank, hp, NPRIO, upd_apply]) <;> omega
+  · step_simp hp; (simp [rank, hp, NPRIO, upd_apply]) <;> omega
+  · by_cases hc : 2 < (s.cpu k).l "nb" + 1
+    · step_simp hp; (simp [hc, rank, hp, NPRIO, upd_apply]) <;> omega
+    · step_simp hp; (simp [hc, rank, hp, NPRIO, upd_apply]) <;> omega
   · step_simp hp; (simp [rank, hp, NPRIO, upd_apply]) <;> omega
   · step_simp hp; (simp [rank, hp, NPRIO, upd_apply]) <;> omega
   · step_simp hp; (simp [rank, hp, NPRIO, upd_apply]) <;> omega
@@ -541,7 +556,7 @@ theorem section_bounded {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) (vs 
 
 /-- The requeue's section, from any pc of it. -/
 theorem requeue_section_bounded {s : Sys n} (h : Reach prog (init n) s) (k : Fin n)
-    (vs : List Nat) (hpc : 87 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 137) (hin : allIn k s vs)
+    (vs : List Nat) (hpc : 87 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 143) (hin : allIn k s vs)
     (hend : inCrit ((runK k s vs).cpu k)) : vs.length ≤ REQUEUE_SECTION_MAX := by
   have := rank_trace (inv_reach h) k vs hin hend
   have := rank_le_requeue (s.cpu k) hpc
@@ -549,7 +564,7 @@ theorem requeue_section_bounded {s : Sys n} (h : Reach prog (init n) s) (k : Fin
 
 /-- The enqueue's section, from any pc of it. -/
 theorem enqueue_section_bounded {s : Sys n} (h : Reach prog (init n) s) (k : Fin n)
-    (vs : List Nat) (hpc : 151 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 177) (hin : allIn k s vs)
+    (vs : List Nat) (hpc : 160 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 186) (hin : allIn k s vs)
     (hend : inCrit ((runK k s vs).cpu k)) : vs.length ≤ ENQUEUE_SECTION_MAX := by
   have := rank_trace (inv_reach h) k vs hin hend
   have := rank_le_enqueue (s.cpu k) hpc

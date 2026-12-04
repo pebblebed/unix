@@ -45,7 +45,12 @@ def o2n(o):
     if 138 <= o <= 143: return o + 38
     raise ValueError(o)
 
-O2N = {o: o2n(o) for o in range(144)}
+def shift(pc):
+    "the listing before the count and the mark (PEB-1099's S6) to this one"
+    if pc is None or pc <= 136: return pc
+    return pc + 6 if pc <= 139 else pc + 9
+
+O2N = {o: shift(o2n(o)) for o in range(144)}
 
 # (name, when, what); `l x` is `c.l "x"`, `G w i` is `g "w" (i)`.
 def R(a, b): return f'({a} ≤ c.pc ∧ c.pc ≤ {b})'
@@ -53,7 +58,7 @@ def P(*xs): return ' ∨ '.join(f'c.pc = {x}' for x in xs)
 t, q, p, i_, lv, nx, pv = ('c.l "t"', 'c.l "q"', 'c.l "p"', 'c.l "i"', 'c.l "lv"', 'c.l "nx"', 'c.l "pv"')
 CLAUSES = [
   ('t4', P(4, 9), f'{t} < NTHREADS'),
-  ('t5', f'c.pc = 5 ∨ c.pc = 6 ∨ {R(10, 17)} ∨ {R(64, 141)}', f'1 ≤ {t}'),
+  ('t5', f'c.pc = 5 ∨ c.pc = 6 ∨ {R(10, 17)} ∨ {R(64, 150)}', f'1 ≤ {t}'),
   ('t63', 'c.pc = 63 ∧ 1 < c.l "mode"', f'1 ≤ {t}'),
   ('mode3', f'{P(6, 15, 17, 55, 59, 61, 63)} ∨ {R(64, 70)}', 'c.l "mode" ≤ 3'),
   ('m17', P(15, 17), 'c.l "mode" ≤ 1'),
@@ -63,20 +68,20 @@ CLAUSES = [
   ('m64', R(64, 70), '2 ≤ c.l "mode"'),
   ('selfM', 'c.pc = 71', 'c.l "self" + 2 = c.l "mode" ∧ c.l "mode" ≤ 3'),
   ('self1', P(72, 73), 'c.l "self" = 1'),
-  ('self0', R(74, 139), 'c.l "self" = 0'),
-  ('selfB', 'c.pc = 140', 'c.l "self" ≤ 1'),
-  ('mode141', 'c.pc = 141', 'c.l "mode" ≤ 1'),
+  ('self0', R(74, 148), 'c.l "self" = 0'),
+  ('selfB', 'c.pc = 149', 'c.l "self" ≤ 1'),
+  ('mode150', 'c.pc = 150', 'c.l "mode" ≤ 1'),
   ('bp13', 'c.pc = 13', 'c.l "bp" < NPRIO'),
   ('plB', P(66, 67, 69), 'c.l "pl" < NPRIO'),
-  ('pRq', f'c.pc = 101 ∨ {R(106, 139)}', f'{p} < NPRIO'),
-  ('t142', f'({P(63, 142)}) ∧ c.l "mode" = 1', f'{t} ≠ 0'),
-  ('tEnq', R(143, 176), f'{t} ≠ 0'),
+  ('pRq', f'c.pc = 101 ∨ {R(106, 145)}', f'{p} < NPRIO'),
+  ('t151', f'({P(63, 151)}) ∧ c.l "mode" = 1', f'{t} ≠ 0'),
+  ('tEnq', R(152, 185), f'{t} ≠ 0'),
   ('tRun', R(51, 61), f'{t} ≠ 0'),
   ('on88', f'c.pc = 88 ∧ c.l "on" = {q} + 1', f'g "qof" ({t}) = {q} + 1'),
-  ('ofRq', f'{R(94, 108)} ∨ {R(113, 137)}', f'g "qof" ({t}) = {q} + 1'),
-  ('ofEnq', R(152, 176), f'g "qof" ({t}) = {q} + 1'),
-  ('bsB', f'{R(95, 105)} ∨ {R(153, 163)}', 'c.l "bs" < NPRIO'),
-  ('sqB', f'{R(97, 100)} ∨ c.pc = 103 ∨ {R(155, 158)} ∨ c.pc = 161', 'c.l "sq" < c.l "bs"'),
+  ('ofRq', f'{R(94, 108)} ∨ {R(113, 143)}', f'g "qof" ({t}) = {q} + 1'),
+  ('ofEnq', R(161, 185), f'g "qof" ({t}) = {q} + 1'),
+  ('bsB', f'{R(95, 105)} ∨ {R(162, 172)}', 'c.l "bs" < NPRIO'),
+  ('sqB', f'{R(97, 100)} ∨ c.pc = 103 ∨ {R(164, 167)} ∨ c.pc = 170', 'c.l "sq" < c.l "bs"'),
   ('lv107', P(107, 114), f'{lv} = g "qlv" ({t})'),
   ('same', 'c.pc = 108', f'g "qlv" ({t}) = {p}'),
   ('iRm', R(115, 124), f'{i_} = {q} * NPRIO + {lv} ∧ {lv} < NPRIO'),
@@ -106,19 +111,19 @@ CLAUSES = [
   ('ofPop', R(40, 43), f'g "qof" ({t}) = {q} + 1'),
   ('tPop', f'{R(40, 44)} ∨ c.pc = 46', f'{t} ≠ 0'),
   ('old47', 'c.pc = 47', 'c.l "old" = RUNNABLE'),
-  ('pIns', f'c.pc = 159 ∨ {R(164, 176)}', f'{p} < NPRIO'),
-  ('iIns', f'{R(165, 176)} ∨ {R(126, 137)}', f'{i_} = {q} * NPRIO + {p}'),
-  ('next0', f'{R(166, 176)} ∨ {R(127, 136)}', f'g "qnext" ({t}) = 0'),
-  ('hh', P(167, 128), f'c.l "hh" = g "qhead" ({i_})'),
-  ('head0', P(168, 169, 129, 130), f'g "qhead" ({i_}) = 0'),
-  ('prev0', P(169, 130), f'g "qprev" ({t}) = 0'),
-  ('headNe', f'{R(171, 173)} ∨ {R(132, 134)}', f'g "qhead" ({i_}) ≠ 0'),
-  ('tl', P(172, 173, 133, 134), f'c.l "tl" = g "qtail" ({i_})'),
-  ('prevTl', P(173, 134), f'g "qprev" ({t}) = c.l "tl"'),
-  ('last', f'c.pc = 170 ∨ {R(174, 176)} ∨ c.pc = 131 ∨ {R(135, 137)}', f'(Q ({i_})).getLast? = some ({t})'),
-  ('lvIns', P(176, 137), f'g "qlv" ({t}) = {p}'),
+  ('pIns', f'c.pc = 168 ∨ {R(173, 185)}', f'{p} < NPRIO'),
+  ('iIns', f'{R(174, 185)} ∨ {R(126, 143)}', f'{i_} = {q} * NPRIO + {p}'),
+  ('next0', f'{R(175, 185)} ∨ {R(127, 136)}', f'g "qnext" ({t}) = 0'),
+  ('hh', P(176, 128), f'c.l "hh" = g "qhead" ({i_})'),
+  ('head0', P(177, 178, 129, 130), f'g "qhead" ({i_}) = 0'),
+  ('prev0', P(178, 130), f'g "qprev" ({t}) = 0'),
+  ('headNe', f'{R(180, 182)} ∨ {R(132, 134)}', f'g "qhead" ({i_}) ≠ 0'),
+  ('tl', P(181, 182, 133, 134), f'c.l "tl" = g "qtail" ({i_})'),
+  ('prevTl', P(182, 134), f'g "qprev" ({t}) = c.l "tl"'),
+  ('last', f'c.pc = 179 ∨ {R(183, 185)} ∨ c.pc = 131 ∨ {R(135, 143)}', f'(Q ({i_})).getLast? = some ({t})'),
+  ('lvIns', f'c.pc = 185 ∨ {R(137, 143)}', f'g "qlv" ({t}) = {p}'),
 ]
-DEAD = 'c.pc ≠ 78 ∧ c.pc ≠ 93 ∧ c.pc ≠ 102 ∧ c.pc ≠ 112 ∧ c.pc ≠ 160'
+DEAD = 'c.pc ≠ 78 ∧ c.pc ≠ 93 ∧ c.pc ≠ 102 ∧ c.pc ≠ 112 ∧ c.pc ≠ 169'
 
 def paren(w):
     return w if (w.startswith('(') and w.endswith(')') and w.count('(') == 1) else f'({w})'
@@ -220,13 +225,13 @@ def thm(pc, tac=None):
 # The pcs that write a global word, the dead pcs, and the local steps
 # proved by hand.
 WRITES = {pc for pc, ins in enumerate(PROG) if ins[0] in ('.store', '.fetchAdd', '.cas', '.xchg')}
-DEADPC = {78, 93, 102, 112, 160}
+DEADPC = {78, 93, 102, 112, 169}
 
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else 'map'
     if cmd == 'map':
         for o in range(144): print(o, O2N[o])
-        new = sorted(set(range(182)) - {v for v in O2N.values() if v is not None})
+        new = sorted(set(range(191)) - {v for v in O2N.values() if v is not None})
         print('new:', new)
     elif cmd == 'clauses': print(clauses())
     elif cmd == 'eq': print(thm(int(sys.argv[2])))
@@ -242,8 +247,8 @@ if __name__ == '__main__':
 # ---- porting a module of the second family ----
 
 RENAME = {'pv38': 'pv118', 'pv40': 'pv120', 'nx42': 'nx122', 'nx44': 'nx124', 'on20': 'on88',
-          'lv27': 'lv107', 't49': 't142', 'nx95': 'nx40', 'nx96': 'nx41', 'old102': 'old47',
-          'mode63': 'mode141', 'p82': 'p27'}
+          'lv27': 'lv107', 't49': 't151', 'nx95': 'nx40', 'nx96': 'nx41', 'old102': 'old47',
+          'mode63': 'mode150', 'p82': 'p27'}
 KEEPID = re.compile(r'\b(s2[1-8]|s3[0-2]|h[0-9]+|hp[0-9]*|l[12]|c[12]|e[0-9]|a[0-9])\b')
 
 def map_ints(line):
@@ -302,9 +307,9 @@ def port(src):
 
 # ---- the level's layer: a step theorem a pc (runqueue3_lent_step.lean) ----
 
-PHASE = set(range(94, 108)) | set(range(113, 137)) | set(range(152, 176))
+PHASE = set(range(94, 108)) | set(range(113, 137)) | set(range(161, 185))
 OWE = {68, 70, 71, 74, 75, 79} | set(range(80, 89))
-WR5 = {13, 43, 67, 69, 136, 151, 175}
+WR5 = {13, 43, 67, 69, 136, 160, 184}
 
 def succs(pc):
     ins = PROG[pc]

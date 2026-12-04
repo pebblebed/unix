@@ -62,6 +62,15 @@ struct thread {
     uint64_t qof;
     /* Its level on that queue, while qof is not 0. Guard: as qnext. */
     uint64_t qlv;
+    /* The loans taken back from it in this stay on a run queue: the
+     * requeues that moved it to a worse level since it was last
+     * enqueued, each of which put it at the tail of that level
+     * (scheduler/runqueue3.c, sched_requeue_lent; LEND_BACK_MAX,
+     * scheduler/runqueue.h). Guard: added to under the lock of the
+     * queue qof names, by the requeue alone; cleared by
+     * sched_enqueue_home (scheduler/sched.c) while the thread is on
+     * no queue, when no requeue writes it. */
+    uint64_t qback;
     /* Base priority: assigned at creation and never changed. */
     uint64_t prio;
     /* Effective priority: the base, or a higher one lent by a thread

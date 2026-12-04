@@ -69,14 +69,14 @@ theorem mark_only : markCheck = true := by decide +kernel
 /-- A releaser between its count's add and its enqueue. -/
 def releasing (c : Cpu) : Prop :=
   ((c.pc = 68 ∨ c.pc = 70) ∧ c.l "mode" = 3) ∨
-  ((c.pc = 71 ∨ c.pc = 72 ∨ c.pc = 73 ∨ c.pc = 140) ∧ c.l "self" = 1) ∨
-  ((c.pc = 141 ∨ c.pc = 142) ∧ c.l "mode" = 1)
+  ((c.pc = 71 ∨ c.pc = 72 ∨ c.pc = 73 ∨ c.pc = 149) ∧ c.l "self" = 1) ∨
+  ((c.pc = 150 ∨ c.pc = 151) ∧ c.l "mode" = 1)
 
-/-- Its own steps to the enqueue's first instruction (143), at most. -/
+/-- Its own steps to the enqueue's first instruction (152), at most. -/
 def rrank (c : Cpu) : Nat :=
   if c.pc = 68 then 8 else if c.pc = 70 then 7 else if c.pc = 71 then 6
-  else if c.pc = 72 then 5 else if c.pc = 73 then 4 else if c.pc = 140 then 3
-  else if c.pc = 141 then 2 else if c.pc = 142 then 1 else 0
+  else if c.pc = 72 then 5 else if c.pc = 73 then 4 else if c.pc = 149 then 3
+  else if c.pc = 150 then 2 else if c.pc = 151 then 1 else 0
 
 /-- From the count's add to the enqueue, in the releaser's own steps. -/
 def RELEASE_MAX : Nat := 8
@@ -88,10 +88,10 @@ theorem rrank_le (c : Cpu) : rrank c ≤ RELEASE_MAX := by
 still or at its enqueue. No step waits on another CPU. -/
 theorem release_rank (s : Sys n) (k : Fin n) (v : Nat) (h : releasing (s.cpu k)) :
     rrank ((step prog s k v).cpu k) < rrank (s.cpu k) ∧
-    (releasing ((step prog s k v).cpu k) ∨ ((step prog s k v).cpu k).pc = 143) := by
+    (releasing ((step prog s k v).cpu k) ∨ ((step prog s k v).cpu k).pc = 152) := by
   rcases (by unfold releasing at h; omega :
       (s.cpu k).pc = 68 ∨ (s.cpu k).pc = 70 ∨ (s.cpu k).pc = 71 ∨ (s.cpu k).pc = 72 ∨
-      (s.cpu k).pc = 73 ∨ (s.cpu k).pc = 140 ∨ (s.cpu k).pc = 141 ∨ (s.cpu k).pc = 142) with
+      (s.cpu k).pc = 73 ∨ (s.cpu k).pc = 149 ∨ (s.cpu k).pc = 150 ∨ (s.cpu k).pc = 151) with
     hp|hp|hp|hp|hp|hp|hp|hp
   all_goals
     simp only [releasing, hp] at h

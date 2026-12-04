@@ -31,7 +31,10 @@
 #include "threads/thread_prims.h"
 #include "scheduler/ccb.h"
 #include "scheduler/runqueue.h"
+#include "scheduler/sched.h"
 #include "arch/x86_64/hal/intr.h"
+#include "arch/x86_64/hal/smp.h"
+#include "concurrency/lend.h"
 #include "lib/panic.h"
 
 /* Mask, and say this CPU is a lender. Returns the flag as it was. */
@@ -65,3 +68,74 @@ static inline uint64_t lender_requeue(struct thread *t)
     lender_leave(m);
     return r;
 }
+
+/* A thread whose level changed and that the requeue found on NO run
+ * queue (Linear PEB-1169, (b)): the emitted relevel calls this when
+ * lender_requeue answers 0. The thread may be RUNNING on another CPU
+ * at a level it has just lost, where no queue's order reaches it and
+ * until the next tick nothing asks that CPU for a pass. So: find the
+ * CPU whose current thread it is, read the thread's level now, and
+ * if a BETTER level is queued on that CPU send it the reschedule
+ * interrupt, the tick's own first rule (sched.c, sched_tick) asked
+ * now instead of at the next tick.
+ *
+ * Why not a pass whatever is queued: a pass picks before it queues
+ * the thread it takes the CPU from (Linear PEB-1170), so a pass with
+ * nothing better queued would hand the CPU to a worse thread, and a
+ * thread just LENT a level would lose the CPU it was lent it for.
+ *
+ * TRUSTED, read, in no listing (the model's step is a primitive's).
+ * Every read is one aligned load with no lock: another CPU's
+ * current, the thread's counts (lend_epri, as the tick reads them),
+ * that CPU's queue heads, which only it adds to. All may be stale:
+ * a look that misses (the thread not yet current, a better thread
+ * queued a moment later) is mended by that CPU's next tick, which
+ * judges its runner by its level now; a look that sees too much is
+ * one pass too many. At most smp_online() + 2 * NPRIO loads, the
+ * scan's, and one wrmsr; no lock, no loop on another's state. Never
+ * the caller's own CPU: its current thread is the caller, and the
+ * caller's own change takes relevel's other arm.
+ *
+ * WHAT THE CALLER HOLDS: preemption off and its walk's chain locks
+ * (sleep-queue class: its own lock's, and at a hop one more), not
+ * masked: lender_leave has restored the flag. So these loads and
+ * the one wrmsr are inside that hold of the chain locks, once for
+ * each requeue of the walk that answers 0, and in no masked
+ * stretch: INTR_OFF_MAX does not move. smp_send_resched is one
+ * wrmsr and takes no lock (hal/smp.c); sched_stub_wake calls it
+ * today with preemption off from wakers that hold a sleep-queue
+ * lock, so the lock-order checker has nothing to learn here.
+ *
+ * Counted: each send adds one to this CPU's ccb.look_sends, which
+ * the boot's judge reads (selftest=stale). The boot word "nolook"
+ * sets sched_look_off, read first, and the look then does nothing:
+ * so that the judge can see the tick's rule alone. */
+static inline void sched_mark_runner(struct thread *t)
+{
+    if (__atomic_load_n(&sched_look_off, __ATOMIC_RELAXED) != 0)
+        return;                                  /* the boot word "nolook": the tick's rule alone */
+    uint64_t n = smp_online();
+    for (uint64_t i = 0; i < n; i++) {
+        struct ccb *c = ccb_at(i);
+        if (__atomic_load_n(&c->current, __ATOMIC_ACQUIRE) != t)
+            continue;
+        if (c == this_ccb())
+            return;
+        uint64_t lv = lend_epri(t, t->prio);
+        for (uint64_t p = 0; p < lv; p++)
+            if (__atomic_load_n(&c->pin_head[p], __ATOMIC_ACQUIRE) != THREAD_NONE ||
+                __atomic_load_n(&c->rq_head[p], __ATOMIC_ACQUIRE) != THREAD_NONE) {
+                this_ccb()->look_sends++;        /* preemption is off: this CPU's alone */
+                smp_send_resched(c);
+                return;
+            }
+        return;
+    }
+}
+
+/* The requeue's panic past LEND_BACK_MAX (scheduler/runqueue.h): the
+ * emitted sched_requeue_lent calls it under the queue's lock with
+ * the count it has just made. */
+#define lend_back_panic(t, nb) \
+    panic("requeue: thread %lu had %lu loans taken back in one stay on a run queue", \
+          thread_tid(t), (uint64_t)(nb))

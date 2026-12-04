@@ -27,10 +27,11 @@ the lock.
 ## The proof
 
 It is of the program's text and needs no invariant. The call is pcs
-74 to 139 and returns at 140. Its stores of the list are at 118 to
-136, and a CPU that has reached 118 returns 1: `Dirty`, kept by
-every step from 118 to 139 (`dirty_step`). A call that returned 0
-was therefore at pcs 74 to 117 until its return, and a step there
+74 to 145 and returns at 146. Its stores of the list are at 118 to
+136 and its count of a loan taken back at 138 (a thread's `qback`;
+PEB-1099's S6), and a CPU that has reached 118 returns 1: `Dirty`,
+kept by every step from 118 to 145 (`dirty_step`). A call that
+returned 0 was therefore at pcs 74 to 117 until its return, and a step there
 writes the lock's words or nothing (`clean_step`): the scan (95 to
 105) reads.
 
@@ -53,7 +54,7 @@ open Model
 
 /-- The CPU is past the requeue's second look and its level test: it
 will move the thread, or has, and returns 1. -/
-def Dirty (c : Cpu) : Prop := (118 ≤ c.pc ∧ c.pc ≤ 139) ∨ (c.pc = 140 ∧ c.l "rq" = 1)
+def Dirty (c : Cpu) : Prop := (118 ≤ c.pc ∧ c.pc ≤ 145) ∨ (c.pc = 146 ∧ c.l "rq" = 1)
 
 /-- Closes a goal about one evaluated step: as it stands, or by the
 branch taken. -/
@@ -66,10 +67,10 @@ macro "zclose" : tactic => `(tactic| first
 /-- From the first store's side of the level test the requeue goes
 only to its return of 1. -/
 theorem dirty_step (s : Sys n) (k : Fin n) (v : Nat)
-    (h1 : 118 ≤ (s.cpu k).pc) (h2 : (s.cpu k).pc ≤ 139) :
+    (h1 : 118 ≤ (s.cpu k).pc) (h2 : (s.cpu k).pc ≤ 145) :
     Dirty ((step prog s k v).cpu k) := by
   unfold Dirty
-  pc_cases (s.cpu k).pc : 118 .. 140 with hp
+  pc_cases (s.cpu k).pc : 118 .. 146 with hp
   all_goals first
     | omega
     | (step_simp hp prog_eq; zclose)
@@ -81,7 +82,7 @@ theorem clean_step (s : Sys n) (k : Fin n) (v : Nat)
     (∀ name i, name ≠ "lk_next" → name ≠ "lk_owner" →
       (step prog s k v).g name i = s.g name i) ∧
     ((74 ≤ ((step prog s k v).cpu k).pc ∧ ((step prog s k v).cpu k).pc ≤ 120) ∨
-      ((step prog s k v).cpu k).pc = 140) := by
+      ((step prog s k v).cpu k).pc = 146) := by
   pc_cases (s.cpu k).pc : 74 .. 118 with hp
   all_goals first
     | omega
@@ -89,8 +90,8 @@ theorem clean_step (s : Sys n) (k : Fin n) (v : Nat)
 
 /-- Once past the test, a call that has not returned returns 1. -/
 theorem dirty_run (k : Fin n) (σ : Trace n) : ∀ s : Sys n,
-    118 ≤ (s.cpu k).pc → (s.cpu k).pc ≤ 139 →
-    (∀ τ, τ <+: σ → τ ≠ σ → ((runTrace prog s τ).cpu k).pc ≤ 139) →
+    118 ≤ (s.cpu k).pc → (s.cpu k).pc ≤ 145 →
+    (∀ τ, τ <+: σ → τ ≠ σ → ((runTrace prog s τ).cpu k).pc ≤ 145) →
     Dirty ((runTrace prog s σ).cpu k) := by
   induction σ with
   | nil => intro s h1 h2 _; exact Or.inl ⟨h1, h2⟩
@@ -117,8 +118,8 @@ steps in the run left every word but its queue lock's two as it
 was. -/
 theorem requeue_zero (k : Fin n) (σ : Trace n) : ∀ s0 : Sys n,
     74 ≤ (s0.cpu k).pc → (s0.cpu k).pc ≤ 117 →
-    (∀ τ, τ <+: σ → τ ≠ σ → ((runTrace prog s0 τ).cpu k).pc ≤ 139) →
-    ((runTrace prog s0 σ).cpu k).pc = 140 →
+    (∀ τ, τ <+: σ → τ ≠ σ → ((runTrace prog s0 τ).cpu k).pc ≤ 145) →
+    ((runTrace prog s0 σ).cpu k).pc = 146 →
     ((runTrace prog s0 σ).cpu k).l "rq" = 0 →
     ∀ τ x, τ ++ [x] <+: σ → x.1 = k →
       ∀ name i, name ≠ "lk_next" → name ≠ "lk_owner" →
@@ -140,7 +141,7 @@ theorem requeue_zero (k : Fin n) (σ : Trace n) : ∀ s0 : Sys n,
       have hle := hin [z] (by simp) (by simpa using hσ)
       rw [runTrace_cons, runTrace_nil] at hle
       have hin' : ∀ ρ, ρ <+: σ → ρ ≠ σ →
-          ((runTrace prog (step prog s0 z.1 z.2) ρ).cpu k).pc ≤ 139 := fun ρ hρ hne => by
+          ((runTrace prog (step prog s0 z.1 z.2) ρ).cpu k).pc ≤ 145 := fun ρ hρ hne => by
         have := hin (z :: ρ) (List.cons_prefix_cons.2 ⟨rfl, hρ⟩) (by simpa using hne)
         simpa using this
       have hpc : 74 ≤ ((step prog s0 z.1 z.2).cpu k).pc ∧
@@ -227,8 +228,8 @@ theorem runT_cons (T : SysT n) (e : EvT n) (ρ : TraceT n) :
 
 /-- `dirty_run` under TSO. -/
 theorem dirty_runT (k : Fin n) (ρ : TraceT n) : ∀ T : SysT n,
-    118 ≤ (T.cpu k).pc → (T.cpu k).pc ≤ 139 →
-    (∀ τ, τ <+: ρ → τ ≠ ρ → ((runT prog T τ).cpu k).pc ≤ 139) →
+    118 ≤ (T.cpu k).pc → (T.cpu k).pc ≤ 145 →
+    (∀ τ, τ <+: ρ → τ ≠ ρ → ((runT prog T τ).cpu k).pc ≤ 145) →
     Dirty ((runT prog T ρ).cpu k) := by
   induction ρ with
   | nil => intro T h1 h2 _; exact Or.inl ⟨h1, h2⟩
@@ -258,8 +259,8 @@ own instructions in the run left its store buffer as it was or
 drained it: the call appended no store. -/
 theorem requeue_zero_tso (k : Fin n) (ρ : TraceT n) : ∀ T0 : SysT n,
     74 ≤ (T0.cpu k).pc → (T0.cpu k).pc ≤ 117 →
-    (∀ τ, τ <+: ρ → τ ≠ ρ → ((runT prog T0 τ).cpu k).pc ≤ 139) →
-    ((runT prog T0 ρ).cpu k).pc = 140 →
+    (∀ τ, τ <+: ρ → τ ≠ ρ → ((runT prog T0 τ).cpu k).pc ≤ 145) →
+    ((runT prog T0 ρ).cpu k).pc = 146 →
     ((runT prog T0 ρ).cpu k).l "rq" = 0 →
     ∀ τ v, τ ++ [.exec k v] <+: ρ →
       (runT prog T0 (τ ++ [.exec k v])).buf k = (runT prog T0 τ).buf k ∨
@@ -281,7 +282,7 @@ theorem requeue_zero_tso (k : Fin n) (ρ : TraceT n) : ∀ T0 : SysT n,
       have hle := hin [z] (by simp) (by simpa using hρ)
       rw [runT_cons, runT_nil] at hle
       have hin' : ∀ σ, σ <+: ρ → σ ≠ ρ →
-          ((runT prog (stepEvM (stepT prog) flushT T0 z) σ).cpu k).pc ≤ 139 := fun σ hσ hne => by
+          ((runT prog (stepEvM (stepT prog) flushT T0 z) σ).cpu k).pc ≤ 145 := fun σ hσ hne => by
         have := hin (z :: σ) (List.cons_prefix_cons.2 ⟨rfl, hσ⟩) (by simpa using hne)
         simpa [runT_cons] using this
       have hpc : 74 ≤ ((stepEvM (stepT prog) flushT T0 z).cpu k).pc ∧

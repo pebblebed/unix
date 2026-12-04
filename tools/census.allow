@@ -61,6 +61,12 @@ text uaccess_fixup_gen uaccess_fixup: `f->rip = land`
 sym wakebatch_gen DRAIN_BATCH 2
   scheduler/wakebatch.lean:82: the model drains 2 for the kernel's
   16; no theorem reads the value (a bound by name).
+sym runqueue3_gen LEND_BACK_MAX 2
+  scheduler/runqueue3.lean (cBACKMAX): the most loans taken back in
+  one stay on a run queue; the model's 2 for the kernel's constant
+  (scheduler/runqueue.h; UINT64_MAX, none). No theorem reads the
+  value or is about the count: the test only chooses whether the
+  panic's primitive runs.
 sym string_gen -1 4294967295
   lib/string.lean:58: C's -1 in an int's 32 bits, the model's value
   of the same bits.

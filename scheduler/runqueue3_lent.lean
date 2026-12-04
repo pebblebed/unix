@@ -37,7 +37,7 @@ staleness is owed:
 
 A CPU is in `phase` from its entry to the section with the thread to
 its store of `qlv`: the requeue's 94 to 107 and 113 to 136, the
-enqueue's 152 to 175. `Owing`: past the add and before the first
+enqueue's 161 to 175. `Owing`: past the add and before the first
 read of `qof` (68 to 74); with a read of `qof` that is not 0 and is
 still the word (75, 79); spinning for the lock of the queue the word
 still names (80 to 87); under it with the second read naming it (88).
@@ -68,7 +68,7 @@ two CPUs out of `phase` with one thread.
 
 `inside c τ`: `c` has `τ` in hand and is a lender from its add to
 its return's last store (68 to 136), or an enqueue from its exchange
-to its store of the level (152 to 175). x86-TSO:
+to its store of the level (161 to 184). x86-TSO:
 scheduler/runqueue3_tso.lean.
 -/
 
@@ -145,22 +145,22 @@ theorem Lvl.congr {g g' : Store} {τ r : Nat} (h : SameL g g' τ) (hp : g "prio"
 /-- Inside a section with thread `t`, from the entry to the store of
 `qlv`. -/
 def phase (c : Cpu) : Prop :=
-  (94 ≤ c.pc ∧ c.pc ≤ 107) ∨ (113 ≤ c.pc ∧ c.pc ≤ 136) ∨ (152 ≤ c.pc ∧ c.pc ≤ 175)
+  (94 ≤ c.pc ∧ c.pc ≤ 107) ∨ (113 ≤ c.pc ∧ c.pc ≤ 136) ∨ (161 ≤ c.pc ∧ c.pc ≤ 184)
 
 /-- What the CPU's scan has read is what memory says now. -/
 def Sound (g : Store) (c : Cpu) : Prop :=
-  (((95 ≤ c.pc ∧ c.pc ≤ 105) ∨ (153 ≤ c.pc ∧ c.pc ≤ 163)) → c.l "bs" = g "prio" (c.l "t")) ∧
-  (((96 ≤ c.pc ∧ c.pc ≤ 100) ∨ (103 ≤ c.pc ∧ c.pc ≤ 105) ∨ (154 ≤ c.pc ∧ c.pc ≤ 158) ∨
-      (161 ≤ c.pc ∧ c.pc ≤ 163)) →
+  (((95 ≤ c.pc ∧ c.pc ≤ 105) ∨ (162 ≤ c.pc ∧ c.pc ≤ 172)) → c.l "bs" = g "prio" (c.l "t")) ∧
+  (((96 ≤ c.pc ∧ c.pc ≤ 100) ∨ (103 ≤ c.pc ∧ c.pc ≤ 105) ∨ (163 ≤ c.pc ∧ c.pc ≤ 167) ∨
+      (170 ≤ c.pc ∧ c.pc ≤ 172)) →
      c.l "sq" ≤ c.l "bs" ∧ ∀ q, q < c.l "sq" → eqAt g (c.l "t") q) ∧
-  ((c.pc = 98 ∨ c.pc = 99 ∨ c.pc = 156 ∨ c.pc = 157) →
+  ((c.pc = 98 ∨ c.pc = 99 ∨ c.pc = 165 ∨ c.pc = 166) →
      c.l "bk" = g "back" (c.l "t" * NPRIO + c.l "sq")) ∧
-  ((c.pc = 99 ∨ c.pc = 157) → c.l "ln" = g "lent" (c.l "t" * NPRIO + c.l "sq")) ∧
-  ((c.pc = 100 ∨ c.pc = 158) → ¬ eqAt g (c.l "t") (c.l "sq")) ∧
-  ((c.pc = 103 ∨ c.pc = 161) → c.l "sq" < c.l "bs" ∧ eqAt g (c.l "t") (c.l "sq")) ∧
-  ((c.pc = 105 ∨ c.pc = 163) → c.l "sq" = c.l "bs") ∧
-  ((c.pc = 101 ∨ c.pc = 106 ∨ c.pc = 107 ∨ (113 ≤ c.pc ∧ c.pc ≤ 136) ∨ c.pc = 159 ∨
-      (164 ≤ c.pc ∧ c.pc ≤ 175)) → Lvl g (c.l "t") (c.l "p"))
+  ((c.pc = 99 ∨ c.pc = 166) → c.l "ln" = g "lent" (c.l "t" * NPRIO + c.l "sq")) ∧
+  ((c.pc = 100 ∨ c.pc = 167) → ¬ eqAt g (c.l "t") (c.l "sq")) ∧
+  ((c.pc = 103 ∨ c.pc = 170) → c.l "sq" < c.l "bs" ∧ eqAt g (c.l "t") (c.l "sq")) ∧
+  ((c.pc = 105 ∨ c.pc = 172) → c.l "sq" = c.l "bs") ∧
+  ((c.pc = 101 ∨ c.pc = 106 ∨ c.pc = 107 ∨ (113 ≤ c.pc ∧ c.pc ≤ 136) ∨ c.pc = 168 ∨
+      (173 ≤ c.pc ∧ c.pc ≤ 184)) → Lvl g (c.l "t") (c.l "p"))
 
 /-- A lender that will look at its thread's level again. -/
 def Owing (g : Store) (c : Cpu) : Prop :=
@@ -189,7 +189,7 @@ def LL (s : Sys n) : Prop :=
 store of the level. -/
 def inside (c : Cpu) (τ : Nat) : Prop :=
   c.l "t" = τ ∧ (((c.pc = 68 ∨ c.pc = 70 ∨ c.pc = 71) ∧ c.l "mode" = 2) ∨
-    (74 ≤ c.pc ∧ c.pc ≤ 136) ∨ (152 ≤ c.pc ∧ c.pc ≤ 175))
+    (74 ≤ c.pc ∧ c.pc ≤ 136) ∨ (161 ≤ c.pc ∧ c.pc ≤ 184))
 
 theorem PendC.inside {g : Store} {c : Cpu} {τ : Nat} (h : PendC g c τ) : inside c τ := by
   refine ⟨h.1, ?_⟩
@@ -213,8 +213,8 @@ theorem phase_qof {g : Store} {Q : Nat → List Nat} {c : Cpu} (hc : CpuOK g Q c
 
 theorem Sound.congr {g g' : Store} {Q : Nat → List Nat} {c : Cpu} (hc : CpuOK g Q c)
     (h : SameL g g' (c.l "t")) (hp : g "prio" (c.l "t") < NPRIO) : Sound g' c ↔ Sound g c := by
-  have hbs : ((95 ≤ c.pc ∧ c.pc ≤ 105) ∨ (153 ≤ c.pc ∧ c.pc ≤ 163)) → c.l "bs" < NPRIO := hc.bsB
-  have hsq : ((97 ≤ c.pc ∧ c.pc ≤ 100) ∨ (155 ≤ c.pc ∧ c.pc ≤ 158)) → c.l "sq" < c.l "bs" :=
+  have hbs : ((95 ≤ c.pc ∧ c.pc ≤ 105) ∨ (162 ≤ c.pc ∧ c.pc ≤ 172)) → c.l "bs" < NPRIO := hc.bsB
+  have hsq : ((97 ≤ c.pc ∧ c.pc ≤ 100) ∨ (164 ≤ c.pc ∧ c.pc ≤ 167)) → c.l "sq" < c.l "bs" :=
     fun hpc => hc.sqB (by omega)
   have e1 : ∀ q, q < NPRIO → (eqAt g' (c.l "t") q ↔ eqAt g (c.l "t") q) := fun q hq => eqAt_congr h hq
   have e2 : ∀ r, Lvl g' (c.l "t") r ↔ Lvl g (c.l "t") r := fun r => Lvl.congr h hp

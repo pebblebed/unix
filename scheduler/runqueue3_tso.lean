@@ -26,9 +26,9 @@ serve, sees it.
 
 What makes the enqueue's side of that argument true of x86-TSO is in
 the windows `Wq`, the pcs from a plain store to the next
-read-modify-write: the enqueue's scan (153 to 163) is in none. The
-enqueue names its queue in `qof` by an exchange (151), which drains,
-and its first plain store is the insert's (165); so the scan's loads
+read-modify-write: the enqueue's scan (162 to 172) is in none. The
+enqueue names its queue in `qof` by an exchange (160), which drains,
+and its first plain store is the insert's (174); so the scan's loads
 of the counts, words other CPUs write with no lock, are of memory
 with nothing of this CPU's pending, and the lender's read of `qof`
 finds the name in memory. With a plain store for the exchange the
@@ -38,10 +38,10 @@ runqueue3_sim.py, the mutant `plain`). The requeue's scan (95 to
 105) is before its section's first store (118 or 120).
 
 Four plain loads are inside a window, as in the second family: the
-insert's reads of its list's head (127, 166) and tail (132, 171),
+insert's reads of its list's head (127, 175) and tail (132, 180),
 after the insert, or in the requeue the removal before it, has
 stored. The stable set of a CPU from its section's first store to
-its last (118 to 136, 165 to 176) is the heads and tails of its
+its last (118 to 136, 174 to 185) is the heads and tails of its
 queue; its own steps keep `q`, and the lock keeps other CPUs' writes
 off them (`lock_exclusive`).
 
@@ -80,7 +80,7 @@ the pc off the program's end, which the loop's test names). -/
 def Wq (pc : Nat) : Bool :=
   decide (pc ≤ 10 ∨ (13 ≤ pc ∧ pc ≤ 15) ∨ (17 ≤ pc ∧ pc ≤ 20) ∨ (39 ≤ pc ∧ pc ≤ 46) ∨ pc = 48 ∨
           (57 ≤ pc ∧ pc ≤ 59) ∨ pc = 61 ∨ (63 ≤ pc ∧ pc ≤ 67) ∨ pc = 69 ∨ pc = 72 ∨ pc = 73 ∨
-          (118 ≤ pc ∧ pc ≤ 137) ∨ (140 ≤ pc ∧ pc ≤ 145) ∨ (165 ≤ pc ∧ pc ≤ 177) ∨ 180 ≤ pc)
+          (118 ≤ pc ∧ pc ≤ 143) ∨ (149 ≤ pc ∧ pc ≤ 154) ∨ (174 ≤ pc ∧ pc ≤ 186) ∨ 189 ≤ pc)
 
 set_option maxRecDepth 100000 in
 theorem windows_check : windowsCheck prog Wq = true := by decide +kernel
@@ -88,22 +88,22 @@ theorem windows_check : windowsCheck prog Wq = true := by decide +kernel
 theorem windows : Windows prog (fun pc => Wq pc = true) := Windows.of_check windows_check
 
 /-- From a section's first list store to its last. -/
-def inIns (pc : Nat) : Bool := decide ((118 ≤ pc ∧ pc ≤ 136) ∨ (165 ≤ pc ∧ pc ≤ 176))
+def inIns (pc : Nat) : Bool := decide ((118 ≤ pc ∧ pc ≤ 136) ∨ (174 ≤ pc ∧ pc ≤ 185))
 
 /-- A store to a head or a tail. -/
 def wrPc (pc : Nat) : Bool :=
-  pc == 118 || pc == 122 || pc == 130 || pc == 135 || pc == 39 || pc == 169 || pc == 174
+  pc == 118 || pc == 122 || pc == 130 || pc == 135 || pc == 39 || pc == 178 || pc == 183
 
 /-- The per-instruction facts: a plain load in a window is the
-insert's of its head (127, 166) or its tail (132, 171), at index `i`; a
+insert's of its head (127, 175) or its tail (132, 180), at index `i`; a
 write to a head or a tail is at one of seven pcs, at index `i`; a
 non-draining instruction of a window that can step into a section's
 stores is itself among them and does not assign `q`; and there is no
 `switch`. -/
 def insCheck (pc : Nat) (ins : Instr) : Bool :=
   (match ins with
-   | .load _ r => !Wq pc || ((pc == 127 || pc == 166) && r == qheadAt (.var "i")) ||
-       ((pc == 132 || pc == 171) && r == qtailAt (.var "i"))
+   | .load _ r => !Wq pc || ((pc == 127 || pc == 175) && r == qheadAt (.var "i")) ||
+       ((pc == 132 || pc == 180) && r == qtailAt (.var "i"))
    | _ => true) &&
   (match ins.wref? with
    | some r => !(r.name == "qhead" || r.name == "qtail") ||
@@ -136,8 +136,8 @@ theorem no_switch {pc : Nat} {a b : Expr} (hins : prog[pc]? = some (Instr.switch
 an insert. -/
 theorem load_where {pc : Nat} {x : String} {r : Ref} (hins : prog[pc]? = some (Instr.load x r))
     (hW : Wq pc = true) :
-    ((pc = 127 ∨ pc = 166) ∧ r = qheadAt (.var "i")) ∨
-    ((pc = 132 ∨ pc = 171) ∧ r = qtailAt (.var "i")) := by
+    ((pc = 127 ∨ pc = 175) ∧ r = qheadAt (.var "i")) ∨
+    ((pc = 132 ∨ pc = 180) ∧ r = qtailAt (.var "i")) := by
   have := key pc _ hins
   simp only [insCheck, hW, Bool.not_true, Bool.false_or, Bool.and_eq_true, Bool.or_eq_true,
     beq_iff_eq] at this
