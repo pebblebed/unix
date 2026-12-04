@@ -34,16 +34,13 @@ new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
 **Main is gated, with one kernel fault known and its mend a
-decision** (whole gate last run here on `1b4d66a`, 2026-12-04,
+decision** (whole gate last run here on `e879083`, 2026-12-04,
 clean. The fault: an unbounded priority inversion, lending
 off; `t_storm` hangs on it after its warm-up in about 1 boot
 in 40 (`[PEB-1157]`), so a whole gate fails on it about that
-often. Its mend is the lending switch (`[PEB-1099]`). Not the
-kernel's: `t_storm`'s "frames back" line, about 1 boot in 40
-(`[PEB-1160]`, in flight); the fuse selftest reading a count
-before it is written, a rare boot panic (`[PEB-1161]`, in
-flight); a reference-kernel message on a program's line
-(`[PEB-1151]`, twice); `t_thread` hung on the reference
+often. Its mend is the lending switch (`[PEB-1099]`). Seen and
+not the kernel's: a reference-kernel message on a program's
+line (`[PEB-1151]`, twice); `t_thread` hung on the reference
 kernel (`[PEB-1159]`, once); `t_netsock`'s frame count in the
 boot checks (`[PEB-1146]`, once)). The
 gate from the root:
@@ -193,18 +190,18 @@ carry) when used.
   (`[PEB-1099]`); its judge, a boot case `selftest=inversion`
   (fails 22 boots of 22 today), is on scratch and lands with
   the switch.
-- **`t_storm`'s frame line (`[PEB-1160]`, in flight)**: "frames
-  back 0" in 11 boots of 387. The test's fault: the same live
-  slab objects sit in one frame more or fewer (the 1024-byte
-  class, both ways), so the slab's frame count is not a
-  function of its objects out. The test will compare free +
-  slab as one sum; objects out per class is the exact form,
-  later.
-- **The fuse selftest reads a count early (`[PEB-1161]`, in
-  flight)**: its out-of-order step reads the daemon's count
-  before the daemon adds to it; the boot exercise's levels hid
-  the race (3 panics in 150 boots with them equal). The
-  selftest will wait for the count.
+- **`t_storm`'s frame line (`[PEB-1160]`)**: "frames back 0"
+  came in 18 boots of 777 with nothing leaked: the same live
+  slab objects sat in one frame more or fewer (the 1024-byte
+  class, both ways). Since `e879083` the test compares every
+  owner but the slab exactly and free + slab as one sum (0 of
+  390 since). It cannot see a leaked slab object; objects out
+  per class is the exact form (`[PEB-1162]`).
+- **The fuse selftest waits for its count (`[PEB-1161]`)**: its
+  out-of-order step read the daemon's count before the daemon
+  added to it; the boot exercise's levels hid the race (3
+  panics in 150 boots with them equal). Mended in `c5a7677`,
+  trusted C.
 - **A test fault on the reference side (`[PEB-1159]`)**:
   `t_thread`'s same-word requeue case hung on the reference
   kernel once; a restarted wait goes back to the test's staging
@@ -334,7 +331,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `1b4d66a`; no
+under QEMU TCG, 4 CPUs, its gate clean at `e879083`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
