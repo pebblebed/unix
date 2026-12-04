@@ -924,6 +924,10 @@ Map of the source tree:
                          served poll, six
       whole4_tickets.lean its ticket invariant, projected onto
                          whole3's; a tenure by its pcs
+      whole4_la.lean     the loop with lenders beside it, one
+                         system (PEB-1171): its states and steps,
+                         and that a lender stays on the requeue's
+                         path; what is not yet proved of the two
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

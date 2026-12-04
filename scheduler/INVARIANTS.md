@@ -146,7 +146,30 @@ blocks on an adaptive lock requeues the thread it lends to
 (lend_changed, sched_relevel, sched_requeue_lent), which no
 program of this page has. So each statement here is of the kernel
 only as far as it does not depend on who else takes a queue's
-lock; "With lending on", below, says which do. Bounds are in steps of the CPUs waited on, by
+lock; "With lending on", below, says which do.
+WHAT THE LENDING SWITCH LEFT UNPROVED OF THE TWO TOGETHER (Linear
+PEB-1171, written 2026-12-04; it was true from the switch on and
+not said). That the run queues' lists stay well formed and each
+thread is in exactly one place (a queue's list, a wake list, a
+CPU's hands, a lender's hand in the middle of its move) is proved
+of the loop ALONE (this page's statements, by the loop's
+refinement to the one before it) and of the requeue's own test
+ALONE (runqueue3_thm.lean, of CPUs that enqueue, pick and requeue
+but are not the loop). It is proved by nobody of the loop and a
+lender running TOGETHER, which is what the kernel runs. By
+reading, not a theorem: the kernel's C writes the queues' words in
+three operations only, the enqueue, the pick and the requeue, the
+three that runqueue3's family proves together; what is open is
+that the loop keeps their callers' discipline with a lender about
+(it hands the enqueue only a thread that is on no list and in no
+other hand), and the loop's proof of that goes through the lists.
+The joint system is scheduler/whole4_la.lean (n CPUs of the loop,
+m lenders on the requeue's path, one store); so far it proves only
+that a lender stays on that path. Also of the loop alone, each one:
+the pass's bound and SCHED_MAX_C and INTR_OFF_MAX with it
+(PEB-1165), fairness, the tick's bound, root liveness,
+prio_bounded, and the x86-TSO twins.
+Bounds are in steps of the CPUs waited on, by
 name; scheduler/Guarantees.lean restates each theorem in full.
 Not a seal: nothing here hides the program from a proof above it.
 
