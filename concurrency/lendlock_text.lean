@@ -7,7 +7,10 @@ import concurrency.lendlock2_apart
 /-!
 # concurrency/lendlock_text.lean
 
-The lending models' lock prints as adaptive.c: `acquire_text` and
+The lending models' acquire and release print the C that
+concurrency/adaptive.lean's did (adaptive.c, emitted until the
+lending switch of PEB-1099; that lock is a model since and
+lendlock2.lean's is the kernel's): `acquire_text` and
 `release_text` of concurrency/lendlock.lean and of
 concurrency/lendlock2.lean, each in its module's namespace as it
 was, and the same of lendlock2's bodies renamed apart

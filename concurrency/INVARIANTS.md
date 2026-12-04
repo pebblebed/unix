@@ -86,16 +86,24 @@ CPUs", decisions 12 and 15). Two sleepq locks are nested only by a
 requeue, in index order.
 
 Turnstile: the sleep queue of one contended lock, plus the lock it
-belongs to, its head and tail and a count of its waiters (the
-lending record's inheritor is the lock's, "Lending record"). Every
+belongs to, a head and a tail for each priority level and a count
+of its waiters (the lending record's inheritor is the lock's,
+"Lending record"). Every
 thread owns one, allocated with it; a
 lock names its active turnstile in one word and has none until a
 thread blocks on it and donates its own; later blockers keep theirs,
-and a woken head takes the next head's turnstile, whose own becomes
-the lock's. The emitted turnstile is this FIFO (PLAN.md, G8r); the
-queue by level (turnstile2*.lean, and lendlock.lean with lending in
-it) is a model ("Priority is lent", below). Proved of lendlock.lean's
-listing so far, a model that emits nothing
+and a woken thread takes the next best's turnstile, whose own
+becomes the lock's. SINCE THE LENDING SWITCH (PEB-1099, 2026-12-04)
+the emitted turnstile is the queue by level, in
+concurrency/lendlock2.c from lendlock2.lean: the best level is
+woken first, the oldest at that level. The first-in-first-out
+turnstile the kernel linked until then (turnstile.lean, PLAN.md,
+G8r) is a model, and the theorems of it below are of nothing the
+kernel runs ("The adaptive lock's contract", WHAT THE SWITCH
+WEAKENS, (4), names what stands of the kernel's). lendlock.lean,
+the first lending listing, is a model too ("Priority is lent",
+below). Proved of lendlock.lean's
+listing, a model that emits nothing
 (concurrency/lendlock_inv.lean and lendlock_step.lean, under SC;
 PLAN.md, "G8a"): mutual_exclusion (no two threads have one
 lock in hand, from a winning compare-and-swap to the release's
@@ -311,8 +319,10 @@ turnstile (PLAN.md, "Wait queues"); chain indexes ascend with the
 classes in LOCKORDER's order (adaptive.h, enum adaptive_class), so
 the chains of a thread asleep on one lock while holding another
 ascend as the ranks do.
-Proved in concurrency/turnstile.lean and turnstile_step.lean, emitted
-as turnstile.c: fifos (every lock's turnstile holds a `tnext` chain
+Proved in concurrency/turnstile.lean and turnstile_step.lean, of the
+PREVIOUS turnstile (emitted as turnstile.c until the lending switch;
+not the kernel's since): fifos (every lock's turnstile holds a
+`tnext` chain
 from its head, without repeats, of threads blocked on that lock or
 appending themselves under the chain lock; a thread is on at most one
 FIFO; read with no window open, the count is the FIFO's length and the
@@ -325,7 +335,11 @@ x86-TSO. The thread a wake pops is asleep in its block, BLOCKED, on
 no FIFO and in no other waker's hand, and a thread on a FIFO is in
 its own block (concurrency/turnstile_wakers.lean, wake_takes_one and
 queued_in_block, under SC): the shape the thread lifetime theorem
-takes a wake in (threads/INVARIANTS.md, Relies). The FIFO is a queue (concurrency/turnstile_fifo.lean, under
+takes a wake in (threads/INVARIANTS.md, Relies; of the kernel's
+turnstile since the switch that shape is lendlock2_sleep.lean's
+`popped` and `asleep_above`, under SC on at most 8 CPUs, which do
+not say in one statement that no other waker has the thread in
+hand). The FIFO is a queue (concurrency/turnstile_fifo.lean, under
 SC): a blocker's store appends its thread at the tail (enrol_last),
 a wake's takes the head (pop_head), no other instruction changes any
 lock's FIFO (fifo_step), and so a sleeper at position p is taken
@@ -409,10 +423,13 @@ priority; and the walk through a holder that is itself asleep
 
 Adaptive lock: a mutual-exclusion lock whose holder is preemptible. A
 thread that finds it held spins while the holder is running on some
-CPU, and blocks otherwise. Blocking does not lend the waiter's
-priority to the holder in the kernel as emitted: lending is a model
-on main since 2026-11-15 (lendlock.lean, emitting nothing; "Priority
-is lent"; PLAN.md, G8r), switched on when its theorems are in. Never
+CPU, and blocks otherwise. Blocking lends the waiter's priority to
+the holder since the lending switch (Linear PEB-1099, 2026-12-04;
+"Priority is lent"): the kernel's lock is concurrency/lendlock2.c,
+emitted from lendlock2.lean, and the lock it linked before
+(adaptive.lean's, which did not lend) is a model ("The adaptive
+lock's contract", THE KERNEL'S BODIES SINCE THE LENDING SWITCH,
+says what that weakens). Never
 taken in interrupt context, while masked, or while holding a core
 lock: the Guarantee "No lock above the core is touched masked",
 below, says what proves, what checks and what asserts it. Taken
@@ -560,7 +577,11 @@ chain_exclusive) and proves its own exclusion over the owner word
 turnstile is abstract; of the lock with the lending turnstile's
 real bodies (concurrency/lendlock.lean, a model that emits nothing
 since G8r) both are lendlock_step.lean's mutual_exclusion and
-chain_exclusive, under SC.
+chain_exclusive, under SC. OF THE KERNEL'S ADAPTIVE LOCK SINCE THE
+LENDING SWITCH (PEB-1099) the two are lendlock2_step.lean's
+mutual_exclusion and chain_exclusive, with release_by_owner and
+two_chains, UNDER SEQUENTIAL CONSISTENCY ONLY: adaptive.lean's
+x86-TSO forms are of the previous lock (PEB-1140).
 
 The agent is a CPU in the models and a thread in the C. The models
 here name the agent by its CPU (`self` is `current[me]`), and the
@@ -646,7 +667,8 @@ included (its wakes under two sleep-queue locks go to the wake
 lists and take no run-queue lock, and no pass begins while a core
 lock holds the preemption count above 0); the argument, by reading,
 is arch/x86_64/INVARIANTS.md's line for concurrency/lockorder.c.
-RQ_UNDER = 1 was of the kernel with lending off. RE-STATED for a
+RQ_UNDER = 1 was of the kernel with lending off, as it was until
+the lending switch (PEB-1099, S5, 2026-12-04). RE-STATED for a
 lender (PEB-1099, 2026-12-04; concurrency/LOCKORDER, "Lending",
 has the argument whole): a caller that is UNMASKED, a thread in
 its own context, may take a run-queue-class lock with RQ_UNDER_LENT
@@ -659,8 +681,9 @@ rq_shallow says RQ_UNDER_LENT + 1; the model has no interrupt flag,
 so that the deeper acquire is an unmasked one is the C's test,
 walked by test/lockorder/held.py (three new mutants of it caught)
 and queue.py. A lender's admission is within ADMISSION_MAX
-(lockorder_cost.lean, `admission_lent_le`). Exercised before
-lending is on by the boot's requeue case.
+(lockorder_cost.lean, `admission_lent_le`). Exercised by
+the boot's requeue case, and since the switch by every blocker
+that lends.
 
 Core sections are bounded. No core lock is held for more than CORE_MAX
 instructions, proved per critical section by step counting. The first
@@ -701,7 +724,15 @@ thread awake in its acquire to its compare-and-swap, or the releaser
 to its wake and the woken thread to its own
 (concurrency/adaptive_progress.lean, acquire_bounded_from, want_exit,
 acq_awaited). That is the whole of the adaptive lock's promise to
-acquirers. The lock barges ("Release wakes one"), so the taker is
+acquirers. THAT BOUND IS THE PREVIOUS LOCK'S (adaptive.lean; SC and
+x86-TSO, any number of CPUs). Of the kernel's lock since the
+lending switch (PEB-1099) the statement is the same and the bound
+is not: `lending_taken`, at most ACQ_CHAIN_MAX n S D steps,
+exponential in the classes, under sequential consistency, for at
+most 8 threads, 3 locks and 3 classes where the kernel has sixteen
+classes ("The adaptive lock's contract", WHAT THE SWITCH WEAKENS,
+(3); PEB-1141). No number is cited of the kernel. The lock barges
+("Release wakes one"), so the taker is
 whoever reaches the owner word first: a thread can be overtaken
 without bound, and there is a schedule in which every CPU runs in
 every twenty-five steps for ever and one thread attempts a lock in
@@ -794,18 +825,155 @@ the lock's own words and locals) and its one check of the bodies,
 `lockContract_ok`.
   SEALED (the owner, 2026-11-26), three checks of every `make`.
   (1) adaptive_spec.lean, adaptive_outlive.lean and
-  adaptive_contract.lean import nothing of concurrency/
-  adaptive.lean, the real bodies: a client that imports them cannot
-  name an instruction of the real acquire or release. Every module
-  that does import the real bodies, by any path, is named in
-  tools/sealcheck.allow with what it reads of them
-  (tools/sealcheck.py). (2) So a change of a real body builds again
-  adaptive.lean and that list, and no client's invariant.
+  adaptive_contract.lean import nothing of either pair of real
+  bodies, the kernel's (concurrency/lendlock2.lean) or the previous
+  ones (concurrency/adaptive.lean; THE KERNEL'S BODIES, below): a
+  client that imports them cannot name an instruction of a real
+  acquire or release. Every module that does import real bodies, by
+  any path, is of the lending lock's own family by its name or is
+  named in tools/sealcheck.allow, in the part of the pair it
+  reaches, with what it reads of them (tools/sealcheck.py). (2) So a
+  change of a real body builds again its module and that list, and
+  no client's invariant.
   (3) The contract's statements are recorded as they elaborated,
   each theorem with the axioms it rests on, in
   concurrency/adaptive_contract.pin, and the build fails when one is
   not what is recorded (tools/contractpin.py): a statement changes
   by a decision, the bodies behind it freely.
+  THE KERNEL'S BODIES SINCE THE LENDING SWITCH (Linear PEB-1099,
+  piece S5, 2026-12-04; the owner, that day: "Lending now, ahead of
+  the hand-off lock"). The kernel links concurrency/lendlock2.c:
+  THE LENDING BODIES (below), with the turnstile by priority level
+  and the walk that lends, emitted from lendlock2.lean. The two
+  bodies of concurrency/adaptive.lean and turnstile.lean's
+  first-in-first-out turnstile, which it linked until then, emit
+  nothing since (adaptive.c, turnstile.c, their generators and
+  adaptive_prims.h are gone). They are the PREVIOUS bodies here and
+  in tools/sealcheck.py, and stay as models because theorems this
+  file and the clients' cite are of them and of nothing the kernel
+  runs. Where a paragraph written before the switch says "the
+  present bodies", "the real bodies" or `lockContract`, it means
+  those, unless it has been restated below. This page's BEFORE and
+  AFTER, the frame and the sections are of the abstract bodies and
+  hold of any pair that is `Behind`: the switch changes none of
+  them, and concurrency/adaptive_contract.pin is as recorded.
+  WHAT THE SWITCH KEEPS, each of the kernel's lock.
+  - `lending_behind`, `lending_callee`: the lending bodies stand
+    behind the contract (THE LENDING BODIES, below).
+  - Every client's theorems under sequential consistency, restated
+    of the program with the lending bodies inlined (the counter in
+    adaptive_lending.lean; the `*_lend` module beside each other
+    client: the frame allocator, the slab, the kernel map, a
+    space, copy-on-write and its link to the TLB machine, the mm
+    and its calls, the terminal, the context, the descriptor table
+    and its calls, the vnode count, a tmpfs's count; seventeen
+    modules), each by one pass over the
+    client's abstract program (`respects lendKeep`) and
+    `lending_client` or `lending_frame`. Each has its
+    `test_inline_lend` (or `client_inline_lend`): the program the
+    theorems are of is the client's test written with the lending
+    bodies as they enter the contract. Guarantees.lean cites these
+    forms.
+  - The tie of text to proof. lendlock2.c's ten functions are each
+    a stretch of lendlock2.lean's `prog` (tools/bodycheck.py); the
+    bodies the contract has are those renamed apart, in lockstep
+    with `prog` (lendlock2_equiv.lean).
+  - "No lock above the core is touched masked" of the two bodies
+    (`lending_acquire_unmasked`, `lending_release_unmasked`).
+  WHAT THE SWITCH WEAKENS: statements that were of the kernel's
+  lock on 3 December and are not since. Each is said again where
+  it stood.
+  (1) THE CLIENTS UNDER x86-TSO (PEB-1125, part 2). Every x86-TSO
+      theorem of a program with the lock's bodies inlined is of the
+      PREVIOUS bodies: frame_tso, slab_tso, kva_tso, kva_walk_tso,
+      space_tso, space_walk_tso, cow_ref_tso, ldisc_tso,
+      fscontext_tso, fdg_tso (with fdg_tso_key, fdg_ctab and
+      fdg_thm's x86-TSO forms) and calls_fdg_tso (with
+      calls_fdg_ctab), and the lemmas under sequential consistency
+      that serve only them. Of the kernel's lock the clients'
+      theorems are sequential consistency only. The lending bodies
+      store plainly (the turnstile's lists, the thread's words), so
+      storeFree does not carry them; what would is a footprint taken
+      from the abstract listing and the lock's own check, which is
+      not made. A client over the lock's SPECIFICATION (the mm, a
+      tmpfs's names, pages and count, the vnodes) keeps its x86-TSO
+      theorems: they never had a body in them.
+  (2) THE LOCK UNDER x86-TSO (PEB-1140). The previous lock's
+      safety and bounds had x86-TSO forms (adaptive_tso.lean,
+      turnstile_tso.lean). The lending lock's theorems, safety and
+      bounds, are of sequential-consistency runs only.
+  (3) THE BOUND ON AN ACQUIRE (PEB-1141). The previous lock's was
+      ACQ_MAX S D = S + D + 38 + 4 * CHAIN, of any number of CPUs
+      and locks. The lending lock's is ACQ_CHAIN_MAX n S D
+      (`taken`, below), exponential in the classes, proved for at
+      most 8 threads, NLOCKS = 3 locks and NCLASS = 3 classes. THE
+      KERNEL HAS SIXTEEN CLASSES: the listing's ADAPTIVE_CHAIN_END
+      is 4 (NCLASS + 1) and the C's is 17 (lendlock2.h; the census
+      names the difference, tools/census.allow). No number of the
+      model's is a bound of the sixteen-class kernel, and none is
+      cited as one.
+  (4) THE FIRST-IN-FIRST-OUT TURNSTILE'S THEOREMS ("Turnstile",
+      above: fifos, ownership, active_named, wake_takes_one,
+      queued_in_block, wake_order, and their x86-TSO forms) are of
+      the previous turnstile. Of the kernel's, by level, what
+      stands is the lending family's, under sequential consistency
+      on at most 8 CPUs: queue_lists, wake_finds_blocked
+      (lendlock2_lists.lean), popped, sleep_st, asleep_above
+      (lendlock2_sleep.lean), pop_first, wake_order,
+      wake_order_level, enrol_last (lendlock2_fifo.lean),
+      waiters_flagged, flag_while_lends (lendlock2_flag.lean). The
+      order is the best level first and first in first out within
+      a level, not first in first out. threads/INVARIANTS.md
+      Relies on the wake's shape and says so there.
+  WHAT THE SWITCH BRINGS, AND ON WHAT IT RESTS.
+  - `LendingOwes.lent` ("Priority is lent"; WHAT THE LENDING FAMILY
+    GUARANTEES): of the lock's own program, the scheduler not in
+    it, in the scope of (3).
+  - THE JOIN TO THE SCHEDULER IS ASSUMED (PEB-1142; NOT KEPT, OR
+    NOT YET, below): `lending_joined` follows from `JoinAssumes`,
+    (H1) to (H4), which is not derived, and the requeue's stretch
+    (sched_relevel, the kernel's lend_changed) is in neither side.
+  - THE LOCK BARGES. `taken` is of some thread, not of the waiter:
+    no waiter has a bound, with lending as without. The hand-off
+    lock (PEB-1144, the gate word) is what that is for; its seven
+    pieces stand as models and it is paused.
+  - THE COUNT OF LOANS TAKEN BACK in one wait is not proved for
+    this lock, and nothing in the kernel counts it (the owner's
+    choice of a panic or a counter the boot checks is open; PEB-
+    1099, piece S6).
+  - A LOCK DIES BY READING. In the model a lock is retired by the
+    test program's own step, and then has no owner and no
+    turnstile, nobody asleep on it and no CPU in a call or a walk
+    at it; and a thread's record is recycled on no list and in no
+    waker's or walker's hand (lendlock2_lists.lean:
+    retire_clean_queue, dead_untouched, recycle_clean_rest). In
+    the kernel a lock dies when the record
+    that holds it is freed (an mm, a pipe, a file, a tmpfs node
+    ...): that no thread is then inside a call of it is "A lock
+    outlives its calls", per client; that no walker of ANOTHER
+    lock's chain is at it follows from that only by reading (a
+    walker reaches a lock through a thread asleep on it, under the
+    chain lock that thread enrolled under).
+  - EVERY LOCK IS BORN BY ADAPTIVE_INIT, lending to nobody:
+    checked of the source by every build (tools/adaptiveinit.py),
+    which does not show that the construction runs before the
+    first acquire.
+  - The model's threads and locks are indexes and the kernel's are
+    pointers. A thread's five lending words are zero at birth; at
+    recycling four are zeroed and the enrolment count `ep` is KEPT
+    across the record's lives, as lendlock2.lean's `recycle` keeps
+    it (threads/thread_alloc_unit.c, thread_unit_reset, trusted:
+    the walk's comparison of two readings of that count is unsound
+    if it begins again, the fault G8s found, which the model's
+    simulator shows with its variant `zero`). The same function
+    panics on a thread that exits enrolled or lent a level. The
+    count is 64 bits and is assumed not to wrap.
+  ONLY RUN, not proved, of the kernel that lends: the gate's boot
+  and differential tests; the judge of the inversion PEB-1157 found
+  (test/boot/run.sh, "selftest=inversion": a level-2 holder kept
+  off every CPU by level-1 yielders, a level-1 waiter that must
+  get the lock; one lock, no chain); the requeue exercise as a
+  lender's ("Core locks", RQ_UNDER_LENT).
   BEFORE, the caller's side.
   (a) It is a thread: its CPU's `current` is not THREAD_NONE
       (`Caller.thread`; "Adaptive lock", above, has why).
@@ -1323,8 +1491,8 @@ the lock's own words and locals) and its one check of the bodies,
   NOT PROVED YET, of the gate lock: `lent` and its three clauses,
   the count of loans taken back in one wait, and the tie of the
   renamed bodies to the program: the family's later pieces.
-  The kernel's lock is adaptive.c as it was, and barges, until the
-  lending switch (PEB-1099).
+  The kernel's lock is lendlock2.c since the lending switch
+  (PEB-1099), and barges; the gate lock is a model.
   NOT KEPT, OR NOT YET.
   - The join (PEB-1138): JOINED UNDER A STATED INTERFACE, which is
     ASSUMED. `lent` alone ends at the holder's own step, R and T in
@@ -1405,12 +1573,14 @@ the lock's own words and locals) and its one check of the bodies,
     times that, where the present lock's is
     S + D + 38 + 4 * CHAIN. The kernel has 16 adaptive classes, and
     the exponent is the number of classes less one.
-  - The switch (PEB-1099). Lending is off: `lockContract`, every
-    carry and adaptive.c are of the present bodies. The switch waits
-    on PEB-1125's second part, PEB-1138 and PEB-1139; PEB-1140 and
-    PEB-1141 before these bounds are cited of the kernel.
+  - The switch (PEB-1099): DONE, 2026-12-04, on the owner's word,
+    ahead of PEB-1125's second part, PEB-1140, PEB-1141 and
+    PEB-1142, each of which is therefore a statement the kernel's
+    lock does not have (THE KERNEL'S BODIES SINCE THE LENDING
+    SWITCH, above, says which). No bound of this page is cited of
+    the kernel as a number.
   tools/sealcheck.py keeps lendlock2, its bodies renamed and this
-  leaf from importing the present real bodies, which they do not
+  leaf from importing the previous real bodies, which they do not
   stand on.
 
 Priority is lent. A thread's effective priority is its base priority
@@ -1437,16 +1607,26 @@ charged to the thread's own share for the scheduler's fairness
 guarantee. Lending bounds how long a holder is kept off a CPU by
 threads of lower priority than one that waits for its lock; it does
 not bound how often a waiter is overtaken (above). Decided and
-built in part (PLAN.md, "Lending", after the Solaris turnstile): the
-scheduler's run queue is entered by the effective priority
-(threads/thread.h, epri), and the record of what is lent is proved
-and emitted ("Lending record", above), but nothing calls it, so the
-effective priority is today always the base and this guarantee is
-not yet kept. Of the lending lock's own program, lendlock2.lean,
-the lock's two bounds are proved, the scheduler outside it ("The
-adaptive lock's contract", WHAT THE LENDING FAMILY GUARANTEES, with
-what they leave open). EMITTED, BUILT AND NOT LINKED (PEB-1099,
-2026-12-04; concurrency/lendlock2.c, by lendlock2_gen.lean, from
+built (PLAN.md, "Lending", after the Solaris turnstile): the
+scheduler's run queue is entered by the effective priority, read
+from the lending counts under the queue's lock (scheduler/
+INVARIANTS.md, "Queued at the level lent"), the record of what is
+lent is proved and emitted ("Lending record", above), and SINCE
+THE LENDING SWITCH (PEB-1099, 2026-12-04) the kernel's lock calls
+it: a blocker lends as it enrols, a releaser gives back, and each
+change of a thread's counts requeues it (lend_changed,
+sched_relevel). WHAT IS PROVED OF THAT IS OF THE LOCK'S OWN
+PROGRAM, lendlock2.lean, the scheduler outside it, under
+sequential consistency, for at most 8 threads, 3 locks and 3
+classes ("The adaptive lock's contract", WHAT THE LENDING FAMILY
+GUARANTEES, with what it leaves open, and THE KERNEL'S BODIES
+SINCE THE LENDING SWITCH, with what the switch weakens and what
+is assumed: the join to the scheduler, (H1) to (H4), above all).
+So this Guarantee is kept by the kernel's code and backed in
+part: the paragraph above is the design's statement; no theorem
+has the kernel's sixteen classes, its scheduler and its lock in
+one program. EMITTED AND LINKED (concurrency/lendlock2.c, by
+lendlock2_gen.lean, from
 lendlock2.lean's own statements): the lock's two bodies
 (adaptive_acquire, adaptive_release: `acquire` and `release`, 229
 and 115 instructions at pcs 15 and 256 of `prog`, the stretches
@@ -1456,9 +1636,9 @@ the blocker's walk (lend_walk); and the turnstile's queue by level
 (turnstile_best, turnstile_change_pri, and turnstile_block and
 turnstile_wakeone with the lending record's calls in them). Each
 printed body is a stretch of lendlock2.lean's `prog`, the program
-the lending family's theorems are of (tools/bodycheck.py); no line
-of it runs until the lending switch, when it takes adaptive.c's
-and turnstile.c's place. The walk takes a second chain lock only
+the lending family's theorems are of (tools/bodycheck.py); it
+took adaptive.c's and turnstile.c's place at the switch. The walk
+takes a second chain lock only
 ABOVE its own lock's: adaptive_chain_asleep answers a chain only
 if it is above the walker's (`mc < sc`), and the walk lets the
 hop's lock go before it asks for the next, so it holds its own
@@ -1483,17 +1663,18 @@ its record names another chain or none): the walk ends there, and
 that thread's own walk lends onward when it next enrols. NOT
 PROVED of the kernel: that its callers keep the rank order is the
 checker's panic, run, and the per-client readings above; the
-model's proof is of its own test. Owed: the
-calls reaching the kernel (the switch), and the
-requeue of a thread whose level changes (the scan it will use,
-lend_epri, is in: "Lending record", above). The lock with all of
-these in it is a model, emitting nothing: concurrency/lendlock.lean,
+model's proof is of its own test. The requeue of a thread whose
+level changes is sched_relevel (scheduler/runqueue3.c, emitted;
+its stretch is in no bound of the lock's: NOT IN THE JOIN, above).
+The first listing with all of these in it is a model, emitting
+nothing: concurrency/lendlock.lean,
 the lock, the queue by level, the record and the walk as one
 program, its listing proved (`prog_eq`, `prog_storeKinds`) and its
 executions checked (lendlock_sim.py), its invariants proved in part
 ("Turnstile", above) and the rest owed (PLAN.md, G8a). turnstile.c was printed from it for an evening (dbc22b7) and
-is printed from turnstile.lean again (G8r): the FIFO's theorems are
-of the emitted text. The walk is proved as a
+from turnstile.lean again (G8r) until the lending switch, when
+lendlock2.c, printed from lendlock2.lean, replaced it. The walk is
+proved as a
 model, not yet emitted or called (concurrency/lend_walk2.lean: the
 blocker's walk and the release that wakes one, the turnstile's queue
 a scan of the threads; a word per thread counts its enrolments, and
@@ -1583,12 +1764,18 @@ run time outside a debug build's held-lock stack.
 
 Release wakes one. Releasing a contended adaptive lock clears
 ownership and makes runnable one waiter, which then contends again:
-the oldest, until priorities and lending arrive and the turnstile
-orders by priority, then the highest-priority. That it is the oldest
-is the turnstile's theorem (turnstile_fifo.lean: the wakes of a lock
-take its sleepers in the order they enrolled); it is a theorem of
-turnstile_wakeone and turnstile_block as adaptive.c calls them, and
-not yet of adaptive.lean's program, whose abstract turnstile has no
+since the lending switch (PEB-1099) the waiter of the best
+effective level, the oldest at that level. Proved of the kernel's
+turnstile, under SC on at most 8 CPUs (lendlock2_fifo.lean:
+pop_first, the pop takes the first thread of the best level that
+has one; wake_order_level, a sleeper at position p of its level is
+taken within p + 1 pops at that level; wake_order, within
+p + 1 + the better sleepers + the arrivals at better levels pops
+of the lock, which is no bound while better threads keep
+arriving). Before the switch it was the oldest
+(turnstile_fifo.lean: the wakes of a lock take its sleepers in the
+order they enrolled), a theorem of the previous turnstile, and
+not of adaptive.lean's program, whose abstract turnstile has no
 order (PLAN.md, proof backlog). Of the lending turnstile's bodies
 (lendlock.lean, a model) the abstraction is a theorem
 (concurrency/lendlock_abs_step.lean, lendlock_abs, on at most
@@ -1614,7 +1801,18 @@ BLOCKED is published; the signaler takes the same lock to find the
 waiter, so it runs either before the test or after the publish. The
 test-and-block is therefore atomic against signalers on every CPU,
 not only the home CPU, and the thread state word needs no new value.
-Proved for the adaptive lock in concurrency/adaptive.lean:
+OF THE KERNEL'S LOCK SINCE THE LENDING SWITCH (PEB-1099) what is
+proved is the lending family's, under sequential consistency on at
+most 8 CPUs: wake_finds_blocked and queue_lists
+(lendlock2_lists.lean), waiters_flagged and flag_while_lends
+(lendlock2_flag.lean), popped and sleep_st (lendlock2_sleep.lean),
+and woken_within (lendlock2_wake.lean: a sleeper at position p of
+its level is woken within p + the better sleepers + 1 + the
+arrivals at better levels + n releases of its lock). The rest of
+this paragraph, wake_coming, WAKE_MAX and every x86-TSO form in
+it, is of the PREVIOUS lock and turnstile and is not the
+kernel's. Proved for the previous adaptive lock in
+concurrency/adaptive.lean:
 wake_finds_blocked (a waker holding the chain lock finds the thread
 it pops BLOCKED and asleep), waiters_flagged (the flag a releaser's
 fast path reads is set while anyone is enrolled) and blocked_enrolled
@@ -1886,8 +2084,12 @@ case that the lock isn't held with interrupts disabled. ...
     instructions with the flag as it began. Its instances, each
     `Unmasked prog`, a CPU that enters unmasked is unmasked at
     every instruction, so at each acquire, through each section
-    and at each release: the lock's own two bodies
-    (concurrency/adaptive_present.lean, adaptive_acquire_unmasked
+    and at each release: the lock's own two bodies (the
+    kernel's, the lending ones, with the walk and the turnstile
+    inside them: concurrency/adaptive_lending.lean,
+    lending_acquire_unmasked and lending_release_unmasked; the
+    previous ones, concurrency/adaptive_present.lean,
+    adaptive_acquire_unmasked
     and adaptive_release_unmasked: the slow path and the block's
     call included; it is a clause of what any bodies owe to stand
     behind the lock's contract, `Behind.unmasked`) and every

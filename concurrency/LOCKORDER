@@ -31,7 +31,9 @@ own order (by rank; sleepq instances by index). So a preemption's
 or a block's run-queue and sleep-queue locks do not count against
 what the preempted or blocking thread holds. No other class is
 exempt. Audited 2026-11-15 (scheduler/sleepq.c, runqueue.c,
-loop.c, concurrency/adaptive.c, turnstile.c, lend.c): under sleepq
+loop.c, concurrency/adaptive.c, turnstile.c, lend.c; since the
+lending switch of 2026-12-04 the lock and its turnstile are
+concurrency/lendlock2.c, "Lending", below): under sleepq
 only rq and, in a requeue, a second sleepq above it are taken (the
 futex's copy-in, preemption off, takes no lock); under rq nothing.
 So both scheduler classes, sleepq and rq, are leaves as stated. A
@@ -52,8 +54,10 @@ requeue's two sleepq locks wake through the wake lists and take no
 rq; arch/x86_64/INVARIANTS.md, concurrency/lockorder.c, has the
 argument), so the rule is the tree's own, now checked.
 
-Lending (PEB-1099, 2026-12-04; re-stated before lending is on, as
-the paragraph above said it would be). A LENDER takes rq under TWO
+Lending (PEB-1099, 2026-12-04; re-stated before lending was on, as
+the paragraph above said it would be, and lending is on since the
+switch of the same day: every blocker on an adaptive lock is the
+lender below). A LENDER takes rq under TWO
 sleep-queue locks. A blocker holds its own lock's chain lock; its
 walk (concurrency/lendlock2.c, lend_walk) lends at each lock on the
 way, and each loan requeues the thread lent to (lend_changed,
@@ -139,7 +143,7 @@ Classes, one per line:
                                             across CPUs"); locks in
                                             scheduler/sleepq.h; the
                                             chains of the turnstiles
-                                            (concurrency/turnstile.c),
+                                            (concurrency/lendlock2.c),
                                             taken by adaptive_acquire's
                                             slow path and by
                                             adaptive_release, served by
@@ -589,8 +593,8 @@ rank order.
 
 The adaptive classes are numbered in this order, by layer and then
 rank, in concurrency/adaptive.h (enum adaptive_class), and a lock's
-turnstile chain, a sleepq instance, is indexed by its class before
-its address (adaptive_prims.h, adaptive_chain). So the chains of two
+turnstile chain, a sleepq instance, is its class's (lendlock2.c,
+adaptive_chain: the class plus one). So the chains of two
 adaptive locks that nest ascend in index as the locks do in rank,
 which is the order sleepq instances are nested in. An adaptive class
 added here is added there, in its place.

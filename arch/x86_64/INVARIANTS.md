@@ -78,14 +78,21 @@ chosen it is recorded here, with how it was obtained.
                  functions and slot_arena_free are reached from
                  user_fault and from proc_return_to_user only after
                  their intr_set(true).
-                 With lending off, as the tree is: nothing calls
-                 sched_requeue_lent but a test (below, "boot/start.c's
-                 requeue exercise"). A Build's sched.core is the cost of
-                 a tenure to those behind it, at least CORE = 53; with a
-                 lender in the tree a masked CPU can also wait behind a
-                 requeue's tenure, 63 by its own count, and that the
-                 lender's steps keep the pass's ranking is a lemma the
-                 switch owes (the definition does not change).
+                 THAT WAS WITH LENDING OFF. Since the lending switch
+                 (Linear PEB-1099, 2026-12-04) every blocker on an
+                 adaptive lock calls sched_requeue_lent
+                 (lend_changed, sched_relevel). A Build's sched.core
+                 is the cost of a tenure to those behind it, at least
+                 CORE = 53; with lenders a masked CPU can also wait
+                 behind a requeue's tenure, 63 by its own count and
+                 taken by an unmasked thread, so longer by whatever
+                 interrupts it; and that the lender's steps keep the
+                 pass's ranking is a lemma NOT PROVED (PEB-1165;
+                 the switch was
+                 to bring it and was made without it, on the owner's
+                 word). So SCHED_MAX_C as a number, and INTR_OFF_MAX
+                 with it, are of the kernel before the switch; the
+                 definition does not change.
                  Trusted for the checker's terms: the returning C paths
                  in concurrency/lockorder.c and corelock_prims.h have
                  the operations in concurrency/lockorder_cost.lean; the
@@ -2583,8 +2590,9 @@ establishes is taken as an axiom by everything that runs after it.
     concurrency/LOCKORDER): after mount in the enumeration and in
     the checker's key, so a node table's lock is taken under the
     mount lock (an unmount's busy) and never the reverse;
-    ADAPTIVE_NCLASS is 15, within NSLEEPQ (adaptive_prims.h's
-    static assert), and the band of a class's chains is still one.
+    ADAPTIVE_NCLASS is 15, within NSLEEPQ (then adaptive_prims.h's
+    static assert; since the lending switch lendlock2.h's, of
+    equality), and the band of a class's chains is still one.
   concurrency/adaptive.h and lockorder.c, the class tmpfs (files 7,
     concurrency/LOCKORDER): after fuse in the enumeration and in the
     checker's key; one class for a tmpfs's name lock and its nodes'
@@ -3389,14 +3397,16 @@ establishes is taken as an axiom by everything that runs after it.
     close, waiting at most AP_UP_POLLS polls (a load and a PAUSE
     each, so no timer is involved), and panics naming the index when
     one does not answer; only then does it publish the count.
-  adaptive_chain (concurrency/adaptive_prims.h): a lock's chain is a
-    function of the lock, which is all adaptive.lean assumes; it is
-    the lock's class times the band of chains a class has, plus its
-    address reduced into the band, plus one, so it is in 1..NSLEEPQ
-    and ascends with enum adaptive_class. That every lock's cls
-    field names its class in LOCKORDER's order is by reading the
-    twelve initialisers (ADAPTIVE_INIT's argument); nothing checks
-    it.
+  A lock's class (concurrency/adaptive.h): a lock's chain is
+    EMITTED since the lending switch (lendlock2.c, adaptive_chain,
+    adaptive_chain_of: the class plus one; the trusted
+    adaptive_prims.h, whose function it was, is gone). What stays
+    trusted of it: that every lock's cls field names its class in
+    LOCKORDER's order, by reading the twenty initialisers
+    (ADAPTIVE_INIT's argument; tools/adaptiveinit.py finds them and
+    does not judge the class), and that cls is below
+    ADAPTIVE_NCLASS, so the chain is in 1..NSLEEPQ (lendlock2.h
+    asserts NSLEEPQ == ADAPTIVE_NCLASS).
   The lending record's glue, around concurrency/lend.c (generated
     from lend.lean): lend_prims.h's lend_changed, which the model
     gives no effect and which calls sched_relevel (runqueue3.c,
@@ -3409,58 +3419,79 @@ establishes is taken as an axiom by everything that runs after it.
     no inheritor: the two are the model's init. The inheritor and
     its level are the lock's words since 2026-12-04 (PEB-1099),
     by the generator's spelling (lend_gen.lean: the model's record
-    index is printed as the lock); that every lock is initialised
-    by ADAPTIVE_INIT is by reading its uses. The model's word
+    index is printed as the lock). That every lock is initialised
+    by ADAPTIVE_INIT is CHECKED OF THE SOURCE by every build since
+    the lending switch (tools/adaptiveinit.py: each object and each
+    struct's member of type struct adaptive has one construction by
+    the macro, and no other text makes a lock or names its record);
+    TRUSTED still, by reading each allocator: that the construction
+    runs before the lock's first acquire and at every birth of the
+    record that holds it, and that no record holding a lock is
+    written whole afterwards. That a thread's counts are equal when
+    its record is zeroed is checked at run time
+    (thread_unit_reset panics on a thread that exits enrolled on a
+    lock or lent a level). The model's word
     t * NPRIO + p of a count is the C's t->lent[p] or t->back[p]
     (lend_gen.lean, perLevel), which is the same word for p below
-    NPRIO, as lend.h requires of a level. Nothing calls lend.c yet,
-    so the model's assumptions of its callers (the lock's
-    chain lock held; the inheritor a thread not recycled while
-    lent to) bind the first caller.
-  The turnstile's glue, around concurrency/turnstile.c (generated
-    from turnstile.lean, proved in turnstile_step.lean): turnstile_prims.h's
-    sched_block (mask, schedule(SCHED_BLOCK), unmask) and
-    turnstile_count; threads/thread_alloc_unit.c, which gives every
-    thread its own zeroed turnstile at birth, the model's init, and
-    recycles it zeroed with the thread. With them, turnstile_block enrols the
-    current thread on l's turnstile and blocks with l's chain in
-    ccb.block_lock, so the scheduler publishes BLOCKED and then serves
-    the chain lock, and turnstile_wakeone pops the oldest enrolled
-    thread whenever one is enrolled, hands it a turnstile and wakes it
-    (turnstile_step.lean: fifos, wake_finds_blocked, ownership). These
-    are the effects concurrency/adaptive.lean assumes of its two
-    abstract call bodies (PLAN.md, item 7c).
+    NPRIO, as lend.h requires of a level. Its callers since the
+    lending switch are lendlock2.c's block, wake and walk, emitted:
+    the model's assumptions of its callers (the lock's chain lock
+    held; the inheritor a thread not recycled while lent to) are
+    theirs to meet, and lend.lean's theorems are of lend.lean's own
+    program, not of lendlock2.lean's, which has the record's
+    statements inlined in its own listing and proves what it needs
+    of them there.
   The lending lock's glue, around concurrency/lendlock2.c
     (generated from lendlock2.lean by lendlock2_gen.lean; proved in
-    the lendlock2 family, adaptive_lending.lean its leaf). BUILT
-    AND NOT LINKED until the lending switch (PEB-1099): the root
-    Makefile's `dark` compiles it in every build and no line of it
-    runs, so what follows binds the switch and is taken by nothing
-    yet. As the turnstile's: turnstile_prims.h's sched_block and
-    turnstile_count, sched_wake, and thread_self() for the model's
-    read of the current thread (lendlock2_gen.lean, `indexedE`:
-    the two loads under one mask). The model's words are the C's
-    fields by the generator's spelling, read once: a thread's on,
-    ep, tpri, tchain, tsprev (threads/thread.h, zeroed with the
-    record at birth and at recycling, the model's init) and its
-    base, which is prio; a turnstile's lhead and ltail for the
+    the lendlock2 family, adaptive_lending.lean its leaf): THE
+    KERNEL'S ADAPTIVE LOCK AND ITS TURNSTILE SINCE THE LENDING
+    SWITCH (Linear PEB-1099, 2026-12-04). It took the place of
+    concurrency/adaptive.c and turnstile.c, whose glue lines stood
+    here and are withdrawn with them. Trusted around it:
+    turnstile_prims.h's sched_block (mask, schedule(SCHED_BLOCK),
+    unmask) and turnstile_count; sched_wake; pause; corelock_acquire
+    and corelock_release on SQ_LOCK of a chain; and thread_self()
+    for the model's read of the current thread (lendlock2_gen.lean,
+    `indexedE`: `current[cpu]` and `current[me]`, the two loads
+    under one mask). threads/thread_alloc_unit.c gives every
+    thread its own zeroed turnstile at birth, the model's init, and
+    recycles it zeroed with the thread. The model's words are the
+    C's fields by the generator's spelling, read once: a thread's
+    on, ep, tpri, tchain, tsprev (threads/thread.h, zero at birth,
+    the model's init; at recycling thread_unit_reset zeroes four
+    and KEEPS ep, as lendlock2.lean's `recycle` does: a count that
+    began again would make the walk's comparison of two readings
+    of it unsound) and its base, which is prio; a turnstile's lhead and ltail for the
     model's heads and tails at `turnstile * NPRIO + level`, and
     waiters for its count (concurrency/turnstile.h, zeroed with
     the turnstile); the lock's ts for the model's `lts`. That
     LEND_LEVELS is NPRIO is lendlock2.h's assertion. turnstile_block
     writes over its parameter b (the model's `b = base[self]`); the
-    chain is read again before the sleep. The two bodies and the
-    walk add: pause and corelock_acquire and corelock_release on
-    SQ_LOCK of a chain, as adaptive.c has them; `current[me]` read
-    as thread_self(), as adaptive_gen.lean spells it. A lock's
-    chain is EMITTED here, where the present lock's is trusted
-    (adaptive_prims.h, adaptive_chain): the model's `cls + 1`,
-    which is that function while a class has one chain
-    (lendlock2.h asserts NSLEEPQ == ADAPTIVE_NCLASS); with a band
-    of more the two would differ and the assertion fails the
-    build. ADAPTIVE_CHAIN_END is ADAPTIVE_NCLASS + 1 in the C and
+    chain is read again before the sleep. With them,
+    turnstile_block enrols the current thread on l's turnstile at
+    its level, lends along the holders and blocks with l's chain in
+    ccb.block_lock and no other chain's lock held (lend_walk
+    releases a hop's before it returns), so the scheduler publishes
+    BLOCKED and then serves the chain lock; and turnstile_wakeone
+    pops the first thread of the best level, hands it a turnstile
+    and wakes it. ASSUMED BY THE MODEL OF THOSE PRIMITIVES, as the
+    previous lock's model assumed: the block is "publish BLOCKED,
+    then serve the chain lock"; the wake makes the thread RUNNING
+    (in the kernel, RUNNABLE on a run queue at its level: the
+    scheduler is not in the lock's program, concurrency/
+    INVARIANTS.md, "The adaptive lock's contract", THE JOIN). NOT
+    MODELLED: that the model's threads and locks are indexes and
+    the C's are pointers; a 64-bit `ep` that does not wrap; a
+    thread record that is never returned to the slab (a walker
+    reads the ep, on and tchain words of a thread that may since
+    have exited and been recycled: the kept count is then past
+    the one it read, and it ends).
+    ADAPTIVE_CHAIN_END is ADAPTIVE_NCLASS + 1 = 17 in the C and
     NCLASS + 1 = 4 in the model, whose theorems are of 3 classes
-    (tools/census.allow has the line and why).
+    (tools/census.allow has the line and why): no theorem is of
+    the kernel's sixteen.
+  tools/adaptiveinit.py, a build's check of source text and no
+    proof (above, "The lending record's glue").
   memory_management/boot_map.c and boot_alloc_prims.h, the trusted
     half of the boot allocator whose regions, bump and hand-over are
     the emitted memory_management/boot_alloc.c (boot_alloc.lean: no
@@ -3516,12 +3547,17 @@ establishes is taken as an axiom by everything that runs after it.
     but for those four pointers, its exec buffer's pread64 words
     (pio_on, pio_off: threads/thread.h) zero, the frame's other
     bytes as frame_alloc left them, or THREAD_NONE; thread_unit_reset
-    zeroes a record keeping them and panics on a turnstile in use,
+    zeroes a record keeping them and, since the lending switch,
+    the record's enrolment count (t->ep; above, "The lending
+    lock's glue"), and panics on a turnstile in use and, since
+    the switch, on a thread enrolled on a lock (t->on) or whose
+    lending counts differ at any level,
     and neither writes a word of the cache; so thread_alloc returns a
     zeroed record (every
-    word 0 but ts, stack and tid: BLOCKED, on no queue, list or chain,
-    the initial state of thread.lean, wakebatch.lean, runqueue2.lean
-    and turnstile.lean) that no other CPU can name until its creator
+    word 0 but ts, stack and tid, and in a recycled record ep,
+    which only the lending lock reads: BLOCKED, on no queue, list or chain,
+    the initial state of thread.lean, wakebatch.lean, runqueue2.lean,
+    turnstile.lean and lendlock2.lean) that no other CPU can name until its creator
     publishes it; thread_may_block is true only of a thread that is
     not idle with preemption and interrupts on (there is no bad
     path since 2026-11-15: at the cap on threads, or with no unit to
@@ -3636,18 +3672,22 @@ establishes is taken as an axiom by everything that runs after it.
     (wakelist.c), the finish (loop.c) and make_runnable_here. By
     reading: that every thread's prio is below NPRIO (thread_fill's
     callers), that a record's counts are 0 when it is handed out
-    (thread_unit_reset zeroes it) and that nothing but the test
-    below writes them while lending is off. t->epri is written at
-    creation and read by nothing now.
+    (thread_unit_reset zeroes it) and that the counts are written
+    by concurrency/lend.c alone (since the lending switch, called by
+    the lending lock, concurrency/lendlock2.c) and by the test
+    below. t->epri is written at creation and read by nothing now.
   boot/start.c's requeue exercise (kthread_rqx, kthread_rqx_mover,
     kthread_rqx_yielder, kthread_rqx_pin; PLAN.md, G8p), started
     only by "requeue" on the command line (the boot test's case of
-    that name): test code that plays the lender the tree does not
-    have. A mover pinned on each CPU adds 1 to lent[1] of a thread
+    that name): test code that played the lender before the tree had
+    one (since the lending switch, PEB-1099, every blocker on an
+    adaptive lock is one), kept as the exercise of the requeue from
+    several CPUs at once. A mover pinned on each CPU adds 1 to lent[1] of a thread
     of the exercise's own, calls sched_requeue_lent (runqueue3.c),
     adds 1 to back[1] and calls it again; the threads yield for
-    ever. The only writer of a lending count and the only caller of
-    sched_requeue_lent in the tree; its threads never exit, and it
+    ever. Beside concurrency/lend.c it is the only writer of a
+    lending count, and of its own threads' alone; its threads never
+    exit, and it
     writes the counts of no other thread. Its end-of-round look at a
     thread's qlv is under that queue's lock (corelock_acquire on
     RQ_LOCK, class rq, nothing else held). After it, the movers
@@ -3809,9 +3849,11 @@ establishes is taken as an axiom by everything that runs after it.
     52, the drain's and the outgoing thread's sched_enqueue_home, 112
     and wakelist.c 41); in make_runnable_here (sched.c 139 to 146, a new
     thread's first enqueue when make_runnable, 168 to 185, chooses the
-    creator's own CPU; on another it is a stub wake and takes none); and in text no user's call reaches with
-    lending off: sched_requeue_lent (runqueue3.c; called by
-    sched_relevel, which no lock calls, and by the boot's own test), the
+    creator's own CPU; on another it is a stub wake and takes none); and, since the lending
+    switch (PEB-1099), in a lender: sched_requeue_lent (runqueue3.c;
+    called by sched_relevel, which lend_changed calls after every
+    change of a thread's lending counts, under the lender's chain
+    locks: RQ_UNDER_LENT, below; and by the boot's own test), the
     test's own thread (start.c 1444) and runqueue.c's enqueue and
     requeue, which nothing calls since G8p. A WAKE TAKES NONE:
     sched_wake and sched_stub_wake (sched.c 320 to 338) win the state by
@@ -3853,8 +3895,10 @@ establishes is taken as an axiom by everything that runs after it.
     interrupt thread (handoff.c 38), sleep_ticks (callout_glue.c 95,
     after callout_set has released), the storm test's park, and the two
     blocks, sleepq_block (sleepq_prims.h 30, from sleepq_wait_any under
-    its one lock) and the turnstile's (turnstile_prims.h 20, under the
-    chain's one lock, adaptive.c 37). By (2) none is called inside a
+    its one lock) and the turnstile's (turnstile_prims.h 20, called
+    by lendlock2.c's turnstile_block under its lock's one chain
+    lock: lend_walk, called just before, has released the lock of
+    any chain it took at a hop). By (2) none is called inside a
     core section, so the first seven hold none and the two blocks hold
     exactly their lock.
     (4) The requeue, a user's call (FUTEX_REQUEUE, proc/sys.c). By
@@ -3898,7 +3942,7 @@ establishes is taken as an axiom by everything that runs after it.
     core lock or serves a lock not held alone; the panics are of a
     kernel that broke (2) or (3), which is what an assertion is for.
     RQ_UNDER = 1 was of the kernel with lending off. RE-STATED
-    (PEB-1099, 2026-12-04), before lending is on: a lender calls
+    (PEB-1099, 2026-12-04) for the kernel that lends: a lender calls
     sched_requeue_lent under what its walk holds, its own lock's
     chain lock and at a hop one more, above it (concurrency/
     LOCKORDER, "Lending", has why they ascend, from lend_walk's
@@ -3906,11 +3950,14 @@ establishes is taken as an axiom by everything that runs after it.
     RQ_UNDER_LENT = 2 core locks if both are sleep-queue locks; a
     masked one, a pass or a stub, keeps RQ_UNDER, so (1) to (5)
     above stand as they are for every path they name. What reaches
-    the new allowance today: the boot's requeue exercise alone
-    (start.c, rqx_relevel_as_lender, a thread, interrupts on, two
-    sleep-queue locks in index order), run by the boot test, which
-    is the measurement; a user's call reaches it only through an
-    adaptive lock's block, at the lending switch. Trusted of it:
+    the allowance since the lending switch: every block on an
+    adaptive lock (turnstile_block's lend_walk, one chain lock at
+    the first hop and two at a later one), so a user's call does;
+    and the boot's requeue exercise (start.c,
+    rqx_relevel_as_lender, a thread, interrupts on, two sleep-queue
+    locks in index order), which is the one measurement of the
+    two-lock case: no boot or differential program is known to
+    make a chain of two blocked holders. Trusted of it:
     that a lender is unmasked where it requeues (an adaptive lock
     is never taken masked, concurrency/adaptive.h), which is what
     lets the checker tell it from a pass.

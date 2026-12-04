@@ -9,7 +9,7 @@ No lock above the core is touched masked, of the two listings of
 files/ that inline the adaptive lock's bodies, with the LENDING
 acquire and release inlined (PEB-1099, S4b): files/unmasked.lean's
 `fscontext_unmasked` and `fdg_unmasked` say it of the listings with
-the lock's specification and with the present bodies; these two say
+the lock's specification and with the previous bodies; these two say
 it of the listings with the lending bodies
 (files/fscontext_lend.lean's and files/fdg_lend.lean's `progLend`).
 Each is an evaluation over its listing: no instruction of it writes
@@ -19,7 +19,7 @@ concurrency/adaptive_lending.lean (`lending_acquire_unmasked`,
 `lending_release_unmasked`).
 
 This module imports those two files only: it reaches nothing of the
-present bodies (tools/sealcheck.py) and changes no statement of
+previous bodies (tools/sealcheck.py) and changes no statement of
 files/unmasked.lean.
 -/
 

@@ -10,7 +10,8 @@ operations, of the program with the LENDING acquire and release inlined
 (`progLend`; PEB-1099, S4b), carried from the program over the
 lock's specification by the lending bodies' contract
 (concurrency/adaptive_lending.lean, `lending_client` and
-`lending_frame`), as vm/space_c.lean carries them to the present bodies.
+`lending_frame`), as vm/space_c.lean carries them to the previous
+bodies.
 One pass over the abstract program (`respects_lend`: it reads
 nothing that is the lock's own, the lending bodies' names among
 them); no instruction of the program with the lending bodies is
@@ -27,16 +28,19 @@ its map.
 `Abs.congr_lend` and `chainOf_congr_lend` are vm/space_c.lean's
 `Abs.congr` and `chainOf_congr`, which say nothing of either lock
 and are written again here only because this module does not import
-that one; the switch (PEB-1099, S5) leaves one copy.
+that one; the clean-up behind the switch (PEB-1099, S7) leaves
+one copy: a module both import, which builds the previous bodies'
+clients again and so is not the switching piece's.
 
-Not stated here: that `progLend`, which is the contract's inlining
-of the abstract program, is the test written with the lending bodies
-(vm/space_c.lean's `test_inline`, of the present ones). The
-generators print the present bodies until the switch, so that
-statement is the switching piece's (PEB-1099, S5).
+`test_inline_lend`: `progLend` is the test written with the lending
+bodies as they enter the contract (`lendAcquire`, `lendRelease`:
+concurrency/lendlock2.lean's with their names made the lock's own,
+which concurrency/lendlock2_equiv.lean ties step for step to the
+program concurrency/lendlock2.c, the kernel's lock since the switch
+of PEB-1099, is printed from).
 
 This module imports the lending leaf and vm/space_sim.lean only: it
-reaches nothing of the present bodies (tools/sealcheck.py) and
+reaches nothing of the previous bodies (tools/sealcheck.py) and
 changes no statement of vm/space_c.lean.
 -/
 
@@ -52,6 +56,12 @@ variable {n : Nat} {s : Sys n}
 
 /-- The program with the lending lock's bodies inlined. -/
 def progLend : List Instr := compile (lendContract.inline (test absAcquire absRelease)) 0
+
+set_option maxRecDepth 100000 in
+/-- The program with the lending bodies is the abstract one with
+each call of the lock made the call of its lending body. -/
+theorem test_inline_lend : lendContract.inline (test absAcquire absRelease) = test lendAcquire lendRelease := by
+  decide +kernel
 
 /-- The lending contract's map for this program: every word and local
 but the lock's own kept, the pc map constructed from the statement. -/

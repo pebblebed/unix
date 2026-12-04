@@ -1,13 +1,14 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import memory_management.page_alloc.frame_c
+import memory_management.page_alloc.frame_lend
 import memory_management.page_alloc.share
 import memory_management.boot_alloc_inv
-import memory_management.slab_alloc.slab_thm
+import memory_management.slab_alloc.slab_lend
 import threads.thread_alloc_step
 import threads.life2_thm
 import threads.life2_tso
 import threads.thread_exit_bound
-import files.fdg_thm
+import files.fdg_thm_lend
+import files.calls_fdg_inv_lend
 import files.calls_fdg_tso
 import files.calls_vn_sim
 import files.vnode_inv
@@ -16,12 +17,12 @@ import files.parent_inv
 import files.tmpfs_dir_thm
 import files.tmpfs_pages_thm
 import files.tmpfs_path
-import files.tmpfs_held_c
+import files.tmpfs_held_lend
 import files.walk_run
 import files.epoll_wake
-import proc.mm_c
+import proc.mm_lend
 import vm.space_prot
-import vm.space_c
+import vm.space_lend
 import vm.tlb_untouched
 import arch.x86_64.hal.uaccess_table
 import arch.x86_64.hal.uaccess_wrap
@@ -47,6 +48,7 @@ import arch.x86_64.hal.intr_off_max
 import time.handoff
 import devices.tty.ldisc_wait
 import files.unmasked
+import files.unmasked_lend
 
 /-!
 # Guarantees.lean
@@ -119,20 +121,21 @@ structure Row where
 -/
 
 open Model MemoryManagement.Frame in
-/-- frame.lean, `one_owner`: of `progC` (the frame allocator's test
-with the adaptive lock's real bodies), any number of CPUs. -/
-theorem frame_one_owner {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (f : Nat)
+/-- frame_lend.lean, `one_owner_lend`: of `progLend` (the frame
+allocator's test with the lending lock's bodies inlined, the
+kernel's lock since the lending switch), any number of CPUs. -/
+theorem frame_one_owner {n : Nat} {s : Sys n} (h : Reach progLend (init n) s) (f : Nat)
     (hf : s.g "fowner" f ≠ 0) :
-    ∃ c : Fin n, s.g "fowner" f = (s.cpu c).id + 1 ∧ ownsF (absCpu (s.cpu c)) f ∧
+    ∃ c : Fin n, s.g "fowner" f = (s.cpu c).id + 1 ∧ ownsF (absCpuL (s.cpu c)) f ∧
       ∀ c' : Fin n, s.g "fowner" f = (s.cpu c').id + 1 → c' = c :=
-  MemoryManagement.Frame.one_owner h f hf
+  MemoryManagement.Frame.one_owner_lend h f hf
 
 open Model MemoryManagement.Frame in
-/-- frame.lean, `freed_once`: the free list has no repeats and its
-members have owner 0. -/
-theorem frame_freed_once {n : Nat} {s : Sys n} (h : Reach progC (init n) s) :
+/-- frame_lend.lean, `freed_once_lend`: the free list has no repeats
+and its members have owner 0. -/
+theorem frame_freed_once {n : Nat} {s : Sys n} (h : Reach progLend (init n) s) :
     ∃ L : List Nat, Chain (Nxt s.g) (s.g "fhead" 0) L ∧ L.Nodup ∧ ∀ f ∈ L, s.g "fowner" f = 0 :=
-  MemoryManagement.Frame.freed_once h
+  MemoryManagement.Frame.freed_once_lend h
 
 open Model MM.Share in
 /-- share.lean, `count_refs`: a frame's count is its references. -/
@@ -156,12 +159,13 @@ theorem boot_freed_once {s : Sys 1} (h : Reach prog (init 1) s) (q : Nat) : s.g 
   MemoryManagement.Boot.freed_once h q
 
 open Model MemoryManagement.Slab in
-/-- slab_thm.lean, `objects_disjoint`: of the runs the callers'
-discipline allows (`DReachC`), no two objects in hands overlap. -/
-theorem slab_objects_disjoint {n : Nat} {s : Sys n} (h : DReachC s) {c c' : Fin n} (hcc : c ≠ c')
-    {o cl o' cl' : Nat} (ho : HoldsC s c o cl) (ho' : HoldsC s c' o' cl') :
+/-- slab_lend.lean, `objects_disjoint_lend`: of the runs the callers'
+discipline allows (`DReachL`: of the program with the lending
+lock's bodies), no two objects in hands overlap. -/
+theorem slab_objects_disjoint {n : Nat} {s : Sys n} (h : DReachL s) {c c' : Fin n} (hcc : c ≠ c')
+    {o cl o' cl' : Nat} (ho : HoldsL s c o cl) (ho' : HoldsL s c' o' cl') :
     o + SZ cl ≤ o' ∨ o' + SZ cl' ≤ o :=
-  MemoryManagement.Slab.objects_disjoint h hcc ho ho'
+  MemoryManagement.Slab.objects_disjoint_lend h hcc ho ho'
 
 open Model Threads.Alloc in
 /-- thread_alloc_step.lean, `handed_once`: no thread record is in two
@@ -171,94 +175,97 @@ theorem thread_handed_once {n cap : Nat} {s : Sys n} (h : Reach (prog cap) (init
   Threads.Alloc.handed_once h hcc ht ht'
 
 open Model Files.Fdg in
-/-- fdg_thm.lean, `freed_unnamed`: an open file whose count is 0 is in
-no table slot (of the logical state the program stands beside, its
-tables' slots the storages' words) and in no CPU's hands. -/
-theorem fd_freed_unnamed {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (x : Nat) (hx : 1 ≤ x)
+/-- fdg_thm_lend.lean, `freed_unnamed_lend`: an open file whose count
+is 0 is in no table slot (of the logical state the program stands
+beside, its tables' slots the storages' words) and in no CPU's hands
+(the lending lock's bodies). -/
+theorem fd_freed_unnamed {n : Nat} {s : Sys n} (h : Reach progLend (init n) s) (x : Nat) (hx : 1 ≤ x)
     (hz : s.g "fcnt" x = 0) :
-    (∃ a : Sys n, Foot.CI rmap s a ∧ ∀ j, j < SB → a.g "slot" j ≠ x) ∧
-      ∀ c, x ∉ heldF (rmap.abs (s.cpu c)) :=
-  Files.Fdg.freed_unnamed h x hx hz
+    (∃ a : Sys n, Foot.CI lmap s a ∧ ∀ j, j < SB → a.g "slot" j ≠ x) ∧
+      ∀ c, x ∉ heldF (lmap.abs (s.cpu c)) :=
+  Files.Fdg.freed_unnamed_lend h x hx hz
 
 open Model Files.Fdg in
-/-- fdg_cinv.lean, `c_reserved_empty`: a descriptor slot that is
+/-- fdg_lend.lean, `c_reserved_empty_lend`: a descriptor slot that is
 reserved (taken by fd_reserve, not yet committed or given back) names
 no file, so it holds no reference: of the table's storage's words. -/
-theorem fd_reserved_empty {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (t j : Nat)
+theorem fd_reserved_empty {n : Nat} {s : Sys n} (h : Reach progLend (init n) s) (t j : Nat)
     (h0 : s.g "stor" t ≠ 0) (hj : j < s.g "cap" t) (hj' : j < 1024)
     (hr : s.g "prsv" (s.g "stor" t * 1024 + j) ≠ 0) :
     s.g "pslot" (s.g "stor" t * 1024 + j) = 0 :=
-  Files.Fdg.c_reserved_empty h t j h0 hj hj' hr
+  Files.Fdg.c_reserved_empty_lend h t j h0 hj hj' hr
 
 open Model Files.Fdg in
-/-- fdg_thm.lean, `reserved_alone`: a reserved slot is one CPU's: no
-other CPU holds it, its holder holds it once, and its mark is set (in
-the logical state, whose CPUs hold what this program's hold). -/
-theorem fd_reserved_alone {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (a : Nat) {c c' : Fin n}
-    (hne : c ≠ c') (hc : a ∈ heldR (rmap.abs (s.cpu c))) :
-    a ∉ heldR (rmap.abs (s.cpu c')) ∧ (heldR (rmap.abs (s.cpu c))).count a = 1 ∧
+/-- fdg_thm_lend.lean, `reserved_alone_lend`: a reserved slot is one
+CPU's: no other CPU holds it, its holder holds it once, and its mark
+is set (in the logical state, whose CPUs hold what this program's
+hold). -/
+theorem fd_reserved_alone {n : Nat} {s : Sys n} (h : Reach progLend (init n) s) (a : Nat) {c c' : Fin n}
+    (hne : c ≠ c') (hc : a ∈ heldR (lmap.abs (s.cpu c))) :
+    a ∉ heldR (lmap.abs (s.cpu c')) ∧ (heldR (lmap.abs (s.cpu c))).count a = 1 ∧
       ∃ l : Sys n, Reach progA (init n) l ∧
-        (∀ k, heldR (rmap.abs (s.cpu k)) = heldR (l.cpu k)) ∧ l.g "resv" a = 1 :=
-  Files.Fdg.reserved_alone h a hne hc
+        (∀ k, heldR (lmap.abs (s.cpu k)) = heldR (l.cpu k)) ∧ l.g "resv" a = 1 :=
+  Files.Fdg.reserved_alone_lend h a hne hc
 
 open Model Files.Fdg in
-/-- fdg_thm.lean, `size_read`: fd_size, which select cuts its
+/-- fdg_thm_lend.lean, `size_read_lend`: fd_size, which select cuts its
 descriptors to, answers the size the table has at its release
 (FD_SMALL or FD_MAX, a table with a storage), its caller holding the
 table's lock: a growth on another CPU is wholly before or after. -/
-theorem fd_size_read {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (c : Fin n)
-    (hp : (rmap.abs (s.cpu c)).pc = 1247) :
+theorem fd_size_read {n : Nat} {s : Sys n} (h : Reach progLend (init n) s) (c : Fin n)
+    (hp : (lmap.abs (s.cpu c)).pc = 1247) :
     (s.cpu c).l "r" = s.g "cap" ((s.cpu c).l "fdt") ∧
       ((s.cpu c).l "r" = 64 ∨ (s.cpu c).l "r" = 1024) ∧ s.g "stor" ((s.cpu c).l "fdt") ≠ 0 ∧
       s.g "owner" ((s.cpu c).l "fdt") = (s.cpu c).id + 1 :=
-  Files.Fdg.size_read h c hp
+  Files.Fdg.size_read_lend h c hp
 
-open Model Files.CallsFdgC in
-/-- calls_fdg_inv.lean, `call_live`: the file a descriptor call holds,
-from its test that found one to its put, has a count of at least one:
-it is not freed under the call (the lock's real bodies). -/
-theorem calls_call_live {n : Nat} {s : Sys n} (h : Reach progR (init n) s) (c : Fin n)
-    (hp : mc.φ (s.cpu c).pc = 733) : 1 ≤ s.g "fcnt" ((s.cpu c).l "f") :=
-  Files.CallsFdgC.call_live h c hp
+open Model Files.CallsFdgL in
+/-- calls_fdg_inv_lend.lean, `call_live_lend`: the file a descriptor
+call holds, from its test that found one to its put, has a count of
+at least one: it is not freed under the call (the lending lock's
+bodies). -/
+theorem calls_call_live {n : Nat} {s : Sys n} (h : Reach progLend (init n) s) (c : Fin n)
+    (hp : ml.φ (s.cpu c).pc = 733) : 1 ≤ s.g "fcnt" ((s.cpu c).l "f") :=
+  Files.CallsFdgL.call_live_lend h c hp
 
-open Model Files.CallsFdgC in
-/-- calls_fdg_inv.lean, `call_holds_hf`: the file sys_dup or sys_fcntl
+open Model Files.CallsFdgL in
+/-- calls_fdg_inv_lend.lean, `call_holds_hf_lend`: the file sys_dup or sys_fcntl
 holds, from its test that found one to its put or to the store that
 hands it to a slot, is held by the CPU, is not NULL, and has a count
 of at least one: it is not freed under the call. -/
-theorem calls_holds_hf {n : Nat} {s : Sys n} (h : Reach progR (init n) s) (c : Fin n)
-    (hp : Files.CallsFdg.holdsHf (mc.φ (s.cpu c).pc) = true) :
-    (s.cpu c).l "hf" ∈ Files.Fdg.heldF (mc.abs (s.cpu c)) ∧ (s.cpu c).l "hf" ≠ 0 ∧
+theorem calls_holds_hf {n : Nat} {s : Sys n} (h : Reach progLend (init n) s) (c : Fin n)
+    (hp : Files.CallsFdg.holdsHf (ml.φ (s.cpu c).pc) = true) :
+    (s.cpu c).l "hf" ∈ Files.Fdg.heldF (ml.abs (s.cpu c)) ∧ (s.cpu c).l "hf" ≠ 0 ∧
       1 ≤ s.g "fcnt" ((s.cpu c).l "hf") :=
-  Files.CallsFdgC.call_holds_hf h c hp
+  Files.CallsFdgL.call_holds_hf_lend h c hp
 
-open Model Files.CallsFdgC in
-/-- calls_fdg_inv.lean, `call_holds_ab`: the two files sys_pipe2 made,
+open Model Files.CallsFdgL in
+/-- calls_fdg_inv_lend.lean, `call_holds_ab_lend`: the two files sys_pipe2 made,
 from its first reserve to the first put or the first commit, through
 the dispatcher's copy and the call's second half, are held by the
 CPU and each has a count of at least one. -/
-theorem calls_holds_ab {n : Nat} {s : Sys n} (h : Reach progR (init n) s) (c : Fin n)
-    (hp : Files.CallsFdg.holdsAB (mc.φ (s.cpu c).pc) = true) :
-    (s.cpu c).l "fa" ∈ Files.Fdg.heldF (mc.abs (s.cpu c)) ∧
-      (s.cpu c).l "fb" ∈ Files.Fdg.heldF (mc.abs (s.cpu c)) ∧
+theorem calls_holds_ab {n : Nat} {s : Sys n} (h : Reach progLend (init n) s) (c : Fin n)
+    (hp : Files.CallsFdg.holdsAB (ml.φ (s.cpu c).pc) = true) :
+    (s.cpu c).l "fa" ∈ Files.Fdg.heldF (ml.abs (s.cpu c)) ∧
+      (s.cpu c).l "fb" ∈ Files.Fdg.heldF (ml.abs (s.cpu c)) ∧
       1 ≤ s.g "fcnt" ((s.cpu c).l "fa") ∧ 1 ≤ s.g "fcnt" ((s.cpu c).l "fb") :=
-  Files.CallsFdgC.call_holds_ab h c hp
+  Files.CallsFdgL.call_holds_ab_lend h c hp
 
-open Model Files.CallsFdgC in
-/-- calls_fdg_inv.lean, `resv_own_at`: at each fd_commit and
+open Model Files.CallsFdgL in
+/-- calls_fdg_inv_lend.lean, `resv_own_at_lend`: at each fd_commit and
 fd_unreserve of sys_pipe2's three, at the store that takes the mark
 away, the slot named is below FD_MAX, is marked (the table's
 storage's word, which the store is to), and is held reserved by this
 CPU and by no other (of the logical state the program stands beside). -/
-theorem calls_resv_own {n : Nat} {s : Sys n} (h : Reach progR (init n) s) (c : Fin n)
-    (hp : mc.φ (s.cpu c).pc ∈ Files.CallsFdg.markStores) :
+theorem calls_resv_own {n : Nat} {s : Sys n} (h : Reach progLend (init n) s) (c : Fin n)
+    (hp : ml.φ (s.cpu c).pc ∈ Files.CallsFdg.markStores) :
     (s.cpu c).l "fd" < 1024 ∧
     s.g "prsv" (s.g "stor" ((s.cpu c).l "fdt") * 1024 + (s.cpu c).l "fd") = 1 ∧
-    ∃ a : Sys n, Files.CallsFdg.CJ mc s a ∧
+    ∃ a : Sys n, Files.CallsFdg.CJ ml s a ∧
       1 ≤ (Files.Fdg.heldR (a.cpu c)).count ((s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd") ∧
       ∀ c', c' ≠ c →
         (s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd" ∉ Files.Fdg.heldR (a.cpu c') :=
-  Files.CallsFdgC.resv_own_at h c hp
+  Files.CallsFdgL.resv_own_at_lend h c hp
 
 open Model Files.Vn in
 /-- vnode_inv.lean, `freed_unnamed`: a vnode whose count is 0 is named
@@ -313,14 +320,14 @@ theorem mm_last_put_alone {n : Nat} {s : Sys n} (h : Reach prog (init n) s) (c :
   Proc.Mm.last_put_alone h c hc
 
 open Model Proc.Mm in
-/-- proc/mm_c.lean, `lock_outlives_c`: in the program with the
-adaptive lock's real bodies, a CPU inside a call of the lock (at any
+/-- proc/mm_lend.lean, `lock_outlives_lend`: in the program with the
+lending lock's bodies, a CPU inside a call of the lock (at any
 instruction of an inlined adaptive_acquire or adaptive_release;
-`inLockC` says it through the pc map, by no number) is at the lock
+`inLockL` says it through the pc map, by no number) is at the lock
 of an mm that is allocated. -/
-theorem mm_lock_outlives_c {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (c : Fin n)
-    (hc : inLockC (s.cpu c).pc = true) : s.g "mlive" ((s.cpu c).l "l") = 1 :=
-  Proc.Mm.lock_outlives_c h c hc
+theorem mm_lock_outlives_c {n : Nat} {s : Sys n} (h : Reach progLend (init n) s) (c : Fin n)
+    (hc : inLockL (s.cpu c).pc = true) : s.g "mlive" ((s.cpu c).l "l") = 1 :=
+  Proc.Mm.lock_outlives_lend h c hc
 
 open Model Files.TmpfsHeld in
 /-- files/tmpfs_held_thm.lean, `in_use_live`: a tmpfs vnode in use (its
@@ -344,24 +351,25 @@ theorem tmpfs_freed_once {n : Nat} {s : Sys n} (h : Reach prog (init n) s) (k : 
   Files.TmpfsHeld.freed_once h k hy hw
 
 open Model Files.TmpfsHeld in
-/-- files/tmpfs_held_c.lean, `name_lock_outlives_c`: in the program
-with the adaptive lock's real bodies, a CPU inside a call of the name
-lock (at any instruction of an inlined acquire or release of it;
-`inNameLockC` says it through the pc map, by no number) is at the
-lock of a mount that is there. -/
-theorem tmpfs_name_lock_outlives_c {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (c : Fin n)
-    (hc : inNameLockC (s.cpu c).pc) : s.g "mst" 0 ≠ 0 :=
-  Files.TmpfsHeld.name_lock_outlives_c h c hc
+/-- files/tmpfs_held_lend.lean, `name_lock_outlives_lend`: in the
+program with the lending lock's bodies, a CPU inside a call of the
+name lock (at any instruction of an inlined acquire or release of
+it; `inNameLockL` says it through the pc map, by no number) is at
+the lock of a mount that is there. -/
+theorem tmpfs_name_lock_outlives_c {n : Nat} {s : Sys n} (h : Reach progLend (init n) s) (c : Fin n)
+    (hc : inNameLockL (s.cpu c).pc) : s.g "mst" 0 ≠ 0 :=
+  Files.TmpfsHeld.name_lock_outlives_lend h c hc
 
 def memorySafety : Row where
   guarantee := "Memory safety"
   status := .backedInPart
-  theorems := [``MemoryManagement.Frame.one_owner, ``MemoryManagement.Frame.freed_once,
+  theorems := [``MemoryManagement.Frame.one_owner_lend, ``MemoryManagement.Frame.freed_once_lend,
     ``MM.Share.count_refs, ``MM.Share.freed_alone, ``MemoryManagement.Boot.freed_once,
-    ``MemoryManagement.Slab.objects_disjoint, ``Threads.Alloc.handed_once,
-    ``Files.Fdg.freed_unnamed, ``Files.Fdg.c_reserved_empty, ``Files.Fdg.reserved_alone,
-    ``Files.CallsFdgC.freed_unheld, ``Files.CallsFdgC.call_live, ``Files.CallsFdgC.call_holds_hf,
-    ``Files.CallsFdgC.call_holds_ab, ``Files.CallsFdgC.resv_own_at,
+    ``MemoryManagement.Slab.objects_disjoint_lend, ``Threads.Alloc.handed_once,
+    ``Files.Fdg.freed_unnamed_lend, ``Files.Fdg.c_reserved_empty_lend, ``Files.Fdg.reserved_alone_lend,
+    ``Files.CallsFdgL.freed_unheld_lend, ``Files.CallsFdgL.call_live_lend,
+    ``Files.CallsFdgL.call_holds_hf_lend, ``Files.CallsFdgL.call_holds_ab_lend,
+    ``Files.CallsFdgL.resv_own_at_lend,
     ``Files.CallsFdgC.freed_unheld_tso, ``Files.CallsFdgC.call_live_tso,
     ``Files.Vn.freed_unnamed, ``Files.CallsVn.freed_unnamed, ``Files.CallsVn.use_live,
     ``Files.CallsVn.freed_unnamed_tso, ``Files.CallsVn.use_live_tso,
@@ -370,25 +378,25 @@ def memorySafety : Row where
     ``Files.TmpfsDir.record_once, ``Files.TmpfsDir.freed_unnamed_tso, ``Files.TmpfsDir.get_live_tso,
     ``Files.TmpfsPages.frame_once, ``Files.TmpfsPages.free_clean, ``Files.TmpfsPages.frame_once_tso,
     ``Files.TmpfsPages.free_clean_tso,
-    ``Proc.Mm.freed_clean, ``Proc.Mm.last_put_alone, ``Proc.Mm.lock_outlives_c, ``Proc.Mm.inv_tso,
+    ``Proc.Mm.freed_clean, ``Proc.Mm.last_put_alone, ``Proc.Mm.lock_outlives_lend, ``Proc.Mm.inv_tso,
     ``Files.TmpfsHeld.in_use_live, ``Files.TmpfsHeld.freed_clean, ``Files.TmpfsHeld.freed_once,
     ``Files.TmpfsHeld.leaves_zero, ``Files.TmpfsHeld.handout_from_zero, ``Files.TmpfsHeld.quiet,
-    ``Files.TmpfsHeld.teardown_counts, ``Files.TmpfsHeld.name_lock_outlives_c,
+    ``Files.TmpfsHeld.teardown_counts, ``Files.TmpfsHeld.name_lock_outlives_lend,
     ``Files.TmpfsHeld.inv_tso, ``Files.TmpfsHeld.quiet_tso]
   «instance» := [
-    "frame: progC (frame.lean's test, the adaptive lock's real bodies), any n CPUs, SC; each CPU's thread gets frame cpu+1 at birth, then allocates or frees at random (NFRAMES := 4 is defined, the theorems do not name it)",
+    "frame: frame_lend.lean's progLend (frame.lean's test with the lending lock's bodies inlined by its contract: the kernel's lock since the lending switch, PEB-1099), any n CPUs, SC; each CPU's thread gets frame cpu+1 at birth, then allocates or frees at random (NFRAMES := 4 is defined, the theorems do not name it)",
     "share: share.lean's prog, any n CPUs, SC, frames 1..NF with NF := 3 in the test",
     "boot: boot_alloc.lean's prog on one CPU (Sys 1), whatever the memory map's entries and the module's range",
-    "slab: progC of slab.lean (real lock bodies), any n CPUs, NFR := 1024 frames, reachability only by steps `Allowed` admits (DReachC)",
+    "slab: slab_lend.lean's progLend (slab.lean's test with the lending lock's bodies inlined), any n CPUs, NFR := 1024 frames, reachability only by steps `Allowed` admits (DReachL)",
     "thread records: thread_alloc.lean's prog, any n CPUs, any cap on threads, NREC := 64",
-    "open files and reserved descriptors: fdg.lean's progC (the table that grows once from FDSMALL := 64 slots to FDMAX := 1024, its slots the words of a storage the table names; the text fd.c is emitted from), any n CPUs, NT := 3 tables, NS := 4 storages, NF := 3 files; a slot and a mark are said of the storage's words or of the logical state the program stands beside (fdg_vinv.lean's sim, fdg_cinv.lean's refines); a CPU holds at most two slots reserved at once, both in its own table",
-    "a file inside a descriptor call: calls_fdg_inv_tab.lean's progR, calls_fdg.lean's test over the adaptive lock's real bodies (sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat, sys_ioctl, sys_close, sys_dup, sys_dup2, sys_dup3, sys_openat, sys_fcntl and sys_pipe2 with its two second halves as emitted, the table's calls and file_put given fdg.lean's bodies, pipe_create the making of two files, file_open_vnode the making of one, the other primitives any answer; with a round of fdg.lean's test), any n CPUs, SC (refined to the test over the lock's specification and composed with calls_fdg_sim.lean's simulation), and x86-TSO by fdg_foot.lean's footprint through calls_fdg_tso.lean's check (the counts in memory; the rest of the view)",
+    "open files and reserved descriptors: fdg_lend.lean's progLend, fdg.lean's test with the lending lock's bodies inlined (the table that grows once from FDSMALL := 64 slots to FDMAX := 1024, its slots the words of a storage the table names; the text fd.c is emitted from), any n CPUs, NT := 3 tables, NS := 4 storages, NF := 3 files; a slot and a mark are said of the storage's words or of the logical state the program stands beside (fdg_vinv.lean's sim, fdg_lend.lean's refines_lend); a CPU holds at most two slots reserved at once, both in its own table",
+    "a file inside a descriptor call: calls_fdg_lend.lean's progLend, calls_fdg.lean's test with the lending lock's bodies inlined (sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat, sys_ioctl, sys_close, sys_dup, sys_dup2, sys_dup3, sys_openat, sys_fcntl and sys_pipe2 with its two second halves as emitted, the table's calls and file_put given fdg.lean's bodies, pipe_create the making of two files, file_open_vnode the making of one, the other primitives any answer; with a round of fdg.lean's test), any n CPUs, SC (refined to the test over the lock's specification and composed with calls_fdg_sim.lean's simulation); the two x86-TSO theorems cited (freed_unheld_tso, call_live_tso) are of calls_fdg_inv_tab.lean's progR, the same test over the PREVIOUS lock's bodies (concurrency/adaptive.lean's, which the kernel linked before the lending switch), by fdg_foot.lean's footprint through calls_fdg_tso.lean's check: not of the kernel's lock since the switch (PEB-1125, part 2)",
     "vnodes: vnode.lean's prog, any n CPUs, NV := 3, NF := 3, NM := 2, no lock; its test's lookup is vfs.c's vfs_lookup and vfs_lookup_root by their references and its path operation vfs.c's vfs_path_of by its (read against the C, not emitted); the frames of the symbolic links a walk follows are one local of the CPU, a stack by vfs.c's contract (vnode_prims.h)",
     "a vnode inside a call: calls_vn.lean's prog (sys_stat, sys_faccessat, sys_readlinkat, sys_chdir, sys_openat and sys_getcwd as emitted, resolve and start_dir inside them, made with the test's hands empty; vnode.c's functions, vfs_lookup and vfs_path_of given vnode.lean's test's own operations, fd_file, fd_install, fscontext_set_cwd and fscontext_cwd bodies in that test's vocabulary (descriptors and contexts are the counts fext and ext there), the tests and the uses any answer; with a round of vnode.lean's test), any n CPUs, SC, and x86-TSO as stated (the only plain stores are sys_getcwd's two to the caller's word len, which no instruction reads: model/Erase.lean's ReachT_dead)",
     "a tmpfs's names: tmpfs_dir.lean's prog (lookup, insert, remove, the next record below a cookie, root, parent and orphan as emitted, over the adaptive lock's specification, and a test that calls them with any name and any node), any n CPUs, SC and x86-TSO, NV := 3 nodes, NE := 3 records, NN := 2 names; a name and a directory's parent word each hold a reference to their node, so a node is released only when no name, parent word or other holder references it; the kernel's mkdir, rmdir and final release call the directory paths (w2d)",
     "a tmpfs file's frames: tmpfs_pages.lean's prog (find, make, detach and the freeing of a detached index as emitted, each node's lock by its specification, and a test over any node and any page), any n CPUs, SC and x86-TSO, NF := 4 frames, NN := 2 nodes, TMPFS_SLOTS symbolic; a frame is in at most one slot, root word or hand, and a freed index leaves none of its frames in a slot",
-    "the mm's record: mm.lean's prog (mm_new, mm_fork, mm_get and mm_put as emitted, the mm's lock by the adaptive lock's specification, and a test that stands for the callers: init, a thread taken up, a memory call, clone of each kind and a clone that fails, exec's switch, the exit), any n CPUs, SC and x86-TSO (the program has no plain store), NM := 3 mms, NS := 3 spaces, NG := 3 groups; lock_outlives_c is of progC, the same with the lock's real bodies inlined",
-    "a tmpfs's nodes in use: tmpfs_held.lean's prog (tmpfs_hand_out, tmpfs_held_release and tmpfs_held_busy as emitted, the name lock and the mount lock by the adaptive lock's specification, vnode_put of a storage node by its body, and a test that stands for the callers: the mount made and published or refused, a walk's crossing, lookup, create, link, unlink, duplicate, the puts, an unmount to its answer and the teardown), any n CPUs, SC and x86-TSO (the program has no plain store), NV := 3 nodes, one mount at a time; name_lock_outlives_c is of progC, the same with the lock's real bodies inlined"]
+    "the mm's record: mm.lean's prog (mm_new, mm_fork, mm_get and mm_put as emitted, the mm's lock by the adaptive lock's specification, and a test that stands for the callers: init, a thread taken up, a memory call, clone of each kind and a clone that fails, exec's switch, the exit), any n CPUs, SC and x86-TSO (the program has no plain store), NM := 3 mms, NS := 3 spaces, NG := 3 groups; lock_outlives_lend is of mm_lend.lean's progLend, the same with the lending lock's bodies inlined, SC",
+    "a tmpfs's nodes in use: tmpfs_held.lean's prog (tmpfs_hand_out, tmpfs_held_release and tmpfs_held_busy as emitted, the name lock and the mount lock by the adaptive lock's specification, vnode_put of a storage node by its body, and a test that stands for the callers: the mount made and published or refused, a walk's crossing, lookup, create, link, unlink, duplicate, the puts, an unmount to its answer and the teardown), any n CPUs, SC and x86-TSO (the program has no plain store), NV := 3 nodes, one mount at a time; name_lock_outlives_lend is of tmpfs_held_lend.lean's progLend, the same with the lending lock's bodies inlined, SC"]
   trusted := [
     "memory_management/page_alloc/frame_prims.h (frame_bad_free panics on a second free)",
     "files: tmpfs.c (the records' and nodes' kmalloc and kfree, the frames' zeroing and freeing, the vnode operations over the two emitted files) and the core's paths to a writable filesystem in vfs.c, calls.c and exec.c: arch/x86_64/INVARIANTS.md, \"files/tmpfs.c\"; that release, which frees a node's frames and record, is called at the vnode count's zero and nowhere else is vnode.c's text and tmpfs.c's, read: the tmpfs's count, the vnode module's and the index's are three equations, not one",
@@ -402,11 +410,11 @@ def memorySafety : Row where
     "The first sentence (every kernel access is to memory the module owns or shares under a named protocol) has no theorem: no module's theorem is about the accesses of the whole kernel, and the trusted C, assembly and the callers are outside every program cited.",
     "A create or an unlink by path on a tmpfs: files/tmpfs_path.lean's create_names and unlink_names join the walk to the parent's answer (files/parent_inv.lean's parent_arrives, PLAN.md's g6, proved) to the directory's insert_sees and remove_sees, each of its own program's run; that files/calls.c hands the one's answer to the other, and decides the empty name, the dots and a slash after the name as the reference kernel does, is trusted C, judged by user/t_tmpfs.c. Cited by no row.",
     "\"Freed exactly once, by its owner\" is stated for frames as a free list without repeats whose members have owner 0; that a second frame_free is refused is the trusted panic in frame_prims.h, and that the freer is the owner is not a conclusion of freed_once.",
-    "The slab's theorems hold only of runs its callers' discipline allows (DReachC/Allowed), a hypothesis on the callers that no theorem discharges, and the slab's frames are not joined to frame.lean's program by any proved simulation (memory_management/INVARIANTS.md).",
+    "The slab's theorems hold only of runs its callers' discipline allows (DReachL/Allowed), a hypothesis on the callers that no theorem discharges, and the slab's frames are not joined to frame.lean's program by any proved simulation (memory_management/INVARIANTS.md).",
     "Each allocator is proved of its own test program with `choose` standing for its callers; that the kernel's callers keep each allocator's preconditions (a holder shares, a caller frees only what it holds) is not proved.",
     "The copy-on-write and address-space frame counts (vm/cow*.lean) are of a model not yet emitted (vm/INVARIANTS.md) and are not cited here.",
     "Kernel stacks, the process table's records (proc_table_step's free_owned is over the lock's specification only), page tables and the kernel virtual area's runs are not cited; their theorems, where they exist, are not composed with these.",
-    "The theorems are under sequential consistency; TSO forms exist for several (frame_tso, share's _tso, fdg_tso, thread_alloc_tso) and are not cited."]
+    "The theorems are under sequential consistency; TSO forms exist for several (frame_tso, share's _tso, fdg_tso, thread_alloc_tso) and are not cited. Those of a program with the adaptive lock's bodies inlined (frame_tso, fdg_tso, calls_fdg_tso and the like) are of the PREVIOUS lock's bodies, not of the lending lock the kernel links since PEB-1099: under the lending bodies the clients' theorems are sequential consistency only (PEB-1125, part 2)."]
 
 /-! ## 2. Isolation
 
@@ -424,28 +432,29 @@ theorem prot_word_reads_back (a prot : Nat) (ha : Addr a) (hp : Code prot) :
   VM.Prot.permOfWord_wordOf a prot ha hp
 
 open Model VM.Space in
-/-- space_c.lean, `unmap_clean_c`: when space_unmap_run returns its
-run (its pc's image under the pc map is the abstract program's 72),
-each of its frames is in no CPU's TLB and in no table. -/
-theorem space_unmap_clean {n : Nat} {s : Sys n} {st : VM.St KPage Nat (Fin n)} (h : CReachC s st)
-    (k : Fin n) (hp : rmap.φ (s.cpu k).pc = 72) :
+/-- space_lend.lean, `unmap_clean_lend`: when space_unmap_run returns
+its run (its pc's image under the lending contract's pc map is the
+abstract program's 72), each of its frames is in no CPU's TLB and in
+no table. -/
+theorem space_unmap_clean {n : Nat} {s : Sys n} {st : VM.St KPage Nat (Fin n)} (h : CReachL s st)
+    (k : Fin n) (hp : lmap.φ (s.cpu k).pc = 72) :
     (∀ j, j < (s.cpu k).l "n" →
       (∀ c p, ¬ st.tlb c p (.frame ((s.cpu k).l "va" + j))) ∧
       (∀ P i, st.mem P i ≠ some (.frame ((s.cpu k).l "va" + j)))) ∧
     chainOf s.g ((s.cpu k).l "head") ((s.cpu k).l "n") = runDown (s.cpu k).id ((s.cpu k).l "n") :=
-  VM.Space.unmap_clean_c h k hp
+  VM.Space.unmap_clean_lend h k hp
 
 open Model VM.Space in
-/-- space_c.lean, `trim_clean_c`: when space_trim's cross-call has
+/-- space_lend.lean, `trim_clean_lend`: when space_trim's cross-call has
 returned (its pc's image is the abstract program's 219), before the
 frame of the page table it detached
 goes back to the allocator, the table is in no CPU's TLB at any path
 (a paging-structure entry is the pair at the table's own path) and
 no table names it (PLAN.md, m3b). -/
-theorem space_trim_clean {n : Nat} {s : Sys n} {st : VM.St KPage Nat (Fin n)} (h : CReachC s st)
-    (k : Fin n) (hp : rmap.φ (s.cpu k).pc = 219) :
+theorem space_trim_clean {n : Nat} {s : Sys n} {st : VM.St KPage Nat (Fin n)} (h : CReachL s st)
+    (k : Fin n) (hp : lmap.φ (s.cpu k).pc = 219) :
     (∀ c p, ¬ st.tlb c p (.utab ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((s.cpu k).id + 1))) :=
-  VM.Space.trim_clean_c h k hp
+  VM.Space.trim_clean_lend h k hp
 
 /-- tlb_untouched.lean, `untouched_reach`: an empty entry of a space's
 user half, with no operation in flight on that half, is at no path
@@ -463,10 +472,10 @@ theorem tlb_untouched_uncached {Page Space Cpu : Type} {st0 st : VM.St Page Spac
 def isolation : Row where
   guarantee := "Isolation"
   status := .backedInPart
-  theorems := [``VM.Prot.permOfWord_wordOf, ``VM.Space.unmap_clean_c, ``VM.Space.trim_clean_c, ``VM.untouched_reach]
+  theorems := [``VM.Prot.permOfWord_wordOf, ``VM.Space.unmap_clean_lend, ``VM.Space.trim_clean_lend, ``VM.untouched_reach]
   «instance» := [
     "space_prot: any address a with Addr a and any protection code (Code: 0, 1, 2, 4 or 8)",
-    "space_sim: space.lean's progC (real lock bodies) joined to vm/tlb.lean's generalized TLB (CReachC), any n CPUs, SC",
+    "space_lend: space.lean's test with the lending lock's bodies inlined (progLend) joined to vm/tlb.lean's generalized TLB (CReachL), any n CPUs, SC",
     "tlb_untouched: vm/tlb.lean's machine alone, any state reached from one with Inv and Own (own_of_empty: no CPU has cached anything); no program is joined to it, the kernel's stores of and over an untouched word being vm/space.c's, by hand"]
   trusted := [
     "arch/x86_64/INVARIANTS.md, hal/mmu.c and hal/page.h entries, and the page-walk lines (vm/tlb.lean's fill, join, load, map, unmap)",
@@ -474,8 +483,8 @@ def isolation : Row where
   notCovered := [
     "No theorem states that a user thread's accesses are confined to its own address space: that is the MMU's, through the hardware lines of arch/x86_64/INVARIANTS.md, and the user half's contents are written by trusted vm/space.c steps (copy-on-write, fault-in) besides the emitted runs.",
     "permOfWord does not read the user/supervisor bit (bit 2): no cited theorem says a user mapping has it set or a kernel mapping has it clear, so the split between the halves is not stated.",
-    "unmap_clean_c is about a run being unmapped; that a space's tables name only its own frames, and that another space's frames are never mapped in it, are not stated by a cited theorem.",
-    "trim_clean_c is of the model's one table below a space's root; that the HAL's detach of a page table and of the tables above it (hal/mmu.c, mmu_utables_detach, trusted) is that step at each level, and that its caller holds the space's one mm lock, which keeps the fork's walk and every mapper out whichever group they are of (proc/mm.c's mm_fork, emitted from proc/mm.lean, holds it across the walk; proc/sys.c's calls, trusted), are read, not proved. proc/mm_calls.lean proves of a model of the callers, read from proc/sys.c and not emitted, under sequential consistency, that with that one lock no call reaches a panic or runs space_protect or space_unmap_run on an untouched entry; the emitted two still take an untouched word to name a frame.",
+    "unmap_clean_lend is about a run being unmapped; that a space's tables name only its own frames, and that another space's frames are never mapped in it, are not stated by a cited theorem.",
+    "trim_clean_lend is of the model's one table below a space's root; that the HAL's detach of a page table and of the tables above it (hal/mmu.c, mmu_utables_detach, trusted) is that step at each level, and that its caller holds the space's one mm lock, which keeps the fork's walk and every mapper out whichever group they are of (proc/mm.c's mm_fork, emitted from proc/mm.lean, holds it across the walk; proc/sys.c's calls, trusted), are read, not proved. proc/mm_calls.lean proves of a model of the callers, read from proc/sys.c and not emitted, under sequential consistency, that with that one lock no call reaches a panic or runs space_protect or space_unmap_run on an untouched entry; the emitted two still take an untouched word to name a frame.",
     "\"Affect kernel state only through kernel entries\" has no theorem: it rests on the privilege levels, the IDT and the system-call MSRs, all trusted (arch/x86_64/INVARIANTS.md, hal/idt.c, hal/gdt.c, hal/user.c)."]
 
 /-! ## 3. Privilege
@@ -951,7 +960,7 @@ def interruptLatency : Row where
     "No longer owed (X12c): the callout lock's wait, at most n - 1 tenures ahead by the ticket lock's order, is callout_wait.lean's lock_wait_bounded, in steps of the CPUs awaited, and CALLOUT_SEG_MAX n is the way to the ticket (4, read), the wrapper's admission, that wait with its charges and the section (intr_off_max.lean, callout_seg_eq). The sleep queue's sections, owed until X12a, are on no masked chain any more. At n = 4 INTR_OFF_MAX is 11 113 steps (intr_off_max_4), the pass 9 597 of it (pass_max_4: sixteen trips of the drain, X12b, the constant-time checker inside each queue operation and each tenure waited behind) and a callout segment 1 270, and the tail 223, 122 of it the return to ring 3 with its callees' steps, re-read and corrected from 40 on 2026-11-28; before PEB-1129 (constant-time core_class and mixed_check) it was 12 012; until 2026-11-28 the figure here was 6 924, of the enqueue before 2026-11-16 and of no checker; before X12b it was 260 915, the pass a drain of THREADS_MAX threads, 259 745; before X12c it was 309 183, four tenures of a callout lock whose sections walked a list of CALLOUTS_MAX 49 284 of that; before X12a (i) 16 339 591, the callout lock's wait behind kicks 16 079 692.",
     "Not in the theorem: a stretch that never unmasks (panic, the stop stub, the halt); boot before a CPU's first unmask; and the message for an unexpected vector (hal/trap.c: a printk masked behind the console lock and the UART's poll, a device, no constant).",
     "The pass's theorem is of n ≤ NCPU = 4 CPUs and twelve thread records; the callout's of four callouts; the definition is written for any n.",
-    "With lending off, as the tree is. With a lender in the tree a masked CPU can also wait behind a requeue's tenure: the definition takes the tenure's cost as a parameter (Build.sched.core, at least CORE), so the switch changes an instance; that the lender's own steps keep the pass's ranking is a lemma the switch owes.",
+    "WITH LENDING OFF, WHICH THE KERNEL IS NOT since the lending switch (Linear PEB-1099, 2026-12-04): every blocker on an adaptive lock is a lender and requeues the thread it lends to (sched_relevel, sched_requeue_lent), so a masked CPU can also wait behind a requeue's tenure, 63 steps by the requeue's own count and taken by an unmasked thread. The definition takes the tenure's cost as a parameter (Build.sched.core, at least CORE), so lending changes an instance; that instance is not made, and that the lender's own steps keep the pass's ranking is a lemma NOT PROVED (PEB-1165). The number cited is therefore of the kernel before the switch, not of the kernel as linked.",
     "The bounds are in model steps, not instructions, and \"instructions\" in the Guarantee's text is the old word: the root INVARIANTS.md now says model steps of the CPU and of the CPUs it waits on.",
     "\"The longest spin-lock section\": the run queue's is inside the pass (SECTION_MAX, tenure_bounded); the callout's is callout_bound.lean's; kvaregion, kstack and tcache are taken unmasked after boot (KVAREGION_MAX and TCACHE_MAX bound their sections, which no masked stretch contains; KVAREGION_MAX = 30 + 7 * KVA_EXTENTS has been 14716 model steps since 2026-11-15, when the record pool was sized from THREADS_MAX so that a free never finds it empty, vm/kva_region_pool.lean's pool_never_empty, and is the largest term CORE_MAX is known to have: arch/x86_64/INVARIANTS.md, \"Constants\"); the console's is the device's.",
     "\"The single bound from which all responsiveness guarantees are derived\" is a statement about the tree's other bounds; no theorem derives any of them from INTR_OFF_MAX."]
@@ -1110,33 +1119,37 @@ theorem flag_never_masks {prog : List Instr} (h : flagFree prog = true) {m m' : 
   Files.Unmasked.never_masks h r
 
 open Model Files.Unmasked in
-/-- files/unmasked.lean, the `*_unmasked` theorems: entered unmasked,
-the adaptive lock's two bodies and each emitted program of the file
-layer are unmasked after any path of their own instructions: at each
-acquire, through each section, at each release. -/
+/-- files/unmasked.lean, the `*_unmasked` theorems, with
+unmasked_lend.lean's and adaptive_lending.lean's: entered unmasked,
+the lending lock's two bodies (the kernel's adaptive lock since the
+lending switch) and each emitted program of the file layer are
+unmasked after any path of their own instructions: at each acquire,
+through each section, at each release. -/
 theorem locks_never_masked :
-    Unmasked (compile Concurrency.Adaptive.acquire 0) ∧
-    Unmasked (compile Concurrency.Adaptive.release 0) ∧
+    Unmasked (compile Concurrency.Adaptive.Spec.lendAcquire 0) ∧
+    Unmasked (compile Concurrency.Adaptive.Spec.lendRelease 0) ∧
     Unmasked Files.TmpfsDir.prog ∧ Unmasked Files.TmpfsPages.prog ∧ Unmasked Files.Mtabd.prog ∧
     Unmasked Files.FuseNode.prog ∧ Unmasked Files.Epoll.prog ∧ Unmasked Files.Pipe2.prog ∧
-    (Unmasked Files.Fsc.progA ∧ Unmasked Files.Fsc.progC) ∧
-    (Unmasked Files.Fdg.progA ∧ Unmasked Files.Fdg.progC) ∧ Unmasked Files.Unixname.prog ∧
+    (Unmasked Files.Fsc.progA ∧ Unmasked Files.Fsc.progLend) ∧
+    (Unmasked Files.Fdg.progA ∧ Unmasked Files.Fdg.progLend) ∧ Unmasked Files.Unixname.prog ∧
     Unmasked Files.Vn.prog :=
-  ⟨Concurrency.Adaptive.Spec.adaptive_acquire_unmasked,
-   Concurrency.Adaptive.Spec.adaptive_release_unmasked, tmpfs_dir_unmasked, tmpfs_pages_unmasked,
-   mtabd_unmasked, fuse_node_unmasked, epoll_unmasked, pipe2_unmasked, fscontext_unmasked,
-   fdg_unmasked, unixname_unmasked, vnode_unmasked⟩
+  ⟨Concurrency.Adaptive.Spec.lending_acquire_unmasked,
+   Concurrency.Adaptive.Spec.lending_release_unmasked, tmpfs_dir_unmasked, tmpfs_pages_unmasked,
+   mtabd_unmasked, fuse_node_unmasked, epoll_unmasked, pipe2_unmasked,
+   ⟨fscontext_unmasked.1, fscontext_unmasked_lend⟩,
+   ⟨fdg_unmasked.1, fdg_unmasked_lend⟩, unixname_unmasked, vnode_unmasked⟩
 
 def stubsAreBounded : Row where
   guarantee := "Stubs are bounded"
   status := .backedInPart
   theorems := [``Files.Unmasked.never_masks,
-    ``Concurrency.Adaptive.Spec.adaptive_acquire_unmasked,
-    ``Concurrency.Adaptive.Spec.adaptive_release_unmasked, ``Files.Unmasked.tmpfs_dir_unmasked,
+    ``Concurrency.Adaptive.Spec.lending_acquire_unmasked,
+    ``Concurrency.Adaptive.Spec.lending_release_unmasked, ``Files.Unmasked.tmpfs_dir_unmasked,
     ``Files.Unmasked.tmpfs_pages_unmasked, ``Files.Unmasked.mtabd_unmasked,
     ``Files.Unmasked.fuse_node_unmasked, ``Files.Unmasked.epoll_unmasked,
     ``Files.Unmasked.pipe2_unmasked, ``Files.Unmasked.fscontext_unmasked,
-    ``Files.Unmasked.fdg_unmasked, ``Files.Unmasked.unixname_unmasked,
+    ``Files.Unmasked.fscontext_unmasked_lend,
+    ``Files.Unmasked.fdg_unmasked, ``Files.Unmasked.fdg_unmasked_lend, ``Files.Unmasked.unixname_unmasked,
     ``Files.Unmasked.vnode_unmasked,
     ``Scheduler.WakeBatch.stub_ranked, ``Concurrency.XCall2.call_bounded,
     ``Concurrency.XCall2.stub_bounded, ``Concurrency.XCall2.push_bounded,
@@ -1149,7 +1162,7 @@ def stubsAreBounded : Row where
     "the timer's, reschedule, serial, keyboard and spurious stubs (arch/x86_64/hal/*_stub.lean): each its handler's program, compiled at 0, on any n CPUs, under any run that leaves the stub's CPU's pc and locals between its own steps (Run); STUB_TICK_MAX := 127, STUB_RESCHED_MAX := 5, STUB_SERIAL_MAX := 20, STUB_KBD_MAX := 20, STUB_SPURIOUS_MAX := 0 of the CPU's own model steps; STUB_MAX := their largest with STUB_WAKE_MAX, the timer's",
     "cross-call: xcall2.lean's prog over n + n agents (n + n ≤ 4096) under the pace arrive IPI; CALL IPI n := ISSUE n + (n - 1) * WAIT IPI n + FIN n, H := 16, counted in steps of the agents awaited (AwC i), several CPUs' levels",
     "cross-call stub, push window and poll, each alone (xcall2_masked.lean): XCALL_STUB_MAX n := 7 + 16 (n - 1) and XCALL_POLL_MAX n := POLL n - 4 in steps of the agents awaited (AwS t, AwP i) under arrive IPI; XCALL_PUSH_MAX := 4 of the pusher's own steps on any schedule; XCALL_MASKED_MAX n the largest of the three",
-    "never masked (files/unmasked.lean): each module's own listing compiled at 0 (the test program its invariants are proved of, every operation it emits, the lock through its specification; fscontext's and fdg's also with the lock's real bodies), and adaptive.lean's acquire and release; a path is any list of pcs inside the listing, the flag a Bool"]
+    "never masked (files/unmasked.lean): each module's own listing compiled at 0 (the test program its invariants are proved of, every operation it emits, the lock through its specification; fscontext's and fdg's also with the lending lock's bodies inlined, unmasked_lend.lean), and the lending lock's acquire and release as they enter its contract (adaptive_lending.lean, lendAcquire, lendRelease: the walk that lends and the turnstile by level inside them); a path is any list of pcs inside the listing, the flag a Bool"]
   trusted := [
     "concurrency/xcall2_irq.lean and xcall2_bound.lean, \"What is read, not proved\": that an x86 interrupt is the discipline, and that the cross-call IPI is delivered within IPI_MAX of the push to an unmasked CPU (arch/x86_64/INVARIANTS.md)",
     "arch/x86_64/INVARIANTS.md, Cross-call handlers: the handlers (TLB flush, stop) and hal/mmu.c, trusted",
@@ -1424,13 +1437,13 @@ def threadsAreConserved : Row where
     ``Threads.Life2.firm_blocked_tso, ``Threads.Life2.enrolled_parked_tso,
     ``Threads.Life2.cache_ok_tso]
   «instance» := [
-    "whole4: scheduler/whole4.lean's prog, the loop the kernel runs (the scheduler loop with the wake list's bodies, the drain in batches, and runqueue3.lean's enqueue, sched_enqueue_lent, the level read under the queue's lock, at its three sites; 284 instructions), n ≤ NCPU := 4 CPUs, NTHREADS := 12 (NWORK := 8 workers), NPRIO := 4, SC, lending off (no lending count is written), no sched_requeue_lent in the program; the five loop theorems of this row are of it since G8p's L4 (2026-11-28), their statements whole3_thm.lean's at this program's pcs (whole4_thm.lean, read across whole4_r.lean's refinement); whole3's, of the enqueue before 2026-11-16, stand and are cited here only through life2",
+    "whole4: scheduler/whole4.lean's prog, the loop the kernel runs (the scheduler loop with the wake list's bodies, the drain in batches, and runqueue3.lean's enqueue, sched_enqueue_lent, the level read under the queue's lock, at its three sites; 284 instructions), n ≤ NCPU := 4 CPUs, NTHREADS := 12 (NWORK := 8 workers), NPRIO := 4, SC, lending off (no lending count is written), no sched_requeue_lent in the program, where the kernel since the lending switch (PEB-1099, 2026-12-04) lends and requeues beside this loop; the five loop theorems of this row are of it since G8p's L4 (2026-11-28), their statements whole3_thm.lean's at this program's pcs (whole4_thm.lean, read across whole4_r.lean's refinement); whole3's, of the enqueue before 2026-11-16, stand and are cited here only through life2",
     "life2: threads/life2.lean's prog (whole3's program with the work at the head of the loop's body: thread_alloc from the thread cache and the first enqueue, a new thread's first act, thread_exit, the reaper's pass with thread_free, a waker that takes an enrolled thread by compare-and-swap; thread_alloc and thread_free the capped ones the C is emitted from, allocCap and freeCap; 449 instructions), n ≤ NCPU := 4 CPUs, 8 workers, SC, no discipline assumed of the run",
     "life2 under x86-TSO (the _tso theorems): model/Switch.lean's store-buffer machine on life2.lean's prog, a switch's save in the buffer, n ≤ NCPU := 4 CPUs; each theorem is of the drained view, which life_tso proves a state threads/life2_tso_prog.lean's comparison program reaches under SC (life2's prog with thread_reap's two stores of `reaping` made at once; until X12d also thread_exit's first read of `zombies` as a read of any value, gone with the exchange push), and life_tso_own a state life2's own prog reaches",
     "runqueue3: runqueue3.lean's own prog (the kernel's enqueue and requeue, the level read under the queue's lock; the pick is runqueue2's text), any n CPUs; blocked_nowhere is runqueue3_thm.lean's, the same statement runqueue2_thm.lean proves of the enqueue before"]
   trusted := [
     "scheduler/loop.lean's Assumptions beyond the model: ctx_switch is what `switch` says (arch/x86_64/INVARIANTS.md, hal/ctx.S); need_resched and slice are hints; schedule entered with the preemption count 0, or 1 holding exactly the sleep-queue lock",
-    "that the loop's theorems stand with a requeue beside the loop (sched_requeue_lent, which nothing calls with lending off) is proved by no module of whole4; whole3_q's family proves it of the loop before and of sched_requeue"]
+    "that the loop's theorems stand with a requeue beside the loop (sched_requeue_lent, which every lender calls since the lending switch, PEB-1099, 2026-12-04) is proved by no module of whole4; whole3_q's family proves it of the loop before and of sched_requeue. So since the switch this row's theorems are of the kernel's loop only where no requeue runs beside it"]
   notCovered := [
     "\"Blocked in exactly one named wait state\" is not stated of the composed program: whole4 places RUNNING, RUNNABLE and WAKING threads, and BLOCKED ones only by the state word; blocked_nowhere is of the run queue's own program, and the sleep queues' placement (sleepq_wakers.lean's listed_in_wait) of the sleep queue's own.",
     "\"Never in two of these at once\" across the categories follows only through the one state word per thread, with exceptions in the theorems (queued_runnable's `linked`, popped); no theorem states the partition as one statement.",
@@ -1508,7 +1521,7 @@ def noLostWakeups : Row where
     "\"System-wide\" is not stated: each mechanism is proved of its own program (the handoff, the sleep queue, one device's wait), and no theorem composes them or ranges over every wait in the kernel.",
     "\"The thread becomes runnable\" is the conclusion for the handoff alone; the sleep queue's theorem says a woken thread is in its wait and taken by one waker, the tty's says the reader's word changed or a waker is in its window, and that either ends in RUNNABLE is the scheduler's and other modules', not cited.",
     "\"Later made true\" is not a temporal statement in any cited theorem: each is an invariant of reachable states.",
-    "Waits whose clients are trusted C (pipes beside pipe2_wakeup.lean, futexes, poll) are not cited; the adaptive lock's progress (adaptive_live.lean) and the wake list's drain (whole3_pass.lean's unlisted_runnable and passes_bounded) bear on this and are not cited."]
+    "Waits whose clients are trusted C (pipes beside pipe2_wakeup.lean, futexes, poll) are not cited; the adaptive lock's progress (the lending lock's: adaptive_lending.lean's lending_owes, under sequential consistency, of at most 8 threads, 3 locks and 3 classes; concurrency/INVARIANTS.md, \"Priority is lent\") and the wake list's drain (whole3_pass.lean's unlisted_runnable and passes_bounded) bear on this and are not cited."]
 
 /-! ## 13. Names
 

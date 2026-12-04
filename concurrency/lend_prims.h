@@ -8,8 +8,7 @@
  * running thread marks its CPU to reschedule (PLAN.md, "Lending",
  * (d); PEB-1099). The caller holds its lock's chain lock and, in a
  * walk, the chain lock of one hop: the run-queue lock is taken
- * under at most those two (concurrency/LOCKORDER, RQ_UNDER_LENT).
- * Nothing calls lend.c until the lending switch. */
+ * under at most those two (concurrency/LOCKORDER, RQ_UNDER_LENT). */
 #pragma once
 #include "threads/thread.h"
 #include "threads/thread_prims.h"

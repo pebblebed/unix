@@ -67,7 +67,7 @@ def whole3 : String :=
 
 /-- The loop the kernel runs: `whole4.lean`'s program. -/
 def whole4 : String :=
-  "whole4.lean's `prog`: whole3.lean's loop with runqueue3.lean's enqueue (sched_enqueue_lent: the exchange of qof, the base read and the lending counts scanned under the queue's lock) at its three sites, 284 instructions, on n CPUs with n ≤ NCPU, twelve threads, NPRIO = 4, from `init n`, lending off (the program writes no lending count); the text the kernel's loop runs since G8p's flip, as a test program whose threads' work is arrivals picked by `choose`"
+  "whole4.lean's `prog`: whole3.lean's loop with runqueue3.lean's enqueue (sched_enqueue_lent: the exchange of qof, the base read and the lending counts scanned under the queue's lock) at its three sites, 284 instructions, on n CPUs with n ≤ NCPU, twelve threads, NPRIO = 4, from `init n`, lending off (the program writes no lending count, and has no requeue: the kernel lends and requeues beside this loop since the lending switch, PEB-1099, 2026-12-04, which no theorem here has); the text the kernel's loop runs since G8p's flip, as a test program whose threads' work is arrivals picked by `choose`"
 
 /-! ## 1. Liveness
 

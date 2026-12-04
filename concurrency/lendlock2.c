@@ -5,14 +5,14 @@
  * what is proved of them, and lendlock2_gen.lean the printer's
  * context that produced this text.
  *
- * BUILT AND NOT LINKED until the lending switch (Linear PEB-1099):
- * every build compiles this file under the kernel's flags, and the
- * kernel links concurrency/adaptive.c and turnstile.c, whose
- * functions' names are here, with adaptive_prims.h's adaptive_chain.
- * The chain locks are the sleep queues' (corelock.c on
- * scheduler/sleepq.h's table); sched_block, sched_wake and
- * turnstile_count are turnstile_prims.h; the lending record is
- * concurrency/lend.c.
+ * The kernel's adaptive lock, its turnstile by priority level and
+ * the walk that lends, since the lending switch (Linear PEB-1099).
+ * What is proved of this text, what is assumed and what is only
+ * run: concurrency/INVARIANTS.md, "The adaptive lock's contract"
+ * and "Priority is lent". The chain locks are the sleep queues'
+ * (corelock.c on scheduler/sleepq.h's table); sched_block,
+ * sched_wake and turnstile_count are turnstile_prims.h; the lending
+ * record is concurrency/lend.c.
  */
 #include <stdint.h>
 #include "concurrency/lendlock2.h"

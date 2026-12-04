@@ -219,7 +219,16 @@ map for the present one (`unmap_clean_lend`, `destroy_clean_lend`,
 `trim_clean_lend`, `narrow_clean_lend`, `count_mappings_lend`,
 `writable_single_lend`, `mapped_live_lend`, `ref_live_lend`,
 `writable_kept_lend`), and cow_tlb_lend.lean cow_ref_tlb.lean's
-(`share_clean_lend`).
+(`share_clean_lend`). SINCE THE LENDING SWITCH (PEB-1099, S5,
+2026-12-04) THE LENDING BODIES ARE THE KERNEL'S LOCK: the `_lend`
+forms are the theorems of what the kernel links (Guarantees.lean
+cites space_lend.lean's), and kva_c.lean's, space_c.lean's and
+cow_ref.lean's, with every x86-TSO theorem over them (kva_tso,
+kva_walk_tso, space_tso, space_walk_tso, cow_ref_tso), are of the
+previous lock's bodies, a model. Of the kernel's map, spaces and
+copy-on-write with their lock inlined there is sequential
+consistency only (concurrency/INVARIANTS.md, "The adaptive lock's
+contract", WHAT THE SWITCH WEAKENS, (1)).
 On the boot CPU before any other CPU runs, its idle
 context takes adaptive locks uncontended (concurrency/INVARIANTS.md,
 "Who holds what"): kstack_init maps the first stacks this way, as
@@ -323,6 +332,10 @@ and in no table and the chain from its result is exactly those frames
 (`unmap_clean_c`, read off the concrete program through the lock's
 refinement map). Memory ordering: the record and the links are
 accessed under kva_lock alone and are plain C assignments (the C
+[SINCE THE LENDING SWITCH, PEB-1099, 2026-12-04: the x86-TSO theorem
+cited next is of the program with the PREVIOUS lock's bodies, a
+model; of the kernel's lock there is sequential consistency only.
+concurrency/INVARIANTS.md, WHAT THE SWITCH WEAKENS, (1).]
 spells them as the proof uses them). Under x86-TSO, vm/kva_tso.lean
 applies the data-race-freedom theorem (model/DRF.lean, `drf_tso`) to
 the concrete program: the section is every pc from the first
@@ -334,6 +347,10 @@ view, memory with the buffers drained, so every theorem above holds of
 it, `unmap_clean_c` included (`unmap_clean_tso`); no two CPUs are in
 the section, and a CPU outside it has nothing buffered. What the
 theorem does not cover is the page walker: it reads `pte` from
+[SINCE THE LENDING SWITCH, PEB-1099, 2026-12-04: the x86-TSO theorem
+cited next is of the program with the PREVIOUS lock's bodies, a
+model; of the kernel's lock there is sequential consistency only.
+concurrency/INVARIANTS.md, WHAT THE SWITCH WEAKENS, (1).]
 memory, `T.g`, not from the view. That is kva_walk_tso.lean
 (2026-11-11): the program on x86-TSO, the hardware filling from
 memory with the buffers as they are, and tlb.lean's machine beside
@@ -349,6 +366,10 @@ about the walker in arch/x86_64/INVARIANTS.md ("Page walks and the
 store buffer"), new and not yet checked: a walk reads memory, not
 another CPU's buffer, nor its own, and writes nothing but accessed
 and dirty bits of an entry it found present. The same holds for a
+[SINCE THE LENDING SWITCH, PEB-1099, 2026-12-04: the x86-TSO theorem
+cited next is of the program with the PREVIOUS lock's bodies, a
+model; of the kernel's lock there is sequential consistency only.
+concurrency/INVARIANTS.md, WHAT THE SWITCH WEAKENS, (1).]
 space's user half (space_walk_tso.lean, 2026-11-12:
 `unmap_clean_walk`, `destroy_clean_walk`, `narrow_clean_walk`, each
 vm/space_sim.lean's theorem along a trace in which the hardware
@@ -663,6 +684,10 @@ kva.lean's: the record and the links are plain assignments under the
 lock, the entries relaxed atomics, the clears before the set's read by
 the fence; the join's own order, membership visible before the root
 load, is the HAL's; the destroy's read of the set is acquire after
+[SINCE THE LENDING SWITCH, PEB-1099, 2026-12-04: the x86-TSO theorem
+cited next is of the program with the PREVIOUS lock's bodies, a
+model; of the kernel's lock there is sequential consistency only.
+concurrency/INVARIANTS.md, WHAT THE SWITCH WEAKENS, (1).]
 every leaver's locked clear. Under x86-TSO, vm/space_tso.lean applies
 the footprint form of the data-race-freedom theorem (model/DRF.lean,
 `drf_tso_foot`) to the concrete program: a lock per space, named by a
@@ -1308,6 +1333,10 @@ frame and a mapped frame's life hold under SC (cow_ref.lean,
 and, along its traces with the hardware (cow_ref_tlb.lean,
 `CReachC`, every concrete step with its run of the machine,
 `creachC_sim`), `share_clean` (`share_clean_c`); the first three also under x86-TSO with its buffers drained
+[SINCE THE LENDING SWITCH, PEB-1099, 2026-12-04: the x86-TSO theorem
+cited next is of the program with the PREVIOUS lock's bodies, a
+model; of the kernel's lock there is sequential consistency only.
+concurrency/INVARIANTS.md, WHAT THE SWITCH WEAKENS, (1).]
 (cow_ref_tso.lean, `cow_c_tso`, the same three of `T.view`; a CPU
 outside a section, inside a lock body included, has nothing buffered,
 `cow_buffers_c_tso`; the owner word, moved by locked instructions

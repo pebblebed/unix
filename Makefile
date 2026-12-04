@@ -55,8 +55,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/user_entry.o \
         arch/$(ARCH)/hal/uaccess_site.o \
         concurrency/corelock.o \
-        concurrency/adaptive.o \
-        concurrency/turnstile.o \
+        concurrency/lendlock2.o \
         concurrency/lend.o \
         concurrency/xcall.o \
         concurrency/xcall_handlers.o \
@@ -187,16 +186,7 @@ LOCKORDER_LDFLAGS := --wrap=adaptive_acquire --wrap=adaptive_release \
 LOCKORDER_GLOBAL := vm/kstack.o
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
-all: lean build/kernel.bin dark build/initramfs.cpio guarantees census stubcheck corelocksites sealcheck contractpin bodycheck
-
-# Emitted C that is BUILT AND NOT LINKED (Linear PEB-1099): the
-# lending lock, whose functions have names the kernel links today
-# from concurrency/adaptive.c and turnstile.c. Compiled in every
-# build under the kernel's flags, so that a header's change that
-# breaks it breaks the build; OBJS does not name it. The lending
-# switch moves it to OBJS and removes this target.
-DARK_OBJS := concurrency/lendlock2.o
-dark: $(DARK_OBJS)
+all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck corelocksites adaptiveinit sealcheck contractpin bodycheck
 
 build/lockorder/vm/kstack.o: vm/kstack.o
 	@mkdir -p $(dir $@)
@@ -255,8 +245,8 @@ gen-tty: lean | gen-console
 devices/tty/ldisc.c devices/tty/tty_io.c: gen-tty ;
 
 gen-concurrency: lean | gen-tty
-	+$(GEN) -C concurrency corelock.c adaptive.c turnstile.c lend.c lendlock2.c xcall.c check
-concurrency/corelock.c concurrency/adaptive.c concurrency/turnstile.c concurrency/lend.c concurrency/lendlock2.c concurrency/xcall.c: gen-concurrency ;
+	+$(GEN) -C concurrency corelock.c lend.c lendlock2.c xcall.c check
+concurrency/corelock.c concurrency/lend.c concurrency/lendlock2.c concurrency/xcall.c: gen-concurrency ;
 
 gen-threads: lean | gen-concurrency
 	+$(GEN) -C threads thread.c thread_life.c thread_alloc.c check
@@ -351,20 +341,37 @@ stubcheck: build/kernel.elf | census
 corelocksites: build/kernel.elf | stubcheck
 	python3 -I tools/corelocksites.py --objdump $(OBJDUMP)
 
+# Every adaptive lock is born by ADAPTIVE_INIT (tools/adaptiveinit.py;
+# Linear PEB-1099): the lending record is two words of the lock, and
+# its theorems begin from a lock that lends to nobody. The check
+# reads the kernel's C: each object and each struct's member of type
+# struct adaptive has one construction by the macro, and no other
+# text makes a lock or names its record. It does not show that the
+# construction runs before the first acquire (the tool's header says
+# what else it does not). It reads source, so NOCHECK=1 keeps it;
+# after the core locks' sites, one line.
+adaptiveinit: | corelocksites
+	python3 -I tools/adaptiveinit.py
+
 # The seal of the adaptive lock (PLAN.md, "x-seal-lock"), two checks,
 # each one line, after the stub check. tools/sealcheck.py reads the
-# import lines of every .lean file: the contract's modules do not
-# import the lock's real bodies (concurrency/adaptive.lean), and
-# every module that does is named in tools/sealcheck.allow with its
-# kind and reason, so a client's proof cannot name an instruction of
-# the lock and a change of a body builds that list again and no
-# more. It runs no Lean process, so NOCHECK=1 keeps it.
+# import lines of every .lean file: the contract's modules import
+# neither pair of real bodies, the kernel's (the lending lock,
+# concurrency/lendlock2.lean, since the switch of PEB-1099) nor the
+# previous ones (concurrency/adaptive.lean, a model since); every
+# module that imports the kernel's is of the lock's own family or
+# is named in tools/sealcheck.allow's [kernel] part, and every
+# module that imports the previous ones is named in its [previous]
+# part, each with its kind and reason. So a client's proof cannot
+# name an instruction of a lock, and a change of a body builds its
+# list again and no more. It runs no Lean process, so NOCHECK=1
+# keeps it.
 # tools/contractpin.py prints the contract's statements as they
 # elaborated, from the build's .olean files (`lean` with LEAN_PATH,
 # as the census), and compares them with
 # concurrency/adaptive_contract.pin: a statement changed without the
 # recorded file changed with it fails the build.
-sealcheck: | corelocksites
+sealcheck: | adaptiveinit
 	python3 -I tools/sealcheck.py
 
 contractpin: guarantees | sealcheck
@@ -401,7 +408,7 @@ build/initramfs.cpio: user/initramfs.manifest user/sh.session tools/mkinitrd.py 
 	python3 -I tools/mkinitrd.py user/initramfs.manifest $@
 
 # Header dependencies, so a changed header rebuilds its users.
--include $(OBJS:.o=.d) $(DARK_OBJS:.o=.d)
+-include $(OBJS:.o=.d)
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -430,8 +437,8 @@ disasm: build/kernel.elf
 	$(OBJDUMP) -d $< | less
 
 clean:
-	rm -rf build $(OBJS) $(OBJS:.o=.d) $(DARK_OBJS) $(DARK_OBJS:.o=.d) concurrency/lockorder.o concurrency/lockorder.d
+	rm -rf build $(OBJS) $(OBJS:.o=.d) concurrency/lockorder.o concurrency/lockorder.d
 	$(MAKE) -C user clean
 
 FORCE:
-.PHONY: all dark run run-gui test disasm clean guarantees census stubcheck corelocksites sealcheck contractpin bodycheck lean user-progs $(GEN_DIRS) FORCE
+.PHONY: all run run-gui test disasm clean guarantees census stubcheck corelocksites adaptiveinit sealcheck contractpin bodycheck lean user-progs $(GEN_DIRS) FORCE

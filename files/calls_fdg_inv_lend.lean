@@ -7,7 +7,7 @@ import files.calls_fdg_ci
 
 The descriptor calls joined to the growing table, with the LENDING
 acquire and release inlined (PEB-1099, S4b):
-files/calls_fdg_inv.lean's nine theorems, which are of the present
+files/calls_fdg_inv.lean's nine theorems, which are of the previous
 bodies' program (`progR`), stated of files/calls_fdg_lend.lean's
 `progLend`. That file's refinement of `progLend` to the joined
 program over the lock's specification (`refines_lend`, by the
@@ -21,18 +21,18 @@ files/calls_fdg_inv.lean's statements, with `ml` for its `mc`.
 
 This module reaches both pairs of bodies, and is named for it in
 tools/sealcheck.allow (kind carry). The lending ones it reaches
-through files/calls_fdg_lend.lean. The present ones it reaches only
+through files/calls_fdg_lend.lean. The previous ones it reaches only
 because files/calls_fdg_ci.lean, whose theorems of the joined
 program over the lock's SPECIFICATION are what is composed here,
 stands on files/calls_fdg_tab.lean, which takes its kept words from
-files/fdg_cinv.lean. Nothing of the present bodies is used or
+files/fdg_cinv.lean. Nothing of the previous bodies is used or
 stated: no theorem here names `progR`, `acquire` or `release`, and
 none is new of them.
 
 Not stated here: that `progLend` is the joined test written with
 the lending bodies (the switching piece's, PEB-1099, S5; see
 files/calls_fdg_lend.lean). Sequential consistency only: the x86-TSO
-theorems (files/calls_fdg_tso.lean) are of the present bodies
+theorems (files/calls_fdg_tso.lean) are of the previous bodies
 (PEB-1125, part 2).
 -/
 

@@ -55,9 +55,11 @@ uint64_t sched_requeue(struct thread *t, uint64_t p);
 /* The third family (runqueue3.c, generated from runqueue3.lean;
  * PLAN.md, G8o): the entry and the requeue that read a thread's level
  * under the queue's lock, for a kernel that lends priority. Since
- * G8p (PLAN.md) sched_enqueue_home calls sched_enqueue_lent; with
- * lending off no lock calls the requeue or sched_relevel (the boot
- * test's requeue exercise does). The pop and the pick above are
+ * G8p (PLAN.md) sched_enqueue_home calls sched_enqueue_lent; since
+ * the lending switch (PEB-1099) the lending record calls
+ * sched_relevel after every change of a thread's counts
+ * (concurrency/lend_prims.h, lend_changed), as the boot test's
+ * requeue exercise does. The pop and the pick above are
  * theirs too. A thread's level is its base (t->prio) or a better one
  * lent to it, as its lending counts say (concurrency/lend.h,
  * lend_epri); t->qof names the queue from the enqueue's exchange until

@@ -240,9 +240,9 @@ masked", has the lock's half and all that is read):
     (a tmpfs file's index, under its node's lock), mtabd_unmasked
     (the mount lock), fuse_node_unmasked, epoll_unmasked,
     pipe2_unmasked, fscontext_unmasked and fdg_unmasked (each of
-    the listing with the lock's real bodies too, and of the one
-    with the LENDING bodies, files/unmasked_lend.lean, PEB-1099,
-    S4b), unixname_unmasked
+    the listing with the previous lock's bodies too, and of the
+    one with the LENDING bodies, the kernel's lock since the
+    switch of PEB-1099, files/unmasked_lend.lean), unixname_unmasked
     (the local sockets' names, n2f.2's) and vnode_unmasked
     (the references and the walk: vfs_step, vfs_walk and its
     loop). And the stubs' programs name nothing of this layer
@@ -288,7 +288,14 @@ and the two counts, not `access_out`, which stands on the x86-TSO
 argument's check of every instruction; under the lending contract's map, which keeps every word but the
 lock's own, fdg_lend.lean's view excludes the table's three logical
 words, slot, cloex and resv, by name, where the present one excludes
-them by not keeping them), each of a state the program reaches beside a state of the
+them by not keeping them; SINCE THE LENDING SWITCH, PEB-1099, S5,
+2026-12-04, THE LENDING BODIES ARE THE KERNEL'S LOCK: the `_lend`
+forms are the theorems of what the kernel links, Guarantees.lean
+cites them, and `progC`'s, files/fdg_tso.lean's and
+files/calls_fdg_tso.lean's are of the previous lock's bodies, a
+model, so that of the kernel's descriptor table and its calls
+there is no x86-TSO theorem: concurrency/INVARIANTS.md, "The
+adaptive lock's contract", WHAT THE SWITCH WEAKENS, (1)), each of a state the program reaches beside a state of the
 logical program, whose slots, flags and marks are this memory's
 storages' words through each table's storage and size:
 c_open_file_count, a file's count is the slots naming it in every
@@ -525,6 +532,10 @@ statement, the lock's private words and locals dropped, no check of
 the inlined program), and the map composed with c10's is the
 relation; the
 statements are those above, each CPU read at the composed map's
+[SINCE THE LENDING SWITCH, PEB-1099, 2026-12-04: the x86-TSO theorem
+cited next is of the program with the PREVIOUS lock's bodies, a
+model; of the kernel's lock there is sequential consistency only.
+concurrency/INVARIANTS.md, WHAT THE SWITCH WEAKENS, (1).]
 place. Under x86-TSO (files/calls_fdg_tso.lean): fdg_foot.lean's
 footprint over progR, its windows and its checks of the text read
 through the composed map, so every state progR reaches under TSO has
@@ -1055,6 +1066,10 @@ vfs_lookup_parent passes false (grain F4f; the model does not read
 the flag either: whether a link is followed is walk_link's answer,
 and the model takes both). file_count, a file's count is the
 references the descriptors keep and the CPUs hold: the model here
+[SINCE THE LENDING SWITCH, PEB-1099, 2026-12-04: the x86-TSO theorem
+cited next is of the program with the PREVIOUS lock's bodies, a
+model; of the kernel's lock there is sequential consistency only.
+concurrency/INVARIANTS.md, WHAT THE SWITCH WEAKENS, (1).]
 keeps the descriptors' as a number, and fdg_tso.lean's
 c_open_file_count is what that number is. The contexts' share and this
 one meet at vnode_get and vnode_put, which vnode.c has and
@@ -1068,7 +1083,8 @@ directory, a context's root opened or mounted on), over the lock's
 real bodies and vnode.c's own vnode_put at fscontext's calls of it
 (and over the LENDING bodies, files/vcount_lend.lean, PEB-1099, S4b:
 the same four theorems by a three-call contract of its own, under
-sequential consistency only).
+sequential consistency only; they are the kernel's since the
+lending switch, the ones over the previous lock's bodies a model's).
 vnode_count_c, in every state that program reaches a vnode's count is
 the filesystems' own references, the contexts' root and
 current-directory words naming it, the open files' words, the mounts'
@@ -1088,6 +1104,10 @@ invariant does not read). Read, not proved, of that join: that the
 adaptive lock's release may be inlined with its locals `w` and `m`
 renamed (vnode.lean has locals of those names; the C's are each
 function's own); and the x86-TSO form, which fscontext.lean's plain
+[SINCE THE LENDING SWITCH, PEB-1099, 2026-12-04: the x86-TSO theorem
+cited next is of the program with the PREVIOUS lock's bodies, a
+model; of the kernel's lock there is sequential consistency only.
+concurrency/INVARIANTS.md, WHAT THE SWITCH WEAKENS, (1).]
 stores make a port of files/fscontext_tso.lean's theorem to the
 joined program (owed; each half has its own). Relies on, of the
 callers: the vnode handed to
@@ -2250,6 +2270,10 @@ the walk ends; x86-TSO (the two stores through nmout and nlout are
 plain stores to the caller's own words, read by nobody else).
 
 Memory ordering. The descriptor tables:
+[SINCE THE LENDING SWITCH, PEB-1099, 2026-12-04: the x86-TSO theorem
+cited next is of the program with the PREVIOUS lock's bodies, a
+model; of the kernel's lock there is sequential consistency only.
+concurrency/INVARIANTS.md, WHAT THE SWITCH WEAKENS, (1).]
 files/fdg_tso.lean (fdg_tso, c_open_file_count, open_file_count_tso,
 c_table_count, table_count_tso, storage_pending_tso,
 table_pending_tso, count_pending_tso, access_out_tso, and
@@ -2260,6 +2284,10 @@ the caller's store buffer before the table's storage can be handed
 out again (its first act is kva_unmap_run, which takes kva_lock
 before a page leaves the table), which the model states as the
 free being an exchange. The contexts likewise
+[SINCE THE LENDING SWITCH, PEB-1099, 2026-12-04: the x86-TSO theorem
+cited next is of the program with the PREVIOUS lock's bodies, a
+model; of the kernel's lock there is sequential consistency only.
+concurrency/INVARIANTS.md, WHAT THE SWITCH WEAKENS, (1).]
 (files/fscontext_tso.lean: fscontext_tso, vnode_count_tso and the
 rest), with one difference: fscontext_new's stores of the root, the
 current directory and the umask are followed by no draining
@@ -3393,6 +3421,10 @@ program with the lock's real bodies inlined, the text fd.c is to be
 emitted from, reaches only states that program reaches, through the
 lock's pc map (files/fdg_cinv.lean, `refines`, `c_view`).
 Under x86-TSO (PLAN.md, c26b; files/fdg_foot.lean, the argument, of
+[SINCE THE LENDING SWITCH, PEB-1099, 2026-12-04: the x86-TSO theorem
+cited next is of the program with the PREVIOUS lock's bodies, a
+model; of the kernel's lock there is sequential consistency only.
+concurrency/INVARIANTS.md, WHAT THE SWITCH WEAKENS, (1).]
 any program with the table's text in it; files/fdg_tso.lean, of the
 program with the lock's bodies): every state it reaches under TSO
 has, with its store buffers drained, a state it reaches under SC
@@ -3431,6 +3463,10 @@ simulation onto the program above (files/calls_fdg_sim.lean,
 `joined`), with the lock's real bodies a refinement of that
 (files/calls_fdg_inv.lean, `refines`, `beside`), and under x86-TSO
 by the argument above with nothing argued again
+[SINCE THE LENDING SWITCH, PEB-1099, 2026-12-04: the x86-TSO theorem
+cited next is of the program with the PREVIOUS lock's bodies, a
+model; of the kernel's lock there is sequential consistency only.
+concurrency/INVARIANTS.md, WHAT THE SWITCH WEAKENS, (1).]
 (files/calls_fdg_tso.lean, `setup`, `calls_tso`). Of a CPU inside a
 call, in memory under TSO: a file's count is the slots naming it
 plus the references held, a call's among them

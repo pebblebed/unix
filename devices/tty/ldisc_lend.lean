@@ -9,7 +9,7 @@ import devices.tty.ldisc_lock
 
 The line discipline under the terminal's lock with the LENDING
 acquire and release inlined (`progLend`; PEB-1099, S4b):
-devices/tty/ldisc_real.lean's theorems, which are of the present
+devices/tty/ldisc_real.lean's theorems, which are of the previous
 bodies, carried to the lending ones, in the same statements under
 the names that file has, in this namespace (Devices.Tty.Lend).
 
@@ -28,7 +28,7 @@ others of S4b, does examine the program with the lending bodies:
 checks by evaluation over its instructions (`closedL`, `sect_embL`,
 `outside_writesL`, `outside_next`, and the two instructions at the
 section's ends, `at_ent` and `at_exit`), as ldisc_real.lean has of
-the program with the present bodies. They are this module's build
+the program with the previous bodies. They are this module's build
 time, about 75 s where the other carries take a few.
 
 The map is the contract's with its pc map read from the one-pass
@@ -36,19 +36,20 @@ table (`Contract.phiT`; `lmap_eq`: it is the contract's map), so the
 section's ends are computed (`entL`, `exitL`, model/CallAt.lean,
 `Contract.psi`) and named by no number.
 
-Not stated here: that `progLend`, which is the contract's inlining
-of the abstract program, is the client written with the lending
-bodies (ldisc_real.lean's `client_inline`, of the present ones). The
-generators print the present bodies until the switch, so that
-statement is the switching piece's (PEB-1099, S5). The bound is the
+`client_inline_lend`: `progLend` is the client written with the lending
+bodies as they enter the contract (`lendAcquire`, `lendRelease`:
+concurrency/lendlock2.lean's with their names made the lock's own,
+which concurrency/lendlock2_equiv.lean ties step for step to the
+program concurrency/lendlock2.c, the kernel's lock since the switch
+of PEB-1099, is printed from). The bound is the
 section's own instructions, as in ldisc_real.lean; the lending
 lock's two procedures are bounded by the lock's theorems, not here.
 
 This module imports the lending leaf and ldisc_lock.lean only: it
-reaches nothing of the present bodies (tools/sealcheck.py) and
-changes no statement of ldisc_real.lean, which stays the theorem of
-the kernel's lock until the switch. Sequential consistency only:
-the x86-TSO theorem (ldisc_tso.lean) is of the present bodies
+reaches nothing of the previous bodies (tools/sealcheck.py) and
+changes no statement of ldisc_real.lean, which is the theorem of
+the previous lock. Sequential consistency only:
+the x86-TSO theorem (ldisc_tso.lean) is of the previous bodies
 (PEB-1125, part 2).
 -/
 
@@ -57,8 +58,8 @@ set_option linter.unusedSimpArgs false
 
 namespace Devices.Tty.Lend
 open Model Model.Seq Devices.Tty
-open Concurrency.Adaptive.Spec (absAcquire absRelease lendContract lendContract_ok lendWords lendKeep
-  respects_lendKeep lending_client)
+open Concurrency.Adaptive.Spec (absAcquire absRelease lendAcquire lendRelease lendContract
+  lendContract_ok lendWords lendKeep respects_lendKeep lending_client)
 open Devices.Tty.Lock (progA sect SECT DW KL SectPost)
 open Devices.Tty.Real (tw good_words)
 
@@ -68,6 +69,12 @@ abbrev clientA : Stmt := Lock.client absAcquire absRelease
 
 /-- The program with the lending lock's bodies inlined. -/
 def progLend : List Instr := compile (lendContract.inline clientA) 0
+
+set_option maxRecDepth 100000 in
+/-- The program with the lending bodies is the abstract one with
+each call of the lock made the call of its lending body. -/
+theorem client_inline_lend : lendContract.inline clientA = Lock.client lendAcquire lendRelease := by
+  decide +kernel
 
 /-- The map: everything kept but the lock's own, the lending bodies'
 names among them, and the pc map constructed from the client's

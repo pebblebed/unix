@@ -550,6 +550,14 @@ static void kthread_busy(void *arg)
 #define INV_WORK 30000000ull
 #define INV_BOUND 600
 static bool inversion_wanted;
+/* Set by the bring-up thread once its last creator that may not
+ * block has run (the network device's thread is made with
+ * preemption off, so from the boot's cache of units alone:
+ * threads/thread_alloc_unit.c, THREAD_CACHE_BOOT). The case's
+ * fifteen threads are made after it: made before, they drained
+ * that cache, and a boot in which the judge ended early panicked
+ * making the net thread (PEB-1099, S5's first gate). */
+static uint64_t inv_bringup_done;
 static struct adaptive inv_lock = ADAPTIVE_INIT(ADAPTIVE_DEMO);
 static uint64_t inv_held, inv_stop, inv_got, inv_released, inv_yields;
 static uint64_t inv_on[INV_YIELDERS];   /* yielder i's CPU plus one, as it last said; 0 not yet */
@@ -604,6 +612,8 @@ static void kthread_inv_high(void *arg)
 static void kthread_inversion(void *arg)
 {
     (void)arg;
+    while (__atomic_load_n(&inv_bringup_done, __ATOMIC_ACQUIRE) == 0)
+        sleep_ticks(1);
     thread_create("inv-low", kthread_inv_low, NULL, 2);
     while (__atomic_load_n(&inv_held, __ATOMIC_ACQUIRE) == 0)
         sleep_ticks(1);
@@ -1274,6 +1284,7 @@ static void kthread_vmtest(void *arg)
     virtq_selftest();                        /* the proved queue against a loopback device (devices/virtio) */
     if (virtio_net_probe() && virtio_net_init())   /* the network device (devices/virtio; PLAN.md, n1i) */
         virtio_net_selftest();               /* the judge: ARP with the user network's gateway */
+    __atomic_store_n(&inv_bringup_done, 1, __ATOMIC_RELEASE);   /* selftest=inversion may make its threads */
     fuse_selftest();                         /* a FUSE connection against an in-kernel daemon (files/fuse*) */
     mount_selftest();                        /* a mount and an unmount beside walks (files/mtabd*) */
     user_selftest();
@@ -1555,8 +1566,10 @@ static void kthread_storm(void *arg)
  * on no CPU both times, it is LOST, and the line says so; still
  * queued, the line says where and behind what, and the boot test
  * calls that out of time.
- * The counts are written here, by test code, and by nothing else:
- * no lock lends while lending is off (PLAN.md, G8r).
+ * The counts of the exercise's threads are written here, by test
+ * code. Since the lending switch (PEB-1099) a lock lends too
+ * (concurrency/lend.c): to a thread that holds it, which these
+ * threads never do while a round is judged.
  *
  * Only on a boot with "requeue" on the command line (the boot
  * test's case of that name): the threads are load, as the storm's

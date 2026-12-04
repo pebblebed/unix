@@ -21,11 +21,10 @@ term: `acquire`, `release`, `walk`, `block`, `wakeone`,
 functions the body of the call that names them (`callBody`), so
 each is a stretch of lendlock2.lean's `prog` (tools/bodycheck.py).
 
-BUILT AND NOT LINKED until the lending switch: five of these have
-the names concurrency/adaptive.c, adaptive_prims.h and turnstile.c
-give the kernel today. concurrency/Makefile
-compiles lendlock2.c in every build under the kernel's flags; the
-root Makefile's link does not name it. -/
+The kernel's adaptive lock since the lending switch (PEB-1099,
+S5): the root Makefile links lendlock2.o where it linked the
+objects of concurrency/adaptive.lean's two bodies and of
+turnstile.lean's turnstile, which emit nothing since. -/
 
 namespace Concurrency.LendLock2
 open Model
@@ -62,8 +61,8 @@ def ctx : Ctx where
   -- The model's word `tq * NPRIO + level` of a turnstile's heads and
   -- tails is the C's tq->lhead[level]; and the thread running this
   -- code, which the model reads as `current[cpu]`, is thread_self(),
-  -- the two loads under one mask (threads/thread_prims.h), as in
-  -- adaptive_gen.lean.
+  -- the two loads under one mask (threads/thread_prims.h): `me` is
+  -- then read by no emitted line.
   indexedE := fun g e =>
     match g, e with
     | "head", .add (.mul (.var tq) _) (.var p) => some s!"{tq}->lhead[{p}]"
@@ -145,14 +144,14 @@ def header : String :=
  * what is proved of them, and lendlock2_gen.lean the printer's
  * context that produced this text.
  *
- * BUILT AND NOT LINKED until the lending switch (Linear PEB-1099):
- * every build compiles this file under the kernel's flags, and the
- * kernel links concurrency/adaptive.c and turnstile.c, whose
- * functions' names are here, with adaptive_prims.h's adaptive_chain.
- * The chain locks are the sleep queues' (corelock.c on
- * scheduler/sleepq.h's table); sched_block, sched_wake and
- * turnstile_count are turnstile_prims.h; the lending record is
- * concurrency/lend.c.
+ * The kernel's adaptive lock, its turnstile by priority level and
+ * the walk that lends, since the lending switch (Linear PEB-1099).
+ * What is proved of this text, what is assumed and what is only
+ * run: concurrency/INVARIANTS.md, \"The adaptive lock's contract\"
+ * and \"Priority is lent\". The chain locks are the sleep queues'
+ * (corelock.c on scheduler/sleepq.h's table); sched_block,
+ * sched_wake and turnstile_count are turnstile_prims.h; the lending
+ * record is concurrency/lend.c.
  */
 #include <stdint.h>
 #include \"concurrency/lendlock2.h\"

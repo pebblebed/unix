@@ -8,18 +8,18 @@ import vm.cow_ref_tlb
 vm/cow_tlb.lean's link to the TLB machine, of the program with the
 LENDING acquire and release inlined (vm/cow_lend.lean's `progLend`;
 PEB-1099, S4b): vm/cow_ref_tlb.lean's `CReachC`, `creachC_sim` and
-`share_clean_c`, which are of the present bodies, stated of the
+`share_clean_c`, which are of the previous bodies, stated of the
 lending ones (`CReachL`, `creachL_sim`, `share_clean_lend`) in the
-same statements, with the lending contract's map for the present
+same statements, with the lending contract's map for the previous
 one.
 
 This module reaches both pairs of bodies, and is named for it in
 tools/sealcheck.allow (kind carry). The lending ones it reaches
-through vm/cow_lend.lean. The present ones it reaches only because
+through vm/cow_lend.lean. The previous ones it reaches only because
 the two lemmas `share_clean_lend` stands on, `cached_write_of` and
 `share_clean_of`, which are of the program over the lock's
 SPECIFICATION (`progA`), are in vm/cow_ref_tlb.lean. Nothing of the
-present bodies is used or stated: no theorem here names `progC`,
+previous bodies is used or stated: no theorem here names `progC`,
 `acquire` or `release`, and none is new of them.
 
 Sequential consistency, the cross-call one step as in

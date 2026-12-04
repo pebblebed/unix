@@ -742,6 +742,30 @@ end_case
 
 case_requeue
 
+begin_case "selftest=inversion (a waiter's level lent to the holder of its lock)"
+# The judge of priority lending (arch/x86_64/boot/start.c,
+# "selftest=inversion"; Linear PEB-1099, the fault of PEB-1157). A
+# thread of level 2 holds an adaptive lock with work to do under it;
+# three threads of level 1 yield for ever on each CPU, so that no
+# pick gives the holder a CPU; a thread of level 1 then asks for the
+# lock. Only lending the waiter's level to the holder lets it finish
+# and release: with lending off the line said the waiter did NOT
+# have the lock, in 22 boots of 22 (PEB-1157). The case's own line
+# is VOID, and fails here, if the holder had released before the
+# waiter asked or a CPU was seen with fewer than two yielders: where
+# the yielders are placed is measured, no theorem. What a pass
+# shows: this lock, these threads, this boot. It is no bound on the
+# wait and says nothing of a chain of two locks.
+fail=0
+settle_max=40; deadline=50
+boot "selftest=inversion" "^inversion: " || boot_failed
+settle_max=12; deadline=20
+expect serial "banner"           grep -q "$banner" "$serial"
+expect serial "the judge's line is a verdict, not VOID" sh -c "grep -q '^inversion: ' '$serial' && ! grep -q '^inversion: .*VOID' '$serial'"
+expect serial "the waiter has the lock within the bound" grep -q "^inversion: a level-2 holder with work under an adaptive lock, 12 level-1 yielders on 4 cpus (fewest seen on cpus 0 to 3: [23] [23] [23] [23]), a level-1 waiter: the waiter has the lock in [0-9]* ticks of 600 ([1-9][0-9]* yields)$" "$serial"
+expect serial "no panic, exception or halt" no_fault
+end_case
+
 begin_case "selftest=div0"
 fail=0
 boot "selftest=div0" || boot_failed

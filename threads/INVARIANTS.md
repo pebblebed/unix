@@ -51,7 +51,7 @@ Wake token: where the one reference that may wake a thread is. It is
 the thread's own while the thread is awake, and after it has exited;
 enrolled, from the switch that takes a blocking thread off its CPU,
 on the queue the thread put itself on (a sleep queue's list, a
-turnstile's FIFO, a callout armed for it), or in the thread cache for
+turnstile's list of its level, a callout armed for it), or in the thread cache for
 a record that is no thread; in one CPU's hand from the moment a waker
 takes the thread off its queue to that waker's compare-and-swap of
 the state word. A ghost of the proof (thread_wakers.lean, `gtok`),
@@ -124,10 +124,26 @@ interrupt thread is not in it. The eight:
     waker's hand; `listed_in_wait`: a thread on a list is in its own
     wait. Whatever record a kick is handed, the thread it wakes is
     one it found on a list under that list's lock.
-  the turnstile's (concurrency/turnstile.c, turnstile_wakeone;
-    emitted), which is the adaptive lock's. Proved,
-    concurrency/turnstile_wakers.lean, `wake_takes_one` and
-    `queued_in_block`, the same two statements of a lock's FIFO.
+  the turnstile's (concurrency/lendlock2.c, turnstile_wakeone;
+    emitted), which is the adaptive lock's. SINCE THE LENDING
+    SWITCH (Linear PEB-1099, 2026-12-04) the kernel's turnstile
+    is the lending lock's, by priority level, and what is proved
+    of ITS wake is concurrency/lendlock2_sleep.lean's `popped`
+    (the thread a release has popped is in its sleep loop on the
+    popper's lock, BLOCKED) and `asleep_above` (a thread whose
+    `on` word names a lock is in its own block on that lock),
+    with lendlock2_lists.lean's `wake_finds_blocked`: under
+    sequential consistency, on at most 8 CPUs, and not said in
+    one statement of the discipline's shape (that no other waker
+    has the thread in hand is the chain lock's exclusion,
+    lendlock2_step.lean's chain_exclusive, read beside them). The
+    two statements this line stood on before,
+    concurrency/turnstile_wakers.lean's `wake_takes_one` and
+    `queued_in_block`, are of the first-in-first-out turnstile
+    the kernel linked until then, a model since. WEAKER than it
+    was: no x86-TSO form, a bound on the CPUs, and a reading
+    where there was one theorem (concurrency/INVARIANTS.md, "The
+    adaptive lock's contract", WHAT THE SWITCH WEAKENS, (4)).
   the stub's (time/handoff.c, handoff_post; emitted), of a thread
     that may be doing anything. Its three targets, a CPU's timer
     thread and the serial and keyboard threads, run handoff_loop,
@@ -151,7 +167,7 @@ The reaper and the adaptive lock's spin load a state word and wake
 nothing; the second reads the word of an owner that may have exited,
 which is sound because a record is never returned to the slab.
 
-What joins the token to a sleep queue's list or a turnstile's FIFO is
+What joins the token to a sleep queue's list or a turnstile's is
 that the module's theorem has the discipline's shape, read at the
 call of sched_wake; no program has the queues and thread_exit both.
 That a thread enrols only at its switch is "Blocking across CPUs"
@@ -201,7 +217,10 @@ token is its own from its mark to thread_free (`exit_holds_token`,
 and two wakers never hold one thread (`hand_exclusive`). That it is
 on no turnstile chain or sleep queue is then the two queues' own
 theorems (a thread on one is in its wait), not a theorem of one
-program; thread_free panics on a turnstile in use.
+program; thread_free panics on a turnstile in use, and, since the
+lending switch (PEB-1099), on a thread that exits enrolled on a
+lock or lent a level (threads/thread_alloc_unit.c: the zeroing of
+its lending counts is the proofs' initial state only then).
 
 The same of the scheduler's real program with a thread's making and
 its end in it, and no discipline assumed of the run (life2_thm.lean,
@@ -360,7 +379,22 @@ what thread_may_block answers is trusted (thread_alloc_unit.c). Its
 mask is the CPU's index and three loads of its block (current, idle,
 preempt_count), no store, no loop, by reading; no model has it. A
 creator that may not block and finds the cache empty is answered
-THREAD_NONE (until 2026-11-15 it stopped inside thread_alloc). The
+THREAD_NONE (until 2026-11-15 it stopped inside thread_alloc). THE
+RULE THAT FOLLOWS, for whoever makes threads at boot: a creator
+that runs under preempt_disable (the timer threads', the serial and
+keyboard threads' and the network device's, each pinned with its
+interrupt routed in one stretch; devices/virtio/virtio_net.c makes
+the last of them) draws on the boot cache alone, and its caller,
+thread_new, panics when the cache is empty. So a boot-time selftest
+or exercise that makes kernel threads of its own must not have the
+cache empty when bring-up reaches such a creator: it waits for
+bring-up's last one before it makes its threads. The inversion
+judge does (arch/x86_64/boot/start.c, inv_bringup_done, since
+PEB-1099's S5, whose first gate panicked making the net thread
+after the judge's fifteen threads had drained the cache). The
+storm and requeue exercises and the spawner make threads without
+such a wait and have not been seen to fail; nothing but timing is
+known to protect them. The
 kernel's own creators that run before any user program can (bring-
 up, the boot exercise's threads, init's first) panic on that answer
 in thread_new; the one that runs while user programs do, which can
@@ -567,8 +601,8 @@ nothing checks the table against the code):
     sched_init                            preemption off; boot
   concurrency/xcall.c, xcall_prims.h,   preemption off (the      safe
     xcall_handlers.c                      call), masked (stubs)
-  concurrency/turnstile.c (current,     the chain's core lock    safe
-    block_lock)                           held: preemption off
+  concurrency/lendlock2.c's turnstile   the chain's core lock    safe
+    and walk (current, block_lock)        held: preemption off
   scheduler/sleepq.c block_lock store   the queue's core lock    safe
                                           held
   hal/user.c user_return_prepare,       masked                   safe
@@ -596,8 +630,9 @@ nothing checks the table against the code):
     (t = current)                         is taken                 mended
   hal/fpu_image.c copy_in_fpu, hal/     system calls             RACY,
     fpu.c fpu_area_init, fpu_area_copy                             mended
-  concurrency/adaptive.c                thread context, nothing  RACY,
-    adaptive_acquire (me, self)           held                     mended
+  concurrency/lendlock2.c               thread context, nothing  RACY,
+    adaptive_acquire (me, self),          held                     mended
+    adaptive_chain (current)
 
 What each racy read could do, the reader having moved between the
 loads. preempt_disable: the count of the CPU left is raised and never
@@ -622,6 +657,7 @@ program can only make the calls often. No boot or differential run
 has shown one. Mended means the read is thread_self() (or, for the
 count, masked) as of 2026-11-12; scheduler/sleepq.c's is the
 generator's spelling of `current[cpu]` (sleepq_gen.lean), the model
-unchanged. adaptive.c is emitted from concurrency/adaptive.lean,
-which is being re-proved by another row; its generator's spelling is
-that row's to change.
+unchanged. The adaptive lock's is its generator's spelling too
+(concurrency/lendlock2_gen.lean since the lending switch,
+PEB-1099: `current[me]` and `current[cpu]` print as thread_self()
+in the acquire, the chain's function, the block and the wake).

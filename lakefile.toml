@@ -18,8 +18,6 @@ defaultTargets = [
   "sigreturn_gen",
   "trap_gen",
   "corelock_gen",
-  "adaptive_gen",
-  "turnstile_gen",
   "lend_gen",
   "lendlock2_gen",
   "xcall_gen",
@@ -223,7 +221,6 @@ roots = [
   "concurrency.adaptive_bound",
   "concurrency.adaptive_call",
   "concurrency.adaptive_contract",
-  "concurrency.adaptive_gen",
   "concurrency.adaptive_live",
   "concurrency.adaptive_nest",
   "concurrency.adaptive_outlive",
@@ -359,7 +356,6 @@ roots = [
   "concurrency.turnstile2_fifo",
   "concurrency.turnstile2_export",
   "concurrency.turnstile_fifo",
-  "concurrency.turnstile_gen",
   "concurrency.turnstile_step",
   "concurrency.turnstile_tso",
   "concurrency.turnstile_wakers",
@@ -875,16 +871,6 @@ root = "arch.x86_64.hal.intr"
 name = "corelock_gen"
 srcDir = "."
 root = "concurrency.corelock_gen"
-
-[[lean_exe]]
-name = "adaptive_gen"
-srcDir = "."
-root = "concurrency.adaptive_gen"
-
-[[lean_exe]]
-name = "turnstile_gen"
-srcDir = "."
-root = "concurrency.turnstile_gen"
 
 [[lean_exe]]
 name = "lendlock2_gen"

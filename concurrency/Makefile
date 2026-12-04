@@ -1,7 +1,13 @@
 # Lockstep build for the concurrency directory's proved modules: the
-# core lock (corelock.lean -> corelock.c), the adaptive lock
-# (adaptive.lean -> adaptive.c) and the turnstile (turnstile.lean ->
-# turnstile.c; its lake build line also names lendlock_step.lean,
+# core lock (corelock.lean -> corelock.c) and the adaptive lock with
+# its turnstile and the walk that lends (lendlock2.lean ->
+# lendlock2.c, by lendlock2_gen.lean: the kernel's lock since the
+# lending switch, Linear PEB-1099). adaptive.lean and turnstile.lean,
+# the lock and the first-in-first-out turnstile the kernel linked
+# before it, emit nothing since: they stay as models, with the
+# clients' x86-TSO theorems of the program with their bodies. The
+# lending lock's lake build line names both and their families (and
+# lendlock_step.lean,
 # G8a's proofs of lendlock.lean, the lock with lending and the walk,
 # a model that emits nothing: PLAN.md, G8, G8r; and lendlock_lists.lean,
 # G8b's, with lendlock_flag.lean, which imports it, lendlock_view.lean
@@ -24,13 +30,13 @@
 # lendlock_abs_step.lean, the listing simulated by its test over
 # adaptive.lean's abstract turnstile, which imports lendlock_abs.lean;
 # and G8t's lendlock2_step.lean, the first invariant of lendlock2.lean,
-# the listing's twin among locks that die and records recycled, a
-# model that emits nothing; it imports lendlock2_data.lean, which
+# the listing's twin among locks that die and records recycled,
+# what lendlock2.c is printed from; it imports lendlock2_data.lean, which
 # lendlock2_regen.py writes from lendlock2_inv.lean; and PEB-1098's stage
 # one: lendlock2_apart.lean, lendlock2's acquire and release with
 # their names the lock's own, adaptive_lending.lean, those bodies
 # behind the adaptive lock's contract, and lendlock_text.lean, the
-# lending models' lock printing as adaptive.c; and PEB-1144's piece
+# lending models' lock printing as the previous lock did; and PEB-1144's piece
 # one: gatelock.lean, lendlock2's lock with a gate word that is
 # handed to a waiter that has lost, a model that emits nothing, and
 # adaptive_gate.lean, its bodies behind the adaptive lock's contract;
@@ -81,32 +87,27 @@ include $(ROOT)/mk/flags.mk
 .NOTPARALLEL:
 
 GEN  := $(ROOT)/.lake/build/bin/corelock_gen
-AGEN := $(ROOT)/.lake/build/bin/adaptive_gen
-TGEN := $(ROOT)/.lake/build/bin/turnstile_gen
 XGEN := $(ROOT)/.lake/build/bin/xcall_gen
 LGEN := $(ROOT)/.lake/build/bin/lend_gen
 LL2GEN := $(ROOT)/.lake/build/bin/lendlock2_gen
 MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Tactics.lean \
          $(ROOT)/model/Refine.lean $(ROOT)/model/Cut.lean $(ROOT)/model/Frame.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: corelock.o adaptive.o turnstile.o lend.o lendlock2.o xcall.o xcall_handlers.o
+all: corelock.o lend.o lendlock2.o xcall.o xcall_handlers.o
 
 $(GEN): corelock.lean corelock_gen.lean lockorder_bound.lean lockorder_held.lean lockorder_cost.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build corelock_gen concurrency.lockorder_cost
 
-$(AGEN): adaptive.lean adaptive_words.lean adaptive_step.lean adaptive_spec.lean adaptive_call.lean adaptive_present.lean adaptive_contract.lean adaptive_nest.lean adaptive_outlive.lean adaptive_live.lean adaptive_bound.lean adaptive_progress.lean adaptive_tso.lean adaptive_gen.lean corelock.lean $(MODEL) \
+# The lock the kernel linked before the lending switch: a model.
+ADAPTIVE_SRCS := adaptive.lean adaptive_words.lean adaptive_step.lean adaptive_spec.lean adaptive_call.lean adaptive_present.lean adaptive_contract.lean adaptive_nest.lean adaptive_outlive.lean adaptive_live.lean adaptive_bound.lean adaptive_progress.lean adaptive_tso.lean corelock.lean $(MODEL) \
          $(ROOT)/model/Progress.lean $(ROOT)/model/Count.lean $(ROOT)/model/Sim.lean $(ROOT)/model/Call.lean $(ROOT)/model/CallAt.lean $(ROOT)/model/Flag.lean $(ROOT)/model/Wait.lean \
          $(ROOT)/proc/mm_calls.lean
-	cd $(ROOT) && $(LAKE) build adaptive_gen concurrency.adaptive_live concurrency.adaptive_bound concurrency.adaptive_progress concurrency.adaptive_tso \
-	    concurrency.adaptive_contract concurrency.adaptive_present concurrency.adaptive_nest
 
 corelock.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@
 
-adaptive.c: $(AGEN)
-	$(AGEN) > $@.tmp && mv $@.tmp $@
-
-$(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean lendlock_regen.py \
+# The lending family, the gate-word models and the turnstiles' proofs.
+LEND_SRCS := lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean lendlock_regen.py \
          lendlock_view.lean lendlock_view_step.lean lendlock_lists.lean lendlock_flag.lean \
          lendlock_sleep.lean lendlock_quiet.lean lendlock_place.lean lendlock_fifo.lean \
          lendlock_move.lean lendlock_wake.lean lendlock_trace.lean \
@@ -143,7 +144,7 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
          $(ROOT)/model/Call.lean $(ROOT)/model/Flag.lean $(ROOT)/model/Wait.lean \
          lendlock2_regen.py \
          $(ROOT)/model/Clause.lean \
-         lend.lean turnstile.lean turnstile_step.lean turnstile_fifo.lean turnstile_wakers.lean turnstile_gen.lean \
+         lend.lean turnstile.lean turnstile_step.lean turnstile_fifo.lean turnstile_wakers.lean \
          turnstile2.lean turnstile2_inv.lean turnstile2_lem.lean turnstile2_fr.lean \
          turnstile2_step.lean turnstile2_step2.lean turnstile2_lock.lean turnstile2_w1.lean turnstile2_w3.lean \
          turnstile2_w3d.lean turnstile2_w4.lean turnstile2_w5.lean turnstile2_w5s.lean \
@@ -152,7 +153,30 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
          turnstile_tso.lean $(ROOT)/model/DRF.lean \
          corelock.lean $(MODEL) \
          $(ROOT)/model/Chain.lean $(ROOT)/model/Progress.lean
-	cd $(ROOT) && $(LAKE) build turnstile_gen concurrency.turnstile_fifo concurrency.turnstile_wakers \
+
+$(LGEN): lend.lean lend_scan.lean lend_gen.lean $(MODEL) $(ROOT)/model/Count.lean $(ROOT)/model/TSORun.lean \
+         $(ROOT)/model/Progress.lean $(ROOT)/model/Sim.lean \
+         lend_walk2.lean lend_walk2_inv.lean lend_walk2_step.lean lend_walk2_cover.lean \
+         lend_walk2_count.lean lend_walk2_scan.lean lend_walk2_level.lean lend_walk2_hop.lean \
+         lend_walk2_view.lean lend_walk2_epoch.lean lend_walk2_hopn.lean lend_walk2_warr.lean \
+         lend_walk2_warr_step.lean lend_walk2_exact.lean lend_walk2_scan_ep.lean \
+         lend_walk2_lends.lean \
+         $(ROOT)/model/Refine.lean $(ROOT)/model/Frame.lean
+	cd $(ROOT) && $(LAKE) build lend_gen concurrency.lend_scan concurrency.lend_walk2_exact \
+	  concurrency.lend_walk2_scan_ep concurrency.lend_walk2_lends
+
+lend.c: $(LGEN)
+	$(LGEN) > $@.tmp && mv $@.tmp $@
+
+# The lending lock's C (lendlock2.lean -> lendlock2.c, by
+# lendlock2_gen.lean; Linear PEB-1099): the kernel's adaptive lock.
+# The generator imports adaptive_lending.lean, the lending family's
+# leaf. Its lake line builds the proofs of the whole family, and of
+# the previous lock and turnstile, which no generator imports.
+$(LL2GEN): lendlock2_gen.lean $(ADAPTIVE_SRCS) $(LEND_SRCS)
+	cd $(ROOT) && $(LAKE) build lendlock2_gen concurrency.adaptive_live concurrency.adaptive_bound concurrency.adaptive_progress concurrency.adaptive_tso \
+	    concurrency.adaptive_contract concurrency.adaptive_present concurrency.adaptive_nest \
+	  concurrency.turnstile_fifo concurrency.turnstile_wakers \
 	  concurrency.turnstile2_lock concurrency.turnstile2_w1 concurrency.turnstile2_w3d \
 	  concurrency.turnstile2_w4 concurrency.turnstile2_w5s concurrency.turnstile2_w5h \
 	  concurrency.turnstile2_w5u concurrency.turnstile2_w6l concurrency.turnstile2_thm \
@@ -178,32 +202,6 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
 	  concurrency.adaptive_gate concurrency.gatelock_gate concurrency.gatelock_wake \
 	  concurrency.gatelock_whole concurrency.gatelock_waiter
 
-turnstile.c: $(TGEN)
-	$(TGEN) > $@.tmp && mv $@.tmp $@
-
-$(LGEN): lend.lean lend_scan.lean lend_gen.lean $(MODEL) $(ROOT)/model/Count.lean $(ROOT)/model/TSORun.lean \
-         $(ROOT)/model/Progress.lean $(ROOT)/model/Sim.lean \
-         lend_walk2.lean lend_walk2_inv.lean lend_walk2_step.lean lend_walk2_cover.lean \
-         lend_walk2_count.lean lend_walk2_scan.lean lend_walk2_level.lean lend_walk2_hop.lean \
-         lend_walk2_view.lean lend_walk2_epoch.lean lend_walk2_hopn.lean lend_walk2_warr.lean \
-         lend_walk2_warr_step.lean lend_walk2_exact.lean lend_walk2_scan_ep.lean \
-         lend_walk2_lends.lean \
-         $(ROOT)/model/Refine.lean $(ROOT)/model/Frame.lean
-	cd $(ROOT) && $(LAKE) build lend_gen concurrency.lend_scan concurrency.lend_walk2_exact \
-	  concurrency.lend_walk2_scan_ep concurrency.lend_walk2_lends
-
-lend.c: $(LGEN)
-	$(LGEN) > $@.tmp && mv $@.tmp $@
-
-# The lending lock's C (lendlock2.lean -> lendlock2.c, by
-# lendlock2_gen.lean; Linear PEB-1099). The generator imports
-# adaptive_lending.lean, the lending family's leaf, which $(AGEN)'s
-# rule builds. BUILT AND NOT LINKED until the lending switch: the
-# root Makefile compiles lendlock2.o in every build (`dark`) and
-# its link does not name it.
-$(LL2GEN): lendlock2_gen.lean lendlock2.lean adaptive_lending.lean $(AGEN) $(MODEL)
-	cd $(ROOT) && $(LAKE) build lendlock2_gen
-
 lendlock2.c: $(LL2GEN)
 	$(LL2GEN) > $@.tmp && mv $@.tmp $@
 
@@ -221,11 +219,8 @@ xcall_handlers.o: xcall_handlers.c xcall.h xcall_prims.h $(ROOT)/arch/x86_64/hal
                   $(ROOT)/vm/space.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-turnstile.o: turnstile.c turnstile.h turnstile_prims.h adaptive.h $(ROOT)/threads/thread.h
-	$(CC) $(CFLAGS) -c $< -o $@
-
 lendlock2.o: lendlock2.c lendlock2.h turnstile.h turnstile_prims.h lend.h adaptive.h \
-             $(ROOT)/threads/thread.h $(ROOT)/scheduler/ccb.h
+             $(ROOT)/threads/thread.h $(ROOT)/scheduler/ccb.h $(ROOT)/scheduler/sleepq.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 lend.o: lend.c lend.h lend_prims.h adaptive.h $(ROOT)/threads/thread.h $(ROOT)/scheduler/ccb.h
@@ -234,20 +229,12 @@ lend.o: lend.c lend.h lend_prims.h adaptive.h $(ROOT)/threads/thread.h $(ROOT)/s
 corelock.o: corelock.c corelock.h corelock_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-adaptive.o: adaptive.c adaptive.h adaptive_prims.h turnstile.h $(ROOT)/scheduler/sleepq.h \
-            $(ROOT)/threads/thread.h
-	$(CC) $(CFLAGS) -c $< -o $@
-
-check: $(GEN) $(AGEN) $(TGEN) $(LGEN) $(XGEN)
+check: $(GEN) $(LL2GEN) $(LGEN) $(XGEN)
 	$(GEN) | diff -u corelock.c -
 	@echo "corelock.c matches corelock.lean"
 	cd $(ROOT) && python3 -I test/lockorder/run.py
 	cd $(ROOT) && python3 -I test/lockorder/queue.py
 	cd $(ROOT) && python3 -I test/lockorder/held.py
-	$(AGEN) | diff -u adaptive.c -
-	@echo "adaptive.c matches adaptive.lean"
-	$(TGEN) | diff -u turnstile.c -
-	@echo "turnstile.c matches turnstile.lean"
 	cd $(ROOT) && python3 concurrency/lendlock_regen.py check
 	cd $(ROOT) && python3 concurrency/lendlock2_regen.py check
 	cd $(ROOT) && python3 concurrency/gatelock_regen.py check
@@ -260,6 +247,6 @@ check: $(GEN) $(AGEN) $(TGEN) $(LGEN) $(XGEN)
 	@echo "xcall.c matches xcall2.lean"
 
 clean:
-	rm -f corelock.o corelock.c.tmp adaptive.o adaptive.c.tmp turnstile.o turnstile.c.tmp lend.o lend.c.tmp lendlock2.o lendlock2.c.tmp xcall.o xcall.c.tmp xcall_handlers.o
+	rm -f corelock.o corelock.c.tmp lend.o lend.c.tmp lendlock2.o lendlock2.c.tmp xcall.o xcall.c.tmp xcall_handlers.o
 
 .PHONY: all check clean

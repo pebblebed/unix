@@ -9,7 +9,7 @@ vm/cow_thm.lean's theorems of the program with the LENDING acquire
 and release inlined (`progLend`; PEB-1099, S4b), carried from the
 program over the lock's specification by the lending bodies'
 contract (concurrency/adaptive_lending.lean, `lending_frame`), as
-vm/cow_ref.lean carries them to the present bodies. One pass over
+vm/cow_ref.lean carries them to the previous bodies. One pass over
 the abstract program (`respects_lend`: it reads nothing that is the
 lock's own, the lending bodies' names among them); no instruction
 of the program with the lending bodies is examined, and no pc of it
@@ -22,21 +22,22 @@ life (`count_mappings_lend`, `writable_single_lend`,
 step of `progLend`: the step is a stutter of the map, which keeps
 every kept word, or the abstract step at the mapped pc.
 
-Not stated here: that `progLend`, which is the contract's inlining
-of the abstract program, is the test written with the lending bodies
-(vm/cow_ref.lean's `test_inline`, of the present ones). The
-generators print the present bodies until the switch, so that
-statement is the switching piece's (PEB-1099, S5).
+`test_inline_lend`: `progLend` is the test written with the lending
+bodies as they enter the contract (`lendAcquire`, `lendRelease`:
+concurrency/lendlock2.lean's with their names made the lock's own,
+which concurrency/lendlock2_equiv.lean ties step for step to the
+program concurrency/lendlock2.c, the kernel's lock since the switch
+of PEB-1099, is printed from).
 
 The link to the TLB machine (vm/cow_ref_tlb.lean's `share_clean_c`)
 is carried by vm/cow_tlb_lend.lean, a module of its own because the
 two lemmas it stands on, of the abstract program, are in a module
-that imports the present bodies.
+that imports the previous bodies.
 Sequential consistency only: the x86-TSO theorems
-(vm/cow_ref_tso.lean) are of the present bodies (PEB-1125, part 2).
+(vm/cow_ref_tso.lean) are of the previous bodies (PEB-1125, part 2).
 
 This module imports the lending leaf and the abstract program only:
-it reaches nothing of the present bodies (tools/sealcheck.py) and
+it reaches nothing of the previous bodies (tools/sealcheck.py) and
 changes no statement of vm/cow_ref.lean.
 -/
 
@@ -49,6 +50,12 @@ variable {n : Nat} {s : Sys n}
 
 /-- The test with the lending lock's bodies inlined. -/
 def progLend : List Instr := compile (lendContract.inline (test absAcquire absRelease)) 0
+
+set_option maxRecDepth 100000 in
+/-- The program with the lending bodies is the abstract one with
+each call of the lock made the call of its lending body. -/
+theorem test_inline_lend : lendContract.inline (test absAcquire absRelease) = test lendAcquire lendRelease := by
+  decide +kernel
 
 /-- The lending contract's map for this program: every word and local
 but the lock's own kept, the pc map constructed from the statement. -/

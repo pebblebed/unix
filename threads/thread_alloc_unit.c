@@ -148,7 +148,7 @@ void thread_cache_init(void)
 }
 
 /* Make a published zombie's unit a fresh one: zero the record, keep
- * its turnstile and stack. Called by thread_free alone, which
+ * its turnstile, its stack and its count of enrolments. Called by thread_free alone, which
  * thread_reap calls with the zombie off both lists, BLOCKED and owned
  * by no CPU (thread_life_thm.lean, recycle_published,
  * recycle_unlisted). */
@@ -158,14 +158,37 @@ void thread_unit_reset(struct thread *t)
     void *stack = t->stack;
     struct exec_buf *exec = t->exec;
     void *fpu = t->fpu;
+    /* The count of the record's settings-out to sleep and to wake is
+     * KEPT across its lives, as concurrency/lendlock2.lean's
+     * `recycle` keeps it: a walker that read the count and the lock
+     * of a sleeper, let its chain lock go and took the next, takes
+     * the two words read again and equal to mean the same wait. A
+     * count zeroed here could come back to the value read in a new
+     * thread's wait on the same lock, and the walker would move a
+     * thread it never looked at (the fault of PLAN.md, G8s, found in
+     * the model's simulator: its variant `zero` fails). */
+    uint64_t ep = t->ep;
     if (ts == NULL || ts->sobj != NULL || ts->waiters != 0)
         panic("thread %lu exited with its turnstile in use", t->tid);
+    /* The zeroing below is the lending record's initial state only
+     * if nothing lends to the thread and it is enrolled nowhere: a
+     * lock that still named it would later give a level back into
+     * counts that had forgotten it (concurrency/lend.h). The lending
+     * lock's theorems say no lock does once its holder has released
+     * (concurrency/INVARIANTS.md, "Priority is lent"), of the model's
+     * threads; this is the same of the kernel's, checked. */
+    if (t->on != NULL)
+        panic("thread %lu exited enrolled on a lock", t->tid);
+    for (unsigned p = 0; p < LEND_LEVELS; p++)
+        if (t->lent[p] != t->back[p])
+            panic("thread %lu exited lent level %u", t->tid, p);
     memset(t, 0, sizeof *t);
     memset(ts, 0, sizeof *ts);
     t->ts = ts;
     t->stack = stack;
     t->exec = exec;
     t->fpu = fpu;
+    t->ep = ep;
 }
 
 /* The reaper: a pass every REAP_TICKS, and again after a yield while

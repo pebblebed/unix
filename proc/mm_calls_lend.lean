@@ -10,21 +10,22 @@ lock, of the program with the LENDING acquire and release inlined
 (`progLend`; PEB-1099, S4b), carried from the program over the lock's
 specification by the lending bodies' contract
 (concurrency/adaptive_lending.lean, `lending_frame`), as
-proc/mm_calls_c.lean carries them to the present bodies: with one mm
+proc/mm_calls_c.lean carries them to the previous bodies: with one mm
 lock a space no call reaches a panic (`one_lock_never_bad_lend`) and
 none runs an emitted call on an untouched entry
 (`one_lock_never_untouched_lend`). One pass over the abstract program
 (`respects_lend`); no instruction of the program with the lending
 bodies is examined, and no pc of it is named by its number.
 
-Not stated here: that `progLend`, which is the contract's inlining
-of the abstract program, is the client written with the lending
-bodies (proc/mm_calls_c.lean's `client_inline`, of the present
-ones). The generators print the present bodies until the switch, so
-that statement is the switching piece's (PEB-1099, S5).
+`client_inline_lend`: `progLend` is the client written with the lending
+bodies as they enter the contract (`lendAcquire`, `lendRelease`:
+concurrency/lendlock2.lean's with their names made the lock's own,
+which concurrency/lendlock2_equiv.lean ties step for step to the
+program concurrency/lendlock2.c, the kernel's lock since the switch
+of PEB-1099, is printed from).
 
 This module imports the lending leaf and the abstract program only:
-it reaches nothing of the present bodies (tools/sealcheck.py) and
+it reaches nothing of the previous bodies (tools/sealcheck.py) and
 changes no statement of proc/mm_calls_c.lean. Sequential consistency
 only (PEB-1125, part 2, for x86-TSO).
 -/
@@ -36,6 +37,12 @@ open Model Concurrency.Adaptive.Spec
 
 /-- The program with the lending lock's bodies inlined. -/
 def progLend : List Instr := compile (lendContract.inline (client absAcquire absRelease MM)) 0
+
+set_option maxRecDepth 100000 in
+/-- The program with the lending bodies is the abstract one with
+each call of the lock made the call of its lending body. -/
+theorem client_inline_lend : lendContract.inline (client absAcquire absRelease MM) = client lendAcquire lendRelease MM := by
+  decide +kernel
 
 variable {n : Nat}
 

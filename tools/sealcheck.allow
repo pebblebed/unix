@@ -1,17 +1,47 @@
-# tools/sealcheck.py's allow-list: every module that imports the
-# adaptive lock's real bodies (concurrency/adaptive.lean), directly or
-# through another module, as `KIND MODULE reason`. What a change of a
-# real body builds again is this list and concurrency.adaptive itself;
-# a module not here cannot name an instruction of the lock. KIND is
-# family, carry, table or below (tools/sealcheck.py says what each
-# means; PLAN.md, "x-seal-lock-2, piece 1", has the measurement: three
-# changes of the bodies behind the unchanged contract). A module that
-# imports the real bodies and is not here fails the check; so does an
-# entry that names no such module.
+# tools/sealcheck.py's allow-list, in two parts (tools/sealcheck.py
+# says what each kind means and what was measured).
+#
+# [kernel]: every module that imports the KERNEL'S real bodies, the
+# lending lock (concurrency/lendlock2.lean; Linear PEB-1099), directly
+# or through another module, and is not of the lock's own family by
+# its name. As `KIND MODULE reason`, KIND carry or below.
+#
+# [previous]: every module that imports the PREVIOUS real bodies
+# (concurrency/adaptive.lean, the lock the kernel linked before the
+# lending switch; a model since, which emits nothing). As `KIND
+# MODULE reason`, KIND family, carry, table or below. Where an entry
+# says "the real bodies" it means those. A module here says nothing
+# of the kernel's lock unless it is in [kernel] too.
+#
+# A module that imports either pair and is not named in its part
+# fails the check; so does an entry that names no such module.
+
+[kernel]
+
+carry devices.tty.ldisc_lend the terminal's section at the lending bodies: the section through the lending contract's map, its ends by the forward map (entL, exitL); no pc named by number
+carry files.calls_fdg_lend the joined program with the lending bodies and its refinement of the one over the lock's specification, by lending_client; test_inline_lend says it is the test written with those bodies
+carry files.calls_fdg_inv_lend the joined program's nine theorems at the lending bodies, composed with calls_fdg_ci's of the program over the lock's specification; also in [previous], for calls_fdg_ci
+carry files.fdg_lend the descriptor table's theorems at the lending bodies, by lending_client and lending_frame; no listing written out
+carry files.fdg_thm_lend the descriptor table's theorems read off fdg_lend's refinement through the lending contract's map
+carry files.fscontext_lend the context's theorems at the lending bodies, by the lending contract; no listing written out
+carry files.tmpfs_held_lend the tmpfs count's theorems at the lending bodies; inside a call of the name lock is said through the map (inNameLockL)
+carry files.unmasked_lend fscontext's and fdg's listings with the lending bodies never mask: each an evaluation of the listing
+carry files.vcount_lend the vnode count's theorems at the lending bodies, by a contract of three calls with the lending bodies renamed (vcLend); no pc of the listing named
+carry memory_management.page_alloc.frame_lend the frame allocator's theorems at the lending bodies, by the lending contract; no pc of the listing named
+carry memory_management.slab_alloc.slab_lend the slab's eight theorems at the lending bodies, read through the lending contract's map; also in [previous], for slab_thm's lemmas of the abstract program
+carry proc.mm_calls_lend the callers' discipline at the lending bodies; the panics and the untouched entry are said through the map
+carry proc.mm_lend the mm's theorems at the lending bodies; inside a call of the lock is said through the map (inLockL)
+carry vm.cow_lend copy-on-write's theorems at the lending bodies; the write-protect and the clear are said through the map
+carry vm.cow_tlb_lend copy-on-write's link to the TLB machine at the lending bodies: share_clean_lend through the lending contract's map; also in [previous], for cow_ref_tlb's lemmas of the abstract program
+carry vm.kva_lend the kernel map's theorems at the lending bodies, by the lending contract; unmap_clean_lend through the map
+carry vm.space_lend a space's theorems at the lending bodies, by the lending contract; unmap_clean_lend and its like through the map
+
+below Guarantees restates the clients' theorems at the lending bodies (the `*_lend` modules) as the kernel's statement since the lending switch; names no pc of an inlined listing itself; also in [previous], for the x86-TSO forms it still cites
+
+[previous]
 
 family concurrency.adaptive_bound the lock's own: its bounds, counted in its instructions
 family concurrency.adaptive_call the leaf: the real bodies' maps, the contract's data and its one check; the counter's section is said through the map
-family concurrency.adaptive_gen the lock's own: prints adaptive.c from the real bodies
 family concurrency.adaptive_live the lock's own: its liveness lemmas
 family concurrency.adaptive_present the second leaf: the present bodies meet the contract's statements
 family concurrency.adaptive_progress the lock's own: a wanted lock is taken within ACQ_MAX
@@ -19,7 +49,7 @@ family concurrency.adaptive_step the lock's own: the step theorem over its progr
 family concurrency.adaptive_tso the lock's own: its bounds over x86-TSO runs
 family concurrency.lendlock_abs the first lending listing (lendlock.lean) against the present lock: simulated by its test over adaptive.lean's abstract turnstile (tsBlock, tsWake, countEnr), so of the real module by what it says
 family concurrency.lendlock_abs_step the step theorem of that simulation, over lendlock_abs
-family concurrency.lendlock_text the lending models' locks, and lendlock2's bodies renamed apart, print as adaptive.c: equations with the real bodies' text, cut out of lendlock.lean and lendlock2.lean so that those import nothing of the real lock (PEB-1098, stage one)
+family concurrency.lendlock_text the lending models' locks, and lendlock2's bodies renamed apart, print the C the previous lock's acquire and release printed: equations with those bodies' text, cut out of lendlock.lean and lendlock2.lean so that those import nothing of the previous lock (PEB-1098, stage one)
 
 carry devices.tty.ldisc_real the terminal's section at the real bodies: the section through the map, its ends by the forward map (entC, exitC), recipe 13's region between them; no pc named by number
 carry devices.tty.ldisc_tso x86-TSO of the terminal's lock: its section through the map, its check an evaluation of the listing
@@ -59,7 +89,7 @@ table files.fdg_ctab the descriptor table's inlined listing and its map's trie w
 table files.fdg_tso_key the footprint's check down fdg_ctab's written listing, cut in chunks of a hundred by its length 3211; written again by tools/ctab.py
 table tools.ctab.Print the printer tools/ctab.py runs: reads the two inlined programs and their maps from the built tree; run by that script, built by no make
 
-below Guarantees restates theorems of the modules above, the descriptor table's x86-TSO forms among them; names no pc of an inlined listing itself
+below Guarantees restates two x86-TSO theorems of the joined program with the previous bodies (calls_fdg_tso: freed_unheld_tso, call_live_tso) and says in their row that they are not of the kernel's lock; its theorems under sequential consistency are the lending carries' ([kernel]); names no pc of an inlined listing itself
 below files.calls_fdg_ci the calls' theorems at the joined program; imports fdg_tso for one lemma about kept locals (klocs_kept)
 below files.calls_fdg_inv the calls' theorems at the real bodies, over calls_fdg_ci
 below files.fd_gen prints fd.c, with the abstract bodies; imports fdg_tso so that no C is printed from a failed proof

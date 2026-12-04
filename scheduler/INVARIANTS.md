@@ -140,7 +140,13 @@ contract, the lending lock, a seal. Every statement here is of
 scheduler/whole4.lean's program, the loop the kernel runs with the
 kernel's enqueue (sched_enqueue_lent) at its three sites, on n <=
 NCPU CPUs, twelve threads, NPRIO = 4, lending off, unless it says
-"of the loop before". Bounds are in steps of the CPUs waited on, by
+"of the loop before". SINCE THE LENDING SWITCH (Linear PEB-1099,
+2026-12-04) THE KERNEL LENDS: beside this loop, a thread that
+blocks on an adaptive lock requeues the thread it lends to
+(lend_changed, sched_relevel, sched_requeue_lent), which no
+program of this page has. So each statement here is of the kernel
+only as far as it does not depend on who else takes a queue's
+lock; "With lending on", below, says which do. Bounds are in steps of the CPUs waited on, by
 name; scheduler/Guarantees.lean restates each theorem in full.
 Not a seal: nothing here hides the program from a proof above it.
 
@@ -251,8 +257,9 @@ Who takes what from here.
   and better" below and in concurrency/INVARIANTS.md, "The adaptive
   lock's contract". It CANNOT
   yet take the requeue beside the pass (whole3_q's family is of
-  sched_requeue, which nothing calls): that is the lending switch's
-  own lemma. RQ_UNDER is re-stated for a lender (PEB-1099,
+  sched_requeue, which nothing calls): that lemma was the lending
+  switch's to bring and the switch (PEB-1099, 2026-12-04) was made
+  WITHOUT it, on the owner's word; it is owed. RQ_UNDER is re-stated for a lender (PEB-1099,
   2026-12-04; concurrency/LOCKORDER, "Lending"): an unmasked
   caller may take a queue's lock over RQ_UNDER_LENT = 2
   sleep-queue locks, a pass keeps RQ_UNDER = 1 and its bound. A
@@ -331,16 +338,24 @@ Of it, since G8p's second part (2026-11-28):
   is (3), its enqueue outside a pass is (4), and the heads that
   take the callout lock have the checker's terms
   (arch/x86_64/INVARIANTS.md, INTR_OFF_MAX).
-With lending off, as the tree is: no lock lends and nothing calls
-sched_requeue_lent but the boot test's exercise. (1) and (2) hold
+With lending on, as the tree is since the lending switch
+(PEB-1099, 2026-12-04): every blocker on an adaptive lock is a
+lender, and calls sched_requeue_lent through sched_relevel, under
+its lock's chain lock and at a hop one more. (1) and (2) hold
 whatever the lending counts hold. (3) and (4) are stated for a
 symbolic cost of a tenure, `core`, under the hypothesis that it is
 at least the loop's own longest (CORE = 53, the pick's; the enqueue's
 is 40, `enqueue_tenure_le_core`); a lender's requeue is a tenure of
-63 by its own program's count, and that its steps keep the pass's
-ranking is a lemma the lending switch owes (PEB-1098, PEB-1099):
-the switch changes `core` and proves no step of the loop's CPUs
-again, and proves the lender's.
+63 by its own program's count (runqueue3_bound.lean,
+requeue_section_bounded), taken by an UNMASKED thread, so longer
+by whatever interrupts it. NOT PROVED (PEB-1165), and (3) and (4)
+are of the kernel only under it: that a lender's steps keep the pass's
+ranking, with `core` at least the requeue's tenure and the
+lender's interruptions counted. The switch was to change `core`
+and prove the lender's steps; it changed neither (PEB-1098,
+PEB-1099), so the pass's bound as a NUMBER is of the kernel
+before the switch (the root INVARIANTS.md, "Stubs are bounded",
+says the same of INTR_OFF_MAX).
 
 The loop refines the loop before it. whole4.lean's program is
 whole3.lean's with 41 instructions that write only what whole3 does
@@ -506,8 +521,12 @@ is counted; and the schedule is the tick's, sched TS, with the
 budget as one discipline (`schedPrio`), from the start of the run:
 the state the count begins at is reached by a run of that discipline
 whose budget is A at both ends, so that run had no arrival at a
-better level either. Not assumed: anything of lending, which is off;
-a requeue, which this program has none of. prio_bounded_top: at
+better level either. Not assumed: anything of lending, which was
+off when this was proved and is on since PEB-1099's switch; a
+requeue, which this program has none of and the kernel now makes
+(so of the kernel this bound needs, beside its own hypotheses,
+that no requeue moves a thread ahead of the one counted: the
+arrivals A count wakes at better levels, not requeues to them). prio_bounded_top: at
 level 0 of the pinned queue nothing is better, and every schedule of
 sched TS keeps a budget of 0, so (p + 2) * (LIVE_MAX n TS + 1) holds
 there with no hypothesis on arrivals. prio_fair: where every CPU
@@ -809,7 +828,8 @@ the return from interrupt honouring need-resched.
 Queued at the level lent (PLAN.md, G8o; the run queue's third
 family, scheduler/runqueue3.lean, emitted as runqueue3.c: the
 kernel's enqueue since G8p's flip of 2026-11-16, its requeue called
-by no lock while lending is off; see "not yet" below). A thread's
+by every lender since the lending switch, PEB-1099, 2026-12-04;
+see "not yet" below). A thread's
 level is its base or a better level lent to it, as its lending
 counts say (concurrency/INVARIANTS.md, "Priority is lent"); the
 counts move under chain locks, no run queue lock held, and the mover
@@ -863,7 +883,8 @@ thread above what its queue's CPU is running does not send that
 CPU a reschedule interrupt: "Preemption is bounded" below is not
 yet kept across a loan.
 Not yet: sched_enqueue_home calls sched_enqueue_lent (G8p), and
-lend_changed is still empty, there being no lender. The loop with
+lend_changed is sched_relevel since PEB-1099 (S4), with the lending
+lock its caller since the switch (S5). The loop with
 this enqueue at its three sites is whole4.lean's; what is proved of
 it and what is still of whole3.lean's text is "What the kernel
 runs" at the head of these Guarantees (the pass's bound, where a
@@ -920,8 +941,9 @@ it was last queued at (qlv); the heads are read with no lock, one
 aligned load each, on the CPU that alone adds to those queues, so a
 read is stale only by a stealer's pop: one pass that finds nothing
 better, which keeps the thread or picks a worse level that the next
-tick mends. With lending on, a requeue from another CPU can raise a
-queued thread after the look: one more tick.
+tick mends. With lending on (it is, since PEB-1099's switch), a
+requeue from another CPU can raise a queued thread after the look:
+one more tick.
 Backing: trusted C, read (arch/x86_64/INVARIANTS.md, STUB_MAX's
 line); the stub with these lines in it is bounded by a theorem
 (arch/x86_64/hal/timer_stub.lean, timer_stub_bounded: STUB_TICK_MAX);

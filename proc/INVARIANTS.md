@@ -343,7 +343,16 @@ theorems to the program with the real bodies inlined
 (`lock_outlives_c`). Carried to the LENDING bodies too (PEB-1099,
 S4b; proc/mm_lend.lean, and proc/mm_calls_lend.lean for "One mm a
 space"'s two theorems), sequential consistency only: the x86-TSO
-theorems stay of the present bodies (PEB-1125, part 2). The callers are not emitted: the test is read
+theorems stay of the present bodies (PEB-1125, part 2). SINCE THE
+LENDING SWITCH (PEB-1099, S5, 2026-12-04) THE LENDING BODIES ARE
+THE KERNEL'S LOCK: `lock_outlives_lend` and the `_lend` forms are
+the theorems of what the kernel links (Guarantees.lean cites
+them), and `lock_outlives_c` is of the previous lock's bodies, a
+model. The mm's own theorems are over the lock's specification
+and keep their x86-TSO forms; of the program with the kernel's
+lock inlined there is sequential consistency only
+(concurrency/INVARIANTS.md, "The adaptive lock's contract", WHAT
+THE SWITCH WEAKENS, (1)). The callers are not emitted: the test is read
 from them, and what it takes from them is the list below. On
 executions: proc/mm_ref_sim.py runs the program's listing as
 proc/mm.lean has it and the roles and per-CPU clauses as

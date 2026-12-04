@@ -8,7 +8,7 @@ import files.vcount_inv
 The joined count of files/vcount.lean, of the program with the
 LENDING acquire and release and vnode.c's own `vnode_put` inlined
 (`progLend`; PEB-1099, S4b): files/vcount_c.lean's four theorems,
-which are of the present bodies, stated of the lending ones
+which are of the previous bodies, stated of the lending ones
 (`vnode_count_lend`, `freed_unnamed_lend`, `named_live_lend`,
 `held_live_lend`) in the same statements, with this module's map
 for that one's.
@@ -33,16 +33,22 @@ own, the model's are the CPU's. Here both lending bodies are renamed
 name. The renaming's five functions are vcount_c.lean's `rn` to
 `rnS`, written again here (`rnl` to `rnlS`) only because this module
 does not import that one; they say nothing of either lock, and the
-switch (PEB-1099, S5) leaves one copy.
+clean-up behind the switch (PEB-1099, S7) leaves one copy, with
+`relinkL`, which is vcount_c.lean's `relink`: a module both import,
+which builds the previous bodies' clients again and so is not the
+switching piece's.
 
-Not stated here: that `progLend`, which is the contract's inlining
-of the abstract program, is the test written with the lending bodies
-and vnode.c's `vnode_put` relinked (vcount_c.lean's `test_inline`
-and `testC`, of the present ones). The generators print the present
-bodies until the switch, so that statement is the switching piece's.
+`test_inline_lend`: `progLend` is `testLend`, the test written with
+the lending bodies as they enter the contract, renamed, and
+vnode.c's `vnode_put` relinked (vcount_c.lean's `test_inline` and
+`testC`, of the previous ones). The lending bodies are
+concurrency/lendlock2.lean's with their names made the lock's own,
+which concurrency/lendlock2_equiv.lean ties step for step to the
+program concurrency/lendlock2.c, the kernel's lock since the switch
+of PEB-1099, is printed from.
 
 This module imports the lending leaf and files/vcount_inv.lean only:
-it reaches nothing of the present bodies (tools/sealcheck.py) and
+it reaches nothing of the previous bodies (tools/sealcheck.py) and
 changes no statement of vcount_c.lean. Sequential consistency only.
 -/
 
@@ -122,6 +128,31 @@ theorem vcLend_ok : vcLend.ok = true := by decide +kernel
 /-- The program with the lending lock's bodies and vnode.c's
 `vnode_put` inlined. -/
 def progLend : List Instr := compile (vcLend.inline (test absAcquire absRelease)) 0
+
+/-- The statement with vnode.c's `vnode_put` inlined at fscontext's
+calls of it: vcount_c.lean's `relink`. -/
+def relinkL : Stmt → Stmt
+  | .seq a b => .seq (relinkL a) (relinkL b)
+  | .ite c t e => .ite c (relinkL t) (relinkL e)
+  | .«while» c b => .«while» c (relinkL b)
+  | .call txt b => if txt = "vnode_put(f)" then .call txt (Vn.vnodePutS "f") else .call txt (relinkL b)
+  | .ghost b => .ghost (relinkL b)
+  | .block b => .block (relinkL b)
+  | s => s
+
+/-- vcount.lean's test over the lending bodies, as vcount_c.lean's
+`testC` is over the previous ones. -/
+def testLend : Stmt :=
+  .seq Concurrency.Adaptive.initCpu
+  (.«while» .tt (.seq (.assign "f" (.lit 0)) (.seq (.choose "side" (.lit 2))
+     (.ite (.eq (.var "side") (.lit 0)) (bodyOf Vn.test)
+       (relinkL (bodyOf (Fsc.test (rnlS lendAcquire) (rnlS lendRelease))))))))
+
+set_option maxRecDepth 100000 in
+/-- The program with the lending bodies is the abstract one with
+each call of a callee made the call of its real body. -/
+theorem test_inline_lend : vcLend.inline (test absAcquire absRelease) = testLend := by
+  decide +kernel
 
 /-- The contract's map for this program: every word and local but
 the lock's own kept, the pc map constructed from the statement. -/

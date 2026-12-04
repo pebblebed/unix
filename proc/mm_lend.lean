@@ -9,7 +9,7 @@ proc/mm_thm.lean's lifetime theorem of the program with the LENDING
 acquire and release inlined (`progLend`; PEB-1099, S4b), carried from
 the program over the lock's specification by the lending bodies'
 contract (concurrency/adaptive_lending.lean, `lending_frame`), as
-proc/mm_c.lean carries it to the present bodies. One pass over the
+proc/mm_c.lean carries it to the previous bodies. One pass over the
 abstract program (`respects_lend`: it reads nothing that is the
 lock's own, the lending bodies' names among them); no instruction of
 the program with the lending bodies is examined.
@@ -20,17 +20,18 @@ an mm that is allocated. `group_mm_live_lend` is the words' theorem.
 "Inside a call of the lock" is said through the contract's map
 (`inLockL`), so no pc of the inlined program is named by its number.
 
-Not stated here: that `progLend`, which is the contract's inlining
-of the abstract program, is the test written with the lending bodies
-(proc/mm_c.lean's `test_inline`, of the present ones). The
-generators print the present bodies until the switch, so that
-statement is the switching piece's (PEB-1099, S5).
+`test_inline_lend`: `progLend` is the test written with the lending
+bodies as they enter the contract (`lendAcquire`, `lendRelease`:
+concurrency/lendlock2.lean's with their names made the lock's own,
+which concurrency/lendlock2_equiv.lean ties step for step to the
+program concurrency/lendlock2.c, the kernel's lock since the switch
+of PEB-1099, is printed from).
 
 This module imports the lending leaf and the abstract program only:
-it reaches nothing of the present bodies (tools/sealcheck.py), and
-it changes no statement of proc/mm_c.lean, which stays the theorem
-of the kernel's lock until the switch. Sequential consistency only:
-the x86-TSO theorems are of the present bodies (PEB-1125, part 2).
+it reaches nothing of the previous bodies (tools/sealcheck.py), and
+it changes no statement of proc/mm_c.lean, which is the theorem
+of the previous lock. Sequential consistency only:
+the x86-TSO theorems are of the previous bodies (PEB-1125, part 2).
 -/
 
 set_option warningAsError true
@@ -40,6 +41,12 @@ open Model Concurrency.Adaptive.Spec
 
 /-- The program with the lending lock's bodies inlined. -/
 def progLend : List Instr := compile (lendContract.inline (test absAcquire absRelease)) 0
+
+set_option maxRecDepth 100000 in
+/-- The program with the lending bodies is the abstract one with
+each call of the lock made the call of its lending body. -/
+theorem test_inline_lend : lendContract.inline (test absAcquire absRelease) = test lendAcquire lendRelease := by
+  decide +kernel
 
 variable {n : Nat} {s : Sys n}
 

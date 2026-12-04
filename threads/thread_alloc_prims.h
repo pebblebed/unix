@@ -28,9 +28,11 @@ extern struct thread *thread_cache_head;
  * thread_may_block(); thread_cache_init at boot, from a thread). */
 struct thread *thread_unit_new(void);
 
-/* Zero a unit's record, keeping its turnstile, stack and frames;
- * panics if the turnstile is in use. To the model nothing: it writes
- * no word of the cache. */
+/* Zero a unit's record, keeping its turnstile, stack and frames and
+ * its count of enrolments (t->ep: the lending lock's walk compares
+ * two readings of it, across the record's lives); panics if the
+ * turnstile is in use, the thread enrolled on a lock or lent a
+ * level. To the model nothing: it writes no word of the cache. */
 void thread_unit_reset(struct thread *t);
 
 /* Generated (thread_alloc.c). */

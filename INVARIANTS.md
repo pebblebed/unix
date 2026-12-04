@@ -167,7 +167,19 @@ system call's edge (27). The terms by reading other than that return and the dis
 pair are as counted before and are to be re-derived (PEB-1128).
 Conditional on: a kernel whose checker has not panicked (it asserts
 what the count needs of the locks a CPU holds); lending off; the
-hardware's terms. arch/x86_64/INVARIANTS.md, INTR_OFF_MAX, has every
+hardware's terms. SINCE THE LENDING SWITCH (Linear PEB-1099,
+2026-12-04) THE KERNEL LENDS, SO THAT CONDITION DOES NOT HOLD AND
+THE NUMBER IS NOT A BOUND OF THE KERNEL AS LINKED: it is of the
+kernel of 3 December. What lending adds that no term counts: a
+lender (a thread blocking on an adaptive lock, unmasked) requeues
+the thread it lends to under that thread's run-queue lock
+(sched_relevel), a tenure a masked pass can wait behind, 63 steps
+by the requeue's own count where the pass's term took 53, longer by
+whatever interrupts the lender; and that the requeue's steps keep
+the pass's ranking is a lemma not proved (PEB-1165;
+scheduler/INVARIANTS.md,
+"What the scheduler promises upward"). The expression's shape
+stands; its pass term is owed again. arch/x86_64/INVARIANTS.md, INTR_OFF_MAX, has every
 term with its theorem or its lines and day. The 6 924 this file's
 readers knew was of the enqueue before 2026-11-16, of no checker,
 and of a return to ring 3 whose callees were in no term.

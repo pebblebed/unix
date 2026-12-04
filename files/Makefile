@@ -338,7 +338,7 @@ flight.c: $(FLGEN)
 # invariant, its step theorem (unixname_step.lean, written by
 # unixname_mkstep.py from unixname_custom.py) and what they say of a
 # run (unixname_thm.lean, which unixname_gen imports) -> unixname.c;
-# the lock is concurrency/adaptive.c's by its specification; the
+# the lock is the adaptive lock's by its specification; the
 # pool's storage, the comparison of names and the wake are
 # unix_glue.c's (unixname_prims.h), trusted.
 $(UNGEN): unixname.lean unixname_inv.lean unixname_step.lean unixname_thm.lean unixname_gen.lean $(MODEL) \

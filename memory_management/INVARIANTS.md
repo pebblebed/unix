@@ -135,7 +135,17 @@ inlined), under sequential consistency only: the x86-TSO theorems
 stay of the present bodies (PEB-1125, part 2). The slab's eight
 (slab_alloc/slab_thm.lean, from `objects_disjoint` to
 `section_bounded`) are carried so too, by slab_alloc/slab_lend.lean
-(`objects_disjoint_lend` and the rest).
+(`objects_disjoint_lend` and the rest). SINCE THE LENDING SWITCH
+(PEB-1099, S5, 2026-12-04) THE LENDING BODIES ARE THE KERNEL'S
+LOCK: the `_lend` forms are the theorems of what the kernel links
+(Guarantees.lean cites them), and frame_c.lean's, slab_thm.lean's,
+frame_tso.lean's and slab_tso.lean's are of the previous lock's
+bodies, a model. Of the kernel's frame allocator and slab with
+their lock inlined there is sequential consistency only
+(concurrency/INVARIANTS.md, "The adaptive lock's contract", WHAT
+THE SWITCH WEAKENS, (1)). The slab's section bound is of the
+slab's own instructions and none of the lock's, with either
+bodies.
 
 Share count (page_alloc/share.lean -> share.c, emitted). frame_share
 takes a reference and is called only by a holder of one; frame_drop
@@ -254,6 +264,10 @@ real lock, `section_bounded`, counting the steps whose image under the
 pc map moves, the lock's own stutters not counted), plus the frame
 allocator's inside a grow or a return.
 
+[SINCE THE LENDING SWITCH, PEB-1099, 2026-12-04: the x86-TSO theorem
+cited next is of the program with the PREVIOUS lock's bodies, a
+model; of the kernel's lock there is sequential consistency only.
+concurrency/INVARIANTS.md, WHAT THE SWITCH WEAKENS, (1).]
 Under x86-TSO (slab_alloc/slab_tso.lean, `slab_tso`,
 `objects_disjoint_tso`, `lists_ok_tso`, `frame_return_empty_tso` and
 the rest): the lists' words are plain stores under slab_lock, and the
@@ -276,6 +290,10 @@ slab_prims.h (arch/x86_64/INVARIANTS.md).
 Memory ordering. The allocator's words (the head, the links, the
 owners, the count) are plain stores under frame_lock, read only under
 it, so the data-race-freedom theorem carries frame.lean's theorems to
+[SINCE THE LENDING SWITCH, PEB-1099, 2026-12-04: the x86-TSO theorem
+cited next is of the program with the PREVIOUS lock's bodies, a
+model; of the kernel's lock there is sequential consistency only.
+concurrency/INVARIANTS.md, WHAT THE SWITCH WEAKENS, (1).]
 x86-TSO (page_alloc/frame_tso.lean, `frames_tso`, `one_owner_tso`,
 `freed_once_tso`): every state the program reaches under TSO has,
 with its store buffers drained, a state reached under SC, no two CPUs

@@ -361,12 +361,17 @@ Map of the source tree:
                          tests' prologue: what its real bodies, its
                          abstract bodies and its contract are all
                          written with
-      adaptive.lean      the adaptive lock's word protocol with the
+      adaptive.lean      the PREVIOUS adaptive lock, the one the
+                         kernel linked until the lending switch
+                         (PEB-1099, 2026-12-04; lendlock2.lean is
+                         the kernel's since): a model, emitting
+                         nothing. Its word protocol with the
                          turnstile abstracted to a membership word and
                          a count: the invariant and its lemmas
       adaptive_step.lean the step theorem over it, and the theorems:
                          mutual exclusion and no lost wakeups, under SC
-                         and x86-TSO; adaptive_gen.lean prints adaptive.c
+                         and x86-TSO (of the previous lock; it
+                         printed adaptive.c until the switch)
       adaptive_live.lean the lock's progress as an invariant: a thread
                          asleep on a lock always has a wake on its way
       adaptive_bound.lean the wake's bound: while a wake is owed the
@@ -461,16 +466,20 @@ Map of the source tree:
                          by name: a lock's memory is live across
                          every call of it; a client proves it of
                          its own program (the pipe: pipe2_safe.lean)
-      adaptive.c         generated; adaptive.h, adaptive_prims.h
-      turnstile.lean     turnstiles: per-thread, donated to a
+      adaptive.h         the lock's type, classes and ADAPTIVE_INIT
+                         (tools/adaptiveinit.py checks every lock is
+                         born by it); the functions are lendlock2.c's
+      turnstile.lean     the PREVIOUS turnstile, first in first
+                         out, linked until the lending switch: a
+                         model since. Per-thread, donated to a
                          contended lock, swapped at the pop, guarded by
                          the chain's sleepq lock: the invariant (a FIFO
                          witness per lock) and its lemmas
       turnstile_step.lean the step theorem over it, and the theorems:
                          the FIFO, ownership and no lost wakeups under
-                         SC; turnstile_gen.lean prints turnstile.c
-                         (again since G8r: from lendlock.lean for
-                         an evening, dbc22b7)
+                         SC (it printed turnstile.c until the
+                         switch; the kernel's turnstile is by
+                         level, in lendlock2.c)
       turnstile_fifo.lean the queue discipline: a blocker joins at
                          the tail, a wake takes the head, a sleeper
                          at position p is taken within p + 1 pops of
@@ -503,8 +512,9 @@ Map of the source tree:
                          _step); the rest of its family, under SC,
                          on at most MAX_CPUS CPUs (PEB-1098);
                          lendlock2_gen.lean prints lendlock2.c,
-                         built and not linked until the lending
-                         switch (PEB-1099):
+                         THE KERNEL'S ADAPTIVE LOCK, its turnstile
+                         by level and the walk that lends, since
+                         the lending switch (PEB-1099, 2026-12-04):
       lendlock2_apart.lean  lendlock2's acquire and release as they
                          enter the adaptive lock's contract: their
                          28 locals and 18 words `ll_<name>`, the
@@ -534,11 +544,12 @@ Map of the source tree:
       lendlock2_lent.lean  an off-CPU holder is lent the best
                          sleeper's level within LEND_BOOST_MAX
                          (lent_bounded); the scheduler not in it
-      lendlock_text.lean the lending models' locks print as
-                         adaptive.c, cut out of the two models so
-                         that they import nothing of the adaptive
-                         lock's real bodies
-      turnstile.c        generated; turnstile.h, turnstile_prims.h
+      lendlock_text.lean the lending models' acquire and release
+                         print the C the previous lock's did, cut
+                         out of the two models so that they import
+                         nothing of the previous lock's bodies
+      turnstile.h        the turnstile's record, by level;
+                         turnstile_prims.h the block and the count
       lend_walk2.lean    the walk under the release that wakes one
                          (CONFIRMED by the owner, 2026-11-12), with
                          the enrolment count (DECIDED, 2026-11-15):
@@ -2423,9 +2434,14 @@ Map of the source tree:
                          builds (HACKING.md, "Memory");
                          sealcheck.py and sealcheck.allow, which
                          modules import the adaptive lock's real
-                         bodies, and contractpin.py, the lock's
+                         bodies (the kernel's, the lending lock's,
+                         and the previous ones, a model since the
+                         switch), and contractpin.py, the lock's
                          contract against its recorded statements
                          (PLAN.md, x-seal-lock; both run by make);
+                         adaptiveinit.py, every lock is born by
+                         ADAPTIVE_INIT (a check of the C's text,
+                         run by make);
                          bodycheck.py, bodycheck/Check.lean and
                          bodycheck.allow: every body a generator
                          prints is a body a program of its module
@@ -2505,10 +2521,15 @@ and the tmpfs's glue with the core's paths to a writable filesystem
 files/calls.c and files/vfs.c). A virtio device is not contained: bus
 mastering is on and the machine has no IOMMU.
 
-Models that emit nothing. concurrency/lendlock.lean, the adaptive lock
-with priority lending: turnstile.c was printed from it on 2026-11-15 and
-printed again from turnstile.lean's proved FIFO the same day, by the
-owner's ruling (G8r), so the kernel's lock does not lend.
+Models that emit nothing. concurrency/lendlock.lean, the first
+listing of the adaptive lock with priority lending: turnstile.c was
+printed from it on 2026-11-15 and printed again from turnstile.lean's
+proved FIFO the same day, by the owner's ruling (G8r). Since the
+lending switch (Linear PEB-1099, 2026-12-04) the kernel's lock DOES
+lend: it is concurrency/lendlock2.c, printed from lendlock2.lean, and
+concurrency/adaptive.lean and turnstile.lean, the lock and the
+turnstile it replaced, are the models (concurrency/INVARIANTS.md,
+"The adaptive lock's contract", says what that weakens).
 vm/space_evict.lean, the eviction's protocol as a model, not the C:
 the C is emitted from vm/space_switch.lean since 2026-11-16 (the
 address-space switch, the eviction, the last put and the cross-call's

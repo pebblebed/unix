@@ -12,9 +12,9 @@
  * by one atomic add each, and t is lent p while they differ. lend.c
  * is generated from lend.lean, which holds the invariant: a
  * record whose words say it lends is counted at every instant. A
- * lower number is a higher priority. Nothing calls these yet: the
- * callers are the adaptive lock's block and release (PLAN.md,
- * "Lending", point 5). */
+ * lower number is a higher priority. The callers are the lending
+ * lock's block, wake and walk (concurrency/lendlock2.c), since the
+ * lending switch (PEB-1099). */
 #pragma once
 #include <stdint.h>
 #include "threads/thread.h"

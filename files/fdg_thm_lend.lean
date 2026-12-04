@@ -9,9 +9,9 @@ What Guarantees.lean cites of the descriptor table, of the growing
 table's program with the LENDING acquire and release inlined
 (files/fdg_lend.lean's `progLend`; PEB-1099, S4b): the theorems of
 files/fdg_thm.lean and the two counts of files/fdg_tso.lean that are
-stated under sequential consistency, which are of the present
+stated under sequential consistency, which are of the previous
 bodies' program, stated of the lending one in the same statements,
-with the lending contract's map (`lmap`) for the present one.
+with the lending contract's map (`lmap`) for the previous one.
 
 * from files/fdg_tso.lean: `ci_lend` (every state `progLend` reaches
   stands beside a state of the logical program, fdg_foot.lean's
@@ -38,10 +38,10 @@ instructions and stands on the check of every instruction of the
 listing (`Foot.Setup.key`) that the x86-TSO argument is made of; it
 goes with the x86-TSO theorems (`size_read_tso`,
 `size_unpending_tso` and files/fdg_tso.lean's), which stay of the
-present bodies (PEB-1125, part 2).
+previous bodies (PEB-1125, part 2).
 
 This module imports files/fdg_lend.lean and files/fdg_foot.lean
-only: it reaches nothing of the present bodies (tools/sealcheck.py)
+only: it reaches nothing of the previous bodies (tools/sealcheck.py)
 and changes no statement of fdg_thm.lean or fdg_tso.lean.
 -/
 

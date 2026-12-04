@@ -171,7 +171,14 @@ bodies too (PEB-1099, S4b; devices/tty/ldisc_lend.lean, `mutex`,
 `free_good`, `section_run`, `enter_good` and `section_spec` of the
 program with the lending acquire and release inlined, in the same
 statements), under sequential consistency only: the x86-TSO theorem
-stays of the present bodies (PEB-1125, part 2).
+stays of the present bodies (PEB-1125, part 2). SINCE THE LENDING
+SWITCH (PEB-1099, S5, 2026-12-04) THE LENDING BODIES ARE THE
+KERNEL'S LOCK: ldisc_lend.lean's are the theorems of what the
+kernel links, and ldisc_real.lean's and `ldisc_tso` are of the
+previous lock's bodies, a model, so "what a call did is in memory
+when its release has returned" is not a theorem of the kernel's
+terminal under x86-TSO (concurrency/INVARIANTS.md, "The adaptive
+lock's contract", WHAT THE SWITCH WEAKENS, (1)).
 The simulator, devices/tty/ldisc_sim.lean, ran the program beside
 the specification first.
 

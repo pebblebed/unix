@@ -94,8 +94,12 @@ builds and post-link audits:
      stub or scheduler pass reaches an adaptive lock, block, or `files/`).
    - `tools/corelocksites.py` against `tools/corelocksites.allow`
      (every masked core-lock call site is accounted for in `INTR_OFF_MAX`).
+   - `tools/adaptiveinit.py` (every `struct adaptive` object and member
+     is constructed once by `ADAPTIVE_INIT`; nothing else makes a lock
+     or names its lending record; source text only).
    - `tools/sealcheck.py` against `tools/sealcheck.allow` (no module
-     above the adaptive lock imports its real bodies without a listed reason).
+     above the adaptive lock imports real bodies, the kernel's lending
+     ones or the previous ones, without a listed reason).
    - `tools/contractpin.py` against `concurrency/adaptive_contract.pin`
      (pinned contract statements and axioms have not drifted).
    - `tools/bodycheck.py --check` against `tools/bodycheck.allow`
@@ -238,9 +242,16 @@ Standard n-CPU recipe:
 The adaptive lock is sealed (`tools/sealcheck.py`, `tools/contractpin.py`):
 - Split clients into **two modules**: `X.lean` (imports
   `concurrency.adaptive_spec`; proves against `absAcquire`/`absRelease`;
-  generators pass abstract bodies) and `X_c.lean` (imports
-  `concurrency.adaptive_call`; carries theorems to `progC`; listed in
-  `tools/sealcheck.allow`).
+  generators pass abstract bodies) and `X_lend.lean` (imports
+  `concurrency.adaptive_lending`; carries theorems to `progLend`, the
+  program with the kernel's lock, the lending bodies, inlined, by
+  `lending_client`/`lending_frame` and one pass `respects lendKeep`;
+  states `test_inline_lend`; listed in `tools/sealcheck.allow`'s
+  `[kernel]` part). An `X_c.lean` (imports `concurrency.adaptive_call`;
+  `progC`) is of the PREVIOUS lock's bodies, which the kernel linked
+  until the lending switch (PEB-1099): it is where the x86-TSO forms
+  still stand, and is not a theorem of the kernel's lock. The rules
+  below read the same with `progLend`, `lmap` and `lendContract`.
 - **Never name a PC or length of `progC` by number.** Use `progC.length`,
   state hypotheses/negations via the image `rmap.φ pc = a`, and state
   conclusions ("reaches PC") via the forward map

@@ -7,9 +7,9 @@ import memory_management.slab_alloc.slab_thm
 
 The slab's theorems of the program with the LENDING acquire and
 release inlined (`progLend`; PEB-1099, S4b): slab_thm.lean's eight
-of the present bodies' program (`progC`), stated of the lending
+of the previous bodies' program (`progC`), stated of the lending
 one in the same statements, with the lending contract's map (`lmap`)
-for the present one and by the same route: the discipline read
+for the previous one and by the same route: the discipline read
 through the map (`AllowedL`, `DReachL`, `DReach_refines_lend`), and
 `section_bounded_lend` by a run matched step for step
 (`run_refines_lend`), the stutters dropped. As there, the bound
@@ -21,21 +21,23 @@ and no pc of it is named by its number.
 
 This module reaches both pairs of bodies, and is named for it in
 tools/sealcheck.allow (kind carry). The lending ones it reaches
-through concurrency/adaptive_lending.lean. The present ones it
+through concurrency/adaptive_lending.lean. The previous ones it
 reaches only because the slab's theorems over the lock's
 SPECIFICATION (`objects_disjointA` and the nine beside it) are in
-slab_thm.lean, which also has their carry to the present bodies.
+slab_thm.lean, which also has their carry to the previous bodies.
 Of that carry three lemmas are used, `holdsL_proj`, `view_proj` and
 through them the kept names of its map (`proj_lend`): what the
 slab's roles read. Its pc map, its program and `acquire` and
 `release` are not named here, and no theorem here is new of them.
 
-Not stated here: that `progLend`, which is the contract's inlining
-of the abstract program, is the test written with the lending bodies
-(slab_thm.lean's `test_inline`, of the present ones). The generators
-print the present bodies until the switch, so that statement is the
-switching piece's (PEB-1099, S5). Sequential consistency only: the
-x86-TSO form (slab_tso.lean) is of the present bodies (PEB-1125,
+`test_inline_lend`: `progLend` is the test written with the lending
+bodies as they enter the contract (`lendAcquire`, `lendRelease`:
+concurrency/lendlock2.lean's with their names made the lock's own,
+which concurrency/lendlock2_equiv.lean ties step for step to the
+program concurrency/lendlock2.c, the kernel's lock since the switch
+of PEB-1099, is printed from).
+Sequential consistency only: the
+x86-TSO form (slab_tso.lean) is of the previous bodies (PEB-1125,
 part 2).
 -/
 
@@ -50,6 +52,12 @@ variable {n : Nat}
 
 /-- The program with the lending lock's bodies inlined. -/
 def progLend : List Instr := compile (lendContract.inline (test absAcquire absRelease)) 0
+
+set_option maxRecDepth 100000 in
+/-- The program with the lending bodies is the abstract one with
+each call of the lock made the call of its lending body. -/
+theorem test_inline_lend : lendContract.inline (test absAcquire absRelease) = test lendAcquire lendRelease := by
+  decide +kernel
 
 /-- The lending contract's map for this program: every word and local
 but the lock's own kept, the pc map constructed from the statement. -/
@@ -79,7 +87,7 @@ abbrev absCpuL (c : Cpu) : Cpu := lmap.abs c
 /-- The views of the CPUs of the program with the lending lock. -/
 def viewsL (s : Sys n) : Fin n → View := fun c => view (absCpuL (s.cpu c))
 
-/-- No local the slab's present map keeps is the lock's own, the
+/-- No local the slab's previous map keeps is the lock's own, the
 lending bodies' among them. -/
 theorem lendLocals_out : ∀ x ∈ lendLocals, rmap.keepL x = false := by decide
 
@@ -96,7 +104,7 @@ theorem keepL_sub_lend {x : String} (h : rmap.keepL x = true) : lmap.keepL x = t
 
 /-- So slab_thm.lean's projection of a CPU is its projection of the
 lending map's. Used for the kept names only: `rmap`'s pc map, which
-is of the present bodies, is not read. -/
+is of the previous bodies, is not read. -/
 theorem proj_lend (c : Cpu) : rmap.proj (lmap.proj c) = rmap.proj c := by
   refine Cpu.ext' rfl rfl (funext fun x => ?_)
   by_cases h : rmap.keepL x = true
