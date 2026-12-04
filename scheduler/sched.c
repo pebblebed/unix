@@ -260,6 +260,8 @@ struct thread *thread_create_user_frame_in(struct thread *t, void *start, const 
     thread_fill(t, name, user_thread_start, p, prio, 0);
     t->space = S;                            /* attached once, here */
     t->proc = P;
+    t->utid = p->u.utid;                     /* its id before it is listed or runs: tkill finds a thread
+                                                by this word, and the maker may ask at once */
     make_runnable(t);
     return t;
 }

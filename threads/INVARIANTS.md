@@ -488,7 +488,9 @@ state), both before the thread next returns to ring 3.
 The TLS base and the mask are the thread's. `utid` is the id user
 space sees (the group's pid for its first thread, a number from the
 same counter for the others; `tid` stays the kernel's own, for
-messages). `fs_base` is loaded
+messages), written by the thread's maker before the thread is
+runnable, so that it is found by that id from its making
+(proc/INVARIANTS.md, "The tid word before the child"). `fs_base` is loaded
 into the FS base register on every return to ring 3 (arch_prctl
 ARCH_SET_FS, clone's CLONE_SETTLS; the user cannot change it
 otherwise), `sigmask` is read by the group's signal delivery, and

@@ -150,8 +150,9 @@ struct thread {
     uint64_t clear_child_tid;            /* set_tid_address, clone's CLONE_CHILD_CLEARTID: the user
                                             word zeroed and woken at exit, checked by the dispatcher
                                             (0 none) */
-    uint64_t settid;                     /* the clone just made asked for CLONE_PARENT_SETTID:
-                                            clone_settid writes the id (proc/proc.c) */
+    uint64_t settid;                     /* a clone prepared and not yet made, CLONE_PARENT_SETTID's:
+                                            the record sys_clone kept for clone_settid, which writes
+                                            the id and makes the thread (proc/proc.c); 0 none */
     uint64_t sigmask;                    /* blocked signals (rt_sigprocmask); proc/sys.c */
     uint64_t sigpending;                 /* signals sent to this thread alone (tkill, tgkill), bit sig - 1,
                                             under proc_lock, read atomically; taken before the group's */

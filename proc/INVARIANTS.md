@@ -91,7 +91,8 @@ thread's pending set, taken before the group's); sched_getaffinity
 (sys.c, trusted) looks a pid up the same way (proc_thread_live) and
 answers the online CPUs, nothing being pinned. clone's
 CLONE_PARENT_SETTID write is clone_settid, a site of the
-dispatcher's proof, after the call; CLONE_CHILD_CLEARTID's word is
+dispatcher's proof, which stores the word and then makes the thread
+("The tid word before the child"); CLONE_CHILD_CLEARTID's word is
 checked by the dispatcher and kept, zeroed and futex-woken at the
 thread's exit. sys.c (item 12): the heap
 (brk) and the mmap area (anonymous, private; munmap, madvise,
@@ -677,6 +678,64 @@ them). A zombie handed over between its two sections is not
 collected early, wait4 taking none that is not marked, and not
 slept through, its own second section waking the parent it reads
 there.
+
+The tid word before the child (PEB-1163, 2026-12-04). With
+CLONE_PARENT_SETTID and a word, clone stores the new thread's id at
+the caller's word before the new thread can run, as the reference
+kernel does (its clone stores the word and then wakes the new task):
+a thread that uses its own id at once (musl's raise, a pthread_kill
+of itself, an error-checking, recursive or robust mutex) reads it
+there. The clone is then two calls, which the dispatcher's emitted
+text makes one after the other on exactly this condition (a word,
+and an id for an answer; syscall/dispatch.c, unchanged). sys_clone
+prepares all the new thread needs and answers its id with the thread
+not yet made (clone_prepare, proc.c); clone_settid stores the word,
+the dispatcher's proved copy site, and then makes the thread in one
+section of proc_lock in which nothing can fail (clone_make). The
+store is under no lock and after the memory is copied, so a child
+that copies memory has the word unset in its own copy, as there. A
+store that cannot land (a read-only page, nothing mapped) is
+ignored, as there: the clone is made and answers its id. Until this
+the word was stored after the thread was runnable, and a failed
+store answered EFAULT with the child made and running.
+What was prepared is a record from the slab whose pointer is in the
+caller's own thread record (t->settid) from sys_clone's return to
+clone_settid's entry. clone_settid frees it, before the store, on
+its one path; with no room for it sys_clone answers ENOMEM with
+nothing made, and a clone_prepare that fails frees it and answers
+its error. No other path has it: between the two calls the caller
+runs the dispatcher's two lines and nothing else, in the kernel, so
+it takes no signal, does not exit and is not killed there, and the
+dispatcher's condition for the second call is sys_clone's for
+keeping the record. A record found kept at the next sys_clone is a
+state nobody understands, and a panic.
+And the maker's side of the same promise: a new thread's id is its
+own from its making. thread_create_user_frame_in (scheduler/sched.c)
+writes the id in the thread's record before the thread is runnable,
+so tkill and tgkill find it by clone's answer at once. Until this
+the thread wrote its id itself as its first act, and a tkill before
+that answered ESRCH.
+Trusted C, read; arch/x86_64/INVARIANTS.md has clone_settid's line.
+On executions: user/t_clonetid.c, a program of the differential
+test. A thread made by the bare call loads the word as its first
+instruction, 256 rounds with the word on a page in use and 256 on
+a page fresh from mmap; the maker probes each new thread by its id
+(tkill, signal 0) as its first act with clone's answer; a clone
+that copies memory; the word read-only and unmapped. Before, over
+six boots: the fresh page's word was not yet the id in 23 to 71
+rounds of 256 in every boot, the used page's in 0 to 4; the maker's
+probe found the thread in 6 to 10 of 512; the two unwritable words
+answered EFAULT with one child to collect. The reference kernel:
+256, 256, 512 of 512, and a pid with one child.
+What it does not say (PEB-1164). Between the store and the making, a
+few instructions in which the maker does not block, the id is in
+user memory and the thread is not yet on its group's list: another
+thread of the caller that reads the word and signals that id there
+is answered ESRCH, where the reference delivers. A word in the
+kernel's half, ptid's or ctid's, is refused by the dispatcher with
+EFAULT and nothing made, where the reference makes the clone and
+leaves the word alone (syscall/ABI.md, clone). CLONE_CHILD_SETTID is
+not honoured.
 What it does not say. A child's getppid answers init from its
 parent's first section, before that parent's drops (the reference
 kernel reparents after them). The mm's put is of the group's reference:

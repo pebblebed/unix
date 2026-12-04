@@ -234,7 +234,9 @@ area: two sites), vfs_path2_in (files/calls.c, to copy_in_str with
 EXEC_STR_MAX and the chunk buffer: four sites), pack_str
 (proc/exec.c, exec_arg and exec_env to copy_in_str with EXEC_STR_MAX
 and that many bytes of the pack), clone_settid (proc/proc.c, to
-copy_out_word) and copy_in_fpu (arch/x86_64/hal/fpu_image.c, to
+copy_out_word, its answer ignored, before it makes the thread
+sys_clone prepared: proc/INVARIANTS.md, "The tid word before the
+child") and copy_in_fpu (arch/x86_64/hal/fpu_image.c, to
 fpu_image_in with a buffer of FPSTATE_LEN bytes); the file layer's
 loop to its chunk copies (files/rw.lean's call texts); poll's scan
 to the scratch copies (files/pollscan.lean's call texts), and

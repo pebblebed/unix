@@ -632,8 +632,24 @@ bodies):
                        could panic the kernel); neither, a copy; with
                        CLONE_VFORK the parent waits; CLONE_SETTLS
                        sets the child's FS base; CLONE_PARENT_SETTID
-                       writes the child's id to ptid before the call
-                       returns; CLONE_CHILD_CLEARTID makes ctid the
+                       writes the child's id to ptid before the
+                       child can run, as Linux does, and a store
+                       that cannot land (a read-only page, nothing
+                       mapped) is ignored, the clone made and its
+                       id answered, as Linux does; a new thread is
+                       found by its id (tkill) from clone's return
+                       (proc/INVARIANTS.md, "The tid word before
+                       the child"; user/t_clonetid.c). Differences,
+                       written (PEB-1164): a ptid in the
+                       kernel's half answers EFAULT with nothing
+                       made, and so does a ctid there whatever the
+                       flags, where Linux makes the clone and
+                       leaves the word alone; and for a few
+                       instructions after the word is written the
+                       new thread is not yet found by its id, so a
+                       tkill by another thread that read the word
+                       then answers ESRCH, where Linux delivers;
+                       CLONE_CHILD_CLEARTID makes ctid the
                        word zeroed and futex-woken at the child's
                        exit; CLONE_CHILD_SETTID is not honoured (musl
                        does not ask); the other flags are accepted

@@ -4344,6 +4344,11 @@ establishes is taken as an axiom by everything that runs after it.
     hands the checked pointer on unchanged (syscall/INVARIANTS.md
     lists each such line: vfs_path_in, pack_str, clone_settid,
     copy_in_fpu, sys_futex's word, the kept clear_child_tid).
+    clone_settid has a second duty: after its copy, whose answer
+    it ignores, it makes the thread that sys_clone prepared and
+    kept in the caller's record, and frees what was kept; the
+    dispatcher's text calls it exactly when sys_clone kept one
+    (proc/INVARIANTS.md, "The tid word before the child").
   hal/fpu.c. Not trusted text: generated from hal/fpu_defer.lean
     (and hal/fpu_lazy.lean's `restore`) by fpu_gen.lean, and held
     to them by hal/Makefile's check on every build (hand-written

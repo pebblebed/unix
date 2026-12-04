@@ -56,6 +56,7 @@ file bin/t_tmpfs 755 user/bin/t_tmpfs.elf
 file bin/t_tmpmount 755 user/bin/t_tmpmount.elf
 file bin/t_exitwait 755 user/bin/t_exitwait.elf
 file bin/t_orphanwait 755 user/bin/t_orphanwait.elf
+file bin/t_clonetid 755 user/bin/t_clonetid.elf
 file bin/t_tmplink 755 user/bin/t_tmplink.elf
 file bin/t_getcwd 755 user/bin/t_getcwd.elf
 file bin/t_vmshare 755 user/bin/t_vmshare.elf

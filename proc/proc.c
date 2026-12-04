@@ -450,7 +450,25 @@ void proc_fault_exit(uint64_t sig)
 
 /* --- clone ---------------------------------------------------------- */
 
-static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t ctid)
+/* A clone in two parts. clone_prepare has everything the new thread
+ * needs and its id, with nothing yet runnable; clone_make makes the
+ * thread, in one section of proc_lock, and nothing in it can fail.
+ * Between the two the caller's tid word is written, when
+ * CLONE_PARENT_SETTID asked for it (clone_settid, below): the new
+ * thread cannot run before the word has its id (proc/INVARIANTS.md,
+ * "The tid word before the child"). What clone_prepare had is in a
+ * clone_pending. */
+struct clone_pending {
+    struct thread *c;                                /* the record, from thread_alloc */
+    void *start;                                     /* the start block */
+    struct proc *child_proc;                         /* the caller's group for a thread, else the new one */
+    struct space *S;
+    uint64_t flags, stack, tls, ctid;                /* clone's arguments */
+    uint64_t id;                                     /* the new thread's id */
+};
+
+static uint64_t clone_prepare(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t ctid,
+                              struct clone_pending *out)
 {
     struct thread *t = me();
     struct proc *p = t->proc;
@@ -520,16 +538,34 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
             return ERR(ENOMEM);
         }
     }
-    _Alignas(16) struct trap_frame f = *user_frame(t);
-    f.rax = 0;
-    if (stack != 0)
-        f.rsp = stack;
     uint64_t id = thread ? 0 : child_proc->pid;      /* a group's first thread has its pid */
     if (thread) {
         adaptive_acquire(&proc_lock);
         id = proc_tree_thread_in(p);                 /* a thread's id is from the pids' counter, as on Linux */
         adaptive_release(&proc_lock);
     }
+    *out = (struct clone_pending){ .c = c, .start = start, .child_proc = child_proc, .S = S, .flags = flags,
+                                   .stack = stack, .tls = tls, .ctid = ctid, .id = id };
+    return id;
+}
+
+/* The making, of what clone_prepare had: clone's answer, the id, at
+ * once or, for a vfork, when the child has let its parent go. */
+static uint64_t clone_make(const struct clone_pending *cp)
+{
+    struct thread *t = me();
+    struct proc *p = t->proc;
+    struct thread *c = cp->c;
+    void *start = cp->start;
+    struct proc *child_proc = cp->child_proc;
+    struct space *S = cp->S;
+    uint64_t flags = cp->flags, stack = cp->stack, tls = cp->tls, ctid = cp->ctid, id = cp->id;
+    bool thread = (flags & CLONE_THREAD) != 0;
+    bool share_vm = (flags & CLONE_VM) != 0;
+    _Alignas(16) struct trap_frame f = *user_frame(t);
+    f.rax = 0;
+    if (stack != 0)
+        f.rsp = stack;
     struct user_init u = {
         .utid = id, .fs_base = (flags & CLONE_SETTLS) ? tls : t->fs_base, .sigmask = t->sigmask,
         /* the alternate stack goes with a copy of the memory it is in, not with a thread sharing it */
@@ -565,28 +601,64 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
     return result;
 }
 
-/* clone, with the two user pointers the dispatcher checked: ptid is
- * written after the call by clone_settid when CLONE_PARENT_SETTID
- * was set (the flag is remembered in the thread), ctid is the
- * child's word for the clear and futex wake at its exit when
- * CLONE_CHILD_CLEARTID was set. CLONE_CHILD_SETTID is not honoured
- * (musl does not ask; syscall/ABI.md). */
+static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t ctid)
+{
+    struct clone_pending cp;
+    uint64_t r = clone_prepare(flags, stack, tls, ctid, &cp);
+    if (r >= ERR_FIRST)
+        return r;
+    return clone_make(&cp);
+}
+
+/* clone, with the two user pointers the dispatcher checked: ctid is
+ * the child's word for the clear and futex wake at its exit when
+ * CLONE_CHILD_CLEARTID was set; ptid is the caller's word for the
+ * new thread's id when CLONE_PARENT_SETTID was set, and then the
+ * clone is in two calls. This one prepares, and answers the id with
+ * the new thread not yet made and what was prepared kept in the
+ * caller's record (t->settid); the dispatcher's next line is
+ * clone_settid(ptid, id), on exactly this condition (a word, and an
+ * id for an answer: syscall/dispatch.c), which writes the word and
+ * then makes the thread. So the word has the id before the new
+ * thread can run, as on the reference kernel, whose clone stores the
+ * word and then wakes the new task. A store that cannot land is
+ * ignored, as there: the clone is made and answers its id.
+ * Without the flag, or with no word, the thread is made here.
+ * CLONE_CHILD_SETTID is not honoured (musl does not ask;
+ * syscall/ABI.md). */
 uint64_t sys_clone(uint64_t flags, uint64_t stack, uint64_t ptid, uint64_t ctid, uint64_t tls)
 {
-    (void)ptid;
     if ((flags & CLONE_SETTLS) && tls >= USER_TOP)
         return ERR(EPERM);
-    me()->settid = (flags & CLONE_PARENT_SETTID) != 0;
-    return do_clone(flags, stack, tls, ctid);
+    if (me()->settid != 0)
+        panic("clone: a prepared clone of thread %lu was never made", thread_tid(me()));
+    if (!(flags & CLONE_PARENT_SETTID) || ptid == 0)
+        return do_clone(flags, stack, tls, ctid);
+    struct clone_pending *cp = kmalloc(sizeof *cp);
+    if (cp == NULL)
+        return ERR(ENOMEM);
+    uint64_t r = clone_prepare(flags, stack, tls, ctid, cp);
+    if (r >= ERR_FIRST) {
+        kfree(cp);
+        return r;
+    }
+    me()->settid = (uint64_t)cp;
+    return r;
 }
 
 uint64_t clone_settid(uint64_t p, uint64_t tid)
 {
     struct thread *t = me();
-    if (!t->settid)
+    struct clone_pending *kept = (struct clone_pending *)t->settid;
+    if (kept == NULL)
         return 0;
     t->settid = 0;
-    return copy_out_word(p, tid);
+    struct clone_pending cp = *kept;
+    kfree(kept);                                     /* the one free: no path leaves sys_clone with it kept
+                                                        and does not come here (proc/INVARIANTS.md) */
+    (void)copy_out_word(p, tid);                     /* before the making; a store that fails is ignored */
+    (void)clone_make(&cp);                           /* the id again, or after a vfork's wait */
+    return 0;
 }
 
 uint64_t sys_fork(void)

@@ -1368,6 +1368,10 @@ Map of the source tree:
                          against the reference kernel's);
                          t_orphanwait (PEB-1156: a zombie handed to
                          init wakes its wait and sends it SIGCHLD);
+                         t_clonetid (clone's tid word has the new
+                         thread's id before the thread runs, and
+                         the maker finds the thread by that id at
+                         once);
                          t_tmpmount (w2g: mount(2) of "tmpfs", its
                          options, statfs's counts, ENOSPC by pages
                          and by nodes, umount2, against the
