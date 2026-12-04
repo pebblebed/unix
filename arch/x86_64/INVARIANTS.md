@@ -3694,12 +3694,22 @@ establishes is taken as an axiom by everything that runs after it.
     Since PEB-1099's S6 it also ends the thread's last stay's count
     of loans taken back: a load of t->qback, a compare with and
     perhaps a store to this CPU's ccb.qback_hw, a store of 0 to
-    t->qback, then the call. Assumed, read: t is on no queue there
-    (its three callers hand it a WAKING thread or the pass's
-    outgoing one), so no requeue writes the word meanwhile
-    (runqueue3_zero.lean: a requeue that finds qof changed writes
-    nothing); the mark is this CPU's alone, its callers masked. The
-    emitted enqueue is not touched and knows nothing of the word.
+    t->qback, then the call. ASSUMED, AND BY READING ONLY: t's qof
+    is 0 at the clear, so no requeue is writing the word. The
+    reading is of the loop's three enqueue sites (its callers hand
+    it a WAKING thread or the pass's outgoing one; qof is set by
+    the enqueue's own exchange under the queue's lock and cleared
+    by the pop under it, by nothing else). NO THEOREM STATES A FACT
+    ABOUT qof OF THE LOOP: the loop's refinement to the one before
+    it drops the word (scheduler/whole4_r.lean, dropW), and "an
+    enqueue's thread names no queue before its exchange" is proved
+    of runqueue3's own test and not of the loop. It becomes a
+    theorem with the joint invariant, Linear PEB-1171. What IS a
+    theorem, of the requeue's program: a requeue that looks again
+    under the lock and finds qof changed writes nothing
+    (runqueue3_zero.lean, requeue_zero). The mark is this CPU's
+    alone, its callers masked. The emitted enqueue is not touched
+    and knows nothing of the word.
   scheduler/lender_prims.h's sched_mark_runner and lend_back_panic
     (PEB-1099's S6; Linear PEB-1169, (b)): the two primitives the
     emitted relevel and requeue call (scheduler/runqueue3.lean,

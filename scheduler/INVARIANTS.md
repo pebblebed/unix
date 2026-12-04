@@ -911,9 +911,12 @@ lent_pc138), and its section's bound. NOT proved, and nothing is:
 anything about the count's value. It stands by reading: no loop,
 one add, one test, under the lock the thread's qof names. Trusted:
 the clear and the fold, in trusted C outside the emitted enqueue,
-on a thread that is on no queue, when no requeue writes the word
-(a requeue that read qof earlier looks again under a lock qof no
-longer names and writes nothing: runqueue3_zero.lean,
+on a thread whose qof is 0 there BY READING of the loop's three
+enqueue sites and by no theorem (no fact about qof is proved of
+the loop; it comes with the joint invariant, PEB-1171), so that no
+requeue is writing the word (what is a theorem, of the requeue's
+program: one that read qof earlier looks again under the lock,
+finds it changed and writes nothing, runqueue3_zero.lean,
 requeue_zero); and that the mark is this CPU's alone, written in a
 pass or masked. LEND_BACK_MAX is UINT64_MAX, none: the count is
 kept and reported, the panic cannot fire, until the owner sets a
