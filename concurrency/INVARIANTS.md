@@ -86,8 +86,9 @@ CPUs", decisions 12 and 15). Two sleepq locks are nested only by a
 requeue, in index order.
 
 Turnstile: the sleep queue of one contended lock, plus the lock it
-belongs to, its head and tail, a count of its waiters and, with
-lending, the inheritor. Every thread owns one, allocated with it; a
+belongs to, its head and tail and a count of its waiters (the
+lending record's inheritor is the lock's, "Lending record"). Every
+thread owns one, allocated with it; a
 lock names its active turnstile in one word and has none until a
 thread blocks on it and donates its own; later blockers keep theirs,
 and a woken head takes the next head's turnstile, whose own becomes
@@ -343,8 +344,15 @@ has nothing buffered. The theorems say nothing of what a reader sees in
 `T.g` of a word inside a window; none outside the section reads one.
 
 Lending record: what a thread has been lent, counted (PLAN.md,
-"Lending", (a)). A turnstile names its inheritor and the level it
-lends, under its chain lock, which the callers hold. A thread
+"Lending", (a)). A lock names its inheritor and the level it lends,
+under its chain lock, which the callers hold. The two words are the
+lock's own (struct adaptive, since PEB-1099's first piece,
+2026-12-04; every lock is two words larger) and not its turnstile's,
+which comes and goes with the sleepers: the lending lock's
+statements index the record by the lock (concurrency/lendlock2.lean,
+`ts := l`), and lend.c's parameter, still named `ts`, is the lock.
+lend.lean and the lines below say "turnstile" for the record, its
+name when they were written; no statement of lend.lean moved. A thread
 carries two words for each priority level: how many times a
 turnstile began to lend it that level, and how many times one
 stopped. Each only grows, by one atomic add, so turnstiles on

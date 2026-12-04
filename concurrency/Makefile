@@ -211,7 +211,7 @@ xcall_handlers.o: xcall_handlers.c xcall.h xcall_prims.h $(ROOT)/arch/x86_64/hal
 turnstile.o: turnstile.c turnstile.h turnstile_prims.h adaptive.h $(ROOT)/threads/thread.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-lend.o: lend.c lend.h lend_prims.h turnstile.h $(ROOT)/threads/thread.h $(ROOT)/scheduler/ccb.h
+lend.o: lend.c lend.h lend_prims.h adaptive.h $(ROOT)/threads/thread.h $(ROOT)/scheduler/ccb.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 corelock.o: corelock.c corelock.h corelock_prims.h

@@ -37,20 +37,20 @@ def ctx : Ctx where
   cpu     := "cpu_id()"
   localType := fun x =>
     if x = "i" ∨ x = "t" then "struct thread *"
-    else if x = "ts" then "struct turnstile *"
+    else if x = "ts" then "struct adaptive *"
     else "uint64_t"
   wordType := fun x => if x = "inh" then "struct thread *" else "uint64_t"
   indexType := fun x =>
-    if x = "inh" ∨ x = "tepri" then "struct turnstile *" else "uint64_t"
+    if x = "inh" ∨ x = "tepri" then "struct adaptive *" else "uint64_t"
 
 def inheritFn : Fn :=
-  { name := "lend_inherit", params := "struct turnstile *ts, struct thread *t, uint64_t p",
+  { name := "lend_inherit", params := "struct adaptive *ts, struct thread *t, uint64_t p",
     paramNames := ["ts", "t", "p"], body := inherit, retType := "uint64_t",
     retVal := some (.var "ok") }
 def waiveFn : Fn :=
-  { name := "lend_waive", params := "struct turnstile *ts", paramNames := ["ts"], body := waive }
+  { name := "lend_waive", params := "struct adaptive *ts", paramNames := ["ts"], body := waive }
 def returnFn : Fn :=
-  { name := "lend_return", params := "struct turnstile *ts, struct thread *t",
+  { name := "lend_return", params := "struct adaptive *ts, struct thread *t",
     paramNames := ["ts", "t"], body := giveBack }
 def scanFn : Fn :=
   { name := "lend_epri", params := "struct thread *t, uint64_t b", paramNames := ["t", "b"],
@@ -60,8 +60,10 @@ def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from concurrency/lend.lean by `lake build lend_gen`.
  * Do not edit. The Lean file holds the lending record, its invariant,
- * and the printer that produced this text. The turnstile's chain lock
- * is held by the caller; lend_changed is lend_prims.h.
+ * and the printer that produced this text. The record is the lock's
+ * (`ts` is the lock, as in the lending lock's statements, where the
+ * record's index is the lock's); the lock's chain lock is held by the
+ * caller; lend_changed is lend_prims.h.
  */
 #include <stdint.h>
 #include \"concurrency/lend.h\"

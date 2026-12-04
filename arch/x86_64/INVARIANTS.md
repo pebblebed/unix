@@ -3397,12 +3397,17 @@ establishes is taken as an axiom by everything that runs after it.
   The lending record's glue, around concurrency/lend.c (generated
     from lend.lean): lend_prims.h's lend_changed, which does
     nothing, as in the model; threads/thread_alloc_unit.c, which zeroes
-    a thread's record and its turnstile at birth and at recycling,
-    the model's init (no inheritor, counts equal). The model's word
+    a thread's record at birth and at recycling (counts equal), and
+    ADAPTIVE_INIT (concurrency/adaptive.h), which gives every lock
+    no inheritor: the two are the model's init. The inheritor and
+    its level are the lock's words since 2026-12-04 (PEB-1099),
+    by the generator's spelling (lend_gen.lean: the model's record
+    index is printed as the lock); that every lock is initialised
+    by ADAPTIVE_INIT is by reading its uses. The model's word
     t * NPRIO + p of a count is the C's t->lent[p] or t->back[p]
     (lend_gen.lean, perLevel), which is the same word for p below
     NPRIO, as lend.h requires of a level. Nothing calls lend.c yet,
-    so the model's assumptions of its callers (the turnstile's
+    so the model's assumptions of its callers (the lock's
     chain lock held; the inheritor a thread not recycled while
     lent to) bind the first caller.
   The turnstile's glue, around concurrency/turnstile.c (generated

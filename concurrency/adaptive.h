@@ -57,9 +57,14 @@ struct adaptive {
                             chain lock before a blocker's re-test, cleared under it by a
                             waker that found nobody left */
     uint64_t cls;        /* its enum adaptive_class; set at initialisation, never written */
+    /* The lending record (concurrency/lend.h). Guard: this lock's
+     * chain lock. Written by lend.c alone, which nothing calls until
+     * the lending switch (PEB-1099). */
+    struct thread *inheritor; /* the thread this lock lends to; THREAD_NONE nobody */
+    uint64_t epri;            /* the level it lends; a lower number is higher */
 };
 
-#define ADAPTIVE_INIT(cls) { THREAD_NONE, 0, 0, (cls) }
+#define ADAPTIVE_INIT(cls) { THREAD_NONE, 0, 0, (cls), THREAD_NONE, 0 }
 
 void adaptive_acquire(struct adaptive *l);
 void adaptive_release(struct adaptive *l);

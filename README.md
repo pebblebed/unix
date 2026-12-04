@@ -600,7 +600,7 @@ Map of the source tree:
       turnstile2_lock.lean the chain lock's own steps (the ticket
                          and the two releases) and the woken
                          thread's store of RUNNING
-      lend.lean          the lending record: a turnstile's inheritor
+      lend.lean          the lending record: a lock's inheritor
                          and level, and per thread and level two
                          counts that only grow (lent, given back); a
                          turnstile that lends is counted at every
