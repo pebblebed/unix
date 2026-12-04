@@ -23,8 +23,9 @@ extern struct proc *init_proc;
  * nothing and the second the allocator's exchange of `used`.
  * proc_tree_orphaned(c, p): c, just given to init by p's exit, is
  * told if its process group is now orphaned with a stopped member
- * (SIGHUP, then SIGCONT, to the group); it writes none of the tree's
- * words. proc_tree_free(c): c, an orphaned zombie the exit has taken
+ * (SIGHUP, then SIGCONT, to the group), and init is sent SIGCHLD and
+ * woken if c is a zombie already released; it writes none of the
+ * tree's words. proc_tree_free(c): c, an orphaned zombie the exit has taken
  * off the table, in no other hand, is freed. */
 void proc_tree_orphaned(struct proc *c, struct proc *p);
 void proc_tree_free(struct proc *p);

@@ -626,6 +626,45 @@ reference); proc/exitmark_prims.h's three primitives; the x86-TSO
 form (the C's two words are plain stores under proc_lock,
 model/DRF.lean's covered case, which a model with no lock does not
 carry).
+A zombie given to a new parent (PEB-1156, 2026-12-04). When a
+group exits its children become init's ("Parentage is a tree"),
+and a zombie among them is init's to collect: init is sent
+SIGCHLD and its channel woken, as the reference kernel's
+reparent_leader does, so an init already asleep in wait4 collects
+it. There are two cases, by the mark. A zombie already released
+is told of by the exiting parent, in its first section, as the
+child is handed over (proc_tree_orphaned, proc.c: the emitted
+proc_tree_exit calls it for each child after storing init as its
+parent; it tests proc_collectable). A zombie not yet released is
+not collectable then and nothing is said; it tells init itself,
+in its own second section, which reads its parent word there and
+finds init. One of the two holds of every zombie handed over,
+the mark being set under proc_lock and both sections holding it,
+and each tells init exactly once. Trusted C, read; the call out
+of the model is a primitive there and writes none of the tree's
+words (arch/x86_64/INVARIANTS.md has its line). Until this the
+first case woke nobody: an init asleep in wait4 with another
+child alive slept on, a zombie among its children. On executions:
+user/t_orphanwait.c, a program of the differential test, eight
+rounds a case with init asleep in a wait for any child: a
+grandchild long a zombie when its parent exits; one still exiting
+then (its own child tells the parent the moment that child's
+parent is no longer it, which is the exiting group's first
+section, and it has 8 MB to give back); and the first again with
+a SIGCHLD handler that waits with WNOHANG. Each round then collects
+the middle process, so the next round's wait finds its own zombie
+alone. On the kernel before (a7cdaaf) it printed nothing: init
+slept in the first round, three runs of three. That the second
+case is the interleaving it is meant to be was counted once, on a
+scratch kernel that printed at each hand-over and is not in the
+tree: in three runs, 8, 9 and 8 zombies were handed over not yet
+released, each of them then marked itself released under its new
+parent, and every round's wait returned its zombie (39 to 40 a
+run were handed over already released, the middle processes among
+them). A zombie handed over between its two sections is not
+collected early, wait4 taking none that is not marked, and not
+slept through, its own second section waking the parent it reads
+there.
 What it does not say. A child's getppid answers init from its
 parent's first section, before that parent's drops (the reference
 kernel reparents after them). The mm's put is of the group's reference:

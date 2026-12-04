@@ -648,7 +648,7 @@ it. A stretch not listed has a model and a theorem (above).
     fpu_user_return's longer branch, fpu.c 36 to 49, 15; the
     TLS base 2; the pass's call and the return); the pass's
     last round, proc/signal.c 209 to 235 (70: thread_self 8;
-    leaving, 95 to 100, 9; proc_is_stopped, proc.c 1147, 5;
+    leaving, 95 to 100, 9; proc_is_stopped, proc.c 1156, 5;
     the pending words against the mask 6; syscall_no_handler,
     171 to 179, on its longest way, a restart, 149 to 153,
     and a saved mask put back, sigmask.c 20 to 30 and 96 to
@@ -3136,7 +3136,10 @@ establishes is taken as an axiom by everything that runs after it.
     proc_tree_exit is called by the last thread out of its group, in
     the section that counted it out, once. The exit's two calls out of
     the model, defined in proc.c: proc_tree_orphaned (proc.c's
-    kill_orphaned_locked for a child just given to init) writes none
+    kill_orphaned_locked for a child just given to init, and, where
+    that child is a zombie already released, init's SIGCHLD and the
+    wake of init's channel: pending-signal words and a wake_seq,
+    under proc_lock) writes none
     of the tree's words, in the model a primitive that writes nothing;
     proc_tree_free drops the table's reference to a record the exit
     took off the table (proc.c, proc_put), in the model the
@@ -3835,14 +3838,14 @@ establishes is taken as an axiom by everything that runs after it.
     preempt_enable is a release whose count reaches 0 only where the
     caller's was 0, which is (3)'s involuntary entry and no new one. Its
     callers are thread_create and its kin, which allocate first (an
-    adaptive lock under a core lock already panics), and proc.c 538,
+    adaptive lock under a core lock already panics), and proc.c 547,
     after the fork's allocation; by (2) no core section calls any. What
     the four sites hold when make_runnable_here takes the queue's lock
     (sched.c 191, 263, 287, 300, through make_runnable): no core lock;
     the measurement, made before sp2 when every creation enqueued here,
     saw the
     record at their releases hold one entry, the lock itself. A user's
-    clone reaches the second (proc.c 535 to 538) just after its
+    clone reaches the second (proc.c 544 to 547) just after its
     adaptive_acquire of proc_lock, which panics with a core lock held,
     and nothing between takes one; the other three are the kernel's own
     threads' and init's, after an allocation.

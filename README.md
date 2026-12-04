@@ -1338,6 +1338,8 @@ Map of the source tree:
                          child only after its exit has let go of
                          its memory, descriptors and directory,
                          against the reference kernel's);
+                         t_orphanwait (PEB-1156: a zombie handed to
+                         init wakes its wait and sends it SIGCHLD);
                          t_tmpmount (w2g: mount(2) of "tmpfs", its
                          options, statfs's counts, ENOSPC by pages
                          and by nodes, umount2, against the

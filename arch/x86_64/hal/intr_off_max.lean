@@ -206,7 +206,7 @@ def DISPATCH_FAULT_MAX : Nat := 11
 2026-11-28, PLAN.md, G8p, L2; hal/user.c 100 to 127, hal/gdt.c 78 to
 81, hal/fpu.c 36 to 49, proc/signal.c 95 to 100, 149 to 153, 171 to
 179 and 209 to 235, proc/sigmask.c 20 to 30 and 96 to 108,
-proc/proc.c 1147 to 1150). The function's own way with no fault, 52:
+proc/proc.c 1156 to 1159). The function's own way with no fault, 52:
 its tests of the frame and the thread (15), `tss_set_rsp0` (4), the
 store, the comparison of the spaces (3), `space_switch`
 (`SPACE_SWITCH_MAX`, 9, a theorem), `fpu_user_return` on its longer

@@ -337,10 +337,19 @@ static void kill_orphaned_locked(struct proc *p, struct proc *parent, const stru
 
 /* The exit's two calls out of the tree's model (proc_tree_prims.h):
  * a child just given to init, whose group the exit may orphan, p
- * being its group's link; and an orphaned zombie's record freed. */
+ * being its group's link; and an orphaned zombie's record freed.
+ * A child given to init that is a zombie already released is init's
+ * to collect now: init is sent its SIGCHLD and woken, here, in the
+ * section (PEB-1156; Linux's reparent_leader). One not yet released
+ * tells init itself, in its exit's second section, which reads its
+ * parent then (proc_thread_exit). */
 void proc_tree_orphaned(struct proc *c, struct proc *p)
 {
     kill_orphaned_locked(c, p, NULL);
+    if (proc_collectable(c) != 0 && c->parent != NULL) {
+        notify_parent(c, false);
+        chan_wake(c->parent);                        /* init, on the table: this section gave c to it */
+    }
 }
 
 void proc_tree_free(struct proc *p)
