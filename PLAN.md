@@ -34,20 +34,20 @@ new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
 **Main is gated and whole** (whole gate last run here on
-`e0768ce`, 2026-12-04, clean; `eb69ea4` above it, the same kernel
-bytes, clean in its working session. Differential failures seen on
+`a7cdaaf`, 2026-12-04, clean; `7e3ff85` above it clean in its
+working session. Differential failures seen on
 unchanged kernel bytes and not the kernel's: a reference-kernel
 message on a program's line (`[PEB-1151]`, twice), `t_thread` hung
 on the reference kernel (`[PEB-1159]`, once), `t_netsock`'s frame
 count in the boot checks (`[PEB-1146]`, once); and `t_storm`,
 unexplained (`[PEB-1157]`)). The
 gate from the root:
-1. `make` — zero warnings, 89 emitted-file match checks, census,
+1. `make` — zero warnings, 90 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
    `bodycheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 245 boot checks across SMP
    QEMU boots.
-3. `test/diff/run.sh build/kernel.bin` — 49 differential programs
+3. `test/diff/run.sh build/kernel.bin` — 50 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
 
 Work that passes the gate is committed and pushed directly to
@@ -155,18 +155,26 @@ carry) when used.
   for byte the one before. Open: musl's two hosts go down together
   (three times on 2026-12-03), and a fresh container then has no
   libc for the differential gate; a mirror is the owner's choice.
-- **A wait follows the exit's releases (`[PEB-1155]`)**: `wait4`
-  could collect a child before the child's files, cwd and memory
-  were released (`t_tmpmount` failed on it twice in seven whole
-  runs). Mended in trusted C (`e0768ce`): a second mark,
-  `released`, stored after the releases, with SIGCHLD and the
-  parent's wake moved after them; `wait4` collects only a marked
-  zombie; judge `t_exitwait`. Read, not proved
-  (`proc/INVARIANTS.md`, "A wait follows the release"). In
-  flight: the mark's store and `wait4`'s test emitted from
-  `proc/exitmark.lean` with the order proved; then a zombie
-  handed to init, which does not wake an init asleep in `wait4`
-  (`[PEB-1156]`).
+- **A wait follows the exit's releases (`[PEB-1155]`) — DONE**:
+  `wait4` could collect a child before the child's files, cwd and
+  memory were released (`t_tmpmount` failed on it twice in seven
+  whole runs). A second mark, `released`, is stored after the
+  releases, with SIGCHLD and the parent's wake after them, and
+  `wait4` collects only a marked zombie (`e0768ce`; judge
+  `t_exitwait`). The store and the test are emitted from
+  `proc/exitmark.lean` (`a7cdaaf`): `released_after`,
+  `collect_follows_release`, `set_after_puts`, `stays`, of the
+  model under SC. Read, not proved: that `proc.c`'s exit and wait
+  are the model's, and that no wake is lost (`proc_lock`). Not
+  covered, written down: `getppid`, the orphaned group's SIGHUP,
+  the hangup and `vfork_done` act in the exit's first section.
+- **A zombie given to init wakes it (`[PEB-1156]`)**: init asleep
+  in `wait4` slept on when an exiting parent handed it a zombie.
+  The hand-over now sends SIGCHLD and wakes init for a zombie
+  already released; one between its two sections wakes its new
+  parent itself (`7e3ff85`, trusted C; judge `t_orphanwait`,
+  which forces both cases). The notice is always SIGCHLD; clone's
+  `exit_signal` is not modelled.
 - **Differential failures on unchanged kernel bytes, not yet
   the kernel's**: `t_storm`, out of time under load twice and
   one wrong frame count in 36 runs alone (`[PEB-1157]`,
@@ -233,9 +241,13 @@ Linear and `doc/plan-board.html`):
    of 1,520 wakes of lost sleepers on the simulator). A change
    closes it there (the second look retakes the gate before
    any pop: 0 such wakes, no cost uncontended, 450
-   instructions, the pin unchanged) for about a week: the seven
-   pieces carried over, a new bound from enrolment, and a
-   lending gap it opens. The owner's decision, not yet made);
+   instructions, the pin unchanged) for 7 to 8.5 days: the
+   seven pieces carried over, a new bound from enrolment, and
+   a lending gap it opens (a lost retake leaves sleepers and
+   no loan; a one-hop re-lend does not reach past a holder
+   that is itself asleep, and a walk there is 2 to 3 days
+   more). Two shapes are being compared on the simulator. The
+   owner's decision, not yet made);
    then
    x86-TSO (`[PEB-1140]`) and the bound's size (`[PEB-1141]`).
    The boot gate's requeue case failed 8 boots in 40 on a margin of
@@ -276,7 +288,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `e0768ce`; no
+under QEMU TCG, 4 CPUs, its gate clean at `a7cdaaf`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
