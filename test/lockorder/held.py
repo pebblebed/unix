@@ -74,7 +74,7 @@ setup = r"""
 static jmp_buf *catcher;
 #define panic(...) longjmp(*catcher, 1)
 struct corelock { bool held; };
-struct ccb { struct corelock rq_lock, pin_lock; uint64_t preempt_count, need_resched; };
+struct ccb { struct corelock rq_lock, pin_lock; uint64_t preempt_count, need_resched, lender; };
 static struct ccb ccb[MAX_CPUS];
 static struct corelock sleepq_lock[NSLEEPQ + 1], callout_lock[MAX_CPUS], virtq_lock[VIRTQ_LOCKS];
 static struct corelock kva_region_lock, kstack_lock, thread_cache_lock, console_lock,
@@ -207,9 +207,11 @@ static bool attempt(int take, struct corelock *l)
         acquires++;
         if (c == CORE_RQ && below > RQ_UNDER) {
             /* lockorder_held.lean's acquire, its last premise: over
-             * more than RQ_UNDER only a lender's, unmasked, over at
-             * most RQ_UNDER_LENT, every one a sleep-queue lock. */
-            bool lent = was && below <= RQ_UNDER_LENT;
+             * more than RQ_UNDER only a lender's (its CPU's word
+             * set, which the model does not have: the C's test),
+             * masked, over at most RQ_UNDER_LENT, every one a
+             * sleep-queue lock. */
+            bool lent = counts.lender != 0 && !was && below <= RQ_UNDER_LENT;
             for (unsigned i = 0; i < below; i++)
                 lent = lent && saved.cls[i] == CORE_SLEEPQ;
             if (!lent)
@@ -318,6 +320,7 @@ int main(void)
         for (unsigned step = 0; step < 300; step++) {
             me = (unsigned)draw(cpus);
             enabled = draw(2);
+            ccb[me].lender = draw(2);       /* a lender's bracket or not; unmasked with it is refused */
             struct core_held *h = &core_held[me];
             if (h->n > 0 && draw(16) == 0) {
                 struct corelock *l = h->lock[draw(h->n)];
@@ -337,7 +340,7 @@ int main(void)
     printf("core_held: %u walks, %u acquires returned and %u refused, %u in stubs;"
            " %u run-queue drops, each the newest entry; %u serves, each of the one lock held;"
            " deepest %u, under a run-queue lock %u; %u run-queue locks taken as a lender's,"
-           " unmasked over RQ_UNDER_LENT sleep-queue locks\n",
+           " the word set and masked, over RQ_UNDER_LENT sleep-queue locks\n",
            walks, acquires, refused, stubs, queue_drops, serves, deepest, deepest_under, lent_takes);
     if (lent_takes == 0)
         fail("no walk took a run-queue lock as a lender does");
@@ -370,9 +373,10 @@ serve = function(checker, "void __wrap_corelock_serve(struct corelock *l)")
 
 mutants = {
     "under": ("if (c == CORE_RQ && h->n > RQ_UNDER)", "if (c == CORE_RQ && h->n > RQ_UNDER + 1)"),
-    "masked": ("bool lent = unmasked && h->n <= RQ_UNDER_LENT;", "bool lent = h->n <= RQ_UNDER_LENT;"),
-    "deeper": ("bool lent = unmasked && h->n <= RQ_UNDER_LENT;",
-               "bool lent = unmasked && h->n <= RQ_UNDER_LENT + 1;"),
+    "word": ("bool lent = ccb[cpu_id()].lender != 0 && h->n <= RQ_UNDER_LENT;", "bool lent = h->n <= RQ_UNDER_LENT;"),
+    "unmasked": ("if (unmasked)\n            panic(\"lock order: a lender's rq taken", "if (false)\n            panic(\"lock order: a lender's rq taken"),
+    "deeper": ("bool lent = ccb[cpu_id()].lender != 0 && h->n <= RQ_UNDER_LENT;",
+               "bool lent = ccb[cpu_id()].lender != 0 && h->n <= RQ_UNDER_LENT + 1;"),
     "chains": ("lent = h->cls[k] == CORE_SLEEPQ;", "lent = true;"),
     "leaf": ("d > c || (d == c && (c != CORE_SLEEPQ || h->lock[i] >= l)) ||\n"
              "                   (core_leaf(d) && !core_leaf(c))",

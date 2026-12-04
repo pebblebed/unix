@@ -28,6 +28,7 @@
 #include "scheduler/sched.h"
 #include "scheduler/ccb.h"
 #include "scheduler/runqueue.h"
+#include "scheduler/lender_prims.h"
 #include "scheduler/sleepq.h"
 #include "concurrency/corelock.h"
 #include "arch/x86_64/hal/smp.h"
@@ -1632,7 +1633,7 @@ static void kthread_rqx_yielder(void *arg)
 
 static void rqx_requeue(struct thread *t)
 {
-    if (sched_requeue_lent(t))
+    if (lender_requeue(t))
         __atomic_fetch_add(&rqx_one, 1, __ATOMIC_ACQ_REL);
     else
         __atomic_fetch_add(&rqx_zero, 1, __ATOMIC_ACQ_REL);
@@ -1642,9 +1643,10 @@ static void rqx_requeue(struct thread *t)
  * lend_walk; PEB-1099): holding two sleep-queue chain locks, the
  * lower index first, it calls sched_relevel, which takes the
  * thread's run-queue lock under both. The lock-order checker judges
- * it here, in a kernel that does not lend yet: a run-queue lock
- * over RQ_UNDER_LENT sleep-queue locks, by a thread unmasked
- * (concurrency/lockorder.c). The two are any two chains. */
+ * it here: a run-queue lock over RQ_UNDER_LENT sleep-queue locks,
+ * inside the lender's bracket (scheduler/lender_prims.h, which
+ * sched_relevel's call is; concurrency/lockorder.c). The two are
+ * any two chains. */
 static void rqx_relevel_as_lender(struct thread *t, uint64_t x)
 {
     uint64_t a = 1 + (x >> 44) % (NSLEEPQ - 1), b = a + 1 + (x >> 52) % (NSLEEPQ - a);

@@ -171,11 +171,12 @@ hardware's terms. SINCE THE LENDING SWITCH (Linear PEB-1099,
 2026-12-04) THE KERNEL LENDS, SO THAT CONDITION DOES NOT HOLD AND
 THE NUMBER IS NOT A BOUND OF THE KERNEL AS LINKED: it is of the
 kernel of 3 December. What lending adds that no term counts: a
-lender (a thread blocking on an adaptive lock, unmasked) requeues
+lender (a thread blocking on an adaptive lock) requeues
 the thread it lends to under that thread's run-queue lock
 (sched_relevel), a tenure a masked pass can wait behind, 63 steps
-by the requeue's own count where the pass's term took 53, longer by
-whatever interrupts the lender; and that the requeue's steps keep
+by the requeue's own count where the pass's term took 53 (taken
+masked since PEB-1099's S6, so no interrupt lengthens it); and
+that the requeue's steps keep
 the pass's ranking is a lemma not proved (PEB-1165;
 scheduler/INVARIANTS.md,
 "What the scheduler promises upward"). The expression's shape

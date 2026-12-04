@@ -85,14 +85,16 @@ theorem admission_le {rqOff pinOff off tests depth} {leaves : List Bool}
 
 /-- core_check's first test when a LENDER takes a run-queue-class
 lock over more than RQ_UNDER (lockorder.c, RQ_UNDER_LENT; Linear
-PEB-1099): after `rqGate`'s three, the caller's flag, the count
-against RQ_UNDER_LENT, and a look at each held entry's class, every
-one a sleep-queue lock. Written from the C by hand, as the paths
-above; test/lockorder/queue.py counts the looks. -/
+PEB-1099): after `rqGate`'s three, the CPU's lender word (its
+index, the word's load and its test: scheduler/lender_prims.h sets
+it, since S6), the count against RQ_UNDER_LENT, a look at each held
+entry's class, every one a sleep-queue lock, and the test that the
+lender is masked. Written from the C by hand, as the paths above;
+test/lockorder/queue.py counts the looks. -/
 def lentGate (depth : Nat) : List String :=
-  rqGate ++ ["test unmasked", "test at most RQ_UNDER_LENT"] ++
+  rqGate ++ ["load cpu index", "load lender word", "test lender", "test at most RQ_UNDER_LENT"] ++
     (List.replicate depth ["test lent and k below n", "load held class", "test sleepq",
-      "increment k"]).flatten ++ ["test lent and k below n", "test lent"]
+      "increment k"]).flatten ++ ["test lent and k below n", "test lent", "test masked"]
 
 def admissionCostLent (tests : Nat) (leaves : List Bool) : Nat :=
   lookupCost tests + checkStart.length + (lentGate leaves.length).length +
@@ -114,7 +116,7 @@ theorem admission_lent_le {rqOff pinOff off tests depth} {leaves : List Bool}
   have trips := checks_le leaves
   have hl : leaves.length ≤ 2 := by simpa [RQ_UNDER_LENT] using (nc ▸ gate : leaves.length ≤ RQ_UNDER_LENT)
   have hm := Nat.mul_le_mul_right (checkTrip true).length hl
-  have hg : (lentGate leaves.length).length ≤ 3 + 2 + 2 * 4 + 2 := by
+  have hg : (lentGate leaves.length).length ≤ 3 + 4 + 2 * 4 + 3 := by
     rcases Nat.lt_or_ge leaves.length 1 with h0 | h1
     · have : leaves.length = 0 := by omega
       simp [lentGate, rqGate, this]

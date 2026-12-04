@@ -20,6 +20,7 @@
 #include <stdint.h>
 #include "scheduler/runqueue.h"
 #include "scheduler/runqueue_prims.h"
+#include "scheduler/lender_prims.h"
 #include "concurrency/lend.h"
 
 void runqueue_link(uint64_t q, struct thread *t, uint64_t p);
@@ -124,6 +125,6 @@ void sched_relevel(struct thread *t, uint64_t self)
     if (self != 0) {
         __atomic_store_n(&ccb[cpu_id()].need_resched, 1, __ATOMIC_RELEASE);
     } else {
-        (void)sched_requeue_lent(t);
+        (void)lender_requeue(t);
     }
 }

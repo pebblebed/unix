@@ -97,6 +97,9 @@ builds and post-link audits:
    - `tools/adaptiveinit.py` (every `struct adaptive` object and member
      is constructed once by `ADAPTIVE_INIT`; nothing else makes a lock
      or names its lending record; source text only).
+   - `tools/lendersites.py` (`sched_requeue_lent` is called by the
+     lender's bracket alone, `scheduler/lender_prims.h`, and nothing else
+     writes `ccb.lender`; source text only).
    - `tools/sealcheck.py` against `tools/sealcheck.allow` (no module
      above the adaptive lock imports real bodies, the kernel's lending
      ones or the previous ones, without a listed reason).

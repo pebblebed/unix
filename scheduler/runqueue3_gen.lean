@@ -90,6 +90,7 @@ def header : String :=
 #include <stdint.h>
 #include \"scheduler/runqueue.h\"
 #include \"scheduler/runqueue_prims.h\"
+#include \"scheduler/lender_prims.h\"
 #include \"concurrency/lend.h\"
 "
 

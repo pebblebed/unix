@@ -51,7 +51,7 @@ static _Noreturn void panicked(void) { if (catcher != NULL) longjmp(*catcher, 1)
 #define panic(...) panicked()
 #define SCHED_YIELD 1
 struct corelock { uint64_t next, owner; };
-struct ccb { struct corelock rq_lock, pin_lock; uint64_t preempt_count, need_resched; };
+struct ccb { struct corelock rq_lock, pin_lock; uint64_t preempt_count, need_resched, lender; };
 static struct ccb ccb[MAX_CPUS];
 static struct corelock sleepq_lock[NSLEEPQ + 1];
 static unsigned me, tests, checks, looks, leaf_calls, probes, moves, masks, restores, schedules;
@@ -161,16 +161,19 @@ int main(void) {
     }
     /* A lender's: over more than RQ_UNDER held, every one a
      * sleep-queue lock, the acquire returns when the caller is
-     * unmasked and at most RQ_UNDER_LENT are held, after a look at
-     * each and an order check of a trip each
-     * (lockorder_cost.lean, lentGate); masked, or over more, it
-     * panics before its order check makes a trip. */
+     * a lender (its CPU's word set), masked, and at most
+     * RQ_UNDER_LENT are held, after a look at each and an order
+     * check of a trip each (lockorder_cost.lean, lentGate); with
+     * the word not set, or unmasked, or over more, it panics before
+     * its order check makes a trip. */
     unsigned lent = 0;
     for (unsigned slot = 0; slot < MAX_CPUS; slot++)
     for (unsigned pin = 0; pin <= 1; pin++)
     for (unsigned depth = RQ_UNDER + 1; depth <= RQ_UNDER_LENT + 1; depth++)
+    for (unsigned word = 0; word <= 1; word++)
     for (unsigned was = 0; was <= 1; was++) {
         me = (slot + 1) % MAX_CPUS;
+        ccb[me].lender = word;
         struct corelock *lock = pin ? &ccb[slot].pin_lock : &ccb[slot].rq_lock;
         struct core_held *h = &core_held[me];
         h->n = depth;
@@ -190,13 +193,13 @@ int main(void) {
             returned = true;
         }
         catcher = NULL;
-        assert(returned == (was == 1 && depth <= RQ_UNDER_LENT));
+        assert(returned == (word == 1 && was == 0 && depth <= RQ_UNDER_LENT));
         if (returned) {
-            assert(looks == depth && checks == depth && enabled);
+            assert(looks == depth && checks == depth && !enabled);
             assert(h->n == depth + 1 && h->lock[depth] == lock && h->cls[depth] == CORE_RQ);
             probes = moves = 0;
             __wrap_corelock_release(lock);
-            assert(probes == 1 && moves == 0 && h->n == depth && enabled);
+            assert(probes == 1 && moves == 0 && h->n == depth && !enabled);
             lent++;
         } else {
             assert(checks == 0);
@@ -205,6 +208,7 @@ int main(void) {
         }
         h->n = 0;
         ccb[me].preempt_count = 0;
+        ccb[me].lender = 0;
     }
     /* The serve: the one lock held, served with one mask and no
      * search; anything else held, or another lock, panics. */
@@ -241,7 +245,7 @@ int main(void) {
     }
     printf("checked queues: %u paths, both lock kinds and interrupt states; %u serves of the one"
            " lock held; %u panics, over more than RQ_UNDER = %u held and at a serve not alone;"
-           " %u lender's acquires over RQ_UNDER_LENT = %u sleep-queue locks, unmasked\n",
+           " %u lender's acquires over RQ_UNDER_LENT = %u sleep-queue locks, the word set and masked\n",
            cases, serves, refused, RQ_UNDER, lent, RQ_UNDER_LENT);
 }
 """

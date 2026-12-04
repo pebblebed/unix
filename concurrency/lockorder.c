@@ -281,9 +281,12 @@ static const char *core_first_held(void)
  * PEB-1099): two, both sleep-queue locks, its own lock's chain and
  * the chain of the one hop its walk stands at
  * (concurrency/lendlock2.c, lend_walk: the loan it makes there
- * requeues the thread lent to, sched_requeue_lent). A lender is a
- * thread in its own context, interrupts on; a pass and a stub run
- * masked and keep RQ_UNDER. */
+ * requeues the thread lent to, sched_requeue_lent). A lender says
+ * so: its requeue runs between lender_enter and lender_leave
+ * (scheduler/lender_prims.h), masked, with its CPU's word
+ * ccb.lender set; a pass and a stub never set the word and keep
+ * RQ_UNDER (PEB-1165: the lender's run-queue tenure is masked, so
+ * that it is the requeue's own section and no stub's length). */
 #define RQ_UNDER_LENT 2
 
 /* Taking l of class c: the order against what this CPU holds. A class
@@ -292,19 +295,28 @@ static const char *core_first_held(void)
  * first), where the index must be above every one held; so does any
  * class but a scheduler one held under a scheduler one (a leaf); so
  * does a run-queue-class lock taken with more than RQ_UNDER held,
- * but by a lender (unmasked: the caller's interrupts were on) with
- * at most RQ_UNDER_LENT, every one a sleep-queue lock. */
+ * but by a lender (its CPU's ccb.lender set) with at most
+ * RQ_UNDER_LENT, every one a sleep-queue lock; and such a lender
+ * with interrupts on panics too: the bracket that sets the word
+ * masks first, and this is where that is checked in a kernel that
+ * runs (of a lender at a hop; one at its own lock holds one chain
+ * lock and takes this path's first test only). */
 static void core_check(struct core_held *h, struct corelock *l, uint64_t c, void *caller,
                        bool unmasked)
 {
     if (c == CORE_RQ && h->n > RQ_UNDER) {
-        bool lent = unmasked && h->n <= RQ_UNDER_LENT;
+        /* The word is read here, on the deep path alone: a pass's
+         * admission, at most RQ_UNDER deep, does not pay for it. */
+        bool lent = ccb[cpu_id()].lender != 0 && h->n <= RQ_UNDER_LENT;
         for (uint64_t k = 0; lent && k < h->n; k++)
             lent = h->cls[k] == CORE_SLEEPQ;
         if (!lent)
             panic("lock order: rq taken holding %lu core locks, more than %d (a lender's %d "
                   "sleep-queue locks), the first %s, caller %p, cpu %lu", h->n, RQ_UNDER,
                   RQ_UNDER_LENT, core_name[h->cls[0]], caller, cpu_id());
+        if (unmasked)
+            panic("lock order: a lender's rq taken with interrupts on, caller %p, cpu %lu",
+                  caller, cpu_id());
     }
     for (uint64_t i = 0; i < h->n; i++) {
         uint64_t d = h->cls[i];

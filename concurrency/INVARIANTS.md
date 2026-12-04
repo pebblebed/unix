@@ -670,17 +670,25 @@ is arch/x86_64/INVARIANTS.md's line for concurrency/lockorder.c.
 RQ_UNDER = 1 was of the kernel with lending off, as it was until
 the lending switch (PEB-1099, S5, 2026-12-04). RE-STATED for a
 lender (PEB-1099, 2026-12-04; concurrency/LOCKORDER, "Lending",
-has the argument whole): a caller that is UNMASKED, a thread in
-its own context, may take a run-queue-class lock with RQ_UNDER_LENT
-= 2 held, every one a sleep-queue lock: a walker's own lock's chain
-and the chain of the hop it stands at, which is above its own by
-the walk's own test. A pass and a stub are masked and keep RQ_UNDER,
-so the pass's bound and its witness's `gate` are as they were.
-lockorder_held.lean's acquire has both in its last premise and
-rq_shallow says RQ_UNDER_LENT + 1; the model has no interrupt flag,
-so that the deeper acquire is an unmasked one is the C's test,
-walked by test/lockorder/held.py (three new mutants of it caught)
-and queue.py. A lender's admission is within ADMISSION_MAX
+has the argument whole): a LENDER may take a run-queue-class lock
+with RQ_UNDER_LENT = 2 held, every one a sleep-queue lock: a
+walker's own lock's chain and the chain of the hop it stands at,
+which is above its own by the walk's own test. A lender is the
+CPU inside the lender's bracket (scheduler/lender_prims.h,
+lender_requeue, since PEB-1099's S6: masked, its word ccb.lender
+set; trusted, three lines between the emitted relevel and the
+emitted requeue, in no listing and no theorem; tools/lendersites.py
+checks of the source that nothing goes round it). Before S6 the
+lender was the UNMASKED caller and its tenure of the run-queue
+lock was as long as whatever interrupted it; masked, the tenure is
+the requeue's own section. A pass and a stub never set the word
+and keep RQ_UNDER, so the pass's bound and its witness's `gate`
+are as they were. lockorder_held.lean's acquire has both in its
+last premise and rq_shallow says RQ_UNDER_LENT + 1; the model has
+neither the word nor an interrupt flag, so that the deeper acquire
+is a lender's and masked is the C's two tests, walked by
+test/lockorder/held.py (mutants `word`, `unmasked`, `deeper` and
+`chains` of them caught) and queue.py. A lender's admission is within ADMISSION_MAX
 (lockorder_cost.lean, `admission_lent_le`). Exercised by
 the boot's requeue case, and since the switch by every blocker
 that lends.

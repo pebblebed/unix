@@ -77,11 +77,13 @@
  *     scheduler's bound on a checked pass counts one trip of the
  *     order check at each of its acquires (scheduler/whole4_pass.lean),
  *     and this is what makes it one (the owner, 2026-11-27: a panic
- *     before a state nobody has read). A LENDER, a thread whose
- *     interrupts are on, may take one with RQ_UNDER_LENT = 2 held if
+ *     before a state nobody has read). A LENDER, a CPU inside the
+ *     lender's bracket (scheduler/lender_prims.h: masked, its word
+ *     ccb.lender set), may take one with RQ_UNDER_LENT = 2 held if
  *     both are sleep-queue locks: its lock's chain and the chain of
- *     the hop its walk stands at (PEB-1099; a pass and a stub are
- *     masked and keep the one);
+ *     the hop its walk stands at (PEB-1099; a pass and a stub never
+ *     set the word and keep the one), and panics if its interrupts
+ *     are on;
  *   - serving a core lock (the finish of a blocking pass) that is not
  *     the one core lock this CPU holds;
  *   - releasing a core lock this CPU does not hold.

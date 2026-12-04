@@ -186,7 +186,7 @@ LOCKORDER_LDFLAGS := --wrap=adaptive_acquire --wrap=adaptive_release \
 LOCKORDER_GLOBAL := vm/kstack.o
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
-all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck corelocksites adaptiveinit sealcheck contractpin bodycheck
+all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck
 
 build/lockorder/vm/kstack.o: vm/kstack.o
 	@mkdir -p $(dir $@)
@@ -371,7 +371,17 @@ adaptiveinit: | corelocksites
 # as the census), and compares them with
 # concurrency/adaptive_contract.pin: a statement changed without the
 # recorded file changed with it fails the build.
-sealcheck: | adaptiveinit
+# Nothing goes round the lender's bracket (tools/lendersites.py;
+# Linear PEB-1099, S6): a lender's requeue takes a run-queue lock
+# masked and marked, by three lines of trusted C that are in no
+# listing (scheduler/lender_prims.h). The check reads the kernel's C:
+# the emitted requeue has one caller, the bracket; the bracket has
+# two, the emitted relevel and the boot's exercise; nothing else
+# writes the CPU's lender word. Source text, so NOCHECK=1 keeps it.
+lendersites: | adaptiveinit
+	python3 -I tools/lendersites.py
+
+sealcheck: | lendersites
 	python3 -I tools/sealcheck.py
 
 contractpin: guarantees | sealcheck
@@ -441,4 +451,4 @@ clean:
 	$(MAKE) -C user clean
 
 FORCE:
-.PHONY: all run run-gui test disasm clean guarantees census stubcheck corelocksites adaptiveinit sealcheck contractpin bodycheck lean user-progs $(GEN_DIRS) FORCE
+.PHONY: all run run-gui test disasm clean guarantees census stubcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck lean user-progs $(GEN_DIRS) FORCE

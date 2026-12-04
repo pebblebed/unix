@@ -272,11 +272,16 @@ owes the scheduler (the body of lend_changed). `self` is not 0 when
 `t` is the caller's own thread: it is running, so on no list, and
 the CPU is marked to reschedule, the enqueue of the pass that follows
 reading the level afresh. Any other thread is requeued. The caller
-has preemption off (it holds a chain lock). -/
+has preemption off (it holds a chain lock). The call prints as
+lender_requeue(t), trusted (scheduler/lender_prims.h): the requeue
+below with the CPU masked and marked a lender around it, so that
+its tenure of the run-queue lock is this listing's own section and
+no interrupt stub's (PEB-1099, S6; PEB-1165). The model has no
+interrupt flag: the mask is that header's text, read. -/
 def relevel : Stmt :=
   .ite (.ne (.var "self") (.lit 0))
     (.store nrsHere (.lit 1))
-    (.call "(void)sched_requeue_lent(t)" requeue)
+    (.call "(void)lender_requeue(t)" requeue)
 
 /-- One of `t`'s lending counts moves: what concurrency/lend.lean's
 three writers do before they call lend_changed. -/

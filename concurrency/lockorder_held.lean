@@ -12,15 +12,16 @@ The drop of a run-queue lock therefore compares once and moves nothing.
 
 core_check also panics when a run-queue-class lock is taken with more
 than RQ_UNDER core locks held (the assertion of 2026-11-28; PLAN.md,
-G8p), but by a LENDER (Linear PEB-1099: a thread unmasked, in its
-lending walk) with at most RQ_UNDER_LENT, every one a sleep-queue
+G8p), but by a LENDER (Linear PEB-1099: a CPU inside the lender's
+bracket, scheduler/lender_prims.h) with at most RQ_UNDER_LENT, every
+one a sleep-queue
 lock. So the returning acquire of one found at most RQ_UNDER_LENT
 entries, at most RQ_UNDER unless they were all sleep-queue locks
 (the acquire's last premise), and a record with a run-queue lock in
 it has at most RQ_UNDER_LENT + 1 entries (`rq_shallow`). The model
-has no interrupt flag: that the deeper acquire is an unmasked one is
-the C's test, walked by test/lockorder/held.py; a pass's own
-acquires, masked, keep RQ_UNDER, which the scheduler's checked pass
+has no interrupt flag and no lender word: that the deeper acquire is
+a lender's, and masked, is the C's two tests, walked by
+test/lockorder/held.py; a pass's own acquires keep RQ_UNDER, which the scheduler's checked pass
 takes as its admissions' `gate`.
 
 A lock is its address and its class is core_class's, a function of the

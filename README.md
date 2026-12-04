@@ -2444,8 +2444,10 @@ Map of the source tree:
                          contract against its recorded statements
                          (PLAN.md, x-seal-lock; both run by make);
                          adaptiveinit.py, every lock is born by
-                         ADAPTIVE_INIT (a check of the C's text,
-                         run by make);
+                         ADAPTIVE_INIT, and lendersites.py, nothing
+                         goes round the lender's bracket
+                         (scheduler/lender_prims.h): checks of the
+                         C's text, run by make;
                          bodycheck.py, bodycheck/Check.lean and
                          bodycheck.allow: every body a generator
                          prints is a body a program of its module

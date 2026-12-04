@@ -49,8 +49,9 @@ chosen it is recorded here, with how it was obtained.
                  is assumed of what the pass's CPU holds: the checker
                  panics where a run-queue-class lock is taken over more
                  than RQ_UNDER = 1 core lock by a masked caller, as
-                 a pass is (an unmasked lender may take one over
-                 RQ_UNDER_LENT = 2 sleep-queue locks), and where
+                 a pass is (a lender, inside its bracket with its
+                 CPU's word set, may take one over RQ_UNDER_LENT = 2
+                 sleep-queue locks), and where
                  the lock a
                  finish serves is not the one core lock held
                  (lockorder.c, core_check and __wrap_corelock_serve; the
@@ -84,9 +85,9 @@ chosen it is recorded here, with how it was obtained.
                  (lend_changed, sched_relevel). A Build's sched.core
                  is the cost of a tenure to those behind it, at least
                  CORE = 53; with lenders a masked CPU can also wait
-                 behind a requeue's tenure, 63 by its own count and
-                 taken by an unmasked thread, so longer by whatever
-                 interrupts it; and that the lender's steps keep the
+                 behind a requeue's tenure, 63 by its own count,
+                 taken masked since PEB-1099's S6 (lender_prims.h,
+                 below); and that the lender's steps keep the
                  pass's ranking is a lemma NOT PROVED (PEB-1165;
                  the switch was
                  to bring it and was made without it, on the owner's
@@ -3837,9 +3838,11 @@ establishes is taken as an axiom by everything that runs after it.
     call sites' assumption), and intr_dispatch's counts on the thread
     it read before the call, which a stub does not switch from.
     Trusted of the two panics of 2026-11-28 (a run-queue-class lock
-    taken over more than RQ_UNDER = 1 core lock, or by an unmasked
-    caller over more than RQ_UNDER_LENT = 2 or over one that is not
-    a sleep-queue lock, since 2026-12-04; a serve of a lock not
+    taken over more than RQ_UNDER = 1 core lock by a CPU whose
+    lender word is not set, or by a lender over more than
+    RQ_UNDER_LENT = 2 or over one that is not a sleep-queue lock,
+    or by a lender with interrupts on, since PEB-1099's S6; a serve
+    of a lock not
     held alone): that no path reaches them, a user program's included,
     so they are assertions of the design and never an answer to a user's
     call. By reading (R, 2026-11-28, the lines named; PLAN.md, G8p, Part
@@ -3946,21 +3949,50 @@ establishes is taken as an axiom by everything that runs after it.
     sched_requeue_lent under what its walk holds, its own lock's
     chain lock and at a hop one more, above it (concurrency/
     LOCKORDER, "Lending", has why they ascend, from lend_walk's
-    text). So an UNMASKED caller may take a queue's lock over
+    text). So a LENDER may take a queue's lock over
     RQ_UNDER_LENT = 2 core locks if both are sleep-queue locks; a
-    masked one, a pass or a stub, keeps RQ_UNDER, so (1) to (5)
-    above stand as they are for every path they name. What reaches
+    pass or a stub keeps RQ_UNDER, so (1) to (5) above stand as
+    they are for every path they name. A lender is a CPU inside
+    the lender's bracket, scheduler/lender_prims.h (TRUSTED, since
+    PEB-1099's S6): lender_requeue is lender_enter (intr_disable,
+    then the store of 1 to this CPU's ccb.lender; a panic if it
+    was set), the emitted sched_requeue_lent, and lender_leave (a
+    panic if the word is not set; the store of 0; intr_set of the
+    flag lender_enter returned, so it never enables of its own
+    accord). The emitted relevel's call prints as lender_requeue(t)
+    and the model inlines the requeue there: THE BRACKET IS THREE
+    LINES OF TRUSTED C BETWEEN TWO EMITTED FUNCTIONS, READ, IN NO
+    LISTING AND NO THEOREM (the model has no interrupt flag, so
+    the mask would be in no theorem in an emitted form either).
+    Assumed of it: the word is set only between the two calls, on
+    the CPU that made them, which cannot change between them, being
+    masked; no pass and no stub sets it. Checked: of the source, by
+    every build, that sched_requeue_lent has the one caller,
+    lender_requeue two (the emitted relevel and the boot's
+    exercise) and nothing else writes the word
+    (tools/lendersites.py); at run time, that a run-queue lock
+    over more than RQ_UNDER is taken only with the word set and
+    interrupts off (lockorder.c, core_check: of a lender at a hop;
+    a lender at its own lock holds one chain lock and is not on
+    that path, so its mask is this text alone). The lender's
+    masked stretch, new in the list of stretches with no pass: the
+    bracket's two ends, the lent admission (within ADMISSION_MAX,
+    lockorder_cost.lean, admission_lent_le), the wait for the
+    ticket (the tenures of at most n - 1 others), the requeue's
+    section (requeue_section_bounded), the record and the drop
+    (recordPath, which has no loop; QUEUE_DROP_MAX, by rq_drop,
+    the run-queue lock being the newest entry at a lender's depth
+    too). It is in no figure of INTR_OFF_MAX yet: the figure is
+    owed again with PEB-1165. The lender's two sleep-queue drops
+    after it are unmasked and in no bound. What reaches
     the allowance since the lending switch: every block on an
     adaptive lock (turnstile_block's lend_walk, one chain lock at
     the first hop and two at a later one), so a user's call does;
     and the boot's requeue exercise (start.c,
-    rqx_relevel_as_lender, a thread, interrupts on, two sleep-queue
+    rqx_relevel_as_lender, a thread, two sleep-queue
     locks in index order), which is the one measurement of the
     two-lock case: no boot or differential program is known to
-    make a chain of two blocked holders. Trusted of it:
-    that a lender is unmasked where it requeues (an adaptive lock
-    is never taken masked, concurrency/adaptive.h), which is what
-    lets the checker tell it from a pass.
+    make a chain of two blocked holders.
   lib/strstr.c. Trusted C, the one routine of lib/string.h not
     emitted: strstr(h, nd) returns h if nd is empty, else the first
     address in h, before h's NUL, at which strncmp(h, nd,

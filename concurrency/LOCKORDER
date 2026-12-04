@@ -92,8 +92,16 @@ count has moved, and whoever that thread next sleeps behind is lent
 to by that thread's own walk when it enrols. concurrency/
 INVARIANTS.md, "Priority is lent", has the theorems.
 The checker's rule: rq over more than RQ_UNDER = 1 core lock
-panics, unless the caller is UNMASKED (a thread in its own context,
-as a lender is; a pass and a stub are masked and keep the one) and
+panics, unless the caller is a LENDER and says so: its requeue
+runs inside the lender's bracket (scheduler/lender_prims.h,
+lender_requeue: masked, its CPU's word ccb.lender set; PEB-1099,
+S6), and the checker allows the deeper acquire only with that word
+set, panicking too if interrupts are then on. Until S6 the rule
+read the caller's flag (a lender was the UNMASKED caller); the
+lender's tenure of a run-queue lock is masked since, so that a pass
+behind it waits for the requeue's own section and no interrupt
+stub's (PEB-1165), and a lender is told from a pass by the word,
+which no pass and no stub sets. It
 holds at most RQ_UNDER_LENT = 2, every one a sleep-queue lock
 (concurrency/lockorder.c, core_check; lockorder_held.lean's acquire
 has the premise, test/lockorder/held.py walks the C against it and

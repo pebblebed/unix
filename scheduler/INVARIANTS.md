@@ -260,11 +260,14 @@ Who takes what from here.
   sched_requeue, which nothing calls): that lemma was the lending
   switch's to bring and the switch (PEB-1099, 2026-12-04) was made
   WITHOUT it, on the owner's word; it is owed. RQ_UNDER is re-stated for a lender (PEB-1099,
-  2026-12-04; concurrency/LOCKORDER, "Lending"): an unmasked
-  caller may take a queue's lock over RQ_UNDER_LENT = 2
-  sleep-queue locks, a pass keeps RQ_UNDER = 1 and its bound. A
-  lender's hold of a queue's lock, and a pass's wait for a queue
-  lock a lender holds, are in no bound here.
+  2026-12-04; concurrency/LOCKORDER, "Lending"): a lender, inside
+  its bracket (scheduler/lender_prims.h: masked, ccb.lender set;
+  S6), may take a queue's lock over RQ_UNDER_LENT = 2 sleep-queue
+  locks, a pass keeps RQ_UNDER = 1 and its bound. A lender's hold
+  of a queue's lock is MASKED since S6, so it is the requeue's
+  section (requeue_section_bounded) and the checker's steps and no
+  stub's; a pass's wait for a queue lock a lender holds is still
+  in no bound here (PEB-1165).
 
 WHAT THE KERNEL RUNS, AND WHAT THE LOOP'S THEOREMS ARE OF (PLAN.md,
 G8p). Since 2026-11-16 the kernel's home enqueue is
@@ -347,11 +350,11 @@ symbolic cost of a tenure, `core`, under the hypothesis that it is
 at least the loop's own longest (CORE = 53, the pick's; the enqueue's
 is 40, `enqueue_tenure_le_core`); a lender's requeue is a tenure of
 63 by its own program's count (runqueue3_bound.lean,
-requeue_section_bounded), taken by an UNMASKED thread, so longer
-by whatever interrupts it. NOT PROVED (PEB-1165), and (3) and (4)
-are of the kernel only under it: that a lender's steps keep the pass's
-ranking, with `core` at least the requeue's tenure and the
-lender's interruptions counted. The switch was to change `core`
+requeue_section_bounded), taken MASKED since PEB-1099's S6 (the
+lender's bracket, scheduler/lender_prims.h, trusted), so no
+interrupt lengthens it. NOT PROVED (PEB-1165), and (3) and (4)
+are of the kernel only under it: that a lender's steps keep the
+pass's ranking, with `core` at least the requeue's tenure. The switch was to change `core`
 and prove the lender's steps; it changed neither (PEB-1098,
 PEB-1099), so the pass's bound as a NUMBER is of the kernel
 before the switch (the root INVARIANTS.md, "Stubs are bounded",

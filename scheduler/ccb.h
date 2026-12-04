@@ -53,6 +53,11 @@ struct ccb {
     uint64_t kept_ticks;                     /* ticks that found the running thread's slice spent, nothing of
                                                 its level or better queued here and a worse level queued:
                                                 it ran on (sched_tick; MEM_GETSCHED) */
+    uint64_t lender;                         /* 1 while this CPU is inside a lender's requeue, masked
+                                                (scheduler/lender_prims.h: set by lender_enter, cleared by
+                                                lender_leave, written by nothing else, which
+                                                tools/lendersites.py checks of the source); read by the
+                                                lock-order checker (concurrency/lockorder.c, RQ_UNDER_LENT) */
 
     /* Line 2: remote-written. */
     _Alignas(CACHE_LINE) struct thread *wake_head; /* wakelist.lean */

@@ -83,7 +83,7 @@ void sched_enqueue_lent(uint64_t q, struct thread *t);
  * if nothing was done and nothing written (t on no list, or gone
  * from its queue before the lock). The caller's contract is
  * sched_requeue's. */
-uint64_t sched_requeue_lent(struct thread *t);
+uint64_t sched_requeue_lent(struct thread *t);   /* called by lender_requeue alone (lender_prims.h) */
 /* What a change of t's lending counts owes the scheduler: the body of
  * lend_changed for a kernel that lends. self is not 0 when t is the
  * caller's own running thread: its CPU is marked to reschedule
