@@ -31,6 +31,10 @@
 # m6), with mm_calls_c.lean (the lock's real bodies) and
 # mm_calls_two.lean (a lock a group, refuted), is proof only and
 # emits nothing: the lake build line names the two that import it.
+# mm_lend.lean and mm_calls_lend.lean are mm_c.lean's and
+# mm_calls_c.lean's theorems of the programs with the LENDING lock's
+# bodies inlined (PEB-1099, S4b): proof only, named on the lake
+# build lines beside them.
 # proc.c, mm_alloc.c, exec.c, sys.c and
 # signal.c are trusted C built by the root Makefile's pattern rule. The simulators
 # beside the models (proc_table_sim.py, proc_tree_sim.py,
@@ -60,13 +64,13 @@ NGEN := $(ROOT)/.lake/build/bin/mm_gen
 all: proc_table.o proc_tree.o exec_load.o exec_stack.o sigmask.o sigtake.o sigfatal.o exitmark.o mm.o
 
 $(GEN): proc_table.lean proc_table_inv.lean proc_table_step.lean proc_table_tso.lean proc_table_run.lean \
-        proc_table_gen.lean proc_tree.lean proc_tree_run.lean proc_tree_inv.lean proc_tree_ops.lean proc_tree_frame.lean proc_tree_at.lean proc_tree_step.lean proc_tree_sec.lean proc_tree_exit.lean proc_tree_thm.lean proc_tree_tso.lean mm_calls.lean mm_calls_c.lean mm_calls_two.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Run.lean \
+        proc_table_gen.lean proc_tree.lean proc_tree_run.lean proc_tree_inv.lean proc_tree_ops.lean proc_tree_frame.lean proc_tree_at.lean proc_tree_step.lean proc_tree_sec.lean proc_tree_exit.lean proc_tree_thm.lean proc_tree_tso.lean mm_calls.lean mm_calls_c.lean mm_calls_two.lean mm_calls_lend.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Run.lean \
         $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
         $(ROOT)/model/Tactics.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Refine.lean \
         $(ROOT)/vm/kva_region_list.lean \
         $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
         $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
-	cd $(ROOT) && $(LAKE) build proc_table_gen proc.proc_table_tso proc.proc_tree_tso proc.mm_calls_c proc.mm_calls_two
+	cd $(ROOT) && $(LAKE) build proc_table_gen proc.proc_table_tso proc.proc_tree_tso proc.mm_calls_c proc.mm_calls_two proc.mm_calls_lend
 
 $(PGEN): $(GEN) proc_tree_gen.lean
 	cd $(ROOT) && $(LAKE) build proc_tree_gen
@@ -128,12 +132,12 @@ exitmark.o: exitmark.c exitmark_prims.h proc.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(NGEN): mm.lean mm_inv.lean mm_step.lean mm_w1.lean mm_w2.lean mm_w3.lean mm_w4.lean mm_thm.lean \
-         mm_c.lean mm_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
+         mm_c.lean mm_lend.lean mm_gen.lean $(ROOT)/concurrency/adaptive_lending.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
          $(ROOT)/model/Tactics.lean $(ROOT)/model/Cut.lean $(ROOT)/model/Count.lean \
          $(ROOT)/model/Refine.lean $(ROOT)/model/TSO.lean \
          $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
          $(ROOT)/concurrency/adaptive_outlive.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
-	cd $(ROOT) && $(LAKE) build mm_gen proc.mm_c
+	cd $(ROOT) && $(LAKE) build mm_gen proc.mm_c proc.mm_lend
 
 mm.c: $(NGEN)
 	$(NGEN) > $@.tmp && mv $@.tmp $@

@@ -9,7 +9,11 @@
 # step theorem and what is read off it; fdg_view.lean,
 # fdg_vstep.lean, fdg_v1..7.lean and fdg_vinv.lean the simulation of
 # the program with its slots in storages onto the one the invariant
-# is over; fdg_cinv.lean the lock's real bodies under it;
+# is over; fdg_cinv.lean the lock's real bodies under it
+# (fdg_lend.lean, and beside their own files fscontext_lend.lean,
+# tmpfs_held_lend.lean and calls_fdg_lend.lean: the same of the
+# LENDING lock's bodies, PEB-1099, S4b, proof only, named on the
+# lake build lines);
 # fdg_foot.lean the footprint argument under x86-TSO, of any program
 # with the table's text in it, over fdg_tso_data.lean and
 # fdg_tso_chk.lean, and fdg_tso.lean that argument of the program
@@ -146,7 +150,7 @@ FDLEAN := fdg.lean fdg_lem.lean fdg_data.lean fdg_step.lean fdg_w1.lean fdg_w2.l
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
 FSLEAN := fscontext.lean fscontext_data.lean fscontext_step.lean fscontext_w1.lean fscontext_w2.lean \
-          fscontext_reach.lean fscontext_inv.lean fscontext_tso.lean fscontext_umask.lean fscontext_gen.lean \
+          fscontext_reach.lean fscontext_inv.lean fscontext_lend.lean fscontext_tso.lean fscontext_umask.lean fscontext_gen.lean \
           $(ROOT)/model/Count.lean $(ROOT)/model/Refine.lean $(ROOT)/model/DRF.lean \
           $(ROOT)/model/Lag.lean $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean \
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
@@ -194,7 +198,7 @@ $(MEMGEN): mem.lean mem_tso.lean mem_gen.lean $(MODEL) $(ROOT)/model/Lag.lean
 	cd $(ROOT) && $(LAKE) build mem_gen files.mem_tso
 
 $(FDGEN): $(FDLEAN) $(MODEL)
-	cd $(ROOT) && $(LAKE) build fd_gen files.fdg_cinv files.fdg_tso files.fdg_thm
+	cd $(ROOT) && $(LAKE) build fd_gen files.fdg_cinv files.fdg_tso files.fdg_thm files.fdg_lend
 
 rw.c: $(RWGEN)
 	$(RWGEN) > $@.tmp && mv $@.tmp $@
@@ -206,7 +210,7 @@ fd.c: $(FDGEN)
 	$(FDGEN) > $@.tmp && mv $@.tmp $@
 
 $(FSGEN): $(FSLEAN) $(MODEL)
-	cd $(ROOT) && $(LAKE) build fscontext_gen files.fscontext_tso
+	cd $(ROOT) && $(LAKE) build fscontext_gen files.fscontext_tso files.fscontext_lend
 
 fscontext.c: $(FSGEN)
 	$(FSGEN) > $@.tmp && mv $@.tmp $@
@@ -295,8 +299,8 @@ tmpfs_dir.c: $(TDGEN)
 
 $(THGEN): tmpfs_held.lean tmpfs_held_inv.lean tmpfs_held_step.lean tmpfs_held_w1.lean tmpfs_held_w2.lean \
           tmpfs_held_w3.lean tmpfs_held_w4.lean tmpfs_held_w5.lean tmpfs_held_w6.lean tmpfs_held_thm.lean \
-          tmpfs_held_c.lean tmpfs_held_gen.lean $(TMPDEPS) $(ROOT)/model/Lag.lean $(ROOT)/model/Refine.lean
-	cd $(ROOT) && $(LAKE) build tmpfs_held_gen files.tmpfs_held_c
+          tmpfs_held_c.lean tmpfs_held_lend.lean tmpfs_held_gen.lean $(TMPDEPS) $(ROOT)/model/Lag.lean $(ROOT)/model/Refine.lean
+	cd $(ROOT) && $(LAKE) build tmpfs_held_gen files.tmpfs_held_c files.tmpfs_held_lend
 
 tmpfs_held.c: $(THGEN)
 	$(THGEN) > $@.tmp && mv $@.tmp $@
@@ -440,10 +444,10 @@ fuse_node.c: $(FNDGEN)
 
 $(FCGEN): fdcall.lean fdcall_gen.lean \
           calls_fdg.lean calls_fdg_tab.lean calls_fdg_sim.lean calls_fdg_ci.lean \
-          calls_fdg_inv_tab.lean calls_fdg_ctab.lean calls_fdg_inv.lean calls_fdg_tso.lean \
+          calls_fdg_inv_tab.lean calls_fdg_lend.lean calls_fdg_ctab.lean calls_fdg_inv.lean calls_fdg_tso.lean \
           fdtab.lean fcntl.lean pipe2call.lean \
           $(FDLEAN) $(MODEL) $(ROOT)/model/Seq.lean $(ROOT)/model/Sim.lean
-	cd $(ROOT) && $(LAKE) build fdcall_gen files.calls_fdg_tso
+	cd $(ROOT) && $(LAKE) build fdcall_gen files.calls_fdg_tso files.calls_fdg_lend
 
 fdcall.c: $(FCGEN)
 	$(FCGEN) > $@.tmp && mv $@.tmp $@

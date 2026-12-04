@@ -340,7 +340,10 @@ Of the model. The lock is the adaptive lock's specification, and
 `lock_outlives` is of that program, at the pcs the real bodies'
 instructions stand at; proc/mm_c.lean carries it and the words'
 theorems to the program with the real bodies inlined
-(`lock_outlives_c`). The callers are not emitted: the test is read
+(`lock_outlives_c`). Carried to the LENDING bodies too (PEB-1099,
+S4b; proc/mm_lend.lean, and proc/mm_calls_lend.lean for "One mm a
+space"'s two theorems), sequential consistency only: the x86-TSO
+theorems stay of the present bodies (PEB-1125, part 2). The callers are not emitted: the test is read
 from them, and what it takes from them is the list below. On
 executions: proc/mm_ref_sim.py runs the program's listing as
 proc/mm.lean has it and the roles and per-CPU clauses as

@@ -276,7 +276,12 @@ vnodes. Proved for open files and tables over fd.c's text, the
 growing table's (files/fdg.lean's `progC`, the lock's real bodies;
 files/fdg_cinv.lean carries the specification's proof to them by
 model/Refine.lean, files/fdg_tso.lean to x86-TSO; for any number of
-CPUs), each of a state the program reaches beside a state of the
+CPUs; carried to the LENDING bodies too, PEB-1099, S4b, sequential
+consistency only, the x86-TSO theorems staying of the present bodies,
+PEB-1125, part 2: files/fdg_lend.lean, fscontext_lend.lean and
+tmpfs_held_lend.lean their files' theorems, calls_fdg_lend.lean the
+joined program's refinement and not yet the nine theorems read off
+it), each of a state the program reaches beside a state of the
 logical program, whose slots, flags and marks are this memory's
 storages' words through each table's storage and size:
 c_open_file_count, a file's count is the slots naming it in every
