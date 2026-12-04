@@ -380,8 +380,13 @@ at least the loop's own longest (CORE = 53, the pick's; the enqueue's
 is 40, `enqueue_tenure_le_core`); a lender's requeue is a tenure of
 69 by its own program's count (6 and REQUEUE_SECTION_MAX,
 runqueue3_bound.lean, requeue_section_bounded; in Lean since
-whole4_lt.lean: LENDER_TENURE_MAX, lender_tenure_four, and
-core_lt_lender that it is above CORE; 63 until the count
+whole4_lt.lean as LENDER_TENURE_MAX, lender_tenure_four: there it
+is the CEILING OF A RANK FUNCTION read off the listing, and that a
+lender in the joined system holds its section at most that many of
+its own steps is NOT yet a theorem, the rank's fall at each step
+being PEB-1165's; core_lt_lender, that the ceiling is above CORE,
+shows the pass's bound as proved is not of the joined system, not
+that it is false of it; 63 until the count
 of loans taken back came into the section, PEB-1099's S6: a hand
 figure that PEB-1165's lemma must take as it now is), taken MASKED
 since PEB-1099's S6 (the lender's bracket, scheduler/lender_prims.h, trusted), so no

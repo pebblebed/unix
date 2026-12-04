@@ -42,10 +42,40 @@ pcs that do not.
                      in a section of the same queue: never
     lenders_exclude  nor two lenders
     LENDER_TENURE_MAX  6 + REQUEUE_SECTION_MAX, 69 at the kernel's
-                     NPRIO: a lender's rank from its ticket to its
-                     release is at most it (`lrank_le`), and it is
+                     NPRIO: the CEILING OF A RANK FUNCTION read off
+                     the listing (`lrank_le`). NOT yet a theorem:
+                     that a lender holds a section at most that
+                     many of its own steps. That needs the rank to
+                     fall at each of the lender's steps, which is
+                     proved with the pass's ranking (PEB-1165).
+                     Nobody may cite 69 as a proved tenure from
+                     this module. `core_lt_lender`: the ceiling is
                      above the tenure the pass's bound allows a
-                     holder (`core_lt_lender`)
+                     holder, so that bound AS PROVED is not of the
+                     joined system; it does not show the bound
+                     false of it.
+
+## The store the two programs share
+
+They meet by NAME, on the loop's store (`Joint.sa`). Both texts
+use, with the same indexing: the locks' `lk_next` and `lk_owner`
+(by queue), the lists' `qhead` and `qtail` (by queue and level),
+a thread's `qnext`, `qprev`, `qof`, `qlv`, `state` and `prio`, and
+the lending counts `lent` and `back`. One side's alone: `qback`
+(the lender's count of a loan taken back; the loop's listing has no
+such word, the kernel's clear of it is trusted C); the loop's wake
+lists, contexts and per-CPU words. This module reads the two lock
+words only. A word the loop writes that runqueue3's own test had no
+writer of is a case the list invariant's proof must make itself:
+no theorem of runqueue3's family speaks of it.
+
+## The count of parties
+
+`n + m` parties at the locks. The kernel's instance is `m = n` and
+the model does not tie lender `j` to CPU `j`: a CPU inside the
+lender's bracket is not also in a pass, so where a bound counts the
+parties ahead at a lock it will count `n + m` where the kernel has
+at most `n`, an over-count (whole4_la.lean).
 
 What is not here: anything of the lists (PEB-1171); that every
 ticket outstanding at a lock has a holder among the n + m parties,
@@ -423,11 +453,14 @@ bound of the rank: that it FALLS at each of the lender's steps is
 proved with the pass's ranking (PEB-1165), which needs the joint
 bound of a thread's base. -/
 
-/-- A lender's tenure, at most: the first statement in Lean of the
-figure the documents call the requeue's tenure. It is ABOVE the
-loop's `Whole3.CORE`, which the pass's bound takes for any holder's
-tenure today (`core_lt_lender`): the pass's bound as proved is not
-of a system with a lender in it (PEB-1165). -/
+/-- The ceiling of a lender's rank: the first statement in Lean of
+the figure the documents call the requeue's tenure. A CEILING OF A
+RANK FUNCTION, by the listing; that a lender holds its section at
+most this many of its own steps is not proved until the rank is
+shown to fall at each step (PEB-1165). It is ABOVE the loop's
+`Whole3.CORE`, which the pass's bound takes for any holder's tenure
+today (`core_lt_lender`): so the pass's bound AS PROVED is not of a
+system with a lender in it; that does not show it false of one. -/
 def LENDER_TENURE_MAX : Nat := 6 + RunQueue3.REQUEUE_SECTION_MAX
 
 theorem lender_tenure_eq : LENDER_TENURE_MAX = 45 + 6 * RunQueue3.NPRIO := by
@@ -454,8 +487,9 @@ def lrank (c : Cpu) : Nat :=
 theorem lnotice_le (c : Cpu) : lnotice c ≤ 5 := by
   unfold lnotice; (repeat' split) <;> omega
 
-/-- **A lender's rank is at most its tenure**, wherever it holds a
-ticket. -/
+/-- **A lender's rank is at most the ceiling**, wherever it holds a
+ticket: a bound on the rank function's VALUE, not yet on how long a
+lender holds (see `LENDER_TENURE_MAX`). -/
 theorem lrank_le (c : Cpu) (h : 82 ≤ c.pc ∧ c.pc ≤ 143) : lrank c ≤ LENDER_TENURE_MAX := by
   unfold lrank LENDER_TENURE_MAX
   split
