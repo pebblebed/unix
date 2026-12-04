@@ -33,13 +33,16 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (whole gate last run here on
-`1b4d66a`, 2026-12-04, clean. Differential failures seen on
-unchanged kernel bytes and not the kernel's: a reference-kernel
-message on a program's line (`[PEB-1151]`, twice), `t_thread` hung
-on the reference kernel (`[PEB-1159]`, once), `t_netsock`'s frame
-count in the boot checks (`[PEB-1146]`, once); and `t_storm`,
-unexplained (`[PEB-1157]`)). The
+**Main is gated, with one suspected kernel fault under search**
+(whole gate last run here on `1b4d66a`, 2026-12-04, clean. The
+fault: `t_storm` hangs after its warm-up in about 1 boot in 40,
+on an idle machine, since before `fb6c71e`; where is not known
+(`[PEB-1157]`, in flight), so a whole gate fails on it about
+that often. Differential failures not the kernel's: a
+reference-kernel message on a program's line (`[PEB-1151]`,
+twice), `t_thread` hung on the reference kernel (`[PEB-1159]`,
+once), `t_netsock`'s frame count in the boot checks
+(`[PEB-1146]`, once)). The
 gate from the root:
 1. `make` — zero warnings, 90 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
@@ -174,12 +177,20 @@ carry) when used.
   parent itself (`7e3ff85`, trusted C; judge `t_orphanwait`,
   which forces both cases). The notice is always SIGCHLD; clone's
   `exit_signal` is not modelled.
-- **Differential failures on unchanged kernel bytes, not yet
-  the kernel's**: `t_storm`, out of time under load twice and
-  one wrong frame count in 36 runs alone (`[PEB-1157]`,
-  unexplained); `t_thread`, whose same-word requeue case hung on
-  the reference kernel once (`[PEB-1159]`: a restarted wait goes
-  back to the test's staging word).
+- **`t_storm` hangs (`[PEB-1157]`, in flight)**: 96 threads made
+  and joined over six rounds; in 5 boots of 202 the program
+  stops after its warm-up line and prints no more, with no
+  panic (3 of 88 on `7e3ff85`, 2 of 114 on `fb6c71e`). By
+  reading, a join that never returns: a missed wake on a
+  cleared tid word, or a thread that never ran. Being done: the
+  state of a hung boot captured, and the fault dated against
+  `[PEB-1127]`, `[PEB-724]`, `[PEB-1137]`, `[PEB-1095]`. Apart
+  from it, one wrong frame count in 66 runs alone, read as the
+  test's margin (the boot exercise keeps making threads).
+- **A test fault on the reference side (`[PEB-1159]`)**:
+  `t_thread`'s same-word requeue case hung on the reference
+  kernel once; a restarted wait goes back to the test's staging
+  word.
 
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):

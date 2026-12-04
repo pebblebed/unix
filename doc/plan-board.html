@@ -176,10 +176,10 @@ code { font-family: var(--mono); font-size: 0.92em }
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-12-04, 03:00 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-12-04, 03:20 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>34</b><span>items built, 9 with open parts</span></div>
-    <div class="stat"><b>1</b><span>rows in flight, of 37 open (61 pieces of work)</span></div>
+    <div class="stat"><b>2</b><span>rows in flight, of 37 open (61 pieces of work)</span></div>
     <div class="stat"><b>2</b><span>questions open with the owner</span></div>
     <div class="stat"><b>33%</b><span>of kernel C lines are emitted from proofs</span></div>
   </div>
@@ -333,7 +333,7 @@ code { font-family: var(--mono); font-size: 0.92em }
     <div><h4>The first piece of a row can start</h4>
       <p>A blue edge marks it, and a green "in flight" tag means a session is on that row now. A session takes one piece, reports before its large edits, and lands on main when the gate passes. A dashed grey piece waits on something named on its tag.</p></div>
     <div><h4>Same tag, take turns</h4>
-      <ul class="hzlist"><li><span class="hz hz-lock">adaptive lock, its clients</span><span class="who">Y1, Y2, Y7</span></li><li><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="who">I1, I2, I3, I5, S1, S2, S4, S5, T1</span></li><li><span class="hz hz-space">vm/space family</span><span class="who">A1, A3</span></li><li><span class="hz hz-proc">proc/</span><span class="who">A2, G1, H1, T1, T2, T4, T5</span></li></ul></div>
+      <ul class="hzlist"><li><span class="hz hz-lock">adaptive lock, its clients</span><span class="who">Y1, Y2, Y7</span></li><li><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="who">I1, I2, I3, I5, S1, S2, S4, S5, T1, T5</span></li><li><span class="hz hz-space">vm/space family</span><span class="who">A1, A3</span></li><li><span class="hz hz-proc">proc/</span><span class="who">A2, G1, H1, T1, T2, T4, T5</span></li></ul></div>
   </div>
 
   <div class="lanes" style="margin-top:14px">
@@ -394,7 +394,6 @@ code { font-family: var(--mono); font-size: 0.92em }
 <li class="card ready"><h4>The socket test&#x27;s frame count was off by two, once (PEB-1146)</h4><p>Seen once on 2 December in a whole boot run; the same case alone then passed 12 boots of 12 on the same kernel, and four whole runs earlier that day passed. The test counts free memory before and after its rounds and waits for two readings 50 milliseconds apart to agree; two frames were still held. It reads as the test&#x27;s settling margin and not a leak, and that is a reading, not a finding. To do: reproduce with logs kept, say what holds the frames, and make the check judge a leak directly.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="start">can start</span></div></li>
 <li class="card"><h4>A reference-kernel message can land on a test program&#x27;s last line (PEB-1151)</h4><p>Seen once on 3 December in a whole differential run: one program of 48 failed alone, then agreed on all 106 lines when run by itself, and the whole set passed. This kernel&#x27;s lines were right. The differential test runs each program as the first process on a reference Linux kernel; when the program exits, Linux prints a panic message, and that message landed on the program&#x27;s last line before its newline. The harness strips this kernel&#x27;s messages from its own log and not the reference kernel&#x27;s from the reference log. To do: make the comparison unable to fail on a reference-kernel message, shown by a test that injects one mid-line. Like the card beside it, a fault of the test harness and not of the kernel.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span></div></li>
 <li class="card"><h4>The test set needs a C library from one outside host, and it went down three times in a day (PEB-1154)</h4><p>The differential tests link against musl 1.2.5, fetched from musl&#x27;s own site. On 3 December that site refused connections three times, about an hour each; twice a finished piece of work waited on it. No session used another library in its place. Mended that day, on the owner&#x27;s choice: the build now fetches the release file and requires its exact checksum, falls back to the source repository and requires its exact commit, and refuses to build from source that differs. The library built is byte for byte the one used before. Not mended: the release site and the repository go down together, so a new container started during an outage still has no library and cannot run the tests. A copy on a host that is not musl&#x27;s would close that; it is the owner&#x27;s choice.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span></div></li>
-<li class="card"><h4>The thread-storm test fails now and then on an unchanged kernel (PEB-1157)</h4><p>Unexplained. The test makes and joins 96 threads over six rounds and checks that every page of memory came back. On 3 December it failed three times on kernel bytes that had passed the whole gate, in two ways. Twice it ran out of time inside a whole run, both times with other heavy work on the machine. Once, alone, it finished in time and reported that the memory had not all come back. Alone, back to back: 36 runs, 35 pass, that one wrong line. Not known: whether the wrong line is the kernel giving memory back late (the same order of events as the exit fault, PEB-1155) or the test not waiting long enough; and whether the slow runs are only a slow machine. Next: measure again once the exit fault is mended, read thread exit for the same order, and reproduce the slow case under deliberate load.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span></div></li>
 <li class="card"><h4>The futex same-word test hung once on the reference kernel (PEB-1159)</h4><p>Seen once, 4 December, in the whole gate on the sixth gate-word piece. This kernel&#x27;s lines were the expected ones; the reference Linux run counted 65 sleepers where there were 66 and never finished. Alone the program then passed 10 runs of 10. The reading, not confirmed by a reproduction: the test parks each sleeper on one word and moves it to another, and on Linux a sleeper whose sleep is restarted (by a signal, or a wake-up meant for nothing) goes back to the first word, where the test never looks again. A fault of the test on the reference side, like the two cards above it. To do: make the test sweep the first word again before it counts, and write down what this kernel does in the same case.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span></div></li>
 </ol></div>
 </div></section>
@@ -463,6 +462,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <div class="row wide" id="row-T5"><span class="code">T5</span><ol class="chain">
 <li class="card landed"><h4>A parent can collect an exited child before the child&#x27;s files, directory and memory are released (PEB-1155)</h4><p>LANDED 4 December, in two gated pieces. Found by the gate on 3 December: a test that unmounts a filesystem right after waiting for a child that was using it got &#x27;busy&#x27; where Linux gets success, twice in seven whole runs. An exiting process marks itself collectable and tells its parent before it has let go of its open files, its working directory and its memory, so a quick parent sees the exit while the child still holds them. A new test fails 8 times in 8 on today&#x27;s kernel. The mend: a second mark, set only after everything is released, and wait collects only a child that has both. The mend was first landed in hand-written, trusted code with the new test, and then its two key lines (the store of the mark, and wait&#x27;s test of it) were replaced by code emitted from Lean with the order proved: a child is collectable only after its releases, and the mark once set stays. Read and not proved: that the surrounding hand-written exit and wait are the ones the proof is about, and that no wake-up is lost. Written down as not covered: four smaller things an exiting process still does before its releases (what its children see as their parent, a hang-up signal to an orphaned group, the terminal&#x27;s hang-up, and the release of a parent waiting in vfork). The whole test set passed on both pieces in the working session and here, and the unmount test that found the fault agreed with Linux 20 runs in 20.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-proc">proc/</span><span class="fly">landed</span></div></li>
 <li class="card landed"><h4>A zombie handed to init does not wake an init that is already waiting (PEB-1156)</h4><p>LANDED 4 December. Found on 3 December beside the fault above. When a process exits its children pass to init. If one of them has already exited and init is asleep waiting for any child, nothing wakes it, and it sleeps on with a child to collect. Linux wakes the new parent and signals it. A 40-line probe shows it: Linux returns the child, this kernel prints nothing. Mended in hand-written, trusted code: at the hand-over init is signalled and woken for a child that has finished its releases; a child caught between exiting and releasing wakes its new parent itself when it is done. A new test, the 50th differential program, forces both cases and hung on the old kernel. Nothing of it is proved. One difference from Linux left as it was everywhere in this kernel: the signal is always SIGCHLD, where Linux lets a process choose another at clone. The whole test set passed in the working session and here.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-proc">proc/</span><span class="fly">landed</span></div></li>
+<li class="card ready"><h4>A program that makes and joins many threads hangs in about 1 boot in 40 (PEB-1157)</h4><p>In flight since 4 December; a suspected fault in the kernel&#x27;s core, cause not yet known. The thread-storm test makes and joins 96 threads over six rounds. In 5 boots of 202, on a machine doing nothing else, it printed its first line and then nothing more: no panic, no further output in 60 seconds, where a good boot finishes in under 5. It is older than the two exit fixes above (the rate is the same on the commit before them). First seen on 3 December as a test that &#x27;ran out of time&#x27; in whole runs, and thought then to need a loaded machine; it does not. By reading, the likelier place is a join that never returns: either the wake-up a joining thread waits for is missed when a thread exits, or a thread never gets to run. Either would be a fault where the kernel is meant to be proved, so the first question is which, and whether the fault is in hand-written code around the proved parts or in a proved statement that does not say what we think. Being done, a day&#x27;s budget, with a report before any mend: capture what every thread and CPU is doing in a hung boot, and date the fault against four recent changes to the scheduler and the futex code. Until it is found the whole test set fails on this program about once in 40 runs. A separate, smaller matter on the same test: once in 66 runs it finished and reported that memory had not all come back, which reads as the test&#x27;s own margin.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="fly">in flight</span></div></li>
 </ol></div>
 </div></section>
 <section class="lane" aria-labelledby="lane-G">
@@ -543,7 +543,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (265 lines)</summary>
+  <details class="archive"><summary>Show the handoff (276 lines)</summary>
   <pre class="handoff">HANDOFF, 2026-12-02
 -------------------
 
@@ -553,13 +553,16 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated and whole** (whole gate last run here on
-`1b4d66a`, 2026-12-04, clean. Differential failures seen on
-unchanged kernel bytes and not the kernel&#x27;s: a reference-kernel
-message on a program&#x27;s line (`[PEB-1151]`, twice), `t_thread` hung
-on the reference kernel (`[PEB-1159]`, once), `t_netsock`&#x27;s frame
-count in the boot checks (`[PEB-1146]`, once); and `t_storm`,
-unexplained (`[PEB-1157]`)). The
+**Main is gated, with one suspected kernel fault under search**
+(whole gate last run here on `1b4d66a`, 2026-12-04, clean. The
+fault: `t_storm` hangs after its warm-up in about 1 boot in 40,
+on an idle machine, since before `fb6c71e`; where is not known
+(`[PEB-1157]`, in flight), so a whole gate fails on it about
+that often. Differential failures not the kernel&#x27;s: a
+reference-kernel message on a program&#x27;s line (`[PEB-1151]`,
+twice), `t_thread` hung on the reference kernel (`[PEB-1159]`,
+once), `t_netsock`&#x27;s frame count in the boot checks
+(`[PEB-1146]`, once)). The
 gate from the root:
 1. `make` — zero warnings, 90 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
@@ -694,12 +697,20 @@ carry) when used.
   parent itself (`7e3ff85`, trusted C; judge `t_orphanwait`,
   which forces both cases). The notice is always SIGCHLD; clone&#x27;s
   `exit_signal` is not modelled.
-- **Differential failures on unchanged kernel bytes, not yet
-  the kernel&#x27;s**: `t_storm`, out of time under load twice and
-  one wrong frame count in 36 runs alone (`[PEB-1157]`,
-  unexplained); `t_thread`, whose same-word requeue case hung on
-  the reference kernel once (`[PEB-1159]`: a restarted wait goes
-  back to the test&#x27;s staging word).
+- **`t_storm` hangs (`[PEB-1157]`, in flight)**: 96 threads made
+  and joined over six rounds; in 5 boots of 202 the program
+  stops after its warm-up line and prints no more, with no
+  panic (3 of 88 on `7e3ff85`, 2 of 114 on `fb6c71e`). By
+  reading, a join that never returns: a missed wake on a
+  cleared tid word, or a thread that never ran. Being done: the
+  state of a hung boot captured, and the fault dated against
+  `[PEB-1127]`, `[PEB-724]`, `[PEB-1137]`, `[PEB-1095]`. Apart
+  from it, one wrong frame count in 66 runs alone, read as the
+  test&#x27;s margin (the boot exercise keeps making threads).
+- **A test fault on the reference side (`[PEB-1159]`)**:
+  `t_thread`&#x27;s same-word requeue case hung on the reference
+  kernel once; a restarted wait goes back to the test&#x27;s staging
+  word.
 
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):
