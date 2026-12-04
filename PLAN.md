@@ -33,24 +33,25 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated, with two kernel faults known and both mends in
-flight** (whole gate last run here on `c19c0df`, 2026-12-04,
-clean. Fault one: an unbounded priority inversion, lending
-off; `t_storm` hangs on it after its warm-up in about 1 boot
-in 40 (`[PEB-1157]`), so a whole gate fails on it about that
-often. Its mend, the lending switch (`[PEB-1099]`), is at its
-last gate. Fault two: clone answers before the new thread's
-id is in place (`[PEB-1163]`); `t_thread` prints `raise in a
-thread saw 0` on it rarely, once in a gate here. Seen and
+**Main is gated; priority lending is on since `f9e9edf`**
+(2026-12-04; that commit's own gate clean, the whole gate
+last run here on `c19c0df`, clean. Lending is the mend of
+the priority inversion that hung `t_storm` in about 1 boot
+in 40 (`[PEB-1157]`); its judge passes in the boot run, and
+the count of hangs over 400 boots is being taken. One kernel
+fault known, its mend at its gate: clone answers before the
+new thread's id is in place (`[PEB-1163]`); `t_thread`
+prints `raise in a thread saw 0` on it rarely, once in a
+gate here. Seen and
 not the kernel's: a reference-kernel message on a program's
 line (`[PEB-1151]`, twice); `t_thread` hung on the reference
 kernel (`[PEB-1159]`, once); `t_netsock`'s frame count in the
 boot checks (`[PEB-1146]`, once)). The
 gate from the root:
-1. `make` — zero warnings, 91 emitted-file match checks, census,
+1. `make` — zero warnings, 89 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
    `bodycheck`, and `Guarantees.lean`.
-2. `test/boot/run.sh build/kernel.bin` — 246 boot checks across SMP
+2. `test/boot/run.sh build/kernel.bin` — 250 boot checks across SMP
    QEMU boots.
 3. `test/diff/run.sh build/kernel.bin` — 50 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
@@ -67,6 +68,10 @@ carry) when used.
   pass bound (`SCHED_MAX_C 4 = 9,591`, `4,883` of it the scheduler's
   own steps), `INTR_OFF_MAX` (`11,113` at 4 CPUs), liveness,
   tick/IPI, TSO, and doc restatements (`L1`–`L4`) all landed.
+  Since the lending switch (`f9e9edf`) the two bounds are
+  numbers of the kernel before it: a masked pass can wait
+  behind a lender's requeue, and the lemma that the lender's
+  steps keep the pass's ranking is owed (`[PEB-1165]`).
 - **The lock-order checker made constant-time (`[PEB-1129]`)**: a
   lock's class comes from its address and the mixed check is one
   precomputed mask (`concurrency/lockorder.c`, trusted C, counted
@@ -180,19 +185,29 @@ carry) when used.
   parent itself (`7e3ff85`, trusted C; judge `t_orphanwait`,
   which forces both cases). The notice is always SIGCHLD; clone's
   `exit_signal` is not modelled.
-- **A priority inversion hangs `t_storm` (`[PEB-1157]`)**: in
-  about 1 boot in 40 the program stops after its warm-up line,
-  no panic (3 of 88 on `7e3ff85`; 0 of 150 before `[PEB-724]`).
-  Found: a level-2 thread of the boot exercise is preempted
-  holding `frame_lock`; the test's main thread (level 1) waits
-  for it inside `clone` holding `slab_lock`; level-1 storm
-  threads yield on every CPU, and strict priority never runs
-  the holder. With the exercise's busy threads at level 1: 0
-  hangs in 147. User space cannot reach levels, so today only
-  the exercise provokes it. The mend is the lending switch
-  (`[PEB-1099]`); its judge, a boot case `selftest=inversion`
-  (fails 22 boots of 22 today), is on scratch and lands with
-  the switch.
+- **A priority inversion hung `t_storm` (`[PEB-1157]`, mended
+  by the lending switch, the hang count being taken)**: in
+  about 1 boot in 40 the program stopped after its warm-up
+  line, no panic (3 of 88 on `7e3ff85`; 0 of 150 before
+  `[PEB-724]`). Found: a level-2 thread of the boot exercise
+  preempted holding `frame_lock`; the test's main thread
+  (level 1) waiting for it inside `clone` holding
+  `slab_lock`; level-1 storm threads yielding on every CPU,
+  and strict priority never running the holder. Since
+  `f9e9edf` the waiter lends its level. The judge, the boot
+  case `selftest=inversion`, builds the inversion on purpose
+  (failed 22 boots of 22 before; the waiter now has the lock
+  in about 22 ticks of 600). It closes on 0 hangs in 400
+  `t_storm` boots.
+- **Boot tests and the boot cache of thread records**: a
+  thread made with preemption off draws on the boot cache
+  alone (`THREAD_CACHE_BOOT`) and panics when it is empty;
+  the network device's thread is made so. The judge emptied
+  it once (its threads now exit early); it waits for
+  bring-up since `f9e9edf`. `kthread_storm`, `kthread_rqx`
+  and the spawner have the same shape and only timing
+  protects them (`threads/INVARIANTS.md`, "Creation never
+  blocks").
 - **`t_storm`'s frame line (`[PEB-1160]`)**: "frames back 0"
   came in 18 boots of 777 with nothing leaked: the same live
   slab objects sat in one frame more or fewer (the 1024-byte
@@ -320,31 +335,30 @@ Linear and `doc/plan-board.html`):
    lock's tenure (`preemptionBounded` is `notBacked`); the futex
    same-word scan, at most `8 * THREADS_MAX + 4` steps with
    preemption off, is now its largest term (`[PEB-1148]`).
-7. **Priority lending switch (`[PEB-1099]`, in flight, first in
-   order)**: the kernel's lock becomes `lendlock2` as proved
-   (never `origin/wip/G8s`). It is the mend of `[PEB-1157]`;
-   the owner put it ahead of the gate word on 2026-12-04.
-   Landed and gated: the lending record is the lock's
-   (`1da0aec`); the lending lock emitted whole, compiled every
-   build, not linked (`4a84846`, `4b642d3`); the judge
-   `selftest=inversion`, not yet in the boot run (`832871b`);
-   every SC theorem of every client restated over the lending
-   bodies, seventeen `*_lend.lean` files (`43a2941` to
-   `2e73cf9`); a loan reaches the run queue, with the lock
-   order's new form `RQ_UNDER_LENT` (`c19c0df`). At its gate:
-   the switch itself, which links `lendlock2.o`, removes
-   `adaptive.c` and `turnstile.c`, and puts the judge in the
-   boot run. After it: the count of loans taken back (the
-   owner's open decision: a panic at a measured limit, or a
-   counter the boot gate reads; either is now a change of
-   `runqueue3.lean`), then clean-up. What the switch assumes
+7. **Priority lending switch (`[PEB-1099]`, switched in, two
+   pieces left)**: since `f9e9edf` (2026-12-04) the kernel's
+   lock is `concurrency/lendlock2.c`, emitted from
+   `lendlock2.lean`; `adaptive.c`, `turnstile.c` and their
+   generators are gone, `adaptive.lean` and `turnstile.lean`
+   stay as the previous lock's models. It is the mend of
+   `[PEB-1157]`, put ahead of the gate word by the owner.
+   The seal reads the lending bodies as the kernel's; every
+   SC theorem of every client is stated over them (seventeen
+   `*_lend.lean` files); `tools/adaptiveinit.py` checks all
+   20 locks' construction. The uncontended pair is the same
+   instructions as before (24 and 6); the kernel grew a page.
+   Left: the count of loans taken back (the owner's open
+   decision: a panic at a measured limit, or a counter the
+   boot gate reads; either is a change of `runqueue3.lean`),
+   then clean-up (one copy of duplicated helpers, stale
+   prose, the `lend.lean` rename). What the switch assumes
    or weakens, each said in `INVARIANTS.md`: the clients'
    x86-TSO theorems are of the previous bodies (`[PEB-1125]`
    pt. 2); the lock's bounds SC only (`[PEB-1140]`); the join
    (`[PEB-1142]`); no waiter has a bound (`[PEB-1144]`);
-   `INTR_OFF_MAX` and the scheduler pass's bound become
-   numbers of the kernel before the switch until the lemma
-   that a lender's requeue keeps the pass's ranking is proved
+   `INTR_OFF_MAX` and the scheduler pass's bound are numbers
+   of the kernel before the switch until the lemma that a
+   lender's requeue keeps the pass's ranking is proved
    (`[PEB-1165]`). `[PEB-1141]` before its bounds are cited.
 8. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
    proofs from the abstract lock contract rather than inlined listings;
@@ -358,7 +372,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `c19c0df`; no
+under QEMU TCG, 4 CPUs, its gate clean at `f9e9edf`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
@@ -456,7 +470,7 @@ Milestone summary
 | --- | --- | --- |
 | Boot, SMP, APIC, interrupts, handoff (M1–M6) | Done | 4-CPU QEMU TCG; `arch/x86_64/` |
 | Scheduler core, wake batching, sleepq, `INTR_OFF_MAX` | Core done | `[PEB-1128]`, `[PEB-1130]`, `[PEB-1143]` |
-| Adaptive lock, contracts & seal, priority lending | Proved with open qualifications | Contract sealed; `[PEB-1098]` proved, joined to the scheduler under an assumed interface (`[PEB-1138]`), nested holders covered (`[PEB-1139]`); open `[PEB-1140]`–`[PEB-1142]`, `[PEB-1144]`; switch `[PEB-1099]` in flight ahead of `[PEB-1125]` pt. 2, `[PEB-1142]`, `[PEB-1144]` (owner, 2026-12-04), its assumptions to be stated |
+| Adaptive lock, contracts & seal, priority lending | Proved with open qualifications | Contract sealed; `[PEB-1098]` proved, joined to the scheduler under an assumed interface (`[PEB-1138]`), nested holders covered (`[PEB-1139]`); open `[PEB-1140]`–`[PEB-1142]`, `[PEB-1144]`; lending switched in at `f9e9edf` (`[PEB-1099]`, 2026-12-04) ahead of `[PEB-1125]` pt. 2, `[PEB-1142]`, `[PEB-1144]`, its assumptions stated; `[PEB-1165]` owed |
 | Lock-order checker | Permanent, constant-time | `[PEB-1129]` done; `[PEB-1118]`, `[PEB-1147]` open |
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |
 | Threads, processes, `mm`, exec, signals | Mostly done | `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |
