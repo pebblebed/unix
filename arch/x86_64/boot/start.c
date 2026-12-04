@@ -550,14 +550,39 @@ static void kthread_busy(void *arg)
 #define INV_WORK 30000000ull
 #define INV_BOUND 600
 static bool inversion_wanted;
-/* Set by the bring-up thread once its last creator that may not
- * block has run (the network device's thread is made with
- * preemption off, so from the boot's cache of units alone:
- * threads/thread_alloc_unit.c, THREAD_CACHE_BOOT). The case's
- * fifteen threads are made after it: made before, they drained
- * that cache, and a boot in which the judge ended early panicked
- * making the net thread (PEB-1099, S5's first gate). */
-static uint64_t inv_bringup_done;
+/* Set by the bring-up thread once the boot's last creator that may
+ * not block has run. Such a creator has the boot's cache of thread
+ * units alone (threads/thread_alloc_unit.c, THREAD_CACHE_BOOT;
+ * threads/INVARIANTS.md, "Creation never blocks") and thread_new
+ * panics when it finds the cache empty. They are: the boot CPU's
+ * idle context in kmain (its timer thread, the reaper, the bring-up
+ * thread and the exercise's own threads, "remote" the last), each
+ * other CPU's idle context for its timer thread, before kmain makes
+ * any, and the network device's thread, made with preemption off
+ * (devices/virtio/virtio_net.c), which is the last of all. A thread
+ * that may block takes from the same cache while it has units, so
+ * a case that makes threads of its own either pays for them or
+ * waits here before it makes the first (PEB-1166). The storm and
+ * the requeue case pay: storm_pay pushes a fresh unit for every
+ * thread before the first is made, their pinners and wakers
+ * included, so the cache is never lower than with neither, and
+ * they run beside the whole bring-up. The inversion judge waits
+ * (fifteen threads; made before, they drained the cache, and a
+ * boot in which the judge ended early panicked making the net
+ * thread: PEB-1099, S5's first gate). The spawner waits: its
+ * threads exit, SPAWN_PER_ROUND a round, and how many are not yet
+ * reaped when the next round is made is the reaper's timing, which
+ * nothing bounds; what it is for, the cache turning over while
+ * user programs run, begins after the bring-up. The rest of the
+ * bring-up (the FUSE, mount, user and ring 3 selftests) still runs
+ * beside both. */
+static uint64_t boot_creators_done;
+
+static void boot_creators_wait(void)
+{
+    while (__atomic_load_n(&boot_creators_done, __ATOMIC_ACQUIRE) == 0)
+        sleep_ticks(1);
+}
 static struct adaptive inv_lock = ADAPTIVE_INIT(ADAPTIVE_DEMO);
 static uint64_t inv_held, inv_stop, inv_got, inv_released, inv_yields;
 static uint64_t inv_on[INV_YIELDERS];   /* yielder i's CPU plus one, as it last said; 0 not yet */
@@ -612,8 +637,7 @@ static void kthread_inv_high(void *arg)
 static void kthread_inversion(void *arg)
 {
     (void)arg;
-    while (__atomic_load_n(&inv_bringup_done, __ATOMIC_ACQUIRE) == 0)
-        sleep_ticks(1);
+    boot_creators_wait();
     thread_create("inv-low", kthread_inv_low, NULL, 2);
     while (__atomic_load_n(&inv_held, __ATOMIC_ACQUIRE) == 0)
         sleep_ticks(1);
@@ -1284,7 +1308,7 @@ static void kthread_vmtest(void *arg)
     virtq_selftest();                        /* the proved queue against a loopback device (devices/virtio) */
     if (virtio_net_probe() && virtio_net_init())   /* the network device (devices/virtio; PLAN.md, n1i) */
         virtio_net_selftest();               /* the judge: ARP with the user network's gateway */
-    __atomic_store_n(&inv_bringup_done, 1, __ATOMIC_RELEASE);   /* selftest=inversion may make its threads */
+    __atomic_store_n(&boot_creators_done, 1, __ATOMIC_RELEASE);   /* the cases that make threads may (boot_creators_wait) */
     fuse_selftest();                         /* a FUSE connection against an in-kernel daemon (files/fuse*) */
     mount_selftest();                        /* a mount and an unmount beside walks (files/mtabd*) */
     user_selftest();
@@ -1902,6 +1926,7 @@ static void kthread_spawner(void *arg)
     static volatile uint64_t seed;
     uint64_t spawned = 0;
     bool refused = false;
+    boot_creators_wait();
     for (uint64_t round = 1;; round++) {
         for (unsigned i = 0; i < SPAWN_PER_ROUND; i++) {
             seed = round * SPAWN_PER_ROUND + i;

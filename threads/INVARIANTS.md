@@ -380,21 +380,43 @@ mask is the CPU's index and three loads of its block (current, idle,
 preempt_count), no store, no loop, by reading; no model has it. A
 creator that may not block and finds the cache empty is answered
 THREAD_NONE (until 2026-11-15 it stopped inside thread_alloc). THE
-RULE THAT FOLLOWS, for whoever makes threads at boot: a creator
-that runs under preempt_disable (the timer threads', the serial and
-keyboard threads' and the network device's, each pinned with its
-interrupt routed in one stretch; devices/virtio/virtio_net.c makes
-the last of them) draws on the boot cache alone, and its caller,
-thread_new, panics when the cache is empty. So a boot-time selftest
-or exercise that makes kernel threads of its own must not have the
-cache empty when bring-up reaches such a creator: it waits for
-bring-up's last one before it makes its threads. The inversion
-judge does (arch/x86_64/boot/start.c, inv_bringup_done, since
-PEB-1099's S5, whose first gate panicked making the net thread
-after the judge's fifteen threads had drained the cache). The
-storm and requeue exercises and the spawner make threads without
-such a wait and have not been seen to fail; nothing but timing is
-known to protect them. The
+RULE THAT FOLLOWS, for whoever makes threads at boot (PEB-1166): a
+creator that may not block draws on the boot cache alone, and its
+caller, thread_new, panics when the cache is empty. The creators
+that may not block, all of them, by reading: the boot CPU's idle
+context in kmain (arch/x86_64/boot/start.c: its timer thread, the
+reaper, the bring-up thread and the boot exercise's threads,
+"remote" the last; sixteen at most); each other CPU's idle context
+for its own timer thread (hal/smp.c), before kmain makes any; and
+the network device's thread, the one creator under preempt_disable
+(devices/virtio/virtio_net.c, pinned with its interrupt routed in
+one stretch), which the bring-up thread reaches last of all. The
+serial and keyboard threads are made by the bring-up thread with
+preemption and interrupts on, so by a creator that may block; so
+are init, the selftests' threads and every clone. A thread that may
+block takes from the same cache while it has units, so a boot-time
+selftest or exercise that makes kernel threads of its own must not
+leave the cache empty for one of those: it pays, or it waits. The
+storm and the requeue exercises pay (start.c, storm_pay: a fresh
+unit pushed for every thread before the first is made, pinners,
+wakers and movers included), so the cache is never lower than with
+neither and they run beside the whole bring-up. The inversion
+judge and the spawner wait (start.c, boot_creators_wait, for the
+flag the bring-up thread sets after the network device's start):
+the judge since PEB-1099's S5, whose first gate panicked making the
+net thread after the judge's fifteen threads had drained the cache;
+the spawner because its threads exit and how many are not yet
+reaped when it makes the next eight is the reaper's timing. With
+those, the creators that may not block make at most sixteen, a
+timer thread for each other CPU and the net thread, and the serial
+and keyboard threads are the only others made before the flag
+without payment: twenty-six of THREAD_CACHE_BOOT's thirty-two
+with MAX_CPUS CPUs (16 + 7 + 1, and 2), whatever the timing. What
+would break it: a new creator before the flag that neither pays
+nor waits, whether it may block or not; one more thread made from
+the idle context in kmain for each unit of slack, six today; and
+MAX_CPUS raised past fourteen, where the sum is the whole
+thirty-two (each CPU more is one timer thread more). The
 kernel's own creators that run before any user program can (bring-
 up, the boot exercise's threads, init's first) panic on that answer
 in thread_new; the one that runs while user programs do, which can
