@@ -36,7 +36,7 @@ local socket paths, more networking) are filed in Linear and held.
 **Main is gated, with one fault seen three times and not
 yet explained** (priority lending on since `f9e9edf`,
 2026-12-04; the whole gate last run here on `8991f3e`,
-clean, and `4876f05` over it is the same kernel bytes. The
+clean, and `5c917a6` over it is the same kernel bytes. The
 fault, `[PEB-1168]`: about one plain boot in 1,500 on one
 machine, 0 in 480 on another; one child of
 init's eight-process step runs its system calls some fifty
@@ -211,8 +211,9 @@ carry) when used.
 - **One process runs fifty times slow (`[PEB-1168]`, open,
   first in order)**: three times in about 4,500 plain boots
   on one machine. init forks seven children that loop on a
-  system call and exit; six exit in under a second; the
-  seventh is a quarter done at 14 s. Caught with dumps: init
+  system call and exit; six exit in under a second; one
+  (the first forked, in both dumps) is a quarter done at
+  14 s. Caught with dumps: init
   blocked in `wait4` as it should be; the child RUNNING at
   its own level, no loan, every lock free, no signal
   pending, its counter sound and falling by one a call. So
@@ -221,9 +222,22 @@ carry) when used.
   the machine left alone: some 3,500 interrupts a second on
   that CPU, the reschedule interrupt among them. The step
   alone, late in boot, is clean in 6,600 rounds: the moment
-  matters. In hand: a scratch kernel counting, per CPU,
-  interrupts by vector, passes, space switches and FPU
-  restores, read three times at the next catch.
+  matters (and the whole sequence looped in one boot is
+  clean in 3,000 rounds). In hand: scratch kernels
+  counting, per CPU, interrupts by vector, who sends each
+  reschedule interrupt, what each pass picked, and each
+  thread's ticks in ring 3 and ring 0, read three times at
+  the next catch; none in about 3,100 boots so far.
+  Leading hypothesis (2026-12-04, measured on a scratch
+  program, not yet on a caught machine): the emulator's
+  cost and no hardware's. Under QEMU's TCG a page that
+  holds translated code makes every write to it 100 to
+  1,000 times slower until the code is written over; a
+  frame that held executed user code, freed and handed out
+  as that thread's stack, record or FPU area without a
+  whole-page write, would give exactly this. The catchers
+  now test it at a catch (rewrite one page, watch the
+  rate); a directed case is asked for.
 - **The tick judged a runner by a stale level (`[PEB-1169]`,
   landed `ea4714a`, `8991f3e`)**: `sched_tick` read `qlv`,
   the level a thread was queued at; a loan taken back by
@@ -257,16 +271,34 @@ carry) when used.
   nothing else writes the queue's words. Unproved: that the
   loop keeps that family's callers' discipline with lenders
   about. Order, the coordinator's choice and the owner's to
-  reverse: the joint system (the loop on n CPUs, m lenders,
-  one store; landed `3a7da1c`, `whole4_la.lean`, proving
-  only that a lender stays on the requeue's path); the
-  run-queue lock's discipline with a lender as one more
-  party, its own gated piece, next; then
-  the joint invariant (8 to 10 days; precedent `whole3_q*`,
-  `whole3_jf`); then the bounds (`[PEB-1165]`, 6 days), over
-  n CPUs and n lenders, an over-count and said to be one. If
-  the invariant's plan is nearer 15 days, the bounds may
-  land between, under a named hypothesis of five clauses.
+  reverse: this, then the bounds (`[PEB-1165]`, 6 days, over
+  n CPUs and n lenders, an over-count and said to be one).
+  Landed, no kernel byte changed: the joint system
+  (`whole4_la.lean`, `3a7da1c`: the loop on n CPUs, m
+  lenders, one store) and the lock jointly (`whole4_lt.lean`,
+  `94cfdf0`: `LockInv` over the n + m parties, so a lender
+  and a CPU are never in one queue's section together, nor
+  two lenders; the lender's 69 as a rank's ceiling, not yet
+  a tenure). The route, which a one-day spike says stands
+  for what a day could test (`whole4_ls`: in the 136 pcs
+  where the loop touches the lists its step is
+  `runqueue3`'s on renamed locals, a theorem): a
+  simulation of the joint system onto `runqueue3`'s own
+  program on the same store, the loop's roles carried by
+  stand-ins, so that `runqueue3`'s `Inv` holds of the
+  kernel's system and no list step is proved twice; the
+  callers' discipline is then what the simulation checks
+  pc by pc. 5 to 8 days from here: the run queues 3 to 5,
+  the wake lists 2 to 3 in the same induction on the
+  precedent's pattern (`whole3_w`), the loop's refinement
+  restated as a step lemma first. Untested: the idle
+  threads' state word (the one place the two stores
+  differ), the relation written down, the wake lists. If
+  one breaks structurally: the precedent's way (`whole3_q*`,
+  `whole3_jf`), 10 to 13 days in all. If the simulation
+  fails at a pc because the loop does what the proved
+  caller may not: stop, a candidate fault. No reachable
+  state has the theorem until both halves are in.
 - **Boot tests and the boot cache of thread records
   (`[PEB-1166]`, landed `67300dc`)**: a thread whose maker
   may not block draws on the boot cache alone
@@ -436,7 +468,7 @@ Linear and `doc/plan-board.html`):
    cited a theorem for a fact only read; said since
    `4876f05`, a theorem with `[PEB-1171]`). Next, in flight, in this
    order: the run queue's lists with a lender and the loop
-   together (`[PEB-1171]`, 8 to 10 days), then `[PEB-1165]`,
+   together (`[PEB-1171]`, 5 to 8 days), then `[PEB-1165]`,
    the pass's bound with a lender beside (6 days; the
    lender's masked tenure is 69). Then
    clean-up (one copy of duplicated helpers, stale prose,
