@@ -270,28 +270,39 @@ state is therefore a state having runqueue3's invariant and is not
 claimed reachable in runqueue3's own system; every lemma used of it
 takes the invariant. All twelve theorems of the stretches are
 against the one R now written. So the pick and the yield's enqueue
-are proved entry, body and release; the arrival's and the drain's
-too, but FROM a worker's seat parked with the thread, which only
-the wake's compare-and-swap and the drain's take establish and
-those are not proved. R says at most one CPU has a thread in a wake
-hand and none has one the wake lists hold; no case proved could
-break those two clauses and none establishes a wake hand, so they
-are not yet shown kept. TWELVE MORE BOUNDARY PCS keep R with the
-related state as it was (whole4_lb.lean: 4, 26, 28, 33, 34, 147,
-206, 210, 216 the switch, and 227, 230, 275 where the two seats
-change places). Facts of the loop used, proved of every reachable
-state: the arrival's et is the wake's t from its assignment to the
-enqueue, the yield's et is the thread switched from, past the
-finish's test that thread is not the idle thread, and next is NONE
-from the test that no thread was picked to the choice of the idle
-thread (whole4_le.lean, ent_jreach); current[k] is NONE until the
-boot stores it (whole4_lb.lean, cur0_jreach). What is missing
-between these and QueuesSound: four of the loop's twenty-three
-boundary pcs (30, 78, 91, 94; whole4_lf.lean lists them all, each
-proved one with its theorem) and 25, 31, 274; one clause R owes (no
-seat at runqueue3's pc 72, whose word the view leaves out); the
-wake lists; and the theorem of every reachable state that puts the
-cases together.
+are proved entry, body and release, and the arrival's and the
+drain's too. THE WAKE'S HAND IS ESTABLISHED (whole4_lk.lean): at
+the compare-and-swap a wake that wins finds the thread's state
+word BLOCKED, and a BLOCKED worker is nowhere (blocked_free: its
+seat at rest, not on the wake lists, in no CPU's hand, and by
+runqueue3's invariant of the related state owned by no seat, moved
+by none and on no run queue's list); the seat then wins runqueue3's
+own swap on the same word (R_b25), makes the base's choice and
+store (R_b30, R_b31) and is parked, which is where the arrival's
+entry takes it from. R says at most one CPU has a thread in a wake
+hand and none has one the wake lists hold; R_b25 establishes both
+for a waker's hand. A DRAIN'S HAND is not established by any proved
+step (its take, 91 and 94, is the wake lists'), so the drain's
+three theorems start from a clause not yet shown to hold. The
+block's store keeps R, the seat that ran the thread making the same
+store and going to rest (R_b274). TWELVE MORE BOUNDARY PCS keep R
+with the related state as it was (whole4_lb.lean: 4, 26, 28, 33,
+34, 147, 206, 210, 216 the switch, and 227, 230, 275 where the two
+seats change places). Facts of the loop used, proved of every
+reachable state: the arrival's et is the wake's t from its
+assignment to the enqueue, the yield's et is the thread switched
+from, past the finish's test that thread is not the idle thread,
+and next is NONE from the test that no thread was picked to the
+choice of the idle thread (whole4_le.lean, ent_jreach); current[k]
+is NONE until the boot stores it (whole4_lb.lean, cur0_jreach).
+What is missing between these and QueuesSound: three of the loop's
+284 pcs, 78, 91 and 94, which are the wake lists' (whole4_lf.lean
+lists the twenty-three boundary pcs, each proved one with its
+theorem); which threads the wake lists hold, R's parameter; and the
+theorem of every reachable state that puts the cases together. No
+seat of the related state ever steps at runqueue3's pc 72, whose
+word the view leaves out: each case names the pcs its seats step
+at (whole4_lr.lean says where).
 Also of the loop alone, each one:
 the pass's bound and SCHED_MAX_C and INTR_OFF_MAX with it
 (PEB-1165), fairness, the tick's bound, root liveness,

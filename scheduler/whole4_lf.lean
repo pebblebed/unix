@@ -42,6 +42,7 @@ it read before.
     28           `ctxinit` (not a plain instruction)
                  PROVED: whole4_lb.lean, `R_b28`
     30           the base's choice: the seat's is the same choice
+                 PROVED: whole4_lk.lean, `R_b30`
     33, 34       to the push or the enqueue; `et := t`
                  PROVED: whole4_lb.lean, `R_b33`, `R_b34`
     38, 39       into the arrival's enqueue
@@ -66,8 +67,9 @@ it read before.
     235, 236     into the yield's enqueue
                  PROVED: whole4_le.lean, `R_yield_enter`
 
-and every pc of the four stretches, and 25, 31 and 274. Nineteen
-of the twenty-three are proved; four are not: 30, 78, 91, 94.
+and every pc of the four stretches, and 25, 31 and 274 (PROVED:
+whole4_lk.lean, `R_b25`, `R_b31`, `R_b274`). Twenty of the
+twenty-three are proved; three are not: 78, 91, 94, the wake lists'.
 -/
 
 set_option warningAsError true

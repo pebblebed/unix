@@ -125,13 +125,18 @@ when off its rest, and the question does not arise.
     does not carry over by a frame argument. Of the joined system
     it is PROVED apart from R, scheduler/whole4_lz.lean,
     `switch_prepared` and `switch_lands`; it is not a clause of R.
-  - NO SEAT AT PC 72. The related state's store leaves out
+  - NO SEAT STEPS AT PC 72. The related state's store leaves out
     `need_resched` (scheduler/whole4_lv.lean), which runqueue3's
-    listing writes at 72 alone. So no CPU of `S` may ever be there.
-    OWED: it is NOT YET A CLAUSE OF R. A lender's seat is never
-    there by `lpath_reach`; a loop's seat is to be kept off it by
-    its walks, which pass 63 only with `mode` at most 1 and so go
-    on to 151.
+    listing writes at 72 alone, so a seat stepping there would
+    break R's `store`. It is NOT A CLAUSE OF R: `store` is
+    re-proved in every case, and every case that steps a seat
+    names the pcs it steps at. A lender's seat steps at the
+    lender's own pc, which `lpath_reach` keeps off 72
+    (scheduler/whole4_ll.lean); a loop's seat steps inside a
+    stretch (runqueue3's 19 to 48, 153 to 186) or on a walk whose
+    pcs its lemma lists (scheduler/whole4_lc.lean, whole4_le.lean,
+    whole4_lk.lean), none of them 72. A seat merely STANDING at 72
+    would break nothing, and none does.
   - ONE CPU A WAKE HAND. R says where a worker's seat is for each
     CPU that has the thread in a wake hand (from the
     compare-and-swap's win to the enqueue's entry or the push; from
@@ -139,12 +144,13 @@ when off its rest, and the question does not arise.
     `offHand`) say that at most one CPU has, and that a thread the
     wake lists hold is in no CPU's hand. Without them two CPUs in
     one state would share a seat, and the first to step would break
-    R for the other. They are to be ESTABLISHED at the wake's
+    R for the other. They are ESTABLISHED at the wake's
     compare-and-swap by runqueue3's invariant itself (a worker's
     seat off its rest is in a role, so the thread's state word is
-    not BLOCKED and a second waker's swap fails); that case is NOT
-    YET PROVED, and until it is no proved step puts a thread in a
-    hand.
+    not BLOCKED and a second waker's swap fails):
+    scheduler/whole4_lk.lean, `R_b25` and `blocked_free`. A
+    drain's hand (pcs 91, 94) is the wake lists' and NOT YET
+    PROVED.
   - THE WAKE LISTS. A worker's seat is parked exactly while the
     thread is in a waker's hand or on a wake list. Which threads the
     wake lists hold is the wake lists' half of the work; R takes it

@@ -980,6 +980,9 @@ Map of the source tree:
                          takes the loop's locals
       whole4_lb.lean     twelve boundary pcs keep R, the related
                          state as it was
+      whole4_lk.lean     the wake's compare-and-swap, the base
+                         and the block keep R: a seat makes the
+                         same store; a BLOCKED worker is nowhere
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

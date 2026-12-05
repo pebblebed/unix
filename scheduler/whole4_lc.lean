@@ -31,16 +31,15 @@ enqueue moved from the worker's seat to the CPU's own; the pick's
 and the yield's four re-checked, their proofs unchanged but for the
 two new clauses, empty at their pcs).
 
-The clauses the entries start FROM are another matter: the
-arrival's and the drain's start from a worker's seat parked with
-the thread (`WakeHand.hand`, `.drain`), which only the wake's
-compare-and-swap at 25 (then 30, 31) and the drain's take at 91 and
-94 establish, and those are NOT PROVED. So the arrival and the
-drain are proved entry, body and release, from a hand no proved
-step yet puts a thread in. The same holds of the clauses `oneHand`
-and `offHand`: no case proved could break them and none
-establishes a wake hand, so "kept" of them means no more than
-that.
+The clauses the entries start FROM: the arrival's starts from a
+worker's seat parked with the thread (`WakeHand.hand`), which the
+wake's compare-and-swap at 25 and then 30, 31 establish: PROVED,
+scheduler/whole4_lk.lean. The drain's starts from `WakeHand.drain`,
+which only the drain's take at 91 and 94 establishes: NOT PROVED
+(the wake lists'). So the pick, the yield and the arrival are
+proved from a state the proved cases reach; the drain is proved
+entry, body and release from a hand no proved step yet puts a
+thread in.
 
 In a stretch the loop's instruction IS runqueue3's
 (scheduler/whole4_ls.lean, `pick_ok`, `siteC_ok`), and R has a seat

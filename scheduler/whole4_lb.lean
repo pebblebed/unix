@@ -9,9 +9,9 @@ Twelve of the loop's BOUNDARY pcs as cases of "every step keeps R"
 (at three of them the CPU's two seats change places, which is R's
 `∃ b` and not a change of `S`). scheduler/whole4_lf.lean lists the
 twenty-three; the seven entries are scheduler/whole4_le.lean's;
-30, 78, 91 and 94 are not done, nor 25, 31, 274, nor the wake
-lists, and NO REACHABLE-STATE THEOREM OF THE LISTS FOLLOWS FROM
-THIS FILE.
+30 and 25, 31, 274 are scheduler/whole4_lk.lean's; 78, 91 and 94
+(the wake lists) are not done, and NO REACHABLE-STATE THEOREM OF
+THE LISTS FOLLOWS FROM THIS FILE.
 
 Each theorem is of a reachable state `x` with `R Wk x S` and a step
 of CPU `k` at the pc, and concludes R of the state after with the
@@ -43,16 +43,16 @@ writes it.
              holds it (to enqueue it).
     R_b275   the same store after the block: the seats change
              places; the one that held the blocked thread is at
-             rest (R's `nDone`, which only pc 274 establishes: NOT
-             PROVED).
+             rest (R's `nDone`, established at 274:
+             scheduler/whole4_lk.lean).
     R_b28    `ctxinit`: nothing R reads changes.
     R_b26    the test of the wake's compare-and-swap: won, the hand
              goes on; lost, there was no hand.
     R_b33    to the enqueue or to the push: the same hand.
     R_b34    `et := t`: the same hand.
 
-The last four keep a wake hand that no proved step yet establishes
-(the compare-and-swap at 25).
+The last four keep a wake hand, which the compare-and-swap at 25
+establishes (scheduler/whole4_lk.lean).
 
 ## One fact of the store
 
