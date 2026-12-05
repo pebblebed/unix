@@ -96,7 +96,16 @@ static void slots_count(int64_t d)
 
 /* A new stack, or NULL when the arena has no slot or memory is short.
  * The slot's lowest page is the guard and stays unmapped; each page
- * above it gets a frame of its own (kva_map). */
+ * above it gets a frame of its own (kva_map), written to zero first.
+ * The allocator does not zero, so the frame holds its last owner's
+ * bytes, and a thread writes its stack only as deep as its calls
+ * reach: without the write a stack would keep old bytes below that
+ * for its whole life. Where the old bytes are program text that was
+ * run, a machine emulated by translation keeps the page on its slow
+ * store path until the text is written over, and every store of the
+ * thread's to that page is slow (Linear PEB-1168: one process many
+ * times slower than its siblings, made on demand by planting one
+ * instruction low in a stack's top page). */
 static void *stack_make(void)
 {
     uint64_t slot = slot_arena_alloc(&kstack_arena);
@@ -112,6 +121,7 @@ static void *stack_make(void)
             slots_count(-1);
             return NULL;
         }
+        memset(frame_virt(f), 0, PAGE_SIZE);
         kva_map(base + i * PAGE_SIZE, f);
     }
     return (void *)base;

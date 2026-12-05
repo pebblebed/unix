@@ -388,7 +388,12 @@ and printed. kstack_alloc hands out a stack no live thread has, from
 a cache under the core lock kstack, so it never blocks, and maps a new
 one when the cache is empty and the caller is a thread: a slot
 taken from the arena (none: no stack, as when memory is short), a
-frame mapped at each page above the guard (kva_map); a frame not to
+frame written to zero and then mapped at each page above the guard
+(kva_map), so a stack holds nothing of its frames' last owners
+(the allocator does not zero; a stack is written only as deep as
+its thread's calls reach; and old program text left under a stack
+costs every store to that page on a machine emulated by
+translation, Linear PEB-1168); a frame not to
 be had unmaps the pages mapped so far as one batch, returns their
 frames zeroed and the slot. kstack_free unmaps a stack no thread will
 run on again as one batch through kva_unmap_run, one shootdown for

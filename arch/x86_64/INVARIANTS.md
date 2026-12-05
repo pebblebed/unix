@@ -3553,7 +3553,8 @@ establishes is taken as an axiom by everything that runs after it.
     over. The frame
     table's storage, lock and counters (page_alloc/frame_table.c) are
     zero until frame_init; frame_bad_free (page_alloc/frame_prims.h)
-    does not return. vm/kstack.c: a stack is KSTACK_PAGES frames
+    does not return. vm/kstack.c: a stack is KSTACK_PAGES frames,
+    each written to zero before it is mapped (PEB-1168),
     mapped through kva_map above an unmapped guard page in a slot of
     the stacks' slot arena (vm/slot_arena.c), handed to at most one
     live thread at a time from a cache under a core lock, and
