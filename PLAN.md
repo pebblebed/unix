@@ -35,9 +35,8 @@ local socket paths, more networking) are filed in Linear and held.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
-2026-12-04; the whole gate last run here on `72514f1`
-and by the proving session on `277c4a9`, both clean,
-the second's bytes rebuilt here. The
+2026-12-04; the whole gate last run here on `1ba4c12`,
+clean. The
 stall: about one plain boot in 1,800 on one machine, one
 child of init's eight-process step many times slower
 than its siblings for its whole life: old program text
@@ -47,8 +46,10 @@ hardware. Open beside it: one catch on an instrumented
 kernel of a CPU taking no interrupt (`[PEB-1184]`). The
 calibration's panic on an overloaded host is mended by
 a longer try (`[PEB-1185]`, `72514f1`); on such a host
-its rule takes a long period in 13 boots of 100
-(`[PEB-1189]`, open, being measured).
+its rule took a long period in 13 boots of 100, and a
+rule that stops early only on a quiet host is landed
+(`[PEB-1189]`, `1ba4c12`, being counted on the real
+kernel).
 Found on the way and mended: the tick judged a running
 thread by the level it was queued at (`[PEB-1169]`).
 Lending mended the inversion that hung `t_storm`
@@ -289,10 +290,19 @@ carry) when used.
   a floor of 5 takes a period not clean in 37, of 16 in
   11, of 32 in 4, of 64 in none (0.64 s on every boot;
   under 1 in 170 and no proof, two that agree being no
-  independent evidence where they bunch). Being
-  replayed on the same records: five that all agree
-  stop as now, any disagreement sets the floor at 64,
-  so a quiet host pays nothing. No counted
+  independent evidence where they bunch). LANDED
+  `1ba4c12`, whole gate: the first measurement is
+  thrown away (under the emulator never clean); five
+  that all lie within 1/1024 of their smallest stop;
+  otherwise 64 or more, the two smallest within
+  1/1024, to CALIBRATE_MAX, then the panic. Replayed
+  on those records and on 120 boots of a host less
+  loaded: no period not clean taken; one loaded boot
+  undecided; the less loaded host stopped at five in
+  92 of 120. Not promised, and the arch page says so:
+  a host that takes the CPU often enough, by stretches
+  alike enough, can still have a long period taken.
+  Being counted on the real kernel under that load. No counted
   catch of this
   fault had a wrong count. On a loaded host the old order
   was more than 1 part in 100 off in 1,031 boots of
@@ -468,15 +478,25 @@ carry) when used.
   from the files and the rows (`2d26e6a`), and the
   page's own promise, "the oldest of the best level",
   stands as written until the owner words it again);
-  IN HAND, statements agreed, 1.5 to 2.5 days: the
-  lent layer's level statements of the loop with
-  lenders (`[PEB-1176]`: a queued thread stands at
+  DONE (`072b356`, `55931cf`, `8939fb3`, `4ecf706`;
+  two hours for 1.5 to 2.5 days): the lent layer's
+  level statements of the loop with lenders
+  (`[PEB-1176]`: `joint_lent_queued`,
+  `joint_stale_has_party`, `joint_lent_on_list`, cited
+  in Liveness; a queued thread stands at
   its lent level outside a named window, a lender's
   from its add to its store of the level, an
   enqueue's from its exchange; of the window nothing
-  is said but that it ends within the call's or the
-  pass's bound; the list proof's relation gains the
-  lent layer's invariant as a conjunct);
+  is said but that it ends within the call's, the
+  pass's or an arrival's enqueue's bound, and how many
+  follow one another is NOT bounded; the list proof's
+  relation carries the lent layer's invariant, `InvL`);
+  the state word says where a thread is (`[PEB-1178]`:
+  a held thread is RUNNING, `e81245e`; statements for
+  the rest, `499918e`: in a wake's hand or on the wake
+  lists WAKING, in an enqueue's hand WAKING or RUNNING
+  by its site, the places of a RUNNING thread exact;
+  proved in the session's tree, not landed);
   the by-level bound, whose
   arrivals budget changes meaning (`[PEB-1181]`); the
   drain alone (DONE `5f380c3`, `joint_drain_bounded`,
