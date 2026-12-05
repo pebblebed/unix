@@ -508,23 +508,29 @@ carry) when used.
   WAKING; in an enqueue's hand WAKING or RUNNING by
   its site; idle, in a slot, or in a pick's hand past
   its claim RUNNING; every thread in a stated place).
-  IN HAND, statements agreed (`cdb3156`), and what one
-  step does to the lists proved (`6f1269c`, `jq_step`:
-  a pop, a lender's unlink, a link at a tail of a
-  thread on no list, or nothing), none of the six yet
-  (`[PEB-1181]`): the by-level bound with lenders,
-  PER STAY on a level's list. A stay ends by a pick
-  or by a lender's move to another level's list (a
-  lender goes on to its unlink only when the level it
-  computed differs, to be proved; that it never links
-  to the tail of the same list is then READ, the
+  DONE (`[PEB-1181]`, `cdb3156`, `6f1269c`, `adbb6c4`;
+  under two hours for 2 to 3 days): the by-level bound
+  with lenders, of ONE STAY of a thread on one list
+  (`joint_prio_bounded`, `_top`, `_fair`): while it
+  stays, the CPUs and lenders its CPU waits on take at
+  most PRIO_MAX_L (n + m) TS R A steps, R the threads
+  ahead in the lists as they stand, A the links still
+  to be made into better lists, a hypothesis. A stay
+  ends by a pick's pop or a lender's unlink
+  (`joint_leaves`); a lender goes on to its unlink
+  only when the level it computed differs
+  (`joint_move_differs`); outside the windows a
+  thread's list is its lent level's (`lent_is_list`).
+  By `jq_step`: a step pops, unlinks, links at a
+  tail a thread on no list, or leaves the lists.
+  NOT SAID, and filed (`[PEB-1190]`): A BOUND ON THE
+  WHOLE WAIT ACROSS A LENDER'S MOVES, their number
+  not being bounded. Its first piece IN HAND,
+  statement agreed: a lender never links a thread
+  into the list it took it from (read today, the
   level's word being stored only under the queue's
-  lock it holds), within PRIO_MAX_L of
-  the arrivals budget LEFT at better levels, the
-  budget a hypothesis as before. NOT SAID: a bound on
-  the whole wait across moves (how many follow one
-  another is not bounded, as above); more than NCPU;
-  x86-TSO. The
+  lock it holds). Also not: more than NCPU; x86-TSO.
+  The
   drain alone (DONE `5f380c3`, `joint_drain_bounded`,
   DRAIN_MAX_L (n + m) on any schedule, by a twin lemma
   in `model/Actors.lean`); open under `[PEB-1183]`,
