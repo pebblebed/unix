@@ -347,13 +347,22 @@ carry) when used.
   and said so). Steps that keep the relation, proved: the
   loop's 126 frame pcs (`whole4_lf`, `3f34431`); a
   lender's step and its next call, each `runqueue3`'s own
-  by `inv_step` (`whole4_ll`, `49bf885`); the pick and
-  the yield's enqueue with their releases (`whole4_lc`,
-  `0a3e3c7`; `07bc5fe` the locals they need). Not proved:
-  the arrival's and the drain's enqueues; twenty-three
-  boundary pcs and 25, 31, 274; two clauses the relation
-  must gain (one CPU a wake hand; no seat at 72); the
-  wake lists. If
+  by `inv_step` (`whole4_ll`, `49bf885`). NOT YET
+  COUNTED: the loop's four stretches (`whole4_lc`,
+  `0a3e3c7`, `582cc3f`) are proved to keep a relation no
+  state entering a stretch satisfies: it asked that every
+  local agree with the seat's, the dead ones too. Found
+  at the first entry opened; the proof's device, not the
+  loop. The clause is being restated over the locals
+  assigned so far and the eight theorems re-proved; a
+  stretch counts when its entry, body and release are
+  proved of one relation. Rule since: no clause is said
+  to be kept until a step that establishes it is proved.
+  In since `582cc3f`: one CPU a wake hand, as clauses;
+  every list and wake word holds none or a worker's id
+  (`workers_listed`). Not proved: the entries and the
+  rest of twenty-three boundary pcs, 25, 31, 274; no
+  seat at 72, as a clause; the wake lists. If
   one breaks structurally: the precedent's way (`whole3_q*`,
   `whole3_jf`), 10 to 13 days in all. If the simulation
   fails at a pc because the loop does what the proved
