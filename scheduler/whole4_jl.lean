@@ -62,7 +62,8 @@ system is a different joined system and is not built.
 
 ## What this does not say
 
-Not J3 (a lender's own call). Nothing of more than NCPU = 4 CPUs
+Not J3, a lender's own call: that is scheduler/whole4_jw.lean.
+Nothing of more than NCPU = 4 CPUs
 (Linear PEB-1177), of x86-TSO (PEB-1182), of the tick's schedules
 (PEB-1180), or of a pass's fairness with lenders (not stated yet).
 -/

@@ -9,8 +9,8 @@ THE PASS'S BOUND WITH LENDERS BESIDE THE LOOP: WHAT IS TO BE PROVED
 scheduler/whole4_lq.lean's are: the count, whom a CPU or a lender
 waits on, the measure, and three statements. NOTHING IN THIS FILE
 IS A THEOREM. J1 and J2 are scheduler/whole4_jl.lean's
-`joint_pass_bounded` and `joint_work_bounded`; J3 is not yet
-proved. The system is scheduler/whole4_la.lean's: n CPUs of
+`joint_pass_bounded` and `joint_work_bounded`; J3 is
+scheduler/whole4_jw.lean's `lender_call_bounded`. The system is scheduler/whole4_la.lean's: n CPUs of
 the loop, m lenders on the requeue's path, one store.
 
 ## The count
