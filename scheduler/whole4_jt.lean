@@ -9,7 +9,9 @@ ROOT LIVENESS WITH LENDERS BESIDE THE LOOP: WHAT IS TO BE PROVED
 (Linear PEB-1179). STATEMENTS ONLY, as scheduler/whole4_jq.lean's
 and whole4_jr.lean's are: the discipline, the goal, the bound's
 constant and six statements. NOTHING IN THIS FILE IS A THEOREM but
-that the discipline stops nobody (`jsched_total`). The system is
+that the discipline stops nobody (`jsched_total`); the six are
+proved in scheduler/whole4_ju.lean (L5, L6) and whole4_jv.lean (L1
+to L4). The system is
 scheduler/whole4_la.lean's (`Joint n m`); the count is
 whole4_jq.lean's (`jact`).
 

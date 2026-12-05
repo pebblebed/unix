@@ -1019,7 +1019,13 @@ Map of the source tree:
                          lenders (joint_enter_bounded,
                          joint_arrival_bounded, joint_enter_fair)
       whole4_jt.lean     root liveness with lenders: the discipline
-                         and six statements, none proved yet
+                         and six statements
+      whole4_ju.lean     its ground, read through the relation to
+                         runqueue3's program (jqfacts, jscan_reach);
+                         joint_pick_best, joint_claimed_running
+      whole4_jv.lean     its ranking and bounds
+                         (joint_claim_bounded, _from_work, _in_pass,
+                         _fair)
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

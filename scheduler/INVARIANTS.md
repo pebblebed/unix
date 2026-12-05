@@ -189,8 +189,13 @@ tenure and nothing charged); and the tick's three with lenders,
 that a CPU is at its drain within ENTER_MAX_L (n + m) TS steps of
 those it waits on (whole4_jr.lean's statements, the discipline
 jtick; whole4_js.lean's joint_enter_bounded,
-joint_arrival_bounded, joint_enter_fair; PEB-1180); none of this
-is counted as proved on this page yet. Of the lists, WHAT IS
+joint_arrival_bounded, joint_enter_fair; PEB-1180); and root
+liveness with lenders, that while a CPU's queue has a head and the
+CPU has claimed none those it waits on take at most LIVE_MAX_L
+(n + m) TS steps, a thread just claimed is RUNNING, and the pop
+holds the head of the best list that is not empty (whole4_jt.lean's
+six statements; whole4_ju.lean and whole4_jv.lean; PEB-1179);
+none of this is counted as proved on this page yet. Of the lists, WHAT IS
 PROVED (PEB-1171) is written down in the joined system's own
 terms as definitions (whole4_lq.lean, QueuesSound:
 the lists are lists, tail word and back links with them; the
