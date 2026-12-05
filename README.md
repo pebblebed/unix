@@ -1003,6 +1003,12 @@ Map of the source tree:
                          loop with lenders: bases, saved contexts,
                          the wake links, every ticket held, a
                          lender's rank falling
+      whole4_jq.lean     the bounds with lenders: the count, the
+                         measure, three statements
+      whole4_jg.lean     the ranking's lock lemmas, of any state
+                         with those facts
+      whole4_jl.lean     a pass and an enqueue bounded with lenders
+                         (joint_pass_bounded, joint_work_bounded)
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

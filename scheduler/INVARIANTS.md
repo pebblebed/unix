@@ -178,8 +178,12 @@ reads, of the joined system: bases are levels, saved contexts
 resume at the entry, the wake links (jlink), every outstanding
 ticket held by a CPU or a lender (jcovered), and a served lender's
 rank positive, at most 69 and falling at each of its steps
-(lender_work); they are not the bound, and are not counted as
-proved on this page yet. Of the lists, WHAT IS
+(lender_work). The bounds built on them are stated in
+whole4_jq.lean (a pass, an enqueue outside a pass and a lender's
+call, each at n + m parties, with a build's `core` at least a
+lender's tenure, 69) and the first two are whole4_jl.lean's
+joint_pass_bounded and joint_work_bounded; none of this is counted
+as proved on this page yet. Of the lists, WHAT IS
 PROVED (PEB-1171) is written down in the joined system's own
 terms as definitions (whole4_lq.lean, QueuesSound:
 the lists are lists, tail word and back links with them; the
