@@ -492,7 +492,8 @@ theorem enq_owner (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} {L : Lists n}
     ∃ c, RunQueue3.own (S.cpu c) τ ∧
       (((∃ w, c = seatT w ∧ workerOf w = τ ∧ inWakeHand (x.p.cpu k) τ) ∧
           (S.cpu c).pc = 151) ∨
-       ((∃ b, c = oSeat b k) ∧ ((S.cpu c).pc = 51 ∨
+       ((∃ b, c = oSeat b k) ∧
+         (((S.cpu c).pc = 51 ∧ 232 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 236) ∨
           (153 ≤ (S.cpu c).pc ∧ (S.cpu c).pc ≤ 185 ∧
             ((S.cpu c).pc = (x.p.cpu k).pc + 113 ∨ (S.cpu c).pc = (x.p.cpu k).pc + 53 ∨
               (S.cpu c).pc + 84 = (x.p.cpu k).pc))))) := by
@@ -564,7 +565,7 @@ theorem enq_owner (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} {L : Lists n}
     obtain ⟨opc, ot⟩ := hO
     have eτ : x.p.g "prev" (x.p.cpu k).id = τ := by rw [← hpp, ← hep]; exact het
     refine ⟨oSeat b k, Or.inr (Or.inr (Or.inl ⟨by rw [ot]; exact eτ, by rw [← eτ]; exact hp0,
-      Or.inl ⟨by omega, by omega⟩⟩)), Or.inr ⟨⟨b, rfl⟩, Or.inl opc⟩⟩
+      Or.inl ⟨by omega, by omega⟩⟩)), Or.inr ⟨⟨b, rfl⟩, Or.inl ⟨opc, q.1, q.2⟩⟩⟩
   · have hO : (S.cpu (oSeat b k)).pc + 84 = (x.p.cpu k).pc ∧
         Corr enqueueLocal EV (x.p.cpu k) (S.cpu (oSeat b k)) := hb.oEnq ⟨q.1, by omega⟩
     obtain ⟨opc, cr⟩ := hO
@@ -665,7 +666,7 @@ theorem s4_fresh (hn : n ≤ Scheduler.Loop.NCPU) (hr : JReach x) (inv : RunQueu
     have := hb.2
     rcases hc with ⟨_, q⟩ | ⟨_, q | ⟨a1, a2, a3⟩⟩
     · exact Or.inl q
-    · exact Or.inr (Or.inl q)
+    · exact Or.inr (Or.inl q.1)
     · exact Or.inr (Or.inr (by omega))
   have nins : ¬ RunQueue3.insDone (S.cpu c) τ := fun hi => by
     unfold RunQueue3.insDone at hi; omega
@@ -771,7 +772,7 @@ lenders beside it has a witness of its lists for which
 scheduler/whole4_lq.lean's six statements hold. -/
 theorem queues_sound (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x) :
     QueuesSound x := by
-  obtain ⟨L, S, _, inv, hR⟩ := rel_jreach hn hr
+  obtain ⟨L, S, _, _, inv, hR⟩ := rel_jreach hn hr
   obtain ⟨Q, hQ⟩ := inv.q
   exact ⟨Q, s1_lists hR hQ, s2_words hR hQ, s3_lender inv hR hQ, s4_fresh hn hr inv hR hQ,
     s5_runnable hn hr hR hQ, s6_one hn hr inv hR hQ⟩

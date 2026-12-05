@@ -14,6 +14,7 @@ PEB-1171): the cases of "every step keeps R" put together.
                  a state `S` of runqueue3's program on
                  n + m + n + NWORK CPUs with
                    JW x.p L             (scheduler/whole4_w.lean)
+                   every member of L at least 5, a worker's id
                    RunQueue3.Inv S      (runqueue3's invariant)
                    R (WkOf x L) x S     (scheduler/whole4_lr.lean,
                                          scheduler/whole4_lg.lean)
@@ -118,20 +119,33 @@ private theorem frame_high (p : Nat) (h : ¬ p < 284) : framePc p = true := by
 
 /-- The state the cases are about. -/
 def QRel (x : Joint n m) : Prop :=
-  ∃ (L : Lists n) (S : Sys (Seats n m)), JW x.p L ∧ RunQueue3.Inv S ∧ R (WkOf x L) x S
+  ∃ (L : Lists n) (S : Sys (Seats n m)),
+    JW x.p L ∧ (∀ τ, L.mem τ → 5 ≤ τ) ∧ RunQueue3.Inv S ∧ R (WkOf x L) x S
 
 set_option maxHeartbeats 1600000 in
 /-- A step of the loop keeps it. -/
 theorem rel_step (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x) (h : QRel x)
     (k : Fin n) (v : Nat) : QRel { x with p := step prog x.p k v } := by
-  obtain ⟨L, S, jw, inv, hR⟩ := h
+  obtain ⟨L, S, jw, mem5, inv, hR⟩ := h
   obtain ⟨_, _, saved⟩ := boot_jreach hr
   obtain ⟨L', jw', rel, _⟩ := JW_stepL jw (fresh_of_R hn hr inv hR) k v
+  -- the witness's members are workers' ids: the push adds one, nothing else adds
+  have mem5' : ∀ τ, L'.mem τ → 5 ≤ τ := fun τ hm => by
+    have rel' := rel
+    unfold Lrel at rel'
+    split at rel'
+    · next hp =>
+      rcases (rel' τ).1 hm with a | a
+      · exact mem5 τ a
+      · rw [a]; exact ((wk_jreach hn hr k).tP (by rw [hp]; decide)).1
+    · split at rel'
+      · exact mem5 τ ((rel' τ).1 hm).1
+      · exact mem5 τ ((rel' τ).1 hm)
   -- a case that keeps R for the set as it was, at a pc where the set does not change
   have same : (x.p.cpu k).pc ≠ 78 → (x.p.cpu k).pc ≠ 91 →
       (∃ S', RunQueue3.Inv S' ∧ R (WkOf x L) { x with p := step prog x.p k v } S') →
       QRel { x with p := step prog x.p k v } := fun h78 h91 ⟨S', inv', h'⟩ => by
-    refine ⟨L', S', jw', inv', R_congr h' (fun w => ?_)⟩
+    refine ⟨L', S', jw', mem5', inv', R_congr h' (fun w => ?_)⟩
     by_cases h132 : (x.p.cpu k).pc = 132
     · exact wk_132 k v rel h132 _
     · exact wk_other saved k v rel h78 h91 h132 _
@@ -171,8 +185,8 @@ theorem rel_step (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x
     · exact same (by omega) (by omega) (R_b25 hn hr inv hR k v c)
     · exact same (by omega) (by omega) (R_b31 hn hr inv hR k v c)
     · exact same (by omega) (by omega) (R_b274 hn hr inv hR k v c)
-    · exact ⟨L', S, jw', inv, R_b78 hn hr inv jw hR k v rel c⟩
-    · exact ⟨L', S, jw', inv, R_b91 hn hr jw hR k v rel c⟩
+    · exact ⟨L', S, jw', mem5', inv, R_b78 hn hr inv jw hR k v rel c⟩
+    · exact ⟨L', S, jw', mem5', inv, R_b91 hn hr jw hR k v rel c⟩
     · exact same (by omega) (by omega) ⟨S, inv, R_congr (R_b94 hn hr hR k v rel c) (fun w =>
         (wk_other saved k v rel (by omega) (by omega) (by omega) _).symm)⟩
   · exact same (by omega) (by omega) ⟨S, inv, R_frame hn hr hR k v (frame_high _ bound)⟩
@@ -184,16 +198,19 @@ state of runqueue3's program that has runqueue3's invariant. -/
 theorem rel_jreach (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JReach x) : QRel x := by
   induction h with
   | init =>
-    refine ⟨{ LH := fun _ => [], LD := fun _ => [] }, sinit n m, JW_init, (R_init n m).1,
-      R_congr (R_init n m).2 (fun w => ⟨fun hW => ?_, fun hF => hF.elim⟩)⟩
-    rcases hW.1 with ⟨d, hd⟩ | ⟨c, hc⟩
-    · simp at hd
-    · simp at hc
+    refine ⟨{ LH := fun _ => [], LD := fun _ => [] }, sinit n m, JW_init, fun τ hm => ?_,
+      (R_init n m).1, R_congr (R_init n m).2 (fun w => ⟨fun hW => ?_, fun hF => hF.elim⟩)⟩
+    · rcases hm with ⟨d, hd⟩ | ⟨c, hc⟩
+      · simp at hd
+      · simp at hc
+    · rcases hW.1 with ⟨d, hd⟩ | ⟨c, hc⟩
+      · simp at hd
+      · simp at hc
   | @step x0 y0 hr hs ih =>
     cases hs with
     | prog k v => exact rel_step hn hr ih k v
     | lender j v _ =>
-      obtain ⟨L, S, jw, inv, hR⟩ := ih
+      obtain ⟨L, S, jw, mem5, inv, hR⟩ := ih
       obtain ⟨inv', h'⟩ := R_lstep hr inv hR j v
       have hl := lpath_reach hr j
       obtain ⟨i, hi, chk⟩ := allPcs_get lender_wake (lpath_pc hl).2 (by simp [(lpath_pc hl).1])
@@ -202,11 +219,11 @@ theorem rel_jreach (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JReach 
         fun w hw y => step_keepsW (s := x0.sa) (fun ins h'' => by
           have h3 : RunQueue3.prog[(x0.ag j).pc]? = some ins := h''
           rw [hi] at h3; cases h3; exact hw) y
-      exact ⟨L, _, JW_of_g jw _ (keep _ chk.1) (keep _ chk.2), inv', h'⟩
+      exact ⟨L, _, JW_of_g jw _ (keep _ chk.1) (keep _ chk.2), mem5, inv', h'⟩
     | call j hp =>
-      obtain ⟨L, S, jw, inv, hR⟩ := ih
+      obtain ⟨L, S, jw, mem5, inv, hR⟩ := ih
       obtain ⟨inv', h'⟩ := R_lcall hr inv hR j hp
-      exact ⟨L, _, jw, inv', h'⟩
+      exact ⟨L, _, jw, mem5, inv', h'⟩
 
 /-- info: 'Scheduler.Whole4.rel_jreach' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

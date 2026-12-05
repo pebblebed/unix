@@ -160,12 +160,14 @@ THEOREM OF THE TWO TOGETHER, at no more than NCPU = 4 CPUs, NWORK
 = 8 worker threads, NPRIO = 4, any number of lenders
 (whole4_lh.lean, queues_sound; the paragraphs below say how). What
 remains unproved of the two together: more than four CPUs (the
-kernel's MAX_CPUS is 8); that each thread is in exactly one place
-over all its places, as one statement in the loop's own terms
-(the queues' three hands are; a running thread, a waker's hand and
-the wake lists are held apart inside the proof and not restated);
-what the six do not say at an enqueue's release (below); and every
-bound and liveness theorem ("With lending on", PEB-1165).
+kernel's MAX_CPUS is 8); that no thread is in two places over all
+its places (the six are of the queues' lists and the three hands at
+them; for a running thread, a waker's hand and the wake lists the
+statement is whole4_lu.lean's, which says where its theorem
+stands); that every thread is in AT LEAST one place (only a
+RUNNABLE thread is said to be); what the six do not say at an
+enqueue's release (below); and every bound and liveness theorem
+("With lending on", PEB-1165).
 The joint system is scheduler/whole4_la.lean (n CPUs of the loop,
 m lenders on the requeue's path, one store). Proved of it so far:
 a lender stays on that path (lpath_reach); and the queues' LOCKS
@@ -182,156 +184,42 @@ outside two named windows; a lender about to unlink has its thread
 on the list its words name; an enqueue's thread names no queue and
 is on no list before the exchange; RUNNABLE is on a list, popped or
 being moved; no thread in two hands) and concluded of every
-reachable state by whole4_lh.lean's queues_sound. How it is
-proved (whole4_ls.lean): the loop's three enqueues and its pick
-ARE runqueue3's text, instruction for instruction with locals
-renamed (siteA_ok, siteB_ok, siteC_ok, pick_ok, decided of the two
-listings), and a step of the loop inside one of them is the same
-step on the store as runqueue3's program takes at the matching pc
-with corresponding locals (lockstep), so runqueue3's invariant is
-kept across it by runqueue3's own step theorem (siteA_keeps, of the
-arrival's enqueue). And (whole4_li.lean, step lemmas): an idle
-thread's state word, RUNNING for ever in the loop and the one word
-runqueue3's program has no like of, can be read as BLOCKED without
-a step seeing it: no instruction on the lender's path names the
-state word (lender_mask), the loop names it at seven pcs only
-(loop_mask), its write at boot is to the CPU's own idle thread
-(loop_boot, boot_idle) and its wake's thread is a worker
-(loop_wake); at the other five the step is the same because the
-thread is not an idle one (loop_live, its hypothesis discharged by
-whole4_lz.lean's loop_live_reach). A lender whose read of qof[t]
-returns 0 returns having taken no lock and written one word, the
-lending count it moved (lquiet_step); a lender may choose an idle
-thread, and then reads 0 (lender_idle_reads_zero). Of every
-reachable state of the two together (whole4_lw.lean, own_jreach): a
-CPU's words current, prev, next and idle are written by that CPU
-alone, never by a lender, and the locals that cache them (me, cur,
-idl, p, n) hold what the words hold from each load to the next
-switch. The relation that seats a CPU of runqueue3's program at
-each of the loop's roles is WRITTEN DOWN (whole4_lr.lean, R: two
-seats a CPU, one holding the thread it runs, the other at rest or
-doing an enqueue or the pick; the lenders themselves; one a worker
-thread for its wake, at rest, at the compare-and-swap's two pcs or
-parked, and handing the thread to the enqueuing CPU's seat at the
-enqueue's entry) with its base case (R_init) and the two views of a
-queue's lock shown to be of the same tickets under it (seat_ticket);
-in whole4_lr.lean NO
-STEP IS YET SHOWN TO KEEP R. Three facts of the loop that R needs
-are proved of every reachable state of the two together, at most
-NCPU CPUs (whole4_lo.lean, more_jreach): the wake's thread is 5
-to 12 at its compare-and-swap; the queue index is below 16 where a
-stretch takes its lock (eq at an enqueue's first pc, q through the
-pick's rounds); current[k] is not 0 but between the block's two
-stores, and prev[k] and next[k] are not 0 through the finish; a
-pass that leaves without switching picked no thread; and from their
-stores to the switch prev[k] is current[k] and next[k] is the local
-next. And
-two theorems of every reachable state of the two together that do
-not need the lists to be lists, only what values the list words can
-hold (whole4_lp.lean, a typing of thread ids checked of every
-instruction of the loop's listing and of the lender's path;
-whole4_ly.lean, typed_jreach; whole4_lz.lean): NO LIST WORD, NO
-WAKE WORD AND NO HAND NAMES AN IDLE THREAD, and qof of an idle
-thread is 0 (no_idle_listed); and THE CONTEXT SWITCHED TO IS
-PREPARED, so a CPU at the switch lands at the entry
-(switch_prepared, switch_lands). A lender's t is untyped from its
-choice to its look under the queue's lock and may be an idle
-thread until then. R's related state holds the store as runqueue3's
-program sees it (whole4_lv.lean: thirteen arrays, decided of
-runqueue3's listing to be the ones it names but the releaser's
-need_resched; every other word 0; idle threads' state words
-BLOCKED): a lender's step and the loop's steps in its four
-stretches and at 25, 31, 274 are the same steps of that store, and
-every other step of the loop leaves it as it was (lender_view,
-loop_view_reach, loop_frame_reach). THREE CASES of "every step
-keeps R" are proved, of a reachable state related by R to a state
-with runqueue3's invariant: a step of the loop at any of 126 of its
-284 pcs, decided to be those at which no clause of R changes phase
-or reads anything the step writes, keeps R with the related state
-left as it was (whole4_lf.lean, R_frame); A LENDER'S STEP is a step
-of runqueue3's program at its seat in the related state, which has
-runqueue3's invariant after it by runqueue3's own step theorem
-(whole4_ll.lean, R_lstep); and so its next call, by seven steps of
-the seat (R_lcall). Of THE LOOP'S FOUR STRETCHES, 132 pcs
-(whole4_lc.lean: the pick, 153 to 182; the yield's enqueue, 237 to
-270; the arrival's, 40 to 73; the drain's, 100 to 133) the BODY and
-the RELEASE of each are proved to keep R, each step the same step
-of runqueue3's program at a seat, the release followed by the
-seat's walk to rest or to the thread it holds (R_pick, R_yield,
-R_arrive, R_drain and each one's _rel); and THE ENTRY of each
-(whole4_le.lean: R_pick_enter at 152; R_arrive_enter at 38, 39;
-R_drain_enter at 98, 99; R_yield_enter at 235, 236), where the seat
-walks runqueue3's test to the first pc of its pick or enqueue and
-is there given the loop's locals, the arrival's and the drain's
-after the worker's seat has handed it the thread. Neither costs
-anything (whole4_lx.lean): runqueue3's invariant reads no local of
-a CPU at the first pc of a pick or an enqueue but the enqueue's
-thread (inv_reseat), and it tells CPUs apart only as different, so
-a CPU's place may be moved to a CPU at rest (inv_move). The related
-state is therefore a state having runqueue3's invariant and is not
-claimed reachable in runqueue3's own system; every lemma used of it
-takes the invariant. All twelve theorems of the stretches are
-against the one R now written. So the pick and the yield's enqueue
-are proved entry, body and release, and the arrival's and the
-drain's too. THE WAKE'S HAND IS ESTABLISHED (whole4_lk.lean): at
-the compare-and-swap a wake that wins finds the thread's state
-word BLOCKED, and a BLOCKED worker is nowhere (blocked_free: its
-seat at rest, not on the wake lists, in no CPU's hand, and by
-runqueue3's invariant of the related state owned by no seat, moved
-by none and on no run queue's list); the seat then wins runqueue3's
-own swap on the same word (R_b25), makes the base's choice and
-store (R_b30, R_b31) and is parked, which is where the arrival's
-entry takes it from. R says at most one CPU has a thread in a wake
-hand and none has one the wake lists hold; R_b25 establishes both
-for a waker's hand. A DRAIN'S HAND is established at the test of
-the link it loaded (whole4_lg.lean, R_b91): the thread the drain is
-at was held by the wake lists, on this drain's chain and at no
-other drain, so its worker's seat is parked and no CPU had it. The
-block's store keeps R, the seat that ran the thread making the same
-store and going to rest (R_b274). TWELVE MORE BOUNDARY PCS keep R
-with the related state as it was (whole4_lb.lean: 4, 26, 28, 33,
-34, 147, 206, 210, 216 the switch, and 227, 230, 275 where the two
-seats change places). Facts of the loop used, proved of every
-reachable state: the arrival's et is the wake's t from its
-assignment to the enqueue, the yield's et is the thread switched
-from, past the finish's test that thread is not the idle thread,
-and next is NONE from the test that no thread was picked to the
-choice of the idle thread (whole4_le.lean, ent_jreach); current[k]
-is NONE until the boot stores it (whole4_lb.lean, cur0_jreach).
-THE WAKE LISTS (whole4_w.lean, whole4_lg.lean): the wake words'
-invariant of the third family is proved of the running text in
-step form (JW_step_fn: chains from each head and each drainer's
-root, no thread on two or twice on one), its one hypothesis, that a
-thread being pushed is on no list, discharged from R (fresh_of_R).
-R's parameter is "on that invariant's witness and not the thread a
-drain is at" (WkOf); a step of the loop changes it at the push's
-exchange (R_b78) and at the drain's take (R_b91) only. That a
-drain's wait on a pending link ends is not here: wakebatch_irq.lean
-(spin_awaits) under "Stub wake is safe and bounded" below. So EVERY
-ONE OF THE LOOP'S 284 PCS, a lender's step and a lender's call each
-has a theorem that the step keeps "some state with runqueue3's
-invariant is related by R" (whole4_lf.lean lists the boundary pcs
-with their theorems). AND THE CASES ARE PUT TOGETHER
-(whole4_lj.lean, rel_jreach): every state the loop reaches with
-any number of lenders beside it, on at most NCPU = 4 CPUs, has a
-witness of its wake words and a related state of runqueue3's
-program that has runqueue3's invariant. AND QueuesSound IS READ
-OFF IT (whole4_lh.lean, queues_sound): of every state the loop
-reaches with any number of lenders beside it, at most NCPU = 4
-CPUs, NWORK = 8 worker threads, NPRIO = 4, the six statements of
-whole4_lq.lean hold, each through the clauses of runqueue3's
-invariant its header names. One of the six was changed first: an
-enqueue has its thread "in hand" (enqHand) up to its RUNNABLE
-store and no longer through its release, one pc on, where
-runqueue3's invariant says nothing; so at an enqueue's release the
-six do not say that no second enqueue, pick or lender has the same
-thread (the queue's lock excludes it: read, not proved), and they
-do say the thread is RUNNABLE there if it is on a list. One part
-is not read off the related state: an idle thread is never
-RUNNABLE, proved of the loop itself (idle_state), the related
-state's view erasing those words. No seat of the related state ever
-steps at runqueue3's pc 72, whose word the view leaves out: each
-case names the pcs its seats step at (whole4_lr.lean says where).
+reachable state by whole4_lh.lean's queues_sound. THE ROUTE, in
+two sentences: every reachable state of the loop with lenders is
+related (R, whole4_lr.lean) to a state of runqueue3's own program
+in which a CPU of that program, a "seat", stands for each thing the
+loop is doing at the queues and the lenders are themselves, and
+that state has runqueue3's invariant, kept step by step by
+runqueue3's own step theorem (whole4_lj.lean, rel_jreach); the six
+statements are then that invariant's clauses read through the
+relation (whole4_lh.lean). The related state is a state HAVING the
+invariant and is not claimed reachable in runqueue3's own system.
+THE FILES: whole4_ls (the loop's three enqueues and its pick are
+runqueue3's text, decided), whole4_lv (the store as runqueue3's
+program sees it), whole4_lo, _lp, _ly, _lz, _lw, _li (facts of the
+loop's locals and a typing of thread ids, of every reachable
+state), whole4_lx (the invariant survives giving a seat the loop's
+locals at a pick's or an enqueue's first pc, and moving a seat's
+place to a seat at rest), whole4_lf, _ll, _lc, _le, _lb, _lk (a
+case for each of the loop's 284 pcs and for a lender's step and
+call), whole4_w and whole4_lg (the wake list's words, an invariant
+in step form, and which threads the wake lists hold), whole4_lj and
+whole4_lh (the two theorems). WHAT THE SIX DO NOT SAY: one of them
+was changed before it was proved (whole4_lq.lean, "Changed"): an
+enqueue has its thread "in hand" up to its RUNNABLE store and no
+longer through its release, one pc on, where runqueue3's invariant
+says nothing; so at an enqueue's release the six do not say that no
+second enqueue, pick or lender has the same thread (the queue's
+lock excludes it: read, not proved). ONE PART IS NOT READ OFF THE
+RELATED STATE: that an idle thread is never RUNNABLE is proved of
+the loop itself (idle_state), the related state's view of the store
+erasing those words. A RUNNING THREAD, A WAKE'S HAND AND THE WAKE
+LISTS: that no thread is in two of these or in one of them and at
+the queues is stated in the loop's own words in whole4_lu.lean
+(four statements; its header says where the theorem stands) and is
+not counted as proved on this page yet. That a drain's wait on a pending wake link ends is not
+part of this (wakebatch_irq.lean, spin_awaits; "Stub wake is safe
+and bounded" below; PEB-1174).
 Also of the loop alone, each one:
 the pass's bound and SCHED_MAX_C and INTR_OFF_MAX with it
 (PEB-1165), fairness, the tick's bound, root liveness,

@@ -70,11 +70,12 @@ Said here because a reader meets it here; scheduler/INVARIANTS.md,
     list, RUNNABLE is on a list or in a pick's or a lender's hand,
     and no thread is in two of the queues' hands. What that is
     NOT: of more than four CPUs (the kernel's MAX_CPUS is 8); a
-    statement that each thread is in exactly ONE place over ALL
-    its places (S6 is of the three hands at the queues; a running
-    thread, one in a waker's hand and one on a wake list are held
-    apart inside the proof, scheduler/whole4_lj.lean's `rel_jreach`,
-    and not restated in the loop's own terms); and anything at an
+    statement that no thread is in two places over ALL its places
+    (S6 is of the three hands at the queues; for a running thread,
+    one in a waker's hand and one on a wake list the statement is
+    scheduler/whole4_lu.lean's, which says where its theorem
+    stands); that every thread is in AT LEAST one place (only a
+    RUNNABLE thread is said to be, by S5); and anything at an
     enqueue's release instruction about a second hand
     (scheduler/whole4_lq.lean, "Changed").
   - Every bound and every liveness theorem of the loop: the pass's
