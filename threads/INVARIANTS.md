@@ -394,12 +394,15 @@ context in kmain (arch/x86_64/boot/start.c: its timer thread, the
 reaper, the bring-up thread and the boot exercise's threads,
 "remote" the last; sixteen at most); each other CPU's idle context
 for its own timer thread (hal/smp.c), before kmain makes any; and
-the network device's thread, the one creator under preempt_disable
-(devices/virtio/virtio_net.c, pinned with its interrupt routed in
-one stretch), which the bring-up thread reaches last of all. The
-serial and keyboard threads are made by the bring-up thread with
-preemption and interrupts on, so by a creator that may block; so
-are init, the selftests' threads and every clone. A thread that may
+the three interrupt threads the bring-up thread makes under
+preempt_disable, each pinned with its interrupt routed to the same
+CPU in one stretch: the serial's and the keyboard's (hal/serial.c,
+hal/keyboard.c; since PEB-1167, before which they were made with
+preemption on and the line routed after, to whichever CPU the
+bring-up thread was then on) and the network device's
+(devices/virtio/virtio_net.c), which it reaches last of all. Init,
+the selftests' threads and every clone are made with preemption and
+interrupts on, so by a creator that may block. A thread that may
 block takes from the same cache while it has units, so a boot-time
 selftest or exercise that makes kernel threads of its own must not
 leave the cache empty for one of those: it pays, or it waits. The
@@ -414,10 +417,10 @@ net thread after the judge's fifteen threads had drained the cache;
 the spawner because its threads exit and how many are not yet
 reaped when it makes the next eight is the reaper's timing. With
 those, the creators that may not block make at most sixteen, a
-timer thread for each other CPU and the net thread, and the serial
-and keyboard threads are the only others made before the flag
-without payment: twenty-six of THREAD_CACHE_BOOT's thirty-two
-with MAX_CPUS CPUs (16 + 7 + 1, and 2), whatever the timing. What
+timer thread for each other CPU and the three interrupt threads,
+and nothing else is made before the flag without payment:
+twenty-six of THREAD_CACHE_BOOT's thirty-two with MAX_CPUS CPUs
+(16 + 7 + 3), whatever the timing. What
 would break it: a new creator before the flag that neither pays
 nor waits, whether it may block or not; one more thread made from
 the idle context in kmain for each unit of slack, six today; and

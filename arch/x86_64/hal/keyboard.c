@@ -37,6 +37,7 @@
 #include "arch/x86_64/hal/apic.h"
 #include "arch/x86_64/hal/ioapic.h"
 #include "arch/x86_64/hal/trap.h"
+#include "concurrency/corelock_prims.h"
 #include "scheduler/sched.h"
 #include "scheduler/ccb.h"
 #include "threads/thread.h"
@@ -206,10 +207,15 @@ void keyboard_init(void (*deliver)(uint8_t c))
 {
     kbd_deliver = deliver;
     intr_register(VECTOR_KEYBOARD, kbd_stub);
-    kbd_thread = thread_create_pinned("keyboard", kbd_thread_main, NULL, KEYBOARD_PRIO);
     while (inb(KBD_STATUS) & KBD_STAT_OBF)        /* drop any byte left from firmware before the line is routed */
         (void)inb(KBD_DATA);
+    /* The thread pinned to this CPU and the line routed to this CPU,
+     * with no preemption between, as the serial's (PEB-1167). */
+    preempt_disable();
+    kbd_thread = thread_create_pinned("keyboard", kbd_thread_main, NULL, KEYBOARD_PRIO);
+    uint64_t cpu = cpu_id();
     ioapic_route(KBD_IRQ, VECTOR_KEYBOARD, (uint32_t)this_ccb()->apic_id);
-    printk("keyboard: receive on irq %u, vector %u, cpu %lu, thread %lu\n", KBD_IRQ, VECTOR_KEYBOARD, cpu_id(),
+    preempt_enable();
+    printk("keyboard: receive on irq %u, vector %u, cpu %lu, thread %lu\n", KBD_IRQ, VECTOR_KEYBOARD, cpu,
            thread_tid(kbd_thread));
 }

@@ -19,6 +19,7 @@
 #include "arch/x86_64/hal/apic.h"
 #include "arch/x86_64/hal/ioapic.h"
 #include "arch/x86_64/hal/trap.h"
+#include "concurrency/corelock_prims.h"
 #include "scheduler/sched.h"
 #include "scheduler/ccb.h"
 #include "threads/thread.h"
@@ -99,9 +100,15 @@ void serial_rx_init(void (*deliver)(uint8_t c))
 {
     serial_deliver = deliver;
     intr_register(VECTOR_SERIAL, serial_stub);
+    /* The thread pinned to this CPU and the line routed to this CPU,
+     * with no preemption between: the handoff's condition, as the
+     * network device's thread is made (PEB-1167). */
+    preempt_disable();
     serial_thread = thread_create_pinned("serial", serial_thread_main, NULL, SERIAL_PRIO);
+    uint64_t cpu = cpu_id();
     ioapic_route(COM1_IRQ, VECTOR_SERIAL, (uint32_t)this_ccb()->apic_id);
+    preempt_enable();
     outb(COM1 + REG_IER, IER_RDA);        /* data pending now raises the line at once */
-    printk("serial: receive on irq %u, vector %u, cpu %lu, thread %lu\n", COM1_IRQ, VECTOR_SERIAL, cpu_id(),
+    printk("serial: receive on irq %u, vector %u, cpu %lu, thread %lu\n", COM1_IRQ, VECTOR_SERIAL, cpu,
            thread_tid(serial_thread));
 }

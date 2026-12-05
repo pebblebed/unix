@@ -1099,7 +1099,9 @@ establishes is taken as an axiom by everything that runs after it.
     arrives after a drain raises the line again. serial_rx_init
     routes the line through the I/O APIC to the calling CPU on
     VECTOR_SERIAL, whose stub is handoff_post to the serial interrupt
-    thread (pinned to that CPU, as time/handoff.lean needs) and
+    thread (pinned to that CPU, as time/handoff.lean needs: the
+    thread is made and the line routed with preemption off between,
+    so "that CPU" is one; PEB-1167, by reading) and
     apic_eoi, and reads no register; the thread's drain reads the
     data register while LSR bit 0 is set and hands each byte to the
     terminal (devices/tty/tty.c). Neither the stub nor the thread
@@ -1113,7 +1115,8 @@ establishes is taken as an axiom by everything that runs after it.
     code set 1 (the controller translates the keyboard's set 2 by
     default). keyboard_init routes IRQ 1 through the I/O APIC to the
     calling CPU on VECTOR_KEYBOARD, whose stub is handoff_post to the
-    keyboard interrupt thread (pinned, as the serial's) and apic_eoi,
+    keyboard interrupt thread (pinned, made and routed in one
+    stretch with preemption off, as the serial's) and apic_eoi,
     reading no register; the thread's drain reads the data port while
     status bit 0 is set, translates each scan code (keyboard_decode,
     a pure function of the code and the decoder's state: shift, caps
