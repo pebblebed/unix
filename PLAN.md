@@ -347,28 +347,31 @@ carry) when used.
   and said so). Steps that keep the relation, proved: the
   loop's 126 frame pcs (`whole4_lf`, `3f34431`); a
   lender's step and its next call, each `runqueue3`'s own
-  by `inv_step` (`whole4_ll`, `49bf885`). NOT YET
-  COUNTED: the loop's four stretches (`whole4_lc`,
-  `0a3e3c7`, `582cc3f`) are proved to keep a relation no
-  state entering a stretch satisfies: it asked that every
-  local agree with the seat's, the dead ones too. Found
-  at the first entry opened; the proof's device, not the
-  loop. The mend, in hand: the relation stands, and at
-  an entry the seat's dead locals are set to the loop's,
-  licensed by a lemma of `runqueue3`'s invariant alone
-  (at its pcs 19 and 153 no clause reads them). The
-  related state is then one having the invariant, not
-  one `runqueue3`'s test reaches: whatever is concluded
-  must follow from the invariant, which is being
-  checked. A stretch counts when its entry, body and
-  release are proved of one relation. Rule since: no
-  clause is said to be kept until a step that
-  establishes it is proved.
-  In since `582cc3f`: one CPU a wake hand, as clauses;
-  every list and wake word holds none or a worker's id
-  (`workers_listed`). Not proved: the entries and the
-  rest of twenty-three boundary pcs, 25, 31, 274; no
-  seat at 72, as a clause; the wake lists. If
+  by `inv_step` (`whole4_ll`, `49bf885`); and the loop's
+  four stretches, each by entry, body and release of one
+  relation (`whole4_lc`, `whole4_le`, `9802d6b`). The
+  bodies were first proved of a relation no state
+  entering a stretch satisfied (every local to agree with
+  the seat's, the dead ones too); found at the first
+  entry opened, the proof's device and not the loop.
+  Mended by re-seating (`whole4_lx`, `6dd0dd7`): at an
+  entry the seat's dead locals are set to the loop's,
+  which `runqueue3`'s invariant does not read at its pcs
+  19 and 153. The related state is so one HAVING the
+  invariant, not one `runqueue3`'s test reaches; every
+  lemma used of it takes the invariant only. Rule since:
+  a clause is not said to be kept until a step that
+  establishes it is proved; by it the stretches are not
+  yet whole, since what each entry starts from is
+  established at a boundary pc not yet proved (147, 230;
+  the wake's 25 and the drain's 91, 94 for the worker's
+  seat and the two clauses that one CPU holds a wake
+  hand). Also proved: every list and wake word holds
+  none or a worker's id (`workers_listed`, `582cc3f`).
+  Not proved: sixteen boundary pcs and 25, 31, 274; no
+  seat at 72, as a clause; the wake lists; the theorem
+  of every reachable state, and the statements of
+  `whole4_lq` from it. If
   one breaks structurally: the precedent's way (`whole3_q*`,
   `whole3_jf`), 10 to 13 days in all. If the simulation
   fails at a pc because the loop does what the proved

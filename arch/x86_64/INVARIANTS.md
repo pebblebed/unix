@@ -579,13 +579,16 @@ chosen it is recorded here, with how it was obtained.
                  X12b; 899 + 954 n until 2026-11-15, with the
                  model's twelve threads for the cap)
   IPI_MAX        unbound
-  T              10 ms (TICK_HZ = 100, hal/apic.h): the APIC timer's
-                 initial count is measured against PIT channel 2 for
-                 one period at boot, five times or more, and the
-                 smallest taken once another agrees with it
-                 (hal/apic.c, apic_timer_calibrate; PEB-1175)
-                 and programmed on every CPU; 625125 counts at
-                 divider 16 under QEMU's 1 GHz bus
+  T              10 ms nominal (TICK_HZ = 100, hal/apic.h): the APIC
+                 timer's initial count is measured against PIT
+                 channel 2 for one period at boot, five times or
+                 more, and the smallest taken once another agrees
+                 with it (hal/apic.c, apic_timer_calibrate;
+                 PEB-1175) and programmed on every CPU. The period
+                 measured is 11931 whole PIT counts, 9.99931 ms:
+                 T is short of 10 ms by 7 parts in 100000. At
+                 divider 16 under QEMU's 1 GHz bus that period is
+                 624957 counts, and a measurement about 625000
   TS             50 ms: the timeslice, SLICE_TICKS = 5 periods T
                  (scheduler/sched.h; scheduler/INVARIANTS.md,
                  "Timeslice"); the proofs take it as a parameter
@@ -3369,7 +3372,8 @@ establishes is taken as an axiom by everything that runs after it.
     in mode 0 raises its output when its count reaches zero. The
     current-count register (MSR 0x839) reads the APIC timer's
     remaining count. Hence the APIC counts elapsed while the PIT counts
-    down 11931 are the counts per 10 ms, PROVIDED the CPU executes
+    down 11931 are the counts per period T (11931 / 1193182 s, which
+    is 9.99931 ms and is called 10 ms), PROVIDED the CPU executes
     throughout: the two ends of the measurement are this CPU's
     instructions, and a stretch in which it executes none (a
     system-management interrupt; an emulator's thread off its host's
