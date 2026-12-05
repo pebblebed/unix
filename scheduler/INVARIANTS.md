@@ -172,7 +172,14 @@ are sound of the two together (whole4_lt.lean, jsafe_reach: the
 loop's own lock invariant over the CPUs and the lenders as n + m
 parties), so a lender inside a queue's section and a CPU of the
 loop inside a section of the same queue never coexist, nor two
-lenders (lender_excludes, lenders_exclude). Of the lists, WHAT IS
+lenders (lender_excludes, lenders_exclude). For the pass's bound
+with lenders (PEB-1165) whole4_jf.lean has the facts the ranking
+reads, of the joined system: bases are levels, saved contexts
+resume at the entry, the wake links (jlink), every outstanding
+ticket held by a CPU or a lender (jcovered), and a served lender's
+rank positive, at most 69 and falling at each of its steps
+(lender_work); they are not the bound, and are not counted as
+proved on this page yet. Of the lists, WHAT IS
 PROVED (PEB-1171) is written down in the joined system's own
 terms as definitions (whole4_lq.lean, QueuesSound:
 the lists are lists, tail word and back links with them; the

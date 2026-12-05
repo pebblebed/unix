@@ -343,6 +343,19 @@ theorem enqueueRank_pos (site : EnqueueSite) (k : Fin n) {s : Sys n}
     obtain ⟨lo, hi⟩ := win
     unfold inSection; have := first_after_poll site; omega
 
+/-- The same of any CPU in the tenure, reachable or not: nothing of
+the state is read (for the joined system of
+scheduler/whole4_la.lean; Linear PEB-1165). -/
+theorem enqueueRank_pos_any (site : EnqueueSite) (c : Cpu) (win : enqueueTenure site c) :
+    0 < enqueueRank site c := by
+  unfold enqueueRank; split
+  · simp [ENQUEUE_MAX, RunQueue3.NPRIO]; omega
+  · obtain ⟨lo, hi⟩ := win
+    have := first_after_poll site
+    unfold sectionRank sectionRest
+    split <;> try simp [ENQUEUE_MAX, RunQueue3.NPRIO]
+    all_goals (repeat' split) <;> omega
+
 theorem enqueueRank_poll_le (site : EnqueueSite) (c : Cpu) (poll : c.pc < site.first) :
     enqueueRank site c ≤ ENQUEUE_MAX + 6 := by
   simp only [enqueueRank, poll, ite_true, Nat.add_le_add_iff_left]
@@ -356,6 +369,15 @@ theorem enqueueRank_le {s : Sys n} (hr : Reach prog (init n) s) (site : EnqueueS
   · exact enqueueRank_poll_le site _ pol
   · have base := ((priority_reach hr).cpus k).2
     simp only [RunQueue3.NPRIO] at base
+    simp only [enqueueRank, pol, ite_false, sectionRank, sectionRest, ENQUEUE_MAX, RunQueue3.NPRIO]
+    split <;> (repeat' split) <;> omega
+
+/-- The same from the base's bound alone. -/
+theorem enqueueRank_le_of (site : EnqueueSite) (c : Cpu) (base : c.l "ebs" < RunQueue3.NPRIO) :
+    enqueueRank site c ≤ ENQUEUE_MAX + 6 := by
+  by_cases pol : c.pc < site.first
+  · exact enqueueRank_poll_le site _ pol
+  · simp only [RunQueue3.NPRIO] at base
     simp only [enqueueRank, pol, ite_false, sectionRank, sectionRest, ENQUEUE_MAX, RunQueue3.NPRIO]
     split <;> (repeat' split) <;> omega
 

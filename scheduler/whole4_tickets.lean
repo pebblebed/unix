@@ -402,12 +402,19 @@ instance (c : Cpu) (q t : Nat) : Decidable (HoldsTicket c q t) := by
   unfold HoldsTicket
   infer_instance
 
+/-- A competing CPU cannot advance this queue past its served holder. Of any state with the lock's invariant
+(the joined system's; Linear PEB-1165). -/
+theorem served_owner_stable_of {s : Sys n} {j k : Fin n} {q : Nat} (v : Nat) (other : j ≠ k)
+    (safe : TicketsSafe s) (held : HoldsTicket (s.cpu k) q (s.g "lk_owner" q)) :
+    (step prog s j v).g "lk_owner" q = s.g "lk_owner" q := by
+  obtain ⟨holds, rfl, ticket⟩ := held
+  exact peer_release v other safe holds ticket
+
 /-- A competing CPU cannot advance this queue past its served holder. -/
 theorem served_owner_stable {s : Sys n} {j k : Fin n} {q : Nat} (v : Nat) (other : j ≠ k)
     (hr : Reach prog (init n) s) (held : HoldsTicket (s.cpu k) q (s.g "lk_owner" q)) :
-    (step prog s j v).g "lk_owner" q = s.g "lk_owner" q := by
-  obtain ⟨holds, rfl, ticket⟩ := held
-  exact peer_release v other (tickets_safe hr) holds ticket
+    (step prog s j v).g "lk_owner" q = s.g "lk_owner" q :=
+  served_owner_stable_of v other (tickets_safe hr) held
 
 private theorem phase_values (p : Nat) :
     phase p = 0 ∨ phase p = 41 ∨ phase p = 42 ∨ phase p = 46 := by
@@ -663,25 +670,38 @@ theorem holds_tenure {c : Cpu} {q t : Nat} :
 theorem holds_self {c : Cpu} (h : inTenure c.pc) : HoldsTicket c (lq c) (ltk c) :=
   holds_tenure.2 ⟨h, rfl, rfl⟩
 
-/-- A held ticket is outstanding. -/
-theorem held_bounds {s : Sys n} (hr : Reach prog (init n) s) {k : Fin n} {q t : Nat}
+/-- A held ticket is outstanding. Of any state with the lock's invariant
+(the joined system's; Linear PEB-1165). -/
+theorem held_bounds_of {s : Sys n} (safe : TicketsSafe s) {k : Fin n} {q t : Nat}
     (held : HoldsTicket (s.cpu k) q t) : s.g "lk_owner" q ≤ t ∧ t < s.g "lk_next" q := by
   obtain ⟨hh, hq, ht⟩ := held
-  have bounds := ((tickets_safe hr).2.1 k).1 hh
+  have bounds := (safe.2.1 k).1 hh
   change s.g "lk_owner" (Whole3.lq (view (s.cpu k))) ≤ Whole3.ltk (view (s.cpu k)) ∧
     Whole3.ltk (view (s.cpu k)) < s.g "lk_next" (Whole3.lq (view (s.cpu k))) at bounds
   rwa [hq, ht] at bounds
 
-/-- A ticket has one holder. -/
-theorem holders_distinct {s : Sys n} (hr : Reach prog (init n) s) {j k : Fin n} {q t : Nat}
+/-- A held ticket is outstanding. -/
+theorem held_bounds {s : Sys n} (hr : Reach prog (init n) s) {k : Fin n} {q t : Nat}
+    (held : HoldsTicket (s.cpu k) q t) : s.g "lk_owner" q ≤ t ∧ t < s.g "lk_next" q :=
+  held_bounds_of (tickets_safe hr) held
+
+/-- A ticket has one holder. Of any state with the lock's invariant
+(the joined system's; Linear PEB-1165). -/
+theorem holders_distinct_of {s : Sys n} (safe : TicketsSafe s) {j k : Fin n} {q t : Nat}
     (hj : HoldsTicket (s.cpu j) q t) (hk : HoldsTicket (s.cpu k) q t) : j = k := by
   apply Classical.byContradiction
   intro diff
-  exact (tickets_safe hr).2.2 j k diff hj.1 hk.1 (hj.2.1.trans hk.2.1.symm)
+  exact safe.2.2 j k diff hj.1 hk.1 (hj.2.1.trans hk.2.1.symm)
     (hj.2.2.trans hk.2.2.symm)
 
-/-- Inside the section the ticket is the one being served. -/
-theorem section_served {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
+/-- A ticket has one holder. -/
+theorem holders_distinct {s : Sys n} (hr : Reach prog (init n) s) {j k : Fin n} {q t : Nat}
+    (hj : HoldsTicket (s.cpu j) q t) (hk : HoldsTicket (s.cpu k) q t) : j = k :=
+  holders_distinct_of (tickets_safe hr) hj hk
+
+/-- Inside the section the ticket is the one being served. Of any state with the lock's invariant
+(the joined system's; Linear PEB-1165). -/
+theorem section_served_of {s : Sys n} (safe : TicketsSafe s) (k : Fin n)
     (h : inSec (s.cpu k).pc) : ltk (s.cpu k) = s.g "lk_owner" (lq (s.cpu k)) := by
   have hlt : (s.cpu k).pc < 284 := by unfold inSec at h; omega
   have ht : inTenure (s.cpu k).pc := by unfold inSec at h; unfold inTenure; omega
@@ -689,13 +709,19 @@ theorem section_served {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
     have := (tenure_tbl ⟨_, hlt⟩).2.2.1
     simpa [h] using this
   have crit : Whole3.inCrit (view (s.cpu k)) := by simp [Whole3.inCrit, view, h46]
-  have := ((tickets_safe hr).2.1 k).2.2 crit
+  have := (safe.2.1 k).2.2 crit
   change Whole3.ltk (view (s.cpu k)) = s.g "lk_owner" (Whole3.lq (view (s.cpu k))) at this
   obtain ⟨_, hq, htk⟩ := holds_self ht
   rwa [hq, htk] at this
 
-/-- A reading of the owner word just made is not ahead of it. -/
-theorem poll_seen {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
+/-- Inside the section the ticket is the one being served. -/
+theorem section_served {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
+    (h : inSec (s.cpu k).pc) : ltk (s.cpu k) = s.g "lk_owner" (lq (s.cpu k)) :=
+  section_served_of (tickets_safe hr) k h
+
+/-- A reading of the owner word just made is not ahead of it. Of any state with the lock's invariant
+(the joined system's; Linear PEB-1165). -/
+theorem poll_seen_of {s : Sys n} (safe : TicketsSafe s) (k : Fin n)
     (h : (s.cpu k).pc ∈ [43, 46, 103, 106, 156, 159, 240, 243]) :
     lsv (s.cpu k) ≤ s.g "lk_owner" (lq (s.cpu k)) := by
   have hlt : (s.cpu k).pc < 284 := by
@@ -706,7 +732,7 @@ theorem poll_seen {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
     have := (tenure_tbl ⟨_, hlt⟩).2.2.2
     simpa [h] using this
   have fresh : Whole3.freshSv (view (s.cpu k)) := by simp [Whole3.freshSv, view, h42]
-  have := ((tickets_safe hr).2.1 k).2.1 fresh
+  have := (safe.2.1 k).2.1 fresh
   change Whole3.lsv (view (s.cpu k)) ≤ s.g "lk_owner" (Whole3.lq (view (s.cpu k))) at this
   obtain ⟨_, hq, _⟩ := holds_self ht
   rw [hq] at this
@@ -714,6 +740,12 @@ theorem poll_seen {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
     simp only [Whole3.lsv, view, h42, lsv]
     by_cases hp : 155 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 182 <;> simp [hp, loc_tenure ht]
   rwa [e] at this
+
+/-- A reading of the owner word just made is not ahead of it. -/
+theorem poll_seen {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
+    (h : (s.cpu k).pc ∈ [43, 46, 103, 106, 156, 159, 240, 243]) :
+    lsv (s.cpu k) ≤ s.g "lk_owner" (lq (s.cpu k)) :=
+  poll_seen_of (tickets_safe hr) k h
 
 /-- The owner word moves only at a release. -/
 theorem owner_keep {s : Sys n} (j : Fin n) (v q : Nat)

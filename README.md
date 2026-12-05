@@ -999,6 +999,10 @@ Map of the source tree:
                          statements
       whole4_lm.lean     those statements of every reachable
                          state (one_place_all, placed_all)
+      whole4_jf.lean     what the pass's ranking reads, of the
+                         loop with lenders: bases, saved contexts,
+                         the wake links, every ticket held, a
+                         lender's rank falling
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

@@ -97,9 +97,10 @@ private theorem which_step {s : Sys n} {k : Fin n} {body : Option EnqueueSite} (
     exact ⟨ok.1, (ok.2.2 _ (step_pc_succs (v := v) hi ok.2.1)).trans ok.1⟩
 
 /-- A served tenure's rank is positive, at most CORE, and every step of
-its holder lowers it. -/
-theorem owner_work {s : Sys n} {k : Fin n} {q : Nat} (v : Nat)
-    (hr : Reach prog (init n) s) (held : HoldsTicket (s.cpu k) q (s.g "lk_owner" q)) :
+its holder lowers it: of any state whose bases are levels, reachable
+by the loop alone or not (Linear PEB-1165). -/
+theorem owner_work_of {s : Sys n} {k : Fin n} {q : Nat} (v : Nat)
+    (hP : PriorityInv s) (held : HoldsTicket (s.cpu k) q (s.g "lk_owner" q)) :
     0 < ownerRank (s.cpu k) ∧ ownerRank (s.cpu k) ≤ Whole3.CORE ∧
       ownerRank ((step prog s k v).cpu k) < ownerRank (s.cpu k) := by
   rcases ticket_site held with ⟨site, win, hq, ht⟩ | ⟨lo, hi, hq, ht⟩
@@ -109,15 +110,23 @@ theorem owner_work {s : Sys n} {k : Fin n} {q : Nat} (v : Nat)
     obtain ⟨side, after⟩ := which_step v ok
     have served := ht.trans (congrArg (s.g "lk_owner") hq.symm)
     simp only [ownerRank, side, after]
-    exact ⟨enqueueRank_pos site k hr ⟨lo, hi⟩,
-      Nat.le_trans (enqueueRank_le hr site k) (by decide),
-      enqueueRank_own site k v ⟨lo, hi⟩ served (priority_reach hr).bases⟩
+    exact ⟨enqueueRank_pos_any site _ ⟨lo, hi⟩,
+      Nat.le_trans (enqueueRank_le_of site _ (hP.cpus k).2) (by decide),
+      enqueueRank_own site k v ⟨lo, hi⟩ served hP.bases⟩
   · have ok := pickWhich ⟨(s.cpu k).pc - 155, by omega⟩
     simp only [Nat.add_sub_of_le lo] at ok
     obtain ⟨side, after⟩ := which_step v ok
     simp only [ownerRank, side, after]
     have dec := pickRank_own k v lo hi (ht.trans (congrArg (s.g "lk_owner") hq.symm))
     exact ⟨by omega, pickRank_le _, dec⟩
+
+/-- A served tenure's rank is positive, at most CORE, and every step of
+its holder lowers it. -/
+theorem owner_work {s : Sys n} {k : Fin n} {q : Nat} (v : Nat)
+    (hr : Reach prog (init n) s) (held : HoldsTicket (s.cpu k) q (s.g "lk_owner" q)) :
+    0 < ownerRank (s.cpu k) ∧ ownerRank (s.cpu k) ≤ Whole3.CORE ∧
+      ownerRank ((step prog s k v).cpu k) < ownerRank (s.cpu k) :=
+  owner_work_of v (priority_reach hr) held
 
 /-- A tenure still at its poll has at most the section and the spin's
 exit ahead of it once it is served. -/

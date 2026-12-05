@@ -446,12 +446,12 @@ theorem lender_excludes {x : Joint n m} (h : JReach x) {j : Fin m} {k : Fin n}
 What a lender's ticket costs those behind it once it is being
 served: the steps of its spin to see that, then its lock section.
 The section's rank is scheduler/runqueue3_bound.lean's, at most
-REQUEUE_SECTION_MAX; the spin's exit is at most 5 by the text below
-and the tenure is stated with 6, the figure the loop's own polls
-have (whole4_bound.lean) and the documents use. Here only the
-bound of the rank: that it FALLS at each of the lender's steps is
-proved with the pass's ranking (PEB-1165), which needs the joint
-bound of a thread's base. -/
+REQUEUE_SECTION_MAX; the spin's exit is at most 6 by the text below
+(a reading from before the ticket came to be served, found at the
+jump back), the figure the loop's own polls have
+(whole4_bound.lean) and the documents use. Here only the bound of
+the rank: that it FALLS at each of the lender's steps is
+scheduler/whole4_jf.lean's `lender_work` (PEB-1165). -/
 
 /-- The ceiling of a lender's rank: the first statement in Lean of
 the figure the documents call the requeue's tenure. A CEILING OF A
@@ -471,20 +471,24 @@ theorem lender_tenure_four : LENDER_TENURE_MAX = 69 := by decide
 theorem core_lt_lender : Whole3.CORE < LENDER_TENURE_MAX := by decide
 
 /-- Steps for a lender whose ticket is being served to leave its
-spin. -/
+spin. At the jump back (86) its reading may be from before its
+ticket came to be served: then it tests, pauses and reads once
+more, six steps. (Until 5 December 2026 this said 2 at 86 whatever
+the reading, which no step-by-step fall could be proved of;
+Linear PEB-1165.) -/
 def lnotice (c : Cpu) : Nat :=
   if c.pc = 82 then 2
   else if c.pc = 83 then (if c.l "sv" = c.l "tk" then 1 else 5)
   else if c.pc = 84 then 4
   else if c.pc = 85 then 3
-  else if c.pc = 86 then 2
+  else if c.pc = 86 then (if c.l "sv" = c.l "tk" then 2 else 6)
   else 0
 
 /-- A lender's rank from its ticket to its release. -/
 def lrank (c : Cpu) : Nat :=
   if 82 ≤ c.pc ∧ c.pc ≤ 86 then lnotice c + RunQueue3.REQUEUE_SECTION_MAX else RunQueue3.rank c
 
-theorem lnotice_le (c : Cpu) : lnotice c ≤ 5 := by
+theorem lnotice_le (c : Cpu) : lnotice c ≤ 6 := by
   unfold lnotice; (repeat' split) <;> omega
 
 /-- **A lender's rank is at most the ceiling**, wherever it holds a
