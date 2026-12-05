@@ -538,11 +538,12 @@ theorem coverFlag : ∀ p, p < 284 →
     p ∈ flagPcs ∨ p = 28 ∨ p = 216 ∨ p = 171 ∨ p = 173 ∨ (174 ≤ p ∧ p ≤ 178) ∨ p = 179 := by
   decide +kernel
 
-/-- A step of `d` sets `popFlag` only at the pop of its queue's round (`pc = 173`). -/
-theorem flag_own (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) s) (d : Fin n) (v : Nat)
+/-- A step of `d` sets `popFlag` only at the pop of its queue's round
+(`pc = 173`): of one step from any state with its pc in the program
+and its saved contexts at the entry. -/
+theorem flag_own_of (hlt : (s.cpu d).pc < 284) (hsv : SavedAt s) (v : Nat)
     (pin : Bool) (h1 : popFlag pin ((step prog s d v).cpu d) = 1) :
     ((s.cpu d).pc = 173 ∧ willClaim pin (s.cpu d)) ∨ popFlag pin (s.cpu d) = 1 := by
-  have hlt := pc_lt hn hr d
   have hf : 174 ≤ ((step prog s d v).cpu d).pc ∧ ((step prog s d v).cpu d).pc ≤ 180 ∧
       ((step prog s d v).cpu d).l "next" ≠ 0 ∧ willClaim pin ((step prog s d v).cpu d) := by
     apply Classical.byContradiction
@@ -558,8 +559,7 @@ theorem flag_own (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) s) (
   · have : ((step prog s d v).cpu d).pc = 29 := by
       step_simp hp prog_eq with [progL]; simp [upd_same]
     omega
-  · have hsv := saved_reach hr
-    have : ((step prog s d v).cpu d).pc = 0 ∨ ((step prog s d v).cpu d).pc = 217 := by
+  · have : ((step prog s d v).cpu d).pc = 0 ∨ ((step prog s d v).cpu d).pc = 217 := by
       step_simp hp prog_eq with [progL]
       simp only [upd_same, upd_apply]
       split
@@ -600,6 +600,12 @@ theorem flag_own (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) s) (
     have hnx : (s.cpu d).l "next" ≠ 0 := e2.2 ▸ f3
     have hwc : willClaim pin (s.cpu d) := will_pick (by omega) ⟨by omega, f2⟩ e2.1 f4
     simp [popFlag, show 174 ≤ (s.cpu d).pc by omega, show (s.cpu d).pc ≤ 180 by omega, hnx, hwc]
+
+/-- A step of `d` sets `popFlag` only at the pop of its queue's round (`pc = 173`). -/
+theorem flag_own (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) s) (d : Fin n) (v : Nat)
+    (pin : Bool) (h1 : popFlag pin ((step prog s d v).cpu d) = 1) :
+    ((s.cpu d).pc = 173 ∧ willClaim pin (s.cpu d)) ∨ popFlag pin (s.cpu d) = 1 :=
+  flag_own_of (pc_lt hn hr d) (saved_reach hr) v pin h1
 
 theorem flag_le (pin : Bool) (c : Cpu) : popFlag pin c ≤ 1 := by
   unfold popFlag; split <;> omega

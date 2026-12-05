@@ -483,7 +483,9 @@ private theorem pop_181 : (match prog[181]? with
 /-- **P11, OF EVERY REACHABLE STATE**: a thread in a pick's hand
 past its claim is RUNNING, at both pcs. At most NCPU = 4 CPUs,
 NWORK = 8 worker threads, NPRIO = 4 levels a queue, any number of
-lenders, under sequential consistency. -/
+lenders, under sequential consistency. 182 is also reached from
+179, when the pick found nothing: `next` is NONE and there is no
+hand there. -/
 theorem pop_running (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x) :
     PopRunning x := by
   induction hr with

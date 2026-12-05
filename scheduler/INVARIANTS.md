@@ -301,9 +301,24 @@ are not landed);
 the drain's takes and the count of passes a listed thread waits
 through (PEB-1183; the drain's own bound with lenders is
 whole4_jy.lean's joint_drain_bounded, DRAIN_MAX_L (n + m));
-prio_bounded and its two companions (PEB-1181; the lent levels of
-the joined system it needs are whole4_jo.lean's, PEB-1176);
 and the x86-TSO twins (PEB-1182).
+THE BOUND BY LEVEL is A THEOREM of the two together
+(whole4_jp.lean's statements, whole4_jk.lean: joint_prio_bounded,
+joint_prio_bounded_top, joint_prio_fair, joint_leaves; PEB-1181),
+of ONE STAY of a thread on one list: while it stays, those its
+CPU waits on, CPUs and lenders, take at most PRIO_MAX_L (n + m)
+TS R A steps, R the threads ahead of it in the lists as they
+stand and A the links still to be made into better lists by an
+enqueue or a requeue, a hypothesis that nothing bounds; on a
+pinned queue at level 0 with no budget. A pop ends a stay and so
+does a lender's unlink of the thread, after which it is at a
+tail: NO BOUND ON A THREAD'S TOTAL WAIT ACROSS REQUEUES
+(PEB-1190). A lender goes on to its unlink only if the level it
+computed is not the thread's qlv at its test
+(joint_move_differs); that it never links a thread into the list
+it took it from is read from the queue's lock, not proved.
+Outside the windows a queued thread's list is its lent level's
+(lent_is_list, with whole4_jo.lean's joint_lent_on_list).
 Bounds are in steps of the CPUs waited on, by
 name; scheduler/Guarantees.lean restates each theorem in full.
 Not a seal: nothing here hides the program from a proof above it.

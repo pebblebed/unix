@@ -1049,8 +1049,9 @@ Map of the source tree:
                          pop_running)
       whole4_jp.lean     the bound by level, with lenders: the
                          budget and six statements
-      whole4_jk.lean     their proofs, so far: what a step of the
-                         joined system does to the lists (jq_step)
+      whole4_jk.lean     their proofs (joint_prio_bounded and its
+                         five), and what a step of the joined
+                         system does to the lists (jq_step)
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

@@ -71,9 +71,10 @@ and that `smp_online()` is at least 1.
 ## What these do not say
 
 Nothing of more than NCPU = 4 CPUs (Linear PEB-1177) or of x86-TSO
-(PEB-1182). Not the bound by level nor fairness among peers
-(PEB-1181), which need the lent levels of the joined system
-(PEB-1176). Not which CPU, which thread, or the switch itself.
+(PEB-1182). Not the bound by level nor fairness among peers:
+those are scheduler/whole4_jp.lean's, of one stay of a thread on
+one list (PEB-1181). Not which CPU, which thread, or the switch
+itself.
 -/
 
 set_option warningAsError true

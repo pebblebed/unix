@@ -18,6 +18,7 @@ import scheduler.loop_mark4
 import scheduler.whole4_live_tso
 import scheduler.whole4_jz
 import scheduler.whole4_jo
+import scheduler.whole4_jk
 
 /-!
 # scheduler/Guarantees.lean
@@ -203,7 +204,7 @@ def liveness : Row where
     "\"Runnable on a queue\" is \"one of its four heads is not 0\"; that the linked kernel's queues are this program's is not a theorem.",
     "\"The thread claimed is the oldest of the best level\" is more than pick_best says and, of the kernel since the lending switch (PEB-1099, 2026-12-04), false in two ways. pick_best: the pop holds the head of the best level's list that is not empty, the lists read under the queue's lock. OLDEST: a lender moves a queued thread to the tail of another level's list, so a list's head can be a thread that entered the queue after the one behind it (of the loop alone the head is the list's oldest: whole4_prio.lean, fifo_step). BEST: between a lender's add to a thread's lending count and its relink of the thread, the thread stands on a worse level's list than its lent level, and a pick then takes a head that is not the best thread by lent level. OUTSIDE such windows a queued thread stands on its lent level's list (joint_lent_queued, joint_lent_on_list; whole4_jn.lean names the windows: a lender from its add to its store of qlv, an enqueue from its exchange of qof to its store of qlv; Linear PEB-1176). INSIDE a window nothing is said of the thread; each window ends within the lender's call's, the pass's or an arrival's enqueue's bound (lender_call_bounded, joint_pass_bounded, joint_work_bounded), and how many windows follow one another is not bounded.",
     "With lenders beside the loop (the kernel since the lending switch) the row's three have their twins of the joined system: joint_claim_bounded and joint_claim_in_pass with LIVE_MAX_L (n + m) TS = 2 * SCHED_MAX_L (n + m) + TS + WORK_L (n + m) + 1 and SCHED_MAX_L (n + m) for LIVE_MAX n TS and SCHED_MAX n, joint_pick_best with pick_best's conclusion word for word, and joint_claimed_running (Linear PEB-1179; on the tick's bounds with lenders, PEB-1180). The goal is the same: a queue's only thread in a lender's hands in mid-move leaves no head, and the goal is then not pending, as when another CPU's pick has emptied the queue.",
-    "Not reached with lenders: the bound by level and fairness among peers (PEB-1181: its ground, the lent levels of the joined system, is proved, PEB-1176; the bound is not started); more than four CPUs, the kernel's MAX_CPUS being 8 (PEB-1177); x86-TSO, the joined system being SC (PEB-1182).",
+    "With lenders the bound by level is of one stay of a thread on one list and is under Starvation freedom among peers (joint_prio_bounded; PEB-1181). Not reached with lenders: a bound on a thread's total wait across requeues (PEB-1190); more than four CPUs, the kernel's MAX_CPUS being 8 (PEB-1177); x86-TSO, the joined system being SC (PEB-1182).",
     "Fixed at twelve threads and NPRIO = 4; no theorem is of more threads or levels."]
 
 /-! ## 2. Starvation freedom among peers
@@ -283,21 +284,67 @@ theorem peers_requeue_at_tail {n m : Nat} {x : Joint n m} {a : Sys n} {Q : Nat �
       ∃ l1 l2, Q i = l1 ++ (x.ag j).l "t" :: l2 ∧ Q' i = l1 ++ l2 :=
   Scheduler.Whole3Q.fifo_agent hn h j v hJ'
 
+open Scheduler.Whole4 in
+/-- whole4_jk.lean, `joint_prio_bounded`: with lenders beside the
+kernel's loop, while a thread stays on one list, those its CPU waits
+on take at most PRIO_MAX_L (n + m) TS R A steps, R the count ahead
+in the lists as they stand and A the links still to be made into
+better lists. -/
+theorem peers_joint_prio_bounded {n m : Nat} : JointPrioBounded n m :=
+  Scheduler.Whole4.joint_prio_bounded
+
+open Scheduler.Whole4 in
+/-- whole4_jk.lean, `joint_prio_bounded_top`: on a CPU's pinned queue
+at level 0, with no budget. -/
+theorem peers_joint_prio_bounded_top {n m : Nat} : JointPrioBoundedTop n m :=
+  Scheduler.Whole4.joint_prio_bounded_top
+
+open Scheduler.Whole4 in
+/-- whole4_jk.lean, `joint_prio_fair`: under a fair schedule the
+thread has left the list. -/
+theorem peers_joint_prio_fair {n m : Nat} : JointPrioFair n m :=
+  Scheduler.Whole4.joint_prio_fair
+
+open Scheduler.Whole4 in
+/-- whole4_jk.lean, `joint_leaves`: a thread leaves a list only by a
+pick's pop of it or by a lender's unlink of it. -/
+theorem peers_joint_leaves {n m : Nat} : JointLeaves n m :=
+  Scheduler.Whole4.joint_leaves
+
+open Scheduler.Whole4 in
+/-- whole4_jk.lean, `joint_move_differs`: a lender goes on to its
+unlink only if the level it computed is not the thread's `qlv` at
+its test. -/
+theorem peers_joint_move_differs {n m : Nat} : JointMoveDiffers n m :=
+  Scheduler.Whole4.joint_move_differs
+
+open Scheduler.Whole4 in
+/-- whole4_jk.lean, `lent_is_list`: outside the windows a queued
+thread is on its lent level's list. -/
+theorem peers_lent_is_list {n m : Nat} : LentIsList n m :=
+  Scheduler.Whole4.lent_is_list
+
 def starvationFreedom : Row where
   guarantee := "Starvation freedom among peers"
   status := .backedInPart
   theorems := [``Scheduler.Whole3.peers_bounded, ``Scheduler.Whole3.leaves_by_pop,
     ``Scheduler.Whole3Q.peers_bounded, ``Scheduler.Whole3Q.leaves_by_pop_or_requeue,
-    ``Scheduler.Whole3Q.fifo_agent]
+    ``Scheduler.Whole3Q.fifo_agent, ``Scheduler.Whole4.joint_prio_bounded,
+    ``Scheduler.Whole4.joint_prio_bounded_top, ``Scheduler.Whole4.joint_prio_fair,
+    ``Scheduler.Whole4.joint_leaves, ``Scheduler.Whole4.joint_move_differs,
+    ``Scheduler.Whole4.lent_is_list]
   «instance» := [whole3 ++ ", without a requeue",
+    "with lenders (the joint_ theorems and lent_is_list): " ++ whole4L ++ "; on the schedules scheduler/whole4_jp.lean's jschedPrio TS allows: the tick's (jsched TS) on which at most A more links are made into lists strictly better than the thread's, by a CPU's enqueue or a lender's requeue; counting the steps of the CPUs and lenders waited on",
     "on the schedules `sched TS` allows, counting the steps of the CPUs waited on",
     "under requeues: whole3_qa.lean's joined system, that program on n CPUs and m agents each forever calling runqueue2.lean's sched_requeue on some thread and some level, on one store and the same queue locks, from `jinit n m`; on the schedules `Whole3Q.sched TS` allows, counting the steps of the CPUs and agents waited on; that function is the previous run queue's model: the kernel has no such function (runqueue.c prints the pop and the pick), its requeue being runqueue3.lean's sched_requeue_lent"]
   trusted := ["as Liveness: the Tick and need-resched read as `sched TS`",
+    "with lenders: what Liveness trusts of the joined system (the tick read as jsched TS; a lender a CPU inside the lender's bracket)",
     "under requeues, also: that a thread inside sched_requeue is run while a CPU spins behind its ticket (an agent's steps are among those counted; the tick's clock counts them) is read, not proved: the requeue's section is entered with preemption off (runqueue2.lean, pc 12), and that this keeps its thread on a CPU is the kernel's, not this model's, where an agent is no CPU's thread"]
   notCovered := [
     "The bound is (p + 2) * (LIVE_MAX n TS + 1) model steps of the CPUs waited on, not the instructions of the text; under requeues (p + 2) * (LIVE_MAX (n + m) TS + 1) steps of the CPUs and agents waited on, an agent one more party at each lock.",
     "Under requeues the bound is of the joined system's schedules with the agents counted; of the CPUs' steps alone there is none (Whole3Q.behind_agent: behind a requeue's ticket a CPU waits on no CPU).",
-    "The agents call sched_requeue with any thread and any level; that the lending walk's calls are among these, and adaptive.lean's calls of the walk, is not a theorem (PLAN.md, row B1b, G8). The walk is proved as a model only, and is named here, not cited: concurrency/lend_walk2_epoch.lean, lend_walk2_lends.lean and lend_walk2_exact.lean (Concurrency.LendWalk2.cover_whole, lent_queued, e1_run; E1 as first stated is false of it, PLAN.md, B1's w13). Since the lending switch (PEB-1099, 2026-12-04) the kernel's walk is concurrency/lendlock2.lean's, printed to lendlock2.c, and its calls into the scheduler are runqueue3.lean's sched_requeue_lent, not this sched_requeue: so none of these theorems is of the kernel's lending. Of the loop with lenders calling sched_requeue_lent beside it, scheduler/whole4_jq.lean's family has four bounds (joint_pass_bounded, joint_work_bounded, lender_call_bounded, joint_schedule_fair; Linear PEB-1165); this row's bound by level is not among them and is owed (PEB-1181). \"Priority is lent\" (Relies): not stated here; see concurrency/INVARIANTS.md, \"Priority is lent\".",
+    "The agents call sched_requeue with any thread and any level; that the lending walk's calls are among these, and adaptive.lean's calls of the walk, is not a theorem (PLAN.md, row B1b, G8). The walk is proved as a model only, and is named here, not cited: concurrency/lend_walk2_epoch.lean, lend_walk2_lends.lean and lend_walk2_exact.lean (Concurrency.LendWalk2.cover_whole, lent_queued, e1_run; E1 as first stated is false of it, PLAN.md, B1's w13). Since the lending switch (PEB-1099, 2026-12-04) the kernel's walk is concurrency/lendlock2.lean's, printed to lendlock2.c, and its calls into the scheduler are runqueue3.lean's sched_requeue_lent, not this sched_requeue: so none of these theorems is of the kernel's lending. Of the loop with lenders calling sched_requeue_lent beside it, scheduler/whole4_jq.lean's family has four bounds (joint_pass_bounded, joint_work_bounded, lender_call_bounded, joint_schedule_fair; Linear PEB-1165); this row's bound by level with those lenders is scheduler/whole4_jk.lean's (PEB-1181), of ONE STAY: the next entry. \"Priority is lent\" (Relies): not stated here; see concurrency/INVARIANTS.md, \"Priority is lent\".",
+    "With lenders (sched_requeue_lent beside the kernel's loop) the bound is of ONE STAY of the thread on one list: (R + A + 2) * (LIVE_MAX_L (n + m) TS + 1) steps of the CPUs and lenders waited on, R the threads ahead of it in the lists as they stand (before it on its list, on every better level's list of its queue and, for the stealable queue, on the CPU's pinned queue) and A the links still to be made into those better lists, a hypothesis that nothing bounds (a lender's move of a thread among better lists spends 1 though the count is unchanged); on the pinned queue at level 0 no list is better and no budget is needed (joint_prio_bounded_top). A pop of the thread ends the stay and SO DOES A LENDER'S UNLINK OF IT (joint_leaves): NO BOUND ON THE THREAD'S TOTAL WAIT ACROSS REQUEUES is proved (PEB-1190); lenders, any number, may move it again and again, each time to a tail. A lender goes on to its unlink only if the level it computed is not the thread's qlv at its test (joint_move_differs); that this still holds at the unlink and the link, so that a lender never links a thread into the list it took it from, is read from the queue's lock and not proved (PEB-1190, its first piece). Lists are counted as they stand, not lent levels: outside the windows the two agree (lent_is_list; scheduler/whole4_jo.lean's joint_lent_on_list), and inside a lender's window a thread whose lent level has risen is not ahead until the lender links it, which spends 1 of A. Of a thread in a lender's hands nothing is said but that it is on no list and in no other hand and that the lender's call ends (lender_call_bounded); that it is on a list at the call's end is not a theorem. The loop-alone theorem of the running loop (whole4_prio.lean's prio_bounded, not cited here) has the weaker form: it asks the run so far to have spent none of the budget. At most NCPU = 4 CPUs (PEB-1177); sequential consistency (PEB-1182).",
     "That lower-priority starvation is the only starvation is not a theorem.",
     "STILL OF THE PROGRAM BEFORE (whole3, the enqueue the kernel ran until 2026-11-16), and the one row beside the wake list's passes that G8p's L3 did not move: these theorems speak of the ghost queue along a trace, whole4_r.lean's refinement states only that some related whole3 state exists at each reachable state, and a bound in awaited steps does not cross a refinement whose added instructions are steps of an awaited CPU; it needs the simulation step by step and the ranking proved again on whole4 with the ghost read through it (PLAN.md, G8p, L3b, cut: 8 to 11 hours)."]
 

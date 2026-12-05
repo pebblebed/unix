@@ -10,7 +10,8 @@ THE BOUND BY LEVEL, WITH LENDERS BESIDE THE LOOP: WHAT IS TO BE
 PROVED (Linear PEB-1181). STATEMENTS ONLY, as
 scheduler/whole4_jt.lean's are: the lists, the goal, the discipline
 with its budget, the bound's constant and six statements. NOTHING
-IN THIS FILE IS A THEOREM. The system is scheduler/whole4_la.lean's
+IN THIS FILE IS A THEOREM; the six are proved in
+scheduler/whole4_jk.lean. The system is scheduler/whole4_la.lean's
 (`Joint n m`); the count is scheduler/whole4_jq.lean's (`jact`).
 
 scheduler/whole4_prio.lean has the bound of the loop ALONE
@@ -127,7 +128,7 @@ thread left off its level has a party that will look again.
 NO BOUND ON τ'S TOTAL WAIT ACROSS REQUEUES. Lenders, any number,
 may unlink τ again and again; each stay is bounded and the number
 of stays is not. A bound across `M` requeues of τ is statable with
-B5's reading made a theorem, and is not here.
+B5's reading made a theorem, and is not here (Linear PEB-1190).
 
 Nothing of τ while a lender has it in hand but what the section
 above lists.

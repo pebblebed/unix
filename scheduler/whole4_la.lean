@@ -95,9 +95,12 @@ Said here because a reader meets it here; scheduler/INVARIANTS.md,
     whole4_jx.lean; PEB-1179). STILL of the loop alone: the
     kernel's stated figures (SCHED_MAX_C, INTR_OFF_MAX; PEB-1165's
     last piece), the drain's takes and count of passes (PEB-1183;
-    its own bound is whole4_jy.lean's `joint_drain_bounded`),
-    `prio_bounded`
-    (PEB-1181) and the x86-TSO twins (PEB-1182).
+    its own bound is whole4_jy.lean's `joint_drain_bounded`)
+    and the x86-TSO twins (PEB-1182). The bound by level is
+    proved of the two together for ONE STAY of a thread on one
+    list (scheduler/whole4_jk.lean, `joint_prio_bounded`;
+    PEB-1181); across a lender's requeues of the thread there is
+    no bound.
 
 What is assumed of the kernel and in no model: the bracket's mask
 (the model has no interrupt flag), that lenders are at most one a
