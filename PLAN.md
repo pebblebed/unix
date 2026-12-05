@@ -360,9 +360,17 @@ carry) when used.
   `runqueue3`'s own system, not of the loop with lenders
   (`[PEB-1176]`); every theorem of the loop is of at most
   NCPU = 4 CPUs where the kernel's MAX_CPUS is 8
-  (`[PEB-1177]`); liveness with lenders and x86-TSO of
-  the joined system, to be filed from the proving
-  session's table of what is carried.
+  (`[PEB-1177]`). And, from the proving session's table
+  of what is carried, proved of the loop alone and owed
+  of the loop with lenders, in the order they depend:
+  the tick's bounds (`[PEB-1180]`); root liveness, where
+  `pick_best` is not true as stated once a lender moves
+  a thread, then the reschedule interrupt's bounds
+  (`[PEB-1179]`, high); the by-level bound, whose
+  arrivals budget changes meaning (`[PEB-1181]`); the
+  drain alone and "a WAKING thread is enqueued within"
+  (`[PEB-1183]`); x86-TSO of the joined system
+  (`[PEB-1182]`, over a week).
   Found on the way: the toolchain binds a misspelt bare
   name in a statement as a variable (`[PEB-1173]`: to be
   turned off tree-wide; off in this family's new files).
