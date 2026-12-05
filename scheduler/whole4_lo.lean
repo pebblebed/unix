@@ -4,7 +4,7 @@ import scheduler.whole4_lw
 /-!
 # scheduler/whole4_lo.lean
 
-Three facts of the loop's own locals and own per-CPU words, with
+Facts of the loop's own locals and own per-CPU words, with
 lenders beside it (Linear PEB-1171), of every state the joined
 system reaches (`more_jreach`). They are what
 scheduler/whole4_lr.lean's header lists as the loop's to supply to
@@ -22,6 +22,15 @@ writes a local of the loop or one of its per-CPU words
     boot's store of it on, but between the block's two stores (274
     and 275); at a switch `next` is not 0; and through the finish
     (to 282) `prev[k]` and `next[k]` are not 0.
+  - THE PASS THAT KEEPS ITS THREAD PICKED NONE: `next` is 0 from
+    the test that found it so (193 to 205), and at 208 and 210 it
+    is 0 unless `dosw` is 1. So a pass that leaves at 210 without
+    switching has no thread in the pick's hand.
+  - AT THE SWITCH THE WORDS ARE THE LOCALS: from their stores to
+    the switch, `prev[k]` is `current[k]` (212 to 216) and
+    `next[k]` is the local `next` (214 to 216). What R says of the
+    seats by the words after the switch is what it said by
+    `current[k]` and `next` before it.
 
 ## The pick's rounds
 
@@ -81,6 +90,9 @@ def rNx (p : Nat) : Bool := p == 207 || p == 209 || (211 ≤ p && p ≤ 216)
 def rCur (p : Nat) : Bool := (5 ≤ p && p ≤ 273) || (276 ≤ p && p ≤ 283)
 def rPrev (p : Nat) : Bool := 212 ≤ p && p ≤ 282
 def rNext (p : Nat) : Bool := 214 ≤ p && p ≤ 282
+def rNK (p : Nat) : Bool := 193 ≤ p && p ≤ 205
+def rPC (p : Nat) : Bool := 212 ≤ p && p ≤ 216
+def rNL (p : Nat) : Bool := 214 ≤ p && p ≤ 216
 
 /-- What one CPU's locals and words satisfy, by pc. -/
 structure MoreCpu (g : Store) (c : Cpu) : Prop where
@@ -103,6 +115,10 @@ structure MoreCpu (g : Store) (c : Cpu) : Prop where
   cur : rCur c.pc = true → g "current" c.id ≠ 0
   prev : rPrev c.pc = true → g "prev" c.id ≠ 0
   next : rNext c.pc = true → g "next" c.id ≠ 0
+  nk : rNK c.pc = true → c.l "next" = 0
+  dz : rDs c.pc = true → c.l "dosw" ≠ 1 → c.l "next" = 0
+  pc : rPC c.pc = true → g "prev" c.id = g "current" c.id
+  nl : rNL c.pc = true → g "next" c.id = c.l "next"
 
 def MoreInv (s : Sys n) : Prop := ∀ k, MoreCpu s.g (s.cpu k)
 
@@ -112,7 +128,9 @@ theorem MoreCpu.of_g {g g' : Store} {c : Cpu} (h : MoreCpu g c)
     (e3 : g' "next" c.id = g "next" c.id) : MoreCpu g' c :=
   { h with cur := fun hr => by rw [e1]; exact h.cur hr
            prev := fun hr => by rw [e2]; exact h.prev hr
-           next := fun hr => by rw [e3]; exact h.next hr }
+           next := fun hr => by rw [e3]; exact h.next hr
+           pc := fun hr => by rw [e2, e1]; exact h.pc hr
+           nl := fun hr => by rw [e3]; exact h.nl hr }
 
 /-! ## The table -/
 
@@ -122,12 +140,12 @@ private def moreEdge : List Nat :=
 private def g1R : List (Nat → Bool) :=
   [rT24, rT25, rEq, rQ, rNc, rLim, r150, rOffA, rLt, r186, r187, r189, r191]
 private def g1L : List String := ["t", "eq", "q", "nc", "lim", "rnd", "off"]
-private def g2R : List (Nat → Bool) := [rDs, rD0, rNx]
+private def g2R : List (Nat → Bool) := [rDs, rD0, rNx, rNK]
 
 private def moreChk (p : Nat) (i : Instr) : Bool :=
   i.plain &&
   (i.succs p).all (fun q =>
-    (g1R ++ g2R ++ [rCur, rPrev, rNext]).all (fun r => !r q || r p) &&
+    (g1R ++ g2R ++ [rCur, rPrev, rNext, rPC, rNL]).all (fun r => !r q || r p) &&
     (!(g1R.any (fun r => r q)) || g1L.all (fun x => i.def? != some x)) &&
     (!(g2R.any (fun r => r q)) || (i.def? != some "dosw" && i.def? != some "next")) &&
     (!rCur q || i.keepsW "current") && (!rPrev q || i.keepsW "prev") &&
@@ -182,7 +200,7 @@ private theorem more_self (hn : n ≤ Scheduler.Loop.NCPU) {s : Sys n} (ids : Id
         intro hr
         rcases hpc with e | e <;> rw [e] at hr <;>
           simp [rT24, rT25, rEq, rQ, rNc, rLim, r150, rOffA, rLt, r186, r187, r189, r191, rDs, rD0,
-            rNx, ENTRY] at hr
+            rNx, rNK, rPC, rNL, ENTRY] at hr
     by_cases ex : moreEdge.contains (s.cpu k).pc = true
     · simp only [moreEdge, List.contains_iff_mem, List.mem_cons, List.not_mem_nil, or_false] at ex
       have hme : meR (s.cpu k).pc = true → (s.cpu k).l "me" = (s.cpu k).id := ho.me
@@ -191,13 +209,13 @@ private theorem more_self (hn : n ≤ Scheduler.Loop.NCPU) {s : Sys n} (ids : Id
         ho.cur
       have hidl : idlR (s.cpu k).pc = true → (s.cpu k).l "idl" = (s.cpu k).id + 1 := ho.idl
       have hnn : nR (s.cpu k).pc = true → (s.cpu k).l "n" = s.g "next" (s.cpu k).id := ho.n
-      obtain ⟨f_t24, f_t25, f_eq, f_q, f_nc, f_lim, f_o150, f_offA, f_lt, f_a186, f_a187, f_a189, f_a191, f_ds, f_d0, f_nx, f_cur, f_prev, f_next⟩ := hk
+      obtain ⟨f_t24, f_t25, f_eq, f_q, f_nc, f_lim, f_o150, f_offA, f_lt, f_a186, f_a187, f_a189, f_a191, f_ds, f_d0, f_nx, f_cur, f_prev, f_next, f_nk, f_dz, f_pc, f_nl⟩ := hk
       rcases ex with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
       all_goals first
         | exact absurd hp h216
-        | (rw [hp] at hme hself hcur hidl hnn f_t24 f_t25 f_eq f_q f_nc f_lim f_o150 f_offA f_lt f_a186 f_a187 f_a189 f_a191 f_ds f_d0 f_nx f_cur f_prev f_next
-           simp only [meR, selfR, curR, idlR, nR, rT24, rT25, rEq, rQ, rNc, rLim, r150, rOffA, rLt, r186, r187, r189, r191, rDs, rD0, rNx, rCur, rPrev, rNext, Bool.or_eq_true, Bool.and_eq_true,
-             decide_eq_true_eq, beq_iff_eq] at hme hself hcur hidl hnn f_t24 f_t25 f_eq f_q f_nc f_lim f_o150 f_offA f_lt f_a186 f_a187 f_a189 f_a191 f_ds f_d0 f_nx f_cur f_prev f_next
+        | (rw [hp] at hme hself hcur hidl hnn f_t24 f_t25 f_eq f_q f_nc f_lim f_o150 f_offA f_lt f_a186 f_a187 f_a189 f_a191 f_ds f_d0 f_nx f_cur f_prev f_next f_nk f_dz f_pc f_nl
+           simp only [meR, selfR, curR, idlR, nR, rT24, rT25, rEq, rQ, rNc, rLim, r150, rOffA, rLt, r186, r187, r189, r191, rDs, rD0, rNx, rCur, rPrev, rNext, rNK, rPC, rNL, Bool.or_eq_true, Bool.and_eq_true,
+             decide_eq_true_eq, beq_iff_eq] at hme hself hcur hidl hnn f_t24 f_t25 f_eq f_q f_nc f_lim f_o150 f_offA f_lt f_a186 f_a187 f_a189 f_a191 f_ds f_d0 f_nx f_cur f_prev f_next f_nk f_dz f_pc f_nl
            step_simp hp prog_eq with [progL]
            try simp only [upd_same]
            first
@@ -214,7 +232,7 @@ private theorem more_self (hn : n ≤ Scheduler.Loop.NCPU) {s : Sys n} (ids : Id
                 · have := Nat.mod_lt ((s.cpu k).l "me" + (s.cpu k).l "off") e0
                   omega
               clear hme hself hcur hidl hnn f_t24 f_t25 f_eq f_q f_nc f_lim f_o150 f_offA f_lt
-                f_a186 f_a187 f_a189 f_a191 f_ds f_d0 f_nx f_cur f_prev f_next
+                f_a186 f_a187 f_a189 f_a191 f_ds f_d0 f_nx f_cur f_prev f_next f_nk f_dz f_pc f_nl
               constructor <;> intro hr <;> (try simp only [hp] at hr) <;>
                 first
                 | exact absurd hr (by decide)
@@ -234,7 +252,7 @@ private theorem more_self (hn : n ≤ Scheduler.Loop.NCPU) {s : Sys n} (ids : Id
         step_keeps_local prog s k v hi (fun a b e => by subst e; simp [Instr.plain] at pl) hy
       have hg : ∀ w, i.keepsW w = true → ∀ x, (step prog s k v).g w x = s.g w x := fun w hw x =>
         step_keepsW (fun ins h' => by rw [hi] at h'; cases h'; exact hw) x
-      have back : ∀ r, r ∈ g1R ++ g2R ++ [rCur, rPrev, rNext] →
+      have back : ∀ r, r ∈ g1R ++ g2R ++ [rCur, rPrev, rNext, rPC, rNL] →
           r ((step prog s k v).cpu k).pc = true → r (s.cpu k).pc = true := fun r hr hq' => by
         have := hin r hr
         simpa [hq'] using this
@@ -279,6 +297,25 @@ private theorem more_self (hn : n ≤ Scheduler.Loop.NCPU) {s : Sys n} (ids : Id
       · intro hr
         rw [hr] at hx; rw [hid, hg _ (by simpa using hx)]
         exact hk.next (back rNext (by simp [g1R, g2R]) hr)
+      · intro hr; rw [(l2 rNK (by simp [g2R]) hr).2]; exact hk.nk (back rNK (by simp [g1R, g2R]) hr)
+      · intro hr; rw [(l2 rDs (by simp [g2R]) hr).1, (l2 rDs (by simp [g2R]) hr).2]; exact hk.dz (back rDs (by simp [g1R, g2R]) hr)
+      · intro hr
+        have r1 : rCur ((step prog s k v).cpu k).pc = true := by
+          simp only [rPC, rCur, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hr ⊢; omega
+        have r2 : rPrev ((step prog s k v).cpu k).pc = true := by
+          simp only [rPC, rPrev, Bool.and_eq_true, decide_eq_true_eq] at hr ⊢; omega
+        rw [r1] at hc; rw [r2] at hp'
+        rw [hid, hg "prev" (by simpa using hp'), hg "current" (by simpa using hc)]
+        exact hk.pc (back rPC (by simp [g1R, g2R]) hr)
+      · intro hr
+        have r1 : rNext ((step prog s k v).cpu k).pc = true := by
+          simp only [rNL, rNext, Bool.and_eq_true, decide_eq_true_eq] at hr ⊢; omega
+        have r2 : rNx ((step prog s k v).cpu k).pc = true := by
+          simp only [rNL, rNx, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hr ⊢
+          omega
+        rw [r1] at hx
+        rw [hid, hg _ (by simpa using hx), (l2 rNx (by simp [g2R]) r2).2]
+        exact hk.nl (back rNL (by simp [g1R, g2R]) hr)
   · have endPC : prog[(s.cpu k).pc]? = none :=
       List.getElem?_eq_none (by rw [prog_length]; omega)
     rw [step_none endPC]; exact hk
@@ -316,7 +353,7 @@ theorem more_jreach (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JReach
   | init =>
     intro k
     constructor <;> intro hr <;>
-      simp [jinit, init, rT24, rT25, rEq, rQ, rNc, rLim, r150, rOffA, rLt, r186, r187, r189, r191, rDs, rD0, rNx, rCur, rPrev, rNext] at hr
+      simp [jinit, init, rT24, rT25, rEq, rQ, rNc, rLim, r150, rOffA, rLt, r186, r187, r189, r191, rDs, rD0, rNx, rCur, rPrev, rNext, rNK, rPC, rNL] at hr
   | step hr hs ih =>
     obtain ⟨ids, _, saved⟩ := boot_jreach hr
     cases hs with

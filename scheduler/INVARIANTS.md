@@ -216,7 +216,10 @@ MAX_CPUS CPUs (whole4_lo.lean, more_jreach): the wake's thread is 5
 to 12 at its compare-and-swap; the queue index is below 16 where a
 stretch takes its lock (eq at an enqueue's first pc, q through the
 pick's rounds); current[k] is not 0 but between the block's two
-stores, and prev[k] and next[k] are not 0 through the finish. And
+stores, and prev[k] and next[k] are not 0 through the finish; a
+pass that leaves without switching picked no thread; and from their
+stores to the switch prev[k] is current[k] and next[k] is the local
+next. And
 two theorems of every reachable state of the two together that do
 not need the lists to be lists, only what values the list words can
 hold (whole4_lp.lean, a typing of thread ids checked of every
