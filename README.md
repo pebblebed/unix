@@ -939,6 +939,11 @@ Map of the source tree:
                          are runqueue3's text, instruction for
                          instruction, and a step in them is the
                          same step on the store
+      whole4_li.lean     the idle threads' state words read as
+                         BLOCKED are seen by no lender's step and
+                         by the loop's at named pcs only; a lender
+                         that finds its thread on no queue writes
+                         one count and returns; step lemmas
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

@@ -555,6 +555,7 @@ roots = [
   "scheduler.whole4_lt",
   "scheduler.whole4_lq",
   "scheduler.whole4_ls",
+  "scheduler.whole4_li",
   "scheduler.whole4_wait",
   "scheduler.whole4_checked",
   "scheduler.whole4_r",

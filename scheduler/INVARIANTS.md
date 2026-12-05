@@ -175,7 +175,8 @@ A THEOREM OF ANY REACHABLE STATE: what is TO BE PROVED (PEB-1171)
 is written down in the joined system's own terms, as definitions
 with no theorem yet concluding any of them (whole4_lq.lean,
 QueuesSound:
-the lists are lists; the membership words say where a thread is,
+the lists are lists, tail word and back links with them; the
+membership words say where a thread is,
 outside two named windows; a lender about to unlink has its thread
 on the list its words name; an enqueue's thread names no queue and
 is on no list before the exchange; RUNNABLE is on a list, popped or
@@ -187,10 +188,23 @@ listings), and a step of the loop inside one of them is the same
 step on the store as runqueue3's program takes at the matching pc
 with corresponding locals (lockstep), so runqueue3's invariant is
 kept across it by runqueue3's own step theorem (siteA_keeps, of the
-arrival's enqueue). What is missing between that and QueuesSound:
-the relation that seats a CPU of runqueue3's program at each of the
-loop's roles, the loop's steps outside the four stretches, and the
-wake lists. Also of the loop alone, each one:
+arrival's enqueue). And (whole4_li.lean, step lemmas): an idle
+thread's state word, RUNNING for ever in the loop and the one word
+runqueue3's program has no like of, can be read as BLOCKED without
+a step seeing it: no instruction on the lender's path names the
+state word (lender_mask), the loop names it at seven pcs only
+(loop_mask), its write at boot is to the CPU's own idle thread
+(loop_boot, boot_idle) and its wake's thread is a worker
+(loop_wake); at the other five (loop_live) the step is the same IF
+the thread is not an idle one, a hypothesis NOT discharged there.
+A lender whose read of qof[t] returns 0 returns having taken no
+lock and written one word, the lending count it moved
+(lquiet_step); a lender may choose an idle thread, and that qof of
+an idle thread is 0 with lenders about is NOT yet proved. What is
+missing between these and QueuesSound: the relation that seats a
+CPU of runqueue3's program at each of the loop's roles, the loop's
+steps outside the four stretches, and the wake lists. Also of the
+loop alone, each one:
 the pass's bound and SCHED_MAX_C and INTR_OFF_MAX with it
 (PEB-1165), fairness, the tick's bound, root liveness,
 prio_bounded, and the x86-TSO twins.

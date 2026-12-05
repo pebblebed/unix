@@ -35,9 +35,10 @@ says so there and scheduler/INVARIANTS.md cites that file.
 
 A thread a CPU is RUNNING, one on a wake list, one in a waker's hand
 before any enqueue: those places are the wake lists' half of the
-work and are not named here; the statements below are of the
-queues' side and say "on no list" of such a thread through
-`OffLists`.
+work and are not named here. The statements below are of the
+queues' side and say "on no list" only of the three hands they name
+(S6); of a running thread and of one on a wake list they say
+nothing, and the wake lists' half is to say it.
 
 ## The windows in which the membership words run behind
 
@@ -56,6 +57,35 @@ party under the queue's lock is between two of its stores:
 
 These are scheduler/runqueue3_inv.lean's `linking` and `unlinked`
 at the loop's pcs.
+
+## The windows in which a list's back words run behind
+
+The lists are doubly linked with a tail word, and the lender's
+unlink goes by `qprev[t]` and every link at the tail by `qtail`. So
+S1 says of them what runqueue3's `QOK` says (its `tail` and
+`mirror`), outside the same windows at the loop's pcs:
+
+    `tailStaleAt`  list `i`'s tail word is behind its chain: an
+                   enqueue between its store of the head or of the
+                   link and its store of the tail (66 and 70, and
+                   their twins 126, 130, 263, 267; the list in
+                   `ei`); the lender's 131, 135, 122, and 119 and
+                   121 when it has removed the last thread
+    `prevStaleAt`  `qprev[b]` is behind: the pick has stored the new
+                   head `nx` and not yet cleared its `qprev` (174,
+                   175); the lender's 119, 121, 124
+
+Of an EMPTY list neither says anything of `qtail`, and nor does
+`QOK`: the pick that empties a list leaves the tail word as it was,
+and every reader of `qtail` has first read a head that is not NONE.
+
+## The thread 0
+
+THREAD_NONE is 0 and no thread. `popHand` says `τ ≠ 0` itself, as
+runqueue3's `popped` does. The enqueue's hands do not: an enqueue's `et` is never 0, which of runqueue3's
+test is `CpuOK.t5` and of the loop is the induction's to give, so S6
+as written asks it (two CPUs each in an enqueue with `et` 0 would
+break its sixth clause).
 -/
 
 set_option warningAsError true
@@ -100,6 +130,23 @@ def cpuUnlinked (c : Cpu) (τ : Nat) : Prop :=
   (c.l "et" = τ ∧ ((48 ≤ c.pc ∧ c.pc ≤ 71) ∨ (108 ≤ c.pc ∧ c.pc ≤ 131) ∨ (245 ≤ c.pc ∧ c.pc ≤ 268))) ∨
   (c.l "next" = τ ∧ 174 ≤ c.pc ∧ c.pc ≤ 177)
 
+/-- An enqueue of the loop has written list `i`'s head or last link
+and not yet its tail word. -/
+def cpuTailStale (c : Cpu) (i : Nat) : Prop :=
+  c.l "ei" = i ∧ (c.pc = 66 ∨ c.pc = 70 ∨ c.pc = 126 ∨ c.pc = 130 ∨ c.pc = 263 ∨ c.pc = 267)
+
+/-- A pick of the loop has made `b` the head and not yet cleared its
+`qprev`. -/
+def cpuPrevStale (c : Cpu) (b : Nat) : Prop := c.l "nx" = b ∧ (c.pc = 174 ∨ c.pc = 175)
+
+/-- List `i`'s tail word is behind its chain. -/
+def tailStaleAt (x : Joint n m) (i : Nat) : Prop :=
+  (∃ k, cpuTailStale (x.p.cpu k) i) ∨ ∃ j, RunQueue3.stale (x.ag j) i
+
+/-- `qprev[b]` is behind the chain. -/
+def prevStaleAt (x : Joint n m) (b : Nat) : Prop :=
+  (∃ k, cpuPrevStale (x.p.cpu k) b) ∨ ∃ j, RunQueue3.prevStale (x.ag j) b
+
 /-- Some party has linked `τ` and not written its level. -/
 def linkingAt (x : Joint n m) (τ : Nat) : Prop :=
   (∃ k, cpuLinking (x.p.cpu k) τ) ∨ ∃ j, RunQueue3.linking (x.ag j) τ
@@ -111,11 +158,17 @@ def unlinkedAt (x : Joint n m) (τ : Nat) : Prop :=
 /-! ## The statements -/
 
 /-- S1. THE LISTS ARE LISTS: every list is a chain from its head by
-the link word, without a repeat, and no thread is on two. -/
+the link word, without a repeat, and no thread is on two; the tail
+word of a list that is not empty names its last thread; and `qprev`
+is the chain's mirror, NONE at the head and the thread before
+elsewhere. The last two outside their windows. -/
 def ListsOK (x : Joint n m) (Q : Nat → List Nat) : Prop :=
   (∀ i, Chain (JNxt x) (x.p.g "qhead" i) (Q i)) ∧
   (∀ i, (Q i).Nodup) ∧
-  (∀ i i' τ, τ ∈ Q i → τ ∈ Q i' → i = i')
+  (∀ i i' τ, τ ∈ Q i → τ ∈ Q i' → i = i') ∧
+  (∀ i a, (Q i).getLast? = some a → ¬ tailStaleAt x i → x.p.g "qtail" i = a) ∧
+  (∀ i l1 b l2, Q i = l1 ++ b :: l2 → ¬ prevStaleAt x b →
+     x.p.g "qprev" b = l1.getLast?.getD 0)
 
 /-- S2. THE MEMBERSHIP WORDS: a thread on a list says which, and a
 thread that names a queue is on the list it names, outside the
@@ -164,7 +217,7 @@ def OnePlace (x : Joint n m) (Q : Nat → List Nat) : Prop :=
   (∀ j k τ, lenderMoving (x.ag j) τ → ¬ enqHand (x.p.cpu k) τ ∧ ¬ popHand (x.p.cpu k) τ) ∧
   (∀ k k' τ, enqHand (x.p.cpu k) τ → enqHand (x.p.cpu k') τ → k = k') ∧
   (∀ k k' τ, popHand (x.p.cpu k) τ → popHand (x.p.cpu k') τ → k = k') ∧
-  (∀ k k' τ, τ ≠ 0 → enqHand (x.p.cpu k) τ → ¬ popHand (x.p.cpu k') τ)
+  (∀ k k' τ, enqHand (x.p.cpu k) τ → ¬ popHand (x.p.cpu k') τ)
 
 /-- **The statement of PEB-1171's queue half**: some witness of the
 lists makes all six hold. To be proved of every state the joined
