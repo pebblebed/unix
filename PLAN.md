@@ -284,9 +284,15 @@ carry) when used.
   `2afabc4`, not the limit's. Never seen on a host not
   overloaded (4,400 boots within 624,978 to 625,197),
   and hardware has no such turns; ticks stay ticks, a
-  tick is long. Being measured: a floor of 32 or 64
-  measurements in place of 5, a third to two thirds of
-  a second on every boot. No counted
+  tick is long. Measured there, 517 boots of 128
+  measurements each, the rule replayed on the records:
+  a floor of 5 takes a period not clean in 37, of 16 in
+  11, of 32 in 4, of 64 in none (0.64 s on every boot;
+  under 1 in 170 and no proof, two that agree being no
+  independent evidence where they bunch). Being
+  replayed on the same records: five that all agree
+  stop as now, any disagreement sets the floor at 64,
+  so a quiet host pays nothing. No counted
   catch of this
   fault had a wrong count. On a loaded host the old order
   was more than 1 part in 100 off in 1,031 boots of
@@ -443,8 +449,12 @@ carry) when used.
   of `whole4_jt.lean`, a queued thread claimed within
   LIVE_MAX_L (n + m) TS, the pick the best list's head,
   the claimed thread RUNNING; `033b558`, the five of
-  `whole4_jx.lean`; left, the Guarantees rows and the
-  page's count, released for all but the place of
+  `whole4_jx.lean`; `f38882e`, four Guarantees rows
+  cite the twins (Liveness, Wakeup latency, Wake lists
+  are drained, The tick), what is read of the joined
+  system said once; `7aeecbf`, the reschedule clock's
+  step lemmas one text. Left, the scheduler page's
+  count, released for all but the place of
   `[PEB-1165]`'s four in the kernel's stated bounds.
   The step lemmas of the loop alone were reused as
   they stand, their facts read through the list
