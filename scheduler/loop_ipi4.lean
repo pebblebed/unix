@@ -242,19 +242,28 @@ theorem dlt_reach {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog 
   have := (hG.jw.cpu k).dlt (Or.inr (by rw [pc_eq he k, hp]; decide))
   rwa [local_eq he k "d" (by decide)] at this
 
+/-- What the three step lemmas below use of a reachable state: stated
+apart so that the loop with lenders beside it
+(scheduler/whole4_jz.lean), which has the three by another route,
+uses the same lemmas. -/
+structure KFacts (s : Sys n) : Prop where
+  ids : ∀ k : Fin n, (s.cpu k).id = k.val
+  dlt : ∀ k : Fin n, (s.cpu k).pc = 78 → (s.cpu k).l "d" < 4
+  land : ∀ (k : Fin n) (v : Nat), (s.cpu k).pc = 216 → ((step prog s k v).cpu k).pc = 217
+
 /-- A step of another CPU. -/
-theorem ki_other (hn : n ≤ Scheduler.Loop.NCPU) {IPI : Nat} {m m' : Sent n}
-    (hr : Reach prog (init n) s) (k : Fin n) (v : Nat)
+theorem ki_other_of (hn : n ≤ Scheduler.Loop.NCPU) {IPI : Nat} {m m' : Sent n}
+    (hF : KFacts s) (k : Fin n) (v : Nat)
     (hnx : (resched IPI : Pace n (Sent n)).next m s k v m') (c : Fin n) (hck : c ≠ k)
     (h : KI m s c) : KI m' (step prog s k v) c := by
-  have hid := id_reach hr k
+  have hid := hF.ids k
   have hcl := c.isLt
   have hkl := k.isLt
   have hN : Scheduler.Loop.NCPU = 4 := rfl
   have hv : c.val ≠ k.val := fun e => hck (Fin.ext e)
   have hne : ¬ (c = k ∧ (s.cpu k).pc = 83) := fun hh => hck hh.1
   have hc : (step prog s k v).cpu c = s.cpu c := step_cpu_other prog s k c v hck
-  have hdl : (s.cpu k).pc = 78 → (s.cpu k).l "d" < 4 := fun hp => dlt_reach hn hr k hp
+  have hdl : (s.cpu k).pc = 78 → (s.cpu k).l "d" < 4 := fun hp => hF.dlt k hp
   have h1 : (step prog s k v).g "whead" c.val = s.g "whead" c.val ∨ m' c ≠ none := by
     rcases whead_step (s := s) k v c.val hid with e | hp | ⟨-, e, -⟩ | ⟨-, e, -⟩ | ⟨-, e, -⟩
     · exact Or.inl e
@@ -283,15 +292,15 @@ theorem ki_other (hn : n ≤ Scheduler.Loop.NCPU) {IPI : Nat} {m m' : Sent n}
 
 /-- A step of the CPU itself that starts and ends outside its drain
 (but for ending at the pass's entry). -/
-theorem ki_out (hn : n ≤ Scheduler.Loop.NCPU) {IPI : Nat} {m m' : Sent n}
-    (hr : Reach prog (init n) s) (c : Fin n) (v : Nat)
+theorem ki_out_of {IPI : Nat} {m m' : Sent n}
+    (hF : KFacts s) (c : Fin n) (v : Nat)
     (hnx : (resched IPI : Pace n (Sent n)).next m s c v m')
     (hp : (s.cpu c).pc < 83 ∨ 140 < (s.cpu c).pc)
     (hp' : ¬ covered ((step prog s c v).cpu c)) (h : KI m s c) : KI m' (step prog s c v) c := by
-  have hid := id_reach hr c
+  have hid := hF.ids c
   have hne : ¬ (c = c ∧ (s.cpu c).pc = 83) := fun hh => by omega
   have hcov : ¬ covered (s.cpu c) := fun hh => by unfold covered at hh; omega
-  have hdl : (s.cpu c).pc = 78 → (s.cpu c).l "d" < 4 := fun hq => dlt_reach hn hr c hq
+  have hdl : (s.cpu c).pc = 78 → (s.cpu c).l "d" < 4 := fun hq => hF.dlt c hq
   have hcl := c.isLt
   have h1 : (step prog s c v).g "whead" c.val = s.g "whead" c.val ∨ m' c ≠ none := by
     rcases whead_step (s := s) c v c.val hid with e | hq | ⟨hq, -, -⟩ | ⟨hq, -, -⟩ | ⟨hq, -, -⟩
@@ -317,11 +326,11 @@ theorem ki_out (hn : n ≤ Scheduler.Loop.NCPU) {IPI : Nat} {m m' : Sent n}
   · exact absurd ⟨by omega, by omega⟩ hp'
 
 /-- A step of the CPU itself. -/
-theorem ki_own (hn : n ≤ Scheduler.Loop.NCPU) {IPI : Nat} {m m' : Sent n}
-    (hr : Reach prog (init n) s) (c : Fin n) (v : Nat)
+theorem ki_own_of {IPI : Nat} {m m' : Sent n}
+    (hF : KFacts s) (c : Fin n) (v : Nat)
     (hnx : (resched IPI : Pace n (Sent n)).next m s c v m') (hlt : (s.cpu c).pc < 284)
     (h : KI m s c) : KI m' (step prog s c v) c := by
-  have hid := id_reach hr c
+  have hid := hF.ids c
   rcases coverDr _ hlt with hm | hp | hp | hp | hp | hp | hp | hp | hp
   · -- by the table
     obtain ⟨ins, hins, hchk⟩ := allAt_mem tblDr hm
@@ -358,14 +367,14 @@ theorem ki_own (hn : n ≤ Scheduler.Loop.NCPU) {IPI : Nat} {m m' : Sent n}
       simp only [List.all_eq_true, Bool.not_eq_true', Bool.and_eq_false_iff,
         decide_eq_false_iff_not] at hrest
       have hq := hrest _ hpc
-      exact ki_out hn hr c v hnx hout (fun hcov => by unfold covered at hcov; omega) h
+      exact ki_out_of hF c v hnx hout (fun hcov => by unfold covered at hcov; omega) h
   · -- 28: the context's preparation
     have : ((step prog s c v).cpu c).pc = 29 := by
       step_simp hp prog_eq with [progL]; simp [upd_apply, hp]
-    exact ki_out hn hr c v hnx (by omega) (fun hcov => by unfold covered at hcov; omega) h
+    exact ki_out_of hF c v hnx (by omega) (fun hcov => by unfold covered at hcov; omega) h
   · -- 216: the switch
-    have := (link_reach hn hr).land c v hp
-    exact ki_out hn hr c v hnx (by omega) (fun hcov => by unfold covered at hcov; omega) h
+    have := hF.land c v hp
+    exact ki_out_of hF c v hnx (by omega) (fun hcov => by unfold covered at hcov; omega) h
   · -- 83: the pass's entry; the clock may stop
     have hpc : ((step prog s c v).cpu c).pc = 84 := by
       step_simp hp prog_eq with [progL]; simp [upd_apply, hp]
@@ -435,6 +444,23 @@ theorem ki_own (hn : n ≤ Scheduler.Loop.NCPU) {IPI : Nat} {m m' : Sent n}
     have hpc : ((step prog s c v).cpu c).pc = 141 := by
       step_simp hp prog_eq with [progL]; simp [upd_apply, hp]
     exact ⟨fun _ _ => (hnx c hne).2.2 rfl hp, fun hq => by omega, fun hq => by omega⟩
+
+theorem kfacts_reach (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) s) : KFacts s :=
+  ⟨id_reach hr, fun k hp => dlt_reach hn hr k hp, (link_reach hn hr).land⟩
+
+/-- A step of another CPU, of the loop alone. -/
+theorem ki_other (hn : n ≤ Scheduler.Loop.NCPU) {IPI : Nat} {m m' : Sent n}
+    (hr : Reach prog (init n) s) (k : Fin n) (v : Nat)
+    (hnx : (resched IPI : Pace n (Sent n)).next m s k v m') (c : Fin n) (hck : c ≠ k)
+    (h : KI m s c) : KI m' (step prog s k v) c :=
+  ki_other_of hn (kfacts_reach hn hr) k v hnx c hck h
+
+/-- A step of the CPU itself, of the loop alone. -/
+theorem ki_own (hn : n ≤ Scheduler.Loop.NCPU) {IPI : Nat} {m m' : Sent n}
+    (hr : Reach prog (init n) s) (c : Fin n) (v : Nat)
+    (hnx : (resched IPI : Pace n (Sent n)).next m s c v m') (hlt : (s.cpu c).pc < 284)
+    (h : KI m s c) : KI m' (step prog s c v) c :=
+  ki_own_of (kfacts_reach hn hr) c v hnx hlt h
 
 /-- The clock's account holds of every CPU on every schedule the
 discipline allows from no clock running. -/
