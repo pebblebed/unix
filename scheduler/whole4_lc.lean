@@ -35,11 +35,9 @@ The clauses the entries start FROM: the arrival's starts from a
 worker's seat parked with the thread (`WakeHand.hand`), which the
 wake's compare-and-swap at 25 and then 30, 31 establish: PROVED,
 scheduler/whole4_lk.lean. The drain's starts from `WakeHand.drain`,
-which only the drain's take at 91 and 94 establishes: NOT PROVED
-(the wake lists'). So the pick, the yield and the arrival are
-proved from a state the proved cases reach; the drain is proved
-entry, body and release from a hand no proved step yet puts a
-thread in.
+which the drain's take at 91 establishes: PROVED,
+scheduler/whole4_lg.lean. So all four stretches are proved entry,
+body and release from clauses that proved steps establish.
 
 In a stretch the loop's instruction IS runqueue3's
 (scheduler/whole4_ls.lean, `pick_ok`, `siteC_ok`), and R has a seat

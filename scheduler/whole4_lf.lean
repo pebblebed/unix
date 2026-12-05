@@ -48,7 +48,9 @@ it read before.
     38, 39       into the arrival's enqueue
                  PROVED: whole4_le.lean, `R_arrive_enter`
     78           the push: the wake lists gain the thread
+                 PROVED: whole4_lg.lean, `R_b78`
     91, 94       a drain takes a thread off its chain; `et := wc`
+                 PROVED: whole4_lg.lean, `R_b91`, `R_b94`
     98, 99       into the drain's enqueue
                  PROVED: whole4_le.lean, `R_drain_enter`
     147          `next := NONE`
@@ -68,8 +70,8 @@ it read before.
                  PROVED: whole4_le.lean, `R_yield_enter`
 
 and every pc of the four stretches, and 25, 31 and 274 (PROVED:
-whole4_lk.lean, `R_b25`, `R_b31`, `R_b274`). Twenty of the
-twenty-three are proved; three are not: 78, 91, 94, the wake lists'.
+whole4_lk.lean, `R_b25`, `R_b31`, `R_b274`). All twenty-three are
+proved. The theorem that puts the cases together is not.
 -/
 
 set_option warningAsError true

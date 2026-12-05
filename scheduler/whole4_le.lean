@@ -58,10 +58,8 @@ Which seat, and why it is where the walk starts:
     WORKER's seat, which R's `WakeHand.hand` and `.drain` have
     parked with it and which is at rest after. The hand ends here
     (`inWakeHand` is false from 40 and from 100). The waker's
-    hand is established at 25 (scheduler/whole4_lk.lean); NO STEP
-    PROVED SO FAR puts a thread in a drain's hand (91, 94: the
-    wake lists'), so the drain's entry starts from a clause not
-    yet shown to be established.
+    hand is established at 25 (scheduler/whole4_lk.lean), a
+    drain's at 91 (scheduler/whole4_lg.lean).
   - THE YIELD (235, 236): the CPU's other seat, which R's `oYield`
     has holding `prev[k]`. That thread is not NONE
     (scheduler/whole4_lo.lean) and not the idle thread (below), so

@@ -281,9 +281,10 @@ own swap on the same word (R_b25), makes the base's choice and
 store (R_b30, R_b31) and is parked, which is where the arrival's
 entry takes it from. R says at most one CPU has a thread in a wake
 hand and none has one the wake lists hold; R_b25 establishes both
-for a waker's hand. A DRAIN'S HAND is not established by any proved
-step (its take, 91 and 94, is the wake lists'), so the drain's
-three theorems start from a clause not yet shown to hold. The
+for a waker's hand. A DRAIN'S HAND is established at the test of
+the link it loaded (whole4_lg.lean, R_b91): the thread the drain is
+at was held by the wake lists, on this drain's chain and at no
+other drain, so its worker's seat is parked and no CPU had it. The
 block's store keeps R, the seat that ran the thread making the same
 store and going to rest (R_b274). TWELVE MORE BOUNDARY PCS keep R
 with the related state as it was (whole4_lb.lean: 4, 26, 28, 33,
@@ -295,14 +296,25 @@ from, past the finish's test that thread is not the idle thread,
 and next is NONE from the test that no thread was picked to the
 choice of the idle thread (whole4_le.lean, ent_jreach); current[k]
 is NONE until the boot stores it (whole4_lb.lean, cur0_jreach).
-What is missing between these and QueuesSound: three of the loop's
-284 pcs, 78, 91 and 94, which are the wake lists' (whole4_lf.lean
-lists the twenty-three boundary pcs, each proved one with its
-theorem); which threads the wake lists hold, R's parameter; and the
-theorem of every reachable state that puts the cases together. No
-seat of the related state ever steps at runqueue3's pc 72, whose
-word the view leaves out: each case names the pcs its seats step
-at (whole4_lr.lean says where).
+THE WAKE LISTS (whole4_w.lean, whole4_lg.lean): the wake words'
+invariant of the third family is proved of the running text in
+step form (JW_step_fn: chains from each head and each drainer's
+root, no thread on two or twice on one), its one hypothesis, that a
+thread being pushed is on no list, discharged from R (fresh_of_R).
+R's parameter is "on that invariant's witness and not the thread a
+drain is at" (WkOf); a step of the loop changes it at the push's
+exchange (R_b78) and at the drain's take (R_b91) only. That a
+drain's wait on a pending link ends is not here: wakebatch_irq.lean
+(spin_awaits) under "Stub wake is safe and bounded" below. So EVERY
+ONE OF THE LOOP'S 284 PCS, a lender's step and a lender's call each
+has a theorem that the step keeps "some state with runqueue3's
+invariant is related by R" (whole4_lf.lean lists the boundary pcs
+with their theorems). What is missing between these and
+QueuesSound: the theorem of every reachable state that puts the
+cases together, and the reading of QueuesSound's six statements off
+runqueue3's invariant through R. No seat of the related state ever
+steps at runqueue3's pc 72, whose word the view leaves out: each
+case names the pcs its seats step at (whole4_lr.lean says where).
 Also of the loop alone, each one:
 the pass's bound and SCHED_MAX_C and INTR_OFF_MAX with it
 (PEB-1165), fairness, the tick's bound, root liveness,

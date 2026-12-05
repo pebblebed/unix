@@ -983,6 +983,11 @@ Map of the source tree:
       whole4_lk.lean     the wake's compare-and-swap, the base
                          and the block keep R: a seat makes the
                          same store; a BLOCKED worker is nowhere
+      whole4_w.lean      the wake list's words over the running
+                         text, an invariant in step form
+                         (whole3_w.lean at this program's pcs)
+      whole4_lg.lean     which threads the wake lists hold, for
+                         R; the push and the drain's take keep R
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

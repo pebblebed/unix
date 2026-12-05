@@ -149,12 +149,15 @@ when off its rest, and the question does not arise.
     seat off its rest is in a role, so the thread's state word is
     not BLOCKED and a second waker's swap fails):
     scheduler/whole4_lk.lean, `R_b25` and `blocked_free`. A
-    drain's hand (pcs 91, 94) is the wake lists' and NOT YET
-    PROVED.
+    drain's hand is established at 91 from R's `listed` and
+    `offHand` and the wake chains' being disjoint:
+    scheduler/whole4_lg.lean, `R_b91`.
   - THE WAKE LISTS. A worker's seat is parked exactly while the
-    thread is in a waker's hand or on a wake list. Which threads the
-    wake lists hold is the wake lists' half of the work; R takes it
-    as a parameter (`Wk`) and says nothing of the lists' shape.
+    thread is in a waker's hand or on a wake list. R takes which
+    threads the wake lists hold as a parameter (`Wk`) and says
+    nothing of the lists' shape; scheduler/whole4_lg.lean gives
+    the parameter (`WkOf`, off scheduler/whole4_w.lean's witness
+    of the wake words).
 
 ## The lock, seen twice
 
