@@ -103,6 +103,14 @@ It is the same over-count as the n + m in the constant, said in the
 same terms: sound, about twice, and a model with one party a CPU is
 a different joined system and is not built.
 
+This paragraph is a READING of the model against the kernel, in
+prose. It is not a theorem relating a run of the kernel to a run
+of the model. And it rests on the lent layer's statements (what a
+thread's lending counts say of its level; Linear PEB-1176) not
+being among what is proved of the joined system: whoever carries
+them to the loop with lenders must look at the idle call's count
+again.
+
 ## What these do not say
 
 Nothing of more than NCPU = 4 CPUs (Linear PEB-1177), of x86-TSO
