@@ -318,7 +318,8 @@ computed is not the thread's qlv at its test
 (joint_move_differs), and nobody rewrites that qlv before the
 lender's own store of it (move_stable): a lender never links a
 thread into the list it took it from (requeue_other_list;
-PEB-1190's first piece).
+PEB-1190's first piece), and the thread is on the list it linked
+it into up to its release of the queue's lock (moved_on_list).
 Outside the windows a queued thread's list is its lent level's
 (lent_is_list, with whole4_jo.lean's joint_lent_on_list).
 Bounds are in steps of the CPUs waited on, by

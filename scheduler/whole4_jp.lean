@@ -9,8 +9,8 @@ import scheduler.whole4_prio
 THE BOUND BY LEVEL, WITH LENDERS BESIDE THE LOOP: WHAT IS TO BE
 PROVED (Linear PEB-1181). STATEMENTS ONLY, as
 scheduler/whole4_jt.lean's are: the lists, the goal, the discipline
-with its budget, the bound's constant and eight statements. NOTHING
-IN THIS FILE IS A THEOREM; the eight are proved in
+with its budget, the bound's constant and nine statements. NOTHING
+IN THIS FILE IS A THEOREM; the nine are proved in
 scheduler/whole4_jk.lean. The system is scheduler/whole4_la.lean's
 (`Joint n m`); the count is scheduler/whole4_jq.lean's (`jact`).
 
@@ -68,6 +68,8 @@ enqueue or requeue that put τ there, or from later.
   level nobody rewrites the thread's `qlv`.
 * `RequeueOtherList` (B7): a lender never links a thread into the
   list it took it from.
+* `MovedOnList` (B8): a thread a lender has linked is on the list
+  of its queue at the level computed, up to the lender's release.
 
 ## What "ahead" counts
 
@@ -101,9 +103,13 @@ by no second lender (scheduler/whole4_lq.lean's S6); the lender is
 inside its call, and the call ends within
 scheduler/whole4_jw.lean's `lender_call_bounded`.
 
-NOT A THEOREM: that the thread is on a list of its queue at the
-call's end. Read: the lender links it at 130 or 134, before it
-releases the queue's lock.
+Once linked it is on the list of its queue at the level the
+lender computed, up to the lender's release of the queue's lock:
+B8 (`MovedOnList`), proved in scheduler/whole4_jk.lean.
+
+NOT SAID: the thread's fate after that release. The lock is free
+then; a pick may pop the thread, or another lender move it, before
+this lender's call returns.
 
 ## When a lender unlinks
 
@@ -327,5 +333,28 @@ def RequeueOtherList (x : Joint n m) : Prop :=
     (((x.ag j).pc = 130 ∨ (x.ag j).pc = 134) →
       (x.ag j).l "i" = (x.ag j).l "q" * 4 + (x.ag j).l "p" ∧
       (x.ag j).l "lv" ≠ (x.ag j).l "p")
+
+/-- B8. A THREAD A LENDER HAS LINKED IS ON THE LIST OF ITS QUEUE AT
+THE LEVEL COMPUTED, UP TO THE LENDER'S RELEASE (Linear PEB-1190).
+From the link made to the store of the level (runqueue3's 131, 135,
+136) the thread is on list `q * 4 + p`; from that store to the
+release of the queue's lock (137 to 143) its `qlv` is `p` and it is
+on that list.
+
+The link is one store on each arm: 130 onto an empty list, after
+which the lender is at 131; 134 after the last thread, after which
+it is at 135. On the second arm 132, 133 and 134 are before the
+link (the read of the tail, the thread's back link, the link
+itself) and nothing is claimed there. 137 to 143 is reached only
+through 136: the arm that does not move releases at 108. 143 is the
+release's own pc, the add to the lock's owner word; past it the
+lock is free, a pick may pop the thread, and nothing is claimed. -/
+def MovedOnList (x : Joint n m) : Prop :=
+  ∀ Q : Nat → List Nat, (∀ i, JQAt x i (Q i)) → ∀ j,
+    (((x.ag j).pc = 131 ∨ (x.ag j).pc = 135 ∨ (x.ag j).pc = 136) →
+      (x.ag j).l "t" ∈ Q ((x.ag j).l "q" * 4 + (x.ag j).l "p")) ∧
+    (137 ≤ (x.ag j).pc → (x.ag j).pc ≤ 143 →
+      x.p.g "qlv" ((x.ag j).l "t") = (x.ag j).l "p" ∧
+      (x.ag j).l "t" ∈ Q ((x.ag j).l "q" * 4 + (x.ag j).l "p"))
 
 end Scheduler.Whole4

@@ -29,6 +29,9 @@ number of lenders, under sequential consistency:
                             thread's `qlv` (Linear PEB-1190)
     requeue_other_list      B7: a lender never links a thread into
                             the list it took it from
+    moved_on_list           B8: a thread a lender has linked is on
+                            its queue's list at the level computed,
+                            up to the lender's release
 
 What they do not say is whole4_jp.lean's list, and first: NO BOUND
 ON A THREAD'S TOTAL WAIT ACROSS REQUEUES.
@@ -1087,5 +1090,42 @@ theorem requeue_other_list (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr 
 /-- info: 'Scheduler.Whole4.requeue_other_list' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms requeue_other_list
+
+/-- **B8, OF EVERY REACHABLE STATE**: a thread a lender has linked is
+on the list of its queue at the level computed, up to the lender's
+release. The same numbers. It is runqueue3's invariant of the
+lender's seat (`last`, `iIns`, `lvIns`), read across the relation;
+the lists are the joined system's (`lists_of_rel`). -/
+theorem moved_on_list (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x) :
+    MovedOnList x := by
+  intro Q hQ j
+  obtain ⟨L, S, _, _, inv, hR⟩ := rel_jreach hn hr
+  obtain ⟨Q0, hQ0⟩ := inv.q
+  have eQ : Q0 = Q := funext fun i => RunQueue3.Lists.unique hQ0.chain (lists_of_rel hR hQ) i
+  subst eQ
+  obtain ⟨e1, hl⟩ := hR.lend j
+  have ei : (S.cpu (seatL j)).l "i" = (x.ag j).l "i" :=
+    hl "i" (by decide) (fun e => absurd e (by decide))
+  have eq : (S.cpu (seatL j)).l "q" = (x.ag j).l "q" :=
+    hl "q" (by decide) (fun e => absurd e (by decide))
+  have et : (S.cpu (seatL j)).l "t" = (x.ag j).l "t" :=
+    hl "t" (by decide) (fun e => absurd e (by decide))
+  have ep : (S.cpu (seatL j)).l "p" = (x.ag j).l "p" :=
+    hl "p" (by decide) (fun e => absurd e (by decide))
+  have hK := hQ0.cpus (seatL j)
+  have mem : ((x.ag j).pc = 131 ∨ (135 ≤ (x.ag j).pc ∧ (x.ag j).pc ≤ 143)) →
+      (x.ag j).l "t" ∈ Q0 ((x.ag j).l "q" * 4 + (x.ag j).l "p") := fun h => by
+    have h1 := mem_of_getLast? (hK.last (by omega))
+    have h2 := hK.iIns (Or.inr ⟨by omega, by omega⟩)
+    rw [h2, et, eq, ep] at h1
+    exact h1
+  refine ⟨fun h => mem (by omega), fun a b => ⟨?_, mem (by omega)⟩⟩
+  have h3 := hK.lvIns (Or.inr ⟨by omega, by omega⟩)
+  rw [et, ep, rel_word hR (by decide) (by decide)] at h3
+  exact h3
+
+/-- info: 'Scheduler.Whole4.moved_on_list' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms moved_on_list
 
 end Scheduler.Whole4
