@@ -965,6 +965,8 @@ Map of the source tree:
       whole4_lf.lean     R's frame table: the loop's steps at 126
                          pcs keep R, the related state unchanged;
                          the boundary pcs listed, not yet done
+      whole4_ll.lean     a lender's step and its next call keep
+                         R, by runqueue3's own step theorem
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

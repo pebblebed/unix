@@ -77,6 +77,18 @@ What is assumed of the kernel and in no model: the bracket's mask
 (the model has no interrupt flag), that lenders are at most one a
 CPU, and the two primitives of the requeue (the panic past
 LEND_BACK_MAX, the look), each a step that writes nothing here.
+
+And one call the kernel makes that is a party of NO model here:
+relevel's SELF arm. concurrency/lend_prims.h, `lend_changed`, calls
+`sched_relevel(t, t == thread_self())`; when the thread is the
+caller itself, scheduler/runqueue3.c stores 1 to its own CPU's
+`need_resched` and does nothing else: no lock, no list word. A
+lender of this system is held to the other arm (`LPath`, `self`
+0). That is sound for the lists because `need_resched` is a word no
+instruction of either listing reads (scheduler/whole4_lv.lean,
+`need_resched_unread`, decided) and no clause of either invariant
+names; trusted C writes it from four other places and reads it at
+one (scheduler/sched.c), all outside both listings already.
 -/
 
 set_option warningAsError true

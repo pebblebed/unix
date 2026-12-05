@@ -35,6 +35,18 @@ walks. The loop writes `need_resched` and runqueue3's invariant has
 no clause of it; keeping it out of the view is what lets the loop's
 writes to it be no change.
 
+That nobody modelled can see the word is decided, not prose:
+`need_resched_unread`, of all 284 instructions of the loop's
+listing and all 190 of runqueue3's, none loads it, exchanges it,
+compares it or adds to it (the loop stores 0 at 201 and 214,
+runqueue3 stores 1 at 72). The KERNEL does take the arm that ends
+at 72: `lend_changed` (concurrency/lend_prims.h) calls
+`sched_relevel(t, t == thread_self())`, and for the caller itself
+that is a store of 1 to its own CPU's `need_resched` and nothing
+else. That call is not a lender of the joined system
+(scheduler/whole4_la.lean says so where it lists what no model
+has); it writes a word neither listing reads.
+
 ## What is here
 
     step_view        a step of ANY program is the same step of the
@@ -99,6 +111,18 @@ theorem voc_all :
 /-- 72 is the releaser's store of `need_resched`. -/
 theorem voc_72 :
     (RunQueue3.prog[72]?.bind Instr.ref?).map Ref.name = some "need_resched" := by decide +kernel
+
+/-- An instruction that reads a word (a load, or a read-modify-write)
+does not read `need_resched`. -/
+def unreadNR : Instr → Bool
+  | .load _ r | .fetchAdd _ r _ | .cas _ r _ _ | .xchg _ r _ => r.name != "need_resched"
+  | _ => true
+
+/-- **No instruction of either listing reads `need_resched`.** -/
+theorem need_resched_unread :
+    allPcs prog 284 (fun _ => false) (fun _ i => unreadNR i) = true ∧
+    allPcs RunQueue3.prog 190 (fun _ => false) (fun _ i => unreadNR i) = true :=
+  ⟨by decide +kernel, by decide +kernel⟩
 
 /-! ## The view -/
 
@@ -198,21 +222,27 @@ theorem view_frame {P : List Instr} (s : Sys n) (k : Fin n) (v : Nat)
 
 /-! ## A lender's step -/
 
-/-- **A lender's step is the same step of the viewed store.** -/
-theorem lender_view (s : Sys m) (j : Fin m) (v : Nat) (hl : LPath (s.cpu j)) :
-    step RunQueue3.prog (viewed s) j v = viewed (step RunQueue3.prog s j v) := by
+/-- The word an instruction on the lender's path names is not
+erased. -/
+theorem lender_kept {c : Cpu} (hl : LPath c) {ins : Instr} {r : Ref}
+    (h' : RunQueue3.prog[c.pc]? = some ins) (hr : ins.ref? = some r) :
+    ¬ erased r.name (r.eval c) := by
   have hb := lpath_pc hl
-  have h72 : ((s.cpu j).pc == 72) = false := by
+  have h72 : (c.pc == 72) = false := by
     unfold LPath at hl; simp only [beq_eq_false_iff_ne, ne_eq]; omega
   obtain ⟨i, hi, chk⟩ := allPcs_get voc_in (by omega) h72
   obtain ⟨i', hi', chk'⟩ := allPcs_get lender_off_state hb.2 (by simp [hb.1])
   rw [hi] at hi'; cases hi'
-  refine step_view s j v fun ins r h' hr => ?_
   rw [hi] at h'; cases h'
   simp only [hr] at chk
   rintro (e | ⟨e, _⟩)
   · rw [e] at chk; cases chk
   · exact offW_ref chk' hr e
+
+/-- **A lender's step is the same step of the viewed store.** -/
+theorem lender_view (s : Sys m) (j : Fin m) (v : Nat) (hl : LPath (s.cpu j)) :
+    step RunQueue3.prog (viewed s) j v = viewed (step RunQueue3.prog s j v) :=
+  step_view s j v fun _ _ h' hr => lender_kept hl h' hr
 
 /-! ## The loop's steps -/
 

@@ -8,8 +8,9 @@ import scheduler.runqueue3_thm
 The relation R between the loop with lenders beside it and
 scheduler/runqueue3.lean's own program (Linear PEB-1171), WRITTEN
 DOWN, and its base case. R is a device of a proof that is not yet
-made: NO STEP OF THE JOINED SYSTEM IS SHOWN TO KEEP IT HERE (one
-case, the loop's frame steps, is scheduler/whole4_lf.lean's), and
+made: NO STEP OF THE JOINED SYSTEM IS SHOWN TO KEEP IT HERE (the
+loop's frame steps are scheduler/whole4_lf.lean's case, a lender's
+step and next call scheduler/whole4_ll.lean's), and
 none of scheduler/whole4_lq.lean's statements is concluded. What is
 proved in this file is `R_init` (the initial state is related to a
 state that has runqueue3's invariant) and `seat_ticket` (the lock
@@ -79,6 +80,13 @@ to one of `x` or none. No role is handed from one seat to another.
     does not carry over by a frame argument. Of the joined system
     it is PROVED apart from R, scheduler/whole4_lz.lean,
     `switch_prepared` and `switch_lands`; it is not a clause of R.
+  - NO SEAT AT PC 72. The related state's store leaves out
+    `need_resched` (scheduler/whole4_lv.lean), which runqueue3's
+    listing writes at 72 alone. So no CPU of `S` may ever be there.
+    OWED: it is NOT YET A CLAUSE OF R. A lender's seat is never
+    there by `lpath_reach`; a loop's seat is to be kept off it by
+    its walks, which pass 63 only with `mode` at most 1 and so go
+    on to 151.
   - THE WAKE LISTS. A worker's seat is parked exactly while the
     thread is in a waker's hand or on a wake list. Which threads the
     wake lists hold is the wake lists' half of the work; R takes it
@@ -186,12 +194,19 @@ def inWakeHand (lc : Cpu) (τ : Nat) : Prop :=
   (40 ≤ lc.pc ∧ lc.pc ≤ 73 ∧ lc.l "et" = τ) ∨
   (lc.pc = 94 ∧ lc.l "wc" = τ) ∨ (95 ≤ lc.pc ∧ lc.pc ≤ 133 ∧ lc.l "et" = τ)
 
-/-- A lender and its seat: the same pc and the same locals, but for
-`op` (never read on the lender's path) and, from a call's return to
-the store of `mode` at 5, `mode` (the seat has run runqueue3's 149
-and the test's loop back to 3; `lcall` goes there at once). -/
+/-- The locals the lender's path names (decided of the listing in
+scheduler/whole4_ll.lean, `lender_locals`). `op` is not among them. -/
+def LV : List String :=
+  ["t", "mode", "w", "pl", "_", "self", "on", "rq", "q", "tk", "sv", "bs", "sq", "bk", "ln", "p",
+   "lv", "i", "pv", "nx", "hh", "tl", "nb"]
+
+/-- A lender and its seat: the same pc and the same locals of the
+lender's path, but that from a call's return to the store of `mode`
+at 5, `mode` may differ (the seat has run runqueue3's 149 and the
+test's loop back to 3; `lcall` goes there at once). The seat's `op`,
+which the path never names, is its own. -/
 def LSeat (lc c : Cpu) : Prop :=
-  c.pc = lc.pc ∧ ∀ y, y ≠ "op" → (y = "mode" → 6 ≤ lc.pc) → c.l y = lc.l y
+  c.pc = lc.pc ∧ ∀ y, y ∈ LV → (y = "mode" → 6 ≤ lc.pc) → c.l y = lc.l y
 
 /-- **R.** `Wk` is the set of threads the wake lists hold (a waker's
 push made, no drain's enqueue begun), the wake lists' half's to
