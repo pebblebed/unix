@@ -4,11 +4,13 @@ import scheduler.whole4_lc
 /-!
 # scheduler/whole4_lx.lean
 
-RE-SEATING (Linear PEB-1171): runqueue3's invariant does not read
-the locals of a CPU standing at the first pc of its pick (19) or of
-an enqueue (153), but for the enqueue's thread. NO STEP OF THE
-JOINED SYSTEM IS SHOWN TO KEEP R HERE, and no entry of a stretch is
-proved here.
+RE-SEATING AND MOVING (Linear PEB-1171): runqueue3's invariant
+does not read the locals of a CPU standing at the first pc of its
+pick (19) or of an enqueue (153), but for the enqueue's thread; and
+it does not tell CPUs apart but by their being different, so a
+CPU's place may be moved to a CPU at rest. NO STEP OF THE JOINED
+SYSTEM IS SHOWN TO KEEP R HERE, and no entry of a stretch is proved
+here.
 
 ## Why it is needed
 
@@ -46,12 +48,47 @@ Each role is shown to hold of the one CPU exactly when of the other
 congruence over the invariant's fields with the same witness of
 the lists.
 
+## Moving
+
+`inv_reseat` changes one CPU's locals. The second lemma changes
+which CPU has a place:
+
+    inv_move   Inv S, CPU b at pc 0, `f` an assignment of CPUs with
+               f a  at pc 0, with a's id
+               f b  = a's old CPU (its pc and its locals), with
+                      b's id
+               f c  = S's, for every other c
+               ⟹ Inv of S with CPUs `f`
+
+Proved as stated (not derived from a general exchange of two CPUs:
+`b` is at rest, which is all that is needed and makes the pair
+clauses one-sided). The side conditions, exactly: the store and
+the saved contexts are as they were; every CPU keeps its own id;
+`b`'s old locals are dropped; `a` is put at pc 0 with ANY locals
+(the callers leave it its old ones). The invariant reads none
+there: no role holds at pc 0 (each role's pcs are 11 and above), a
+CPU at pc 0 holds no lock, and `CpuOK`'s clauses at pc 0 are empty
+(`cpuOK_iff`, by evaluation).
+
+Why it holds: `RunQueue3.Inv` reads a CPU's id in its clause `ids`
+alone. Every other clause is of one CPU's pc and locals (`roles`,
+the lock's ticket, `CpuOK`), of two DIFFERENT CPUs (`ownU`, `movO`,
+`movU`, two holders of one lock), or of SOME CPU (`actO`, `runQ`,
+and the excuses of `tail`, `mirror`, `memOf`, `ofMem`, `memS`).
+The proof carries each across the map "new CPU c is old CPU
+`src c`" (`b` to `a`, the rest to themselves, `a` to nothing), one
+lemma (`gen`) for all twelve roles. No clause told CPUs apart
+otherwise. runqueue3's listing names the CPU's number at pc 72
+alone (`need_resched`), where no seat stands
+(scheduler/whole4_lv.lean); that is of the program, not of the
+invariant, and `inv_move` does not depend on it.
+
 ## What this makes of S
 
-A re-seated `S` is NOT a state runqueue3's program reaches from its
-own initial state, and is not claimed to be: it is a state HAVING
-THE INVARIANT. scheduler/whole4_lr.lean's header says why that is
-enough.
+A re-seated `S`, or one in which a place has been moved, is NOT a
+state runqueue3's program reaches from its own initial state, and
+is not claimed to be: it is a state HAVING THE INVARIANT.
+scheduler/whole4_lr.lean's header says why that is enough.
 
 ## Owed elsewhere
 
@@ -59,7 +96,8 @@ The LENT LAYER (scheduler/runqueue3_lent_step.lean, `LL`) is not
 part of `RunQueue3.Inv`; its theorems are stated of runqueue3's
 reachable states (`ll_reach`, `lent_queued`, `lent_on_list`). If
 PEB-1165 wants the lent layer of the related state, it owes this
-same lemma of `LL`, and `LL`'s step in the form `inv_step` has.
+same two lemmas of `LL`, and `LL`'s step in the form `inv_step`
+has.
 Not attempted here.
 -/
 
@@ -234,5 +272,180 @@ theorem inv_reseat {N : Nat} {S : Sys N} (inv : Inv S) (i : Fin N) (c' : Cpu)
 /-- info: 'Scheduler.RunQueue3.inv_reseat' depends on axioms: [propext] -/
 #guard_msgs in
 #print axioms inv_reseat
+
+/-! ## Moving a CPU's place to a CPU at rest -/
+
+set_option maxHeartbeats 1600000 in
+/-- **MOVING.** runqueue3's invariant holds of a state in which a
+CPU at rest (`b`, at pc 0) has been given another's (`a`'s) pc and
+locals, and that other put at pc 0: the invariant tells CPUs apart
+by nothing but their being different. `f` is the new assignment of
+CPUs: `a`'s at pc 0 with `a`'s id, `b`'s is `a`'s old one with `b`'s
+id, every other as it was. -/
+theorem inv_move {N : Nat} {S : Sys N} (inv : Inv S) (a b : Fin N) (hb : (S.cpu b).pc = 0)
+    (f : Fin N → Cpu) (hfa : (f a).pc = 0) (hfi : (f a).id = (S.cpu a).id)
+    (hfb : f b = { S.cpu a with id := (S.cpu b).id })
+    (hf : ∀ c, c ≠ a → c ≠ b → f c = S.cpu c) : Inv { S with cpu := f } := by
+  by_cases hab : a = b
+  · -- nothing to move: `a` was at rest already
+    subst hab
+    have e : f = S.cpu := by
+      funext c
+      by_cases hc : c = a
+      · subst hc; rw [hfb]
+      · exact hf c hc hc
+    rw [e]; exact inv
+  let src : Fin N → Fin N := fun c => if c = b then a else c
+  have src_b : src b = a := by simp [src]
+  have src_o : ∀ c, c ≠ b → src c = c := fun c h => by simp [src, h]
+  have src_inj : ∀ c c2, c ≠ a → c2 ≠ a → src c = src c2 → c = c2 := fun c c2 h1 h2 he => by
+    by_cases e1 : c = b <;> by_cases e2 : c2 = b
+    · rw [e1, e2]
+    · rw [e1, src_b, src_o c2 e2] at he; exact absurd he.symm h2
+    · rw [e2, src_b, src_o c e1] at he; exact absurd he h1
+    · rw [src_o c e1, src_o c2 e2] at he; exact he
+  have e : ∀ c, c ≠ a → f c = { S.cpu (src c) with id := (S.cpu c).id } := fun c hc => by
+    by_cases hcb : c = b
+    · subst hcb; rw [hfb, src_b]
+    · rw [hf c hc hcb, src_o c hcb]
+  -- a predicate of pc and locals: of the new CPU `c` what it was of `src c`
+  have gen : ∀ P : Cpu → Nat → Prop, (∀ τ, ¬ P (f a) τ) → (∀ τ, ¬ P (S.cpu b) τ) →
+      (∀ c i τ, P { c with id := i } τ ↔ P c τ) →
+      (∀ c τ, P (f c) τ → c ≠ a ∧ P (S.cpu (src c)) τ) ∧
+      (∀ c0 τ, P (S.cpu c0) τ → ∃ c, c ≠ a ∧ src c = c0 ∧ P (f c) τ) := by
+    intro P hz hb0 hcong
+    refine ⟨fun c τ hP => ?_, fun c0 τ hP => ?_⟩
+    · by_cases hc : c = a
+      · subst hc; exact absurd hP (hz τ)
+      · rw [e c hc] at hP; exact ⟨hc, (hcong _ _ _).1 hP⟩
+    · by_cases h0 : c0 = a
+      · subst h0
+        exact ⟨b, fun h => hab h.symm, src_b, by rw [e b (fun h => hab h.symm), src_b]; exact (hcong _ _ _).2 hP⟩
+      · have h1 : c0 ≠ b := fun h => by subst h; exact hb0 τ hP
+        exact ⟨c0, h0, src_o c0 h1, by rw [e c0 h0, src_o c0 h1]; exact (hcong _ _ _).2 hP⟩
+  have g_own := gen own (fun τ => by simp [own, arr, popped, run, pre, enq, hfa])
+    (fun τ => by simp [own, arr, popped, run, pre, enq, hb]) (fun _ _ _ => Iff.rfl)
+  have g_arr := gen arr (fun τ => by simp [arr, hfa]) (fun τ => by simp [arr, hb])
+    (fun _ _ _ => Iff.rfl)
+  have g_popped := gen popped (fun τ => by simp [popped, hfa]) (fun τ => by simp [popped, hb])
+    (fun _ _ _ => Iff.rfl)
+  have g_run := gen run (fun τ => by simp [run, hfa]) (fun τ => by simp [run, hb])
+    (fun _ _ _ => Iff.rfl)
+  have g_pre := gen pre (fun τ => by simp [pre, hfa]) (fun τ => by simp [pre, hb])
+    (fun _ _ _ => Iff.rfl)
+  have g_enq := gen enq (fun τ => by simp [enq, hfa]) (fun τ => by simp [enq, hb])
+    (fun _ _ _ => Iff.rfl)
+  have g_ins := gen insDone (fun τ => by simp [insDone, hfa]) (fun τ => by simp [insDone, hb])
+    (fun _ _ _ => Iff.rfl)
+  have g_mov := gen moving (fun τ => by simp [moving, hfa]) (fun τ => by simp [moving, hb])
+    (fun _ _ _ => Iff.rfl)
+  have g_lnk := gen linking (fun τ => by simp [linking, hfa]) (fun τ => by simp [linking, hb])
+    (fun _ _ _ => Iff.rfl)
+  have g_unl := gen unlinked (fun τ => by simp [unlinked, hfa]) (fun τ => by simp [unlinked, hb])
+    (fun _ _ _ => Iff.rfl)
+  have g_stale := gen stale (fun τ => by simp [stale, hfa]) (fun τ => by simp [stale, hb])
+    (fun _ _ _ => Iff.rfl)
+  have g_pst := gen prevStale (fun τ => by simp [prevStale, hfa])
+    (fun τ => by simp [prevStale, hb]) (fun _ _ _ => Iff.rfl)
+  have nh : ¬ holding (f a) := by simp [holding, hfa]
+  have nf : ¬ freshSv (f a) := by simp [freshSv, hfa]
+  have nc : ¬ inCrit (f a) := by simp [inCrit, hfa]
+  obtain ⟨Q, hQ⟩ := inv.q
+  refine
+    { ids := fun c => ?_
+      lock := ⟨inv.lock.1, fun c => ?_, fun c c2 hne h1 h2 hq => ?_⟩
+      roles := fun c => ?_
+      actO := fun τ hs => ?_
+      ownU := fun c c2 τ h1 h2 => by
+        obtain ⟨n1, o1⟩ := g_own.1 c τ h1
+        obtain ⟨n2, o2⟩ := g_own.1 c2 τ h2
+        exact src_inj c c2 n1 n2 (inv.ownU _ _ τ o1 o2)
+      movO := fun c c2 τ h1 h2 => by
+        obtain ⟨_, o1⟩ := g_mov.1 c τ h1
+        obtain ⟨_, o2⟩ := g_own.1 c2 τ h2
+        exact inv.movO _ _ τ o1 o2
+      movU := fun c c2 τ h1 h2 => by
+        obtain ⟨n1, o1⟩ := g_mov.1 c τ h1
+        obtain ⟨n2, o2⟩ := g_mov.1 c2 τ h2
+        exact src_inj c c2 n1 n2 (inv.movU _ _ τ o1 o2)
+      prio := inv.prio
+      q := ⟨Q,
+        { chain := hQ.chain
+          nodup := hQ.nodup
+          disj := hQ.disj
+          tail := fun j x hl hns => hQ.tail j x hl (fun c0 hst => by
+            obtain ⟨c, _, _, hc⟩ := g_stale.2 c0 j hst; exact hns c hc)
+          mirror := fun j l1 x l2 e' hns => hQ.mirror j l1 x l2 e' (fun c0 hst => by
+            obtain ⟨c, _, _, hc⟩ := g_pst.2 c0 x hst; exact hns c hc)
+          memOf := fun q p τ hp hm hnl => hQ.memOf q p τ hp hm (fun c0 hl => by
+            obtain ⟨c, _, _, hc⟩ := g_lnk.2 c0 τ hl; exact hnl c hc)
+          ofMem := fun τ h0 hnu => hQ.ofMem τ h0 (fun c0 hu => by
+            obtain ⟨c, _, _, hc⟩ := g_unl.2 c0 τ hu; exact hnu c hc)
+          memS := fun j τ hm hni => by
+            obtain ⟨e1, e2⟩ := hQ.memS j τ hm (fun c0 hi => by
+              obtain ⟨c, _, _, hc⟩ := g_ins.2 c0 τ hi; exact hni c hc)
+            exact ⟨e1, fun c ho => e2 _ (g_own.1 c τ ho).2⟩
+          runQ := fun τ hs => by
+            rcases hQ.runQ τ hs with e' | ⟨c0, e'⟩ | ⟨c0, e'⟩
+            · exact Or.inl e'
+            · obtain ⟨c, _, _, hc⟩ := g_popped.2 c0 τ e'; exact Or.inr (Or.inl ⟨c, hc⟩)
+            · obtain ⟨c, _, _, hc⟩ := g_mov.2 c0 τ e'; exact Or.inr (Or.inr ⟨c, hc⟩)
+          ownNQ := fun c τ j ho hni =>
+            hQ.ownNQ _ τ j (g_own.1 c τ ho).2 (fun hi => by
+              have hca := (g_own.1 c τ ho).1
+              apply hni
+              show insDone (f c) τ
+              rw [e c hca]; exact hi)
+          movNQ := fun c τ j hm => hQ.movNQ _ τ j (g_mov.1 c τ hm).2
+          cpus := fun c => ?_ }⟩ }
+  · -- ids
+    show (f c).id = c.val
+    by_cases hc : c = a
+    · subst hc; rw [hfi]; exact inv.ids c
+    · rw [e c hc]; exact inv.ids c
+  · -- one CPU's ticket
+    show LockCpu (S.g "lk_owner" ((f c).l "q")) (S.g "lk_next" ((f c).l "q")) (f c)
+    by_cases hc : c = a
+    · subst hc
+      exact ⟨fun hh => absurd hh nh, fun hh => absurd hh nf, fun hh => absurd hh nc⟩
+    · rw [e c hc]; exact inv.lock.2.1 (src c)
+  · -- two holders
+    have h1' : holding (f c) := h1
+    have h2' : holding (f c2) := h2
+    have hq' : (f c).l "q" = (f c2).l "q" := hq
+    have n1 : c ≠ a := fun h => by subst h; exact nh h1'
+    have n2 : c2 ≠ a := fun h => by subst h; exact nh h2'
+    show (f c).l "tk" ≠ (f c2).l "tk"
+    rw [e c n1] at h1' hq' ⊢
+    rw [e c2 n2] at h2' hq' ⊢
+    exact inv.lock.2.2 (src c) (src c2) (fun h => hne (src_inj c c2 n1 n2 h)) h1' h2' hq'
+  · -- roles
+    show RoleOK S.g (f c)
+    by_cases hc : c = a
+    · subst hc
+      exact ⟨fun τ hh => absurd (g_arr.1 c τ hh).1 (fun h => h rfl),
+        fun τ hh => absurd (g_popped.1 c τ hh).1 (fun h => h rfl),
+        fun τ hh => absurd (g_run.1 c τ hh).1 (fun h => h rfl),
+        fun τ hh => by
+          rcases hh with hh | hh
+          · exact absurd (g_pre.1 c τ hh).1 (fun h => h rfl)
+          · exact absurd (g_enq.1 c τ hh).1 (fun h => h rfl),
+        fun τ hh => absurd (g_mov.1 c τ hh).1 (fun h => h rfl)⟩
+    · rw [e c hc]; exact inv.roles (src c)
+  · obtain ⟨c0, hc0⟩ := inv.actO τ hs
+    obtain ⟨c, _, _, hc⟩ := g_own.2 c0 τ hc0
+    exact ⟨c, hc⟩
+  · -- the per-pc clauses
+    show CpuOK S.g Q (f c)
+    by_cases hc : c = a
+    · subst hc
+      rw [cpuOK_iff]
+      simp [hfa]
+    · have old := cpuOK_iff.1 (hQ.cpus (src c))
+      rw [e c hc, cpuOK_iff]; exact old
+
+/-- info: 'Scheduler.RunQueue3.inv_move' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms inv_move
 
 end Scheduler.RunQueue3

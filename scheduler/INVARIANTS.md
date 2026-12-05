@@ -207,9 +207,13 @@ alone, never by a lender, and the locals that cache them (me, cur,
 idl, p, n) hold what the words hold from each load to the next
 switch. The relation that seats a CPU of runqueue3's program at
 each of the loop's roles is WRITTEN DOWN (whole4_lr.lean, R: two
-seats a CPU, the lenders themselves, one a worker thread for its
-arrival) with its base case (R_init) and the two views of a queue's
-lock shown to be of the same tickets under it (seat_ticket); NO
+seats a CPU, one holding the thread it runs, the other at rest or
+doing an enqueue or the pick; the lenders themselves; one a worker
+thread for its wake, at rest, at the compare-and-swap's two pcs or
+parked, and handing the thread to the enqueuing CPU's seat at the
+enqueue's entry) with its base case (R_init) and the two views of a
+queue's lock shown to be of the same tickets under it (seat_ticket);
+in whole4_lr.lean NO
 STEP IS YET SHOWN TO KEEP R. Three facts of the loop that R needs
 are proved of every reachable state of the two together, at most
 MAX_CPUS CPUs (whole4_lo.lean, more_jreach): the wake's thread is 5
@@ -256,28 +260,38 @@ R_arrive, R_drain and each one's _rel); and THE ENTRY of each
 (whole4_le.lean: R_pick_enter at 152; R_arrive_enter at 38, 39;
 R_drain_enter at 98, 99; R_yield_enter at 235, 236), where the seat
 walks runqueue3's test to the first pc of its pick or enqueue and
-is there given the loop's locals. That costs nothing
-(whole4_lx.lean, inv_reseat): runqueue3's invariant reads no local
-of a CPU at either pc but the enqueue's thread. The related state
-is therefore a state having runqueue3's invariant and is not
+is there given the loop's locals, the arrival's and the drain's
+after the worker's seat has handed it the thread. Neither costs
+anything (whole4_lx.lean): runqueue3's invariant reads no local of
+a CPU at the first pc of a pick or an enqueue but the enqueue's
+thread (inv_reseat), and it tells CPUs apart only as different, so
+a CPU's place may be moved to a CPU at rest (inv_move). The related
+state is therefore a state having runqueue3's invariant and is not
 claimed reachable in runqueue3's own system; every lemma used of it
-takes the invariant. So the pick and the yield's enqueue are proved
-entry, body and release against one R; the arrival's and the
-drain's too, but FROM a worker's seat parked with the thread, which
-only the wake's compare-and-swap and the drain's take establish and
+takes the invariant. All twelve theorems of the stretches are
+against the one R now written. So the pick and the yield's enqueue
+are proved entry, body and release; the arrival's and the drain's
+too, but FROM a worker's seat parked with the thread, which only
+the wake's compare-and-swap and the drain's take establish and
 those are not proved. R says at most one CPU has a thread in a wake
 hand and none has one the wake lists hold; no case proved could
 break those two clauses and none establishes a wake hand, so they
-are not yet shown kept. The entries use three facts of the loop's
-locals proved of every reachable state (whole4_le.lean,
-ent_jreach): the arrival's et is the wake's t from its assignment
-to the enqueue, the yield's et is the thread switched from, and
-past the finish's test that thread is not the idle thread. What is
-missing between these and QueuesSound: sixteen of the loop's
-twenty-three boundary pcs (whole4_lf.lean lists them, the seven
-entries struck) and 25, 31, 274; one clause R owes (no seat at
-runqueue3's pc 72, whose word the view leaves out); and the wake
-lists.
+are not yet shown kept. TWELVE MORE BOUNDARY PCS keep R with the
+related state as it was (whole4_lb.lean: 4, 26, 28, 33, 34, 147,
+206, 210, 216 the switch, and 227, 230, 275 where the two seats
+change places). Facts of the loop used, proved of every reachable
+state: the arrival's et is the wake's t from its assignment to the
+enqueue, the yield's et is the thread switched from, past the
+finish's test that thread is not the idle thread, and next is NONE
+from the test that no thread was picked to the choice of the idle
+thread (whole4_le.lean, ent_jreach); current[k] is NONE until the
+boot stores it (whole4_lb.lean, cur0_jreach). What is missing
+between these and QueuesSound: four of the loop's twenty-three
+boundary pcs (30, 78, 91, 94; whole4_lf.lean lists them all, each
+proved one with its theorem) and 25, 31, 274; one clause R owes (no
+seat at runqueue3's pc 72, whose word the view leaves out); the
+wake lists; and the theorem of every reachable state that puts the
+cases together.
 Also of the loop alone, each one:
 the pass's bound and SCHED_MAX_C and INTR_OFF_MAX with it
 (PEB-1165), fairness, the tick's bound, root liveness,

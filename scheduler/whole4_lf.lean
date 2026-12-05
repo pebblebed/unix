@@ -36,10 +36,14 @@ it read before.
 ## The boundary pcs, left to the cases that follow
 
     4            `current[me] := self`, the idle thread
+                 PROVED: whole4_lb.lean, `R_b4`
     26           the test of the wake's compare-and-swap
+                 PROVED: whole4_lb.lean, `R_b26`
     28           `ctxinit` (not a plain instruction)
+                 PROVED: whole4_lb.lean, `R_b28`
     30           the base's choice: the seat's is the same choice
     33, 34       to the push or the enqueue; `et := t`
+                 PROVED: whole4_lb.lean, `R_b33`, `R_b34`
     38, 39       into the arrival's enqueue
                  PROVED: whole4_le.lean, `R_arrive_enter`
     78           the push: the wake lists gain the thread
@@ -47,18 +51,23 @@ it read before.
     98, 99       into the drain's enqueue
                  PROVED: whole4_le.lean, `R_drain_enter`
     147          `next := NONE`
+                 PROVED: whole4_lb.lean, `R_b147`
     152          into the pick, or past it
                  PROVED: whole4_le.lean, `R_pick_enter`
     206          `next := idl`
+                 PROVED: whole4_lb.lean, `R_b206`
     210          to the switch, or out with no thread picked
+                 PROVED: whole4_lb.lean, `R_b210`
     216          the switch
+                 PROVED: whole4_lb.lean, `R_b216`
     227, 230, 275   `current[me] := n`: the seats change places
+                 PROVED: whole4_lb.lean, `R_b227`, `R_b230`,
+                 `R_b275`
     235, 236     into the yield's enqueue
                  PROVED: whole4_le.lean, `R_yield_enter`
 
-and every pc of the four stretches, and 25, 31 and 274. Seven of
-the twenty-three are proved (the entries); sixteen are not: 4, 26,
-28, 30, 33, 34, 78, 91, 94, 147, 206, 210, 216, 227, 230, 275.
+and every pc of the four stretches, and 25, 31 and 274. Nineteen
+of the twenty-three are proved; four are not: 30, 78, 91, 94.
 -/
 
 set_option warningAsError true
@@ -78,7 +87,8 @@ private def cNCur (p : Nat) : Bool := p ≤ 216 || p == 228 || rg 231 272 p || 2
 private def cNPrev (p : Nat) : Bool :=
   rg 217 227 p || p == 229 || p == 230 || p == 273 || p == 274
 private def cNDone (p : Nat) : Bool := p == 275
-private def cORest (p : Nat) : Bool := p ≤ 147 || p == 228 || p == 271 || p == 272 || 276 ≤ p
+private def cORest (p : Nat) : Bool :=
+  p ≤ 39 || rg 74 99 p || rg 134 147 p || p == 228 || p == 271 || p == 272 || 276 ≤ p
 private def cONext (p : Nat) : Bool := rg 148 152 p || rg 183 216 p
 private def cOPick (p : Nat) : Bool := rg 153 182 p
 private def cONew (p : Nat) : Bool := rg 217 227 p || p == 229 || p == 230 || rg 273 275 p
@@ -93,12 +103,12 @@ private def hD (p : Nat) : Bool := rg 95 99 p
 private def hB (p : Nat) : Bool := rg 100 133 p
 private def fT (p : Nat) : Bool := rg 26 39 p
 private def fP (p : Nat) : Bool := rg 76 78 p
-private def fE (p : Nat) : Bool := rg 95 133 p
+private def fE (p : Nat) : Bool := rg 95 99 p
 
 private def loopR : List (Nat → Bool) :=
-  [cNCur, cNPrev, cNDone, cORest, cONext, cOPick, cONew, cOYield, cOEnq]
-private def handR : List (Nat → Bool) := [hWon, hBase, hHand, hA, hD94, hD, hB]
-private def fwdR : List (Nat → Bool) := [fT, fP, hA, hD94, fE]
+  [cNCur, cNPrev, cNDone, cORest, cONext, cOPick, cONew, cOYield, cOEnq, hA, hB]
+private def handR : List (Nat → Bool) := [hWon, hBase, hHand, hD94, hD]
+private def fwdR : List (Nat → Bool) := [fT, fP, hD94, fE]
 private def HL : List String := ["t", "old", "et", "wc", "bp"]
 
 private def frameChk (p : Nat) (i : Instr) : Bool :=
@@ -134,7 +144,7 @@ theorem LoopSeats.of_g {g g' : Store} {lc N O : Cpu} (h : LoopSeats g lc N O)
     (e3 : g' "next" lc.id = g "next" lc.id) : LoopSeats g' lc N O :=
   ⟨fun hp => by rw [e1]; exact h.nCur hp, fun hp => by rw [e2]; exact h.nPrev hp, h.nDone,
    h.oRest, h.oNext, h.oPick, fun hp => by rw [e3]; exact h.oNew hp,
-   fun hp => by rw [e2]; exact h.oYield hp, h.oEnq⟩
+   fun hp => by rw [e2]; exact h.oYield hp, h.oEnq, h.oArr, h.oDrn⟩
 
 /-- Unfolds a range to its bounds. -/
 local macro "rsimp" : tactic => `(tactic|
@@ -206,7 +216,7 @@ theorem R_frame (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint 
     keepH (by rw [Bool.or_eq_true]; exact Or.inr (List.any_eq_true.2 ⟨r, hr', hp'⟩))
   -- a hand held after the step was held before it
   have backH : ∀ τ, inWakeHand ((step prog x.p k v).cpu k) τ → inWakeHand (x.p.cpu k) τ := by
-    rintro τ (⟨h1, h2, ht, _⟩ | ⟨h1, h2, ht⟩ | ⟨h1, h2, ht⟩ | ⟨h1, ht⟩ | ⟨h1, h2, ht⟩)
+    rintro τ (⟨h1, h2, ht, _⟩ | ⟨h1, h2, ht⟩ | ⟨h1, ht⟩ | ⟨h1, h2, ht⟩)
     · by_cases c1 : ((step prog x.p k v).cpu k).pc ≤ 30
       · have e : hWon ((step prog x.p k v).cpu k).pc = true := by rsimp; omega
         have ep := backP hWon (by simp [loopR, handR]) e
@@ -232,24 +242,15 @@ theorem R_frame (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint 
       rcases ep with ep | ep
       · exact Or.inl ⟨by omega, by omega, ht, fun e26 => absurd e26 hnb.1⟩
       · exact Or.inr (Or.inl ⟨ep.1, ep.2, ht⟩)
-    · have e : hA ((step prog x.p k v).cpu k).pc = true := by rsimp; omega
-      have ep := backP hA (by simp [loopR, handR]) e
-      rsimp at ep
-      exact absurd (by omega) hns
     · have e : hD94 ((step prog x.p k v).cpu k).pc = true := by rsimp; omega
       have ep := backP hD94 (by simp [loopR, handR]) e
       rsimp at ep
       exact absurd ep hnb.2
-    · by_cases c1 : ((step prog x.p k v).cpu k).pc ≤ 99
-      · have e : hD ((step prog x.p k v).cpu k).pc = true := by rsimp; omega
-        have ep := backP hD (by simp [loopR, handR]) e
-        rsimp at ep
-        rw [inH hD (by simp [handR]) e "et" (by simp [HL])] at ht
-        exact Or.inr (Or.inr (Or.inr (Or.inr ⟨ep.1, by omega, ht⟩)))
-      · have e : hB ((step prog x.p k v).cpu k).pc = true := by rsimp; omega
-        have ep := backP hB (by simp [loopR, handR]) e
-        rsimp at ep
-        exact absurd (by omega) hns
+    · have e : hD ((step prog x.p k v).cpu k).pc = true := by rsimp; omega
+      have ep := backP hD (by simp [loopR, handR]) e
+      rsimp at ep
+      rw [inH hD (by simp [handR]) e "et" (by simp [HL])] at ht
+      exact Or.inr (Or.inr (Or.inr ⟨ep.1, ep.2, ht⟩))
   have lift : ∀ k' τ, inWakeHand ((step prog x.p k v).cpu k') τ → inWakeHand (x.p.cpu k') τ :=
     fun k' τ hk' => by
       by_cases e : k' = k
@@ -318,6 +319,16 @@ theorem R_frame (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint 
         have ep := backP cOEnq (by simp [loopR]) e
         rsimp at ep
         exact absurd (by omega) hns
+      · intro hq'
+        have e : hA ((step prog x.p k' v).cpu k').pc = true := by rsimp; omega
+        have ep := backP hA (by simp [loopR]) e
+        rsimp at ep
+        exact absurd (by omega) hns
+      · intro hq'
+        have e : hB ((step prog x.p k' v).cpu k').pc = true := by rsimp; omega
+        have ep := backP hB (by simp [loopR]) e
+        rsimp at ep
+        exact absurd (by omega) hns
     · obtain ⟨b, hb⟩ := h.loop k'
       refine ⟨b, ?_⟩
       show LoopSeats (step prog x.p k v).g ((step prog x.p k v).cpu k') _ _
@@ -349,11 +360,6 @@ theorem R_frame (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint 
         rsimp at ep
         rw [inH hHand (by simp [handR]) e "t" (by simp [HL])] at ht
         exact hw.hand ⟨by omega, ht⟩
-      · rintro ⟨h1, h2, ht⟩
-        have e : hA ((step prog x.p k' v).cpu k').pc = true := by rsimp; omega
-        have ep := backP hA (by simp [loopR, handR]) e
-        rsimp at ep
-        exact absurd (by omega) hns
       · rintro (⟨h1, ht⟩ | ⟨h1, h2, ht⟩)
         · have e : hD94 ((step prog x.p k' v).cpu k').pc = true := by rsimp; omega
           have ep := backP hD94 (by simp [loopR, handR]) e
@@ -364,11 +370,6 @@ theorem R_frame (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint 
           rsimp at ep
           rw [inH hD (by simp [handR]) e "et" (by simp [HL])] at ht
           exact hw.drain (Or.inr ⟨ep.1, ep.2, ht⟩)
-      · rintro ⟨h1, h2, ht⟩
-        have e : hB ((step prog x.p k' v).cpu k').pc = true := by rsimp; omega
-        have ep := backP hB (by simp [loopR, handR]) e
-        rsimp at ep
-        exact absurd (by omega) hns
     · show WakeHand ((step prog x.p k v).cpu k') _ _
       rw [step_cpu_other prog x.p k k' v hk']; exact h.hands k' w
   · -- a worker's seat off its rest is still in a hand
@@ -377,7 +378,7 @@ theorem R_frame (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint 
       by_cases e' : k' = k
       · subst e'
         show inWakeHand ((step prog x.p k' v).cpu k') _
-        rcases hk' with ⟨h1, h2, ht, _⟩ | ⟨h1, h2, ht⟩ | ⟨h1, h2, _⟩ | ⟨h1, _⟩ | ⟨h1, h2, ht⟩
+        rcases hk' with ⟨h1, h2, ht, _⟩ | ⟨h1, h2, ht⟩ | ⟨h1, _⟩ | ⟨h1, h2, ht⟩
         · have e : fT (x.p.cpu k').pc = true := by rsimp; omega
           have eq := fwdP fT (by simp [fwdR]) e
           rsimp at eq
@@ -388,12 +389,11 @@ theorem R_frame (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint 
           rsimp at eq
           refine Or.inr (Or.inl ⟨eq.1, eq.2, ?_⟩)
           rw [inF fP (by simp [fwdR]) e "t" (by simp [HL])]; exact ht
-        · exact absurd (by omega) hns
         · exact absurd h1 hnb.2
         · have e : fE (x.p.cpu k').pc = true := by rsimp; omega
           have eq := fwdP fE (by simp [fwdR]) e
           rsimp at eq
-          refine Or.inr (Or.inr (Or.inr (Or.inr ⟨eq.1, eq.2, ?_⟩)))
+          refine Or.inr (Or.inr (Or.inr ⟨eq.1, eq.2, ?_⟩))
           rw [inF fE (by simp [fwdR]) e "et" (by simp [HL])]; exact ht
       · show inWakeHand ((step prog x.p k v).cpu k') _
         rw [step_cpu_other prog x.p k k' v e']; exact hk'

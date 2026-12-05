@@ -25,15 +25,22 @@ R. By stretch:
     arrival    R_arrive_enter (38, 39)    R_arrive  R_arrive_rel
     drain      R_drain_enter  (98, 99)    R_drain   R_drain_rel
 
+All twelve are against R as scheduler/whole4_lr.lean now writes
+it (the arrival's and the drain's four were re-proved when the
+enqueue moved from the worker's seat to the CPU's own; the pick's
+and the yield's four re-checked, their proofs unchanged but for the
+two new clauses, empty at their pcs).
+
 The clauses the entries start FROM are another matter: the
 arrival's and the drain's start from a worker's seat parked with
 the thread (`WakeHand.hand`, `.drain`), which only the wake's
-compare-and-swap at 25 and the drain's take at 91 and 94 establish,
-and those are NOT PROVED. So the arrival and the drain are proved
-entry, body and release, from a hand no proved step yet puts a
-thread in. The same holds of the clauses `oneHand` and `offHand`:
-no case proved could break them and none establishes a wake hand,
-so "kept" of them means no more than that.
+compare-and-swap at 25 (then 30, 31) and the drain's take at 91 and
+94 establish, and those are NOT PROVED. So the arrival and the
+drain are proved entry, body and release, from a hand no proved
+step yet puts a thread in. The same holds of the clauses `oneHand`
+and `offHand`: no case proved could break them and none
+establishes a wake hand, so "kept" of them means no more than
+that.
 
 In a stretch the loop's instruction IS runqueue3's
 (scheduler/whole4_ls.lean, `pick_ok`, `siteC_ok`), and R has a seat
@@ -53,10 +60,11 @@ again with the seat one instruction on:
     R_yield_rel   270: the release, then 187, 188, 189 to rest
                   (`walk187`)
     R_arrive      40..72 and R_arrive_rel 73: the arrival's
-                  enqueue; the seat is the WORKER's (`seatT w`, for
-                  the worker whose thread `et` is), 113 above
+                  enqueue, the CPU's other seat 113 above (the
+                  worker's seat handed it the thread at the entry;
+                  scheduler/whole4_lr.lean says why)
     R_drain       100..132 and R_drain_rel 133: the drain's, the
-                  worker's seat 53 above
+                  CPU's other seat 53 above
 
 A walk is steps of runqueue3's own program at the seat; the
 invariant follows it by `inv_stepsK`. None of these steps is at pc
@@ -285,6 +293,8 @@ theorem R_pick (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
+    · intro hq'; omega
+    · intro hq'; omega
   · constructor <;> intro hq' <;> omega
   · unfold inWakeHand at hτ; omega
 
@@ -341,6 +351,8 @@ theorem R_yield (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint 
     · intro hq'; omega
     · intro hq'; omega
     · intro _; exact ⟨by show _ + 84 = _; exact l3.symm, l2⟩
+    · intro hq'; omega
+    · intro hq'; omega
   · constructor <;> intro hq' <;> omega
   · unfold inWakeHand at hτ; omega
 
@@ -478,6 +490,8 @@ theorem R_pick_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joi
       · intro hq'; omega
       · intro hq'; omega
       · intro hq'; omega
+      · intro hq'; omega
+      · intro hq'; omega
   · refine ⟨stepsK RunQueue3.prog (oSeat b k) (step RunQueue3.prog S (oSeat b k) v) [0, 0],
       inv_stepsK _ _ _ inv1, ?_⟩
     rw [walk49_run _ _ hc1 ht]
@@ -508,6 +522,8 @@ theorem R_pick_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joi
             Holds ((step prog x.p k v).cpu k).id (((step prog x.p k v).cpu k).l "next") c :=
           fun c hc => by unfold Holds; simp [h0, hne]; exact hc
         exact hH _ ⟨rfl, hnext.symm⟩
+      · intro hq'; omega
+      · intro hq'; omega
       · intro hq'; omega
       · intro hq'; omega
       · intro hq'; omega
@@ -560,6 +576,8 @@ theorem R_yield_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Jo
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
+    · intro hq'; omega
+    · intro hq'; omega
   · constructor <;> intro hq' <;> omega
   · unfold inWakeHand at hτ; omega
 
@@ -571,7 +589,7 @@ theorem R_yield_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Jo
 #guard_msgs in
 #print axioms R_yield_rel
 
-/-! ## A step of the loop that moves a worker's seat -/
+/-! ## A step of the loop that concerns a worker's seat -/
 
 theorem seatT_ne {w w' : Fin Scheduler.Loop.NWORK} (h : w' ≠ w) :
     (seatT w' : Fin (Seats n m)) ≠ seatT w := by
@@ -586,8 +604,8 @@ theorem workerOf_inj {w w' : Fin Scheduler.Loop.NWORK} (h : workerOf w' = worker
 /-- A CPU has at most one thread in a wake hand. -/
 theorem inWakeHand_unique {lc : Cpu} {τ τ' : Nat} (h : inWakeHand lc τ) (h' : inWakeHand lc τ') :
     τ = τ' := by
-  rcases h with ⟨a1, a2, ha, _⟩ | ⟨a1, a2, ha⟩ | ⟨a1, a2, ha⟩ | ⟨a1, ha⟩ | ⟨a1, a2, ha⟩ <;>
-  rcases h' with ⟨b1, b2, hb, _⟩ | ⟨b1, b2, hb⟩ | ⟨b1, b2, hb⟩ | ⟨b1, hb⟩ | ⟨b1, b2, hb⟩ <;>
+  rcases h with ⟨a1, a2, ha, _⟩ | ⟨a1, a2, ha⟩ | ⟨a1, ha⟩ | ⟨a1, a2, ha⟩ <;>
+  rcases h' with ⟨b1, b2, hb, _⟩ | ⟨b1, b2, hb⟩ | ⟨b1, hb⟩ | ⟨b1, b2, hb⟩ <;>
   first
   | exact ha.symm.trans hb
   | omega
@@ -600,54 +618,58 @@ theorem WakeHand.vac {lc : Cpu} {τ : Nat} (hno : ¬ inWakeHand lc τ) (T : Cpu)
   · rintro ⟨h1 | h1, ht⟩
     · exact absurd (Or.inl ⟨by omega, by omega, ht, fun e => by omega⟩) hno
     · exact absurd (Or.inr (Or.inl ⟨h1.1, h1.2, ht⟩)) hno
-  · rintro ⟨h1, h2, ht⟩; exact absurd (Or.inr (Or.inr (Or.inl ⟨h1, h2, ht⟩))) hno
   · rintro (⟨h1, ht⟩ | ⟨h1, h2, ht⟩)
-    · exact absurd (Or.inr (Or.inr (Or.inr (Or.inl ⟨h1, ht⟩)))) hno
-    · exact absurd (Or.inr (Or.inr (Or.inr (Or.inr ⟨h1, by omega, ht⟩)))) hno
-  · rintro ⟨h1, h2, ht⟩
-    exact absurd (Or.inr (Or.inr (Or.inr (Or.inr ⟨by omega, h2, ht⟩)))) hno
+    · exact absurd (Or.inr (Or.inr (Or.inl ⟨h1, ht⟩))) hno
+    · exact absurd (Or.inr (Or.inr (Or.inr ⟨h1, h2, ht⟩))) hno
 
-/-- **R after a step of CPU `k` that has worker `w`'s thread in a
-wake hand**, the related state changed at `w`'s seat alone. The
-caller supplies `k`'s clauses for that seat; `k`'s own two seats and
-every other worker's seat are as they were, and no other CPU has the
-thread in a hand (`oneHand`), nor do the wake lists (`offHand`). -/
-theorem R_of_tseat {Wk : Nat → Prop} {x : Joint n m} {S S' : Sys (Seats n m)} (hr : JReach x)
-    (h : R Wk x S) (k : Fin n) (v : Nat) (w : Fin Scheduler.Loop.NWORK)
+/-- **R after a step of CPU `k` that concerns worker `w`'s thread**:
+the related state changed at `w`'s seat and at `k`'s own two seats
+alone. No other CPU has that thread in a wake hand and the wake
+lists do not hold it (the caller says why: `k` had it in hand, or
+`w`'s seat was at rest). The caller supplies `k`'s clauses after
+the step; every other CPU's and every other worker's are as they
+were. -/
+theorem R_of_hand {Wk : Nat → Prop} {x : Joint n m} {S S' : Sys (Seats n m)} (hr : JReach x)
+    (h : R Wk x S) (k : Fin n) (v : Nat) (w : Fin Scheduler.Loop.NWORK) (b : Bool)
     (hstore : S'.g = viewG (step prog x.p k v).g)
-    (hother : ∀ c : Fin (Seats n m), c ≠ seatT w → S'.cpu c = S.cpu c)
-    (hin : inWakeHand (x.p.cpu k) (workerOf w))
-    (hseat : ∃ b, LoopSeats (step prog x.p k v).g ((step prog x.p k v).cpu k)
-      (S.cpu (nSeat b k)) (S.cpu (oSeat b k)))
+    (hother : ∀ c : Fin (Seats n m), c ≠ seatT w → c ≠ nSeat b k → c ≠ oSeat b k →
+      S'.cpu c = S.cpu c)
+    (hsolo : ∀ k', k' ≠ k → ¬ inWakeHand (x.p.cpu k') (workerOf w))
+    (hnW : ¬ Wk (workerOf w))
+    (hseat : LoopSeats (step prog x.p k v).g ((step prog x.p k v).cpu k)
+      (S'.cpu (nSeat b k)) (S'.cpu (oSeat b k)))
     (hhandw : WakeHand ((step prog x.p k v).cpu k) (workerOf w) (S'.cpu (seatT w)))
-    (hno : ∀ w', w' ≠ w → ¬ inWakeHand ((step prog x.p k v).cpu k) (workerOf w'))
     (hrest : ¬ Rest (S'.cpu (seatT w)) → inWakeHand ((step prog x.p k v).cpu k) (workerOf w))
-    (hback : ∀ τ, inWakeHand ((step prog x.p k v).cpu k) τ → inWakeHand (x.p.cpu k) τ) :
+    (hkeepO : ∀ w', w' ≠ w → (inWakeHand (x.p.cpu k) (workerOf w') ↔
+      inWakeHand ((step prog x.p k v).cpu k) (workerOf w')))
+    (hhandO : ∀ w', w' ≠ w →
+      WakeHand ((step prog x.p k v).cpu k) (workerOf w') (S.cpu (seatT w'))) :
     R Wk { x with p := step prog x.p k v } S' := by
   obtain ⟨ids, _, _⟩ := boot_jreach hr
   have own := own_jreach hr
-  have lift : ∀ k' τ, inWakeHand ((step prog x.p k v).cpu k') τ → inWakeHand (x.p.cpu k') τ :=
-    fun k' τ hk' => by
-      by_cases e : k' = k
-      · subst e; exact hback τ hk'
-      · rw [step_cpu_other prog x.p k k' v e] at hk'; exact hk'
   have eT : ∀ w', w' ≠ w → S'.cpu (seatT w') = S.cpu (seatT w') := fun w' hw' =>
-    hother _ (seatT_ne hw')
+    hother _ (seatT_ne hw') (seatT_ne_n b k w') (seatT_ne_o b k w')
+  -- another worker's hand after the step was held before it
+  have lift : ∀ k' w', w' ≠ w → inWakeHand ((step prog x.p k v).cpu k') (workerOf w') →
+      inWakeHand (x.p.cpu k') (workerOf w') := fun k' w' hw' hk' => by
+    by_cases e : k' = k
+    · subst e; exact (hkeepO w' hw').2 hk'
+    · rw [step_cpu_other prog x.p k k' v e] at hk'; exact hk'
+  -- only `k` can have `w`'s after it
+  have only : ∀ k', inWakeHand ((step prog x.p k v).cpu k') (workerOf w) → k' = k :=
+    fun k' hk' => Classical.byContradiction fun e => by
+      rw [step_cpu_other prog x.p k k' v e] at hk'; exact hsolo k' e hk'
   refine ⟨hstore, fun j => ?_, fun k' => ?_, fun k' w' => ?_, fun w' hW => ?_, fun w' hne => ?_,
-    fun k1 k2 w' h1 h2 => h.oneHand k1 k2 w' (lift _ _ h1) (lift _ _ h2),
-    fun w' hW k1 hk1 => h.offHand w' hW k1 (lift _ _ hk1)⟩
-  · rw [hother _ (seatT_ne_L w j).symm]; exact h.lend j
+    fun k1 k2 w' h1 h2 => ?_, fun w' hW k1 hk1 => ?_⟩
+  · rw [hother _ (seatT_ne_L w j).symm (nSeat_ne_L b k j).symm (seatL_ne_o b k j)]; exact h.lend j
   · by_cases hk' : k' = k
-    · subst hk'
-      obtain ⟨b, hb⟩ := hseat
-      refine ⟨b, ?_⟩
-      show LoopSeats _ _ (S'.cpu (nSeat b k')) (S'.cpu (oSeat b k'))
-      rw [hother _ (seatT_ne_n b k' w).symm, hother _ (seatT_ne_o b k' w).symm]; exact hb
+    · subst hk'; exact ⟨b, hseat⟩
     · obtain ⟨b', hb'⟩ := h.loop k'
       refine ⟨b', ?_⟩
       show LoopSeats (step prog x.p k v).g ((step prog x.p k v).cpu k') (S'.cpu (nSeat b' k'))
         (S'.cpu (oSeat b' k'))
-      rw [hother _ (seatT_ne_n b' k' w).symm, hother _ (seatT_ne_o b' k' w).symm,
+      rw [hother _ (seatT_ne_n b' k' w).symm (seats_ne_n hk' b b').1 (seats_ne_o hk' b b').1,
+        hother _ (seatT_ne_o b' k' w).symm (seats_ne_n hk' b b').2 (seats_ne_o hk' b b').2,
         step_cpu_other prog x.p k k' v hk']
       have ne : (x.p.cpu k').id ≠ k.val := by
         rw [ids k']; exact fun e => hk' (Fin.ext e)
@@ -657,15 +679,14 @@ theorem R_of_tseat {Wk : Nat → Prop} {x : Joint n m} {S S' : Sys (Seats n m)} 
     · subst hk'
       by_cases hw' : w' = w
       · subst hw'; exact hhandw
-      · exact WakeHand.vac (hno w' hw') _
+      · rw [eT w' hw']; exact hhandO w' hw'
     · show WakeHand ((step prog x.p k v).cpu k') _ _
       rw [step_cpu_other prog x.p k k' v hk']
       by_cases hw' : w' = w
-      · subst hw'
-        exact WakeHand.vac (fun hk2 => hk' (h.oneHand k' k w' hk2 hin)) _
+      · subst hw'; exact WakeHand.vac (hsolo k' hk') _
       · rw [eT w' hw']; exact h.hands k' w'
   · by_cases hw' : w' = w
-    · subst hw'; exact absurd hin (h.offHand w' hW k)
+    · subst hw'; exact absurd hW hnW
     · rw [eT w' hw']; exact h.listed w' hW
   · by_cases hw' : w' = w
     · subst hw'; exact Or.inl ⟨k, hrest hne⟩
@@ -673,94 +694,87 @@ theorem R_of_tseat {Wk : Nat → Prop} {x : Joint n m} {S S' : Sys (Seats n m)} 
       rcases h.idleT w' hne with ⟨k', hk'⟩ | hW
       · refine Or.inl ⟨k', ?_⟩
         by_cases e : k' = k
-        · subst e
-          -- `k'` holds `w`'s thread; it cannot also have held `w'`'s
-          exact absurd (workerOf_inj (inWakeHand_unique hk' hin)) hw'
+        · subst e; exact (hkeepO w' hw').1 hk'
         · show inWakeHand ((step prog x.p k v).cpu k') _
           rw [step_cpu_other prog x.p k k' v e]; exact hk'
       · exact Or.inr hW
+  · by_cases hw' : w' = w
+    · subst hw'; rw [only k1 h1, only k2 h2]
+    · exact h.oneHand k1 k2 w' (lift _ _ hw' h1) (lift _ _ hw' h2)
+  · by_cases hw' : w' = w
+    · subst hw'; exact absurd hW hnW
+    · exact h.offHand w' hW k1 (lift _ _ hw' hk1)
 
 /-! ## The arrival's enqueue and the drain's, in step -/
 
 private theorem arrA_tbl :
     allPcs prog 284 (fun p => !(40 ≤ p && p ≤ 72))
       (fun p i => i.plain && i.keepsW "current" && i.keepsW "prev" && i.keepsW "next" &&
-        i.def? != some "et" && (i.succs p).all (fun q => 41 ≤ q && q ≤ 73)) = true := by
+        (i.succs p).all (fun q => 41 ≤ q && q ≤ 73)) = true := by
+  decide +kernel
+
+private theorem arrB_tbl :
+    allPcs prog 284 (fun p => !(100 ≤ p && p ≤ 132))
+      (fun p i => i.plain && i.keepsW "current" && i.keepsW "prev" && i.keepsW "next" &&
+        (i.succs p).all (fun q => 101 ≤ q && q ≤ 133)) = true := by
   decide +kernel
 
 /-- **A step of the arrival's enqueue short of its release keeps R**: the
-worker's seat takes runqueue3's step at its own pc, 113 above. -/
+CPU's other seat takes runqueue3's step at its own pc, 113 above. -/
 theorem R_arrive (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.Inv S) (h : R Wk x S) (k : Fin n)
     (v : Nat) (hp : 40 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 72) :
     ∃ S', RunQueue3.Inv S' ∧ R Wk { x with p := step prog x.p k v } S' := by
-  have het : 5 ≤ (x.p.cpu k).l "et" ∧ (x.p.cpu k).l "et" ≤ 12 := ((more_jreach hn hr) k).etA (by
-    simp only [rEtA, Bool.and_eq_true, decide_eq_true_eq]; omega)
-  obtain ⟨w, hw⟩ : ∃ w : Fin Scheduler.Loop.NWORK, workerOf w = (x.p.cpu k).l "et" :=
-    ⟨⟨(x.p.cpu k).l "et" - 5, by unfold Scheduler.Loop.NWORK; omega⟩,
-     by unfold workerOf Scheduler.Loop.NCPU; simp only []; omega⟩
-  have hin : inWakeHand (x.p.cpu k) (workerOf w) := Or.inr (Or.inr (Or.inl ⟨hp.1, by omega, hw.symm⟩))
-  obtain ⟨hpcT, hcorr⟩ := (h.hands k w).siteA ⟨hp.1, by omega, hw.symm⟩
-  refine ⟨step RunQueue3.prog S (seatT w) v, RunQueue3.inv_step S _ v inv, ?_⟩
+  obtain ⟨b, hb⟩ := h.loop k
+  obtain ⟨hpc, hcorr⟩ := hb.oArr ⟨hp.1, by omega⟩
+  refine ⟨step RunQueue3.prog S (oSeat b k) v, RunQueue3.inv_step S _ v inv, ?_⟩
   obtain ⟨i, hi, chk⟩ := allPcs_get arrA_tbl (by omega : (x.p.cpu k).pc < 284)
     (by simp only [Bool.not_eq_false', Bool.and_eq_true, decide_eq_true_eq]; omega)
-  simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at chk
-  obtain ⟨⟨⟨⟨⟨pl, kc⟩, kp⟩, kn⟩, de⟩, hsucc⟩ := chk
+  simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
+  obtain ⟨⟨⟨⟨pl, kc⟩, kp⟩, kn⟩, hsucc⟩ := chk
   have hq := hsucc _ (step_pc_succs (v := v) hi pl)
   have hid : ((step prog x.p k v).cpu k).id = (x.p.cpu k).id := by rw [step_cpu hi pl, exec_id]
   have hg : ∀ w, i.keepsW w = true → ∀ z, (step prog x.p k v).g w z = x.p.g w z := fun w hw z =>
     step_keepsW (fun ins h' => by rw [hi] at h'; cases h'; exact hw) z
-  have het' : ((step prog x.p k v).cpu k).l "et" = (x.p.cpu k).l "et" :=
-    step_keeps_local prog x.p k v hi (fun a b e => by subst e; simp [Instr.plain] at pl) de
-  have hin0 : inStep (x.p.cpu k).pc = true := by
+  have hin : inStep (x.p.cpu k).pc = true := by
     simp only [inStep, inStretch, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]; omega
-  have hv := loop_view_reach hn hr k v hin0
+  have hv := loop_view_reach hn hr k v hin
+  have hpcO : (S.cpu (oSeat b k)).pc = (x.p.cpu k).pc + 113 := hpc
   obtain ⟨l1, l2, l3⟩ := lockstep siteA_ok enqueueLocal_inj (fun p h1 _ => by omega) (viewed x.p) S
-    k (seatT w) v h.store (by omega) (by omega)
-    (by show (x.p.cpu k).pc = (S.cpu (seatT w)).pc - 113; omega) hcorr
+    k (oSeat b k) v h.store (by omega) (by omega)
+    (by show (x.p.cpu k).pc = (S.cpu (oSeat b k)).pc - 113; omega) hcorr
   rw [hv] at l1 l2 l3
   have l3' : ((step prog x.p k v).cpu k).pc =
-      ((step RunQueue3.prog S (seatT w) v).cpu (seatT w)).pc - 113 := l3
-  have hin' : inWakeHand ((step prog x.p k v).cpu k) (workerOf w) :=
-    Or.inr (Or.inr (Or.inl ⟨by omega, by omega, by rw [het']; exact hw.symm⟩))
-  refine R_of_tseat hr h k v w l1
-    (fun c hc => step_cpu_other RunQueue3.prog S (seatT w) c v hc) hin ?_ ?_
-    (fun w' hw' hh => hw' (workerOf_inj (inWakeHand_unique hh hin'))) (fun _ => hin')
-    (fun τ hh => ?_)
-  · obtain ⟨b, hb⟩ := h.loop k
-    refine ⟨b, ?_⟩
+      ((step RunQueue3.prog S (oSeat b k) v).cpu (oSeat b k)).pc - 113 := l3
+  have other : ∀ c : Fin (Seats n m), c ≠ oSeat b k →
+      (step RunQueue3.prog S (oSeat b k) v).cpu c = S.cpu c := fun c hc =>
+    step_cpu_other RunQueue3.prog S (oSeat b k) c v hc
+  refine R_of_seats hr h k v b l1 (fun c _ hc => other c hc) ⟨b, ?_⟩ (fun w => ?_) (fun τ hτ => ?_)
+    (fun τ hτ => by unfold inWakeHand at hτ; omega)
+  · rw [other _ (nSeat_ne_o b k)]
     constructor
     · intro _; rw [hid, hg _ kc]; exact hb.nCur (by omega)
     · intro hq'; omega
     · intro hq'; omega
-    · intro _; exact hb.oRest (by omega)
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
-  · constructor
-    case siteA => intro _; exact ⟨by omega, l2⟩
-    all_goals (intro hq'; omega)
-  · rcases hh with ⟨h1, h2, ht, _⟩ | ⟨h1, h2, ht⟩ | ⟨h1, h2, ht⟩ | ⟨h1, ht⟩ | ⟨h1, h2, ht⟩
-    all_goals first
-      | omega
-      | exact Or.inr (Or.inr (Or.inl ⟨by omega, by omega, by rw [← het']; exact ht⟩))
+    · intro hq'; omega
+    · intro _; exact ⟨by omega, l2⟩
+    · intro hq'; omega
+  · constructor <;> intro hq' <;> omega
+  · unfold inWakeHand at hτ; omega
 
-/-- **The release of the arrival's enqueue keeps R**: the worker's seat takes
+/-- **The release of the arrival's enqueue keeps R**: the seat takes
 runqueue3's release and walks to rest. -/
 theorem R_arrive_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.Inv S) (h : R Wk x S) (k : Fin n)
     (v : Nat) (hp : (x.p.cpu k).pc = 73) :
     ∃ S', RunQueue3.Inv S' ∧ R Wk { x with p := step prog x.p k v } S' := by
-  have hp2 : 40 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 73 := by omega
-  have het : 5 ≤ (x.p.cpu k).l "et" ∧ (x.p.cpu k).l "et" ≤ 12 := ((more_jreach hn hr) k).etA (by
-    simp only [rEtA, Bool.and_eq_true, decide_eq_true_eq]; omega)
-  obtain ⟨w, hw⟩ : ∃ w : Fin Scheduler.Loop.NWORK, workerOf w = (x.p.cpu k).l "et" :=
-    ⟨⟨(x.p.cpu k).l "et" - 5, by unfold Scheduler.Loop.NWORK; omega⟩,
-     by unfold workerOf Scheduler.Loop.NCPU; simp only []; omega⟩
-  have hin : inWakeHand (x.p.cpu k) (workerOf w) := Or.inr (Or.inr (Or.inl ⟨hp2.1, hp2.2, hw.symm⟩))
-  obtain ⟨hpcT, hcorr⟩ := (h.hands k w).siteA ⟨hp2.1, hp2.2, hw.symm⟩
+  obtain ⟨b, hb⟩ := h.loop k
+  obtain ⟨hpc, hcorr⟩ := hb.oArr ⟨by omega, by omega⟩
   obtain ⟨i, hi, chk⟩ := allPcs_get rel_tbl (by omega : (x.p.cpu k).pc < 284) (by simp [hp])
   simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at chk
   obtain ⟨⟨⟨⟨pl, kc⟩, kp⟩, kn⟩, hsucc⟩ := chk
@@ -770,122 +784,97 @@ theorem R_arrive_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : J
   have hg : ∀ w, i.keepsW w = true → ∀ z, (step prog x.p k v).g w z = x.p.g w z := fun w hw z =>
     step_keepsW (fun ins h' => by rw [hi] at h'; cases h'; exact hw) z
   have hv := loop_view_reach hn hr k v (by rw [hp]; decide)
+  have hpcO : (S.cpu (oSeat b k)).pc = (x.p.cpu k).pc + 113 := hpc
   obtain ⟨l1, l2, l3⟩ := lockstep siteA_ok enqueueLocal_inj (fun p h1 _ => by omega) (viewed x.p) S
-    k (seatT w) v h.store (by omega) (by omega)
-    (by show (x.p.cpu k).pc = (S.cpu (seatT w)).pc - 113; omega) hcorr
+    k (oSeat b k) v h.store (by omega) (by omega)
+    (by show (x.p.cpu k).pc = (S.cpu (oSeat b k)).pc - 113; omega) hcorr
   rw [hv] at l1 l2 l3
-  have hc1 : ((step RunQueue3.prog S (seatT w) v).cpu (seatT w)).pc = 187 := by
+  have hc1 : ((step RunQueue3.prog S (oSeat b k) v).cpu (oSeat b k)).pc = 187 := by
     have : ((step prog x.p k v).cpu k).pc =
-        ((step RunQueue3.prog S (seatT w) v).cpu (seatT w)).pc - 113 := l3
+        ((step RunQueue3.prog S (oSeat b k) v).cpu (oSeat b k)).pc - 113 := l3
     omega
-  refine ⟨stepsK RunQueue3.prog (seatT w) (step RunQueue3.prog S (seatT w) v) [0, 0, 0],
-    inv_stepsK _ _ _ (RunQueue3.inv_step S (seatT w) v inv), ?_⟩
+  have other : ∀ c : Fin (Seats n m), c ≠ oSeat b k →
+      (step RunQueue3.prog S (oSeat b k) v).cpu c = S.cpu c := fun c hc =>
+    step_cpu_other RunQueue3.prog S (oSeat b k) c v hc
+  refine ⟨stepsK RunQueue3.prog (oSeat b k) (step RunQueue3.prog S (oSeat b k) v) [0, 0, 0],
+    inv_stepsK _ _ _ (RunQueue3.inv_step S (oSeat b k) v inv), ?_⟩
   rw [walk187 _ _ hc1]
-  refine R_of_tseat hr h k v w l1 (fun c hc => ?_) hin ?_ ?_
-    (fun w' _ hh => by unfold inWakeHand at hh; omega)
-    (fun hne => absurd (by simp [Rest, walkC]) hne)
-    (fun τ hh => by unfold inWakeHand at hh; omega)
-  · simp only [upd_ne _ _ _ _ hc]
-    exact step_cpu_other RunQueue3.prog S (seatT w) c v hc
-  · obtain ⟨b, hb⟩ := h.loop k
-    refine ⟨b, ?_⟩
+  refine R_of_seats hr h k v b l1 (fun c _ hc => ?_) ⟨b, ?_⟩ (fun w => ?_) (fun τ hτ => ?_)
+    (fun τ hτ => by unfold inWakeHand at hτ; omega)
+  · simp only [upd_ne _ _ _ _ hc]; exact other c hc
+  · simp only [upd_ne _ _ _ _ (nSeat_ne_o b k), upd_same]
+    rw [other _ (nSeat_ne_o b k)]
     constructor
     · intro _; rw [hid, hg _ kc]; exact hb.nCur (by omega)
     · intro hq'; omega
     · intro hq'; omega
-    · intro _; exact hb.oRest (by omega)
+    · intro _; simp [Rest, walkC]
+    · intro hq'; omega
+    · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
   · constructor <;> intro hq' <;> omega
-
-/-- info: 'Scheduler.Whole4.R_arrive' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms R_arrive
-
-/-- info: 'Scheduler.Whole4.R_arrive_rel' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms R_arrive_rel
-
-private theorem arrB_tbl :
-    allPcs prog 284 (fun p => !(100 ≤ p && p ≤ 132))
-      (fun p i => i.plain && i.keepsW "current" && i.keepsW "prev" && i.keepsW "next" &&
-        i.def? != some "et" && (i.succs p).all (fun q => 101 ≤ q && q ≤ 133)) = true := by
-  decide +kernel
+  · unfold inWakeHand at hτ; omega
 
 /-- **A step of the drain's enqueue short of its release keeps R**: the
-worker's seat takes runqueue3's step at its own pc, 53 above. -/
+CPU's other seat takes runqueue3's step at its own pc, 53 above. -/
 theorem R_drain (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.Inv S) (h : R Wk x S) (k : Fin n)
     (v : Nat) (hp : 100 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 132) :
     ∃ S', RunQueue3.Inv S' ∧ R Wk { x with p := step prog x.p k v } S' := by
-  have het : 5 ≤ (x.p.cpu k).l "et" ∧ (x.p.cpu k).l "et" ≤ 12 := (workers_listed hn hr).2.2.2 k (by omega)
-  obtain ⟨w, hw⟩ : ∃ w : Fin Scheduler.Loop.NWORK, workerOf w = (x.p.cpu k).l "et" :=
-    ⟨⟨(x.p.cpu k).l "et" - 5, by unfold Scheduler.Loop.NWORK; omega⟩,
-     by unfold workerOf Scheduler.Loop.NCPU; simp only []; omega⟩
-  have hin : inWakeHand (x.p.cpu k) (workerOf w) := Or.inr (Or.inr (Or.inr (Or.inr ⟨by omega, by omega, hw.symm⟩)))
-  obtain ⟨hpcT, hcorr⟩ := (h.hands k w).siteB ⟨hp.1, by omega, hw.symm⟩
-  refine ⟨step RunQueue3.prog S (seatT w) v, RunQueue3.inv_step S _ v inv, ?_⟩
+  obtain ⟨b, hb⟩ := h.loop k
+  obtain ⟨hpc, hcorr⟩ := hb.oDrn ⟨hp.1, by omega⟩
+  refine ⟨step RunQueue3.prog S (oSeat b k) v, RunQueue3.inv_step S _ v inv, ?_⟩
   obtain ⟨i, hi, chk⟩ := allPcs_get arrB_tbl (by omega : (x.p.cpu k).pc < 284)
     (by simp only [Bool.not_eq_false', Bool.and_eq_true, decide_eq_true_eq]; omega)
-  simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at chk
-  obtain ⟨⟨⟨⟨⟨pl, kc⟩, kp⟩, kn⟩, de⟩, hsucc⟩ := chk
+  simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
+  obtain ⟨⟨⟨⟨pl, kc⟩, kp⟩, kn⟩, hsucc⟩ := chk
   have hq := hsucc _ (step_pc_succs (v := v) hi pl)
   have hid : ((step prog x.p k v).cpu k).id = (x.p.cpu k).id := by rw [step_cpu hi pl, exec_id]
   have hg : ∀ w, i.keepsW w = true → ∀ z, (step prog x.p k v).g w z = x.p.g w z := fun w hw z =>
     step_keepsW (fun ins h' => by rw [hi] at h'; cases h'; exact hw) z
-  have het' : ((step prog x.p k v).cpu k).l "et" = (x.p.cpu k).l "et" :=
-    step_keeps_local prog x.p k v hi (fun a b e => by subst e; simp [Instr.plain] at pl) de
-  have hin0 : inStep (x.p.cpu k).pc = true := by
+  have hin : inStep (x.p.cpu k).pc = true := by
     simp only [inStep, inStretch, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]; omega
-  have hv := loop_view_reach hn hr k v hin0
+  have hv := loop_view_reach hn hr k v hin
+  have hpcO : (S.cpu (oSeat b k)).pc = (x.p.cpu k).pc + 53 := hpc
   obtain ⟨l1, l2, l3⟩ := lockstep siteB_ok enqueueLocal_inj (fun p h1 _ => by omega) (viewed x.p) S
-    k (seatT w) v h.store (by omega) (by omega)
-    (by show (x.p.cpu k).pc = (S.cpu (seatT w)).pc - 53; omega) hcorr
+    k (oSeat b k) v h.store (by omega) (by omega)
+    (by show (x.p.cpu k).pc = (S.cpu (oSeat b k)).pc - 53; omega) hcorr
   rw [hv] at l1 l2 l3
   have l3' : ((step prog x.p k v).cpu k).pc =
-      ((step RunQueue3.prog S (seatT w) v).cpu (seatT w)).pc - 53 := l3
-  have hin' : inWakeHand ((step prog x.p k v).cpu k) (workerOf w) :=
-    Or.inr (Or.inr (Or.inr (Or.inr ⟨by omega, by omega, by rw [het']; exact hw.symm⟩)))
-  refine R_of_tseat hr h k v w l1
-    (fun c hc => step_cpu_other RunQueue3.prog S (seatT w) c v hc) hin ?_ ?_
-    (fun w' hw' hh => hw' (workerOf_inj (inWakeHand_unique hh hin'))) (fun _ => hin')
-    (fun τ hh => ?_)
-  · obtain ⟨b, hb⟩ := h.loop k
-    refine ⟨b, ?_⟩
+      ((step RunQueue3.prog S (oSeat b k) v).cpu (oSeat b k)).pc - 53 := l3
+  have other : ∀ c : Fin (Seats n m), c ≠ oSeat b k →
+      (step RunQueue3.prog S (oSeat b k) v).cpu c = S.cpu c := fun c hc =>
+    step_cpu_other RunQueue3.prog S (oSeat b k) c v hc
+  refine R_of_seats hr h k v b l1 (fun c _ hc => other c hc) ⟨b, ?_⟩ (fun w => ?_) (fun τ hτ => ?_)
+    (fun τ hτ => by unfold inWakeHand at hτ; omega)
+  · rw [other _ (nSeat_ne_o b k)]
     constructor
     · intro _; rw [hid, hg _ kc]; exact hb.nCur (by omega)
     · intro hq'; omega
     · intro hq'; omega
-    · intro _; exact hb.oRest (by omega)
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
-  · constructor
-    case siteB => intro _; exact ⟨by omega, l2⟩
-    all_goals (intro hq'; omega)
-  · rcases hh with ⟨h1, h2, ht, _⟩ | ⟨h1, h2, ht⟩ | ⟨h1, h2, ht⟩ | ⟨h1, ht⟩ | ⟨h1, h2, ht⟩
-    all_goals first
-      | omega
-      | exact Or.inr (Or.inr (Or.inr (Or.inr ⟨by omega, by omega, by rw [← het']; exact ht⟩)))
+    · intro hq'; omega
+    · intro hq'; omega
+    · intro _; exact ⟨by omega, l2⟩
+  · constructor <;> intro hq' <;> omega
+  · unfold inWakeHand at hτ; omega
 
-/-- **The release of the drain's enqueue keeps R**: the worker's seat takes
+/-- **The release of the drain's enqueue keeps R**: the seat takes
 runqueue3's release and walks to rest. -/
 theorem R_drain_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.Inv S) (h : R Wk x S) (k : Fin n)
     (v : Nat) (hp : (x.p.cpu k).pc = 133) :
     ∃ S', RunQueue3.Inv S' ∧ R Wk { x with p := step prog x.p k v } S' := by
-  have hp2 : 100 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 133 := by omega
-  have het : 5 ≤ (x.p.cpu k).l "et" ∧ (x.p.cpu k).l "et" ≤ 12 := (workers_listed hn hr).2.2.2 k (by omega)
-  obtain ⟨w, hw⟩ : ∃ w : Fin Scheduler.Loop.NWORK, workerOf w = (x.p.cpu k).l "et" :=
-    ⟨⟨(x.p.cpu k).l "et" - 5, by unfold Scheduler.Loop.NWORK; omega⟩,
-     by unfold workerOf Scheduler.Loop.NCPU; simp only []; omega⟩
-  have hin : inWakeHand (x.p.cpu k) (workerOf w) := Or.inr (Or.inr (Or.inr (Or.inr ⟨by omega, by omega, hw.symm⟩)))
-  obtain ⟨hpcT, hcorr⟩ := (h.hands k w).siteB ⟨hp2.1, hp2.2, hw.symm⟩
+  obtain ⟨b, hb⟩ := h.loop k
+  obtain ⟨hpc, hcorr⟩ := hb.oDrn ⟨by omega, by omega⟩
   obtain ⟨i, hi, chk⟩ := allPcs_get rel_tbl (by omega : (x.p.cpu k).pc < 284) (by simp [hp])
   simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at chk
   obtain ⟨⟨⟨⟨pl, kc⟩, kp⟩, kn⟩, hsucc⟩ := chk
@@ -895,36 +884,48 @@ theorem R_drain_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Jo
   have hg : ∀ w, i.keepsW w = true → ∀ z, (step prog x.p k v).g w z = x.p.g w z := fun w hw z =>
     step_keepsW (fun ins h' => by rw [hi] at h'; cases h'; exact hw) z
   have hv := loop_view_reach hn hr k v (by rw [hp]; decide)
+  have hpcO : (S.cpu (oSeat b k)).pc = (x.p.cpu k).pc + 53 := hpc
   obtain ⟨l1, l2, l3⟩ := lockstep siteB_ok enqueueLocal_inj (fun p h1 _ => by omega) (viewed x.p) S
-    k (seatT w) v h.store (by omega) (by omega)
-    (by show (x.p.cpu k).pc = (S.cpu (seatT w)).pc - 53; omega) hcorr
+    k (oSeat b k) v h.store (by omega) (by omega)
+    (by show (x.p.cpu k).pc = (S.cpu (oSeat b k)).pc - 53; omega) hcorr
   rw [hv] at l1 l2 l3
-  have hc1 : ((step RunQueue3.prog S (seatT w) v).cpu (seatT w)).pc = 187 := by
+  have hc1 : ((step RunQueue3.prog S (oSeat b k) v).cpu (oSeat b k)).pc = 187 := by
     have : ((step prog x.p k v).cpu k).pc =
-        ((step RunQueue3.prog S (seatT w) v).cpu (seatT w)).pc - 53 := l3
+        ((step RunQueue3.prog S (oSeat b k) v).cpu (oSeat b k)).pc - 53 := l3
     omega
-  refine ⟨stepsK RunQueue3.prog (seatT w) (step RunQueue3.prog S (seatT w) v) [0, 0, 0],
-    inv_stepsK _ _ _ (RunQueue3.inv_step S (seatT w) v inv), ?_⟩
+  have other : ∀ c : Fin (Seats n m), c ≠ oSeat b k →
+      (step RunQueue3.prog S (oSeat b k) v).cpu c = S.cpu c := fun c hc =>
+    step_cpu_other RunQueue3.prog S (oSeat b k) c v hc
+  refine ⟨stepsK RunQueue3.prog (oSeat b k) (step RunQueue3.prog S (oSeat b k) v) [0, 0, 0],
+    inv_stepsK _ _ _ (RunQueue3.inv_step S (oSeat b k) v inv), ?_⟩
   rw [walk187 _ _ hc1]
-  refine R_of_tseat hr h k v w l1 (fun c hc => ?_) hin ?_ ?_
-    (fun w' _ hh => by unfold inWakeHand at hh; omega)
-    (fun hne => absurd (by simp [Rest, walkC]) hne)
-    (fun τ hh => by unfold inWakeHand at hh; omega)
-  · simp only [upd_ne _ _ _ _ hc]
-    exact step_cpu_other RunQueue3.prog S (seatT w) c v hc
-  · obtain ⟨b, hb⟩ := h.loop k
-    refine ⟨b, ?_⟩
+  refine R_of_seats hr h k v b l1 (fun c _ hc => ?_) ⟨b, ?_⟩ (fun w => ?_) (fun τ hτ => ?_)
+    (fun τ hτ => by unfold inWakeHand at hτ; omega)
+  · simp only [upd_ne _ _ _ _ hc]; exact other c hc
+  · simp only [upd_ne _ _ _ _ (nSeat_ne_o b k), upd_same]
+    rw [other _ (nSeat_ne_o b k)]
     constructor
     · intro _; rw [hid, hg _ kc]; exact hb.nCur (by omega)
     · intro hq'; omega
     · intro hq'; omega
-    · intro _; exact hb.oRest (by omega)
+    · intro _; simp [Rest, walkC]
+    · intro hq'; omega
+    · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
   · constructor <;> intro hq' <;> omega
+  · unfold inWakeHand at hτ; omega
+
+/-- info: 'Scheduler.Whole4.R_arrive' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms R_arrive
+
+/-- info: 'Scheduler.Whole4.R_arrive_rel' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms R_arrive_rel
 
 /-- info: 'Scheduler.Whole4.R_drain' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
