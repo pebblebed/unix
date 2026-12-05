@@ -1549,9 +1549,32 @@ the lock's own words and locals) and its one check of the bodies,
   gatelock.lean's release, on random runs; `nowalk`, on the directed
   schedule `lostretake`, where the lock is left with a sleeper and
   lending to nobody); the starving schedule.
-  NOT PROVED of it: anything of its reachable states. The seven
-  pieces above are of gatelock.lean's listing and say nothing of
-  this one until they are proved again at its pcs.
+  PROVED of its reachable states, on any number of CPUs under SC
+  (2026-12-05), the two layers of gatelock.lean's piece two at
+  this listing's pcs. The first invariant
+  (concurrency/gatelock2_inv.lean, gatelock2_step.lean; clauses as
+  data by gatelock2_regen.py): `mutual_exclusion`,
+  `release_by_owner`, `owner_on_stack`, `chain_exclusive`,
+  `no_self_wait`, `lock_order`, `chain_asked`, `flag_under_chain`,
+  `used_alive`, `release_reads_alive`, `retired_unused`,
+  `class_read_alive`, `count_kept`, `count_not_back`,
+  `own_chain_named`, each with the walk's second copy (318 to 459)
+  where it speaks of the walk; and `two_chains`, CHANGED: a CPU
+  that holds two chains is in the block path or in the losing
+  release's walk. The gate layer (gatelock2_gate.lean):
+  `gate_shadow`, `gate_held`, `gate_exclusive`, `owner_cas_wins`,
+  `GateHeld` gaining the retake won; and, new, `pop_holds_gate`: a
+  CPU on the pop's side of the wake, to its free or hand of the
+  gate, holds the gate, so EVERY POP IS MADE WITH THE GATE IN HAND;
+  `hg_tests_dead`: `hg` is not 0 there, so the two tests kept for
+  the port always go one way. Both layers' clauses are also run at
+  every step (gatelock2_sim.py, `inv`).
+  NOT PROVED of it: the queue, the wake, lending, the bounds, the
+  waiter. Pieces three to seven above are of gatelock.lean's
+  listing and say nothing of this one until they are proved again
+  at its pcs. In the losing release's walk "the level lent is a
+  level" (`p < NPRIO`) is NOT in the first invariant, which reads
+  no queue: it is owed with the queue's layer.
   STATED, NOT PROVED (concurrency/gatelock2_ws.lean, statements
   only): a sleeper that has lost leaves the queue and its sleep
   only holding the gate (`WaiterHanded`, `WaiterWakes`,
