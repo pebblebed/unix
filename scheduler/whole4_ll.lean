@@ -199,7 +199,8 @@ theorem R_lstep {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)} (hr : 
     step_keepsW (s := x.sa) (fun ins h' => by
       have h'' : RunQueue3.prog[(x.ag j).pc]? = some ins := h'
       rw [hi] at h''; cases h''; exact hw) y
-  refine ⟨?_, fun j' => ?_, fun k => ?_, fun k w => ?_, fun w hW => ?_, fun w hne => ?_⟩
+  refine ⟨?_, fun j' => ?_, fun k => ?_, fun k w => ?_, fun w hW => ?_, fun w hne => ?_,
+    h.oneHand, h.offHand⟩
   · show (step RunQueue3.prog S (seatL j) v).g = viewG (step RunQueue3.prog x.sa j v).g
     rw [hS, hX]; exact a1
   · by_cases e : j' = j
@@ -357,7 +358,8 @@ theorem R_lcall {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)} (hr : 
     rw [hloc "self" (by simp [LV]) (fun e => absurd e (by decide))]
     exact lself_reach hr j (by omega) (by omega)
   rw [lcall_walk S (seatL j) hpS hsS]
-  refine ⟨h.store, fun j' => ?_, fun k => ?_, fun k w => ?_, fun w hW => ?_, fun w hne => ?_⟩
+  refine ⟨h.store, fun j' => ?_, fun k => ?_, fun k w => ?_, fun w hW => ?_, fun w hne => ?_,
+    h.oneHand, h.offHand⟩
   · by_cases e : j' = j
     · subst e
       simp only [lcall, upd_same]

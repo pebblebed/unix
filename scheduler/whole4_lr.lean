@@ -10,8 +10,8 @@ scheduler/runqueue3.lean's own program (Linear PEB-1171), WRITTEN
 DOWN, and its base case. R is a device of a proof that is not yet
 made: NO STEP OF THE JOINED SYSTEM IS SHOWN TO KEEP IT HERE (the
 loop's frame steps are scheduler/whole4_lf.lean's case, a lender's
-step and next call scheduler/whole4_ll.lean's, the pick and the
-yield's enqueue scheduler/whole4_lc.lean's), and
+step and next call scheduler/whole4_ll.lean's, the four stretches
+scheduler/whole4_lc.lean's), and
 none of scheduler/whole4_lq.lean's statements is concluded. What is
 proved in this file is `R_init` (the initial state is related to a
 state that has runqueue3's invariant) and `seat_ticket` (the lock
@@ -89,11 +89,15 @@ to one of `x` or none. No role is handed from one seat to another.
     its walks, which pass 63 only with `mode` at most 1 and so go
     on to 151.
   - ONE CPU A WAKE HAND. R says where a worker's seat is for each
-    CPU that has the thread in a wake hand, and does not say that
-    at most one CPU has. OWED: two clauses, NOT YET IN R: at most
-    one CPU has a given thread in a wake hand; a thread the wake
-    lists hold is in no CPU's hand. Without them the arrival's and
-    the drain's enqueues cannot be shown to keep R.
+    CPU that has the thread in a wake hand; two clauses (`oneHand`,
+    `offHand`) say that at most one CPU has, and that a thread the
+    wake lists hold is in no CPU's hand. Without them the arrival's
+    and the drain's enqueues could not be shown to keep R: two CPUs
+    in one state would share a seat, and the first to step would
+    break R for the other. They are kept at the wake's
+    compare-and-swap by runqueue3's invariant itself (a seat off
+    its rest owns the thread, so its state word is not BLOCKED and
+    a second waker's swap fails); that case is not yet proved.
   - THE WAKE LISTS. A worker's seat is parked exactly while the
     thread is in a waker's hand or on a wake list. Which threads the
     wake lists hold is the wake lists' half of the work; R takes it
@@ -230,6 +234,11 @@ structure R (Wk : Nat → Prop) (x : Joint n m) (S : Sys (Seats n m)) : Prop whe
   /-- A worker's seat is at rest otherwise. -/
   idleT : ∀ w, ¬ Rest (S.cpu (seatT w)) →
     (∃ k, inWakeHand (x.p.cpu k) (workerOf w)) ∨ Wk (workerOf w)
+  /-- At most one CPU has a given worker's thread in a wake hand. -/
+  oneHand : ∀ k k' w, inWakeHand (x.p.cpu k) (workerOf w) →
+    inWakeHand (x.p.cpu k') (workerOf w) → k = k'
+  /-- A thread the wake lists hold is in no CPU's hand. -/
+  offHand : ∀ w, Wk (workerOf w) → ∀ k, ¬ inWakeHand (x.p.cpu k) (workerOf w)
 
 /-! ## The base case -/
 
@@ -288,7 +297,8 @@ theorem R_init (n m : Nat) :
     rest _ (by simp only [seatB]; omega)
   have restT : ∀ w, ((sinit n m).cpu (seatT w)).pc = 0 := fun w =>
     rest _ (by simp only [seatT]; omega)
-  refine ⟨?_, fun j => ?_, fun k => ⟨true, ?_⟩, fun k w => ?_, fun w h => h.elim, fun w h => ?_⟩
+  refine ⟨?_, fun j => ?_, fun k => ⟨true, ?_⟩, fun k w => ?_, fun w h => h.elim, fun w h => ?_,
+    fun k _ w hk _ => ?_, fun w h => h.elim⟩
   · funext a i; simp [sinit, jinit, init, viewG]
   · refine ⟨?_, fun _ _ _ => rfl⟩
     have := j.isLt
@@ -299,6 +309,7 @@ theorem R_init (n m : Nat) :
       | (simp [jinit, init, Holds, Rest]; first | exact restA k | exact restB k)
   · constructor <;> intro h <;> simp [jinit, init] at h
   · exact absurd (restT w) h
+  · simp [jinit, init, inWakeHand] at hk
 
 /-! ## The lock, seen twice -/
 

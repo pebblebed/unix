@@ -4,7 +4,7 @@ import scheduler.whole4_ly
 /-!
 # scheduler/whole4_lz.lean
 
-Two theorems of every state the loop reaches with lenders beside it
+Three theorems of every state the loop reaches with lenders beside it
 (Linear PEB-1171), each an instance of scheduler/whole4_ly.lean's
 typing of thread ids. Neither needs the lists to be lists.
 
@@ -19,6 +19,13 @@ typing of thread ids. Neither needs the lists to be lists.
                       switch (216) the context of `next` is at the
                       entry; `switch_lands`: so the CPU lands there
                       and does not run the boot again
+
+    workers_listed    every list word and wake word holds NONE, a
+                      worker's id (5 to 12) or, a wake link, the
+                      pending mark; and a drain's enqueue is of a
+                      worker (a third instance, "NONE or a worker's
+                      id", of no state; its source is the woken
+                      thread's range at 28)
 
 and from the first, the two hypotheses scheduler/whole4_li.lean
 left owed, discharged: `loop_live_reach` (the idle threads' mask is
@@ -137,6 +144,44 @@ hypothesis of whole4_li.lean's `lquiet_step`, for such a lender. -/
 theorem lender_idle_reads_zero (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JReach x)
     (j : Fin m) (hi : Idle ((x.ag j).l "t")) : x.p.g "qof" ((x.ag j).l "t") = 0 :=
   (no_idle_listed hn h).2.1 _ hi
+
+/-! ## A worker's id -/
+
+/-- NONE, or a worker thread's id. -/
+def WorkerOr0 (τ : Nat) : Prop := τ = 0 ∨ (5 ≤ τ ∧ τ ≤ 12)
+
+/-- The typing, for "none, or a worker's id". -/
+theorem worker_typed (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JReach x) :
+    Typed WorkerOr0 x :=
+  typed_jreach (P := fun _ => WorkerOr0) (fun _ => Or.inl rfl) (fun _ _ _ _ _ h => h)
+    (fun x k _ hr hp => Or.inr (((more_jreach hn hr) k).t25 (by rw [hp]; decide))) h
+
+/-- **Every list word and wake word holds NONE, a worker's id or (a
+wake link) the pending mark; and a drain's enqueue is of a
+worker**: its `et` is 5 to 12 through 95 to 133, as the arrival's is
+through 35 to 73 (scheduler/whole4_lo.lean). -/
+theorem workers_listed (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JReach x) :
+    (∀ w i, w ∈ ["qhead", "qtail", "qnext", "qprev", "whead"] → WorkerOr0 (x.p.g w i)) ∧
+    (∀ i, WorkerOr0 (x.p.g "wnext" i) ∨ x.p.g "wnext" i = WPENDING) ∧
+    (∀ τ, x.p.g "qof" τ ≠ 0 → WorkerOr0 τ) ∧
+    (∀ k, 95 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 133 →
+      5 ≤ (x.p.cpu k).l "et" ∧ (x.p.cpu k).l "et" ≤ 12) := by
+  have t := worker_typed hn h
+  refine ⟨fun w i hw => ?_, fun i => t.words.1 "wnext" i, t.words.2, fun k hp => ?_⟩
+  · have hv := t.words.1 w i
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+    rcases hw with rfl | rfl | rfl | rfl | rfl <;> exact hv
+  · have hv := t.loop k "et"
+    rw [envW_et (Or.inr (Or.inl hp))] at hv
+    have hne := ((more_jreach hn h) k).etB (by
+      simp only [rEtB, Bool.and_eq_true, decide_eq_true_eq]; exact hp)
+    rcases hv with e | e
+    · exact absurd e hne
+    · exact e
+
+/-- info: 'Scheduler.Whole4.workers_listed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms workers_listed
 
 /-! ## The prepared context -/
 
