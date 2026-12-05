@@ -691,8 +691,16 @@ Linear and `doc/plan-board.html`):
    and the gate layer (`74b33be`: `mutual_exclusion`,
    `lock_order`, `gate_exclusive`, `owner_cas_wins`, and new,
    `pop_holds_gate`, every pop is made with the gate in
-   hand, and `hg_tests_dead`). Not yet: the queue, the wake,
-   lending, bounds, the waiter. STATED, not proved (`f76fb83`,
+   hand, and `hg_tests_dead`); the view (`c31a6ce`,
+   `vinv_reach`: every reached state is one of the queue's
+   own proved program, with the joining line and, new,
+   `Scan`, that the level a losing release lends is a
+   level). The 598 shape held. Not yet: the queue's
+   read-outs, the wake, lending, bounds, the waiter.
+   CHECKPOINT reached 2026-12-05: 4 to 7 days left by its
+   figure, one new argument a layer where the losing
+   release differs from an enroller; the proof pieces HELD
+   for the owner's word on pacing. STATED, not proved (`f76fb83`,
    `gatelock2_ws.lean`): a sleeper that has lost and is off
    the queue has the gate (`WaiterHanded`, no hypothesis)
    and leaves its sleep only with it; others take the lock
