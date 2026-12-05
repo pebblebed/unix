@@ -47,7 +47,10 @@ Pcs are gatelock2.lean's (598 instructions). The ones named:
   way to the queue.
 * `BacksOnce` (C1), `BacksAcquire` (C2): at most one loan is taken
   back from a thread by others while it takes no step; and in one
-  acquire.
+  acquire. WHO LOSES A LOAN under this lock, on every run seen: a
+  thread popped WITHOUT the gate (asleep for the first time, not
+  lost) that is still on its way when another takes the gate past
+  it; the next enroller finds the record lending to it.
 * `LendsBounded` (C3): adds to a thread's `lent` counts by others
   while it takes no step are at most `NCLASS * NPRIO`.
 
@@ -77,7 +80,41 @@ or the waiter at level 0, `A = 0` once it is linked.
 release in flight is counted a CPU; with every pop made by the
 gate's holder one release is in flight at a time, which is what
 `+ 2` supposes. If the proof needs `+ n` the statement is changed
-before the proof lands, and said.
+before the proof lands, and said. On the simulator
+(concurrency/gatelock2_sim.py, `w4`) the most takings seen over
+`R + A`, at any state of any wait, is 1.
+
+## Two statements were FALSE as first landed, and are mended
+
+Found by running each on the simulator word for word, before any
+proof. The lock was at fault in neither.
+
+* W4 (and with it W5, W5'), as landed in f76fb83. `AheadLe` spoke
+  only of a waiter on a level's list. A walker that moves the
+  waiter to a better level unlinks it and then links it again (223
+  to 236, and 442 to 455), and between the two it is on no list:
+  `AheadLe` then held of `R = 0`, and W4 claimed at most `A + 2`
+  takings from that state. The run: 8 CPUs, seed 9012, step 181556
+  (`w4lit`): a waiter moved from level 3 to level 1 behind four
+  threads, which then took the lock. MENDED: `AheadLe` now asks,
+  of a waiter enrolled on the lock and on no list, the whole
+  queue's length. And `arrives` no longer counts the waiter's own
+  relink as an arrival ahead of it, which had charged the caller
+  one of `A` for every such move.
+* W1, as landed in f76fb83. `inHand` read the thread popped from
+  the release's `t` throughout. From 496 to 503 the release hands
+  the lock's turnstile on to the next sleeper, with that sleeper
+  in `t` and the thread popped in `wk`; there `inHand` was false of
+  the thread popped and W1 with it (`wslit`, on every plain run).
+  MENDED: `inHand` reads `wk` on that stretch.
+
+W2 and W3 hold word for word on the same runs (`ws`), and each of
+W1, W2, W3 fails on the release that frees the gate where it
+should hand it (`nohand`). Read again for a hypothesis true of
+nothing, or an `R`, `A` or `c` left free: none found beyond the two
+above. `A0` in W4 to W5' is free on purpose (the budget the run
+started with); `Handed` in W3 is asked of every lock, and no path
+takes a gate and lets it go without taking the lock.
 
 ## What these do NOT say
 
@@ -129,8 +166,8 @@ lent to by that lock before and after, its level does not fall,
 and the requeue a taking-back can cost it is not owed. Its `lent`
 add IS counted by C3.
 
-THE COUNTS ARE OF ADDS AND NOT OF CALLS: `lend_changed` is called after one
-add, after two (a loan replaced by a better: `lent` at the new
+THE COUNTS ARE OF ADDS AND NOT OF CALLS: `lend_changed` is called
+after one add, after two (a loan replaced by a better: `lent` at the new
 level, `back` at the old) and after none (the loan found already
 as good); `call_pcs` lists the calls. The calls on one thread in
 such a stretch are NOT bounded by the lock: every enroller's walk
@@ -170,9 +207,14 @@ def LostAsleep (s : Sys n) (l : Nat) (w : Fin n) : Prop :=
     s.g "lost" (w.val + 1) ≠ 0
 
 /-- A release has popped thread `τ` of `l` and has not yet written
-the gate. -/
+the gate. The thread popped is in the release's `t`, but for the
+stretch where the release hands the lock's turnstile on to the next
+sleeper (496 to 503): there `t` is that sleeper and the thread
+popped is kept in `wk`. -/
 def inHand (c : Cpu) (τ l : Nat) : Prop :=
-  484 < c.pc ∧ c.pc ≤ 543 ∧ c.l "t" = τ ∧ c.l "l" = l
+  484 < c.pc ∧ c.pc ≤ 543 ∧ c.l "l" = l ∧
+    (((496 ≤ c.pc ∧ c.pc ≤ 503) ∧ c.l "wk" = τ) ∨
+      (¬ (496 ≤ c.pc ∧ c.pc ≤ 503) ∧ c.l "t" = τ))
 
 /-- W1. A SLEEPER THAT HAS LOST AND IS OFF THE QUEUE HAS THE GATE,
 OR THE RELEASE THAT POPPED IT HOLDS THE GATE AND HAS IT IN HAND. No
@@ -209,19 +251,29 @@ def WaiterExit (n : Nat) : Prop :=
 /-! ## What is ahead of it, and the budget -/
 
 /-- At most `R` threads will be popped before `w`, as the queue of
-`l` stands: those before it on its level and all on better levels.
-Of a `w` on no level it says nothing. -/
+`l` stands: those before it on its level and all on better levels;
+and, while `w` is enrolled on `l` and on no level's list (a walker
+has unlinked it to move it and has not yet linked it again, or its
+own link or its pop is half made), every thread on the queue.
+Of a `w` not enrolled on `l` it says nothing: popped, it is handed.
+The second clause was NOT in this definition as first landed, and
+W4 was false without it (the head). -/
 def AheadLe (s : Sys n) (l : Nat) (w : Fin n) (R : Nat) : Prop :=
-  ∀ q p, Placed s l q (w.val + 1) p → p + better s l q ≤ R
+  (∀ q p, Placed s l q (w.val + 1) p → p + better s l q ≤ R) ∧
+  (s.g "on" (w.val + 1) = l → (∀ q p, ¬ Placed s l q (w.val + 1) p) →
+    (waiters s l).length ≤ R)
 
 /-- CPU `k`'s next step links a thread into a level of lock `l`
 better than `q`: the block's link (91, 93) or a walk's move of a
-sleeper (234, 236; in the losing release's walk 453, 455).
-concurrency/gatelock_fifo.lean's `arrives`, with the second walk. -/
-def arrives (l q : Nat) (s : Sys n) (k : Fin n) : Prop :=
+sleeper (234, 236; in the losing release's walk 453, 455) OTHER
+THAN THREAD `τ`: the walker's `o` is the thread it moves, and a move
+of the waiter itself is no arrival ahead of it.
+concurrency/gatelock_fifo.lean's `arrives`, with the second walk and
+that exception. -/
+def arrives (l q τ : Nat) (s : Sys n) (k : Fin n) : Prop :=
   ((((s.cpu k).pc = 91 ∨ (s.cpu k).pc = 93) ∧ (s.cpu k).l "l" = l) ∨
     (((s.cpu k).pc = 234 ∨ (s.cpu k).pc = 236 ∨ (s.cpu k).pc = 453 ∨ (s.cpu k).pc = 455) ∧
-      (s.cpu k).l "l2" = l)) ∧ (s.cpu k).l "p" < q
+      (s.cpu k).l "l2" = l ∧ (s.cpu k).l "o" ≠ τ)) ∧ (s.cpu k).l "p" < q
 
 /-- THE BUDGET OF ARRIVALS AHEAD OF `w` ON `l`. Each link into a
 level strictly better than `w`'s own at the time spends 1, and none
@@ -229,10 +281,10 @@ is made with the budget at 0. Links at `w`'s level and worse go
 behind it and are free. (`tpri` is the level `w` is linked at; a
 walker that moves `w` to a better level rewrites it.) -/
 def lockPrio (l : Nat) (w : Fin n) : Pace n Nat where
-  ok A s k _ := arrives l (s.g "tpri" (w.val + 1)) s k → 0 < A
+  ok A s k _ := arrives l (s.g "tpri" (w.val + 1)) (w.val + 1) s k → 0 < A
   next A s k _ A' :=
-    (arrives l (s.g "tpri" (w.val + 1)) s k → A' + 1 = A) ∧
-    (¬ arrives l (s.g "tpri" (w.val + 1)) s k → A' = A)
+    (arrives l (s.g "tpri" (w.val + 1)) (w.val + 1) s k → A' + 1 = A) ∧
+    (¬ arrives l (s.g "tpri" (w.val + 1)) (w.val + 1) s k → A' = A)
 
 /-- A CPU that holds a lock chooses "release" at the test's two
 choice points: the client's promise that a holder's section ends.
@@ -327,17 +379,18 @@ def AheadLe' (s : Sys n) (l : Nat) (w : Fin n) (R : Nat) : Prop :=
 
 /-- CPU `k`'s next step links a thread into `l`'s queue, at any
 level. -/
-def arrivesAny (l : Nat) (s : Sys n) (k : Fin n) : Prop := arrives l NPRIO s k
+def arrivesAny (l : Nat) (w : Fin n) (s : Sys n) (k : Fin n) : Prop :=
+  arrives l NPRIO (w.val + 1) s k
 
 /-- The budget from the loss: until `w` is linked, every link into
 `l`'s queue by another spends 1; after, `lockPrio`'s. -/
 def lossPrio (l : Nat) (w : Fin n) : Pace n Nat where
   ok A s k _ :=
-    (LostWalking s l w → k ≠ w → arrivesAny l s k → 0 < A) ∧
-    (¬ LostWalking s l w → arrives l (s.g "tpri" (w.val + 1)) s k → 0 < A)
+    (LostWalking s l w → k ≠ w → arrivesAny l w s k → 0 < A) ∧
+    (¬ LostWalking s l w → arrives l (s.g "tpri" (w.val + 1)) (w.val + 1) s k → 0 < A)
   next A s k _ A' :=
-    let ch := (LostWalking s l w ∧ k ≠ w ∧ arrivesAny l s k) ∨
-      (¬ LostWalking s l w ∧ arrives l (s.g "tpri" (w.val + 1)) s k)
+    let ch := (LostWalking s l w ∧ k ≠ w ∧ arrivesAny l w s k) ∨
+      (¬ LostWalking s l w ∧ arrives l (s.g "tpri" (w.val + 1)) (w.val + 1) s k)
     (ch → A' + 1 = A) ∧ (¬ ch → A' = A)
 
 /-- Awaited from the loss: on its way to the queue, `w` itself or

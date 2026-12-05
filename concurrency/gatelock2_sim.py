@@ -37,7 +37,7 @@
 # From the repository root:
 #   python3 concurrency/gatelock2_sim.py [runs] [n=4] [steps=N]
 #       [seed=N] [stall=P] [deep] [flat] [inv] [waive] [w4] [w4lit]
-#       [wvlog]
+#       [ws] [ws1] [ws2] [ws3] [wslit] [nohw] [wvlog]
 #       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
@@ -70,14 +70,27 @@
 #             that figure's largest value in each wait, counted.
 #             A waiter a walker has unlinked and not yet linked
 #             again is on no list; the threads ahead of it are then
-#             counted as the whole queue.
-#   w4lit     the same with that waiter's threads ahead read as 0,
-#             which is what `AheadLe` says as it stands (vacuous off
-#             every list). MUST FAIL: `1 w4lit n=8 seed=9012
+#             counted as the whole queue, and its own link is not
+#             counted a link ahead of it (`AheadLe`, `arrives`).
+#   w4lit     W4 as it first landed (f76fb83): that waiter's threads
+#             ahead read as 0, `AheadLe` being vacuous off every
+#             list, and its own relink counted. MUST FAIL: `1 w4lit n=8 seed=9012
 #             steps=300000`, at step 181556, has a
 #             waiter moved from level 3 to level 1 behind four
 #             threads, which then take the lock: 4 takings after the
 #             state, 1 link ahead (its own), R read 0.
+#   ws        W1, W2 and W3 of gatelock2_ws.lean at every state
+#             and step, word for word (`LostAsleep`, `Handed`,
+#             `inHand`, `WaitsLost` by their pcs; `Handed` asked of
+#             every lock). `ws1`, `ws2`, `ws3` judge one alone.
+#             Each must fail on `nohand`, the release that frees
+#             the gate where it should hand it (`ws2` and `ws3`
+#             with `nohw`, which silences HW, the older check that
+#             trips first).
+#   wslit     W1 with `inHand` as it first landed (f76fb83), the
+#             thread popped read from the release's `t` throughout.
+#             MUST FAIL: from 496 to 503 `t` is the next sleeper
+#             and the thread popped is in `wk`.
 #   wvlog     print each waive: who, of whom, where both stand.
 # `sched=lostretake`: thread 1 releases lock 1 and reads the flag
 # clear; thread 3 enrols and lends to thread 1, the gate's thread
@@ -134,6 +147,9 @@ DEEP = 'deep' in OPTS
 WAIVE = 'waive' in OPTS
 W4LIT = 'w4lit' in OPTS
 W4 = 'w4' in OPTS or W4LIT
+WSLIT = 'wslit' in OPTS
+WSN = [i for i in (1, 2, 3) if f'ws{i}' in OPTS] or [1, 2, 3]
+WS = 'ws' in OPTS or WSLIT or len(WSN) < 3
 W4H = {}
 INVCL = None
 if 'inv' in OPTS:
@@ -347,7 +363,7 @@ def exec1(s, k, v, stats):
             stats['wakes'] += 1
             if g.get(('lost', r[1]), 0):
                 stats['lw'] += 1
-                if g.get(('gate', l['l']), 0) != r[1]:
+                if g.get(('gate', l['l']), 0) != r[1] and 'nohw' not in OPTS:
                     raise Bad(f'HW: thread {r[1]}, which had lost, woken without the gate of lock {l["l"]}')
         if pc == PC_RETAKE:
             stats['retake'] += 1
@@ -674,9 +690,39 @@ def waits_lost(s, w):
     if g.get(('owner', l), 0) == 0 and g.get(('gate', l), 0) == w + 1 and pc <= 254: return l
     return 0
 
+def ws_view(s):
+    """For each thread, the lock it is `LostAsleep` on (or 0) and the
+    locks it is `Handed`, as gatelock2_ws.lean defines them, word for
+    word: `Handed` is asked of every lock, not of the thread's own."""
+    g = s['g']; out = []
+    for w, c in enumerate(s['cpu']):
+        pc = c['pc']; l = c['l'].get('l', 0)
+        la = l if 95 <= pc <= 250 and g.get(('lost', w + 1), 0) else None
+        hd = set(b for b in range(0, NLOCKS + 2)
+                 if g.get(('owner', b), 0) == 0 and g.get(('gate', b), 0) == w + 1 and pc <= 254)
+        out.append((la, hd, pc))
+    return out
+
+def ws_check(s, k, pre):
+    """W1 at the state after the step, W2 and W3 of the step
+    (`WaiterHanded`, `WaiterWakes`, `WaiterExit`), literally."""
+    g = s['g']; post = ws_view(s)
+    for w, ((la, hd, _), (la0, hd0, pc0)) in enumerate(zip(post, pre)):
+        if 1 in WSN and la is not None and g.get(('on', w + 1), 0) == 0 and la not in hd:
+            if not any(484 < r['pc'] <= 543 and r['l'].get('wk' if 496 <= r['pc'] <= 503 and not WSLIT else 't', 0) == w + 1 and r['l'].get('l', 0) == la
+                       and g.get(('gate', la), 0) == j + 1 and g.get(('owner', la), 0) == 0
+                       for j, r in enumerate(s['cpu'])):
+                raise Bad(f'W1: thread {w + 1} lost, asleep on lock {la} and off the queue, without the gate or a hand to it')
+        if 2 in WSN and la0 is not None and la != la0 and la0 not in hd:
+            raise Bad(f'W2: thread {w + 1} left its sleep on lock {la0} (pc {pc0}) not handed')
+        for b in (set(hd0) | ({la0} if la0 is not None else set())) if 3 in WSN else ():
+            if b != la and b not in hd:
+                if not (k == w and pc0 == 254 and g.get(('owner', b), 0) == w + 1):
+                    raise Bad(f'W3: the wait of thread {w + 1} on lock {b} ended by a step of thread {k + 1} at pc {pre[k][2]}, its own pc {pc0}')
+
 def w4_pre(s, k):
     c = s['cpu'][k]; L = c['l']
-    return (c['pc'], L.get('l', 0), L.get('l2', 0), L.get('p', 0),
+    return (c['pc'], L.get('l', 0), L.get('l2', 0), L.get('p', 0), L.get('o', 0),
             {b: s['g'].get(('owner', b), 0) for b in range(0, NLOCKS + 2)},
             {w: s['g'].get(('tpri', w + 1), 0) for w in range(len(s['cpu']))})
 
@@ -685,14 +731,15 @@ def w4_post(s, k, pre, stats):
     takings of the lock by others after j, less the links ahead of
     the waiter after j, less the threads ahead of it at j. The
     statement says at most 2."""
-    kpc, kl, kl2, kp, own, tpri = pre
+    kpc, kl, kl2, kp, ko, own, tpri = pre
     g = s['g']
     for w, c in enumerate(s['cpu']):
         tr = c.get('w4'); l = waits_lost(s, w)
         if tr:
             wl = tr[0]
             if k != w and own.get(wl) != k + 1 and g.get(('owner', wl), 0) == k + 1: tr[1] += 1
-            if (((kpc in (91, 93) and kl == wl) or (kpc in (234, 236, 453, 455) and kl2 == wl))
+            if (((kpc in (91, 93) and kl == wl) or (kpc in (234, 236, 453, 455) and kl2 == wl
+                                                    and (W4LIT or ko != w + 1)))
                     and kp < tpri[w]): tr[2] += 1
             if l == wl: tr[3] = min(tr[3], tr[1] - tr[2] + ahead(g, wl, w + 1))
             tr[4] = max(tr[4], tr[1] - tr[2] - tr[3])
@@ -742,9 +789,11 @@ def run(seed, stats):
                 if DEEP and v == 4 and spread and random.random() < 0.9: v = 0   # the classes stand
         try:
             pre = w4_pre(s, k) if W4 else None
+            wsp = ws_view(s) if WS else None
             tr0 = set(s['transit']) if WAIVE else None
             exec1(s, k, v, stats)
             check(s, n, stats)
+            if WS: ws_check(s, k, wsp)
             if W4: w4_post(s, k, pre, stats)
             if WAIVE:
                 for t in set(s['transit']) - tr0:           # just popped without the gate
@@ -1010,6 +1059,19 @@ def selftest():
     good = r.returncode == 1 and 'W4: thread 2 on lock 1' in r.stdout
     print(('ok   ' if good else 'BAD  ') + 'w4lit, seed 9012: ' + r.stdout.strip().splitlines()[0][:150])
     ok = ok and good
+    # W1 to W3 word for word: they hold of the listing, each fails
+    # on the release that does not hand, and W1 with `inHand` as it
+    # first landed fails on the listing.
+    r = subprocess.run(me + ['4', 'ws'], capture_output=True, text=True)
+    good = r.returncode == 0
+    print(('ok   ' if good else 'BAD  ') + 'ws (the listing): ' + r.stdout.strip().splitlines()[-1][:150])
+    ok = ok and good
+    for args, want in ((['ws1', 'nohand'], 'W1: '), (['ws2', 'nohand', 'nohw'], 'W2: '),
+                       (['ws3', 'nohand', 'nohw'], 'W3: '), (['wslit'], 'W1: ')):
+        r = subprocess.run(me + ['4'] + args, capture_output=True, text=True)
+        good = r.returncode == 1 and want in r.stdout
+        print(('ok   ' if good else 'BAD  ') + ' '.join(args) + ': ' + r.stdout.strip().splitlines()[0][:150])
+        ok = ok and good
     for name, want in EXPECT.items():
         for var in ('', SCHED_VAR.get(name, name)):
             r = subprocess.run([sys.executable, os.path.abspath(__file__), f'sched={name}'] + ([var] if var else []),
