@@ -156,6 +156,12 @@ theorem drained_joint_listed_enter_bounded {n m : Nat} : JointListedEnterBounded
   joint_listed_enter_bounded
 
 open Scheduler.Whole4 in
+/-- whole4_jy.lean, `joint_drain_bounded`: from a pass's entry the
+drain is over within DRAIN_MAX_L (n + m) steps of those the CPU
+waits on, with lenders, on any schedule. -/
+theorem wakeup_joint_drain_bounded {n m : Nat} : JointDrainBounded n m := joint_drain_bounded
+
+open Scheduler.Whole4 in
 /-- whole4_js.lean, `joint_enter_bounded`: the tick brings a CPU to
 its drain within ENTER_MAX_L (n + m) TS, with lenders. -/
 theorem tick_joint_enter_bounded {n m : Nat} : JointEnterBounded n m := joint_enter_bounded
@@ -329,7 +335,7 @@ def wakeupLatency : Row where
   status := .backedInPart
   theorems := [``Scheduler.Whole4.wake_enter_bounded, ``Scheduler.Whole4.drain_bounded,
     ``Scheduler.Whole4.claim_in_pass, ``Scheduler.Whole4.joint_wake_enter_bounded,
-    ``Scheduler.Whole4.joint_claim_in_pass]
+    ``Scheduler.Whole4.joint_drain_bounded, ``Scheduler.Whole4.joint_claim_in_pass]
   «instance» := [whole4, whole4L,
     "the first stretch on the schedules `resched IPI` allows (the reschedule interrupt's clock), the third on those `sched TS` allows: two disciplines, two theorems"]
   trusted := ["arch/x86_64/INVARIANTS.md, the Inter-processor interrupt and the return from interrupt honouring need-resched, read as `resched IPI`",
@@ -337,7 +343,7 @@ def wakeupLatency : Row where
     "sched_stub_wake's choice of need-resched or an IPI, hand-written C read as the discipline"]
   notCovered := [
     "The three stretches are three theorems on two disciplines; no theorem states them as one bound from the wake.",
-    "With lenders beside the loop the first and the third stretch have their twins of the joined system (joint_wake_enter_bounded: SCHED_MAX_L (n + m) + IPI + WORK_L (n + m) + 1; joint_claim_in_pass; Linear PEB-1179). The second, the drain alone (drain_bounded), is of the loop ALONE (PEB-1183).",
+    "With lenders beside the loop the three stretches have their twins of the joined system (joint_wake_enter_bounded: SCHED_MAX_L (n + m) + IPI + WORK_L (n + m) + 1; joint_drain_bounded: DRAIN_MAX_L (n + m), on any schedule; joint_claim_in_pass; Linear PEB-1179, PEB-1183).",
     "The pass entered takes a batch (DRAIN_BATCH) off the remainder or the list: the woken thread is in it when it was woken alone, and otherwise within PASSES_MAX entries (whole3_pass.lean, passes_bounded, of the program before: Wake lists are drained), which the stretches do not count.",
     "\"Some CPU is idle\" and the choice of an idle CPU: policy of the stub wake's callers that no theorem reads.",
     "\"That thread, or another of equal or higher priority, is running\": the theorems end at the claim, not at the thread running after the switch.",
@@ -658,10 +664,11 @@ def wakeListsDrained : Row where
   guarantee := "Wake lists are drained"
   status := .backedInPart
   theorems := [``Scheduler.Whole4.listed_enter_bounded, ``Scheduler.Whole4.joint_listed_enter_bounded,
+    ``Scheduler.Whole4.joint_drain_bounded,
     ``Scheduler.Whole3.drain_takes_rest,
     ``Scheduler.Whole3.drain_takes, ``Scheduler.Whole3.unlisted_runnable,
     ``Scheduler.Whole3.passes_bounded, ``Scheduler.Whole4.drain_bounded]
-  «instance» := [whole4, whole4L ++ "; of this row joint_listed_enter_bounded alone is of it: the takes, the count of passes and the drain's bound are of the loop alone (PEB-1183)", "the takes, the count of passes and unlisted_runnable: " ++ whole3, "the entry bound on the schedules `resched IPI` allows, from no wake outstanding (`fun _ => none`)",
+  «instance» := [whole4, whole4L ++ "; of this row joint_listed_enter_bounded and joint_drain_bounded are of it: the takes and the count of passes are of the loop alone (and of the loop before; PEB-1183)", "the takes, the count of passes and unlisted_runnable: " ++ whole3, "the entry bound on the schedules `resched IPI` allows, from no wake outstanding (`fun _ => none`)",
     "the count of passes with the program's batch (2), THREADS_MAX the cap on a list"]
   trusted := [readL, "sched_stub_wake's need-resched or reschedule interrupt, the drain's own reschedule interrupt to its CPU (wakelist_rearm), the Inter-processor interrupt Rely and the return from interrupt honouring need-resched, read as the discipline",
     "DRAIN_BATCH in scheduler/wakelist.h (16) for the program's batch: the bounds in steps are stated in it, the count of passes is of the program's"]
@@ -953,6 +960,8 @@ def count (st : Status) : Nat := (index.filter (·.status == st)).length
 #guard_msgs in #print axioms wakeup_joint_enter_bounded
 /-- info: 'Scheduler.Guarantees.drained_joint_listed_enter_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms drained_joint_listed_enter_bounded
+/-- info: 'Scheduler.Guarantees.wakeup_joint_drain_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms wakeup_joint_drain_bounded
 /-- info: 'Scheduler.Guarantees.tick_joint_enter_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms tick_joint_enter_bounded
 /-- info: 'Scheduler.Guarantees.tick_joint_arrival_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/

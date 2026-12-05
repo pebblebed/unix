@@ -187,7 +187,8 @@ whole4_jl.lean's joint_pass_bounded and joint_work_bounded,
 whole4_jw.lean's lender_call_bounded, and that a pass ends under a
 fair schedule of CPUs and lenders (whole4_jy.lean's
 joint_schedule_fair, in SCHED_MAX_L, a lender's tenure and nothing
-charged). NOT COUNTED YET: their place in the kernel's stated
+charged), and that the drain is over within DRAIN_MAX_L (n + m)
+(joint_drain_bounded; PEB-1183). NOT COUNTED YET: their place in the kernel's stated
 bounds. INTR_OFF_MAX, the pass's bound and their figures
 (arch/x86_64/hal/intr_off_max.lean; "Bounds", below) are still
 those of the loop alone until the kernel's instance and its
@@ -283,7 +284,9 @@ the checked pass's bound as the kernel states it, SCHED_MAX_C and
 INTR_OFF_MAX with it, and a ticket's tenure (PEB-1165: the
 theorems with lenders are above; the kernel's instance and figures
 are not landed);
-the drain alone, the takes and the count of passes (PEB-1183);
+the drain's takes and the count of passes a listed thread waits
+through (PEB-1183; the drain's own bound with lenders is
+whole4_jy.lean's joint_drain_bounded, DRAIN_MAX_L (n + m));
 prio_bounded and its two companions (PEB-1181; the lent levels of
 the joined system first, PEB-1176);
 and the x86-TSO twins (PEB-1182).

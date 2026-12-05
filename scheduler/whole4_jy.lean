@@ -389,4 +389,29 @@ theorem joint_schedule_fair : JointScheduleFair n m := by
 #guard_msgs in
 #print axioms joint_schedule_fair
 
+/-- **J5, THE DRAIN IS BOUNDED BY ITS BATCH WITH LENDERS BESIDE THE
+LOOP** (scheduler/whole4_jq.lean's `JointDrainBounded`; Linear
+PEB-1183): the pass's measure stays above what the rest of the pass
+needs (`rest_floor`) while the CPU is in its drain, so the awaited
+steps taken meanwhile are within what it has above that. -/
+theorem joint_drain_bounded : JointDrainBounded n m := by
+  intro hn d x hr hp σ k ha
+  have hm : JMeas d () x (SCHED_MAX_L (n + m)) :=
+    ⟨(jmu_entry (K := LPLAIN) d hp).symm,
+      ⟨fun h => by omega, fun h => by omega, fun h => by omega⟩, hr⟩
+  have := (jranked hn x d).bound_above (P' := JInDrain d) (lo := B142 LPLAIN (n + m))
+    (fun y h => (show inSched (y.p.cpu d).pc from ⟨h.1, Nat.le_trans h.2 (by decide)⟩))
+    (fun {_ y r} _ hP hm => by
+      obtain ⟨e, -, -⟩ := hm
+      have := rest_floor (K := LPLAIN) (n := n + m) (c := y.p.cpu d) hP
+      rw [e]; unfold jmu; omega)
+    .refl (show JInDrain d x from ⟨by omega, by omega⟩) hm (Actors.Paced.free jact x σ) ha
+  unfold SCHED_MAX_L SCHED_MAX_OF at this
+  unfold DRAIN_MAX_L
+  omega
+
+/-- info: 'Scheduler.Whole4.joint_drain_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms joint_drain_bounded
+
 end Scheduler.Whole4

@@ -173,6 +173,40 @@ theorem PRanked.bound (h : PRanked st D m0 s0 P Aw M) {m : μ} {s : σ} {τ : Tr
       · have := hrest.zero_of_done hP'
         omega
 
+/-- The bound for a part of the way: while a narrower goal `P'` is
+pending the ranking stays above `lo`, so the awaited steps taken
+meanwhile are within what the ranking has above it.
+model/Progress.lean's `Ranked.bound_above`, of actors and a
+discipline. -/
+theorem PRanked.bound_above (h : PRanked st D m0 s0 P Aw M) {P' : σ → Prop}
+    (hsub : ∀ s, P' s → P s) {lo : Nat}
+    (hlo : ∀ {m : μ} {s : σ} {r : Nat}, PReach st D m0 s0 m s → P' s → M m s r → lo < r)
+    {m : μ} {s : σ} {τ : Trace ι} {c r : Nat} (hr : PReach st D m0 s0 m s) (hP' : P' s)
+    (hm : M m s r) (hd : Paced st D m s τ) (ha : Awaited st P' Aw s τ c) : c + lo ≤ r := by
+  induction ha generalizing m r with
+  | nil => have := hlo hr hP' hm; omega
+  | @hit s a v τ c hP hA hrest ih =>
+    have hfl := hlo hr hP hm
+    cases hd with
+    | cons hok hnx hd' =>
+      by_cases hQ : P' (st s a v)
+      · obtain ⟨r', hm', -, hlt⟩ := h.step a v hr (hsub _ hP) hm hok hnx (hsub _ hQ)
+        have := ih (hr.next a v hok hnx) hQ hm' hd'
+        have := hlt hA
+        omega
+      · have := hrest.zero_of_done hQ
+        omega
+  | @miss s a v τ c hP _ hrest ih =>
+    have hfl := hlo hr hP hm
+    cases hd with
+    | cons hok hnx hd' =>
+      by_cases hQ : P' (st s a v)
+      · obtain ⟨r', hm', hle, -⟩ := h.step a v hr (hsub _ hP) hm hok hnx (hsub _ hQ)
+        have := ih (hr.next a v hok hnx) hQ hm' hd'
+        omega
+      · have := hrest.zero_of_done hQ
+        omega
+
 /-! ## Under a scheduler -/
 
 /-- Someone is awaited while the goal is pending, and stays awaited

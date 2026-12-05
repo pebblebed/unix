@@ -8,7 +8,8 @@ import model.Actors
 THE PASS'S BOUND WITH LENDERS BESIDE THE LOOP: WHAT IS TO BE PROVED
 (Linear PEB-1165, piece D4). STATEMENTS ONLY, as
 scheduler/whole4_lq.lean's are: the count, whom a CPU or a lender
-waits on, the measure, and four statements. NOTHING IN THIS FILE
+waits on, the measure, and four statements, with a fifth, the
+drain alone (J5; Linear PEB-1183), at the end. NOTHING IN THIS FILE
 IS A THEOREM. J1 and J2 are scheduler/whole4_jl.lean's
 `joint_pass_bounded` and `joint_work_bounded`; J3 is
 scheduler/whole4_jw.lean's `lender_call_bounded`; J4 is
@@ -290,5 +291,26 @@ def JointScheduleFair (n m : Nat) : Prop :=
     ∀ (F : Nat) (σ : Actors.Trace (Fin n ⊕ Fin m)), Actors.Fair F σ →
       F * SCHED_MAX_L (n + m) ≤ σ.length →
       ∃ τ r, σ = τ ++ r ∧ ¬ inSched ((Actors.runTrace jact x τ).p.cpu d).pc
+
+/-! ## The drain alone -/
+
+/-- In the drain (scheduler/whole4_fair.lean's `InDrain`, of the
+loop's half of the state). -/
+def JInDrain (d : Fin n) (x : Joint n m) : Prop := 83 ≤ (x.p.cpu d).pc ∧ (x.p.cpu d).pc ≤ 141
+
+/-- The drain's bound with lenders: whole4_fair.lean's `DRAIN_MAX`
+with the plain lock and a lender's tenure, at `N` parties. -/
+def DRAIN_MAX_L (N : Nat) : Nat := DB * TB LPLAIN N + 11
+
+/-- J5. THE DRAIN IS BOUNDED BY ITS BATCH, WITH LENDERS: from a
+pass's entry (83) in a state the joined system reaches, those the
+CPU waits on, CPUs and lenders, take at most `DRAIN_MAX_L (n + m)`
+steps before the drain is over, whatever is on the list and on any
+schedule. Proved: scheduler/whole4_jy.lean's `joint_drain_bounded`
+(Linear PEB-1183). -/
+def JointDrainBounded (n m : Nat) : Prop :=
+  n ≤ Scheduler.Loop.NCPU → ∀ (d : Fin n) (x : Joint n m), JReach x → (x.p.cpu d).pc = 83 →
+    ∀ (σ : Actors.Trace (Fin n ⊕ Fin m)) (k : Nat),
+      Actors.Awaited jact (JInDrain d) (JAw d) x σ k → k ≤ DRAIN_MAX_L (n + m)
 
 end Scheduler.Whole4
