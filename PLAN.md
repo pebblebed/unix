@@ -33,20 +33,19 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated, with one fault seen five times, made on
-demand, and mended; the mend not yet tied to the caught
-boots** (priority lending on since `f9e9edf`,
+**Main is gated; the stall of `[PEB-1168]` is explained,
+mended and closed** (priority lending on since `f9e9edf`,
 2026-12-04; the whole gate last run here on `da246f5`,
 clean. The
-fault, `[PEB-1168]`: about one plain boot in 1,800 on one
-machine, 0 in 480 on another; one child of
-init's eight-process step runs many times slower than
-its siblings for its whole life and then finishes; every
-CPU answers interrupts throughout; no panic, no lock
-held. Made at will by one stale instruction under a
-kernel stack's top page: a cost of the emulator's, no
-wrong kernel state. One catch, on an instrumented
-kernel, looked different: a CPU taking no interrupt.
+stall: about one plain boot in 1,800 on one machine, one
+child of init's eight-process step many times slower
+than its siblings for its whole life: old program text
+under a new kernel stack's top page, which the emulator
+makes slow to write; no wrong kernel state, nothing on
+hardware. Open beside it: one catch on an instrumented
+kernel of a CPU taking no interrupt (`[PEB-1184]`), and
+the calibration's panic on an overloaded host
+(`[PEB-1185]`, in hand).
 Found on the way and mended: the tick judged a running
 thread by the level it was queued at (`[PEB-1169]`).
 Lending mended the inversion that hung `t_storm`
@@ -215,53 +214,41 @@ carry) when used.
   0 hangs in 400 boots. A count, not a proof: the lock's
   theorems are SC only and no waiter has a bound.
 - **One child process many times slower than its siblings
-  for its whole life (`[PEB-1168]`, open, first in
-  order; first read as a CPU deaf to interrupts)**: five
-  times in some 13,000 plain boots on one machine, the
-  fifth on the plain build of `2afabc4` (1 in 1,811
-  there, its calibration healthy: not the calibration
-  fault). init forks seven children that loop on getpid
-  and exit; six exit in under a second; one takes about
-  130 microseconds a call where a healthy one takes a
-  few, for all 400,000, and then exits 0 (51 seconds,
-  seen to its end in the fifth catch; the first was cut
-  off by the harness at the same length). In all three
-  PLAIN catches whose logs are kept the busy threads'
-  cross-call rounds go on throughout, and a round needs
-  every CPU to answer: no CPU was deaf, and the child
-  had a CPU to itself. The emulator's four CPU threads
-  run at every host sample. So: SLOW BY A CONSTANT
-  FACTOR, NOT STOPPED; "stopped, then released" is
-  withdrawn. The one catch on the kernel with the
-  watchdog is the odd one (rounds frozen, no tick on one
-  CPU for 400 of the others', then the stop interrupt
-  taken) and may be another thing. MADE ON DEMAND
-  2026-12-05: a new kernel stack's frames came from the
-  allocator unwritten, and a thread writes its stack only
-  as deep as its calls reach; where a frame's old bytes
-  are program text that was run, the emulator keeps the
-  page on its slow store path until the text is written
-  over. One instruction planted low in the top page of
-  one child's stack: the step takes 23 to 28 seconds,
-  five boots of five; one store over it, healthy; planted
-  a page lower, healthy. A freed text frame reaches a
-  stack in about one boot in forty. The cause was struck
-  on 2026-12-04 on a count of frames once mapped
-  executable, which is not frames with a live
-  translation; the strike is withdrawn. MENDED
-  `da246f5`: `stack_make` writes each frame to zero
-  before it maps it (trusted C; whole gate). NOT SHOWN:
-  that the caught boots were this (51 seconds wild, 24
-  planted). If they were, no kernel state was wrong and
-  hardware would not show it. In hand: three catchers:
-  the unmended `2afabc4` for the wild one, read against
-  a rehearsed answer (the emulator's own stack in its
-  not-dirty store path; the rate before and after the
-  top stack page is rewritten); `da246f5` as the
-  counter-test; and the unmended kernel with the stack
-  cache bypassed, where natural cases should be many
-  times more frequent. Withdrawn and standing: lending,
-  the scheduler's queues, an interrupt storm.
+  for its whole life (`[PEB-1168]`, closed 2026-12-05;
+  first read as a CPU deaf to interrupts)**: six times in
+  some 14,000 boots of unmended kernels. init forks
+  seven children that loop on getpid and exit; one took
+  about 140 microseconds a call where a healthy one
+  takes a few, for all 400,000, then exited 0; every CPU
+  answered interrupts throughout. CAUSE: `stack_make`
+  mapped a new kernel stack's frames unwritten, the
+  allocator does not zero, and a thread writes its stack
+  only as deep as its calls reach. Where the top page's
+  frame held program text that was run, the emulator,
+  which runs code by translating it, keeps the page on
+  its slow store path until the text is written over:
+  every stack store of that thread is slow for its life.
+  SHOWN three ways: made on demand (one instruction
+  planted low in the top page, the step 24 seconds, five
+  boots of five; twenty, 44 to 50; one store over it or
+  the plant a page lower, healthy); and a natural catch
+  read from inside (the kernel's own mark that the top
+  frame came from user text unwritten; the emulator in
+  its not-dirty store path at addresses in that page;
+  the page rewritten from the debugger and sixteen
+  seconds' work done in a quarter second). MENDED
+  `da246f5`: each frame is written to zero before it is
+  mapped (trusted C, whole gate). A catcher on the
+  mended kernel counts boots as confirmation. The cause
+  had been struck on 2026-12-04 on a count of frames
+  once mapped executable, which is not frames with a
+  live translation low in the page. LEFT, each its own
+  issue: the one catch on the watchdog's kernel that did
+  look deaf (no tick on a CPU for 400 of the others',
+  cross-calls frozen, no such mark; `[PEB-1184]`, one
+  catcher on it); other kernel pages on old text frames
+  (a thread's record takes two stores a call: a
+  slowdown expected, not a stall; `[PEB-1186]`, low).
   Found on the way: an external vector with no handler is
   printed and never acknowledged, which deafens the CPU at
   and below that class (`[PEB-1172]`, to be a panic; not
@@ -274,7 +261,10 @@ carry) when used.
   started before the PIT's count is written, so a
   measurement errs upward only; the smallest of five or
   more is taken once another is within 1/64 of it, and no
-  two of 32 agreeing is a panic; no counted catch of this
+  two of CALIBRATE_MAX agreeing is a panic (32, which a
+  host with seven emulators on four cores met once, its
+  smallest right: `[PEB-1185]`, the limit to 256 and the
+  panic kept, at the gate); no counted catch of this
   fault had a wrong count. On a loaded host the old order
   was more than 1 part in 100 off in 1,031 boots of
   2,665, to seven times long and an eighth short; the
@@ -382,8 +372,12 @@ carry) when used.
   WORK_OF K (n + m), under LENDER_TENURE_MAX ≤ K.core,
   n ≤ NCPU; `whole4_live.lean` untouched. The lender's
   lock charges are real: `sched_requeue_lent` takes the
-  queue's lock through the checked primitive. Left: the
-  lender's own call, fairness, the numbers, the prose;
+  queue's lock through the checked primitive. And
+  `lender_call_bounded` (`34be858`): a lender's call, its
+  own steps and the holder's while it waits, at most
+  LEND_CALL_MAX_OF K (n + m). Left: fairness (statement
+  agreed, at the lender's 69 with no charges), the
+  numbers, the prose;
   not counted on the scheduler's page yet. Not in it,
   each its own issue: the lent layer's level statements
   (a queued lent thread is at its lent level) are of
