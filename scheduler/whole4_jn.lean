@@ -7,7 +7,8 @@ import scheduler.whole4_ln
 
 QUEUED AT THE LEVEL LENT, WITH LENDERS BESIDE THE LOOP: WHAT IS TO BE
 PROVED (Linear PEB-1176). STATEMENTS ONLY, but for three facts of
-pcs that say the window ends. scheduler/runqueue3_lent.lean has
+pcs that say the window ends; the three statements are proved in
+scheduler/whole4_jo.lean. scheduler/runqueue3_lent.lean has
 these of runqueue3's own program (`lent_queued`, `lent_on_list`);
 here they are of scheduler/whole4_la.lean's joined system (`Joint n
 m`: the loop on n CPUs, m lenders, one store).

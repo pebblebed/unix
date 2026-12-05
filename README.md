@@ -1037,6 +1037,8 @@ Map of the source tree:
                          joint_wake_enter_fair)
       whole4_jn.lean     queued at the level lent, with lenders:
                          the window and three statements
+      whole4_jo.lean     their proofs (joint_lent_queued,
+                         joint_stale_has_party, joint_lent_on_list)
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

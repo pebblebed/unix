@@ -288,7 +288,7 @@ the drain's takes and the count of passes a listed thread waits
 through (PEB-1183; the drain's own bound with lenders is
 whole4_jy.lean's joint_drain_bounded, DRAIN_MAX_L (n + m));
 prio_bounded and its two companions (PEB-1181; the lent levels of
-the joined system first, PEB-1176);
+the joined system it needs are whole4_jo.lean's, PEB-1176);
 and the x86-TSO twins (PEB-1182).
 Bounds are in steps of the CPUs waited on, by
 name; scheduler/Guarantees.lean restates each theorem in full.
@@ -1007,9 +1007,12 @@ an exchange, then scans the counts, then links; sched_requeue_lent(t)
 scans under the lock and moves the thread if it stands elsewhere;
 t->qof names the queue from that exchange until the pop clears it,
 a requeue's move included. Proved of that program (runqueue3's own
-system: a lender with that program's own enqueuers and pickers; NOT
-of the scheduler's loop with lenders beside it, whose related state
-has runqueue3's list invariant and not this layer's: PEB-1176) for
+system: a lender with that program's own enqueuers and pickers; of
+the scheduler's loop with lenders beside it the same is
+whole4_jo.lean's joint_lent_queued and joint_lent_on_list, at no
+more than NCPU = 4 CPUs under sequential consistency, with the
+window named in the joined system's own pcs, whole4_jn.lean:
+PEB-1176) for
 any number of CPUs, under sequential consistency and x86-TSO
 (runqueue3_lent_step.lean, lent_queued, lent_on_list, stale_owed;
 runqueue3_tso.lean, the same names with _tso): a thread whose qof
