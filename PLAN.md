@@ -288,7 +288,7 @@ carry) when used.
   next tick, no floor on the sum. Weighed with pull by level
   (`[PEB-726]`), not mended in `[PEB-1169]`.
 - **The lists with a lender and the loop together
-  (`[PEB-1171]`, the queues' side proved, one piece owed)**:
+  (`[PEB-1171]`, proved, one small piece owed)**:
   the loop's proof that the run queues' lists are well
   formed was of the loop alone; a lender's requeue unlinks
   and links a queued thread under the queue's lock, a place
@@ -324,13 +324,19 @@ carry) when used.
   on a pending link ends (`[PEB-1174]`); the kernel's own
   call of relevel's self arm, a party of no model, which
   writes `need_resched` only, a word neither listing reads
-  (`whole4_lv`). Owed before it is done: one place beyond
-  the queues (a running thread, one on a wake list, one in
-  a waker's hand), proved inside the relation and not yet
-  stated in the loop's own words; the strikes in
-  `whole4_la`, `scheduler/INVARIANTS.md` and the arch axiom
-  line for the count's clear. About 3.3 working days spent
-  of the 6 to 9.5 first sized. Then the bounds
+  (`whole4_lv`). Beyond the queues, since `4ec3b0b`
+  (`whole4_lu` the statements, `whole4_lm`,
+  `one_place_all`, same sizes and axioms): a thread the
+  wake lists hold, one in a wake's hand and one a CPU
+  holds (runs, has switched from or has claimed) are each
+  in no second place, the windows named pc by pc; and no
+  CPU holds another CPU's idle thread. It says NO THREAD
+  IN TWO places. Owed before the issue is done: that a
+  WAKING or RUNNING worker is in at least one (never
+  lost), which the loop alone never had for RUNNING
+  either; asked for, statement first, 0.2 to 0.5 day.
+  About 3.5 working days spent of the 6 to 9.5 first
+  sized. Then the bounds
   (`[PEB-1165]`, 6 days; the lent layer is stated over
   `runqueue3`'s own reach and is owed there).
   Found on the way: the toolchain binds a misspelt bare
