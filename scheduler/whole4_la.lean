@@ -69,20 +69,25 @@ Said here because a reader meets it here; scheduler/INVARIANTS.md,
     words say, an enqueue's thread names no queue and is on no
     list, RUNNABLE is on a list or in a pick's or a lender's hand,
     and no thread is in two of the queues' hands. What that is
-    NOT: of more than four CPUs (the kernel's MAX_CPUS is 8);
-    that every thread is in AT LEAST one place (only a RUNNABLE
-    thread is said to be, by S5; for WAKING, RUNNING and BLOCKED
-    threads the statements are scheduler/whole4_lu.lean's P5 and
-    P6, which says where their theorem stands); and anything at an
-    enqueue's release instruction about a second hand
-    (scheduler/whole4_lq.lean, "Changed"). NO THREAD IN TWO PLACES
-    OVER ALL ITS PLACES (a running thread, a waker's hand and the
-    wake lists with the queues' three hands) is proved too, at the
-    same numbers: scheduler/whole4_lm.lean, `one_place_all`.
+    NOT: of more than four CPUs (the kernel's MAX_CPUS is 8;
+    Linear PEB-1177); and anything at an enqueue's release
+    instruction about a second hand (scheduler/whole4_lq.lean,
+    "Changed"). NO THREAD IN TWO PLACES OVER ALL ITS PLACES (a
+    running thread, a waker's hand and the wake lists with the
+    queues' three hands) is proved too, at the same numbers:
+    scheduler/whole4_lm.lean, `one_place_all`. And AT LEAST ONE
+    PLACE: `placed_all` there (a WAKING or RUNNING thread that is
+    not idle is somewhere, a BLOCKED one nowhere). Together: at
+    least one place and, but for three overlaps
+    scheduler/whole4_lu.lean names, at most one; not "exactly
+    one". NOT proved: that a thread in a wake's hand or on the
+    wake lists is WAKING, or one a CPU holds RUNNING (PEB-1178).
   - Every bound and every liveness theorem of the loop: the pass's
-    (`pass_bounded`, and SCHED_MAX_C and INTR_OFF_MAX with it;
-    PEB-1165), fairness, the tick's, root liveness, `prio_bounded`,
-    and the x86-TSO twins. Each is of the loop alone.
+    (`pass_bounded`, and SCHED_MAX_C and INTR_OFF_MAX with it, a
+    pass's fairness; PEB-1165), the drain alone (PEB-1183), the
+    tick's (PEB-1180), root liveness and the reschedule
+    interrupt's (PEB-1179), `prio_bounded` (PEB-1181), and the
+    x86-TSO twins (PEB-1182). Each is of the loop alone.
 
 What is assumed of the kernel and in no model: the bracket's mask
 (the model has no interrupt flag), that lenders are at most one a

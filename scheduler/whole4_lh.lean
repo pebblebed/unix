@@ -18,7 +18,8 @@ It is of scheduler/whole4.lean's program and runqueue3's on the
 lender's path, sharing a store: the models. What the kernel's C
 has beyond them is where it was (scheduler/whole4_la.lean says:
 the bracket's mask, one lender a CPU, the two primitives, relevel's
-self arm). Nothing here is of more than four CPUs.
+self arm). Nothing here is of more than four CPUs (Linear
+PEB-1177).
 
 ## How each of the six is read
 

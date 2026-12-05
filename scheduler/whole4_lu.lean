@@ -101,18 +101,18 @@ the invariant it reads (runqueue3's, of a related state) says of a
 thread about to be enqueued only that it is WAKING or RUNNING, a
 woken thread and a yielded one alike. "A thread in a wake's hand or
 on the wake lists is WAKING" is a statement of its own and is NOT
-PROVED; with it the two places go.
+PROVED (Linear PEB-1178); with it the two places go.
 
 ## What this does not say
 
 Nothing of a thread that is somewhere and is never served: that a
 thread on a wake list is drained, one on a run queue's list picked,
-is liveness (Linear PEB-1165), not this file's.
+is liveness (Linear PEB-1183, PEB-1179), not this file's.
 
 Nothing of idle threads (ids 1 to NCPU) but P4: P5 leaves them out,
 and an idle thread is in no place when its CPU runs it.
 
-Nothing of more than NCPU = 4 CPUs.
+Nothing of more than NCPU = 4 CPUs (Linear PEB-1177).
 
 Of the state word and the place, what is and is not said:
 
@@ -121,9 +121,10 @@ Of the state word and the place, what is and is not said:
     WAKING    ==>  hand, wake lists or enqueue (P5)
     RUNNING   ==>  five places, two of them slack (P5)
     BLOCKED   ==>  no place (P6)
-    NOT SAID: a thread in a wake's hand or on the wake lists is
-    WAKING; a thread a CPU holds is RUNNING. (By P6 and
-    `apart_not_runnable` it is neither BLOCKED nor RUNNABLE.)
+    NOT SAID (Linear PEB-1178): a thread in a wake's hand or on
+    the wake lists is WAKING; a thread a CPU holds is RUNNING; an
+    idle thread is RUNNING. (By P6 and `apart_not_runnable` the
+    first two are neither BLOCKED nor RUNNABLE.)
 
 Nor that a held thread is in one of `current`, `prev`, `next`
 only.
@@ -239,7 +240,7 @@ FOR A RUNNING THREAD THE LAST TWO DISJUNCTS (a wake's hand past the
 base's store; the wake lists) ARE PLACES THE MACHINE NEVER USES FOR
 IT. They are kept because "a thread in a wake's hand past the
 base's store or on the wake lists is WAKING" is NOT PROVED of the
-joined system. -/
+joined system (Linear PEB-1178). -/
 def Somewhere (x : Joint n m) (L : Lists n) : Prop :=
   ∀ τ, Scheduler.Loop.NCPU < τ →
     (x.p.g "state" τ = Threads.WAKING →

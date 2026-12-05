@@ -160,12 +160,11 @@ THEOREM OF THE TWO TOGETHER, at no more than NCPU = 4 CPUs, NWORK
 = 8 worker threads, NPRIO = 4, any number of lenders
 (whole4_lh.lean, queues_sound; the paragraphs below say how). What
 remains unproved of the two together: more than four CPUs (the
-kernel's MAX_CPUS is 8); that every thread is in AT LEAST one
-place (only a RUNNABLE thread is said to be; for WAKING, RUNNING
-and BLOCKED threads the statements are whole4_lu.lean's P5 and P6,
-not counted as proved on this page yet); what the six do not say at
-an enqueue's release (below); and every bound and liveness theorem
-("With lending on", PEB-1165).
+kernel's MAX_CPUS is 8; PEB-1177); that a thread in a wake's hand
+or on the wake lists is WAKING and a thread a CPU holds RUNNING
+(PEB-1178); what the six do not say at an enqueue's release
+(below); and every bound and liveness theorem ("With lending on",
+PEB-1165, and the issues named with each below).
 The joint system is scheduler/whole4_la.lean (n CPUs of the loop,
 m lenders on the requeue's path, one store). Proved of it so far:
 a lender stays on that path (lpath_reach); and the queues' LOCKS
@@ -217,17 +216,28 @@ the queues, is A THEOREM too, at the same four numbers
 (whole4_lu.lean's four statements in the loop's own words;
 whole4_lm.lean, one_place_all: each place has a seat of the
 related state that owns the thread, and an owner is one seat). It
-is AT MOST one place, but for the overlaps whole4_lu.lean names.
-AT LEAST one (a WAKING or RUNNING thread that is not idle is
-somewhere, a BLOCKED one nowhere) is stated there as P5 and P6,
-with whole4_lm.lean's placed_all, and is not counted as proved on
-this page yet. That a drain's wait on a pending wake link ends is
-not part of this (wakebatch_irq.lean, spin_awaits; "Stub wake is safe
-and bounded" below; PEB-1174).
+is AT MOST one place, but for the three overlaps whole4_lu.lean
+names. AT LEAST one is A THEOREM too, at the same numbers
+(whole4_lu.lean's P5 and P6; whole4_lm.lean, placed_all): a
+thread that is not an idle thread and is WAKING is in a wake's
+hand, on the wake lists or in an enqueue's hand; RUNNING, it is
+held by a CPU, in a pick's hand after its claim or in an enqueue's
+hand, or in one of two places the machine never uses for a RUNNING
+thread, kept because the converse is not proved (PEB-1178); and
+one that is BLOCKED is in no place. With the six's fifth statement
+for RUNNABLE: a thread that is not idle is in at least one place
+unless BLOCKED and, but for the three named overlaps, in at most
+one. Not "exactly one". That a drain's wait on a pending wake link
+ends is not part of this (wakebatch_irq.lean, spin_awaits; "Stub
+wake is safe and bounded" below; PEB-1174).
 Also of the loop alone, each one:
-the pass's bound and SCHED_MAX_C and INTR_OFF_MAX with it
-(PEB-1165), fairness, the tick's bound, root liveness,
-prio_bounded, and the x86-TSO twins.
+the pass's bound and SCHED_MAX_C and INTR_OFF_MAX with it, a
+pass's fairness and a ticket's tenure (PEB-1165);
+the drain alone (PEB-1183);
+the tick's bounds (PEB-1180);
+root liveness and the reschedule interrupt's bounds (PEB-1179);
+prio_bounded and its two companions (PEB-1181);
+and the x86-TSO twins (PEB-1182).
 Bounds are in steps of the CPUs waited on, by
 name; scheduler/Guarantees.lean restates each theorem in full.
 Not a seal: nothing here hides the program from a proof above it.
@@ -932,8 +942,11 @@ queue's lock: sched_enqueue_lent(q, t) names the queue in t->qof by
 an exchange, then scans the counts, then links; sched_requeue_lent(t)
 scans under the lock and moves the thread if it stands elsewhere;
 t->qof names the queue from that exchange until the pop clears it,
-a requeue's move included. Proved of that program for any number of
-CPUs, under sequential consistency and x86-TSO
+a requeue's move included. Proved of that program (runqueue3's own
+system: a lender with that program's own enqueuers and pickers; NOT
+of the scheduler's loop with lenders beside it, whose related state
+has runqueue3's list invariant and not this layer's: PEB-1176) for
+any number of CPUs, under sequential consistency and x86-TSO
 (runqueue3_lent_step.lean, lent_queued, lent_on_list, stale_owed;
 runqueue3_tso.lean, the same names with _tso): a thread whose qof
 names a queue stands at its level whenever no CPU is inside a
@@ -983,7 +996,8 @@ queues_sound, its fourth statement: a CPU of the loop from its
 enqueue's choice of the thread to the exchange has a thread whose
 qof is 0 and that is on no list); BY READING still, that the
 trusted clear sits inside that window (the C is outside the
-listing) and that it holds on more than four CPUs; so that no
+listing) and that it holds on more than four CPUs (PEB-1177); so
+that no
 requeue is writing the word (what is a theorem, of the requeue's
 program: one that read qof earlier looks again under the lock,
 finds it changed and writes nothing, runqueue3_zero.lean,

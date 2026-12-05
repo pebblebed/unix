@@ -23,7 +23,8 @@ scheduler/whole4_lq.lean's six, read off the run queues' relation.
 one. Not "exactly one": scheduler/whole4_lu.lean names three
 overlaps, and P5's list for a RUNNING thread has two places the
 machine does not use, kept because "a thread in a wake's hand past
-the base's store or on the wake lists is WAKING" is NOT PROVED.
+the base's store or on the wake lists is WAKING" is NOT PROVED
+(Linear PEB-1178).
 
 ## How
 

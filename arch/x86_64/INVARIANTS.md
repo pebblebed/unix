@@ -3732,7 +3732,7 @@ establishes is taken as an axiom by everything that runs after it.
     that window (its callers hand it a WAKING thread or the pass's
     outgoing one, and it runs before the emitted enqueue's
     exchange); and the same on more than four CPUs, the kernel's
-    MAX_CPUS being 8. What else IS a
+    MAX_CPUS being 8 (PEB-1177). What else IS a
     theorem, of the requeue's program: a requeue that looks again
     under the lock and finds qof changed writes nothing
     (runqueue3_zero.lean, requeue_zero). The mark is this CPU's

@@ -28,7 +28,7 @@ is"). The bound on the CPUs, NCPU = 4 (scheduler/loop.lean), is
 the loop model's: the facts of the loop's locals this rests on
 (scheduler/whole4_lo.lean, `more_jreach`) are proved with a CPU's
 number below 4. The kernel's MAX_CPUS is 8; nothing here is of
-more than four CPUs.
+more than four CPUs (Linear PEB-1177).
 
 ## The induction
 
