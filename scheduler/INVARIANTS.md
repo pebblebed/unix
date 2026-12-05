@@ -227,7 +227,15 @@ thread is 0 (no_idle_listed); and THE CONTEXT SWITCHED TO IS
 PREPARED, so a CPU at the switch lands at the entry
 (switch_prepared, switch_lands). A lender's t is untyped from its
 choice to its look under the queue's lock and may be an idle
-thread until then. What is missing between these and QueuesSound:
+thread until then. R's related state holds the store as runqueue3's
+program sees it (whole4_lv.lean: thirteen arrays, decided of
+runqueue3's listing to be the ones it names but the releaser's
+need_resched; every other word 0; idle threads' state words
+BLOCKED): a lender's step and the loop's steps in its four
+stretches and at 25, 31, 274 are the same steps of that store, and
+every other step of the loop leaves it as it was (lender_view,
+loop_view_reach, loop_frame_reach). What is missing between these
+and QueuesSound:
 that every step keeps R (the loop's steps outside the four
 stretches, the seats' walks between roles), and the wake lists.
 Also of the loop alone, each one:

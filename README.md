@@ -959,6 +959,9 @@ Map of the source tree:
                          about: the typing as an invariant
       whole4_lz.lean     no list word names an idle thread; the
                          context switched to is prepared
+      whole4_lv.lean     the store as runqueue3's program sees it:
+                         its vocabulary decided of its listing;
+                         no step of the loop or a lender can tell
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

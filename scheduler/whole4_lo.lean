@@ -32,7 +32,12 @@ which is 2 or `nc + 1`. With `nc = 0` the third assignment happens
 at most once, with `off = 1`, and gives `me + 1` (the model's
 remainder by 0 is the dividend); no pick follows it, but the bound
 is stated of `q` at every pc of the rounds, so the proof carries
-`off` against `rnd` to see that (clauses `offA` to `a191`).
+`off` against `rnd` to see that (clauses `offA` to `a191`). The
+model's `nc` is looser than the kernel's: scheduler/loop.c takes it
+from smp_online(), which arch/x86_64/hal/smp.c starts at 1 and
+stores once with the count of CPUs that came up (trusted C, read,
+not proved here), so the kernel never takes a remainder by 0. The
+bound proved holds either way.
 
 ## What it rests on
 

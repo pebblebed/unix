@@ -1,5 +1,5 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import scheduler.whole4_lw
+import scheduler.whole4_lv
 import scheduler.runqueue3_thm
 
 /-!
@@ -23,9 +23,11 @@ needs: the lists, the membership words, one owner a thread. The
 lenders ARE CPUs of that program. The loop's three enqueues and its
 pick are that program's text (scheduler/whole4_ls.lean). So a state
 `x` of the joined system is related to a state `S` of runqueue3's
-program on the same store (but for the idle threads' state words,
-scheduler/whole4_li.lean) in which, for each thing the loop is
-doing at the queues, a CPU of `S` (a SEAT) is doing it:
+program whose store is the loop's as runqueue3's program sees it
+(scheduler/whole4_lv.lean, `viewG`: every word outside runqueue3's
+vocabulary read as 0, every idle thread's state word as BLOCKED),
+in which, for each thing the loop is doing at the queues, a CPU of
+`S` (a SEAT) is doing it:
 
     seatA k, seatB k   two for each CPU `k` of the loop. One holds
                        the thread `k` is running (runqueue3's `run`
@@ -194,8 +196,8 @@ def LSeat (lc c : Cpu) : Prop :=
 push made, no drain's enqueue begun), the wake lists' half's to
 define. -/
 structure R (Wk : Nat → Prop) (x : Joint n m) (S : Sys (Seats n m)) : Prop where
-  /-- One store, the idle threads' state words read as BLOCKED. -/
-  store : S.g = maskG x.p.g
+  /-- The loop's store as runqueue3's program sees it. -/
+  store : S.g = viewG x.p.g
   lend : ∀ j, LSeat (x.ag j) (S.cpu (seatL j))
   loop : ∀ k, ∃ b : Bool,
     LoopSeats x.p.g (x.p.cpu k) (S.cpu (if b then seatA k else seatB k))
@@ -264,7 +266,7 @@ theorem R_init (n m : Nat) :
   have restT : ∀ w, ((sinit n m).cpu (seatT w)).pc = 0 := fun w =>
     rest _ (by simp only [seatT]; omega)
   refine ⟨?_, fun j => ?_, fun k => ⟨true, ?_⟩, fun k w => ?_, fun w h => h.elim, fun w h => ?_⟩
-  · funext a i; simp [sinit, jinit, init, maskG, Threads.BLOCKED]
+  · funext a i; simp [sinit, jinit, init, viewG]
   · refine ⟨?_, fun _ _ _ => rfl⟩
     have := j.isLt
     simp [sinit, jinit, seatL]
