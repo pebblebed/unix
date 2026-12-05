@@ -59,7 +59,7 @@ line (`[PEB-1151]`, twice); `t_thread` hung on the reference
 kernel (`[PEB-1159]`, once); `t_netsock`'s frame count in the
 boot checks (`[PEB-1146]`, once)). The
 gate from the root:
-1. `make` — zero warnings, 89 emitted-file match checks, census,
+1. `make` — zero warnings, 90 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
    `bodycheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 267 boot checks across SMP
@@ -687,8 +687,12 @@ Linear and `doc/plan-board.html`):
    to 11.5), the view (`vinv_reach`) the risk and the first
    test; approved so far, the model, the statements and the
    view. LANDED: the model and `gate2_behind`, its bodies
-   behind the unchanged pin (`27d77bb`); no theorem yet of
-   its reachable states. STATED, not proved (`f76fb83`,
+   behind the unchanged pin (`27d77bb`); the first invariant
+   and the gate layer (`74b33be`: `mutual_exclusion`,
+   `lock_order`, `gate_exclusive`, `owner_cas_wins`, and new,
+   `pop_holds_gate`, every pop is made with the gate in
+   hand, and `hg_tests_dead`). Not yet: the queue, the wake,
+   lending, bounds, the waiter. STATED, not proved (`f76fb83`,
    `gatelock2_ws.lean`): a sleeper that has lost and is off
    the queue has the gate (`WaiterHanded`, no hypothesis)
    and leaves its sleep only with it; others take the lock
