@@ -9,8 +9,8 @@ import scheduler.whole4_prio
 THE BOUND BY LEVEL, WITH LENDERS BESIDE THE LOOP: WHAT IS TO BE
 PROVED (Linear PEB-1181). STATEMENTS ONLY, as
 scheduler/whole4_jt.lean's are: the lists, the goal, the discipline
-with its budget, the bound's constant and six statements. NOTHING
-IN THIS FILE IS A THEOREM; the six are proved in
+with its budget, the bound's constant and eight statements. NOTHING
+IN THIS FILE IS A THEOREM; the eight are proved in
 scheduler/whole4_jk.lean. The system is scheduler/whole4_la.lean's
 (`Joint n m`); the count is scheduler/whole4_jq.lean's (`jact`).
 
@@ -64,6 +64,10 @@ enqueue or requeue that put τ there, or from later.
 * `JointMoveDiffers` (B5): a lender goes on to its unlink only
   from its test of the level, the level it computed not being the
   thread's `qlv` in that state.
+* `MoveStable` (B6): from that test to the lender's store of the
+  level nobody rewrites the thread's `qlv`.
+* `RequeueOtherList` (B7): a lender never links a thread into the
+  list it took it from.
 
 ## What "ahead" counts
 
@@ -110,12 +114,13 @@ returns, and writes no list word. Different: 113 reads `qlv`
 again, the unlink is from that level's list (118 or 120) and the
 link is at the tail of level `p`'s (130 or 134).
 
-B5 is the test. THAT `p` IS STILL NOT THE THREAD'S `qlv` AT THE
-UNLINK AND AT THE LINK IS READ, NOT PROVED: nobody rewrites
-`qlv` of a thread between a lender's 107 and its 113, because the
+B5 is the test. That `p` is still not the thread's `qlv` at the
+unlink and at the link is B6 (`MoveStable`): nobody rewrites `qlv`
+of a thread between a lender's test and its store, because the
 lender holds the thread's queue's lock and the only stores of
-`qlv` are under it. With that as a theorem: a lender never links a
-thread into the list it took it from.
+`qlv` are under it. So a lender never links a thread into the list
+it took it from: B7 (`RequeueOtherList`). Both are proved in
+scheduler/whole4_jk.lean (Linear PEB-1190, its first piece).
 
 "The level it computed" is exact. What a lender's scan read may
 not be what memory says by the time it tests (another lender's
@@ -127,8 +132,8 @@ thread left off its level has a party that will look again.
 
 NO BOUND ON τ'S TOTAL WAIT ACROSS REQUEUES. Lenders, any number,
 may unlink τ again and again; each stay is bounded and the number
-of stays is not. A bound across `M` requeues of τ is statable with
-B5's reading made a theorem, and is not here (Linear PEB-1190).
+of stays is not. A bound across `M` requeues of τ is statable on
+B7, and is not here (Linear PEB-1190).
 
 Nothing of τ while a lender has it in hand but what the section
 above lists.
@@ -281,5 +286,46 @@ def JointMoveDiffers (n m : Nat) : Prop :=
   n ≤ Scheduler.Loop.NCPU → ∀ (x : Joint n m), JReach x → ∀ (j : Fin m) (v : Nat),
     (x.ag j).pc = 107 → ((lstep x j v).ag j).pc = 113 →
     x.p.g "qlv" ((x.ag j).l "t") ≠ (x.ag j).l "p"
+
+/-- B6. BETWEEN A LENDER'S TEST AND ITS STORE OF THE LEVEL, NOBODY
+REWRITES ITS THREAD'S `qlv` (Linear PEB-1190, its first piece). The
+range is the lender's own pcs of the move, runqueue3's 113 to 135:
+from the move's first instruction to the one before its store of
+`qlv` (136). Through it the thread's `qlv` is not the level `p` the
+lender computed, and from the second read on (114) it is the
+lender's `lv`.
+
+The lender holds the thread's queue's lock throughout: it is in its
+section there (scheduler/whole4_lt.lean's `lenderIn`), and the
+thread names that queue (runqueue3's invariant, `ofRq`). The stores
+of `qlv` are four in all, decided over the two listings: the
+requeue's own at 136, and the enqueue's, the loop's 71, 131 and
+268, each of the storing party's own thread and inside a section of
+that thread's queue; the lock excludes a second party there
+(runqueue3's `LockInv.mutex`, read across the relation; the same
+exclusion as whole4_lt.lean's `lenders_exclude` and
+`lender_excludes`). -/
+def MoveStable (x : Joint n m) : Prop :=
+  ∀ j, (113 ≤ (x.ag j).pc → (x.ag j).pc ≤ 135 →
+      x.p.g "qlv" ((x.ag j).l "t") ≠ (x.ag j).l "p") ∧
+    (114 ≤ (x.ag j).pc → (x.ag j).pc ≤ 135 →
+      (x.ag j).l "lv" = x.p.g "qlv" ((x.ag j).l "t"))
+
+/-- B7. A LENDER NEVER LINKS A THREAD INTO THE LIST IT TOOK IT FROM
+(Linear PEB-1190, its first piece). At its unlink (runqueue3's 118,
+120) the lender's list is its queue's at `lv`; at its link (130,
+134) it is its queue's at `p`; and `lv` is not `p` at either.
+
+What joins the two halves is the listing: `lv` is assigned at 106
+and 113 and nowhere from 114 to the link, and `q` at 79 only; so
+the list of the unlink, `q * 4 + lv`, and the list of the link,
+`q * 4 + p`, are of one `q` and differ. -/
+def RequeueOtherList (x : Joint n m) : Prop :=
+  ∀ j, (((x.ag j).pc = 118 ∨ (x.ag j).pc = 120) →
+      (x.ag j).l "i" = (x.ag j).l "q" * 4 + (x.ag j).l "lv" ∧
+      (x.ag j).l "lv" ≠ (x.ag j).l "p") ∧
+    (((x.ag j).pc = 130 ∨ (x.ag j).pc = 134) →
+      (x.ag j).l "i" = (x.ag j).l "q" * 4 + (x.ag j).l "p" ∧
+      (x.ag j).l "lv" ≠ (x.ag j).l "p")
 
 end Scheduler.Whole4

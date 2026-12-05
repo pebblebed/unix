@@ -1048,9 +1048,9 @@ Map of the source tree:
                          enq_state, idle_running, slot_running,
                          pop_running)
       whole4_jp.lean     the bound by level, with lenders: the
-                         budget and six statements
+                         budget and eight statements
       whole4_jk.lean     their proofs (joint_prio_bounded and its
-                         five), and what a step of the joined
+                         seven), and what a step of the joined
                          system does to the lists (jq_step)
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs

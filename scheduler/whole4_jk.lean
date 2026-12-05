@@ -24,6 +24,11 @@ number of lenders, under sequential consistency:
                             the thread's `qlv` at its test
     lent_is_list            L0: outside the windows a queued
                             thread is on its lent level's list
+    move_stable             B6: from a lender's test to its store
+                            of the level nobody rewrites its
+                            thread's `qlv` (Linear PEB-1190)
+    requeue_other_list      B7: a lender never links a thread into
+                            the list it took it from
 
 What they do not say is whole4_jp.lean's list, and first: NO BOUND
 ON A THREAD'S TOTAL WAIT ACROSS REQUEUES.
@@ -44,6 +49,17 @@ B4 is `jq_step` read for one thread. B5 is one branch of a
 lender's listing and runqueue3's invariant at it. L0 is
 scheduler/whole4_lq.lean's S2 with scheduler/whole4_jo.lean's
 `joint_lent_queued`.
+
+B6 is its own induction over the joined system's steps. A lender
+enters its move only from its test (B5); through the move it
+leaves `t`, `p` and, past the second read, `lv`, and writes no
+`qlv` (two decided tables over its listing); and a store of `qlv`
+of the same thread by anyone else, a lender at 136 or a CPU of the
+loop at 71, 131 or 268, would have that party's seat inside the
+section of the queue the thread names, beside the lender's own,
+which runqueue3's lock invariant refuses (`qlv_owner`). B7 is B6
+with runqueue3's invariant for the lender's `i` at its unlink and
+at its link.
 
 ## What a step of the joined system does to the lists
 
@@ -829,5 +845,247 @@ theorem lent_is_list : LentIsList n m := by
 /-- info: 'Scheduler.Whole4.lent_is_list' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms lent_is_list
+
+/-! ## A lender's level and its thread's `qlv` (Linear PEB-1190) -/
+
+/-- No seat but the lender's own is at a store of `qlv` of the
+lender's thread while the lender is in its move: both would be
+inside the section of the queue the thread names. -/
+private theorem qlv_owner {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)}
+    (inv : RunQueue3.InvL S) (hR : R Wk x S) (j : Fin m)
+    (hj : 113 ≤ (x.ag j).pc ∧ (x.ag j).pc ≤ 135) (c : Fin (Seats n m)) (hc : c ≠ seatL j)
+    (hpc : (S.cpu c).pc = 136 ∨ (S.cpu c).pc = 184)
+    (ht : (S.cpu c).l "t" = (x.ag j).l "t") : False := by
+  obtain ⟨Q, hQ⟩ := inv.q
+  obtain ⟨e1, e2, _, _, _⟩ := lseat_eq hR j
+  have o1 := (hQ.cpus (seatL j)).ofRq (Or.inr ⟨by omega, by omega⟩)
+  have o2 : S.g "qof" ((S.cpu c).l "t") = (S.cpu c).l "q" + 1 := by
+    rcases hpc with h | h
+    · exact (hQ.cpus c).ofRq (Or.inr ⟨by omega, by omega⟩)
+    · exact (hQ.cpus c).ofEnq ⟨by omega, by omega⟩
+  rw [e2] at o1
+  rw [ht, o1] at o2
+  exact hc (inv.lock.mutex c (seatL j) (by unfold RunQueue3.inCrit; omega)
+    (by unfold RunQueue3.inCrit; omega) (by omega))
+
+private theorem loop_qlv_tbl : allPcs prog 284 (fun p => p == 71 || p == 131 || p == 268)
+    (fun _ i => i.keepsW "qlv") = true := by decide +kernel
+
+private theorem loop_qlv_at : ∀ p, (p = 71 ∨ p = 131 ∨ p = 268) →
+    prog[p]? = some (.store { name := "qlv", idx := some (.var "et") } (.var "ep")) := by
+  intro p h; rcases h with rfl | rfl | rfl <;> (rw [prog_eq]; rfl)
+
+private theorem lend_qlv_tbl : allPcs RunQueue3.prog 150 (fun p => !lenderPc p || p == 136)
+    (fun _ i => i.keepsW "qlv") = true := by decide +kernel
+
+/-- Into the move only from the test, and through it the lender
+leaves `t` and `p` and writes no `qlv`. -/
+private theorem move_tbl1 : allPcs RunQueue3.prog 150 (fun p => !lenderPc p || p == 107 || p == 112)
+    (fun p i => i.plain && (i.succs p).all (fun q => !(decide (113 ≤ q) && decide (q ≤ 135)) ||
+      (decide (113 ≤ p) && decide (p ≤ 134) && i.def? != some "t" && i.def? != some "p" &&
+        i.keepsW "qlv"))) = true := by decide +kernel
+
+/-- Past the second read only from it, and from there the lender
+leaves `lv` and `t` and writes no `qlv`. -/
+private theorem move_tbl2 : allPcs RunQueue3.prog 150 (fun p => !lenderPc p || p == 113 || p == 112)
+    (fun p i => i.plain && (i.succs p).all (fun q => !(decide (114 ≤ q) && decide (q ≤ 135)) ||
+      (decide (114 ≤ p) && decide (p ≤ 134) && i.def? != some "lv" && i.def? != some "t" &&
+        i.keepsW "qlv"))) = true := by decide +kernel
+
+set_option maxHeartbeats 1600000 in
+/-- **B6, OF EVERY REACHABLE STATE**: between a lender's test and its
+store of the level nobody rewrites its thread's `qlv`. At most
+NCPU = 4 CPUs, NWORK = 8 worker threads, NPRIO = 4 levels a queue,
+any number of lenders, under sequential consistency. -/
+theorem move_stable (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x) :
+    MoveStable x := by
+  induction hr with
+  | init =>
+    intro j
+    have : ((jinit n m).ag j).pc = 3 := rfl
+    exact ⟨fun h _ => by omega, fun h _ => by omega⟩
+  | @step x0 y0 hr hs ih =>
+    obtain ⟨L, S, _, _, inv, hR⟩ := rel_jreach hn hr
+    cases hs with
+    | prog k v =>
+      have keep : ∀ j, 113 ≤ (x0.ag j).pc → (x0.ag j).pc ≤ 135 →
+          (step prog x0.p k v).g "qlv" ((x0.ag j).l "t") = x0.p.g "qlv" ((x0.ag j).l "t") := by
+        intro j h1 h2
+        by_cases hw : (x0.p.cpu k).pc = 71 ∨ (x0.p.cpu k).pc = 131 ∨ (x0.p.cpu k).pc = 268
+        · have hi := loop_qlv_at _ hw
+          refine step_g_frame prog x0.p k v hi (fun r hr' he => ?_)
+          cases hr'
+          have e : (x0.ag j).l "t" = (x0.p.cpu k).l "et" := he.2
+          obtain ⟨b, hb⟩ := hR.loop k
+          have hO : (S.cpu (oSeat b k)).pc = 184 ∧
+              (S.cpu (oSeat b k)).l "t" = (x0.p.cpu k).l "et" := by
+            unfold oSeat
+            rcases hw with h | h | h
+            · obtain ⟨a1, a2⟩ := hb.oArr ⟨by omega, by omega⟩
+              exact ⟨by rw [a1]; omega, (corrE a2).1⟩
+            · obtain ⟨a1, a2⟩ := hb.oDrn ⟨by omega, by omega⟩
+              exact ⟨by rw [a1]; omega, (corrE a2).1⟩
+            · obtain ⟨a1, a2⟩ := hb.oEnq ⟨by omega, by omega⟩
+              exact ⟨by omega, (corrE a2).1⟩
+          exact qlv_owner inv hR j ⟨h1, h2⟩ (oSeat b k) (oSeat_ne_L b k j) (Or.inr hO.1)
+            (hO.2.trans e.symm)
+        · by_cases bound : (x0.p.cpu k).pc < 284
+          · obtain ⟨i, hi, chk⟩ := allPcs_get loop_qlv_tbl bound (by
+              simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq]; omega)
+            exact step_keepsW (fun ins h' => by rw [hi] at h'; cases h'; exact chk) _
+          · have endPC : prog[(x0.p.cpu k).pc]? = none :=
+              List.getElem?_eq_none (by rw [prog_length]; omega)
+            rw [step_none endPC]
+      intro j
+      refine ⟨fun (h1 : 113 ≤ (x0.ag j).pc) (h2 : (x0.ag j).pc ≤ 135) => ?_,
+        fun (h1 : 114 ≤ (x0.ag j).pc) (h2 : (x0.ag j).pc ≤ 135) => ?_⟩
+      · show (step prog x0.p k v).g "qlv" ((x0.ag j).l "t") ≠ (x0.ag j).l "p"
+        rw [keep j h1 h2]; exact (ih j).1 h1 h2
+      · show (x0.ag j).l "lv" = (step prog x0.p k v).g "qlv" ((x0.ag j).l "t")
+        rw [keep j (by omega) h2]; exact (ih j).2 h1 h2
+    | lender j' v _ =>
+      have hl' := lpath_reach hr j'
+      have hlp := lpath_pc hl'
+      have h112 : (x0.ag j').pc ≠ 112 := by unfold LPath at hl'; omega
+      have gq : ∀ τ, (lstep x0 j' v).p.g "qlv" τ = x0.p.g "qlv" τ ∨
+          ((x0.ag j').pc = 136 ∧ τ = (x0.ag j').l "t") := by
+        intro τ
+        by_cases h136 : (x0.ag j').pc = 136
+        · by_cases e : τ = (x0.ag j').l "t"
+          · exact Or.inr ⟨h136, e⟩
+          · left
+            have hi : RunQueue3.prog[(x0.sa.cpu j').pc]? =
+                some (.store { name := "qlv", idx := some (.var "t") } (.var "p")) := by
+              show RunQueue3.prog[(x0.ag j').pc]? = _
+              rw [h136, RunQueue3.prog_eq]; rfl
+            exact step_g_frame RunQueue3.prog x0.sa j' v hi
+              (fun r hr' he => by cases hr'; exact e he.2)
+        · left
+          obtain ⟨i, hi, chk⟩ := allPcs_get lend_qlv_tbl hlp.2 (by simp [hlp.1, h136])
+          exact step_keepsW (s := x0.sa) (fun ins h'' => by
+            have h3 : RunQueue3.prog[(x0.ag j').pc]? = some ins := h''
+            rw [hi] at h3; cases h3; exact chk) τ
+      intro j
+      by_cases hj : j = j'
+      · subst hj
+        constructor
+        · intro h1 h2
+          have h1' : 113 ≤ ((step RunQueue3.prog x0.sa j v).cpu j).pc := h1
+          have h2' : ((step RunQueue3.prog x0.sa j v).cpu j).pc ≤ 135 := h2
+          show (step RunQueue3.prog x0.sa j v).g "qlv" (((step RunQueue3.prog x0.sa j v).cpu j).l "t")
+            ≠ ((step RunQueue3.prog x0.sa j v).cpu j).l "p"
+          by_cases h107 : (x0.ag j).pc = 107
+          · have hi : RunQueue3.prog[(x0.sa.cpu j).pc]? =
+                some (.br (.eq (.var "lv") (.var "p")) 113) := by
+              show RunQueue3.prog[(x0.ag j).pc]? = _
+              rw [h107, RunQueue3.prog_eq]; rfl
+            have h113 : ((lstep x0 j v).ag j).pc = 113 := by
+              have hs := step_pc_succs (v := v) hi rfl
+              have e7 : (x0.sa.cpu j).pc = 107 := h107
+              simp [Instr.succs, e7] at hs
+              show ((step RunQueue3.prog x0.sa j v).cpu j).pc = 113
+              omega
+            have hd := joint_move_differs hn x0 hr j v h107 h113
+            have et := step_keeps_local RunQueue3.prog x0.sa j v hi (fun a b e => by cases e)
+              (y := "t") (by simp [Instr.def?])
+            have ep := step_keeps_local RunQueue3.prog x0.sa j v hi (fun a b e => by cases e)
+              (y := "p") (by simp [Instr.def?])
+            rw [et, ep, step_keepsW (s := x0.sa) (fun ins h'' => by rw [hi] at h''; cases h''; rfl)]
+            exact hd
+          · obtain ⟨i, hi, chk⟩ := allPcs_get move_tbl1 hlp.2 (by simp [hlp.1, h107, h112])
+            simp only [Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+              decide_eq_true_eq, bne_iff_ne, ne_eq, Bool.and_eq_false_iff,
+              decide_eq_false_iff_not] at chk
+            obtain ⟨pl, hall⟩ := chk
+            have hi' : RunQueue3.prog[(x0.sa.cpu j).pc]? = some i := hi
+            rcases hall _ (step_pc_succs (v := v) hi' pl) with f | ⟨⟨⟨⟨p1, p2⟩, d1⟩, d2⟩, kw⟩
+            · omega
+            · have hnsw : ∀ a b, i ≠ Instr.switch a b := fun a b e => by
+                subst e; simp [Instr.plain] at pl
+              rw [step_keeps_local RunQueue3.prog x0.sa j v hi' hnsw d1,
+                step_keeps_local RunQueue3.prog x0.sa j v hi' hnsw d2,
+                step_keepsW (s := x0.sa) (fun ins h'' => by rw [hi'] at h''; cases h''; exact kw)]
+              exact (ih j).1 p1 (by omega)
+        · intro h1 h2
+          have h1' : 114 ≤ ((step RunQueue3.prog x0.sa j v).cpu j).pc := h1
+          have h2' : ((step RunQueue3.prog x0.sa j v).cpu j).pc ≤ 135 := h2
+          show ((step RunQueue3.prog x0.sa j v).cpu j).l "lv" =
+            (step RunQueue3.prog x0.sa j v).g "qlv" (((step RunQueue3.prog x0.sa j v).cpu j).l "t")
+          by_cases h113 : (x0.ag j).pc = 113
+          · have hi : RunQueue3.prog[(x0.sa.cpu j).pc]? =
+                some (.load "lv" { name := "qlv", idx := some (.var "t") }) := by
+              show RunQueue3.prog[(x0.ag j).pc]? = _
+              rw [h113, RunQueue3.prog_eq]; rfl
+            rw [step_keepsW (s := x0.sa) (fun ins h'' => by rw [hi] at h''; cases h''; rfl),
+              step_cpu (v := v) hi rfl]
+            simp [execInstr, Ref.eval, Expr.eval]
+          · obtain ⟨i, hi, chk⟩ := allPcs_get move_tbl2 hlp.2 (by simp [hlp.1, h113, h112])
+            simp only [Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+              decide_eq_true_eq, bne_iff_ne, ne_eq, Bool.and_eq_false_iff,
+              decide_eq_false_iff_not] at chk
+            obtain ⟨pl, hall⟩ := chk
+            have hi' : RunQueue3.prog[(x0.sa.cpu j).pc]? = some i := hi
+            rcases hall _ (step_pc_succs (v := v) hi' pl) with f | ⟨⟨⟨⟨p1, p2⟩, d1⟩, d2⟩, kw⟩
+            · omega
+            · have hnsw : ∀ a b, i ≠ Instr.switch a b := fun a b e => by
+                subst e; simp [Instr.plain] at pl
+              rw [step_keeps_local RunQueue3.prog x0.sa j v hi' hnsw d1,
+                step_keeps_local RunQueue3.prog x0.sa j v hi' hnsw d2,
+                step_keepsW (s := x0.sa) (fun ins h'' => by rw [hi'] at h''; cases h''; exact kw)]
+              exact (ih j).2 p1 (by omega)
+      · have hcpu : (lstep x0 j' v).ag j = x0.ag j :=
+          step_cpu_other RunQueue3.prog x0.sa j' j v hj
+        have keep : 113 ≤ (x0.ag j).pc → (x0.ag j).pc ≤ 135 →
+            (lstep x0 j' v).p.g "qlv" ((x0.ag j).l "t") = x0.p.g "qlv" ((x0.ag j).l "t") := by
+          intro h1 h2
+          rcases gq ((x0.ag j).l "t") with e | ⟨h136, e⟩
+          · exact e
+          · obtain ⟨e1, e2, _, _, _⟩ := lseat_eq hR j'
+            exact absurd (qlv_owner inv hR j ⟨h1, h2⟩ (seatL j') (seatL_ne (Ne.symm hj))
+              (Or.inl (e1.trans h136)) (e2.trans e.symm)) id
+        rw [hcpu]
+        exact ⟨fun h1 h2 => by rw [keep h1 h2]; exact (ih j).1 h1 h2,
+          fun h1 h2 => by rw [keep (by omega) h2]; exact (ih j).2 h1 h2⟩
+    | call j' hp =>
+      intro j
+      by_cases hj : j = j'
+      · subst hj
+        have : ((lcall x0 j).ag j).pc = 3 := by simp [lcall]
+        exact ⟨fun h _ => by omega, fun h _ => by omega⟩
+      · have : (lcall x0 j').ag j = x0.ag j := by simp [lcall, hj]
+        rw [this]; exact ih j
+
+/-- info: 'Scheduler.Whole4.move_stable' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms move_stable
+
+/-- **B7, OF EVERY REACHABLE STATE**: a lender never links a thread
+into the list it took it from. The same numbers. -/
+theorem requeue_other_list (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x) :
+    RequeueOtherList x := by
+  intro j
+  obtain ⟨L, S, _, _, inv, hR⟩ := rel_jreach hn hr
+  obtain ⟨Q, hQ⟩ := inv.q
+  obtain ⟨e1, hl⟩ := hR.lend j
+  have ei : (S.cpu (seatL j)).l "i" = (x.ag j).l "i" :=
+    hl "i" (by decide) (fun e => absurd e (by decide))
+  have eq : (S.cpu (seatL j)).l "q" = (x.ag j).l "q" :=
+    hl "q" (by decide) (fun e => absurd e (by decide))
+  have elv : (S.cpu (seatL j)).l "lv" = (x.ag j).l "lv" :=
+    hl "lv" (by decide) (fun e => absurd e (by decide))
+  have ep : (S.cpu (seatL j)).l "p" = (x.ag j).l "p" :=
+    hl "p" (by decide) (fun e => absurd e (by decide))
+  obtain ⟨m1, m2⟩ := move_stable hn hr j
+  have hne : 114 ≤ (x.ag j).pc → (x.ag j).pc ≤ 135 → (x.ag j).l "lv" ≠ (x.ag j).l "p" :=
+    fun a b => by rw [m2 a b]; exact m1 (by omega) b
+  refine ⟨fun h => ⟨?_, hne (by omega) (by omega)⟩, fun h => ⟨?_, hne (by omega) (by omega)⟩⟩
+  · have := ((hQ.cpus (seatL j)).iRm ⟨by omega, by omega⟩).1
+    rw [ei, eq, elv] at this; exact this
+  · have := (hQ.cpus (seatL j)).iIns (Or.inr ⟨by omega, by omega⟩)
+    rw [ei, eq, ep] at this; exact this
+
+/-- info: 'Scheduler.Whole4.requeue_other_list' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms requeue_other_list
 
 end Scheduler.Whole4

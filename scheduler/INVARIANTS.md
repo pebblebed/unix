@@ -315,8 +315,10 @@ does a lender's unlink of the thread, after which it is at a
 tail: NO BOUND ON A THREAD'S TOTAL WAIT ACROSS REQUEUES
 (PEB-1190). A lender goes on to its unlink only if the level it
 computed is not the thread's qlv at its test
-(joint_move_differs); that it never links a thread into the list
-it took it from is read from the queue's lock, not proved.
+(joint_move_differs), and nobody rewrites that qlv before the
+lender's own store of it (move_stable): a lender never links a
+thread into the list it took it from (requeue_other_list;
+PEB-1190's first piece).
 Outside the windows a queued thread's list is its lent level's
 (lent_is_list, with whole4_jo.lean's joint_lent_on_list).
 Bounds are in steps of the CPUs waited on, by
