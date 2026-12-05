@@ -26,6 +26,15 @@ state Whole3's reaches (`refines`), by model/Sim.lean's relation
 locals dropped), and whole3's safety theorems are read across it
 (scheduler/whole4_thm.lean) where X12b ported sixty modules.
 
+The induction's step is a theorem of its own, `refines_step`: one
+step of the loop is matched by Whole3's, of any related state that
+has the three side invariants, with the abstract side's property a
+parameter. `refines_all` is that step under the induction. The step
+form is what a system with other parties beside the loop needs
+(scheduler/whole4_la.lean: a lender; Linear PEB-1171 for the wake
+lists' half of the lists' safety, PEB-1165 for the pass's ranking),
+since its states are not ones the loop reaches alone.
+
 The one point that is not a table. Whole3 chooses the level before it
 takes the ticket; this program computes it after, from memory another
 CPU may still write. So the abstract CPU's `ep` cannot be a function
@@ -258,6 +267,10 @@ private theorem saved_step {s : Sys n} (h : SavedAt s) (k : Fin n) (v : Nat) :
   · have endPC : prog[(s.cpu k).pc]? = none := List.getElem?_eq_none (by rw [prog_length]; omega)
     rwa [step_none endPC]
 
+/-- In step form, of any state (see `refines_step`). -/
+theorem savedAt_step {s : Sys n} (h : SavedAt s) (k : Fin n) (v : Nat) :
+    SavedAt (step prog s k v) := saved_step h k v
+
 theorem saved_reach {s : Sys n} (hr : Reach prog (init n) s) : SavedAt s :=
   Reach.inv (P := SavedAt) (fun _ => Or.inl rfl) (fun _ k v h => saved_step h k v) hr
 
@@ -317,6 +330,12 @@ private theorem scan_step {s : Sys n} (h : ScanInv s) (hs : SavedAt s) (k : Fin 
       rw [step_none endPC]; exact h j
   · rw [step_cpu_other prog s k j v hj]; exact h j
 
+/-- The scan's invariant in step form: of any state that has it and
+whose saved contexts are at the entry, not only a reachable one
+(for the joined system of scheduler/whole4_la.lean; PEB-1171). -/
+theorem scanInv_step {s : Sys n} (h : ScanInv s) (hs : SavedAt s) (k : Fin n) (v : Nat) :
+    ScanInv (step prog s k v) := scan_step h hs k v
+
 theorem scan_reach {s : Sys n} (hr : Reach prog (init n) s) : ScanInv s := by
   induction hr with
   | refl => intro k hb; simp [init, scanBody] at hb
@@ -342,10 +361,11 @@ def ordinary (p : Nat) (ins : Instr) : Bool :=
 set_option maxRecDepth 100000 in
 theorem ordinary_tbl : allPcs prog 284 special.contains ordinary = true := by decide +kernel
 
-theorem ord_step {c a : Sys n} {e : Fin n → Nat} (k : Fin n) (v : Nat) {ins : Instr}
+theorem ord_step {c a : Sys n} {e : Fin n → Nat} {P : Sys n → Prop} (hP : ∀ (a : Sys n) (k : Fin n) (v : Nat), P a → P (step Whole3.prog a k v))
+    (k : Fin n) (v : Nat) {ins : Instr}
     (hi : prog[(c.cpu k).pc]? = some ins) (ho : ordinary (c.cpu k).pc ins = true)
-    (ha : Reach Whole3.prog (init n) a) (hrel : Rel e c a) :
-    ∃ a', Reach Whole3.prog (init n) a' ∧ Rel e (step prog c k v) a' := by
+    (ha : P a) (hrel : Rel e c a) :
+    ∃ a', P a' ∧ Rel e (step prog c k v) a' := by
   simp only [ordinary, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq, List.all_eq_true,
     beq_iff_eq] at ho
   obtain ⟨⟨⟨⟨hpl, hsm⟩, hd⟩, hda⟩, hst⟩ := ho
@@ -365,7 +385,7 @@ theorem ord_step {c a : Sys n} {e : Fin n → Nat} (k : Fin n) (v : Nat) {ins : 
       subst e; simp [Instr.readsKept] at hk
     have hepa : ((step Whole3.prog a k v).cpu k).l "ep" = (a.cpu k).l "ep" :=
       step_keeps_local Whole3.prog a k v hA' hnsA (by simpa using hda)
-    refine ⟨step Whole3.prog a k v, Reach.next k v ha, match_rel rm hrel.1 hi hm hA' hk,
+    refine ⟨step Whole3.prog a k v, hP _ k v ha, match_rel rm hrel.1 hi hm hA' hk,
       Level.step k hrel.2 (fun j hj => step_cpu_other prog c k j v hj)
         (fun j hj => step_cpu_other Whole3.prog a k j v hj) ?_⟩
     rw [hst'.1, hst'.2, hepc, hepa]; exact hrel.2 k
@@ -374,15 +394,16 @@ theorem ord_step {c a : Sys n} {e : Fin n → Nat} (k : Fin n) (v : Nat) {ins : 
 
 /-- The thread's assignment: Whole3's, and then its choice of the
 level, which takes the level given. -/
-theorem site_step {c a : Sys n} {e : Fin n → Nat} (k : Fin n) (v : Nat) {x : String}
+theorem site_step {c a : Sys n} {e : Fin n → Nat} {P : Sys n → Prop} (hP : ∀ (a : Sys n) (k : Fin n) (v : Nat), P a → P (step Whole3.prog a k v))
+    (k : Fin n) (v : Nat) {x : String}
     (hx : rm.keepL x = true)
     (hi : prog[(c.cpu k).pc]? = some (.assign "et" (.var x)))
     (hA3 : Whole3.prog[phi (c.cpu k).pc]? = some (.assign "et" (.var x)))
     (hB3 : Whole3.prog[phi (c.cpu k).pc + 1]? = some (.choose "ep" (.lit 4)))
     (hφ : phi ((c.cpu k).pc + 1) = phi (c.cpu k).pc + 2)
     (hu : undet ((c.cpu k).pc + 1) = true) (he : e k < 4)
-    (ha : Reach Whole3.prog (init n) a) (hrel : Rel e c a) :
-    ∃ a', Reach Whole3.prog (init n) a' ∧ Rel e (step prog c k v) a' := by
+    (ha : P a) (hrel : Rel e c a) :
+    ∃ a', P a' ∧ Rel e (step prog c k v) a' := by
   have hpa := rel_pc rm hrel.1 k
   have hA : Whole3.prog[(a.cpu k).pc]? = some (.assign "et" (.var x)) := by rw [hpa]; exact hA3
   have hB : Whole3.prog[(a.cpu k).pc + 1]? = some (.choose "ep" (.lit 4)) := by rw [hpa]; exact hB3
@@ -391,7 +412,7 @@ theorem site_step {c a : Sys n} {e : Fin n → Nat} (k : Fin n) (v : Nat) {x : S
   have hB' : Whole3.prog[((step Whole3.prog a k v).cpu k).pc]? = some (.choose "ep" (.lit 4)) := by
     rw [hpc1]; exact hB
   refine ⟨step Whole3.prog (step Whole3.prog a k v) k (e k),
-    Reach.next k (e k) (Reach.next k v ha), ?_, ?_⟩
+    hP _ k (e k) (hP _ k v ha), ?_, ?_⟩
   · refine data_skip_rel rm hrel.1 hi hA rfl (by simp) (by simp) (rel_g rm hrel.1) ?_ hB rfl
       (by simp) (by simp) hφ
     show rm.locals (upd (c.cpu k).l "et" ((c.cpu k).l x)) =
@@ -413,15 +434,15 @@ theorem site_step {c a : Sys n} {e : Fin n → Nat} (k : Fin n) (v : Nat) {x : S
 
 /-- The scan's end: this program's level is assigned, and the
 abstract state is the induction's at that level. -/
-theorem scan_end_step {c : Sys n} (k : Fin n) (v : Nat) {y : String}
+theorem scan_end_step {c : Sys n} {P : Sys n → Prop} (k : Fin n) (v : Nat) {y : String}
     (hi : prog[(c.cpu k).pc]? = some (.assign "ep" (.var y)))
     (hs : stutterOK rm (c.cpu k).pc (.assign "ep" (.var y)) = true)
     (hu : undet (c.cpu k).pc = true) (hu' : undet ((c.cpu k).pc + 1) = false)
     (hy : (c.cpu k).l y < 4)
     (ih : ∀ e : Fin n → Nat, (∀ j, e j < 4) →
-      ∃ a, Reach Whole3.prog (init n) a ∧ Rel e c a)
+      ∃ a, P a ∧ Rel e c a)
     (e : Fin n → Nat) (he : ∀ j, e j < 4) :
-    ∃ a', Reach Whole3.prog (init n) a' ∧ Rel e (step prog c k v) a' := by
+    ∃ a', P a' ∧ Rel e (step prog c k v) a' := by
   obtain ⟨a, ha, hrel⟩ := ih (upd e k ((c.cpu k).l y)) (fun j => by
     by_cases h : j = k
     · subst h; rw [upd_same]; exact hy
@@ -443,7 +464,8 @@ theorem scan_end_step {c : Sys n} (k : Fin n) (v : Nat) {y : String}
     rwa [upd_ne _ _ _ _ hj] at this
 
 /-- The section's read of the level, computed on both sides. -/
-theorem ei_step {c a : Sys n} {e : Fin n → Nat} (k : Fin n) (v : Nat)
+theorem ei_step {c a : Sys n} {e : Fin n → Nat} {P : Sys n → Prop} (hP : ∀ (a : Sys n) (k : Fin n) (v : Nat), P a → P (step Whole3.prog a k v))
+    (k : Fin n) (v : Nat)
     (hi : prog[(c.cpu k).pc]? =
       some (.assign "ei" (.add (.mul (.var "eq") (.lit 4)) (.var "ep"))))
     (hA3 : Whole3.prog[phi (c.cpu k).pc]? =
@@ -451,13 +473,13 @@ theorem ei_step {c a : Sys n} {e : Fin n → Nat} (k : Fin n) (v : Nat)
     (hφ : phi ((c.cpu k).pc + 1) = phi (c.cpu k).pc + 1)
     (hd : det (c.cpu k).pc = true) (hd' : det ((c.cpu k).pc + 1) = true)
     (hu' : undet ((c.cpu k).pc + 1) = false)
-    (ha : Reach Whole3.prog (init n) a) (hrel : Rel e c a) :
-    ∃ a', Reach Whole3.prog (init n) a' ∧ Rel e (step prog c k v) a' := by
+    (ha : P a) (hrel : Rel e c a) :
+    ∃ a', P a' ∧ Rel e (step prog c k v) a' := by
   have hA : Whole3.prog[(a.cpu k).pc]? =
       some (.assign "ei" (.add (.mul (.var "eq") (.lit 4)) (.var "ep"))) := by
     rw [rel_pc rm hrel.1 k]; exact hA3
   have hep := (hrel.2 k).2 hd
-  refine ⟨step Whole3.prog a k v, Reach.next k v ha, ?_, ?_⟩
+  refine ⟨step Whole3.prog a k v, hP _ k v ha, ?_, ?_⟩
   · refine data_rel rm hrel.1 hi hA rfl (by simp) (by simp) (rel_g rm hrel.1) ?_ hφ
     show rm.locals (upd (c.cpu k).l "ei" ((c.cpu k).l "eq" * 4 + (c.cpu k).l "ep")) =
       rm.locals (upd (a.cpu k).l "ei" ((a.cpu k).l "eq" * 4 + (a.cpu k).l "ep"))
@@ -475,7 +497,8 @@ theorem ei_step {c a : Sys n} {e : Fin n → Nat} (k : Fin n) (v : Nat)
 
 /-- The level's store: Whole3's, and then its store of `qof`, which
 this program made at the section's start. -/
-theorem qlv_step {c a : Sys n} {e : Fin n → Nat} (k : Fin n) (v : Nat)
+theorem qlv_step {c a : Sys n} {e : Fin n → Nat} {P : Sys n → Prop} (hP : ∀ (a : Sys n) (k : Fin n) (v : Nat), P a → P (step Whole3.prog a k v))
+    (k : Fin n) (v : Nat)
     (hi : prog[(c.cpu k).pc]? = some (.store (Ref.at "qlv" (.var "et")) (.var "ep")))
     (hA3 : Whole3.prog[phi (c.cpu k).pc]? =
       some (.store (Ref.at "qlv" (.var "et")) (.var "ep")))
@@ -484,8 +507,8 @@ theorem qlv_step {c a : Sys n} {e : Fin n → Nat} (k : Fin n) (v : Nat)
     (hφ : phi ((c.cpu k).pc + 1) = phi (c.cpu k).pc + 2)
     (hd : det (c.cpu k).pc = true) (hd' : det ((c.cpu k).pc + 1) = false)
     (hu' : undet ((c.cpu k).pc + 1) = false)
-    (ha : Reach Whole3.prog (init n) a) (hrel : Rel e c a) :
-    ∃ a', Reach Whole3.prog (init n) a' ∧ Rel e (step prog c k v) a' := by
+    (ha : P a) (hrel : Rel e c a) :
+    ∃ a', P a' ∧ Rel e (step prog c k v) a' := by
   have hpa := rel_pc rm hrel.1 k
   have hA : Whole3.prog[(a.cpu k).pc]? =
       some (.store (Ref.at "qlv" (.var "et")) (.var "ep")) := by rw [hpa]; exact hA3
@@ -494,7 +517,7 @@ theorem qlv_step {c a : Sys n} {e : Fin n → Nat} (k : Fin n) (v : Nat)
     rw [hpa]; exact hB3
   have hep := (hrel.2 k).2 hd
   refine ⟨step Whole3.prog (step Whole3.prog a k v) k v,
-    Reach.next k v (Reach.next k v ha), ?_, ?_⟩
+    hP _ k v (hP _ k v ha), ?_, ?_⟩
   · refine data_skip_rel rm hrel.1 hi hA rfl (by simp) (by simp) ?_ (rel_locals rm hrel.1 k).symm
       hB rfl (by simp) (by simp) hφ
     show rm.store (c.g.set "qlv" ((c.cpu k).l "et") ((c.cpu k).l "ep")) =
@@ -515,6 +538,117 @@ theorem special_cases : ∀ p ∈ special,
     (p = 54 ∨ p = 59 ∨ p = 114 ∨ p = 119 ∨ p = 251 ∨ p = 256) ∨
     (p = 60 ∨ p = 120 ∨ p = 257) ∨ (p = 71 ∨ p = 131 ∨ p = 268) := by decide
 
+/-- **One step of the loop is matched by the loop before it,
+whatever levels are still to be computed**: the refinement in STEP
+FORM. `P` is any property of the abstract side that a step of
+Whole3's program keeps; for `P` "Whole3's program reaches it" this
+is the induction step of `refines_all`, whose statement is
+unchanged. Its hypotheses on the concrete state are the three side
+invariants the closed theorem took from reachability (`SavedAt`,
+`ScanInv`, a scan's base a level), so the theorem is of ANY state
+that has them and is related, not only of a state the loop reaches
+by itself.
+
+What uses the step form (so that nobody takes it for dead weight):
+the wake lists' half of the lists' safety with a lender beside the
+loop (Linear PEB-1171), where a state of the joined system is not a
+state the loop reaches alone and Whole3's wake-list invariant must
+be carried through each step of the loop, a lender's step being
+another case; and the pass's ranking with lenders (PEB-1165), which
+reads that invariant across the same relation. -/
+theorem refines_step {P : Sys n → Prop}
+    (hP : ∀ (a : Sys n) (k : Fin n) (v : Nat), P a → P (step Whole3.prog a k v))
+    {c : Sys n} (hsv : SavedAt c) (hsc : ScanInv c)
+    (hbs : ∀ k, (c.cpu k).l "ebs" < RunQueue3.NPRIO)
+    (ih : ∀ e : Fin n → Nat, (∀ j, e j < 4) → ∃ a, P a ∧ Rel e c a) (k : Fin n) (v : Nat) :
+    ∀ e : Fin n → Nat, (∀ j, e j < 4) → ∃ a, P a ∧ Rel e (step prog c k v) a := by
+  intro e he
+  by_cases bound : (c.cpu k).pc < 284
+  · by_cases sp : special.contains (c.cpu k).pc = true
+    · have hbs := hbs k
+      rcases special_cases _ (by simpa using sp) with hp | hp | hp | hp | hp | hp
+      · -- 28: the context prepared
+        obtain ⟨a, ha, hrel⟩ := ih e he
+        have hi : prog[(c.cpu k).pc]? = some (.ctxinit (.var "t") 217) := by
+          rw [hp, prog_eq]; rfl
+        have hA : Whole3.prog[(a.cpu k).pc]? = some (.ctxinit (.var "t") 193) := by
+          rw [rel_pc rm hrel.1 k, hp, Whole3.prog_eq]; rfl
+        refine ⟨step Whole3.prog a k v, hP _ k v ha,
+          ctxinit_rel rm hrel.1 hi hA (by decide) (by decide) (by rw [hp]; decide),
+          Level.step k hrel.2 (fun j hj => step_cpu_other prog c k j v hj)
+            (fun j hj => step_cpu_other Whole3.prog a k j v hj) ?_⟩
+        have hpc : ((step prog c k v).cpu k).pc = 29 := by
+          step_simp hp prog_eq with [progL]
+          simp [upd_same]
+        rw [hpc]; simp [undet, det]
+      · -- 216: the switch
+        obtain ⟨a, ha, hrel⟩ := ih e he
+        have hi : prog[(c.cpu k).pc]? = some (.switch (.var "cur") (.var "next")) := by
+          rw [hp, prog_eq]; rfl
+        have hA : Whole3.prog[(a.cpu k).pc]? = some (.switch (.var "cur") (.var "next")) := by
+          rw [rel_pc rm hrel.1 k, hp, Whole3.prog_eq]; rfl
+        refine ⟨step Whole3.prog a k v, hP _ k v ha,
+          switch_rel rm hrel.1 hi hA (by decide) (by decide) (by rw [hp]; decide),
+          Level.step k hrel.2 (fun j hj => step_cpu_other prog c k j v hj)
+            (fun j hj => step_cpu_other Whole3.prog a k j v hj) ?_⟩
+        have hpc : ((step prog c k v).cpu k).pc = 0 ∨ ((step prog c k v).cpu k).pc = 217 := by
+          step_simp hp prog_eq with [progL]
+          simp only [upd_same, upd_apply]
+          split
+          · exact Or.inr rfl
+          · exact hsv _
+        rcases hpc with e0 | e0 <;> rw [e0] <;> simp [undet, det]
+      · -- the thread's assignment
+        obtain ⟨a, ha, hrel⟩ := ih e he
+        rcases hp with hp | hp | hp
+        · exact site_step hP k v (x := "t") (by decide) (by rw [hp, prog_eq]; rfl)
+            (by rw [hp, Whole3.prog_eq]; rfl) (by rw [hp, Whole3.prog_eq]; rfl)
+            (by rw [hp]; decide) (by rw [hp]; decide) (he k) ha hrel
+        · exact site_step hP k v (x := "wc") (by decide) (by rw [hp, prog_eq]; rfl)
+            (by rw [hp, Whole3.prog_eq]; rfl) (by rw [hp, Whole3.prog_eq]; rfl)
+            (by rw [hp]; decide) (by rw [hp]; decide) (he k) ha hrel
+        · exact site_step hP k v (x := "p") (by decide) (by rw [hp, prog_eq]; rfl)
+            (by rw [hp, Whole3.prog_eq]; rfl) (by rw [hp, Whole3.prog_eq]; rfl)
+            (by rw [hp]; decide) (by rw [hp]; decide) (he k) ha hrel
+      · -- the scan's ends
+        have hsq : scanBody (c.cpu k).pc = true → (c.cpu k).l "esq" < 4 := fun hb => by
+          have := hsc k hb
+          simp only [RunQueue3.NPRIO] at hbs
+          omega
+        rcases hp with hp | hp | hp | hp | hp | hp
+        · exact scan_end_step k v (y := "esq") (by rw [hp, prog_eq]; rfl) (by rw [hp]; decide)
+            (by rw [hp]; decide) (by rw [hp]; decide) (hsq (by rw [hp]; decide)) ih e he
+        · exact scan_end_step k v (y := "ebs") (by rw [hp, prog_eq]; rfl) (by rw [hp]; decide)
+            (by rw [hp]; decide) (by rw [hp]; decide) hbs ih e he
+        · exact scan_end_step k v (y := "esq") (by rw [hp, prog_eq]; rfl) (by rw [hp]; decide)
+            (by rw [hp]; decide) (by rw [hp]; decide) (hsq (by rw [hp]; decide)) ih e he
+        · exact scan_end_step k v (y := "ebs") (by rw [hp, prog_eq]; rfl) (by rw [hp]; decide)
+            (by rw [hp]; decide) (by rw [hp]; decide) hbs ih e he
+        · exact scan_end_step k v (y := "esq") (by rw [hp, prog_eq]; rfl) (by rw [hp]; decide)
+            (by rw [hp]; decide) (by rw [hp]; decide) (hsq (by rw [hp]; decide)) ih e he
+        · exact scan_end_step k v (y := "ebs") (by rw [hp, prog_eq]; rfl) (by rw [hp]; decide)
+            (by rw [hp]; decide) (by rw [hp]; decide) hbs ih e he
+      · -- the section's read of the level
+        obtain ⟨a, ha, hrel⟩ := ih e he
+        rcases hp with hp | hp | hp
+        all_goals
+          exact ei_step hP k v (by rw [hp, prog_eq]; rfl) (by rw [hp, Whole3.prog_eq]; rfl)
+            (by rw [hp]; decide) (by rw [hp]; decide) (by rw [hp]; decide) (by rw [hp]; decide)
+            ha hrel
+      · -- the level's store
+        obtain ⟨a, ha, hrel⟩ := ih e he
+        rcases hp with hp | hp | hp
+        all_goals
+          exact qlv_step hP k v (by rw [hp, prog_eq]; rfl) (by rw [hp, Whole3.prog_eq]; rfl)
+            (by rw [hp, Whole3.prog_eq]; rfl) (by rw [hp]; decide) (by rw [hp]; decide)
+            (by rw [hp]; decide) (by rw [hp]; decide) ha hrel
+    · obtain ⟨a, ha, hrel⟩ := ih e he
+      obtain ⟨ins, hi, ho⟩ := allPcs_get ordinary_tbl bound (by simpa using sp)
+      exact ord_step hP k v hi ho ha hrel
+  · have endPC : prog[(c.cpu k).pc]? = none :=
+      List.getElem?_eq_none (by rw [prog_length]; omega)
+    rw [step_none endPC]; exact ih e he
+
 /-- **Whole4 refines Whole3, whatever levels are still to be
 computed.** For every assignment `e` of a level to each CPU, every
 state this program reaches is related to a state Whole3's program
@@ -531,94 +665,9 @@ theorem refines_all {c : Sys n} (hr : Reach prog (init n) c) :
       · funext t; simp [RMap.absS, RMap.projS, RMap.absT, RMap.projT, init, rm, phi]
     · simp [init, undet, det]
   | @next c k v hr ih =>
-    intro e he
-    by_cases bound : (c.cpu k).pc < 284
-    · by_cases sp : special.contains (c.cpu k).pc = true
-      · have hsv := saved_reach hr
-        have hsc := scan_reach hr
-        have hbs := scan_base_lt hr k
-        rcases special_cases _ (by simpa using sp) with hp | hp | hp | hp | hp | hp
-        · -- 28: the context prepared
-          obtain ⟨a, ha, hrel⟩ := ih e he
-          have hi : prog[(c.cpu k).pc]? = some (.ctxinit (.var "t") 217) := by
-            rw [hp, prog_eq]; rfl
-          have hA : Whole3.prog[(a.cpu k).pc]? = some (.ctxinit (.var "t") 193) := by
-            rw [rel_pc rm hrel.1 k, hp, Whole3.prog_eq]; rfl
-          refine ⟨step Whole3.prog a k v, Reach.next k v ha,
-            ctxinit_rel rm hrel.1 hi hA (by decide) (by decide) (by rw [hp]; decide),
-            Level.step k hrel.2 (fun j hj => step_cpu_other prog c k j v hj)
-              (fun j hj => step_cpu_other Whole3.prog a k j v hj) ?_⟩
-          have hpc : ((step prog c k v).cpu k).pc = 29 := by
-            step_simp hp prog_eq with [progL]
-            simp [upd_same]
-          rw [hpc]; simp [undet, det]
-        · -- 216: the switch
-          obtain ⟨a, ha, hrel⟩ := ih e he
-          have hi : prog[(c.cpu k).pc]? = some (.switch (.var "cur") (.var "next")) := by
-            rw [hp, prog_eq]; rfl
-          have hA : Whole3.prog[(a.cpu k).pc]? = some (.switch (.var "cur") (.var "next")) := by
-            rw [rel_pc rm hrel.1 k, hp, Whole3.prog_eq]; rfl
-          refine ⟨step Whole3.prog a k v, Reach.next k v ha,
-            switch_rel rm hrel.1 hi hA (by decide) (by decide) (by rw [hp]; decide),
-            Level.step k hrel.2 (fun j hj => step_cpu_other prog c k j v hj)
-              (fun j hj => step_cpu_other Whole3.prog a k j v hj) ?_⟩
-          have hpc : ((step prog c k v).cpu k).pc = 0 ∨ ((step prog c k v).cpu k).pc = 217 := by
-            step_simp hp prog_eq with [progL]
-            simp only [upd_same, upd_apply]
-            split
-            · exact Or.inr rfl
-            · exact hsv _
-          rcases hpc with e0 | e0 <;> rw [e0] <;> simp [undet, det]
-        · -- the thread's assignment
-          obtain ⟨a, ha, hrel⟩ := ih e he
-          rcases hp with hp | hp | hp
-          · exact site_step k v (x := "t") (by decide) (by rw [hp, prog_eq]; rfl)
-              (by rw [hp, Whole3.prog_eq]; rfl) (by rw [hp, Whole3.prog_eq]; rfl)
-              (by rw [hp]; decide) (by rw [hp]; decide) (he k) ha hrel
-          · exact site_step k v (x := "wc") (by decide) (by rw [hp, prog_eq]; rfl)
-              (by rw [hp, Whole3.prog_eq]; rfl) (by rw [hp, Whole3.prog_eq]; rfl)
-              (by rw [hp]; decide) (by rw [hp]; decide) (he k) ha hrel
-          · exact site_step k v (x := "p") (by decide) (by rw [hp, prog_eq]; rfl)
-              (by rw [hp, Whole3.prog_eq]; rfl) (by rw [hp, Whole3.prog_eq]; rfl)
-              (by rw [hp]; decide) (by rw [hp]; decide) (he k) ha hrel
-        · -- the scan's ends
-          have hsq : scanBody (c.cpu k).pc = true → (c.cpu k).l "esq" < 4 := fun hb => by
-            have := hsc k hb
-            simp only [RunQueue3.NPRIO] at hbs
-            omega
-          rcases hp with hp | hp | hp | hp | hp | hp
-          · exact scan_end_step k v (y := "esq") (by rw [hp, prog_eq]; rfl) (by rw [hp]; decide)
-              (by rw [hp]; decide) (by rw [hp]; decide) (hsq (by rw [hp]; decide)) ih e he
-          · exact scan_end_step k v (y := "ebs") (by rw [hp, prog_eq]; rfl) (by rw [hp]; decide)
-              (by rw [hp]; decide) (by rw [hp]; decide) hbs ih e he
-          · exact scan_end_step k v (y := "esq") (by rw [hp, prog_eq]; rfl) (by rw [hp]; decide)
-              (by rw [hp]; decide) (by rw [hp]; decide) (hsq (by rw [hp]; decide)) ih e he
-          · exact scan_end_step k v (y := "ebs") (by rw [hp, prog_eq]; rfl) (by rw [hp]; decide)
-              (by rw [hp]; decide) (by rw [hp]; decide) hbs ih e he
-          · exact scan_end_step k v (y := "esq") (by rw [hp, prog_eq]; rfl) (by rw [hp]; decide)
-              (by rw [hp]; decide) (by rw [hp]; decide) (hsq (by rw [hp]; decide)) ih e he
-          · exact scan_end_step k v (y := "ebs") (by rw [hp, prog_eq]; rfl) (by rw [hp]; decide)
-              (by rw [hp]; decide) (by rw [hp]; decide) hbs ih e he
-        · -- the section's read of the level
-          obtain ⟨a, ha, hrel⟩ := ih e he
-          rcases hp with hp | hp | hp
-          all_goals
-            exact ei_step k v (by rw [hp, prog_eq]; rfl) (by rw [hp, Whole3.prog_eq]; rfl)
-              (by rw [hp]; decide) (by rw [hp]; decide) (by rw [hp]; decide) (by rw [hp]; decide)
-              ha hrel
-        · -- the level's store
-          obtain ⟨a, ha, hrel⟩ := ih e he
-          rcases hp with hp | hp | hp
-          all_goals
-            exact qlv_step k v (by rw [hp, prog_eq]; rfl) (by rw [hp, Whole3.prog_eq]; rfl)
-              (by rw [hp, Whole3.prog_eq]; rfl) (by rw [hp]; decide) (by rw [hp]; decide)
-              (by rw [hp]; decide) (by rw [hp]; decide) ha hrel
-      · obtain ⟨a, ha, hrel⟩ := ih e he
-        obtain ⟨ins, hi, ho⟩ := allPcs_get ordinary_tbl bound (by simpa using sp)
-        exact ord_step k v hi ho ha hrel
-    · have endPC : prog[(c.cpu k).pc]? = none :=
-        List.getElem?_eq_none (by rw [prog_length]; omega)
-      rw [step_none endPC]; exact ih e he
+    exact refines_step (P := fun a => Reach Whole3.prog (init n) a)
+      (fun _ k v h => Reach.next k v h) (saved_reach hr) (scan_reach hr)
+      (fun k => scan_base_lt hr k) ih k v
 
 /-- **Whole4 refines Whole3.** Every state the running loop reaches
 projects onto a state the loop before it reaches: the same lock

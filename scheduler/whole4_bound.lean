@@ -87,6 +87,12 @@ private theorem priority_step (s : Sys n) (k : Fin n) (v : Nat) (h : PriorityInv
           simp only [upd_apply]; split <;> simp_all only [h.cpus, h.saved]
       | _ => exact absurd rfl plain
 
+/-- The base's invariant in step form: of any state that has it, not
+only one the loop reaches alone (for the joined system of
+scheduler/whole4_la.lean; Linear PEB-1171, PEB-1165). -/
+theorem priorityInv_step (s : Sys n) (k : Fin n) (v : Nat) (h : PriorityInv s) :
+    PriorityInv (step prog s k v) := priority_step s k v h
+
 theorem priority_reach {s : Sys n} (hr : Reach prog (init n) s) : PriorityInv s := by
   have base : 0 < RunQueue3.NPRIO := by decide
   exact Reach.inv (P := PriorityInv) ⟨fun _ => base, fun _ => ⟨base, base⟩, fun _ => ⟨base, base⟩⟩
