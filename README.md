@@ -1028,6 +1028,10 @@ Map of the source tree:
                          _fair)
       whole4_jx.lean     the reschedule interrupt with lenders: the
                          discipline and five statements
+      whole4_jz.lean     their proofs (joint_listed_sent,
+                         joint_wake_enter_bounded, _work_bounded,
+                         joint_listed_enter_bounded,
+                         joint_wake_enter_fair)
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

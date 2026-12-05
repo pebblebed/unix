@@ -9,7 +9,8 @@ THE RESCHEDULE INTERRUPT WITH LENDERS BESIDE THE LOOP: WHAT IS TO BE
 PROVED (Linear PEB-1179). STATEMENTS ONLY, as scheduler/whole4_jr.lean's
 are: the discipline over the joined system and five statements.
 NOTHING IN THIS FILE IS A THEOREM but that the discipline stops
-nobody (`jresched_total`). The system is scheduler/whole4_la.lean's
+nobody (`jresched_total`); the five are proved in
+scheduler/whole4_jz.lean. The system is scheduler/whole4_la.lean's
 (`Joint n m`); the count is whole4_jq.lean's (`jact`).
 
 scheduler/loop_ipi4.lean has these five of the loop ALONE.

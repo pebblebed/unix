@@ -194,8 +194,13 @@ liveness with lenders, that while a CPU's queue has a head and the
 CPU has claimed none those it waits on take at most LIVE_MAX_L
 (n + m) TS steps, a thread just claimed is RUNNING, and the pop
 holds the head of the best list that is not empty (whole4_jt.lean's
-six statements; whole4_ju.lean and whole4_jv.lean; PEB-1179);
-none of this is counted as proved on this page yet. Of the lists, WHAT IS
+six statements; whole4_ju.lean and whole4_jv.lean; PEB-1179); and
+the reschedule interrupt's five with lenders, that a CPU with a
+thread listed has its clock running or is in its drain and is at
+its pass's entry within SCHED_MAX_L (n + m) + IPI + WORK_L (n + m)
++ 1 steps of those it waits on (whole4_jx.lean's statements;
+whole4_jz.lean; PEB-1179); none of this is counted as proved on
+this page yet. Of the lists, WHAT IS
 PROVED (PEB-1171) is written down in the joined system's own
 terms as definitions (whole4_lq.lean, QueuesSound:
 the lists are lists, tail word and back links with them; the
