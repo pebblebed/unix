@@ -48,8 +48,8 @@ calibration's panic on an overloaded host is mended by
 a longer try (`[PEB-1185]`, `72514f1`); on such a host
 its rule took a long period in 13 boots of 100, and a
 rule that stops early only on a quiet host is landed
-(`[PEB-1189]`, `1ba4c12`, being counted on the real
-kernel).
+(`[PEB-1189]`, `1ba4c12`; the real kernel there: one
+long period in 433 boots, the owner's to weigh).
 Found on the way and mended: the tick judged a running
 thread by the level it was queued at (`[PEB-1169]`).
 Lending mended the inversion that hung `t_storm`
@@ -302,7 +302,17 @@ carry) when used.
   92 of 120. Not promised, and the arch page says so:
   a host that takes the CPU often enough, by stretches
   alike enough, can still have a long period taken.
-  Being counted on the real kernel under that load. No counted
+  COUNTED on the real kernel under that load, 433
+  boots: no panic; 18 stopped at five; one took a
+  period 7 parts in 100 long (none of its 64 clean,
+  its two smallest alike), the rest within 624957 to
+  625300. On the less loaded host, 141 boots: 111
+  stopped at five, none long. So 13 in 100 became 1
+  in 433; what is left no test of agreement sees.
+  Taken as a limit of the bench and written on the
+  arch page; a second check over two window lengths,
+  panicking when they are not in proportion, is the
+  owner's to ask for (the issue stays open). No counted
   catch of this
   fault had a wrong count. On a loaded host the old order
   was more than 1 part in 100 off in 1,031 boots of
@@ -383,7 +393,7 @@ carry) when used.
   never had for RUNNING; a BLOCKED one is in none, which
   is what a wake's compare-and-swap that wins finds. So:
   at least one place and, but for three named overlaps on
-  one CPU, at most one. Not said (`[PEB-1178]`, low): a
+  one CPU, at most one. Proved since (`[PEB-1178]`): a
   thread in a wake's hand or on a wake list is WAKING; a
   held thread is RUNNING. About 3.6 working days of the 6
   to 9.5 first sized. Closed; the pages count it and name
@@ -491,14 +501,23 @@ carry) when used.
   pass's or an arrival's enqueue's bound, and how many
   follow one another is NOT bounded; the list proof's
   relation carries the lent layer's invariant, `InvL`);
-  the state word says where a thread is (`[PEB-1178]`:
-  a held thread is RUNNING, `e81245e`; statements for
-  the rest, `499918e`: in a wake's hand or on the wake
-  lists WAKING, in an enqueue's hand WAKING or RUNNING
-  by its site, the places of a RUNNING thread exact;
-  proved in the session's tree, not landed);
-  the by-level bound, whose
-  arrivals budget changes meaning (`[PEB-1181]`); the
+  the state word says where a thread is (`[PEB-1178]`,
+  DONE, `e81245e`, `c8db69c`, `8ba8181`: a held thread
+  is RUNNING; in a wake's hand or on the wake lists
+  WAKING; in an enqueue's hand WAKING or RUNNING by
+  its site; idle, in a slot, or in a pick's hand past
+  its claim RUNNING; every thread in a stated place).
+  IN HAND, statements agreed, no proof yet
+  (`[PEB-1181]`): the by-level bound with lenders,
+  PER STAY on a level's list. A stay ends by a pick
+  or by a lender's move to another level's list (a
+  lender relinks only when the level differs, never
+  to the tail of the same list), within PRIO_MAX_L of
+  the arrivals budget LEFT at better levels, the
+  budget a hypothesis as before. NOT SAID: a bound on
+  the whole wait across moves (how many follow one
+  another is not bounded, as above); more than NCPU;
+  x86-TSO. The
   drain alone (DONE `5f380c3`, `joint_drain_bounded`,
   DRAIN_MAX_L (n + m) on any schedule, by a twin lemma
   in `model/Actors.lean`); open under `[PEB-1183]`,

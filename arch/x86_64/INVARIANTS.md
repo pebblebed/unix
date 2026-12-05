@@ -3407,10 +3407,14 @@ establishes is taken as an axiom by everything that runs after it.
     period not clean in 37 boots of 517 there, to twice too long,
     none short; this rule, replayed on those boots' recorded
     measurements, in none, and in none of 120 on a host less
-    loaded. NOT PROMISED: a host that takes the CPU from the
-    measurement often enough, by stretches alike enough, can still
-    have a long period taken; every bound in periods T then holds
-    in periods and a period is long. Hardware has no such host;
+    loaded; the kernel with this rule, booted on that host, in 1
+    boot of 433 (7 parts in 100 long: none of its 64 measurements
+    was clean and its two smallest agreed), none short, no panic,
+    and in none of 141 on a host less loaded. NOT PROMISED: a host
+    that takes the CPU from the measurement often enough, by
+    stretches alike enough, can still have a long period taken (it
+    has been seen, the once above); every bound in periods T then
+    holds in periods and a period is long. Hardware has no such host;
     there the stretch is a system-management interrupt's.
     (History. PEB-1175: with one measurement, a boot on a loaded
     host ran with a tick nineteen times too long; with the count
