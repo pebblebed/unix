@@ -36,7 +36,8 @@
 #
 # From the repository root:
 #   python3 concurrency/gatelock2_sim.py [runs] [n=4] [steps=N]
-#       [seed=N] [stall=P] [deep] [flat] [inv] [waive] [w4] [wvlog]
+#       [seed=N] [stall=P] [deep] [flat] [inv] [waive] [w4] [w4lit]
+#       [wvlog]
 #       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
@@ -67,6 +68,16 @@
 #             ahead of the waiter after it, less the threads ahead
 #             of it at the state (`ahead`), is at most 2. Printed:
 #             that figure's largest value in each wait, counted.
+#             A waiter a walker has unlinked and not yet linked
+#             again is on no list; the threads ahead of it are then
+#             counted as the whole queue.
+#   w4lit     the same with that waiter's threads ahead read as 0,
+#             which is what `AheadLe` says as it stands (vacuous off
+#             every list). MUST FAIL: `1 w4lit n=8 seed=9012
+#             steps=300000`, at step 181556, has a
+#             waiter moved from level 3 to level 1 behind four
+#             threads, which then take the lock: 4 takings after the
+#             state, 1 link ahead (its own), R read 0.
 #   wvlog     print each waive: who, of whom, where both stand.
 # `sched=lostretake`: thread 1 releases lock 1 and reads the flag
 # clear; thread 3 enrols and lends to thread 1, the gate's thread
@@ -121,7 +132,8 @@ for o in OPTS:
     if o.startswith('sched='): SCHED = o[6:]
 DEEP = 'deep' in OPTS
 WAIVE = 'waive' in OPTS
-W4 = 'w4' in OPTS
+W4LIT = 'w4lit' in OPTS
+W4 = 'w4' in OPTS or W4LIT
 W4H = {}
 INVCL = None
 if 'inv' in OPTS:
@@ -640,14 +652,18 @@ def check(s, n, stats):
 
 def ahead(g, l, tau):
     """`p + better s l q` for the thread's place (q, p) on lock l's
-    queue, as concurrency/gatelock2_ws.lean's `AheadLe` counts it; 0
-    for a thread on no level's list."""
+    queue, as concurrency/gatelock2_ws.lean's `AheadLe` counts it.
+    A thread on no level's list: 0 once popped; while enrolled (a
+    walker has unlinked it and not yet linked it again) the whole
+    queue, which `AheadLe` AS STATED does not say: it is vacuous
+    there, and with `w4lit`, which reads it so, W4 fails."""
     tq = g.get(('lts', l), 0); before = 0
     for q in range(NPRIO):
         lev = []; t = g.get(('head', tq * NPRIO + q), 0)
         while t and len(lev) < 64: lev.append(t); t = g.get(('tnext', t), 0)
         if tau in lev: return before + lev.index(tau)
         before += len(lev)
+    if not W4LIT and g.get(('on', tau), 0) == l: return before   # mid-move: the whole queue
     return 0
 
 def waits_lost(s, w):
@@ -982,6 +998,17 @@ def selftest():
     r = subprocess.run(me + ['10', 'inv', 'noshadow'], capture_output=True, text=True)
     good = r.returncode == 1 and 'G: Gate.' in r.stdout
     print(('ok   ' if good else 'BAD  ') + 'inv noshadow: ' + r.stdout.strip().splitlines()[0][:150])
+    ok = ok and good
+    # W4 as the simulator counts it holds on the run that W4 with
+    # `AheadLe` read literally fails on.
+    w4 = ['1', 'n=8', 'seed=9012', 'steps=182000']
+    r = subprocess.run(me + w4 + ['w4'], capture_output=True, text=True)
+    good = r.returncode == 0
+    print(('ok   ' if good else 'BAD  ') + 'w4, seed 9012: ' + r.stdout.strip().splitlines()[-2][:150])
+    ok = ok and good
+    r = subprocess.run(me + w4 + ['w4lit'], capture_output=True, text=True)
+    good = r.returncode == 1 and 'W4: thread 2 on lock 1' in r.stdout
+    print(('ok   ' if good else 'BAD  ') + 'w4lit, seed 9012: ' + r.stdout.strip().splitlines()[0][:150])
     ok = ok and good
     for name, want in EXPECT.items():
         for var in ('', SCHED_VAR.get(name, name)):
