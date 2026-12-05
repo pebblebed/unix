@@ -699,8 +699,8 @@ Linear and `doc/plan-board.html`):
    lock's tenure (`preemptionBounded` is `notBacked`); the futex
    same-word scan, at most `8 * THREADS_MAX + 4` steps with
    preemption off, is now its largest term (`[PEB-1148]`).
-7. **Priority lending switch (`[PEB-1099]`, switched in, two
-   pieces left)**: since `f9e9edf` (2026-12-04) the kernel's
+7. **Priority lending switch (`[PEB-1099]`, switched in; the
+   clean-up's last edits in hand)**: since `f9e9edf` (2026-12-04) the kernel's
    lock is `concurrency/lendlock2.c`, emitted from
    `lendlock2.lean`; `adaptive.c`, `turnstile.c` and their
    generators are gone, `adaptive.lean` and `turnstile.lean`
@@ -723,13 +723,18 @@ Linear and `doc/plan-board.html`):
    bound. The count's clear and the worst-count word are
    trusted C, read and not proved (the clear's axiom line
    cited a theorem for a fact only read; said since
-   `4876f05`, a theorem with `[PEB-1171]`). Next, in flight, in this
-   order: the run queue's lists with a lender and the loop
-   together (`[PEB-1171]`, proved), then, in flight, `[PEB-1165]`,
-   the pass's bound with a lender beside (6 days; the
-   lender's masked tenure is 69). Then
-   clean-up (one copy of duplicated helpers, stale prose,
-   the `lend.lean` rename). What the switch assumes
+   `4876f05`, a theorem with `[PEB-1171]`). Done after it:
+   the run queue's lists with a lender and the loop
+   together (`[PEB-1171]`); the pass's bound with a lender
+   beside (`[PEB-1165]`, proved; its figures held for the
+   owner). The clean-up: helpers merged and ten headers
+   reworded (`ccb2fbf`), dead functions removed
+   (`277c4a9`); the rest of the stale prose and two more
+   helpers in hand. LEFT, not clean-up (`[PEB-1191]`):
+   helpers whose sharing changes a cited statement or an
+   emitted file; thirty tactic macros of one name and two
+   bodies; and the `lend.lean` rename, either reading of
+   which moves emitted bytes. What the switch assumes
    or weakens, each said in `INVARIANTS.md`: the clients'
    x86-TSO theorems are of the previous bodies (`[PEB-1125]`
    pt. 2); the lock's bounds SC only (`[PEB-1140]`); the join

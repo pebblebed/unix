@@ -176,7 +176,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-12-05, 12:54 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-12-05, 12:59 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>34</b><span>items built, 9 with open parts</span></div>
     <div class="stat"><b>2</b><span>rows in flight, of 37 open (80 pieces of work)</span></div>
@@ -341,7 +341,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 
   <div class="lanes" style="margin-top:14px">
 <section class="lane" aria-labelledby="lane-Y">
-<div class="lanehead"><h3 id="lane-Y">Synchronisation</h3><p>The adaptive lock is called by a written contract (PEB-1115) and sealed (PEB-1124, 26 November): a change to its code proves no client&#x27;s invariant again. Since 28 November it also breaks no hand-written line above the lock, and the real priority-lending lock is proved to fit behind the same contract. By 30 November both of the lending lock&#x27;s promises were theorems of that same code, each with limits that were filed as their own work. Two of those landed on 2 December: the two halves of the lending promise are joined in one statement, and the acquire bound now covers a holder that is itself waiting for another lock. What is left is a decision for the owner (the lock lets a newcomer pass a waiter), the bound&#x27;s size, and x86&#x27;s memory model. Lending is still off in the kernel.</p><span class="lanecount">7 rows</span></div>
+<div class="lanehead"><h3 id="lane-Y">Synchronisation</h3><p>The adaptive lock is called by a written contract (PEB-1115) and sealed (PEB-1124, 26 November): a change to its code proves no client&#x27;s invariant again. Since 28 November it also breaks no hand-written line above the lock, and the real priority-lending lock is proved to fit behind the same contract. By 30 November both of the lending lock&#x27;s promises were theorems of that same code, each with limits that were filed as their own work. Two of those landed on 2 December: the two halves of the lending promise are joined in one statement, and the acquire bound now covers a holder that is itself waiting for another lock. Lending has been ON in the kernel since 4 December: the lock the kernel links is the lending lock, emitted from its proved model. The question of a newcomer passing a waiter was decided by the owner on 2 to 4 December (the lock hands off, by a gate word, with one change to close a hole); that work is the next large piece and starts in a fresh session. Still open: the bound&#x27;s size, and x86&#x27;s memory model.</p><span class="lanecount">7 rows</span></div>
 <div class="rows">
 <div class="row wide" id="row-Y1"><span class="code">Y1</span><ol class="chain">
 <li class="card landed"><h4>Theorems that name a program counter by number, restated through the contract&#x27;s map (PEB-1125, first piece)</h4><p>LANDED 28 November. Every statement that named a pc of a client&#x27;s program by its number is restated through the contract&#x27;s map. Measured against three changes to the lock&#x27;s code (the head of acquire, inside its loop, the release): no hand-written line above the lock breaks, and four generated files are rewritten by one command. The contract&#x27;s pin gained one declaration and changed none.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span><span class="fly">landed</span></div></li>
@@ -565,7 +565,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (731 lines)</summary>
+  <details class="archive"><summary>Show the handoff (736 lines)</summary>
   <pre class="handoff">HANDOFF, 2026-12-02
 -------------------
 
@@ -1241,8 +1241,8 @@ Linear and `doc/plan-board.html`):
    lock&#x27;s tenure (`preemptionBounded` is `notBacked`); the futex
    same-word scan, at most `8 * THREADS_MAX + 4` steps with
    preemption off, is now its largest term (`[PEB-1148]`).
-7. **Priority lending switch (`[PEB-1099]`, switched in, two
-   pieces left)**: since `f9e9edf` (2026-12-04) the kernel&#x27;s
+7. **Priority lending switch (`[PEB-1099]`, switched in; the
+   clean-up&#x27;s last edits in hand)**: since `f9e9edf` (2026-12-04) the kernel&#x27;s
    lock is `concurrency/lendlock2.c`, emitted from
    `lendlock2.lean`; `adaptive.c`, `turnstile.c` and their
    generators are gone, `adaptive.lean` and `turnstile.lean`
@@ -1265,13 +1265,18 @@ Linear and `doc/plan-board.html`):
    bound. The count&#x27;s clear and the worst-count word are
    trusted C, read and not proved (the clear&#x27;s axiom line
    cited a theorem for a fact only read; said since
-   `4876f05`, a theorem with `[PEB-1171]`). Next, in flight, in this
-   order: the run queue&#x27;s lists with a lender and the loop
-   together (`[PEB-1171]`, proved), then, in flight, `[PEB-1165]`,
-   the pass&#x27;s bound with a lender beside (6 days; the
-   lender&#x27;s masked tenure is 69). Then
-   clean-up (one copy of duplicated helpers, stale prose,
-   the `lend.lean` rename). What the switch assumes
+   `4876f05`, a theorem with `[PEB-1171]`). Done after it:
+   the run queue&#x27;s lists with a lender and the loop
+   together (`[PEB-1171]`); the pass&#x27;s bound with a lender
+   beside (`[PEB-1165]`, proved; its figures held for the
+   owner). The clean-up: helpers merged and ten headers
+   reworded (`ccb2fbf`), dead functions removed
+   (`277c4a9`); the rest of the stale prose and two more
+   helpers in hand. LEFT, not clean-up (`[PEB-1191]`):
+   helpers whose sharing changes a cited statement or an
+   emitted file; thirty tactic macros of one name and two
+   bodies; and the `lend.lean` rename, either reading of
+   which moves emitted bytes. What the switch assumes
    or weakens, each said in `INVARIANTS.md`: the clients&#x27;
    x86-TSO theorems are of the previous bodies (`[PEB-1125]`
    pt. 2); the lock&#x27;s bounds SC only (`[PEB-1140]`); the join
