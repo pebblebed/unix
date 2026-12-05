@@ -962,6 +962,9 @@ Map of the source tree:
       whole4_lv.lean     the store as runqueue3's program sees it:
                          its vocabulary decided of its listing;
                          no step of the loop or a lender can tell
+      whole4_lf.lean     R's frame table: the loop's steps at 126
+                         pcs keep R, the related state unchanged;
+                         the boundary pcs listed, not yet done
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

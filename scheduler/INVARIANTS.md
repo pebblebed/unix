@@ -234,10 +234,14 @@ need_resched; every other word 0; idle threads' state words
 BLOCKED): a lender's step and the loop's steps in its four
 stretches and at 25, 31, 274 are the same steps of that store, and
 every other step of the loop leaves it as it was (lender_view,
-loop_view_reach, loop_frame_reach). What is missing between these
-and QueuesSound:
-that every step keeps R (the loop's steps outside the four
-stretches, the seats' walks between roles), and the wake lists.
+loop_view_reach, loop_frame_reach). ONE CASE of "every step keeps
+R" is proved (whole4_lf.lean, R_frame): a step of the loop at any
+of 126 of its 284 pcs, decided to be those at which no clause of R
+changes phase or reads anything the step writes, keeps R with the
+related state left as it was. What is missing between these and
+QueuesSound: the other cases (the loop's twenty-three boundary pcs
+whole4_lf.lean lists, its four stretches and 25, 31, 274, a
+lender's step and its next call), and the wake lists.
 Also of the loop alone, each one:
 the pass's bound and SCHED_MAX_C and INTR_OFF_MAX with it
 (PEB-1165), fairness, the tick's bound, root liveness,

@@ -8,7 +8,8 @@ import scheduler.runqueue3_thm
 The relation R between the loop with lenders beside it and
 scheduler/runqueue3.lean's own program (Linear PEB-1171), WRITTEN
 DOWN, and its base case. R is a device of a proof that is not yet
-made: NO STEP OF THE JOINED SYSTEM IS SHOWN TO KEEP IT HERE, and
+made: NO STEP OF THE JOINED SYSTEM IS SHOWN TO KEEP IT HERE (one
+case, the loop's frame steps, is scheduler/whole4_lf.lean's), and
 none of scheduler/whole4_lq.lean's statements is concluded. What is
 proved in this file is `R_init` (the initial state is related to a
 state that has runqueue3's invariant) and `seat_ticket` (the lock
