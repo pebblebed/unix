@@ -3953,9 +3953,10 @@ establishes is taken as an axiom by everything that runs after it.
     switch (PEB-1099), in a lender: sched_requeue_lent (runqueue3.c;
     called by sched_relevel, which lend_changed calls after every
     change of a thread's lending counts, under the lender's chain
-    locks: RQ_UNDER_LENT, below; and by the boot's own test), the
-    test's own thread (start.c 1444) and runqueue.c's enqueue and
-    requeue, which nothing calls since G8p. A WAKE TAKES NONE:
+    locks: RQ_UNDER_LENT, below; and by the boot's own test) and
+    the test's own thread (start.c 1444). runqueue2.lean's enqueue and
+    requeue, which nothing called since G8p, are no longer printed
+    (runqueue.c is the pop and the pick). A WAKE TAKES NONE:
     sched_wake and sched_stub_wake (sched.c 320 to 338) win the state by
     a CAS, push the thread on a wake list (lock-free) and set need-
     resched or send the reschedule interrupt; the enqueue is the drain

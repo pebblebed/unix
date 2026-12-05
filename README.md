@@ -1220,7 +1220,10 @@ Map of the source tree:
                          insert, take, remove, sched_enqueue,
                          sched_pick and sched_requeue; the program,
                          with runqueue2_sim.py; the source of
-                         runqueue.c (printer: runqueue_gen.lean)
+                         runqueue.c (printer: runqueue_gen.lean),
+                         which has runqueue_take and sched_pick
+                         alone: the other four had no caller and
+                         are not printed
       runqueue2_inv.lean its invariant; _lem, _fr, _q.lean the frame
                          lemmas; _loc, _lock, _w, _st, _qs.lean a
                          theorem a pc; runqueue2_thm.lean inv_reach,

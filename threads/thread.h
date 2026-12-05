@@ -56,8 +56,9 @@ struct thread {
      * that a requeue unlinks it without a walk. Guard: as qnext. */
     struct thread *qprev;
     /* The run queue the thread is on, plus one; 0 on no list. Guard:
-     * written under that queue's lock (scheduler/runqueue.c). Read
-     * under it, and once with no lock by sched_requeue, to learn
+     * written under that queue's lock (scheduler/runqueue.c, the
+     * pop; runqueue3.c, the enqueue and the requeue). Read
+     * under it, and once with no lock by sched_requeue_lent, to learn
      * which lock to take: any value is a right answer to that read. */
     uint64_t qof;
     /* Its level on that queue, while qof is not 0. Guard: as qnext. */

@@ -363,7 +363,8 @@ Who takes what from here.
   and better" below and in concurrency/INVARIANTS.md, "The adaptive
   lock's contract". It CANNOT
   yet take the requeue beside the pass (whole3_q's family is of
-  sched_requeue, which nothing calls): that lemma was the lending
+  runqueue2.lean's sched_requeue, a model's: no C is printed from
+  it): that lemma was the lending
   switch's to bring and the switch (PEB-1099, 2026-12-04) was made
   WITHOUT it, on the owner's word; it is owed. RQ_UNDER is re-stated for a lender (PEB-1099,
   2026-12-04; concurrency/LOCKORDER, "Lending"): a lender, inside
@@ -442,7 +443,8 @@ Of it, since G8p's second part (2026-11-28):
   proved again with the ghost read through the relation. Estimated
   at 8 to 11 hours with whole3_j's and whole3_w's invariants
   untouched beneath; not done. Also whole3_q's family, which is of
-  sched_requeue, a function nothing calls any more.
+  runqueue2.lean's sched_requeue, a function the kernel does not
+  have (runqueue.c is the pop and the pick alone).
   INTR_OFF_MAX's chain is restated since L2 (2026-11-28): its pass
   is (3), its enqueue outside a pass is (4), and the heads that
   take the callout lock have the checker's terms
