@@ -1569,12 +1569,27 @@ the lock's own words and locals) and its one check of the bodies,
   `hg_tests_dead`: `hg` is not 0 there, so the two tests kept for
   the port always go one way. Both layers' clauses are also run at
   every step (gatelock2_sim.py, `inv`).
-  NOT PROVED of it: the queue, the wake, lending, the bounds, the
-  waiter. Pieces three to seven above are of gatelock.lean's
-  listing and say nothing of this one until they are proved again
-  at its pcs. In the losing release's walk "the level lent is a
-  level" (`p < NPRIO`) is NOT in the first invariant, which reads
-  no queue: it is owed with the queue's layer.
+  PROVED of its reachable states, on at most MAX_CPUS = 8 CPUs
+  under SC (2026-12-05), the view and the joining line of
+  gatelock.lean's piece three at this listing's pcs
+  (concurrency/gatelock2_view.lean, gatelock2_view_step.lean,
+  gatelock2_scan.lean; `vinv_reach`): every state is seen as a
+  reachable state of concurrency/turnstile2.lean's program, two
+  agents to a CPU, and keeps the joining line (`Claim`). The
+  losing release's walk is a second run of turnstile2's mover; the
+  release that lost its retake never enters turnstile2's wake. New
+  with it, `Scan`: IN THE LOSING RELEASE'S WALK THE LEVEL LENT IS
+  A LEVEL (`p < NPRIO` from its first scan's answer on), which the
+  first invariant could not say; it holds because the release
+  keeps its lock's chain from its read of the turnstile word, so
+  the sleeper that word stood for stays enrolled at its level
+  until the scan finds it. Both are also run at every step
+  (gatelock2_sim.py, `inv`: K:, S:).
+  NOT PROVED of it: the queue's read-outs (the lists, the flag,
+  the sleeper, the wake order), lending, the bounds, the waiter.
+  The rest of piece three and pieces four to seven above are of
+  gatelock.lean's listing and say nothing of this one until they
+  are proved again at its pcs.
   STATED, NOT PROVED (concurrency/gatelock2_ws.lean, statements
   only): a sleeper that has lost leaves the queue and its sleep
   only holding the gate (`WaiterHanded`, `WaiterWakes`,

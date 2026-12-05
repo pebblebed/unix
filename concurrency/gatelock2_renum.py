@@ -71,10 +71,18 @@ RENAME = [(re.compile(r'gatelock(?!2)'), 'gatelock2'), (re.compile(r'GateLock(?!
 
 
 def map_line(ln):
+    def mv(v):
+        return str(old_to_new(v)) if CUT <= v <= OLD_LEN else str(v)
+
     def any_(m):
-        v = int(m.group(1))
-        return str(old_to_new(v)) if CUT <= v <= OLD_LEN else m.group(1)
-    return INT.sub(any_, ln)
+        return mv(int(m.group(1)))
+
+    def both(m):
+        return '\x00%s\x00\x00%s\x00' % (mv(int(m.group(1))), mv(int(m.group(2))))
+    # A prose range `a..b`: both ends, the second standing after a dot.
+    ln = re.sub(r'(?<![0-9.])(\d+)\.\.(\d+)', both, ln)
+    ln = INT.sub(any_, ln)
+    return ln.replace('\x00\x00', '..').replace('\x00', '')
 
 
 def port(src, dst=None):

@@ -13,10 +13,13 @@
 # With `inv`, at every step: `I:`, every clause of the first
 # invariant (concurrency/gatelock2_inv.lean, read by
 # concurrency/gatelock2_regen.py), and `G:`, every clause of the gate
-# layer (concurrency/gatelock2_gate.lean). NOT HERE YET: the joining
-# line, whom a gate names and whom a record may lend to, by pc (K:,
-# H:, C2: of gatelock_sim.py); `check_claim`, `check_hold` and
-# `check_cand` below are that file's, at ITS pcs, and are not run.
+# layer (concurrency/gatelock2_gate.lean), `K:`, the joining line by
+# pc, and `S:`, the losing release's scan
+# (concurrency/gatelock2_view.lean, proved by
+# concurrency/gatelock2_scan.lean). NOT HERE YET: whom a gate names
+# and whom a record may lend to, by pc (H:, C2: of gatelock_sim.py);
+# `check_hold` and `check_cand` below are that file's, at ITS pcs,
+# and are not run.
 #
 # New here, at every step:
 #   HW  a sleeper whose `lost` word is set is woken only by a
@@ -404,13 +407,12 @@ def epri(g, t):
     return b
 
 def check_claim(s, n):
-    """The joining line's invariant, by pc (concurrency/gatelock_view.lean's
-    `Claim`, proved by concurrency/gatelock_view_step.lean): `asleep`,
-    `same`, `scK`, `pass`, `stand`, as concurrency/lendlock2_sim.py states
-    them, at this listing's pcs (`same` with the proved clause's premise,
-    that the lock read is one: a walker that read none and has not yet
-    returned can see its thread enrol, 56, before the count moves, 57); `pop`, the thread a release pops is
-    enrolled on its lock; and `gateB`, a gate names a thread or none."""
+    """The joining line's invariant, by pc (concurrency/gatelock2_view.lean's
+    `Claim`, proved by concurrency/gatelock2_scan.lean's `vinv_reach`):
+    `asleep`, `same`, `scK`, `pass`, `stand`, as concurrency/gatelock_sim.py
+    states them, each with the second range of the losing release's walk;
+    `pop`, the thread a release pops is enrolled on its lock; and `gateB`,
+    a gate names a thread or none."""
     g = s['g']; cpus = s['cpu']
     G = lambda w, i: g.get((w, i), 0)
     for y in range(0, NLOCKS + 2):
@@ -421,20 +423,51 @@ def check_claim(s, n):
         on = G('on', me)
         if on and not (57 <= pc <= 250 and on == lv('l')): return f'asleep: cpu {k} pc {pc}'
         o = lv('o'); ep, ono = G('ep', o), G('on', o)
-        if 178 <= pc <= 204 and lv('l2') != 0 and ep == lv('e0'):
+        if (178 <= pc <= 204 or 397 <= pc <= 423) and lv('l2') != 0 and ep == lv('e0'):
             opc = cpus[o - 1]['pc'] if 1 <= o <= n else 0
             if not (ono == lv('l2') or (ono == 0 and not 36 <= opc <= 56)):
                 return f'same: cpu {k} pc {pc}, thread {o} on {ono} at {opc}'
-        if 186 <= pc <= 204 and ep == lv('e0') and ono == lv('l2') and lv('sc') != G('cls', lv('l2')) + 1:
+        if ((186 <= pc <= 204 or 405 <= pc <= 423) and ep == lv('e0') and ono == lv('l2')
+                and lv('sc') != G('cls', lv('l2')) + 1):
             return f'scK: cpu {k} pc {pc}'
-        if 209 <= pc <= 212 or 215 <= pc <= 239:
+        if 209 <= pc <= 212 or 215 <= pc <= 239 or 428 <= pc <= 431 or 434 <= pc <= 458:
             if ono != lv('l2') or lv('ch') != G('cls', lv('l2')) + 1 or not alive(g, lv('l2')):
                 return f'pass: cpu {k} pc {pc}'
-        if (pc == 240 or 101 <= pc <= 108 or 113 <= pc <= 179) and lv('ch') != 0:
+        hop = (pc == 240 or 101 <= pc <= 108 or 113 <= pc <= 179
+               or pc == 459 or 320 <= pc <= 327 or 332 <= pc <= 398)
+        if hop and lv('ch') != 0:
             x = lv('x')
             if lv('ch') != G('cls', x) + 1 or not alive(g, x) or not any(G('on', t) == x for t in range(1, n + 1)):
                 return f'stand: cpu {k} pc {pc}'
-        if pc == 329 and G('on', lv('t')) != lv('l'): return f'pop: cpu {k} pops {lv("t")}'
+        if pc == 484 and G('on', lv('t')) != lv('l'): return f'pop: cpu {k} pops {lv("t")}'
+    return None
+
+def check_scan(s, n):
+    """The losing release's walk lends at a level, by pc
+    (concurrency/gatelock2_view.lean's `Scan`, proved with the joining
+    line): `wit`, a thread is enrolled on the lock at a level the first
+    scan has not passed; `pInit`, `pW`, the level is none before the scan
+    answers and one after; `tqW`, `deadW`, the turnstile read is the
+    lock's and is one."""
+    g = s['g']; cpus = s['cpu']
+    G = lambda w, i: g.get((w, i), 0)
+    for k, c in enumerate(cpus):
+        pc, L = c['pc'], c['l']
+        lv = lambda x: L.get(x, 0)
+        ch0 = lv('ch') == 0
+        if pc <= 336: lev = 0
+        elif (pc == 339 and lv('h') == 0) or pc in (342, 343): lev = lv('q') + 1
+        else: lev = lv('q')
+        if 314 <= pc <= 344 and (pc > 316 or lv('tw') != 0) and (pc < 320 or ch0):
+            if not any(G('on', t) == lv('l') and lev <= G('tpri', t) for t in range(1, n + 1)):
+                return f'wit: cpu {k} pc {pc} level {lev}'
+        if (318 <= pc <= 319 or ((320 <= pc <= 340 or 342 <= pc <= 344) and ch0)) and lv('p') != NPRIO:
+            return f'pInit: cpu {k} pc {pc}'
+        if 320 <= pc <= 459 and (not ch0 or pc >= 345 or pc == 341) and not lv('p') < NPRIO:
+            return f'pW: cpu {k} pc {pc}'
+        if 333 <= pc <= 344 and ch0 and (lv('tq') != G('lts', lv('l')) or lv('tq') == 0):
+            return f'tqW: cpu {k} pc {pc}'
+        if pc in (334, 335) and ch0: return f'deadW: cpu {k} pc {pc}'
     return None
 
 def check_hold(s, n):
@@ -497,6 +530,10 @@ def check(s, n, stats):
         if bad: raise Bad('I: ' + bad)
         bad = gatelock2_regen.check_gate(s, n)
         if bad: raise Bad('G: ' + bad)
+        bad = check_claim(s, n)
+        if bad: raise Bad('K: ' + bad)
+        bad = check_scan(s, n)
+        if bad: raise Bad('S: ' + bad)
     for b in range(1, NLOCKS + 1):
         o = g.get(('owner', b), 0)
         if o and g.get(('gate', b), 0) != o: raise Bad(f'GZ: lock {b}: owner word {o}, gate {g.get(("gate", b), 0)}')

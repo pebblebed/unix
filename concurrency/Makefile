@@ -62,7 +62,10 @@
 # that has lost and of the loans taken back, statements only, and
 # gatelock2_step.lean and gatelock2_gate.lean, the first invariant
 # and the gate layer at its pcs, gatelock2_data.lean written by
-# gatelock2_regen.py from gatelock2_inv.lean),
+# gatelock2_regen.py from gatelock2_inv.lean, and
+# gatelock2_view.lean, gatelock2_view_step.lean and
+# gatelock2_scan.lean, the view onto turnstile2's program and the
+# joining line at its pcs, with the losing release's scan),
 # the
 # lending record
 # (lend.lean -> lend.c; its lake build
@@ -149,6 +152,7 @@ LEND_SRCS := lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.le
          gatelock_regen.py \
          gatelock2.lean adaptive_gate2.lean gatelock2_renum.py gatelock2_ws.lean \
          gatelock2_inv.lean gatelock2_data.lean gatelock2_step.lean gatelock2_gate.lean \
+         gatelock2_view.lean gatelock2_view_step.lean gatelock2_scan.lean \
          gatelock2_regen.py \
          $(ROOT)/scheduler/whole4_prio.lean \
          adaptive.lean adaptive_words.lean adaptive_spec.lean adaptive_outlive.lean adaptive_contract.lean \
@@ -212,7 +216,8 @@ $(LL2GEN): lendlock2_gen.lean $(ADAPTIVE_SRCS) $(LEND_SRCS)
 	  concurrency.adaptive_lending_join \
 	  concurrency.adaptive_gate concurrency.gatelock_gate concurrency.gatelock_wake \
 	  concurrency.gatelock_whole concurrency.gatelock_waiter \
-	  concurrency.adaptive_gate2 concurrency.gatelock2_ws concurrency.gatelock2_gate
+	  concurrency.adaptive_gate2 concurrency.gatelock2_ws concurrency.gatelock2_gate \
+	  concurrency.gatelock2_scan
 
 lendlock2.c: $(LL2GEN)
 	$(LL2GEN) > $@.tmp && mv $@.tmp $@
