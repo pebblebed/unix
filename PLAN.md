@@ -256,8 +256,9 @@ carry) when used.
   (a thread's record takes two stores a call: measured
   with a planted translation, at most a second on the
   step and not told from noise; the fpu page healthy;
-  to be noted among the bench's behaviours and left;
-  `[PEB-1186]`, low).
+  noted among the bench's behaviours in HACKING.md,
+  with the signs to look for, and left; `[PEB-1186]`,
+  closed).
   Found on the way: an external vector with no handler is
   printed and never acknowledged, which deafens the CPU at
   and below that class (`[PEB-1172]`, to be a panic; not
@@ -507,7 +508,10 @@ carry) when used.
   WAKING; in an enqueue's hand WAKING or RUNNING by
   its site; idle, in a slot, or in a pick's hand past
   its claim RUNNING; every thread in a stated place).
-  IN HAND, statements agreed, no proof yet
+  IN HAND, statements agreed (`cdb3156`), and what one
+  step does to the lists proved (`6f1269c`, `jq_step`:
+  a pop, a lender's unlink, a link at a tail of a
+  thread on no list, or nothing), none of the six yet
   (`[PEB-1181]`): the by-level bound with lenders,
   PER STAY on a level's list. A stay ends by a pick
   or by a lender's move to another level's list (a

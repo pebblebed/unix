@@ -407,6 +407,29 @@ Traps already fallen into
   2026-12-01. A VM that resets under `-no-reboot` exits QEMU with
   status 0 and no panic text: a log that stops mid-line with status 0
   can be a triple fault.
+- **TCG charges for old code under new data**: QEMU's TCG keeps a
+  guest page write-protected in its own TLB while it holds a
+  translation of code on that page; every store to the page then
+  takes its slow path (`notdirty_write`, about a microsecond with
+  one translation on the page, more with more) until a store
+  overlaps the translated bytes themselves. A frame that held
+  executed text and is handed out unwritten keeps its translations.
+  Under the top page of a kernel stack that made one thread's every
+  call tens of times slower for the thread's whole life (PEB-1168:
+  init's 400,000 `getpid` calls in 51 s instead of 1.3, about one
+  boot in 1,800, every CPU still taking interrupts, the step ending
+  by itself); `stack_make` has zeroed a new stack's frames since
+  `da246f5`. Measured with one translation planted on the other
+  pages a call writes (PEB-1186): the fpu area's frame, no effect;
+  the thread record's frame, at most about a second in 400,000
+  calls, not told from the bench's noise. Slab, page-table, fpu and
+  exec-buffer frames are still handed out unwritten. The signs, if
+  one thread is slow by a constant factor with its CPU busy: QEMU's
+  own stack for that CPU's thread (`gdb -p`, `thread apply all bt`)
+  sits in `notdirty_write` under a store helper, whose `mem_vaddr`
+  names the page; and the page rewritten with its own bytes from
+  the guest debugger (which changes no guest state) cures it at
+  once. Hardware and KVM do not pay this.
 - **Kernel panics fail both harnesses**: `test/boot` and `test/diff`
   fail on `"panic:"`, `"unhandled"`, or `"halt"` anywhere in serial
   output (`kfault`), even if all `"t: "` lines match.
