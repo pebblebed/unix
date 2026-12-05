@@ -89,11 +89,13 @@ chosen it is recorded here, with how it was obtained.
                  (63 until PEB-1099's S6 put the count of loans
                  taken back in the section),
                  taken masked since PEB-1099's S6 (lender_prims.h,
-                 below); and that the lender's steps keep the
-                 pass's ranking is a lemma NOT PROVED (PEB-1165;
-                 the switch was
-                 to bring it and was made without it, on the owner's
-                 word). So SCHED_MAX_C as a number, and INTR_OFF_MAX
+                 below). That the lender's steps keep the pass's
+                 ranking is proved in symbolic constants
+                 (scheduler/whole4_jl.lean, joint_pass_bounded;
+                 PEB-1165; the switch was made without it, on the
+                 owner's word); the kernel's instance and its
+                 numbers are not landed. So SCHED_MAX_C as a
+                 number, and INTR_OFF_MAX
                  with it, are of the kernel before the switch; the
                  definition does not change.
                  Trusted for the checker's terms: the returning C paths

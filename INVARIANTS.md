@@ -180,11 +180,12 @@ the thread it lends to under that thread's run-queue lock
 (sched_relevel), a tenure a masked pass can wait behind, 69 steps
 by the requeue's own count where the pass's term took 53 (63
 until the requeue came to count the loans it takes back; taken
-masked since PEB-1099's S6, so no interrupt lengthens it); and
-that the requeue's steps keep
-the pass's ranking is a lemma not proved (PEB-1165;
-scheduler/INVARIANTS.md,
-"What the scheduler promises upward"). The expression's shape
+masked since PEB-1099's S6, so no interrupt lengthens it). That
+the requeue's steps keep the pass's ranking is proved, in symbolic
+constants (scheduler/whole4_jl.lean, joint_pass_bounded; Linear
+PEB-1165; scheduler/INVARIANTS.md, "What the scheduler promises
+upward"); the kernel's instance of it and its numbers are not
+landed. The expression's shape
 stands; its pass term is owed again. arch/x86_64/INVARIANTS.md, INTR_OFF_MAX, has every
 term with its theorem or its lines and day. The 6 924 this file's
 readers knew was of the enqueue before 2026-11-16, of no checker,
