@@ -35,7 +35,7 @@ local socket paths, more networking) are filed in Linear and held.
 
 **Main is gated, with one fault seen four times and not
 yet explained** (priority lending on since `f9e9edf`,
-2026-12-04; the whole gate last run here on `0200a7e`,
+2026-12-04; the whole gate last run here on `2afabc4`,
 clean. The
 fault, `[PEB-1168]`: about one plain boot in 1,500 on one
 machine, 0 in 480 on another; one child of
@@ -234,15 +234,30 @@ carry) when used.
   each. Open: masked in the guest for a while, or not
   executed by the emulator at all. The same sequence
   looped later in a boot is clean in 16,000 rounds. In
-  hand: catchers on a kernel that does not panic, which
-  read the host's view of each emulator thread first
-  (state, CPU time, stack) and then, three times, each
-  CPU's instruction pointer, flags and stack and each
-  local APIC.
+  hand: three catchers, two on the plain gated build and
+  one on a kernel with the watchdog, which at a stall
+  first record from outside, touching nothing (each
+  emulator thread's state and CPU time), and only then
+  read each CPU's instruction pointer, flags and stack
+  and each local APIC, three times.
   Found on the way: an external vector with no handler is
   printed and never acknowledged, which deafens the CPU at
   and below that class (`[PEB-1172]`, to be a panic; not
-  this fault: the caught log has no such line).
+  this fault: the caught log has no such line); the
+  timer's period was one measurement against the PIT, and
+  one boot on a loaded host ran its whole life with a
+  tick nineteen times T; and the emulator's PIT counts
+  with its gate low, so a measurement could also be short
+  (`[PEB-1175]`, mended `2afabc4`: the APIC timer is
+  started before the PIT's count is written, so a
+  measurement errs upward only; the smallest of five or
+  more is taken once another is within 1/64 of it, and no
+  two of 32 agreeing is a panic; no counted catch of this
+  fault had a wrong count); and the wake
+  list's drain waits, masked, on a store its pusher makes
+  with interrupts on (`[PEB-1174]`, low: the bound's
+  charge for that wait is to be read again; no deadlock
+  by reading).
 - **The tick judged a runner by a stale level (`[PEB-1169]`,
   landed `ea4714a`, `8991f3e`)**: `sched_tick` read `qlv`,
   the level a thread was queued at; a loan taken back by
@@ -297,10 +312,8 @@ carry) when used.
   stand-ins, so that `runqueue3`'s `Inv` holds of the
   kernel's system and no list step is proved twice; the
   callers' discipline is then what the simulation checks
-  pc by pc. 5 to 8.5 days from 2026-12-05, 02:00 (6 to 9.5
-  in all, a day spent; up by the prepared context, three
-  facts of the loop's locals, and the related store held
-  to `runqueue3`'s own words): the run queues, then
+  pc by pc. 6 to 9.5 days in all, about two spent by
+  2026-12-05, 03:45: the run queues, then
   the wake lists 2 to 3 in the same induction on the
   precedent's pattern (`whole3_w`), on the loop's
   refinement in step form (`refines_step`, landed
@@ -308,18 +321,39 @@ carry) when used.
   lemma owed); and, `df1e574`, the idle threads' state
   word, the one place the two stores differ (`whole4_li`:
   read as BLOCKED, and no lender names a state word, by a
-  decided table; two hypotheses left to the induction, so
-  "no idle thread on a list" is not yet a theorem of the
-  two together). Owed to the relation, found writing it
-  down: no CPU switches to a context never prepared,
-  proved of the loop alone only. The relation itself is
+  decided table). The relation itself is
   written down (`whole4_lr`, `4b53a2d`: seats, two a loop
   CPU, one a lender, one a worker thread; its base case
   and the lock seen from both sides proved; its header
   lists what the loop must supply and where each stands),
   on `whole4_lw` (a CPU's own words are written by it
-  alone, of every reachable joint state). Not proved:
-  that any step keeps the relation; the wake lists. If
+  alone, of every reachable joint state). Of what the
+  loop must supply, proved of every reachable joint
+  state: three facts of its locals (`whole4_lo`,
+  `d2b3590`: the woken thread is a worker's, a queue's
+  index is below 16 where its lock is taken, the thread
+  held is not 0); and, `bd5485e`, a typing of thread ids
+  over the list words and the locals (`whole4_ly`) with
+  its two uses (`whole4_lz`): no list word, wake word or
+  hand names an idle thread (`no_idle_listed`), and the
+  context switched to is prepared (`switch_prepared`).
+  The typing says what values the words hold, not that
+  the lists are lists. The relation's store is now the
+  loop's as `runqueue3` sees it (`whole4_lv`, `14f3aba`:
+  thirteen array names, decided of its listing;
+  `need_resched` left out, which no instruction of either
+  listing reads, a decided table; the kernel's own call
+  of the self arm, `lend_changed`, is a party of no model
+  and said so). Steps that keep the relation, proved: the
+  loop's 126 frame pcs (`whole4_lf`, `3f34431`); a
+  lender's step and its next call, each `runqueue3`'s own
+  by `inv_step` (`whole4_ll`, `49bf885`); the pick and
+  the yield's enqueue with their releases (`whole4_lc`,
+  `0a3e3c7`; `07bc5fe` the locals they need). Not proved:
+  the arrival's and the drain's enqueues; twenty-three
+  boundary pcs and 25, 31, 274; two clauses the relation
+  must gain (one CPU a wake hand; no seat at 72); the
+  wake lists. If
   one breaks structurally: the precedent's way (`whole3_q*`,
   `whole3_jf`), 10 to 13 days in all. If the simulation
   fails at a pc because the loop does what the proved
@@ -497,7 +531,7 @@ Linear and `doc/plan-board.html`):
    cited a theorem for a fact only read; said since
    `4876f05`, a theorem with `[PEB-1171]`). Next, in flight, in this
    order: the run queue's lists with a lender and the loop
-   together (`[PEB-1171]`, 5 to 8.5 days), then `[PEB-1165]`,
+   together (`[PEB-1171]`, 4 to 7.5 days), then `[PEB-1165]`,
    the pass's bound with a lender beside (6 days; the
    lender's masked tenure is 69). Then
    clean-up (one copy of duplicated helpers, stale prose,
