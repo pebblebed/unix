@@ -29,14 +29,10 @@ instruction of `progLend` is examined and no pc of it is named.
 As in vcount_c.lean the lock's bodies have two locals renamed, `w`
 and `m`, which vnode.lean also uses: a C function's locals are its
 own, the model's are the CPU's. Here both lending bodies are renamed
-(`rnlS`), the acquire too, whether or not it has a local of either
-name. The renaming's five functions are vcount_c.lean's `rn` to
-`rnS`, written again here (`rnl` to `rnlS`) only because this module
-does not import that one; they say nothing of either lock, and the
-clean-up behind the switch (PEB-1099, S7) leaves one copy, with
-`relinkL`, which is vcount_c.lean's `relink`: a module both import,
-which builds the previous bodies' clients again and so is not the
-switching piece's.
+(`rnS`), the acquire too, whether or not it has a local of either
+name. The renaming's five functions (`rn` to `rnS`) and `relink`
+say nothing of either lock; they are files/vcount_inv.lean's, which
+this module and vcount_c.lean both import.
 
 `test_inline_lend`: `progLend` is `testLend`, the test written with
 the lending bodies as they enter the contract, renamed, and
@@ -63,40 +59,6 @@ variable {n : Nat}
 
 /-! ## The renaming -/
 
-/-- The lock's two locals `w` and `m` renamed, as vcount_c.lean's
-`rn`. -/
-def rnl (x : String) : String := if x = "w" then "lw" else if x = "m" then "lm" else x
-def rnlE : Expr → Expr
-  | .var x => .var (rnl x)
-  | .add a b => .add (rnlE a) (rnlE b)
-  | .mul a b => .mul (rnlE a) (rnlE b)
-  | .mod a b => .mod (rnlE a) (rnlE b)
-  | .sub a b => .sub (rnlE a) (rnlE b)
-  | e => e
-def rnlR (r : Ref) : Ref := { r with idx := r.idx.map rnlE }
-def rnlC : Cond → Cond
-  | .eq a b => .eq (rnlE a) (rnlE b)
-  | .ne a b => .ne (rnlE a) (rnlE b)
-  | .lt a b => .lt (rnlE a) (rnlE b)
-  | .and a b => .and (rnlC a) (rnlC b)
-  | .or a b => .or (rnlC a) (rnlC b)
-  | .tt => .tt
-def rnlS : Stmt → Stmt
-  | .seq a b => .seq (rnlS a) (rnlS b)
-  | .assign x e => .assign (rnl x) (rnlE e)
-  | .load x r => .load (rnl x) (rnlR r)
-  | .store r e => .store (rnlR r) (rnlE e)
-  | .fetchAdd x r e => .fetchAdd (rnl x) (rnlR r) (rnlE e)
-  | .cas x r a b => .cas (rnl x) (rnlR r) (rnlE a) (rnlE b)
-  | .xchg x r e => .xchg (rnl x) (rnlR r) (rnlE e)
-  | .choose x b => .choose (rnl x) (rnlE b)
-  | .ite c t e => .ite (rnlC c) (rnlS t) (rnlS e)
-  | .«while» c b => .«while» (rnlC c) (rnlS b)
-  | .call t b => .call t (rnlS b)
-  | .ghost b => .ghost (rnlS b)
-  | .block b => .block (rnlS b)
-  | s => s
-
 /-! ## The contract this program calls by -/
 
 /-- fscontext.lean's model of `vnode_put(f)`: the decrement alone. -/
@@ -114,8 +76,8 @@ def putMapL : List Nat :=
 bodies renamed, and `vnode_put(f)`. -/
 def vcLend : Call.Contract :=
   { privW := lendWords
-    privL := lendLocals.map rnl
-    specs := [⟨absAcquire, rnlS lendAcquire, lendAcquireMap⟩, ⟨absRelease, rnlS lendRelease, lendReleaseMap⟩,
+    privL := lendLocals.map rn
+    specs := [⟨absAcquire, rnS lendAcquire, lendAcquireMap⟩, ⟨absRelease, rnS lendRelease, lendReleaseMap⟩,
               ⟨putAbsL, Vn.vnodePutS "f", putMapL⟩] }
 
 set_option maxRecDepth 100000 in
@@ -129,24 +91,13 @@ theorem vcLend_ok : vcLend.ok = true := by decide +kernel
 `vnode_put` inlined. -/
 def progLend : List Instr := compile (vcLend.inline (test absAcquire absRelease)) 0
 
-/-- The statement with vnode.c's `vnode_put` inlined at fscontext's
-calls of it: vcount_c.lean's `relink`. -/
-def relinkL : Stmt → Stmt
-  | .seq a b => .seq (relinkL a) (relinkL b)
-  | .ite c t e => .ite c (relinkL t) (relinkL e)
-  | .«while» c b => .«while» c (relinkL b)
-  | .call txt b => if txt = "vnode_put(f)" then .call txt (Vn.vnodePutS "f") else .call txt (relinkL b)
-  | .ghost b => .ghost (relinkL b)
-  | .block b => .block (relinkL b)
-  | s => s
-
 /-- vcount.lean's test over the lending bodies, as vcount_c.lean's
 `testC` is over the previous ones. -/
 def testLend : Stmt :=
   .seq Concurrency.Adaptive.initCpu
   (.«while» .tt (.seq (.assign "f" (.lit 0)) (.seq (.choose "side" (.lit 2))
      (.ite (.eq (.var "side") (.lit 0)) (bodyOf Vn.test)
-       (relinkL (bodyOf (Fsc.test (rnlS lendAcquire) (rnlS lendRelease))))))))
+       (relink (bodyOf (Fsc.test (rnS lendAcquire) (rnS lendRelease))))))))
 
 set_option maxRecDepth 100000 in
 /-- The program with the lending bodies is the abstract one with

@@ -9,8 +9,9 @@ handing itself to a waiter that has lost (Linear PEB-1144, decided by
 the owner, 2026-12-03: the gate word, of three routes measured). A
 twin beside lendlock2.lean, which stays until this one's family is
 proved (HACKING.md, "A proved program many families are built on,
-changed"). A model: it emits nothing, and the kernel's lock is
-adaptive.c as it was until the lending switch (PEB-1099).
+changed"). A model: it emits nothing. The kernel's lock is
+lendlock2.lean's, printed as lendlock2.c since the lending switch
+(PEB-1099).
 
 A CHECKPOINT. This file states the program, its listing (`prog_eq`)
 and the words it stores plainly (`prog_storeKinds`).

@@ -17,10 +17,12 @@ and `lending_owes : LendingOwes (lendingLock n)`, for
 concurrency/lendlock2.lean's acquire and release renamed apart
 (`lendAcquire`, `lendRelease`) and embedded in `lendProg`
 (`Apart.progApart`). A leaf beside adaptive_present.lean, which has
-the same of the present bodies.
-`lockContract`, every client of the tree and adaptive.c are of the
-present bodies, as they were; priority lending remains OFF in the
-kernel until the switch.
+the same of concurrency/adaptive.lean's bodies, the previous lock's.
+Since the lending switch (PEB-1099) the bodies here are the
+kernel's: concurrency/lendlock2_gen.lean prints lendlock2.c and
+imports this module. `lockContract` (adaptive_call.lean) is still of
+the previous bodies; a client's theorems over the lending ones are
+its `_lend` module's, by `lendContract`.
 
 What is proved.
 

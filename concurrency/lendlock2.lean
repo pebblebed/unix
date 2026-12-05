@@ -10,17 +10,19 @@ import concurrency.lend
 
 concurrency/lendlock.lean's lock with priority lending, in the world
 the kernel has: locks that die and thread records that are recycled
-(PLAN.md, "G8s", (I) and (II); "G8t"). A twin beside lendlock.lean,
-which stays until this one's family is proved (HACKING.md, "A proved
-program many families are built on, changed"). A model: it emits
-nothing.
+(PLAN.md, "G8s", (I) and (II); "G8t"). The kernel's adaptive lock
+since the lending switch (Linear PEB-1099):
+concurrency/lendlock2_gen.lean prints concurrency/lendlock2.c from
+this file's own terms. lendlock.lean, the first listing, stays
+beside it as a model and emits nothing.
 
 A CHECKPOINT (HACKING.md, "Working in parallel"). This file states
 the program, its listing (`prog_eq`), the words it stores plainly
-(`prog_storeKinds`); that its lock prints as adaptive.c is
-concurrency/lendlock_text.lean's (`acquire_text`, `release_text`
-in this namespace), so that this module imports nothing of the
-adaptive lock's real bodies. concurrency/lendlock2_sim.py runs
+(`prog_storeKinds`); that its acquire and release print the C the
+previous lock's did (concurrency/adaptive.lean's, a model since the
+switch) is concurrency/lendlock_text.lean's (`acquire_text`,
+`release_text` in this namespace), so that this module imports
+nothing of that lock's bodies. concurrency/lendlock2_sim.py runs
 the listing on random and directed schedules; that is evidence, not
 proof. NO THEOREM of this program's reachable states is here.
 

@@ -24,12 +24,9 @@ machine, and `unmap_clean_lend` the
 theorems read off it, in vm/kva_c.lean's statements with `lmap` for
 its map.
 
-`Abs.congr_lend` and `chainOf_congr_lend` are vm/kva_c.lean's
-`Abs.congr` and `chainOf_congr`, which say nothing of either lock
-and are written again here only because this module does not import
-that one; the clean-up behind the switch (PEB-1099, S7) leaves
-one copy: a module both import, which builds the previous bodies'
-clients again and so is not the switching piece's.
+`Abs.congr` and `chainOf_congr` say nothing of either lock; they
+are vm/kva.lean's, which this module and vm/kva_c.lean
+both import.
 
 `test_inline_lend`: `progLend` is the test written with the lending
 bodies as they enter the contract (`lendAcquire`, `lendRelease`:
@@ -89,29 +86,8 @@ theorem projS_local_lend {x : String} (hx : lmap.keepL x = true) (s : Sys n) (c 
     ((lmap.projS s).cpu c).l x = (s.cpu c).l x := by
   simp [RMap.projS, RMap.proj, RMap.locals, hx]
 
-/-- `Abs` reads the entries, the record, the pcs, the loop counters and
-the ids: what the projection keeps. -/
-theorem Abs.congr_lend {s s' : Sys n} {st : St KPage Unit (Fin n)}
-    (hpte : ∀ v, s'.g "pte" v = s.g "pte" v) (hopn : s'.g "opn" 0 = s.g "opn" 0)
-    (hopf : ∀ j, s'.g "opframe" j = s.g "opframe" j)
-    (hpc : ∀ c, (s'.cpu c).pc = (s.cpu c).pc) (hid : ∀ c, (s'.cpu c).id = (s.cpu c).id)
-    (hi : ∀ c, (s'.cpu c).l "i" = (s.cpu c).l "i") :
-    Abs s' st ↔ Abs s st := by
-  have hmem := memOf_same hpte
-  have hst := statusOf_same hpte hopn hopf
-  have hcl : ∀ c, clearedOf (s'.cpu c) = clearedOf (s.cpu c) := fun c => by simp [clearedOf, hpc, hi]
-  have hph : ∀ c, phaseOf (s'.cpu c) = phaseOf (s.cpu c) := fun c => by simp [phaseOf, hpc, hcl]
-  have hpa : ∀ c, pathsOf (s'.cpu c) = pathsOf (s.cpu c) := fun c => by simp [pathsOf, hcl, hid]
-  constructor
-  · intro hA
-    exact ⟨hA.split, hA.root, hA.kroot, hA.mem.trans hmem, hA.cr3, hA.joined, hA.cpuset, hA.status.trans hst,
-           hA.opsUser, hA.opsKern.same (fun c => (hph c).symm) (fun c => (hpa c).symm), hA.live⟩
-  · intro hA
-    exact ⟨hA.split, hA.root, hA.kroot, hA.mem.trans hmem.symm, hA.cr3, hA.joined, hA.cpuset,
-           hA.status.trans hst.symm, hA.opsUser, hA.opsKern.same hph hpa, hA.live⟩
-
 theorem Abs.proj_lend {s : Sys n} {st : St KPage Unit (Fin n)} : Abs (lmap.projS s) st ↔ Abs s st :=
-  Abs.congr_lend (fun v => projS_word_lend (by decide) s v) (projS_word_lend (by decide) s 0)
+  Abs.congr (fun v => projS_word_lend (by decide) s v) (projS_word_lend (by decide) s 0)
     (fun j => projS_word_lend (by decide) s j) (fun c => rfl) (fun c => rfl)
     (fun c => projS_local_lend (by decide) s c)
 
@@ -160,13 +136,6 @@ theorem creachL_sim {s : Sys n} {st : St KPage Unit (Fin n)} (h : CReachL s st) 
     rw [h2, he, ← projS_step lmap respects_lmap]
     exact Abs.proj_lend.2 hA'
 
-theorem chainOf_congr_lend {g g' : Store} (hn : ∀ f, g' "next" f = g "next" f) (f : Nat) :
-    ∀ m, chainOf g' f m = chainOf g f m := by
-  intro m
-  induction m generalizing f with
-  | zero => rfl
-  | succ m ih => simp only [chainOf, hn]; split <;> simp [ih]
-
 /-- At the lending bodies: when `kva_unmap_run` is about to return
 `head` (its pc's image is abstract 70: the return, and the lending
 release's instructions that map to it), each of the `n` frames of the
@@ -188,7 +157,7 @@ theorem unmap_clean_lend {s : Sys n} {st : St KPage Unit (Fin n)} (h : CReachL s
   have hid : (s'.cpu k).id = (s.cpu k).id := by
     have := congrArg (fun t => (t.cpu k).id) he; simpa [RMap.absS, RMap.projS, RMap.abs, RMap.proj] using this.symm
   have hnext : ∀ f, s.g "next" f = s'.g "next" f := fun f => refines_word lmap he (by decide) f
-  rw [← hva, ← hn, ← hhead, ← hid, chainOf_congr_lend hnext]
+  rw [← hva, ← hn, ← hhead, ← hid, chainOf_congr hnext]
   exact clean_of_abs (inv_reach hr') (Abs.proj_lend.1 hA) hI k hpc
 
 /-- info: 'VM.Kva.unmap_clean_lend' depends on axioms: [propext, choice, Quot.sound] -/

@@ -69,40 +69,6 @@ theorem sim_ok : simOK rmap progC progA = true := by
     (lockContract.phiT_eq lockContract_ok _ (by decide)) (by decide) respects_lock respects_ok
   rwa [test_inline] at h
 
-/-- `Abs` reads the entries, the records, the switch words, the pcs,
-the loop counters, the `dead` flags and the ids: what the projection
-keeps. -/
-theorem Abs.congr {s s' : Sys n} {st : St KPage Nat (Fin n)}
-    (hpte : ∀ v, s'.g "pte" v = s.g "pte" v) (hprm : ∀ v, s'.g "prm" v = s.g "prm" v) (hopn : ∀ S, s'.g "opn" S = s.g "opn" S)
-    (hopf : ∀ j, s'.g "opframe" j = s.g "opframe" j)
-    (hcr3 : ∀ c, s'.g "cr3" c = s.g "cr3" c) (hjoined : ∀ c, s'.g "joined" c = s.g "joined" c)
-    (hpc : ∀ c, (s'.cpu c).pc = (s.cpu c).pc) (hid : ∀ c, (s'.cpu c).id = (s.cpu c).id)
-    (hi : ∀ c, (s'.cpu c).l "i" = (s.cpu c).l "i") (hdead : ∀ c, (s'.cpu c).l "dead" = (s.cpu c).l "dead")
-    (hgone : ∀ c, (s'.cpu c).l "gone" = (s.cpu c).l "gone") :
-    Abs s' st ↔ Abs s st := by
-  have hl : Same s s' := same_congr hid (fun c => by rw [hpc]) hdead hgone
-  have hmem := memOf_same hpte hl
-  have hst := statusOf_same hpte hl hopn hopf
-  have hcl : ∀ c, clearedOf (s'.cpu c) = clearedOf (s.cpu c) := fun c => by simp [clearedOf, hpc, hi]
-  have hph : ∀ c, phaseOf (s'.cpu c) = phaseOf (s.cpu c) := fun c => by simp [phaseOf, hpc, hcl]
-  have hpa : ∀ c, pathsOf (s'.cpu c) = pathsOf (s.cpu c) := fun c => by simp [pathsOf, hcl, hid, hpc]
-  have hj : ∀ c : Fin n, joinedSp s' c = joinedSp s c := joinedSp_same hcr3 hjoined
-  constructor
-  · intro hA
-    exact ⟨hA.split, hA.root, hA.kroot, hA.mem.trans hmem, fun c => (hA.cr3 c).trans (hcr3 c.val),
-           fun c => (hA.joined c).trans (hj c), hA.cpuset, hA.status.trans hst, hA.opsKern,
-           fun c => by rw [← hid]; exact (hA.opsUser c).same (hph c).symm (hpa c).symm,
-           fun S hS => hA.opsOther S (fun c => by rw [hid]; exact hS c),
-           fun S => (hA.live S).trans (hl S).1,
-           fun v hv => (hA.perm v (by first | (rw [← hpte v]; exact hv) | (rw [hpte v]; exact hv))).trans (by rw [hprm v])⟩
-  · intro hA
-    exact ⟨hA.split, hA.root, hA.kroot, hA.mem.trans hmem.symm, fun c => (hA.cr3 c).trans (hcr3 c.val).symm,
-           fun c => (hA.joined c).trans (hj c).symm, hA.cpuset, hA.status.trans hst.symm, hA.opsKern,
-           fun c => by rw [hid]; exact (hA.opsUser c).same (hph c) (hpa c),
-           fun S hS => hA.opsOther S (fun c => by rw [← hid]; exact hS c),
-           fun S => (hA.live S).trans (hl S).1.symm,
-           fun v hv => (hA.perm v (by first | (rw [hpte v]; exact hv) | (rw [← hpte v]; exact hv))).trans (by rw [hprm v])⟩
-
 theorem Abs.proj {s : Sys n} {st : St KPage Nat (Fin n)} : Abs (rmap.projS s) st ↔ Abs s st :=
   Abs.congr (fun v => by simp [RMap.projS, RMap.store, rmap]) (fun v => by simp [RMap.projS, RMap.store, rmap])
     (fun S => by simp [RMap.projS, RMap.store, rmap])
@@ -160,13 +126,6 @@ theorem refines_word {s s' : Sys n} (he : rmap.absS s = rmap.projS s') {w : Stri
     s.g w i = s'.g w i := by
   have := congrArg (fun t => t.g w i) he
   simpa [RMap.absS, RMap.projS, RMap.store, hw] using this
-
-theorem chainOf_congr {g g' : Store} (hn : ∀ f, g' "next" f = g "next" f) (f : Nat) :
-    ∀ m, chainOf g' f m = chainOf g f m := by
-  intro m
-  induction m generalizing f with
-  | zero => rfl
-  | succ m ih => simp only [chainOf, hn]; split <;> simp [ih]
 
 /-- The theorem the C has: when `space_unmap_run` is about to return
 `head` (its pc's image is abstract 72: the return, and the real

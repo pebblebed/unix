@@ -182,4 +182,57 @@ theorem held_live {s : Sys n} (h : Reach progA (init n) s) (x : Nat) (hx : 1 ≤
 #guard_msgs in
 #print axioms freed_unnamed
 
+/-! ## What the clients over the lock's real bodies share
+
+`relink` and the renaming (`rn` to `rnS`) say nothing of any lock.
+vcount_c.lean (the previous lock's bodies) and vcount_lend.lean (the
+lending ones) both use them. -/
+
+/-- The statement with vnode.c's `vnode_put` inlined at fscontext's
+calls of it. -/
+def relink : Stmt → Stmt
+  | .seq a b => .seq (relink a) (relink b)
+  | .ite c t e => .ite c (relink t) (relink e)
+  | .«while» c b => .«while» c (relink b)
+  | .call txt b => if txt = "vnode_put(f)" then .call txt (Vn.vnodePutS "f") else .call txt (relink b)
+  | .ghost b => .ghost (relink b)
+  | .block b => .block (relink b)
+  | s => s
+
+/-- A lock body's two private locals `w` and `m` renamed:
+vnode.lean has locals of those names (a walk's result, a
+mount), the C's are each function's own, and the model has one
+namespace for a CPU. -/
+def rn (x : String) : String := if x = "w" then "lw" else if x = "m" then "lm" else x
+def rnE : Expr → Expr
+  | .var x => .var (rn x)
+  | .add a b => .add (rnE a) (rnE b)
+  | .mul a b => .mul (rnE a) (rnE b)
+  | .mod a b => .mod (rnE a) (rnE b)
+  | .sub a b => .sub (rnE a) (rnE b)
+  | e => e
+def rnR (r : Ref) : Ref := { r with idx := r.idx.map rnE }
+def rnC : Cond → Cond
+  | .eq a b => .eq (rnE a) (rnE b)
+  | .ne a b => .ne (rnE a) (rnE b)
+  | .lt a b => .lt (rnE a) (rnE b)
+  | .and a b => .and (rnC a) (rnC b)
+  | .or a b => .or (rnC a) (rnC b)
+  | .tt => .tt
+def rnS : Stmt → Stmt
+  | .seq a b => .seq (rnS a) (rnS b)
+  | .assign x e => .assign (rn x) (rnE e)
+  | .load x r => .load (rn x) (rnR r)
+  | .store r e => .store (rnR r) (rnE e)
+  | .fetchAdd x r e => .fetchAdd (rn x) (rnR r) (rnE e)
+  | .cas x r a b => .cas (rn x) (rnR r) (rnE a) (rnE b)
+  | .xchg x r e => .xchg (rn x) (rnR r) (rnE e)
+  | .choose x b => .choose (rn x) (rnE b)
+  | .ite c t e => .ite (rnC c) (rnS t) (rnS e)
+  | .«while» c b => .«while» (rnC c) (rnS b)
+  | .call t b => .call t (rnS b)
+  | .ghost b => .ghost (rnS b)
+  | .block b => .block (rnS b)
+  | s => s
+
 end Files.Vc

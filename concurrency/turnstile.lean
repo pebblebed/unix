@@ -33,8 +33,11 @@ The scheduler's block path and `sched_wake` are abstracted as in
 adaptive.lean: publish BLOCKED, serve the chain lock, sleep until
 woken; the wake is the BLOCKED -> WAKING CAS.
 
-What is proved: see the invariant below (in progress; the trusted
-turnstile.c's axiom line stands until the step theorem lands).
+What is proved: see the invariant below; the step theorem over it
+is concurrency/turnstile_step.lean's. This is the PREVIOUS
+turnstile: turnstile.c was printed from it until the lending switch
+(Linear PEB-1099), and it emits nothing since. The kernel's
+turnstile is by level, in concurrency/lendlock2.lean.
 -/
 
 namespace Concurrency.Turnstile

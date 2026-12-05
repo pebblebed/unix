@@ -10,10 +10,11 @@ The gate-word lock's bodies stand behind the adaptive lock's contract
 (Linear PEB-1144, piece one): `gate_behind`, which is `Behind` of
 concurrency/adaptive_contract.lean for concurrency/gatelock.lean's
 acquire and release renamed apart (`gateAcquire`, `gateRelease`). A
-leaf beside adaptive_present.lean, which has the same of the present
-bodies, and adaptive_lending.lean, which has it of lendlock2's.
-`lockContract`, every client of the tree and adaptive.c are of the
-present bodies, as they were. NO PINNED STATEMENT CHANGES:
+leaf beside adaptive_present.lean, which has the same of
+concurrency/adaptive.lean's bodies (the previous lock's), and
+adaptive_lending.lean, which has it of lendlock2's (the kernel's
+since the lending switch, PEB-1099). No client of the tree and no
+emitted C is of the bodies here. NO PINNED STATEMENT CHANGES:
 concurrency/adaptive_contract.pin is as it was, and this module only
 reads the contract.
 

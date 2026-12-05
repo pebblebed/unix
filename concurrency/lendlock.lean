@@ -16,22 +16,26 @@ level (concurrency/turnstile2.lean), the lending record
 
 A CHECKPOINT (HACKING.md, "Working in parallel"). This file states
 the program, its listing (`prog_eq`), the words it stores plainly
-(`prog_storeKinds`); that its lock prints as adaptive.c is
-concurrency/lendlock_text.lean's (`acquire_text`, `release_text`),
-so that this module imports nothing of the adaptive lock's real
-bodies. concurrency/lendlock_sim.py runs the listing on
+(`prog_storeKinds`); that its acquire and release print the C
+concurrency/adaptive.lean's did (adaptive.c, emitted until the
+lending switch, PEB-1099) is concurrency/lendlock_text.lean's
+(`acquire_text`, `release_text`), so that this module imports
+nothing of that lock's bodies. A model: it emits nothing, and the
+kernel's lock is concurrency/lendlock2.lean's.
+concurrency/lendlock_sim.py runs the listing on
 random schedules and checks what the four families prove of their
 own programs; that is evidence, not proof. NO THEOREM of this
 program's reachable states is here: each family's theorems are of
 its own test program, and the join is owed (PLAN.md, "G8", says
 what, and why it is not a simulation onto lend_walk2.lean's `prog`).
 
-How the lending calls enter the lock, and why so. adaptive.c calls
-`turnstile_block(l, b)` and `more = turnstile_wakeone(l)`, and
+How the lending calls enter the lock, and why so. The lock's C
+calls `turnstile_block(l, b)` and `more = turnstile_wakeone(l)`, and
 adaptive.lean has both as `call`s whose bodies are its abstract
 turnstile. The lending is in those two functions' real bodies, here:
-adaptive.lean's text, its 82 pcs and adaptive.c do not change by a
-byte, so no program that embeds the lock's bodies (the descriptor
+adaptive.lean's text and its 82 pcs do not change, and the lock's
+two functions print as they did, so no program that embeds the
+lock's bodies (the descriptor
 table's, the vnode count's, the tty's, the pipe's) moves a pc or is
 built again. The calls, in the walk's order:
 

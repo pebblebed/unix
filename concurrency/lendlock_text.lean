@@ -36,7 +36,7 @@ set_option warningAsError true
 namespace Concurrency.LendLock
 open Model
 
-/-- The lock here is the lock adaptive.c is printed from, but for
+/-- The lock here is the lock adaptive.c was printed from, but for
 what its calls stand for: adaptive.lean's `acquire` and `release`
 and this module's differ only inside the bodies of calls (the
 chain's function, and the block and the wake, abstract there and
@@ -62,7 +62,7 @@ end Concurrency.LendLock
 namespace Concurrency.LendLock2
 open Model
 
-/-- The lock here is the lock adaptive.c is printed from, but for
+/-- The lock here is the lock adaptive.c was printed from, but for
 what its calls stand for: adaptive.lean's `acquire` and `release`
 and this module's differ only inside the bodies of calls (the
 chain's function, which here counts and names the chain in the

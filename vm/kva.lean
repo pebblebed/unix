@@ -2097,4 +2097,38 @@ theorem unmap_clean {s : Sys n} {st : St KPage Unit (Fin n)} (h : CReach s st) (
   obtain ⟨hr, hA, hI⟩ := creach_inv h
   exact clean_of_abs (inv_reach hr) hA hI k hp
 
+/-! ## What the clients over the lock's real bodies share
+
+`Abs.congr` and `chainOf_congr` say nothing of any lock. kva_c.lean
+(the previous lock's bodies) and kva_lend.lean (the lending ones)
+both use them. -/
+
+/-- `Abs` reads the entries, the record, the pcs, the loop counters and
+the ids: what the projection keeps. -/
+theorem Abs.congr {s s' : Sys n} {st : St KPage Unit (Fin n)}
+    (hpte : ∀ v, s'.g "pte" v = s.g "pte" v) (hopn : s'.g "opn" 0 = s.g "opn" 0)
+    (hopf : ∀ j, s'.g "opframe" j = s.g "opframe" j)
+    (hpc : ∀ c, (s'.cpu c).pc = (s.cpu c).pc) (hid : ∀ c, (s'.cpu c).id = (s.cpu c).id)
+    (hi : ∀ c, (s'.cpu c).l "i" = (s.cpu c).l "i") :
+    Abs s' st ↔ Abs s st := by
+  have hmem := memOf_same hpte
+  have hst := statusOf_same hpte hopn hopf
+  have hcl : ∀ c, clearedOf (s'.cpu c) = clearedOf (s.cpu c) := fun c => by simp [clearedOf, hpc, hi]
+  have hph : ∀ c, phaseOf (s'.cpu c) = phaseOf (s.cpu c) := fun c => by simp [phaseOf, hpc, hcl]
+  have hpa : ∀ c, pathsOf (s'.cpu c) = pathsOf (s.cpu c) := fun c => by simp [pathsOf, hcl, hid]
+  constructor
+  · intro hA
+    exact ⟨hA.split, hA.root, hA.kroot, hA.mem.trans hmem, hA.cr3, hA.joined, hA.cpuset, hA.status.trans hst,
+           hA.opsUser, hA.opsKern.same (fun c => (hph c).symm) (fun c => (hpa c).symm), hA.live⟩
+  · intro hA
+    exact ⟨hA.split, hA.root, hA.kroot, hA.mem.trans hmem.symm, hA.cr3, hA.joined, hA.cpuset,
+           hA.status.trans hst.symm, hA.opsUser, hA.opsKern.same hph hpa, hA.live⟩
+
+theorem chainOf_congr {g g' : Store} (hn : ∀ f, g' "next" f = g "next" f) (f : Nat) :
+    ∀ m, chainOf g' f m = chainOf g f m := by
+  intro m
+  induction m generalizing f with
+  | zero => rfl
+  | succ m ih => simp only [chainOf, hn]; split <;> simp [ih]
+
 end VM.Kva

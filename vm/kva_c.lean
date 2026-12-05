@@ -64,27 +64,6 @@ theorem sim_ok : simOK rmap progC progA = true := by
     (lockContract.phiT_eq lockContract_ok _ (by decide)) (by decide) respects_lock respects_ok
   rwa [test_inline] at h
 
-/-- `Abs` reads the entries, the record, the pcs, the loop counters and
-the ids: what the projection keeps. -/
-theorem Abs.congr {s s' : Sys n} {st : St KPage Unit (Fin n)}
-    (hpte : ∀ v, s'.g "pte" v = s.g "pte" v) (hopn : s'.g "opn" 0 = s.g "opn" 0)
-    (hopf : ∀ j, s'.g "opframe" j = s.g "opframe" j)
-    (hpc : ∀ c, (s'.cpu c).pc = (s.cpu c).pc) (hid : ∀ c, (s'.cpu c).id = (s.cpu c).id)
-    (hi : ∀ c, (s'.cpu c).l "i" = (s.cpu c).l "i") :
-    Abs s' st ↔ Abs s st := by
-  have hmem := memOf_same hpte
-  have hst := statusOf_same hpte hopn hopf
-  have hcl : ∀ c, clearedOf (s'.cpu c) = clearedOf (s.cpu c) := fun c => by simp [clearedOf, hpc, hi]
-  have hph : ∀ c, phaseOf (s'.cpu c) = phaseOf (s.cpu c) := fun c => by simp [phaseOf, hpc, hcl]
-  have hpa : ∀ c, pathsOf (s'.cpu c) = pathsOf (s.cpu c) := fun c => by simp [pathsOf, hcl, hid]
-  constructor
-  · intro hA
-    exact ⟨hA.split, hA.root, hA.kroot, hA.mem.trans hmem, hA.cr3, hA.joined, hA.cpuset, hA.status.trans hst,
-           hA.opsUser, hA.opsKern.same (fun c => (hph c).symm) (fun c => (hpa c).symm), hA.live⟩
-  · intro hA
-    exact ⟨hA.split, hA.root, hA.kroot, hA.mem.trans hmem.symm, hA.cr3, hA.joined, hA.cpuset,
-           hA.status.trans hst.symm, hA.opsUser, hA.opsKern.same hph hpa, hA.live⟩
-
 theorem Abs.proj {s : Sys n} {st : St KPage Unit (Fin n)} : Abs (rmap.projS s) st ↔ Abs s st :=
   Abs.congr (fun v => by simp [RMap.projS, RMap.store, rmap]) (by simp [RMap.projS, RMap.store, rmap])
     (fun j => by simp [RMap.projS, RMap.store, rmap]) (fun c => rfl) (fun c => rfl)
@@ -140,13 +119,6 @@ theorem refines_word {s s' : Sys n} (he : rmap.absS s = rmap.projS s') {w : Stri
     s.g w i = s'.g w i := by
   have := congrArg (fun t => t.g w i) he
   simpa [RMap.absS, RMap.projS, RMap.store, hw] using this
-
-theorem chainOf_congr {g g' : Store} (hn : ∀ f, g' "next" f = g "next" f) (f : Nat) :
-    ∀ m, chainOf g' f m = chainOf g f m := by
-  intro m
-  induction m generalizing f with
-  | zero => rfl
-  | succ m ih => simp only [chainOf, hn]; split <;> simp [ih]
 
 /-- The theorem the C has: when `kva_unmap_run` is about to return
 `head` (its pc's image is abstract 70: the return, and the real

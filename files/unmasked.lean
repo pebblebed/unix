@@ -46,12 +46,15 @@ its adaptive lock, at every instruction of the section, at the
 release. It is stated of the listing each module's invariants are
 proved of (`prog`: every operation the module emits, the lock
 through its specification) and, where the module has it, of the
-listing with the lock's real bodies inlined (`progC`). The lock's
-own two bodies have it on the lock's side
-(concurrency/adaptive_present.lean, `adaptive_acquire_unmasked` and
-`adaptive_release_unmasked`), where it is a clause of what any
-bodies owe to stand behind the lock's contract (`Behind.unmasked`;
-PLAN.md, "x-seal-lock"); the vocabulary (`flagPrims`, `flagFree`,
+listing with the previous lock's real bodies inlined (`progC`;
+files/unmasked_lend.lean has the two listings with the kernel's,
+the lending ones). A lock's own two bodies have it on the lock's
+side (concurrency/adaptive_lending.lean, `lending_acquire_unmasked`
+and `lending_release_unmasked`, of the kernel's;
+concurrency/adaptive_present.lean, `adaptive_acquire_unmasked` and
+`adaptive_release_unmasked`, of the previous ones), where it is a
+clause of what any bodies owe to stand behind the lock's contract
+(`Behind.unmasked`; PLAN.md, "x-seal-lock"); the vocabulary (`flagPrims`, `flagFree`,
 `FlagRun`, `never_masks`, `Unmasked`) is model/Flag.lean's, in this
 namespace as it was:
 
@@ -70,8 +73,10 @@ namespace as it was:
     vnode          the references and the walk, which take the locks
                    above through their filesystems' operations
                    (files/vnode.c)
-    adaptive       the lock itself (concurrency/adaptive.c), in
-                   concurrency/adaptive_present.lean
+    adaptive       the lock itself: the kernel's bodies
+                   (concurrency/lendlock2.c) in
+                   concurrency/adaptive_lending.lean, the previous
+                   ones in concurrency/adaptive_present.lean
 
 **What runs in interrupt context takes no lock and calls nothing of
 the file layer** (`*_clean`). Each stub's program is its whole text

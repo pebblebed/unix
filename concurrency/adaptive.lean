@@ -12,8 +12,10 @@ import concurrency.adaptive_words
 The adaptive lock: the word protocol, with the turnstile it blocks on
 abstracted (concurrency/INVARIANTS.md, "Adaptive lock", "Turnstile";
 PLAN.md, "Wait queues", "Blocking across CPUs"). Written in
-`model/Lang.lean`, proved against `model/Sem.lean`, printed to
-`adaptive.c`.
+`model/Lang.lean`, proved against `model/Sem.lean`. It was printed
+to `adaptive.c` until the lending switch (Linear PEB-1099) and emits
+nothing since: the kernel's lock is concurrency/lendlock2.lean's,
+and this one is the previous lock, a model theorems still rest on.
 
 The words. A lock `l` has `owner[l]`, the id of the thread holding it
 or 0, and `waiters[l]`, a flag that is 1 when a thread may be blocked

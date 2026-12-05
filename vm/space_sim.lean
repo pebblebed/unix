@@ -2956,4 +2956,51 @@ theorem destroy_clean {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReach s st) 
   obtain ⟨hr, hA, hI⟩ := creach_inv h
   exact destroy_clean_of_abs (inv_reach hr) hA hI k hp
 
+/-! ## What the clients over the lock's real bodies share
+
+`Abs.congr` and `chainOf_congr` say nothing of any lock. space_c.lean
+(the previous lock's bodies) and space_lend.lean (the lending ones)
+both use them. -/
+
+/-- `Abs` reads the entries, the records, the switch words, the pcs,
+the loop counters, the `dead` flags and the ids: what the projection
+keeps. -/
+theorem Abs.congr {s s' : Sys n} {st : St KPage Nat (Fin n)}
+    (hpte : ∀ v, s'.g "pte" v = s.g "pte" v) (hprm : ∀ v, s'.g "prm" v = s.g "prm" v) (hopn : ∀ S, s'.g "opn" S = s.g "opn" S)
+    (hopf : ∀ j, s'.g "opframe" j = s.g "opframe" j)
+    (hcr3 : ∀ c, s'.g "cr3" c = s.g "cr3" c) (hjoined : ∀ c, s'.g "joined" c = s.g "joined" c)
+    (hpc : ∀ c, (s'.cpu c).pc = (s.cpu c).pc) (hid : ∀ c, (s'.cpu c).id = (s.cpu c).id)
+    (hi : ∀ c, (s'.cpu c).l "i" = (s.cpu c).l "i") (hdead : ∀ c, (s'.cpu c).l "dead" = (s.cpu c).l "dead")
+    (hgone : ∀ c, (s'.cpu c).l "gone" = (s.cpu c).l "gone") :
+    Abs s' st ↔ Abs s st := by
+  have hl : Same s s' := same_congr hid (fun c => by rw [hpc]) hdead hgone
+  have hmem := memOf_same hpte hl
+  have hst := statusOf_same hpte hl hopn hopf
+  have hcl : ∀ c, clearedOf (s'.cpu c) = clearedOf (s.cpu c) := fun c => by simp [clearedOf, hpc, hi]
+  have hph : ∀ c, phaseOf (s'.cpu c) = phaseOf (s.cpu c) := fun c => by simp [phaseOf, hpc, hcl]
+  have hpa : ∀ c, pathsOf (s'.cpu c) = pathsOf (s.cpu c) := fun c => by simp [pathsOf, hcl, hid, hpc]
+  have hj : ∀ c : Fin n, joinedSp s' c = joinedSp s c := joinedSp_same hcr3 hjoined
+  constructor
+  · intro hA
+    exact ⟨hA.split, hA.root, hA.kroot, hA.mem.trans hmem, fun c => (hA.cr3 c).trans (hcr3 c.val),
+           fun c => (hA.joined c).trans (hj c), hA.cpuset, hA.status.trans hst, hA.opsKern,
+           fun c => by rw [← hid]; exact (hA.opsUser c).same (hph c).symm (hpa c).symm,
+           fun S hS => hA.opsOther S (fun c => by rw [hid]; exact hS c),
+           fun S => (hA.live S).trans (hl S).1,
+           fun v hv => (hA.perm v (by first | (rw [← hpte v]; exact hv) | (rw [hpte v]; exact hv))).trans (by rw [hprm v])⟩
+  · intro hA
+    exact ⟨hA.split, hA.root, hA.kroot, hA.mem.trans hmem.symm, fun c => (hA.cr3 c).trans (hcr3 c.val).symm,
+           fun c => (hA.joined c).trans (hj c).symm, hA.cpuset, hA.status.trans hst.symm, hA.opsKern,
+           fun c => by rw [hid]; exact (hA.opsUser c).same (hph c) (hpa c),
+           fun S hS => hA.opsOther S (fun c => by rw [← hid]; exact hS c),
+           fun S => (hA.live S).trans (hl S).1.symm,
+           fun v hv => (hA.perm v (by first | (rw [hpte v]; exact hv) | (rw [← hpte v]; exact hv))).trans (by rw [hprm v])⟩
+
+theorem chainOf_congr {g g' : Store} (hn : ∀ f, g' "next" f = g "next" f) (f : Nat) :
+    ∀ m, chainOf g' f m = chainOf g f m := by
+  intro m
+  induction m generalizing f with
+  | zero => rfl
+  | succ m ih => simp only [chainOf, hn]; split <;> simp [ih]
+
 end VM.Space

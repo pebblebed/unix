@@ -21,8 +21,10 @@ state, and what it gives of the emitted text (PLAN.md, "G8a"):
   second compare-and-swap to the end of turnstile_block's chain
   section.
 
-These are theorems of the 351 instructions turnstile.c is printed
-from. What is NOT here, and is still only checked on executions
+These are theorems of lendlock.lean's 351 instructions, a model
+that emits nothing (turnstile.c was printed from them for one day;
+the kernel's lock is concurrency/lendlock2.lean's). What is NOT
+here, and is still only checked on executions
 (concurrency/lendlock_sim.py): that two chains are taken in
 ascending order, the hop bound, that a wake finds its thread
 BLOCKED, waiters_flagged, and every statement of the walk. Each
