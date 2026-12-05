@@ -46,7 +46,9 @@ makes slow to write; no wrong kernel state, nothing on
 hardware. Open beside it: one catch on an instrumented
 kernel of a CPU taking no interrupt (`[PEB-1184]`). The
 calibration's panic on an overloaded host is mended by
-a longer try (`[PEB-1185]`, `72514f1`).
+a longer try (`[PEB-1185]`, `72514f1`); on such a host
+its rule takes a long period in 13 boots of 100
+(`[PEB-1189]`, open, being measured).
 Found on the way and mended: the tick judged a running
 thread by the level it was queued at (`[PEB-1169]`).
 Lending mended the inversion that hung `t_storm`
@@ -240,7 +242,9 @@ carry) when used.
   seconds' work done in a quarter second). MENDED
   `da246f5`: each frame is written to zero before it is
   mapped (trusted C, whole gate). A catcher on the
-  mended kernel counts boots as confirmation. The cause
+  mended kernel counts boots as confirmation: 2,007
+  with no slow step, the longest 3.1 seconds, going on
+  to 10,000. The cause
   had been struck on 2026-12-04 on a count of frames
   once mapped executable, which is not frames with a
   live translation low in the page. LEFT, each its own
@@ -268,8 +272,21 @@ carry) when used.
   two of CALIBRATE_MAX agreeing is a panic (32, which a
   host with seven emulators on four cores met once, its
   smallest right: `[PEB-1185]`; the limit is 256 since
-  `72514f1`, the panic kept, whole gate; that such a host
-  now boots is arithmetic, to be measured); no counted
+  `72514f1`, the panic kept, whole gate; measured on a
+  host loaded so, 594 boots: no panic, at most 91
+  measurements, where 32 would have panicked 96). BUT
+  THE RULE TAKES A LONG PERIOD THERE (`[PEB-1189]`,
+  open): 79 of those 594 boots took one more than a
+  tenth long, to twice, none short. Disturbed
+  measurements cluster, a turn of the host's scheduler
+  added to each, so two of them agree within 1/64
+  before a clean one comes; it is the rule of
+  `2afabc4`, not the limit's. Never seen on a host not
+  overloaded (4,400 boots within 624,978 to 625,197),
+  and hardware has no such turns; ticks stay ticks, a
+  tick is long. Being measured: a floor of 32 or 64
+  measurements in place of 5, a third to two thirds of
+  a second on every boot. No counted
   catch of this
   fault had a wrong count. On a loaded host the old order
   was more than 1 part in 100 off in 1,031 boots of
