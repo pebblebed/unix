@@ -22,8 +22,9 @@ scheduler/whole4_lq.lean's six, read off the run queues' relation.
 `one_place_all` is AT MOST one place; `placed_all` adds AT LEAST
 one. Not "exactly one": scheduler/whole4_lu.lean names three
 overlaps, and P5's list for a RUNNING thread has two places the
-machine does not use, kept because "a thread in a wake's hand past
-the base's store or on the wake lists is WAKING" is NOT PROVED
+machine does not use. They stand in P5 as it was first proved;
+that a thread there is WAKING is scheduler/whole4_je.lean's
+`wake_waking`, and `stated_all` there has P5 without the two
 (Linear PEB-1178).
 
 ## How

@@ -8,11 +8,13 @@ THE STATE WORD OF A THREAD IN A WAKE'S HAND, ON THE WAKE LISTS OR
 IN AN ENQUEUE'S HAND, WITH LENDERS BESIDE THE LOOP: WHAT IS TO BE
 PROVED (Linear PEB-1178). STATEMENTS ONLY, as
 scheduler/whole4_lu.lean's are: two statements, a third they give,
-and one lemma, that the third gives whole4_lu.lean's P5. NOTHING
-ELSE IN THIS FILE IS A THEOREM. The system is
-scheduler/whole4_la.lean's (`Joint n m`); the places are
+one of an idle thread and what it gives with P7; and two lemmas,
+that the enqueue's two sites are all of its hand's pcs and that
+the third gives whole4_lu.lean's P5. NOTHING ELSE IN THIS FILE IS
+A THEOREM; the theorems are scheduler/whole4_je.lean's. The system
+is scheduler/whole4_la.lean's (`Joint n m`); the places are
 whole4_lu.lean's and scheduler/whole4_lq.lean's (`wakeHand`,
-`onWake`, `enqHand`, `cpuHolds`, `popHand`).
+`onWake`, `enqHand`, `cpuHolds`, `inSlot`, `popHand`).
 
 whole4_lu.lean's P5 says where a WAKING thread is and where a
 RUNNING one is, and for a RUNNING thread it names two places the
@@ -29,6 +31,9 @@ others.
   thread's.
 * `SomewhereTight`: P5 without the two places, and with the
   enqueue's hand split by whose enqueue it is.
+* `IdleRunning` (P10): a booted CPU's idle thread is RUNNING.
+* `SlotRunning`: P7 and P10 together. Every thread in a booted
+  CPU's slot is RUNNING, the idle thread too.
 
 ## The enqueue's three sites
 
@@ -54,19 +59,30 @@ RUNNABLE and still in the hand, and `enqWoken` (the first two) and
                    thread's enqueue (P5 tightened; P8, P9)
     RUNNING   <=>  held by a CPU, in a pick's hand past its claim,
                    or a yielded thread's enqueue (P5 tightened;
-                   P7, P9), but for "a pick's hand past its claim
-                   is RUNNING", which is scheduler/whole4_jt.lean's
-                   L5 of pc 181 on
+                   P7, P9). Right to left but for one place: of a
+                   pick's hand past its claim it is said at pc 181
+                   (scheduler/whole4_jt.lean's L5) and not at 182
     BLOCKED   ==>  no place (P6)
+    idle           a booted CPU's is RUNNING (P10), its CPU
+                   running it or a worker
+
+## The idle thread's guard
+
+P10 is of a CPU past its boot's store of its idle thread's state
+word (pc 3): `4 ≤ pc`. Before that store the word reads BLOCKED,
+as every word of the initial store does, and P10 says nothing. A
+switch lands at the entry (217), so a CPU past 3 stays past it;
+that is not proved here and P10 does not need it.
+
+P10 says the word is RUNNING while the CPU runs a worker too. That
+is the machine: the loop writes an idle thread's state word at
+boot and never again. It is not a claim that the idle thread is
+held, or in any place, then.
 
 ## What these do not say
 
-That an idle thread is RUNNING (Linear PEB-1178's other clause):
-the left sides above are of a thread in a place, and an idle
-thread is in none of these.
-
-Nothing of more than NCPU = 4 CPUs (Linear PEB-1177) or of x86-TSO
-(PEB-1182).
+Nothing of a CPU that has not booted. Nothing of more than NCPU =
+4 CPUs (Linear PEB-1177) or of x86-TSO (PEB-1182).
 -/
 
 set_option warningAsError true
@@ -148,6 +164,24 @@ theorem SomewhereTight.somewhere {x : Joint n m} {L : Lists n} (h : SomewhereTig
     · exact Or.inl a
     · exact Or.inr (Or.inl a)
     · exact Or.inr (Or.inr (Or.inl ⟨k, a⟩))
+
+/-- P10. A BOOTED CPU'S IDLE THREAD IS RUNNING: once a CPU is past
+its boot's store of its idle thread's state word (pc 3), that word
+reads RUNNING, whether the CPU is running the idle thread or a
+worker. The guard is the pc past that store: before it the word
+reads BLOCKED and nothing is said. That the word is RUNNING while
+the CPU runs a worker is the machine, which never writes it again;
+it is not a claim that the idle thread is held then. -/
+def IdleRunning (x : Joint n m) : Prop :=
+  ∀ k, 4 ≤ (x.p.cpu k).pc → x.p.g "state" ((x.p.cpu k).id + 1) = Threads.RUNNING
+
+/-- P7 AND P10. EVERY THREAD IN A BOOTED CPU'S SLOT IS RUNNING: a
+thread in one of the slots that name what a CPU runs or has claimed
+to run (`inSlot`), not NONE, the CPU past its boot's store, has the
+state word RUNNING; the CPU's own idle thread too. -/
+def SlotRunning (x : Joint n m) : Prop :=
+  ∀ k τ, inSlot x.p.g (x.p.cpu k) τ → τ ≠ 0 → 4 ≤ (x.p.cpu k).pc →
+    x.p.g "state" τ = Threads.RUNNING
 
 /-- **The statement**: scheduler/whole4_lu.lean's `PlacedAll` with
 P8, P9 and the tight P5, of the same two witnesses. Not proved in

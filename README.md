@@ -1040,8 +1040,12 @@ Map of the source tree:
       whole4_jo.lean     their proofs (joint_lent_queued,
                          joint_stale_has_party, joint_lent_on_list)
       whole4_jc.lean     the state word in a wake's hand, on the
-                         wake lists, in an enqueue's hand: three
-                         statements
+                         wake lists, in an enqueue's hand, and an
+                         idle thread's: the statements
+      whole4_jd.lean     what one step does to a state word and to
+                         a hand
+      whole4_je.lean     their proofs (stated_all, wake_waking,
+                         enq_state, idle_running, slot_running)
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

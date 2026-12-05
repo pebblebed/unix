@@ -160,10 +160,9 @@ THEOREM OF THE TWO TOGETHER, at no more than NCPU = 4 CPUs, NWORK
 = 8 worker threads, NPRIO = 4, any number of lenders
 (whole4_lh.lean, queues_sound; the paragraphs below say how). What
 remains unproved of the two together: more than four CPUs (the
-kernel's MAX_CPUS is 8; PEB-1177); that a thread in a wake's hand
-or on the wake lists is WAKING (PEB-1178; that a thread a CPU
-holds is RUNNING is whole4_lm.lean's held_running); what the six do not say at an enqueue's release
-(below); the kernel's figures with a lender (PEB-1165); and the
+kernel's MAX_CPUS is 8; PEB-1177); what the six do not say at an
+enqueue's release (below); the kernel's figures with a lender
+(PEB-1165); and the
 bounds and liveness theorems listed below as "of the loop alone",
 each with its issue.
 The joint system is scheduler/whole4_la.lean (n CPUs of the loop,
@@ -269,11 +268,25 @@ is AT MOST one place, but for the three overlaps whole4_lu.lean
 names. AT LEAST one is A THEOREM too, at the same numbers
 (whole4_lu.lean's P5 and P6; whole4_lm.lean, placed_all): a
 thread that is not an idle thread and is WAKING is in a wake's
-hand, on the wake lists or in an enqueue's hand; RUNNING, it is
-held by a CPU, in a pick's hand after its claim or in an enqueue's
-hand, or in one of two places the machine never uses for a RUNNING
-thread, kept because the converse is not proved (PEB-1178); and
-one that is BLOCKED is in no place. With the six's fifth statement
+hand, on the wake lists or in a woken thread's enqueue (an
+arrival's, a drain's); RUNNING, it is held by a CPU, in a pick's
+hand after its claim or in a yielded thread's enqueue; and one
+that is BLOCKED is in no place. (placed_all's P5 names two more
+places for a RUNNING thread, which the machine never uses for
+one; whole4_jc.lean's SomewhereTight is P5 without them, and
+whole4_je.lean's stated_all has both: PEB-1178.) THE STATE WORD
+FROM THE PLACE is A THEOREM too, at the same numbers
+(whole4_jc.lean's statements; whole4_je.lean, by its own
+induction over the joined system's steps): a thread a CPU holds
+is RUNNING (whole4_lm.lean, held_running); a thread in a wake's
+hand or on the wake lists is WAKING (wake_waking); a thread in
+an enqueue's hand is WAKING in a woken thread's enqueue and
+RUNNING in a yielded thread's, up to that enqueue's store of
+RUNNABLE (enq_state); and a booted CPU's idle thread is RUNNING,
+its CPU running it or a worker (idle_running: of a CPU past its
+boot's store of that word, and nothing before it), so every
+thread in a booted CPU's slot is RUNNING (slot_running). With
+the six's fifth statement
 for RUNNABLE: a thread that is not idle is in at least one place
 unless BLOCKED and, but for the three named overlaps, in at most
 one. Not "exactly one". That a drain's wait on a pending wake link

@@ -39,6 +39,7 @@ import scheduler.runqueue2_thm
 import scheduler.whole3_thm
 import scheduler.whole4_thm
 import scheduler.whole4_lm
+import scheduler.whole4_je
 import scheduler.runqueue3_thm
 import scheduler.sleepq_wakers
 import concurrency.xcall2_irq
@@ -1462,6 +1463,32 @@ theorem joined_held_running {n m : Nat} (hn : n ≤ Scheduler.Loop.NCPU) {x : Jo
     (hr : JReach x) : HeldRunning x :=
   Scheduler.Whole4.held_running hn hr
 
+open Scheduler.Whole4 in
+/-- whole4_je.lean, `stated_all`, of the same system: the twelve
+above and whole4_jc.lean's three: a thread in a wake's hand or on
+the wake lists is WAKING; a thread in an enqueue's hand is WAKING
+in a woken thread's enqueue and RUNNING in a yielded thread's; and
+P5 without the two places the machine never uses for a RUNNING
+thread. -/
+theorem joined_stated_all {n m : Nat} (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m}
+    (hr : JReach x) : StatedAll x :=
+  Scheduler.Whole4.stated_all hn hr
+
+open Scheduler.Whole4 in
+/-- whole4_je.lean, `idle_running`, of the same system: the idle
+thread of a CPU past its boot's store of that thread's state word
+is RUNNING. -/
+theorem joined_idle_running {n m : Nat} (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m}
+    (hr : JReach x) : IdleRunning x :=
+  Scheduler.Whole4.idle_running hn hr
+
+open Scheduler.Whole4 in
+/-- whole4_je.lean, `slot_running`, of the same system: every thread
+in such a CPU's slot is RUNNING, its idle thread too. -/
+theorem joined_slot_running {n m : Nat} (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m}
+    (hr : JReach x) : SlotRunning x :=
+  Scheduler.Whole4.slot_running hn hr
+
 def threadsAreConserved : Row where
   guarantee := "Threads are conserved"
   status := .backedInPart
@@ -1470,6 +1497,8 @@ def threadsAreConserved : Row where
     ``Scheduler.Whole4.lists_separate, ``Scheduler.RunQueue3.blocked_nowhere,
     ``Scheduler.Whole4.queues_sound, ``Scheduler.Whole4.one_place_all,
     ``Scheduler.Whole4.placed_all, ``Scheduler.Whole4.held_running,
+    ``Scheduler.Whole4.stated_all, ``Scheduler.Whole4.idle_running,
+    ``Scheduler.Whole4.slot_running,
     ``Threads.Life2.recycle_published, ``Threads.Life2.zombie_states,
     ``Threads.Life2.arrival_holds, ``Threads.Life2.hand_exclusive, ``Threads.Life2.firm_blocked,
     ``Threads.Life2.enrolled_parked, ``Threads.Life2.cache_ok, ``Threads.Life2.life_tso,
@@ -1480,7 +1509,7 @@ def threadsAreConserved : Row where
     ``Threads.Life2.cache_ok_tso]
   «instance» := [
     "whole4: scheduler/whole4.lean's prog, the loop the kernel runs (the scheduler loop with the wake list's bodies, the drain in batches, and runqueue3.lean's enqueue, sched_enqueue_lent, the level read under the queue's lock, at its three sites; 284 instructions), n ≤ NCPU := 4 CPUs, NTHREADS := 12 (NWORK := 8 workers), NPRIO := 4, SC, lending off (no lending count is written), no sched_requeue_lent in the program, where the kernel since the lending switch (PEB-1099, 2026-12-04) lends and requeues beside this loop; the five loop theorems of this row are of it since G8p's L4 (2026-11-28), their statements whole3_thm.lean's at this program's pcs (whole4_thm.lean, read across whole4_r.lean's refinement); whole3's, of the enqueue before 2026-11-16, stand and are cited here only through life2",
-    "whole4 with lenders: scheduler/whole4_la.lean's joined system (`Joint n m`, `JReach`): whole4.lean's prog on n ≤ NCPU := 4 CPUs and m lenders, any number, each forever on runqueue3.lean's listing held to the lender's path: it chooses a thread, moves one of that thread's lending counts by an add and calls sched_relevel(t, 0), the requeue (sched_requeue_lent) with its look; on one store and the same queue locks; NWORK := 8 workers, NPRIO := 4, SC; the kernel's instance is m = n, a lender being a CPU inside the lender's bracket (scheduler/lender_prims.h, trusted), and relevel's own-thread arm (a store to need_resched) is a party of no model; queues_sound, one_place_all and placed_all are of it, in its own words (whole4_lq.lean's six statements, whole4_lu.lean's P1 to P6), not the five loop theorems' statements",
+    "whole4 with lenders: scheduler/whole4_la.lean's joined system (`Joint n m`, `JReach`): whole4.lean's prog on n ≤ NCPU := 4 CPUs and m lenders, any number, each forever on runqueue3.lean's listing held to the lender's path: it chooses a thread, moves one of that thread's lending counts by an add and calls sched_relevel(t, 0), the requeue (sched_requeue_lent) with its look; on one store and the same queue locks; NWORK := 8 workers, NPRIO := 4, SC; the kernel's instance is m = n, a lender being a CPU inside the lender's bracket (scheduler/lender_prims.h, trusted), and relevel's own-thread arm (a store to need_resched) is a party of no model; queues_sound, one_place_all, placed_all, held_running, stated_all, idle_running and slot_running are of it, in its own words (whole4_lq.lean's six statements, whole4_lu.lean's P1 to P7, whole4_jc.lean's P8 to P10), not the five loop theorems' statements",
     "life2: threads/life2.lean's prog (whole3's program with the work at the head of the loop's body: thread_alloc from the thread cache and the first enqueue, a new thread's first act, thread_exit, the reaper's pass with thread_free, a waker that takes an enrolled thread by compare-and-swap; thread_alloc and thread_free the capped ones the C is emitted from, allocCap and freeCap; 449 instructions), n ≤ NCPU := 4 CPUs, 8 workers, SC, no discipline assumed of the run",
     "life2 under x86-TSO (the _tso theorems): model/Switch.lean's store-buffer machine on life2.lean's prog, a switch's save in the buffer, n ≤ NCPU := 4 CPUs; each theorem is of the drained view, which life_tso proves a state threads/life2_tso_prog.lean's comparison program reaches under SC (life2's prog with thread_reap's two stores of `reaping` made at once; until X12d also thread_exit's first read of `zombies` as a read of any value, gone with the exchange push), and life_tso_own a state life2's own prog reaches",
     "runqueue3: runqueue3.lean's own prog (the kernel's enqueue and requeue, the level read under the queue's lock; the pick is runqueue2's text), any n CPUs; blocked_nowhere is runqueue3_thm.lean's, the same statement runqueue2_thm.lean proves of the enqueue before"]
@@ -1488,9 +1517,9 @@ def threadsAreConserved : Row where
     "scheduler/loop.lean's Assumptions beyond the model: ctx_switch is what `switch` says (arch/x86_64/INVARIANTS.md, hal/ctx.S); need_resched and slice are hints; schedule entered with the preemption count 0, or 1 holding exactly the sleep-queue lock",
     "with a requeue beside the loop (sched_requeue_lent, which every lender calls since the lending switch, PEB-1099, 2026-12-04): the five loop theorems of this row (owner_unique, runnable_queued, queues_separate, waking_held, lists_separate) are of the loop ALONE, and none of the five is proved, as stated, of the loop with lenders. What is proved of the two together is the joined system's three theorems, which say in that system's words what each of the five says: S5 for runnable_queued (with a third place, a lender moving the thread), S1 for queues_separate, P5's WAKING half for waking_held, the wake words' witness (no thread twice on the wake lists and drainers' chains) for lists_separate, P3 and P4 for owner_unique (of the slots that name a thread a CPU runs or has claimed, not of ownsQ); and P6 for blocked_nowhere, of the composed system. That those words are the five's is read, not proved. whole3_q's family proves the five of the loop before and of sched_requeue (runqueue2.lean's, a model's)",
     "of the joined system, read and not proved: at an enqueue's release (one pc past its RUNNABLE store) the six do not say that no second enqueue, pick or lender has the same thread; the queue's lock excludes it (whole4_lq.lean, \"Changed\")",
-    "of the joined system, not proved: that a thread in a wake's hand past the base's store or on the wake lists is WAKING (the converse of P5's WAKING half; Linear PEB-1178; the converse for a held thread is held_running); more than four CPUs, the kernel's MAX_CPUS being 8 (PEB-1177); x86-TSO (the joined system is SC; PEB-1182)"]
+    "of the joined system, not proved: more than four CPUs, the kernel's MAX_CPUS being 8 (PEB-1177); x86-TSO (the joined system is SC; PEB-1182)"]
   notCovered := [
-    "Of the loop with lenders (placed_all): a thread that is not an idle thread is in at least one place unless BLOCKED and, but for the three overlaps whole4_lu.lean names, in at most one; not exactly one. P5's list for a RUNNING thread has two places the machine never uses for one, kept because the converse is not proved (PEB-1178).",
+    "Of the loop with lenders (placed_all, stated_all): a thread that is not an idle thread is in at least one place unless BLOCKED and, but for the three overlaps whole4_lu.lean names, in at most one; not exactly one. The state word and the place are tied both ways for WAKING and RUNNING (stated_all: a thread in a wake's hand or on the wake lists is WAKING, one in an enqueue's hand is WAKING or RUNNING by whose enqueue it is, and its P5 is without the two places placed_all's P5 names that the machine never uses for a RUNNING thread; held_running), but for one place: that a thread in a pick's hand past its claim is RUNNING is proved at the claim's pc (scheduler/whole4_ju.lean, joint_claimed_running) and not at the one after it. An idle thread is in none of these places; of it, the idle thread of a CPU past its boot's store of that word is RUNNING, its CPU running it or a worker (idle_running, slot_running), and nothing is said of a CPU before that store.",
     "\"Blocked in exactly one named wait state\" is not stated of the composed program: whole4 places RUNNING, RUNNABLE and WAKING threads, and BLOCKED ones only by the state word; of the loop with lenders a BLOCKED thread is in no place of the scheduler (placed_all's P6), and no theorem of either says which wait state names it: the sleep queues' placement (sleepq_wakers.lean's listed_in_wait) is of the sleep queue's own program.",
     "\"Never in two of these at once\" across the categories follows only through the one state word per thread, with exceptions in the theorems (queued_runnable's `linked`, popped); no theorem states the partition as one statement.",
     "\"Never in none of them\" is not stated as one theorem; each conclusion above is conditioned on the state word's value.",

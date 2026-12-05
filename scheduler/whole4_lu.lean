@@ -100,8 +100,11 @@ A thread there is WAKING in the machine. The proof cannot say so:
 the invariant it reads (runqueue3's, of a related state) says of a
 thread about to be enqueued only that it is WAKING or RUNNING, a
 woken thread and a yielded one alike. "A thread in a wake's hand or
-on the wake lists is WAKING" is a statement of its own and is NOT
-PROVED (Linear PEB-1178); with it the two places go.
+on the wake lists is WAKING" is a statement of its own:
+scheduler/whole4_jc.lean's P8, proved by its own induction in
+scheduler/whole4_je.lean (`wake_waking`; Linear PEB-1178). With it
+the two places go: whole4_jc.lean's `SomewhereTight`, which gives
+P5 as it stands here.
 
 ## What this does not say
 
@@ -122,10 +125,12 @@ Of the state word and the place, what is and is not said:
     RUNNING   ==>  five places, two of them slack (P5)
     BLOCKED   ==>  no place (P6)
     held      ==>  RUNNING (P7)
-    NOT SAID (Linear PEB-1178): a thread in a wake's hand or on
-    the wake lists is WAKING; an idle thread is RUNNING. (By P6
-    and `apart_not_runnable` the first is neither BLOCKED nor
-    RUNNABLE.)
+    SAID IN scheduler/whole4_jc.lean, proved in whole4_je.lean
+    (Linear PEB-1178): a thread in a wake's hand or on the wake
+    lists is WAKING (P8); a thread in an enqueue's hand is WAKING
+    or RUNNING by whose enqueue it is (P9); so the two slack
+    places go (`SomewhereTight`); and a booted CPU's idle thread
+    is RUNNING (P10).
 
 Nor that a held thread is in one of `current`, `prev`, `next`
 only.
@@ -239,9 +244,11 @@ or one of two more.
 
 FOR A RUNNING THREAD THE LAST TWO DISJUNCTS (a wake's hand past the
 base's store; the wake lists) ARE PLACES THE MACHINE NEVER USES FOR
-IT. They are kept because "a thread in a wake's hand past the
-base's store or on the wake lists is WAKING" is NOT PROVED of the
-joined system (Linear PEB-1178). -/
+IT. They stand here as the statement was first proved, before "a
+thread in a wake's hand or on the wake lists is WAKING" was
+(Linear PEB-1178). scheduler/whole4_jc.lean's `SomewhereTight` is
+this statement without them, proved in scheduler/whole4_je.lean,
+and gives this one. -/
 def Somewhere (x : Joint n m) (L : Lists n) : Prop :=
   ∀ τ, Scheduler.Loop.NCPU < τ →
     (x.p.g "state" τ = Threads.WAKING →

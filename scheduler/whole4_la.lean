@@ -80,9 +80,12 @@ Said here because a reader meets it here; scheduler/INVARIANTS.md,
     not idle is somewhere, a BLOCKED one nowhere). Together: at
     least one place and, but for three overlaps
     scheduler/whole4_lu.lean names, at most one; not "exactly
-    one". A thread a CPU holds is RUNNING (`held_running`). NOT
-    proved: that a thread in a wake's hand or on the wake lists is
-    WAKING (PEB-1178).
+    one". A thread a CPU holds is RUNNING (`held_running`); a
+    thread in a wake's hand or on the wake lists is WAKING, one in
+    an enqueue's hand WAKING or RUNNING by whose enqueue it is,
+    and a booted CPU's idle thread RUNNING
+    (scheduler/whole4_je.lean, `stated_all`, `idle_running`;
+    PEB-1178).
   - THE BOUNDS AND LIVENESS were here too and are now PROVED of
     the two together at the same numbers, in symbolic constants:
     a pass, an enqueue outside a pass, a lender's call and a
