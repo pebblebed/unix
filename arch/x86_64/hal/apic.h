@@ -38,10 +38,12 @@ void apic_eoi(void);
 /* Measure the local APIC timer against PIT channel 2: the number of
  * timer counts (at the divider configured in apic.c) in one tick
  * period, TICK_MS. A measurement errs upward only (apic.c,
- * calibrate_once); the result is the smallest of at least five, taken
- * once another is within 1/64 of it, and *runs is how many were made.
- * Panics when no two of CALIBRATE_MAX (apic.c, 256) agree. Boot CPU,
- * once, before the timer
+ * calibrate_once). The first is thrown away; the result is the
+ * smallest of the next five when all five are within 1/1024 of it,
+ * and otherwise the smallest of 64 or more, taken once the next
+ * smallest is within 1/1024 of it; *runs is how many were kept.
+ * Panics when no two of CALIBRATE_MAX (apic.c, 256) agree so. Boot
+ * CPU, once, before the timer
  * starts; the APICs share a bus clock, so every CPU uses the result.
  * Interrupts masked. */
 #define TICK_HZ 100

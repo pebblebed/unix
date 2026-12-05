@@ -583,10 +583,12 @@ chosen it is recorded here, with how it was obtained.
   IPI_MAX        unbound
   T              10 ms nominal (TICK_HZ = 100, hal/apic.h): the APIC
                  timer's initial count is measured against PIT
-                 channel 2 for one period at boot, five times or
-                 more, and the smallest taken once another agrees
-                 with it (hal/apic.c, apic_timer_calibrate;
-                 PEB-1175) and programmed on every CPU. The period
+                 channel 2 for one period at boot, six times or
+                 more, and the smallest taken once the others, or
+                 on a disturbed host one other of 64 or more,
+                 agree with it (hal/apic.c, apic_timer_calibrate;
+                 PEB-1175, PEB-1189) and programmed on every CPU.
+                 The period
                  measured is 11931 whole PIT counts, 9.99931 ms:
                  T is short of 10 ms by 7 parts in 100000. At
                  divider 16 under QEMU's 1 GHz bus that period is
@@ -759,8 +761,8 @@ it. A stretch not listed has a model and a theorem (above).
     program has them as a prim.                   (the unit)
   Not bounded, and outside INTR_OFF_MAX: panic, the stop stub
     and boot.S's halt never unmask; boot runs masked to a CPU's
-    first unmask (the frame table, the PIT's calibration for five
-    to CALIBRATE_MAX periods T; each AP to its idle loop's first
+    first unmask (the frame table, the PIT's calibration for six
+    to CALIBRATE_MAX + 1 periods T; each AP to its idle loop's first
     wait); and the
     message for an unexpected vector (hal/trap.c) is a printk
     made masked, behind the console lock and the UART's
@@ -3386,18 +3388,36 @@ establishes is taken as an axiom by everything that runs after it.
     period begins at the gate's rise (the 8254) or at the write of
     the count with the gate ignored (QEMU's model of mode 0, seen by
     a probe): a measurement is never below the true count, and is
-    above it by any such stretch. apic_timer_calibrate makes at least
-    five and takes the smallest once the next smallest is within 1/64
-    of it; it makes up to CALIBRATE_MAX = 256, and panics if no two
-    agree (32 until PEB-1185: on a host so loaded that about one
-    measurement in 32 was clean, a boot whose smallest was right
-    panicked; the smallest alone is not taken, since nothing would
-    vouch for it). Assumed,
-    not checked: that two measurements which agree so were not both
-    lengthened, by nearly the same stretch (PEB-1175: with one
-    measurement, a boot on a loaded host ran with a tick nineteen
-    times too long; with the count written before the APIC timer's
-    start, as it was, the emulator also gave measurements too short).
+    above it by any such stretch. apic_timer_calibrate throws the
+    first measurement away (under the emulator it is never clean)
+    and then decides by what it sees. QUIET: if the next five all
+    lie within 1/1024 of their smallest, the smallest is taken.
+    LOUD: otherwise it makes at least 64 and takes the smallest
+    once the next smallest is within 1/1024 of it; it makes up to
+    CALIBRATE_MAX = 256, and panics if no two agree so (the
+    smallest alone is not taken, since nothing would vouch for
+    it). 1/1024 is wider than the clean measurements of one boot
+    lie apart and narrower than lengthened ones were seen to bunch.
+    Assumed, not checked: that measurements which agree so were not
+    all lengthened, by nearly the same stretch. MEASURED, NOT
+    PROVED (PEB-1189): on a host of seven emulators on four cores
+    the stretches are alike, a turn of the host's scheduler, and
+    lengthened measurements bunch within half a part in 100; the
+    rule before this one (five or more, two within 1/64) took a
+    period not clean in 37 boots of 517 there, to twice too long,
+    none short; this rule, replayed on those boots' recorded
+    measurements, in none, and in none of 120 on a host less
+    loaded. NOT PROMISED: a host that takes the CPU from the
+    measurement often enough, by stretches alike enough, can still
+    have a long period taken; every bound in periods T then holds
+    in periods and a period is long. Hardware has no such host;
+    there the stretch is a system-management interrupt's.
+    (History. PEB-1175: with one measurement, a boot on a loaded
+    host ran with a tick nineteen times too long; with the count
+    written before the APIC timer's start, as it was, the emulator
+    also gave measurements too short. PEB-1185: CALIBRATE_MAX was
+    32, and a host so loaded that about one measurement in 32 was
+    clean panicked a boot whose smallest was right.)
   hal/ctx.S and hal/ctxinit.c. ctx_switch(save, new) stores the
     caller's callee-saved registers and stack pointer at *save and
     resumes the context whose stack pointer is new, which continues

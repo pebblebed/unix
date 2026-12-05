@@ -136,36 +136,64 @@ static uint32_t calibrate_once(void)
     return 0xFFFFFFFFu - left;
 }
 
-/* A measurement errs upward only, so the smallest is the best; and it
- * is taken only when the next smallest is within 1/CALIBRATE_AGREE of
- * it, which two measurements lengthened by unrelated stretches are
- * not. At least CALIBRATE_MIN are made; more, until two agree, to
- * CALIBRATE_MAX, past which the boot panics rather than run on a
- * period nothing vouches for. CALIBRATE_MAX was 32: a host so loaded
- * that about one measurement in 32 was clean then panicked a boot
- * whose smallest was right (Linear PEB-1185). At 256 such a host
- * finds its pair but for about 3 boots in 1,000, and the cost is paid
- * only there: a period T for each measurement past the fifth. */
-#define CALIBRATE_MIN   5
+/* A measurement errs upward only, so the smallest is the best; the
+ * question is when to stop measuring. That two agree is not enough:
+ * under an emulator whose thread loses its host's CPU for about the
+ * same stretch each time, lengthened measurements bunch within half a
+ * part in 100 of each other, and two of a bunch can come before any
+ * clean one (Linear PEB-1189: seven emulators on four cores, 37 boots
+ * of 517 took a period not clean under the rule before this one,
+ * which stopped at five once two were within 1/64). So:
+ *
+ *   The first measurement is made and thrown away. Under the emulator
+ *   it is never clean (its first pass through calibrate_once is the
+ *   longer by more than 1/CALIBRATE_AGREE of the period).
+ *   QUIET. If the next CALIBRATE_QUIET all lie within
+ *   1/CALIBRATE_AGREE of their smallest, nothing is disturbing the
+ *   measurement, and the smallest is taken.
+ *   LOUD. Otherwise at least CALIBRATE_LOUD are made, and the
+ *   smallest is taken once the next smallest is within
+ *   1/CALIBRATE_AGREE of it; more are made until then, to
+ *   CALIBRATE_MAX, past which the boot panics rather than run on a
+ *   period nothing vouches for.
+ *
+ * 1/CALIBRATE_AGREE is wider than clean measurements of one boot lie
+ * apart and narrower than a bunch was seen to be. Replayed on those
+ * 517 boots' recorded measurements and on 120 of a host less loaded:
+ * no period not clean was taken; the less loaded host stopped at
+ * QUIET in 92 of 120. NOT PROMISED: a host that takes the CPU from
+ * this code often enough, by stretches alike enough, can still have
+ * a long period taken (arch/x86_64/INVARIANTS.md, hal/apic.c,
+ * calibration). The cost is a period T for each measurement: six on
+ * a quiet machine, CALIBRATE_LOUD + 1 or more where QUIET fails.
+ * (CALIBRATE_MAX was 32 until Linear PEB-1185.) */
+#define CALIBRATE_QUIET 5
+#define CALIBRATE_LOUD  64
 #define CALIBRATE_MAX   256
-#define CALIBRATE_AGREE 64
+#define CALIBRATE_AGREE 1024
 
 uint32_t apic_timer_calibrate(unsigned *runs)
 {
     uint32_t lo = 0xFFFFFFFFu;
     uint32_t next = 0xFFFFFFFFu;
+    uint32_t hi = 0;
     unsigned n = 0;
+    (void)calibrate_once();                 /* the first: thrown away */
     while (n < CALIBRATE_MAX) {
         uint32_t c = calibrate_once();
         n++;
+        if (c > hi)
+            hi = c;
         if (c < lo) {
             next = lo;
             lo = c;
         } else if (c < next) {
             next = c;
         }
-        if (n >= CALIBRATE_MIN && next - lo <= lo / CALIBRATE_AGREE)
-            break;
+        if (n == CALIBRATE_QUIET && hi - lo <= lo / CALIBRATE_AGREE)
+            break;                          /* QUIET: all of them agree */
+        if (n >= CALIBRATE_LOUD && next - lo <= lo / CALIBRATE_AGREE)
+            break;                          /* LOUD: the two smallest agree */
     }
     if (lo < 1000 || lo == 0xFFFFFFFFu || next - lo > lo / CALIBRATE_AGREE)
         panic("timer calibration: %u measurements, the two smallest %u and %u counts in %u ms",
