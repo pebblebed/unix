@@ -230,7 +230,7 @@ Standard n-CPU recipe:
 
 | Need | Mechanism / Model | Canonical example |
 | --- | --- | --- |
-| Call adaptive lock by contract | `model/Call.lean`, `CallAt.lean` | `memory_management/page_alloc/frame.lean` + `frame_c.lean`, `devices/tty/ldisc_real.lean` |
+| Call adaptive lock by contract | `model/Call.lean`, `CallAt.lean` | `memory_management/page_alloc/frame.lean` + `frame_lend.lean` (the kernel's lock; `frame_c.lean`, `devices/tty/ldisc_real.lean` are of the previous one), `devices/tty/ldisc_lend.lean` |
 | Inline a core lock | `.call` + combined PC proof | `scheduler/runqueue2.lean` |
 | Sequential section under a lock | `model/Seq.lean`, `SeqRegion.lean`, `Run.lean` | `vm/kva_region_inv.lean`, `devices/tty/ldisc_input.lean` |
 | Forward simulation to abstract spec | `model/Sim.lean` | `scheduler/whole4_r.lean`, `vm/space_sim.lean` |
@@ -279,6 +279,87 @@ The adaptive lock is sealed (`tools/sealcheck.py`, `tools/contractpin.py`):
 - Split large invariants across PC-window modules (`*_w1`..`*_wN`).
 - Prefer `simp only [...]` with explicit `@[simp]` string-inequality
   lemmas over unconstrained `simp`/`simp_all`.
+
+### Sizing and shaping a proof over an existing family
+
+Learned proving the scheduler with lenders beside it (2026-12-05,
+`scheduler/whole4_j*.lean`). Each has one place to go and look.
+
+- **Read the invariant's fields before sizing.** The fact wanted is
+  often already a clause of the family's invariant, under a name
+  that does not suggest it. "A thread a lender has linked is on its
+  list" was sized at half a day with an exclusion argument; it was
+  three fields of runqueue3's `CpuOK` (`last`, `iIns`, `lvIns`) and
+  35 lines (`scheduler/whole4_jk.lean`, `moved_on_list`). Grep the
+  structure for the pcs in question before writing a statement.
+- **Decide "who writes this word" and "what lands on this pc" over
+  the listing.** One `allPcs ... = true := by decide +kernel` with
+  the exceptions named, then a computed step at each exception
+  (`whole4_jk.lean`, `loop_qlv_tbl`, `move_tbl1`;
+  `whole4_je.lean`, `pop_tbl`). When the table is false the kernel
+  checker says so, and that is how a second way onto a pc is found:
+  the pick's 182 is also reached from 179, and runqueue3's listing
+  has a dead `jmp 113` at 112, on no party's path. State such a
+  lemma of a party's PATH (`LPath`), not of the bare listing.
+- **State a one-step lemma of ANY state.** A lemma about what one
+  instruction does, with what it needs as hypotheses and not
+  `Reach`, ports to every system that runs the program.
+  `scheduler/whole4_prio.lean`'s `flag_own` asked `Reach` of the
+  loop alone and had to gain `flag_own_of`;
+  `scheduler/runqueue3_qstep.lean`'s `q_step` asks the invariant
+  and serves the loop with lenders through the relation.
+- **Statements first, in a file of their own, agreed before proof.**
+  `whole4_jt.lean`, `whole4_jp.lean`: definitions and `def X : Prop`
+  for each theorem, a header that says what is NOT said, and
+  nothing proved but what the statements need to be read. The
+  proofs file ends each theorem `: X n m`, so a reader checks the
+  statement was not changed by reading one line.
+- **A layer's invariant extends the one below.** `structure InvL
+  extends Inv` with a coercion (`scheduler/whole4_ln.lean`) made
+  adding the lent layer to the relation a rename in twenty lemmas
+  and no change to their callers.
+- **Make the witness canonical.** Where a statement says "some
+  lists `Q`", prove that the state determines them
+  (`RunQueue3.Lists.unique`, `JQAt.unique`, `JW.unique`) and let
+  theorems take ANY `Q` with the property. Two theorems then talk
+  about the same lists without sharing an existential.
+- **Expose the step a relation takes.** A simulation lemma that
+  concludes "some related state" hides which step of the abstract
+  program was taken; name it (`scheduler/whole4_lc.lean`, `R_pick`:
+  the step of runqueue3's program by a seat, the seat's pc against
+  the CPU's, the correspondence of locals). The abstract program's
+  own step lemmas then transfer clause for clause
+  (`whole4_jk.lean`, `jq_step`).
+- **Count with monotone lemmas, not by cases of the step.** For a
+  measure that is a sum over lists, prove "no list longer, so no
+  more ahead" and its two companions once (`whole4_jk.lean`,
+  `ahead_le_of`, `ahead_le_succ_of`, `ahead_succ_le_hi`); each
+  kind of step is then a few lines. The loop-alone proof it
+  replaced is 140 lines of cases.
+- **Use the theorems of the state BEFORE the step.** An induction
+  over steps may call any theorem already proved of every
+  reachable state at the state stepped from; it need not carry
+  that theorem's facts in its own invariant
+  (`whole4_je.lean`, `stw_prog`, which reads `one_place_all`).
+
+What cost time:
+
+- A proposed file name that was taken (`whole4_lv.lean`). `ls`
+  before naming.
+- A bound's form copied from the loop-alone theorem. `prio_bounded`
+  asks the run so far to have spent none of its budget, which no
+  state after an arrival meets; the joined form takes the budget
+  LEFT (`whole4_jp.lean`, B1). Read a statement you are porting as
+  if for the first time.
+- A statement one hypothesis short: "queued, in no window" does not
+  put a thread on a list while a pick has popped it and not yet
+  cleared `qof` (`whole4_jp.lean`, L0). Find the excuse clauses of
+  the invariant the statement leans on before sending it.
+- `rw [e] at *` that rewrote nothing it was meant to; name the
+  hypotheses.
+- Estimates, in both directions. Four pieces sized in days took
+  hours once the lemma above them existed; say the size, then say
+  at the half day whether it holds.
 
 
 Working in parallel

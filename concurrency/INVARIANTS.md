@@ -1715,9 +1715,9 @@ program, its listing proved (`prog_eq`, `prog_storeKinds`) and its
 executions checked (lendlock_sim.py), its invariants proved in part
 ("Turnstile", above) and the rest owed (PLAN.md, G8a). turnstile.c was printed from it for an evening (dbc22b7) and
 from turnstile.lean again (G8r) until the lending switch, when
-lendlock2.c, printed from lendlock2.lean, replaced it. The walk is
-proved as a
-model, not yet emitted or called (concurrency/lend_walk2.lean: the
+lendlock2.c, printed from lendlock2.lean, replaced it. The walk
+was first proved as a model (the kernel's is lendlock2.lean's,
+emitted and called since the switch; concurrency/lend_walk2.lean: the
 blocker's walk and the release that wakes one, the turnstile's queue
 a scan of the threads; a word per thread counts its enrolments, and
 a walker raises the thread it lent to only if that count is as it

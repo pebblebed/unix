@@ -8,7 +8,9 @@ import concurrency.adaptive_call
 The step theorem over files/fscontext.lean's invariant, assembled from
 its windows (files/fscontext_w1.lean and fscontext_w2.lean), lifted to
 every reachable state of the abstract program, carried to the concrete
-program (the adaptive lock's real bodies inlined, as the C has them)
+program (the previous adaptive lock's real bodies inlined, as the C
+had them until the lending switch, PEB-1099; fscontext_lend.lean has
+the kernel's)
 by model/Refine.lean, and the theorems read off it, for any number of
 CPUs:
 

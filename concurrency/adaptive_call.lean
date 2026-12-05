@@ -86,7 +86,8 @@ theorem respects_keep (sA : Stmt) (P : List Instr) :
 
 /-! ## The counter, with the real bodies -/
 
-/-- The concrete program: the real bodies inlined, as the C has them. -/
+/-- The concrete program: the previous lock's real bodies inlined, as
+the C had them until the lending switch (PEB-1099). -/
 def progC : List Instr := compile (client acquire release) 0
 
 /-- The counter's map: its words and locals, the owner word and

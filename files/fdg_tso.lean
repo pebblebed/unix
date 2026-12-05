@@ -6,9 +6,9 @@ import files.fdg_foot
 # files/fdg_tso.lean
 
 The growing descriptor table's program under x86-TSO (PLAN.md, c26b):
-files/fdg_foot.lean's argument, of `progC`, the program the C is to
-have (the adaptive lock's real bodies inlined, a slot the word of its
-table's storage). What that module asks of a program is given here
+files/fdg_foot.lean's argument, of `progC`, the program the C had
+until the lending switch (PEB-1099: the previous adaptive lock's real
+bodies inlined, a slot the word of its table's storage). What that module asks of a program is given here
 (`setup`): the kernel's check of the 3134 instructions
 (files/fdg_tso_key.lean) and, of every state `progC` reaches, the
 state of the logical program it stands beside (`ci`: the refinement of

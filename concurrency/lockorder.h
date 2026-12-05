@@ -13,7 +13,7 @@
  * reference to one of those names from another object, emitted C,
  * trusted C and assembly alike, is bound to __wrap_<name> here, and
  * __real_<name> to the definition. The emitted objects
- * (concurrency/adaptive.o, threads/thread_life.o, hal/trap.o,
+ * (concurrency/lendlock2.o, threads/thread_life.o, hal/trap.o,
  * hal/entry.o) are built from their files as emitted; the wrappers
  * stand outside them. No emitted file changes and no pc of a proved
  * program moves.

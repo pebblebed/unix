@@ -18,8 +18,9 @@ The argument is of any program `P` that has the table's text in it,
 with its map `M` onto `progP` (`Setup`: the kernel's check of every
 instruction, files/fdg_tso_chk.lean's `insCheck`, and every reachable
 state beside a state of the logical program, `CI`). files/fdg_tso.lean
-gives both for `progC`, the program the C is to have (the adaptive
-lock's real bodies inlined, a slot the word of its table's storage),
+gives both for `progC`, the program the C had until the lending
+switch (PEB-1099: the previous adaptive lock's real bodies inlined,
+a slot the word of its table's storage),
 and states the theorems of it; a program that joins callers to the
 table's functions (the descriptor calls) gives its own and has the
 same theorems by the same lines.

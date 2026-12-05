@@ -57,8 +57,6 @@ open Concurrency.Adaptive.Spec (absAcquire absRelease lendAcquire lendRelease le
 
 variable {n : Nat}
 
-/-! ## The renaming -/
-
 /-! ## The contract this program calls by -/
 
 /-- fscontext.lean's model of `vnode_put(f)`: the decrement alone. -/
@@ -164,19 +162,14 @@ theorem viewF_proj_pc_lend (c : Cpu) : (viewF (lmap.proj c)).pc = (viewF c).pc :
 theorem viewF_proj_id_lend (c : Cpu) : (viewF (lmap.proj c)).id = (viewF c).id := by
   by_cases h : c.pc ≤ 1 <;> by_cases h' : 703 ≤ c.pc ∧ c.pc ≤ 901 <;> simp [viewF, RMap.proj, h, h']
 
-theorem viewF_lo_lend {c : Cpu} (h : c.pc ≤ 1) : viewF c = c := by simp [viewF, h]
-
-theorem viewF_else_lend {c : Cpu} (h : ¬ c.pc ≤ 1) (h' : ¬ (703 ≤ c.pc ∧ c.pc ≤ 901)) :
-    viewF c = { pc := 2, id := c.id, l := keepF c.l } := by simp [viewF, h, h']
-
 theorem viewF_proj_l_lend (c : Cpu) (x : String) (hx : lmap.keepL x = true) :
     (viewF (lmap.proj c)).l x = (viewF c).l x := by
   have e : lmap.locals c.l x = c.l x := by simp [RMap.locals, hx]
   by_cases h : c.pc ≤ 1
-  · rw [viewF_lo_lend (c := lmap.proj c) h, viewF_lo_lend h]; exact e
+  · rw [viewF_lo (c := lmap.proj c) h, viewF_lo h]; exact e
   · by_cases h' : 703 ≤ c.pc ∧ c.pc ≤ 901
     · rw [viewF_in (c := lmap.proj c) h', viewF_in h']; exact e
-    · rw [viewF_else_lend (c := lmap.proj c) h h', viewF_else_lend h h']; exact keepF_locals_lend _ _ e
+    · rw [viewF_else (c := lmap.proj c) h h', viewF_else h h']; exact keepF_locals_lend _ _ e
 
 /-- What a CPU holds is read from kept locals only, so the projection
 does not move it. -/

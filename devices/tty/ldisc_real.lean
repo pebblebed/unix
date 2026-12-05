@@ -8,7 +8,9 @@ import devices.tty.ldisc_lock
 # devices/tty/ldisc_real.lean
 
 The line discipline under the terminal's lock with the lock's real
-bodies: ldisc_lock.lean's theorems, of the program the C is. Proof
+bodies: ldisc_lock.lean's theorems, of the program the C was until
+the lending switch (PEB-1099): the previous lock's bodies inlined.
+The kernel's is devices/tty/ldisc_lend.lean's. Proof
 only; HACKING.md, recipes 9 and 15.
 
 `progC` is ldisc_lock.lean's client with `adaptive_acquire` and
@@ -56,7 +58,8 @@ namespace Devices.Tty.Real
 open Model Model.Seq Devices.Tty Concurrency.Adaptive
 open Devices.Tty.Lock (progA sect SECT DW KL SectPost)
 
-/-- The program the C is: the lock's real bodies inlined. -/
+/-- The program the C was until the lending switch (PEB-1099): the
+previous lock's real bodies inlined. -/
 def progC : List Instr := compile (Lock.client acquire release) 0
 
 /-- The map: everything kept but the lock's own, and the pc map

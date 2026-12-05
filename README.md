@@ -402,7 +402,9 @@ Map of the source tree:
                          (`lockContract`), its one check of the real
                          bodies, and adaptive_spec.lean's counter
                          carried to them by it
-      adaptive_present.lean  the second leaf: the present bodies meet
+      adaptive_present.lean  the second leaf: the previous lock's
+                         bodies (the kernel's until the lending
+                         switch, PEB-1099) meet
                          what adaptive_contract.lean states (`callee`,
                          `present_behind`, `Caller.frame`,
                          `present_live`), and write no interrupt flag
@@ -418,9 +420,10 @@ Map of the source tree:
                          of the test program under SC only, with
                          open qualifications
                          (concurrency/INVARIANTS.md, "The adaptive
-                         lock's contract"). Lending is off and
-                         `lockContract` is the present bodies'.
-                         The present contract's twelve clients are
+                         lock's contract"). `lockContract` is the
+                         previous bodies'; the kernel's lock is
+                         the lending one since the switch
+                         (PEB-1099). That contract's clients are
                          carried to these bodies too (PEB-1099,
                          S4b), each by a file named *_lend.lean
                          beside it, under sequential consistency:
@@ -638,8 +641,8 @@ Map of the source tree:
                          off the counts while they move: not a
                          snapshot, and what it is instead.
                          lend_scan_sim.py tried it first
-      lend.c             generated; lend.h, lend_prims.h. Not called
-                         yet
+      lend.c             generated; lend.h, lend_prims.h. Called by
+                         lendlock2.c, the kernel's lock
       xcall.lean         cross-calls, the first family (proof only;
                          the second reads its theorems back): the
                          per-CPU mailbox and the counted wait; every

@@ -13,7 +13,9 @@ files/calls_fdg_sim.lean's simulation of that program onto the
 table's (`joined`), and so beside a state of the logical program
 (`beside`: files/calls_fdg_ci.lean's `CJ` of the composed map `mc`).
 Every theorem of files/calls_fdg_ci.lean is then of `progR`'s states,
-the program the C is; they are stated here, each the reading of the
+the program the C was until the lending switch (PEB-1099;
+files/calls_fdg_inv_lend.lean has the kernel's lock); they are stated
+here, each the reading of the
 one named.
 
 What differs from the statements over a table of one fixed size is

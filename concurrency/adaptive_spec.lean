@@ -99,8 +99,9 @@ def client (acq rel : Stmt) : Stmt :=
 def counterA : Stmt := client absAcquire absRelease
 
 /-- The abstract program: the specifications inlined. The concrete
-one, the real bodies inlined as the C has them, is
-concurrency/adaptive_call.lean's `progC`. -/
+one, the previous lock's real bodies inlined as the C had them until
+the lending switch (PEB-1099), is concurrency/adaptive_call.lean's
+`progC`. -/
 def progA : List Instr := compile (client absAcquire absRelease) 0
 
 theorem progA_eq : progA =

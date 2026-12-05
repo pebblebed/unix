@@ -171,11 +171,6 @@ theorem viewF_proj_pc (c : Cpu) : (viewF (rmap.proj c)).pc = (viewF c).pc := by
 theorem viewF_proj_id (c : Cpu) : (viewF (rmap.proj c)).id = (viewF c).id := by
   by_cases h : c.pc ≤ 1 <;> by_cases h' : 703 ≤ c.pc ∧ c.pc ≤ 901 <;> simp [viewF, RMap.proj, h, h']
 
-theorem viewF_lo {c : Cpu} (h : c.pc ≤ 1) : viewF c = c := by simp [viewF, h]
-
-theorem viewF_else {c : Cpu} (h : ¬ c.pc ≤ 1) (h' : ¬ (703 ≤ c.pc ∧ c.pc ≤ 901)) :
-    viewF c = { pc := 2, id := c.id, l := keepF c.l } := by simp [viewF, h, h']
-
 theorem viewF_proj_l (c : Cpu) (x : String) (hx : rmap.keepL x = true) :
     (viewF (rmap.proj c)).l x = (viewF c).l x := by
   have e : rmap.locals c.l x = c.l x := by simp [RMap.locals, hx]

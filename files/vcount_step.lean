@@ -219,6 +219,11 @@ theorem viewF_in {c : Cpu} (hp : 703 ≤ c.pc ∧ c.pc ≤ 901) : viewF c = { c 
   have h1 : ¬ c.pc ≤ 1 := by omega
   simp [viewF, h1, hp]
 
+theorem viewF_lo {c : Cpu} (h : c.pc ≤ 1) : viewF c = c := by simp [viewF, h]
+
+theorem viewF_else {c : Cpu} (h : ¬ c.pc ≤ 1) (h' : ¬ (703 ≤ c.pc ∧ c.pc ≤ 901)) :
+    viewF c = { pc := 2, id := c.id, l := keepF c.l } := by simp [viewF, h, h']
+
 theorem keepV_hf (b : Bool) (l : String → Nat) : keepV b l "hf" = l "hf" := by simp [keepV]
 theorem keepV_nf (b : Bool) (l : String → Nat) : keepV b l "nf" = l "nf" := by simp [keepV]
 theorem keepV_nm (b : Bool) (l : String → Nat) : keepV b l "nm" = l "nm" := by simp [keepV]

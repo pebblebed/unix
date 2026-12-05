@@ -14,7 +14,9 @@ model/Refine.lean's `Reach_refines`.
 `lock_outlives` (proc/mm_thm.lean) is of the abstract program: a CPU
 at an instruction of the specification's acquire, at its release's
 exchange or at the pc after it is at the lock of an allocated mm.
-Here the same is said where the kernel's instructions are:
+Here the same is said where the kernel's instructions were until
+the lending switch (PEB-1099; proc/mm_lend.lean has the kernel's
+lock):
 `lock_outlives_c`, a CPU at ANY instruction of the real
 adaptive_acquire or adaptive_release inlined in a memory call or in
 mm_fork, the release's reads and writes of the lock's waiters word

@@ -16,7 +16,9 @@ mm's.
 `name_lock_outlives` is of the abstract program: a CPU at an
 instruction of the specification's acquire, at its release's
 exchange or at the pc after it is at the lock of a mount that is
-there. Here the same is said where the kernel's instructions are:
+there. Here the same is said where the kernel's instructions were
+until the lending switch (PEB-1099; files/tmpfs_held_lend.lean has
+the kernel's lock):
 `name_lock_outlives_c`, a CPU at ANY instruction of the real
 adaptive_acquire or adaptive_release inlined at one of the name
 lock's five calls (a lookup's, an unlink's, a name's making,
