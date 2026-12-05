@@ -117,8 +117,19 @@ instance and not the scheme.
 C1 to C3 are of a stretch in which the thread takes NO STEP; a
 thread off its CPU, or preempted anywhere, is that. They do not
 say what the thread's own steps return, that a loan taken back
-lowers the thread's level, or anything of the requeue. THE COUNTS
-ARE OF ADDS AND NOT OF CALLS: `lend_changed` is called after one
+lowers the thread's level, or anything of the requeue.
+
+A LOAN REPLACED BY A BETTER ONE IS NOT A LOAN TAKEN BACK. When a
+walk finds the record lending to the same thread at a worse level
+it adds to `lent` at the new level and to `back` at the old (the
+`back` adds are 142 and 171; 361 and 390 in the losing release's
+walk; 535 in the wake's loan). That add is not counted by C1 or C2,
+and `takesBack` is the waive alone (`waive_pcs`): the thread is
+lent to by that lock before and after, its level does not fall,
+and the requeue a taking-back can cost it is not owed. Its `lent`
+add IS counted by C3.
+
+THE COUNTS ARE OF ADDS AND NOT OF CALLS: `lend_changed` is called after one
 add, after two (a loan replaced by a better: `lent` at the new
 level, `back` at the old) and after none (the loan found already
 as good); `call_pcs` lists the calls. The calls on one thread in
@@ -247,7 +258,10 @@ def NoNest (s : Sys n) (l : Nat) : Prop :=
 /-- CPU `k`'s next step TAKES lock `l`, and `k` is not `w`: before
 it the owner word does not name `k`'s thread, after it it does. A
 taking, not a try. (A compare-and-swap reads no choice, so the step
-is the same for every `v`.) -/
+is the same for every `v`: OWED WITH W4's proof, by name,
+`owner_step_any_choice`: for every `v`, the owner word of `l` after
+`k`'s step with `v` is its owner word after `k`'s step with 0. Until
+it is proved the `0` here is a choice of this definition.) -/
 def takesOf (l : Nat) (w : Fin n) (s : Sys n) (k : Fin n) : Prop :=
   k ≠ w ∧ s.g "owner" l ≠ k.val + 1 ∧ (step prog s k 0).g "owner" l = k.val + 1
 

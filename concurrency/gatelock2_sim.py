@@ -36,7 +36,8 @@
 #
 # From the repository root:
 #   python3 concurrency/gatelock2_sim.py [runs] [n=4] [steps=N]
-#       [seed=N] [stall=P] [deep] [flat] [inv] [VARIANT] [sched=NAME]
+#       [seed=N] [stall=P] [deep] [flat] [inv] [waive] [w4] [wvlog]
+#       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
 #
@@ -51,6 +52,22 @@
 #   nowalk    a release that loses the retake does not walk: on the
 #             schedule `lostretake` the lock is left with a sleeper
 #             and lending to nobody (Q).
+# Options that judge or steer the random runs:
+#   waive     a schedule biased to the walk's waive: a thread popped
+#             without the gate is held off its CPU for a long
+#             stretch, and (without `deep`) most acquires are of one
+#             lock, so another takes the gate past it and the next
+#             enroller finds the record lending to it and takes the
+#             loan back. About ninety times the waives of a plain
+#             run. C1, C2 and C3 of concurrency/gatelock2_ws.lean
+#             are read off `tb_max`, `tb_acq_max` and `ln_max`.
+#   w4        W4 of gatelock2_ws.lean, judged at every step (W4:):
+#             over every wait and every state of it, the takings of
+#             the lock by others after the state, less the links
+#             ahead of the waiter after it, less the threads ahead
+#             of it at the state (`ahead`), is at most 2. Printed:
+#             that figure's largest value in each wait, counted.
+#   wvlog     print each waive: who, of whom, where both stand.
 # `sched=lostretake`: thread 1 releases lock 1 and reads the flag
 # clear; thread 3 enrols and lends to thread 1, the gate's thread
 # still; thread 1 frees the gate; thread 2 takes the gate and the
@@ -103,6 +120,9 @@ for o in OPTS:
     if o.startswith('n='): NFIX = int(o[2:])
     if o.startswith('sched='): SCHED = o[6:]
 DEEP = 'deep' in OPTS
+WAIVE = 'waive' in OPTS
+W4 = 'w4' in OPTS
+W4H = {}
 INVCL = None
 if 'inv' in OPTS:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -296,6 +316,10 @@ def exec1(s, k, v, stats):
                 stats['wv_transit'] += 1; vc['wv'] += 1; stats['wv_wait_max'] = max(stats['wv_wait_max'], vc['wv'])
             elif vc['clearing'] == x: stats['wv_releaser'] += 1
             else: stats['wv_other'] += 1
+            if 'wvlog' in OPTS:
+                print(f'waive: pc {pc} by thread {me} of thread {vt} (at pc {vc["pc"]}) on lock {x}, '
+                      f'hop {c["hops"]}, o {l.get("o", 0)}, gate {g.get(("gate", x), 0)}, '
+                      f'owner {g.get(("owner", x), 0)}, transit {s["transit"].get(vt)}, clearing {vc["clearing"]}')
             if vt != me:
                 vc['tb'] += 1; vc['tba'] += 1
                 stats['tb_max'] = max(stats['tb_max'], vc['tb']); stats['tb_acq_max'] = max(stats['tb_acq_max'], vc['tba'])
@@ -614,6 +638,54 @@ def check(s, n, stats):
                 if g.get(('tpri', w), 0) < min(warr): raise Bad(f'E: {w} queued at {g.get(("tpri", w), 0)}, its warrants {warr}')
                 stats['e1'] += 1
 
+def ahead(g, l, tau):
+    """`p + better s l q` for the thread's place (q, p) on lock l's
+    queue, as concurrency/gatelock2_ws.lean's `AheadLe` counts it; 0
+    for a thread on no level's list."""
+    tq = g.get(('lts', l), 0); before = 0
+    for q in range(NPRIO):
+        lev = []; t = g.get(('head', tq * NPRIO + q), 0)
+        while t and len(lev) < 64: lev.append(t); t = g.get(('tnext', t), 0)
+        if tau in lev: return before + lev.index(tau)
+        before += len(lev)
+    return 0
+
+def waits_lost(s, w):
+    """The lock thread w + 1 waits on having lost, or handed
+    (gatelock2_ws.lean's `WaitsLost`), or 0."""
+    g = s['g']; c = s['cpu'][w]; l = c['l'].get('l', 0); pc = c['pc']
+    if 95 <= pc <= 250 and g.get(('lost', w + 1), 0): return l
+    if g.get(('owner', l), 0) == 0 and g.get(('gate', l), 0) == w + 1 and pc <= 254: return l
+    return 0
+
+def w4_pre(s, k):
+    c = s['cpu'][k]; L = c['l']
+    return (c['pc'], L.get('l', 0), L.get('l2', 0), L.get('p', 0),
+            {b: s['g'].get(('owner', b), 0) for b in range(0, NLOCKS + 2)},
+            {w: s['g'].get(('tpri', w + 1), 0) for w in range(len(s['cpu']))})
+
+def w4_post(s, k, pre, stats):
+    """W4 on the run: over every wait and every state j of it, the
+    takings of the lock by others after j, less the links ahead of
+    the waiter after j, less the threads ahead of it at j. The
+    statement says at most 2."""
+    kpc, kl, kl2, kp, own, tpri = pre
+    g = s['g']
+    for w, c in enumerate(s['cpu']):
+        tr = c.get('w4'); l = waits_lost(s, w)
+        if tr:
+            wl = tr[0]
+            if k != w and own.get(wl) != k + 1 and g.get(('owner', wl), 0) == k + 1: tr[1] += 1
+            if (((kpc in (91, 93) and kl == wl) or (kpc in (234, 236, 453, 455) and kl2 == wl))
+                    and kp < tpri[w]): tr[2] += 1
+            if l == wl: tr[3] = min(tr[3], tr[1] - tr[2] + ahead(g, wl, w + 1))
+            tr[4] = max(tr[4], tr[1] - tr[2] - tr[3])
+            stats['w4_takes_max'] = max(stats['w4_takes_max'], tr[1])
+            if tr[4] > 2: raise Bad(f'W4: thread {w + 1} on lock {wl}: {tr[1]} takings by others, {tr[2]} links ahead, over R + A + 2 by {tr[4] - 2}')
+            if l != wl:
+                W4H[tr[4]] = W4H.get(tr[4], 0) + 1; stats['w4_waits'] += 1; c['w4'] = tr = None
+        if l and not tr: c['w4'] = [l, 0, 0, ahead(g, l, w + 1), -ahead(g, l, w + 1)]
+
 def new_state(n):
     return {'g': {}, 'transit': {}, 'waived': set(), 'enrol': {},
             'cpu': [{'id': k, 'pc': 0, 'l': {}, 'held': [], 'own': [], 'clearing': 0, 'walk': 0, 'hops': 0,
@@ -644,6 +716,7 @@ def run(seed, stats):
                 if up: v = up[0][1] - 1                      # a lock of the next class up
                 if not tc and random.random() < 0.5: v = k % NLOCKS
             if DEEP and ins[1] == 'p' and c['pc'] < 6: v = (k + 1) % NPRIO
+            if WAIVE and not DEEP and ins[1] == 'l' and random.random() < 0.85: v = 0   # one lock, fought over
             if DEEP and ins[1] == 'hv' and ins[2] == ('.lit', NCLASS) and random.random() < 0.7:
                 v = c['l'].get('rl', 1) - 1
             if ins[1] == 'op':
@@ -652,8 +725,14 @@ def run(seed, stats):
                 spread = len(set(g.get(('cls', b), 0) for b in range(1, NLOCKS + 1))) == NLOCKS
                 if DEEP and v == 4 and spread and random.random() < 0.9: v = 0   # the classes stand
         try:
+            pre = w4_pre(s, k) if W4 else None
+            tr0 = set(s['transit']) if WAIVE else None
             exec1(s, k, v, stats)
             check(s, n, stats)
+            if W4: w4_post(s, k, pre, stats)
+            if WAIVE:
+                for t in set(s['transit']) - tr0:           # just popped without the gate
+                    if random.random() < 0.8: s['cpu'][t - 1]['stall'] = random.randrange(300, 4000)
         except Bad as e:
             print(f'seed {seed} n={n} step {step} cpu {k} pc {c["pc"]}: {e}')
             return False
@@ -916,7 +995,7 @@ def selftest():
 STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops', 'passes', 'clamped',
              'refused', 'waives', 'recycles', 'retires', 'quiet', 'covered', 'hopping', 'quiet_all',
              'e1', 'e1_waived', 'hands', 'lost_takes', 'lost_pass_max', 'wv_releaser', 'wv_transit',
-             'wv_holder', 'wv_other', 'wv_wait_max', 'lw', 'retake', 'retake_lost', 'tb_max', 'tb_acq_max', 'ln_max', 'lc_max')
+             'wv_holder', 'wv_other', 'wv_wait_max', 'lw', 'retake', 'retake_lost', 'tb_max', 'tb_acq_max', 'ln_max', 'lc_max', 'w4_waits', 'w4_takes_max')
 
 def main():
     if 'selftest' in OPTS: selftest()
@@ -928,6 +1007,7 @@ def main():
         if not run(SEED0 + r, stats): ok = False; break
     print(' '.join(f'{k}={v}' for k, v in stats.items()))
     print('takings by others after a woken thread found the gate taken, before its own:', sorted(HIST.items()))
+    if W4: print('W4, takings over R + A at the worst state of a wait, by wait:', sorted(W4H.items()))
     print('PASS' if ok else 'FAIL')
     sys.exit(0 if ok else 1)
 
