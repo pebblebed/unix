@@ -82,12 +82,16 @@ Said here because a reader meets it here; scheduler/INVARIANTS.md,
     scheduler/whole4_lu.lean names, at most one; not "exactly
     one". NOT proved: that a thread in a wake's hand or on the
     wake lists is WAKING, or one a CPU holds RUNNING (PEB-1178).
-  - Every bound and every liveness theorem of the loop: the pass's
-    (`pass_bounded`, and SCHED_MAX_C and INTR_OFF_MAX with it, a
-    pass's fairness; PEB-1165), the drain alone (PEB-1183), the
-    tick's (PEB-1180), root liveness and the reschedule
-    interrupt's (PEB-1179), `prio_bounded` (PEB-1181), and the
-    x86-TSO twins (PEB-1182). Each is of the loop alone.
+  - THE BOUNDS AND LIVENESS were here too and are now PROVED of
+    the two together at the same numbers, in symbolic constants:
+    a pass, an enqueue outside a pass, a lender's call and a
+    pass's fairness (scheduler/whole4_jq.lean's four; PEB-1165),
+    the tick's three (whole4_jr.lean; PEB-1180), root liveness'
+    six and the reschedule interrupt's five (whole4_jt.lean,
+    whole4_jx.lean; PEB-1179). STILL of the loop alone: the
+    kernel's stated figures (SCHED_MAX_C, INTR_OFF_MAX; PEB-1165's
+    last piece), the drain alone (PEB-1183), `prio_bounded`
+    (PEB-1181) and the x86-TSO twins (PEB-1182).
 
 What is assumed of the kernel and in no model: the bracket's mask
 (the model has no interrupt flag), that lenders are at most one a

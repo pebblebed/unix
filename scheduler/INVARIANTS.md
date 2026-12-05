@@ -163,8 +163,9 @@ remains unproved of the two together: more than four CPUs (the
 kernel's MAX_CPUS is 8; PEB-1177); that a thread in a wake's hand
 or on the wake lists is WAKING and a thread a CPU holds RUNNING
 (PEB-1178); what the six do not say at an enqueue's release
-(below); and every bound and liveness theorem ("With lending on",
-PEB-1165, and the issues named with each below).
+(below); the kernel's figures with a lender (PEB-1165); and the
+bounds and liveness theorems listed below as "of the loop alone",
+each with its issue.
 The joint system is scheduler/whole4_la.lean (n CPUs of the loop,
 m lenders on the requeue's path, one store). Proved of it so far:
 a lender stays on that path (lpath_reach); and the queues' LOCKS
@@ -181,26 +182,45 @@ rank positive, at most 69 and falling at each of its steps
 (lender_work). The bounds built on them are stated in
 whole4_jq.lean (a pass, an enqueue outside a pass and a lender's
 call, each at n + m parties, with a build's `core` at least a
-lender's tenure, 69): whole4_jl.lean's joint_pass_bounded and
-joint_work_bounded and whole4_jw.lean's lender_call_bounded; and a
-pass ends under a fair schedule of CPUs and lenders
-(whole4_jy.lean's joint_schedule_fair, in SCHED_MAX_L, a lender's
-tenure and nothing charged); and the tick's three with lenders,
-that a CPU is at its drain within ENTER_MAX_L (n + m) TS steps of
-those it waits on (whole4_jr.lean's statements, the discipline
-jtick; whole4_js.lean's joint_enter_bounded,
-joint_arrival_bounded, joint_enter_fair; PEB-1180); and root
-liveness with lenders, that while a CPU's queue has a head and the
+lender's tenure, 69) and PROVED, in their symbolic constants:
+whole4_jl.lean's joint_pass_bounded and joint_work_bounded,
+whole4_jw.lean's lender_call_bounded, and that a pass ends under a
+fair schedule of CPUs and lenders (whole4_jy.lean's
+joint_schedule_fair, in SCHED_MAX_L, a lender's tenure and nothing
+charged). NOT COUNTED YET: their place in the kernel's stated
+bounds. INTR_OFF_MAX, the pass's bound and their figures
+(arch/x86_64/hal/intr_off_max.lean; "Bounds", below) are still
+those of the loop alone until the kernel's instance and its
+numbers land (PEB-1165's last piece, held for the owner).
+PROVED of the loop with lenders, at the same four numbers, in the
+plain lock's constants with a lender's tenure for a ticket's
+(LPLAIN) and nothing charged for the lock-order checker, each on
+the schedules of a discipline over CPUs and lenders:
+the tick's three, that a CPU is at its drain within ENTER_MAX_L
+(n + m) TS steps of those it waits on (whole4_jr.lean, the
+discipline jtick; whole4_js.lean's joint_enter_bounded,
+joint_arrival_bounded, joint_enter_fair; PEB-1180);
+root liveness' six, that while a CPU's queue has a head and the
 CPU has claimed none those it waits on take at most LIVE_MAX_L
-(n + m) TS steps, a thread just claimed is RUNNING, and the pop
-holds the head of the best list that is not empty (whole4_jt.lean's
-six statements; whole4_ju.lean and whole4_jv.lean; PEB-1179); and
-the reschedule interrupt's five with lenders, that a CPU with a
-thread listed has its clock running or is in its drain and is at
-its pass's entry within SCHED_MAX_L (n + m) + IPI + WORK_L (n + m)
-+ 1 steps of those it waits on (whole4_jx.lean's statements;
-whole4_jz.lean; PEB-1179); none of this is counted as proved on
-this page yet. Of the lists, WHAT IS
+(n + m) TS steps, that a thread just claimed is RUNNING, and that
+the pop holds the head of the best list that is not empty
+(whole4_jt.lean, the discipline jsched; whole4_ju.lean and
+whole4_jv.lean; PEB-1179);
+and the reschedule interrupt's five, that a CPU with a thread
+listed has its clock running or is in its drain and is at its
+pass's entry within SCHED_MAX_L (n + m) + IPI + WORK_L (n + m) + 1
+steps of those it waits on (whole4_jx.lean, the discipline
+jresched; whole4_jz.lean; PEB-1179). scheduler/Guarantees.lean
+cites them in four rows: Liveness, Wakeup latency, Wake lists are
+drained, The tick brings a CPU to the scheduler.
+READ BESIDE THESE FOURTEEN, NOT PROVED: that the kernel's
+schedules are the three disciplines' (the tick; smp_online() at
+least 1; the reschedule interrupt delivered within IPI_MAX); that
+a CPU's clock may count a lender's steps (a lender of the model is
+a party of its own; the kernel's is a CPU inside the lender's
+bracket, so the kernel's instance is m = n); and the count of
+n + m parties at a lock where the kernel has at most n, an
+over-count of about twice. Of the lists, WHAT IS
 PROVED (PEB-1171) is written down in the joined system's own
 terms as definitions (whole4_lq.lean, QueuesSound:
 the lists are lists, tail word and back links with them; the
@@ -259,12 +279,13 @@ one. Not "exactly one". That a drain's wait on a pending wake link
 ends is not part of this (wakebatch_irq.lean, spin_awaits; "Stub
 wake is safe and bounded" below; PEB-1174).
 Also of the loop alone, each one:
-the pass's bound and SCHED_MAX_C and INTR_OFF_MAX with it, a
-pass's fairness and a ticket's tenure (PEB-1165);
-the drain alone (PEB-1183);
-the tick's bounds (PEB-1180);
-root liveness and the reschedule interrupt's bounds (PEB-1179);
-prio_bounded and its two companions (PEB-1181);
+the checked pass's bound as the kernel states it, SCHED_MAX_C and
+INTR_OFF_MAX with it, and a ticket's tenure (PEB-1165: the
+theorems with lenders are above; the kernel's instance and figures
+are not landed);
+the drain alone, the takes and the count of passes (PEB-1183);
+prio_bounded and its two companions (PEB-1181; the lent levels of
+the joined system first, PEB-1176);
 and the x86-TSO twins (PEB-1182).
 Bounds are in steps of the CPUs waited on, by
 name; scheduler/Guarantees.lean restates each theorem in full.
@@ -303,9 +324,12 @@ a thread that was runnable within LIVE_MAX n TS, or the queue is
 emptied by other CPUs' picks; the thread claimed is the head of
 the best level's list that is not empty, the lists read under the
 queue's lock (root_live4.lean: claim_bounded, pick_best,
-claimed_running). Of the loop ALONE: with lenders beside it none
-of the three is proved (PEB-1179), and the head is then neither
-the oldest thread nor always the best by lent level (PEB-1176). On
+claimed_running). Those three are of the loop alone; with lenders
+beside it their twins are proved, with LIVE_MAX_L (n + m) TS
+(whole4_jv.lean, whole4_ju.lean: joint_claim_bounded,
+joint_pick_best, joint_claimed_running; PEB-1179), and the head is
+then neither the oldest thread nor always the best by lent level
+(PEB-1176). On
 the tick's schedules, which the kernel's are read to be, not proved;
 and since 2026-12-02 the kernel's are those schedules only where a
 thread of the running thread's level or better is queued on the CPU
@@ -390,8 +414,9 @@ Who takes what from here.
   locks, a pass keeps RQ_UNDER = 1 and its bound. A lender's hold
   of a queue's lock is MASKED since S6, so it is the requeue's
   section (requeue_section_bounded) and the checker's steps and no
-  stub's; a pass's wait for a queue lock a lender holds is still
-  in no bound here (PEB-1165).
+  stub's; a pass's wait for a queue lock a lender holds is in
+  whole4_jl.lean's joint_pass_bounded, in symbolic constants, and
+  in no figure of the kernel's yet (PEB-1165).
 
 WHAT THE KERNEL RUNS, AND WHAT THE LOOP'S THEOREMS ARE OF (PLAN.md,
 G8p). Since 2026-11-16 the kernel's home enqueue is
@@ -477,18 +502,21 @@ is 40, `enqueue_tenure_le_core`); a lender's requeue is a tenure of
 69 by its own program's count (6 and REQUEUE_SECTION_MAX,
 runqueue3_bound.lean, requeue_section_bounded; in Lean since
 whole4_lt.lean as LENDER_TENURE_MAX, lender_tenure_four: there it
-is the CEILING OF A RANK FUNCTION read off the listing, and that a
+is the CEILING OF A RANK FUNCTION read off the listing; that a
 lender in the joined system holds its section at most that many of
-its own steps is NOT yet a theorem, the rank's fall at each step
-being PEB-1165's; core_lt_lender, that the ceiling is above CORE,
+its own steps is whole4_jf.lean's lender_work, the rank falling at
+each step; core_lt_lender, that the ceiling is above CORE,
 shows the pass's bound as proved is not of the joined system, not
 that it is false of it; 63 until the count
 of loans taken back came into the section, PEB-1099's S6: a hand
 figure that PEB-1165's lemma must take as it now is), taken MASKED
 since PEB-1099's S6 (the lender's bracket, scheduler/lender_prims.h, trusted), so no
-interrupt lengthens it. NOT PROVED (PEB-1165), and (3) and (4)
-are of the kernel only under it: that a lender's steps keep the
-pass's ranking, with `core` at least the requeue's tenure. The switch was to change `core`
+interrupt lengthens it. PROVED IN SYMBOLIC CONSTANTS, NOT YET IN
+THE KERNEL'S FIGURES (PEB-1165), and (3) and (4) are of the
+kernel only with it: that a lender's steps keep the pass's
+ranking, with `core` at least the requeue's tenure
+(whole4_jl.lean, joint_pass_bounded and joint_work_bounded, for
+any costs with `core` at least LENDER_TENURE_MAX). The switch was to change `core`
 and prove the lender's steps; it changed neither (PEB-1098,
 PEB-1099), so the pass's bound as a NUMBER is of the kernel
 before the switch (the root INVARIANTS.md, "Stubs are bounded",
