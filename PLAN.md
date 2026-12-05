@@ -39,9 +39,9 @@ yet explained** (priority lending on since `f9e9edf`,
 clean, and `9dc99ee` over it is the same kernel bytes. The
 fault, `[PEB-1168]`: about one plain boot in 1,500 on one
 machine, 0 in 480 on another; one child of
-init's eight-process step does not finish, and in the one
-catch that recorded it its CPU took no timer tick while
-the thread stayed RUNNING; no panic, no lock held.
+init's eight-process step does not finish: its CPU stops
+taking every interrupt, the cross-call's included, while
+the thread stays RUNNING; no panic, no lock held.
 Found on the way and mended: the tick judged a running
 thread by the level it was queued at (`[PEB-1169]`).
 Lending mended the inversion that hung `t_storm`
@@ -209,30 +209,37 @@ carry) when used.
   having the lock in 6 to 25 ticks of 600). `t_storm` alone:
   0 hangs in 400 boots. A count, not a proof: the lock's
   theorems are SC only and no waiter has a bound.
-- **One child does not finish and its CPU goes deaf
-  (`[PEB-1168]`, open, first in order)**: four times in
-  some 8,000 plain boots on one machine. init forks seven
-  children that loop on a system call and exit; six exit
-  in under a second; one (the first fork twice, the fourth
-  once) is a quarter done seconds later. The fourth catch
-  (2026-12-05), with counters: that CPU took no timer tick
-  for 400 ticks of the others'; its thread RUNNING at its
-  own level, no loan, no lock, preempt count 0; every
-  count on it small (reschedule interrupts, passes, space
-  switches, FPU restores, faults), so no storm of anything;
-  the stubs each acknowledge before the scheduler is
-  entered (read). Withdrawn: lending, the scheduler's
-  queues, an interrupt storm, and a cost of the emulator's
-  on pages that held code (real, measured, and none of
-  this thread's pages was one). Open: slow or STOPPED (the
-  call totals, 107,000 and 119,000, are 25 to 30 healthy
-  ticks' worth, and no rate was ever measured untouched);
-  and whether the earlier catches are this one. The same
-  sequence looped later in a boot is clean in 16,000
-  rounds. In hand: catchers that keep the machine alive
-  and read, three times, the calls, the emulator's view
-  of each CPU and local APIC, and the host's view of each
-  emulator thread.
+- **One CPU stops taking every interrupt and the child on
+  it never finishes (`[PEB-1168]`, open, first in order)**:
+  four times in some 10,000 plain boots on one machine.
+  init forks seven children that loop on getpid and exit;
+  six exit in under a second; one (the first fork twice,
+  the fourth once) is a quarter done seconds later. Its
+  CPU took no timer tick for 400 ticks of the others' and
+  no cross-call either (the busy threads' rounds freeze at
+  that moment), so it hears nothing, the top priority
+  class included; its thread RUNNING at its own level, no
+  loan, no lock, preempt count 0; every count on it small.
+  All catches are read as this one. Withdrawn: lending,
+  the scheduler's queues, an interrupt storm, and a cost
+  of the emulator's on pages that held code (measured in
+  1,492 healthy boots: threads on such pages are no
+  slower). Open, and it decides where to look: slow or
+  STOPPED. The call totals (107,000 and 119,000) are 25
+  to 30 healthy ticks' worth; if that is the time the
+  thread had before its CPU went deaf, the CPU is stuck
+  masked in ring 0 and the kernel can be the cause (by
+  reading, none shown: the cross-call stub's wait on a
+  pending link, a spin in a stub or a fault handler). If
+  the thread still makes calls, the APIC or the emulator
+  is withholding. The same sequence looped later in a
+  boot is clean in 16,000 rounds. In hand: catchers that
+  keep the machine alive and read, three times, each
+  CPU's instruction pointer, flags and stack, each local
+  APIC, and the host's view of each emulator thread.
+  Found on the way: an external vector with no handler is
+  printed and never acknowledged, which deafens the CPU at
+  and below that class (`[PEB-1172]`, to be a panic).
 - **The tick judged a runner by a stale level (`[PEB-1169]`,
   landed `ea4714a`, `8991f3e`)**: `sched_tick` read `qlv`,
   the level a thread was queued at; a loan taken back by
