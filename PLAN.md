@@ -234,8 +234,12 @@ carry) when used.
   each. Open: masked in the guest for a while, or not
   executed by the emulator at all. The same sequence
   looped later in a boot is clean in 16,000 rounds. In
-  hand: three catchers, two on the plain gated build and
-  one on a kernel with the watchdog, which at a stall
+  hand: three catchers, one on the plain build of
+  `2afabc4`, one on the plain build before it and one on
+  a kernel with the watchdog (the last two with the old
+  calibration, under which alone the fault has been
+  seen; the mend may have moved its rate), which at a
+  stall
   first record from outside, touching nothing (each
   emulator thread's state and CPU time), and only then
   read each CPU's instruction pointer, flags and stack
@@ -253,7 +257,11 @@ carry) when used.
   measurement errs upward only; the smallest of five or
   more is taken once another is within 1/64 of it, and no
   two of 32 agreeing is a panic; no counted catch of this
-  fault had a wrong count); and the wake
+  fault had a wrong count. On a loaded host the old order
+  was more than 1 part in 100 off in 1,031 boots of
+  2,665, to seven times long and an eighth short; the
+  mend, 319 boots there: 624980 to 625118 against a true
+  624957, five measurements each); and the wake
   list's drain waits, masked, on a store its pusher makes
   with interrupts on (`[PEB-1174]`, low: the bound's
   charge for that wait is to be read again; no deadlock
@@ -347,31 +355,35 @@ carry) when used.
   and said so). Steps that keep the relation, proved: the
   loop's 126 frame pcs (`whole4_lf`, `3f34431`); a
   lender's step and its next call, each `runqueue3`'s own
-  by `inv_step` (`whole4_ll`, `49bf885`); and the loop's
-  four stretches, each by entry, body and release of one
-  relation (`whole4_lc`, `whole4_le`, `9802d6b`). The
-  bodies were first proved of a relation no state
-  entering a stretch satisfied (every local to agree with
-  the seat's, the dead ones too); found at the first
-  entry opened, the proof's device and not the loop.
-  Mended by re-seating (`whole4_lx`, `6dd0dd7`): at an
-  entry the seat's dead locals are set to the loop's,
-  which `runqueue3`'s invariant does not read at its pcs
-  19 and 153. The related state is so one HAVING the
-  invariant, not one `runqueue3`'s test reaches; every
-  lemma used of it takes the invariant only. Rule since:
-  a clause is not said to be kept until a step that
-  establishes it is proved; by it the stretches are not
-  yet whole, since what each entry starts from is
-  established at a boundary pc not yet proved (147, 230;
-  the wake's 25 and the drain's 91, 94 for the worker's
-  seat and the two clauses that one CPU holds a wake
-  hand). Also proved: every list and wake word holds
+  by `inv_step` (`whole4_ll`, `49bf885`); the loop's four
+  stretches, each by entry, body and release (`whole4_lc`,
+  `whole4_le`); and nineteen of twenty-three boundary pcs
+  (`whole4_lb`, `0b77436`). All against the relation as
+  it stands at `0b77436`, corrected three times on the
+  way, each at the first proof that leaned on the clause
+  and none a fault of the loop: an offset's sign; dead
+  locals asked to agree at a stretch's entry (mended by
+  re-seating, `whole4_lx`, `6dd0dd7`: the seat's dead
+  locals are set to the loop's, which `runqueue3`'s
+  invariant does not read at its pcs 19 and 153); and a
+  worker's seat made to do its own thread's enqueue, so
+  not free at that thread's next wake (mended by
+  `inv_move`, `0b77436`: the CPU's other seat does it,
+  the invariant telling CPUs apart by id alone). The
+  related state is so one HAVING the invariant, not one
+  `runqueue3`'s test reaches; every lemma used of it
+  takes the invariant only. Rule since: a clause is not
+  said to be kept until a step that establishes it is
+  proved, and nothing here is said of a reachable state
+  until the theorem of all of them exists. By it the
+  stretches are not whole: the wake's hand is
+  established at 25 and the drain's at 91, 94, not yet
+  proved. Also proved: every list and wake word holds
   none or a worker's id (`workers_listed`, `582cc3f`).
-  Not proved: sixteen boundary pcs and 25, 31, 274; no
-  seat at 72, as a clause; the wake lists; the theorem
-  of every reachable state, and the statements of
-  `whole4_lq` from it. If
+  Not proved: boundary pcs 30, 78, 91, 94 and 25, 31,
+  274; no seat at 72, as a clause; the wake lists; the
+  theorem of every reachable state, and the statements
+  of `whole4_lq` from it. If
   one breaks structurally: the precedent's way (`whole3_q*`,
   `whole3_jf`), 10 to 13 days in all. If the simulation
   fails at a pc because the loop does what the proved
