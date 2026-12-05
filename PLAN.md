@@ -288,7 +288,7 @@ carry) when used.
   next tick, no floor on the sum. Weighed with pull by level
   (`[PEB-726]`), not mended in `[PEB-1169]`.
 - **The lists with a lender and the loop together
-  (`[PEB-1171]`, proved, one small piece owed)**:
+  (`[PEB-1171]`, proved 2026-12-05)**:
   the loop's proof that the run queues' lists are well
   formed was of the loop alone; a lender's requeue unlinks
   and links a queued thread under the queue's lock, a place
@@ -330,15 +330,39 @@ carry) when used.
   wake lists hold, one in a wake's hand and one a CPU
   holds (runs, has switched from or has claimed) are each
   in no second place, the windows named pc by pc; and no
-  CPU holds another CPU's idle thread. It says NO THREAD
-  IN TWO places. Owed before the issue is done: that a
-  WAKING or RUNNING worker is in at least one (never
-  lost), which the loop alone never had for RUNNING
-  either; asked for, statement first, 0.2 to 0.5 day.
-  About 3.5 working days spent of the 6 to 9.5 first
-  sized. Then the bounds
-  (`[PEB-1165]`, 6 days; the lent layer is stated over
-  `runqueue3`'s own reach and is owed there).
+  CPU holds another CPU's idle thread. And, `689317d`
+  (`placed_all`): a WAKING or RUNNING worker is in at
+  least one place (never lost), which the loop alone
+  never had for RUNNING; a BLOCKED one is in none, which
+  is what a wake's compare-and-swap that wins finds. So:
+  at least one place and, but for three named overlaps on
+  one CPU, at most one. Not said (`[PEB-1178]`, low): a
+  thread in a wake's hand or on a wake list is WAKING; a
+  held thread is RUNNING. About 3.6 working days of the 6
+  to 9.5 first sized. Left: one documents commit.
+- **The bounds with a lender beside the loop
+  (`[PEB-1165]`, in flight since 2026-12-05)**: the pass's
+  bound and `INTR_OFF_MAX` restated of the joined system.
+  The plan, 6 to 6.5 days: the facts the ranking reads,
+  of every reachable joined state (it reads no list word;
+  the list proof enters once, for a lender's rank falling
+  under the queue's lock); the ranking over n + m
+  parties, the loop-alone theorems kept name and
+  statement; the numbers; the look's loads and the prose.
+  The statements change: the lender's section is 69
+  where the loop's longest is 53, which is real; and the
+  kernel is read at m = n, each CPU counted once in the
+  pass and once lending though it is never both, an
+  over-count of about two and said to be one. The figures
+  go to the owner before they are committed. Not in it,
+  each its own issue: the lent layer's level statements
+  (a queued lent thread is at its lent level) are of
+  `runqueue3`'s own system, not of the loop with lenders
+  (`[PEB-1176]`); every theorem of the loop is of at most
+  NCPU = 4 CPUs where the kernel's MAX_CPUS is 8
+  (`[PEB-1177]`); liveness with lenders and x86-TSO of
+  the joined system, to be filed from the proving
+  session's table of what is carried.
   Found on the way: the toolchain binds a misspelt bare
   name in a statement as a variable (`[PEB-1173]`: to be
   turned off tree-wide; off in this family's new files).
@@ -511,7 +535,7 @@ Linear and `doc/plan-board.html`):
    cited a theorem for a fact only read; said since
    `4876f05`, a theorem with `[PEB-1171]`). Next, in flight, in this
    order: the run queue's lists with a lender and the loop
-   together (`[PEB-1171]`, proved but for one piece), then `[PEB-1165]`,
+   together (`[PEB-1171]`, proved), then, in flight, `[PEB-1165]`,
    the pass's bound with a lender beside (6 days; the
    lender's masked tenure is 69). Then
    clean-up (one copy of duplicated helpers, stale prose,
