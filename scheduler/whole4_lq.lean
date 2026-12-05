@@ -89,6 +89,7 @@ break its sixth clause).
 -/
 
 set_option warningAsError true
+set_option autoImplicit false
 
 namespace Scheduler.Whole4
 open Model

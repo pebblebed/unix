@@ -950,6 +950,9 @@ Map of the source tree:
       whole4_lr.lean     the relation R to runqueue3's program,
                          written down, with its base case; no
                          step yet shown to keep it
+      whole4_lo.lean     three facts of the loop R needs, lenders
+                         about: the wake's thread, the queue
+                         index below 16, the thread held not 0
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

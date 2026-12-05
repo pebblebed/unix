@@ -49,31 +49,37 @@ to one of `x` or none. No role is handed from one seat to another.
 ## What the loop must supply (obligations, and where each stands)
 
   - THREAD. A seat's choice of a thread is `choose t < 64` then
-    `t + 1`. The wake's thread is 5 to 12: at least 5 is
-    `boot_jreach` (whole4_li.lean); AT MOST 12 IS NOT YET PROVED.
-    The pick's thread is not chosen: the seat loads it as the loop
-    does.
+    `t + 1`. The wake's thread is 5 to 12 at the compare-and-swap:
+    PROVED, scheduler/whole4_lo.lean, `more_jreach` (`t25`). The
+    pick's thread is not chosen: the seat loads it as the loop does.
   - QUEUE. A seat's choice of a queue is `choose q < 16`. The
     loop's is `eq` (the CPU's number, or that plus MAX_CPUS = 8) at
-    an enqueue, and `q` (`me + 8`, `me`, or `(me + off) % nc` with
-    `nc < 5`) at a pick: below 16 with at most MAX_CPUS CPUs. NOT
-    YET PROVED of the locals at the stretches' first pcs (a fact of
-    the kind scheduler/whole4_lw.lean proves).
+    an enqueue, and `q` (`me + 8`, `me`, or `(me + off) % nc`) at a
+    pick: below 16 with at most MAX_CPUS CPUs. PROVED, whole4_lo.lean,
+    `more_jreach` (`eq` at the enqueues' first pcs, `q` through the
+    pick's rounds).
   - BASE. Both sides choose it below NPRIO with one value: nothing
     to supply.
   - THE THREAD HELD IS A THREAD. To leave pc 51 for the enqueue or
     the block the seat must be there: the thread in `prev[k]` at the
     finish is not 0 and, if not the CPU's idle thread, has a seat.
     R's `Holds` is at rest for 0 and for the CPU's own idle thread
-    only; that `prev[k]` is never 0 at the finish is NOT YET PROVED.
+    only. That `prev[k]` is not 0 at the finish is PROVED,
+    whole4_lo.lean, `more_jreach` (`prev`; `cur` and `next` with
+    it). That a thread other than the CPU's idle thread has a seat
+    is R's own to keep.
   - THE CONTEXT SWITCHED TO IS PREPARED. A CPU that switched to a
     context still at pc 0 would run the boot again and abandon both
     its threads. Of the loop alone this is
     scheduler/whole4_thm.lean's `context_running`, by the
-    refinement; of the joined system it is NOT PROVED and is NOT A
-    CLAUSE OF R AS WRITTEN. It is expected as one more invariant in
-    the same induction (a context once at the entry stays there;
-    `ctxinit` at 28 precedes every enqueue of a woken thread).
+    refinement, whose relation holds the lists' invariant, so it
+    does not carry over by a frame argument; of the joined system
+    it is NOT PROVED and is NOT A CLAUSE OF R AS WRITTEN. It is
+    planned as a theorem of its own before R: a context once at the
+    entry stays there, so "0 or prepared" is a property of an id
+    that never becomes false, and it is enough that every id a list
+    word, a wake word or a local loaded from one holds has it (a
+    typing of the two listings; no theorem yet).
   - THE WAKE LISTS. A worker's seat is parked exactly while the
     thread is in a waker's hand or on a wake list. Which threads the
     wake lists hold is the wake lists' half of the work; R takes it
@@ -91,6 +97,7 @@ equal queue, ticket and owner read.
 -/
 
 set_option warningAsError true
+set_option autoImplicit false
 set_option maxRecDepth 100000
 
 namespace Scheduler.Whole4

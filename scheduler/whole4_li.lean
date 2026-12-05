@@ -42,15 +42,16 @@ proves that the mask is not seen:
                    the mask IF the thread indexed is not an idle
                    thread
 
-The last hypothesis is NOT discharged here. It is to come inside the
-induction, from runqueue3's invariant of the masked state: the
-thread an enqueue holds is WAKING or RUNNING there, the thread a
-pick claims is RUNNABLE there, the thread a CPU blocks is RUNNING
-there, and an idle thread is BLOCKED there. That no idle thread is
-ever on a list, on a wake list or claimed by a pick, of the loop
-with lenders beside it, is likewise a consequence of that induction
-and is not proved in this file (of the loop alone it is
-scheduler/whole4_thm.lean's `idle_honest`).
+The last hypothesis is OWED: not discharged here or anywhere yet.
+What is to discharge it is a theorem planned before R and apart
+from it, that every thread id a list word, a wake word or a local
+loaded from one holds is 0 or no idle thread's (a typing of the two
+listings; no file yet). The same theorem is to give that no idle
+thread is ever on a list, on a wake list or claimed by a pick, of
+the loop with lenders beside it, which is not proved in this file
+(of the loop alone it is scheduler/whole4_thm.lean's
+`idle_honest`). Failing that, both come inside R's induction from
+runqueue3's invariant of the masked state.
 
 `boot_jreach` is the one fact of reachable states here, and it is of
 the loop's own locals: at pc 2 and 3 `self` is the CPU's number plus
@@ -67,7 +68,9 @@ thread to its return it asks for no lock and writes one word of the
 store, the lending count it moved (`lent` at 67 or `back` at 69).
 The hypothesis is of the ONE read at 74; what `qof[t]` is before or
 after is not asked. That `qof` of an idle thread is 0 in every
-reachable state is, again, the induction's to give.
+reachable state is OWED likewise, to the same planned theorem (a
+nonzero `qof` is written only by an enqueue's exchange, at its own
+thread).
 
 The look at 147 is a primitive (`sched_mark_runner`, trusted,
 scheduler/lender_prims.h): a step that writes nothing in the model.
@@ -76,6 +79,7 @@ for it and is no part of this lemma.
 -/
 
 set_option warningAsError true
+set_option autoImplicit false
 set_option maxRecDepth 100000
 
 namespace Scheduler.Whole4

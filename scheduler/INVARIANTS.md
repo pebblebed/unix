@@ -210,12 +210,20 @@ each of the loop's roles is WRITTEN DOWN (whole4_lr.lean, R: two
 seats a CPU, the lenders themselves, one a worker thread for its
 arrival) with its base case (R_init) and the two views of a queue's
 lock shown to be of the same tickets under it (seat_ticket); NO
-STEP IS YET SHOWN TO KEEP R. What is missing between these and
-QueuesSound: that every step keeps R (the loop's steps outside the
-four stretches, the seats' walks between roles), four facts of the
-loop R's header lists as not yet proved (the wake's thread at most
-12; a queue below 16 at a stretch's first pc; prev[k] not 0 at the
-finish; the context switched to prepared), and the wake lists.
+STEP IS YET SHOWN TO KEEP R. Three facts of the loop that R needs
+are proved of every reachable state of the two together, at most
+MAX_CPUS CPUs (whole4_lo.lean, more_jreach): the wake's thread is 5
+to 12 at its compare-and-swap; the queue index is below 16 where a
+stretch takes its lock (eq at an enqueue's first pc, q through the
+pick's rounds); current[k] is not 0 but between the block's two
+stores, and prev[k] and next[k] are not 0 through the finish. THE
+CONTEXT SWITCHED TO IS PREPARED (the thread a CPU switches to has a
+context at the entry) is a fact about the running kernel that
+nobody has proved with lenders beside the loop; of the loop alone
+it is loop.lean's. What is missing between these and QueuesSound:
+that every step keeps R (the loop's steps outside the four
+stretches, the seats' walks between roles), the prepared context,
+and the wake lists.
 Also of the loop alone, each one:
 the pass's bound and SCHED_MAX_C and INTR_OFF_MAX with it
 (PEB-1165), fairness, the tick's bound, root liveness,

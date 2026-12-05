@@ -54,6 +54,7 @@ of that too.
 -/
 
 set_option warningAsError true
+set_option autoImplicit false
 set_option maxRecDepth 100000
 
 namespace Scheduler.Whole4
