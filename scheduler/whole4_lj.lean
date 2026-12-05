@@ -120,7 +120,7 @@ private theorem frame_high (p : Nat) (h : ¬ p < 284) : framePc p = true := by
 /-- The state the cases are about. -/
 def QRel (x : Joint n m) : Prop :=
   ∃ (L : Lists n) (S : Sys (Seats n m)),
-    JW x.p L ∧ (∀ τ, L.mem τ → 5 ≤ τ) ∧ RunQueue3.Inv S ∧ R (WkOf x L) x S
+    JW x.p L ∧ (∀ τ, L.mem τ → 5 ≤ τ) ∧ RunQueue3.InvL S ∧ R (WkOf x L) x S
 
 set_option maxHeartbeats 1600000 in
 /-- A step of the loop keeps it. -/
@@ -143,7 +143,7 @@ theorem rel_step (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x
       · exact mem5 τ ((rel' τ).1 hm)
   -- a case that keeps R for the set as it was, at a pc where the set does not change
   have same : (x.p.cpu k).pc ≠ 78 → (x.p.cpu k).pc ≠ 91 →
-      (∃ S', RunQueue3.Inv S' ∧ R (WkOf x L) { x with p := step prog x.p k v } S') →
+      (∃ S', RunQueue3.InvL S' ∧ R (WkOf x L) { x with p := step prog x.p k v } S') →
       QRel { x with p := step prog x.p k v } := fun h78 h91 ⟨S', inv', h'⟩ => by
     refine ⟨L', S', jw', mem5', inv', R_congr h' (fun w => ?_)⟩
     by_cases h132 : (x.p.cpu k).pc = 132

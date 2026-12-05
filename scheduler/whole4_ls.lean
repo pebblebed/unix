@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import scheduler.whole4_lq
+import scheduler.whole4_ln
 
 /-!
 # scheduler/whole4_ls.lean
@@ -331,16 +332,16 @@ runqueue3's system stepped likewise, and that system's store is the
 loop's new store. The other two sites and the pick are the same
 statement with their own table. -/
 theorem siteA_keeps {n N : Nat} (s : Sys n) (S : Sys N) (k : Fin n) (i : Fin N) (v : Nat)
-    (hg : S.g = s.g) (inv : RunQueue3.Inv S)
+    (hg : S.g = s.g) (inv : RunQueue3.InvL S)
     (hlo : 153 ≤ (S.cpu i).pc) (hhi : (S.cpu i).pc ≤ 187)
     (hpc : (s.cpu k).pc = (S.cpu i).pc - 113) (hc : Corr enqueueLocal EV (s.cpu k) (S.cpu i)) :
-    RunQueue3.Inv (step RunQueue3.prog S i v) ∧
+    RunQueue3.InvL (step RunQueue3.prog S i v) ∧
     (step RunQueue3.prog S i v).g = (step prog s k v).g ∧
     Corr enqueueLocal EV ((step prog s k v).cpu k) ((step RunQueue3.prog S i v).cpu i) ∧
     ((step prog s k v).cpu k).pc = ((step RunQueue3.prog S i v).cpu i).pc - 113 := by
   have h := lockstep siteA_ok enqueueLocal_inj (fun p h1 _ => by omega) s S k i v hg hlo (by omega)
     hpc hc
-  exact ⟨RunQueue3.inv_step S i v inv, h.1, h.2.1, h.2.2⟩
+  exact ⟨RunQueue3.invl_step S i v inv, h.1, h.2.1, h.2.2⟩
 
 /-- info: 'Scheduler.Whole4.siteA_keeps' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

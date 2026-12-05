@@ -231,7 +231,7 @@ runqueue3's invariant for its thread**, whose state word is then
 not BLOCKED: R puts it at 12 or 13 (`arr`) or parked (`pre`), and
 nowhere else. -/
 theorem seat_busy {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)}
-    (inv : RunQueue3.Inv S) (h : R Wk x S) (w : Fin Scheduler.Loop.NWORK)
+    (inv : RunQueue3.InvL S) (h : R Wk x S) (w : Fin Scheduler.Loop.NWORK)
     (hne : ¬ Rest (S.cpu (seatT w))) : S.g "state" (workerOf w) ≠ 0 := by
   have park : Parked (workerOf w) (S.cpu (seatT w)) → S.g "state" (workerOf w) ≠ 0 :=
     fun ⟨p1, p2, p3⟩ => (inv.roles (seatT w)).own_ne_blocked
@@ -305,9 +305,9 @@ local macro "vac" : tactic => `(tactic| (intro hq'; omega))
 /-- 30, the base's choice: the worker's seat makes runqueue3's same
 choice at its 12. -/
 theorem R_b30 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
-    {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.Inv S) (h : R Wk x S) (k : Fin n)
+    {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
     (v : Nat) (hp : (x.p.cpu k).pc = 30) :
-    ∃ S', RunQueue3.Inv S' ∧ R Wk { x with p := step prog x.p k v } S' := by
+    ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
   obtain ⟨b, hb⟩ := h.loop k
   obtain ⟨w, hw⟩ := worker_t hn hr k (by omega)
   have hi : prog[(x.p.cpu k).pc]? = some (.choose "bp" (.lit 4)) := by rw [hp, prog_eq]; rfl
@@ -326,7 +326,7 @@ theorem R_b30 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n 
     rw [tpc, RunQueue3.prog_eq]; rfl
   have hT := step_cpu (v := v) hiT rfl
   have hSg : (step RunQueue3.prog S (seatT w) v).g = S.g := by rw [step_plain hiT rfl]; rfl
-  refine ⟨step RunQueue3.prog S (seatT w) v, RunQueue3.inv_step S _ v inv, ?_⟩
+  refine ⟨step RunQueue3.prog S (seatT w) v, RunQueue3.invl_step S _ v inv, ?_⟩
   refine R_in_hand hr h k v w b
     (by rw [hSg, loop_frame_reach hn hr k v (by rw [hp]; decide)]; exact h.store)
     (fun c h1 _ _ => step_cpu_other RunQueue3.prog S (seatT w) c v h1) hin hin' ?_ ?_
@@ -354,9 +354,9 @@ theorem R_b30 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n 
 /-- 31, the base's store: the worker's seat makes runqueue3's same
 store at its 13 and walks on to parked. -/
 theorem R_b31 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
-    {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.Inv S) (h : R Wk x S) (k : Fin n)
+    {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
     (v : Nat) (hp : (x.p.cpu k).pc = 31) :
-    ∃ S', RunQueue3.Inv S' ∧ R Wk { x with p := step prog x.p k v } S' := by
+    ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
   obtain ⟨b, hb⟩ := h.loop k
   obtain ⟨w, hw⟩ := worker_t hn hr k (by omega)
   have hi : prog[(x.p.cpu k).pc]? =
@@ -415,7 +415,7 @@ wake hand, and by runqueue3's invariant of the related state no seat
 owns it, none is moving it and it is on no run queue's list. This
 is what a wake that wins its compare-and-swap finds. -/
 theorem blocked_free {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)}
-    (inv : RunQueue3.Inv S) (h : R Wk x S) (w : Fin Scheduler.Loop.NWORK)
+    (inv : RunQueue3.InvL S) (h : R Wk x S) (w : Fin Scheduler.Loop.NWORK)
     (hb : S.g "state" (workerOf w) = 0) :
     Rest (S.cpu (seatT w)) ∧ ¬ Wk (workerOf w) ∧
     (∀ k, ¬ inWakeHand (x.p.cpu k) (workerOf w)) ∧
@@ -437,9 +437,9 @@ runqueue3's own compare-and-swap, wins it on the same word, and
 stands at 12. The hand is established here: no other CPU had the
 thread and the wake lists did not. -/
 theorem R_b25 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
-    {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.Inv S) (h : R Wk x S) (k : Fin n)
+    {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
     (v : Nat) (hp : (x.p.cpu k).pc = 25) :
-    ∃ S', RunQueue3.Inv S' ∧ R Wk { x with p := step prog x.p k v } S' := by
+    ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
   obtain ⟨b, hb⟩ := h.loop k
   obtain ⟨w, hw⟩ := worker_t hn hr k (by omega)
   have hi : prog[(x.p.cpu k).pc]? =
@@ -533,9 +533,9 @@ theorem R_b25 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n 
 /-- 274, the block's BLOCKED store: the seat that runs the thread
 switched from makes runqueue3's same store and walks to rest. -/
 theorem R_b274 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
-    {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.Inv S) (h : R Wk x S) (k : Fin n)
+    {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
     (v : Nat) (hp : (x.p.cpu k).pc = 274) :
-    ∃ S', RunQueue3.Inv S' ∧ R Wk { x with p := step prog x.p k v } S' := by
+    ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
   obtain ⟨b, hb⟩ := h.loop k
   have ent := ent_jreach hr k
   have own := own_jreach hr k

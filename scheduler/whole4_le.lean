@@ -121,12 +121,12 @@ theorem walk0_19 {N : Nat} (S : Sys N) (i : Fin N) (hp : (S.cpu i).pc = 0) :
 /-- **A seat at rest may stand at the pick's first pc with any
 locals**: it walks there by runqueue3's own steps and is re-seated
 (scheduler/whole4_lx.lean). -/
-theorem seat_to_pick {N : Nat} {S : Sys N} (inv : RunQueue3.Inv S) (i : Fin N)
+theorem seat_to_pick {N : Nat} {S : Sys N} (inv : RunQueue3.InvL S) (i : Fin N)
     (hp : (S.cpu i).pc = 0) (l : String → Nat) :
-    RunQueue3.Inv { S with cpu := upd S.cpu i (walkC (S.cpu i) 19 l) } := by
+    RunQueue3.InvL { S with cpu := upd S.cpu i (walkC (S.cpu i) 19 l) } := by
   have inv1 := inv_stepsK i [0, 1, 0, 0, 0] S inv
   rw [walk0_19 S i hp] at inv1
-  have := RunQueue3.inv_reseat inv1 i (walkC (S.cpu i) 19 l)
+  have := RunQueue3.invl_reseat inv1 i (walkC (S.cpu i) 19 l)
     (by
       show RunQueue3.Reseat (upd S.cpu i _ i) _
       rw [upd_same]
@@ -151,13 +151,13 @@ theorem walk151_153 {N : Nat} (S : Sys N) (i : Fin N) (hp : (S.cpu i).pc = 151)
 
 /-- **A seat parked with a thread may stand at an enqueue's first pc
 with any locals that keep the thread.** -/
-theorem seat_to_enq {N : Nat} {S : Sys N} (inv : RunQueue3.Inv S) (i : Fin N)
+theorem seat_to_enq {N : Nat} {S : Sys N} (inv : RunQueue3.InvL S) (i : Fin N)
     (hp : (S.cpu i).pc = 151) (hm : (S.cpu i).l "mode" = 1) (l : String → Nat)
     (ht : l "t" = (S.cpu i).l "t") :
-    RunQueue3.Inv { S with cpu := upd S.cpu i (walkC (S.cpu i) 153 l) } := by
+    RunQueue3.InvL { S with cpu := upd S.cpu i (walkC (S.cpu i) 153 l) } := by
   have inv1 := inv_stepsK i [0, 0] S inv
   rw [walk151_153 S i hp hm] at inv1
-  have := RunQueue3.inv_reseat inv1 i (walkC (S.cpu i) 153 l)
+  have := RunQueue3.invl_reseat inv1 i (walkC (S.cpu i) 153 l)
     (by
       show RunQueue3.Reseat (upd S.cpu i _ i) _
       rw [upd_same]
@@ -202,9 +202,9 @@ theorem walk51_151 {N : Nat} (S : Sys N) (i : Fin N) (hp : (S.cpu i).pc = 51) :
 /-- **A seat running a thread may stand at an enqueue's first pc
 with any locals that keep the thread**: it yields, then as
 `seat_to_enq`. -/
-theorem seat_run_to_enq {N : Nat} {S : Sys N} (inv : RunQueue3.Inv S) (i : Fin N)
+theorem seat_run_to_enq {N : Nat} {S : Sys N} (inv : RunQueue3.InvL S) (i : Fin N)
     (hp : (S.cpu i).pc = 51) (l : String → Nat) (ht : l "t" = (S.cpu i).l "t") :
-    RunQueue3.Inv { S with cpu := upd S.cpu i (walkC (S.cpu i) 153 l) } := by
+    RunQueue3.InvL { S with cpu := upd S.cpu i (walkC (S.cpu i) 153 l) } := by
   have inv1 := inv_stepsK i [0, 0, 0, 0, 0, 0, 0] S inv
   rw [walk51_151 S i hp] at inv1
   have := seat_to_enq inv1 i (by simp only [upd_same]; rfl)
@@ -220,13 +220,13 @@ theorem seat_run_to_enq {N : Nat} {S : Sys N} (inv : RunQueue3.Inv S) (i : Fin N
 which then stands at an enqueue's first pc with any locals that
 keep the thread** (scheduler/whole4_lx.lean, `inv_move`, then as
 `seat_to_enq`). The seat that held the thread is at rest. -/
-theorem seat_hand_to_enq {N : Nat} {S : Sys N} (inv : RunQueue3.Inv S) (a b : Fin N)
+theorem seat_hand_to_enq {N : Nat} {S : Sys N} (inv : RunQueue3.InvL S) (a b : Fin N)
     (hab : a ≠ b) (ha : (S.cpu a).pc = 151) (hm : (S.cpu a).l "mode" = 1)
     (hb : (S.cpu b).pc = 0) (l : String → Nat) (ht : l "t" = (S.cpu a).l "t") :
-    RunQueue3.Inv { S with
+    RunQueue3.InvL { S with
       cpu := upd (upd S.cpu a { pc := 0, id := (S.cpu a).id, l := (S.cpu a).l }) b
         { pc := 153, id := (S.cpu b).id, l := l } } := by
-  have inv1 := RunQueue3.inv_move inv a b hb
+  have inv1 := RunQueue3.invl_move inv a b hb
     (upd (upd S.cpu a { pc := 0, id := (S.cpu a).id, l := (S.cpu a).l }) b
       { S.cpu a with id := (S.cpu b).id })
     (by rw [upd_ne _ _ _ _ hab, upd_same]) (by rw [upd_ne _ _ _ _ hab, upd_same])
@@ -375,9 +375,9 @@ found yet the picking seat, at rest, is brought to runqueue3's 19
 with the loop's locals; with a thread found the loop goes round and
 the related state is as it was. -/
 theorem R_pick_enter {Wk : Nat → Prop} {x : Joint n m}
-    {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.Inv S) (h : R Wk x S) (k : Fin n)
+    {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
     (v : Nat) (hp : (x.p.cpu k).pc = 152) :
-    ∃ S', RunQueue3.Inv S' ∧ R Wk { x with p := step prog x.p k v } S' := by
+    ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
   obtain ⟨b, hb⟩ := h.loop k
   have hO := hb.oNext (Or.inl ⟨by omega, by omega⟩)
   have hN := hb.nCur (Or.inl (by omega))
@@ -453,9 +453,9 @@ private theorem entry_tbl :
 seat, parked with the thread, hands it to the CPU's other seat, at
 rest, which is brought to runqueue3's 153 with the loop's locals. -/
 theorem R_arrive_enter (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
-    {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.Inv S) (h : R Wk x S) (k : Fin n)
+    {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
     (v : Nat) (hp : (x.p.cpu k).pc = 38 ∨ (x.p.cpu k).pc = 39) :
-    ∃ S', RunQueue3.Inv S' ∧ R Wk { x with p := step prog x.p k v } S' := by
+    ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
   obtain ⟨b, hb⟩ := h.loop k
   have het : 5 ≤ (x.p.cpu k).l "et" ∧ (x.p.cpu k).l "et" ≤ 12 := ((more_jreach hn hr) k).etA (by
     rcases hp with e | e <;> rw [e] <;> decide)
@@ -521,9 +521,9 @@ theorem R_arrive_enter (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x :
 seat, parked with the thread, hands it to the CPU's other seat, at
 rest, which is brought to runqueue3's 153 with the loop's locals. -/
 theorem R_drain_enter (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
-    {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.Inv S) (h : R Wk x S) (k : Fin n)
+    {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
     (v : Nat) (hp : (x.p.cpu k).pc = 98 ∨ (x.p.cpu k).pc = 99) :
-    ∃ S', RunQueue3.Inv S' ∧ R Wk { x with p := step prog x.p k v } S' := by
+    ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
   obtain ⟨b, hb⟩ := h.loop k
   have het : 5 ≤ (x.p.cpu k).l "et" ∧ (x.p.cpu k).l "et" ≤ 12 :=
     (workers_listed hn hr).2.2.2 k (by omega)
@@ -588,9 +588,9 @@ runs the thread switched from yields in runqueue3's test and is
 brought to its 153 with the loop's locals. That thread is not the
 idle thread (the finish's test at 226) and not NONE. -/
 theorem R_yield_enter (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
-    {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.Inv S) (h : R Wk x S) (k : Fin n)
+    {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
     (v : Nat) (hp : (x.p.cpu k).pc = 235 ∨ (x.p.cpu k).pc = 236) :
-    ∃ S', RunQueue3.Inv S' ∧ R Wk { x with p := step prog x.p k v } S' := by
+    ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
   obtain ⟨b, hb⟩ := h.loop k
   have ent := ent_jreach hr k
   have own := own_jreach hr k

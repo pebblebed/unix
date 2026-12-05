@@ -175,10 +175,10 @@ private theorem lseat_exec {x : Joint n m} {S : Sys (Seats n m)} {j : Fin m} (v 
 step at the lender's seat, and has runqueue3's invariant after it
 by runqueue3's own step theorem. -/
 theorem R_lstep {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)} (hr : JReach x)
-    (inv : RunQueue3.Inv S) (h : R Wk x S) (j : Fin m) (v : Nat) :
-    RunQueue3.Inv (step RunQueue3.prog S (seatL j) v) ∧
+    (inv : RunQueue3.InvL S) (h : R Wk x S) (j : Fin m) (v : Nat) :
+    RunQueue3.InvL (step RunQueue3.prog S (seatL j) v) ∧
     R Wk (lstep x j v) (step RunQueue3.prog S (seatL j) v) := by
-  refine ⟨RunQueue3.inv_step S (seatL j) v inv, ?_⟩
+  refine ⟨RunQueue3.invl_step S (seatL j) v inv, ?_⟩
   have hl := lpath_reach hr j
   have hb := lpath_pc hl
   obtain ⟨i, hi, hin⟩ := allPcs_get lender_locals hb.2 (by simp [hb.1])
@@ -301,10 +301,10 @@ theorem seated_step {N : Nat} (S : Sys N) (i : Fin N) (c c' : Cpu) (v : Nat) {in
 
 /-- runqueue3's invariant along a CPU's own steps. -/
 theorem inv_stepsK {N : Nat} (i : Fin N) (vs : List Nat) :
-    ∀ S : Sys N, RunQueue3.Inv S → RunQueue3.Inv (stepsK RunQueue3.prog i S vs) := by
+    ∀ S : Sys N, RunQueue3.InvL S → RunQueue3.InvL (stepsK RunQueue3.prog i S vs) := by
   induction vs with
   | nil => intro S h; exact h
-  | cons v vs ih => intro S h; exact ih _ (RunQueue3.inv_step S i v h)
+  | cons v vs ih => intro S h; exact ih _ (RunQueue3.invl_step S i v h)
 
 /-- **The seat's walk from a call's return to its next choice**:
 runqueue3's 149, 150, 151, 189, 0, 1 (choosing the lender's
@@ -347,8 +347,8 @@ theorem lcall_walk {N : Nat} (S : Sys N) (i : Fin N) (hp : (S.cpu i).pc = 149)
 /-- **A lender's next call keeps R**: the related state takes the
 seat's seven steps from the call's return to the next choice. -/
 theorem R_lcall {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)} (hr : JReach x)
-    (inv : RunQueue3.Inv S) (h : R Wk x S) (j : Fin m) (hp : (x.ag j).pc = LRET) :
-    RunQueue3.Inv (stepsK RunQueue3.prog (seatL j) S [0, 0, 0, 0, 0, 2, 0]) ∧
+    (inv : RunQueue3.InvL S) (h : R Wk x S) (j : Fin m) (hp : (x.ag j).pc = LRET) :
+    RunQueue3.InvL (stepsK RunQueue3.prog (seatL j) S [0, 0, 0, 0, 0, 2, 0]) ∧
     R Wk (lcall x j) (stepsK RunQueue3.prog (seatL j) S [0, 0, 0, 0, 0, 2, 0]) := by
   refine ⟨inv_stepsK _ _ S inv, ?_⟩
   obtain ⟨hpc, hloc⟩ := h.lend j

@@ -935,6 +935,9 @@ Map of the source tree:
       whole4_lq.lean     what "the queues are sound of the two
                          together" means, in that system's own
                          terms: STATEMENTS ONLY, nothing proved
+      whole4_ln.lean     runqueue3's invariant with its lent layer,
+                         as one fact (InvL): what the relation
+                         carries
       whole4_ls.lean     the loop's three enqueues and its pick
                          are runqueue3's text, instruction for
                          instruction, and a step in them is the

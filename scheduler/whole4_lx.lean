@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import scheduler.whole4_lc
+import scheduler.runqueue3_lent_step
 
 /-!
 # scheduler/whole4_lx.lean
@@ -97,8 +98,9 @@ part of `RunQueue3.Inv`; its theorems are stated of runqueue3's
 reachable states (`ll_reach`, `lent_queued`, `lent_on_list`). If
 PEB-1165 wants the lent layer of the related state, it owes this
 same two lemmas of `LL`, and `LL`'s step in the form `inv_step`
-has.
-Not attempted here.
+has. They are at the end of this file (`ll_reseat`, `ll_move`;
+Linear PEB-1176); `LL`'s step is runqueue3_lent_step.lean's
+`lent_step`, which is of any state with the invariant.
 -/
 
 set_option warningAsError true
@@ -447,5 +449,90 @@ theorem inv_move {N : Nat} {S : Sys N} (inv : Inv S) (a b : Fin N) (hb : (S.cpu 
 /-- info: 'Scheduler.RunQueue3.inv_move' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms inv_move
+
+/-! ## The lent layer survives both
+
+`LL` (scheduler/runqueue3_lent.lean: what is stale is owed) reads of
+a CPU its pc, its thread and its scan's locals, and only while the
+CPU is a lender past its add (`Owing`, pcs 68 to 88) or inside a
+section with the thread (`phase`, from 94). A CPU at the pick's or
+an enqueue's first pc is neither, and a CPU at rest is neither; and
+no clause reads a CPU's id. So both adjustments are frame arguments
+for `LL` (Linear PEB-1176). -/
+
+theorem Reseat.quiet {g : Store} (h : Reseat c c') :
+    ¬ phase c ∧ ¬ Owing g c ∧ ¬ phase c' ∧ ¬ Owing g c' := by
+  have h1 := h.at_
+  have h2 := h.pc
+  unfold phase Owing
+  omega
+
+/-- `LL` survives re-seating. -/
+theorem ll_reseat {N : Nat} {S : Sys N} (ll : LL S) (i : Fin N) (c' : Cpu)
+    (h : Reseat (S.cpu i) c') : LL { S with cpu := upd S.cpu i c' } := by
+  obtain ⟨np, no, np', no'⟩ := h.quiet (g := S.g)
+  intro τ hτ
+  have hτ' : Stale S.g τ ∨ ∃ c, BadC S.g (S.cpu c) τ := by
+    rcases hτ with hs | ⟨c, hb⟩
+    · exact Or.inl hs
+    · refine Or.inr ⟨c, ?_⟩
+      by_cases hc : c = i
+      · subst hc
+        have hb' : BadC S.g c' τ := by simpa [upd_same] using hb
+        exact absurd hb'.2.1 np'
+      · have hb' : BadC S.g (S.cpu c) τ := by simpa [upd_ne _ _ _ _ hc] using hb
+        exact hb'
+  obtain ⟨c, hc⟩ := ll τ hτ'
+  have hci : c ≠ i := fun e => by
+    subst e
+    rcases hc.2 with ho | ⟨hp, -⟩
+    · exact no ho
+    · exact np hp
+  exact ⟨c, by show PendC S.g (upd S.cpu i c' c) τ; rw [upd_ne _ _ _ _ hci]; exact hc⟩
+
+/-- A CPU at rest is neither owing nor in a section. -/
+theorem rest_quiet {g : Store} {c : Cpu} (h : c.pc = 0) : ¬ phase c ∧ ¬ Owing g c := by
+  unfold phase Owing; omega
+
+/-- `LL` survives moving a seat's place to a seat at rest. -/
+theorem ll_move {N : Nat} {S : Sys N} (ll : LL S) (a b : Fin N) (hb : (S.cpu b).pc = 0)
+    (f : Fin N → Cpu) (hfa : (f a).pc = 0)
+    (hfb : f b = { S.cpu a with id := (S.cpu b).id })
+    (hf : ∀ c, c ≠ a → c ≠ b → f c = S.cpu c) : LL { S with cpu := f } := by
+  have qa := rest_quiet (g := S.g) hfa
+  have qb := rest_quiet (g := S.g) hb
+  have same_bad : ∀ τ, BadC S.g (f b) τ ↔ BadC S.g (S.cpu a) τ := fun τ => by rw [hfb]; exact Iff.rfl
+  have same_pend : ∀ τ, PendC S.g (f b) τ ↔ PendC S.g (S.cpu a) τ := fun τ => by rw [hfb]; exact Iff.rfl
+  intro τ hτ
+  have hτ' : Stale S.g τ ∨ ∃ c, BadC S.g (S.cpu c) τ := by
+    rcases hτ with hs | ⟨c, hbad⟩
+    · exact Or.inl hs
+    · have hbad' : BadC S.g (f c) τ := hbad
+      by_cases hcb : c = b
+      · subst hcb; exact Or.inr ⟨a, (same_bad τ).1 hbad'⟩
+      · by_cases hca : c = a
+        · subst hca; exact absurd hbad'.2.1 qa.1
+        · rw [hf c hca hcb] at hbad'; exact Or.inr ⟨c, hbad'⟩
+  obtain ⟨c, hc⟩ := ll τ hτ'
+  by_cases hca : c = a
+  · subst hca; exact ⟨b, (same_pend τ).2 hc⟩
+  · by_cases hcb : c = b
+    · subst hcb
+      rcases hc.2 with ho | ⟨hp, -⟩
+      · exact absurd ho qb.2
+      · exact absurd hp qb.1
+    · exact ⟨c, by show PendC S.g (f c) τ; rw [hf c hca hcb]; exact hc⟩
+
+/-- The invariant with its lent layer survives re-seating. -/
+theorem invl_reseat {N : Nat} {S : Sys N} (inv : InvL S) (i : Fin N) (c' : Cpu)
+    (h : Reseat (S.cpu i) c') : InvL { S with cpu := upd S.cpu i c' } :=
+  { toInv := inv_reseat inv.toInv i c' h, ll := ll_reseat inv.ll i c' h }
+
+/-- And moving a seat's place to a seat at rest. -/
+theorem invl_move {N : Nat} {S : Sys N} (inv : InvL S) (a b : Fin N) (hb : (S.cpu b).pc = 0)
+    (f : Fin N → Cpu) (hfa : (f a).pc = 0) (hfi : (f a).id = (S.cpu a).id)
+    (hfb : f b = { S.cpu a with id := (S.cpu b).id })
+    (hf : ∀ c, c ≠ a → c ≠ b → f c = S.cpu c) : InvL { S with cpu := f } :=
+  { toInv := inv_move inv.toInv a b hb f hfa hfi hfb hf, ll := ll_move inv.ll a b hb f hfa hfb hf }
 
 end Scheduler.RunQueue3

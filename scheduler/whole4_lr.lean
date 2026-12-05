@@ -1,6 +1,7 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import scheduler.whole4_lv
 import scheduler.runqueue3_thm
+import scheduler.whole4_ln
 
 /-!
 # scheduler/whole4_lr.lean
@@ -340,11 +341,20 @@ theorem inv_sinit (n m : Nat) : RunQueue3.Inv (sinit n m) where
     movNQ := fun _ _ _ _ h => by simp at h
     cpus := fun c => by rcases sinit_pc c with e | e <;> simp [cpuOK_iff, e] }⟩
 
+/-- The lent layer holds of it: no thread names a queue, and no seat
+is inside a section. -/
+theorem ll_sinit (n m : Nat) : RunQueue3.LL (sinit n m) := by
+  rintro τ (hs | ⟨c, hb⟩)
+  · exact absurd rfl hs.1
+  · have hp := hb.2.1
+    rcases sinit_pc (n := n) (m := m) c with e | e <;>
+      (unfold RunQueue3.phase at hp; omega)
+
 /-- **The initial state is related**, to a state with runqueue3's
 invariant, the wake lists holding nothing. -/
 theorem R_init (n m : Nat) :
-    RunQueue3.Inv (sinit n m) ∧ R (fun _ => False) (jinit n m) (sinit n m) := by
-  refine ⟨inv_sinit n m, ?_⟩
+    RunQueue3.InvL (sinit n m) ∧ R (fun _ => False) (jinit n m) (sinit n m) := by
+  refine ⟨⟨inv_sinit n m, ll_sinit n m⟩, ?_⟩
   have rest : ∀ c : Fin (Seats n m), ¬ (n ≤ c.val ∧ c.val < n + m) → ((sinit n m).cpu c).pc = 0 :=
     fun c h => by simp [sinit, h]
   have restA : ∀ k : Fin n, ((sinit n m).cpu (seatA k)).pc = 0 := fun k =>
