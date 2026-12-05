@@ -86,7 +86,7 @@ LOOP_LEAN := loop.lean loop_tac.lean loop_w1.lean loop_w2.lean loop_w3.lean loop
              loop_step.lean
 SIM_LEAN := loop_bound.lean fifo.lean whole_defs.lean \
             $(ROOT)/threads/threads_max.lean dlist.lean \
-            whole4.lean whole4_bound.lean whole4_tickets.lean whole4_la.lean whole4_lt.lean whole4_lq.lean whole4_ls.lean whole4_li.lean whole4_lw.lean whole4_lr.lean whole4_lo.lean whole4_lp.lean whole4_ly.lean whole4_lz.lean whole4_lv.lean whole4_lf.lean whole4_ll.lean whole4_lc.lean whole4_wait.lean whole4_checked.lean \
+            whole4.lean whole4_bound.lean whole4_tickets.lean whole4_la.lean whole4_lt.lean whole4_lq.lean whole4_ls.lean whole4_li.lean whole4_lw.lean whole4_lr.lean whole4_lo.lean whole4_lp.lean whole4_ly.lean whole4_lz.lean whole4_lv.lean whole4_lf.lean whole4_ll.lean whole4_lc.lean whole4_lx.lean whole4_wait.lean whole4_checked.lean \
             whole4_r.lean whole4_thm.lean whole4_live.lean whole4_pass.lean \
             whole4_fair.lean whole4_live_tso.lean loop_irq4.lean loop_mark4.lean \
             loop_ipi4.lean loop_tso4.lean root_live4.lean whole4_prio.lean \
@@ -110,7 +110,7 @@ $(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue2.lean wakelist.lean
 	  scheduler.whole3_d scheduler.whole3_pass scheduler.whole3_cap scheduler.whole3_qf \
 	  scheduler.whole4_checked scheduler.whole4_thm scheduler.whole4_pass \
 	  scheduler.whole4_live_tso scheduler.loop_ipi4 scheduler.loop_mark4 scheduler.whole4_prio \
-	  scheduler.whole4_la scheduler.whole4_lt scheduler.whole4_lq scheduler.whole4_ls scheduler.whole4_li scheduler.whole4_lw scheduler.whole4_lr scheduler.whole4_lo scheduler.whole4_lp scheduler.whole4_ly scheduler.whole4_lz scheduler.whole4_lv scheduler.whole4_lf scheduler.whole4_ll scheduler.whole4_lc
+	  scheduler.whole4_la scheduler.whole4_lt scheduler.whole4_lq scheduler.whole4_ls scheduler.whole4_li scheduler.whole4_lw scheduler.whole4_lr scheduler.whole4_lo scheduler.whole4_lp scheduler.whole4_ly scheduler.whole4_lz scheduler.whole4_lv scheduler.whole4_lf scheduler.whole4_ll scheduler.whole4_lc scheduler.whole4_lx
 
 $(SQ_GEN): $(SQ_LEAN) $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Count.lean \
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)

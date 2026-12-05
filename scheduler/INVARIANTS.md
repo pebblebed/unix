@@ -246,19 +246,29 @@ left as it was (whole4_lf.lean, R_frame); A LENDER'S STEP is a step
 of runqueue3's program at its seat in the related state, which has
 runqueue3's invariant after it by runqueue3's own step theorem
 (whole4_ll.lean, R_lstep); and so its next call, by seven steps of
-the seat (R_lcall). And THE LOOP'S FOUR STRETCHES, 132 pcs
-(whole4_lc.lean): the pick, 153 to 182; the yield's enqueue, 237 to
-270; the arrival's, 40 to 73; the drain's, 100 to 133; each step
-the same step of runqueue3's program at a seat, the release
-followed by the seat's walk to rest or to the thread it holds
-(R_pick, R_yield, R_arrive, R_drain and each one's _rel). R says
-at most one CPU has a thread in a wake hand and none has one the
-wake lists hold; those two clauses are kept by every case proved
-and not yet shown at the wake's compare-and-swap. What is missing
-between these and QueuesSound: the loop's twenty-three boundary pcs
-whole4_lf.lean lists and 25, 31, 274; one clause R owes (no seat at
-runqueue3's pc 72, whose word the view leaves out); and the wake
-lists.
+the seat (R_lcall). Of THE LOOP'S FOUR STRETCHES, 132 pcs
+(whole4_lc.lean: the pick, 153 to 182; the yield's enqueue, 237 to
+270; the arrival's, 40 to 73; the drain's, 100 to 133) the BODY and
+the RELEASE of each are proved to keep R, each step the same step
+of runqueue3's program at a seat, the release followed by the
+seat's walk to rest or to the thread it holds (R_pick, R_yield,
+R_arrive, R_drain and each one's _rel); THE ENTRY OF NONE IS
+PROVED, and R's clause for a stretch (corresponding locals over
+its whole vocabulary) holds of no state until one is, so no stretch
+yet counts toward "every step keeps R". What an entry needs is
+proved (whole4_lx.lean, inv_reseat): runqueue3's invariant reads
+no local of a CPU at the first pc of its pick or of an enqueue but
+the enqueue's thread, so a seat there may be given the loop's
+locals. The related state is therefore a state having runqueue3's
+invariant and is not claimed reachable in runqueue3's own system;
+every lemma used of it takes the invariant. R says at most one CPU
+has a thread in a wake hand and none has one the wake lists hold;
+no case proved could break those two clauses and none establishes a
+wake hand (the compare-and-swap, the drain's take), so they are not
+yet shown kept. What is missing between these and QueuesSound: the
+four entries; the loop's twenty-three boundary pcs whole4_lf.lean
+lists and 25, 31, 274; one clause R owes (no seat at runqueue3's pc
+72, whose word the view leaves out); and the wake lists.
 Also of the loop alone, each one:
 the pass's bound and SCHED_MAX_C and INTR_OFF_MAX with it
 (PEB-1165), fairness, the tick's bound, root liveness,

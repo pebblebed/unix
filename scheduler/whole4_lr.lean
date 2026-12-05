@@ -18,6 +18,27 @@ state that has runqueue3's invariant) and `seat_ticket` (the lock
 seen from the two sides, below). The definitions may change as the
 induction is built; nothing outside this family cites them.
 
+## What S is
+
+`S` is A STATE HAVING `RunQueue3.Inv`. It is NOT claimed to be
+reachable in runqueue3's own system from its initial state, and
+after an entry of a stretch it is not: the proof replaces a seat's
+locals there (scheduler/whole4_lx.lean, `inv_reseat`). That
+suffices because everything used of `S` is stated of the
+invariant: `RunQueue3.inv_step` takes `Inv s` and gives `Inv` of
+the next state for any CPU and choice; scheduler/runqueue3_thm.lean
+has each property in the form `Inv.queues_separate`,
+`Inv.runnable_iff` and their fellows; and the lists' witness is the
+invariant's own field. The theorem this family ends in is
+therefore "for every reachable `x` there is `S` with
+`RunQueue3.Inv S` and `R Wk x S`", and whatever is concluded of `x`
+comes from those two alone. No lemma of this family takes
+reachability of `S`. OWED ELSEWHERE (Linear PEB-1165): runqueue3's
+lent layer (`LL`, scheduler/runqueue3_lent_step.lean) is not part
+of `Inv` and is proved of runqueue3's reachable states only; if the
+pass's bound wants it of `S` it owes a step form and a re-seating
+lemma of its own.
+
 ## The idea
 
 `RunQueue3.Inv` is kept by every step of runqueue3's program on any
