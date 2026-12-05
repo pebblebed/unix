@@ -185,8 +185,12 @@ lender's tenure, 69): whole4_jl.lean's joint_pass_bounded and
 joint_work_bounded and whole4_jw.lean's lender_call_bounded; and a
 pass ends under a fair schedule of CPUs and lenders
 (whole4_jy.lean's joint_schedule_fair, in SCHED_MAX_L, a lender's
-tenure and nothing charged); none of this is counted as proved on
-this page yet. Of the lists, WHAT IS
+tenure and nothing charged); and the tick's three with lenders,
+that a CPU is at its drain within ENTER_MAX_L (n + m) TS steps of
+those it waits on (whole4_jr.lean's statements, the discipline
+jtick; whole4_js.lean's joint_enter_bounded,
+joint_arrival_bounded, joint_enter_fair; PEB-1180); none of this
+is counted as proved on this page yet. Of the lists, WHAT IS
 PROVED (PEB-1171) is written down in the joined system's own
 terms as definitions (whole4_lq.lean, QueuesSound:
 the lists are lists, tail word and back links with them; the

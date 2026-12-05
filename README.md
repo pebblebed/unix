@@ -1015,6 +1015,9 @@ Map of the source tree:
                          lenders (joint_schedule_fair)
       whole4_jr.lean     the tick with lenders: the discipline and
                          three statements
+      whole4_js.lean     the tick brings a CPU to its drain with
+                         lenders (joint_enter_bounded,
+                         joint_arrival_bounded, joint_enter_fair)
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served
