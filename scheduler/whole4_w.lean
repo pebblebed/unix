@@ -18,10 +18,34 @@ the lenders are not here: scheduler/whole4_lg.lean joins it to
 them and to the run queues' relation.
 
 The definitions and proofs are whole3_w.lean's at this program's
-pcs (scheduler/whole4_renum.py's map, then by hand: the mark's
-value 65, which is also a pc of whole3's; the drain's case list,
-whose enqueue is the kernel's 35 instructions and not whole3's 30;
-the table of pcs outside the push and the drain). Until now the
+pcs: scheduler/whole4_renum.py's map, then by hand.
+
+CARRIED OVER BY THE MAP ALONE (numbers changed, nothing else): every
+definition (`wreg` 77, 78, 79, 84..138; `droot`; `WC`'s seven
+clauses; `JW`'s twelve; `FreshW`; `Lrel`; `Lstep`) and every step
+lemma: `destStep` 76, `pendStep` 77, `xchgPushStep` 78, `linkStep`
+79, `takeRestStep` 83, `xchgDrainStep` 85, `advanceStep` 132,
+`leaveStep` 138, `outStep`, `switchStep` 216, `ctxinitStep` 28.
+
+FINISHED BY HAND:
+  - the mark's value 65, which the map took for whole3's pc 65 at
+    two places: the value `pendStep` stores, and the test's case
+    split at 91;
+  - `JW_step_D`'s case list, 84 to 138, written from whole4's
+    listing: the branches at 84, 89, 91, 96, 103, 110, 113 and 123
+    with their conditions; 85, 132 and 138 the three steps that
+    move a chain or drop a thread; every other pc a step that
+    writes no wake word. whole3's pcs 82 and 107 have no twin, and
+    whole4's 100 to 131 are the kernel's enqueue, 35 instructions
+    for whole3's 30;
+  - `Woutpcs`, the pcs outside the push and the drain: every pc
+    below 284 but 28, 216, 76 to 79 and 83 to 138. whole3's 33, 58,
+    208 and 233 have no twin.
+
+A mismatch between the two listings could not hide in this: every
+step lemma is proved against whole4's own instruction at its pc
+(`step_simp`), and `tblW` and `coverW` are decided of whole4's
+listing. Until now the
 fourth family read these facts across its refinement to the third
 (scheduler/whole4_r.lean), which is of the loop alone; with
 lenders beside it there is no refinement to read across, so the

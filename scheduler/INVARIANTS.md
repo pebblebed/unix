@@ -309,10 +309,13 @@ drain's wait on a pending link ends is not here: wakebatch_irq.lean
 ONE OF THE LOOP'S 284 PCS, a lender's step and a lender's call each
 has a theorem that the step keeps "some state with runqueue3's
 invariant is related by R" (whole4_lf.lean lists the boundary pcs
-with their theorems). What is missing between these and
-QueuesSound: the theorem of every reachable state that puts the
-cases together, and the reading of QueuesSound's six statements off
-runqueue3's invariant through R. No seat of the related state ever
+with their theorems). AND THE CASES ARE PUT TOGETHER
+(whole4_lj.lean, rel_jreach): every state the loop reaches with
+any number of lenders beside it, on at most MAX_CPUS CPUs, has a
+witness of its wake words and a related state of runqueue3's
+program that has runqueue3's invariant. What is missing between
+this and QueuesSound: the reading of QueuesSound's six statements
+off runqueue3's invariant through R. No seat of the related state ever
 steps at runqueue3's pc 72, whose word the view leaves out: each
 case names the pcs its seats step at (whole4_lr.lean says where).
 Also of the loop alone, each one:
