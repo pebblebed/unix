@@ -39,6 +39,12 @@ model/Actors.lean's `fair_exit`, as scheduler/whole3_ql.lean's
 How a run of the kernel is read as one of these, and the over-count
 in F and in the constant: scheduler/whole4_jq.lean, "Under a
 schedule (J4)".
+
+J4 is stated from a pass's ENTRY (pc 83), where the measure is the
+constant and the pass's locals are trivially as it leaves them.
+scheduler/whole4_js.lean's `jsched_reach` has both of every state
+the joined system reaches inside a pass, so the tick's bounds there
+(Linear PEB-1180) start from any state and do not need the entry.
 -/
 
 set_option warningAsError true

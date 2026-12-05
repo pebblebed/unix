@@ -6,8 +6,8 @@
  * (sched_enqueue_lent, sched_requeue_lent). The Lean file holds the
  * model; beside it are the proofs, of the model with all six, that a
  * thread is on at most one list, that RUNNABLE means on a list,
- * popped or being moved, that the pop takes the oldest thread at the
- * highest non-empty priority, that every lock section is bounded,
+ * popped or being moved, that the pop takes the head of the best
+ * level's list that is not empty, that every lock section is bounded,
  * and the same under x86-TSO (runqueue2_thm.lean,
  * runqueue2_bound.lean, runqueue2_tso.lean). The printer that
  * produced this text is runqueue_gen.lean. The lock calls are

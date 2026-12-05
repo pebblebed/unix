@@ -7,7 +7,7 @@
  * proofs (runqueue2_thm.lean, runqueue2_bound.lean,
  * runqueue2_tso.lean) are that a thread is on at most one list, that
  * RUNNABLE means on a list, popped or being moved, that the pop takes
- * the oldest thread at the highest non-empty priority, and that
+ * the head of the best level's list that is not empty, and that
  * every lock section is bounded by SECTION_MAX model steps. The
  * enqueue and the requeue are runqueue3.c's, below. */
 #pragma once
