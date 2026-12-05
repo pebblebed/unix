@@ -75,8 +75,8 @@ carry) when used.
   numbers of the kernel before it: a masked pass can wait
   behind a lender's requeue, and the lemma that the lender's
   steps keep the pass's ranking is owed (`[PEB-1165]`), as
-  is the proof that the lists stay well formed with a lender
-  and the loop together (`[PEB-1171]`, first of the two).
+  was the proof that the lists stay well formed with a lender
+  and the loop together (`[PEB-1171]`, proved `c575159`).
 - **The lock-order checker made constant-time (`[PEB-1129]`)**: a
   lock's class comes from its address and the mixed check is one
   precomputed mask (`concurrency/lockorder.c`, trusted C, counted
@@ -260,8 +260,8 @@ carry) when used.
   fault had a wrong count. On a loaded host the old order
   was more than 1 part in 100 off in 1,031 boots of
   2,665, to seven times long and an eighth short; the
-  mend, 319 boots there: 624980 to 625118 against a true
-  624957, five measurements each); and the wake
+  mend, 1,027 boots there: 624978 to 625140 against a
+  true 624957, five to seven measurements each); and the wake
   list's drain waits, masked, on a store its pusher makes
   with interrupts on (`[PEB-1174]`, low: the bound's
   charge for that wait is to be read again; no deadlock
@@ -288,132 +288,51 @@ carry) when used.
   next tick, no floor on the sum. Weighed with pull by level
   (`[PEB-726]`), not mended in `[PEB-1169]`.
 - **The lists with a lender and the loop together
-  (`[PEB-1171]`, open, in flight)**: the loop's proof that
-  the run queue's lists are well formed (`link_reach`, by
-  refinement to `whole3` and its list invariant) is of the
-  loop alone. A lender's requeue unlinks a queued thread and
-  links it again under the queue's lock: a place for a
-  thread that the proof has no word for. Nothing is known to
-  be wrong: the requeue, the enqueue and the pick are proved
-  together in `runqueue3`'s own family, and by reading
-  nothing else writes the queue's words. Unproved: that the
-  loop keeps that family's callers' discipline with lenders
-  about. Order, the coordinator's choice and the owner's to
-  reverse: this, then the bounds (`[PEB-1165]`, 6 days, over
-  n CPUs and n lenders, an over-count and said to be one).
-  Landed, no kernel byte changed: the joint system
-  (`whole4_la.lean`, `3a7da1c`: the loop on n CPUs, m
-  lenders, one store) and the lock jointly (`whole4_lt.lean`,
-  `94cfdf0`: `LockInv` over the n + m parties, so a lender
-  and a CPU are never in one queue's section together, nor
-  two lenders; the lender's 69 as a rank's ceiling, not yet
-  a tenure); and, `94375ac`, what is to be proved, as
-  definitions only with no stand-in in them (`whole4_lq`,
-  the tail and back-link words in since `df1e574`),
-  beside the route's one technical turn
-  (`whole4_ls`: in the 136 pcs where the loop touches the
-  lists its step is `runqueue3`'s on renamed locals, a
-  theorem). The route, which a one-day spike says stands
-  for what a day could test: a
-  simulation of the joint system onto `runqueue3`'s own
-  program on the same store, the loop's roles carried by
-  stand-ins, so that `runqueue3`'s `Inv` holds of the
-  kernel's system and no list step is proved twice; the
-  callers' discipline is then what the simulation checks
-  pc by pc. 6 to 9.5 days in all as first sized; about
-  three spent and 0.5 to 2 left by 2026-12-05, 04:48:
-  the run queues, then
-  the wake lists 2 to 3 in the same induction on the
-  precedent's pattern (`whole3_w`), on the loop's
-  refinement in step form (`refines_step`, landed
-  `9dc99ee`; a lender's writes are not yet in it: a frame
-  lemma owed); and, `df1e574`, the idle threads' state
-  word, the one place the two stores differ (`whole4_li`:
-  read as BLOCKED, and no lender names a state word, by a
-  decided table). The relation itself is
-  written down (`whole4_lr`, `4b53a2d`: seats, two a loop
-  CPU, one a lender, one a worker thread; its base case
-  and the lock seen from both sides proved; its header
-  lists what the loop must supply and where each stands),
-  on `whole4_lw` (a CPU's own words are written by it
-  alone, of every reachable joint state). Of what the
-  loop must supply, proved of every reachable joint
-  state: three facts of its locals (`whole4_lo`,
-  `d2b3590`: the woken thread is a worker's, a queue's
-  index is below 16 where its lock is taken, the thread
-  held is not 0); and, `bd5485e`, a typing of thread ids
-  over the list words and the locals (`whole4_ly`) with
-  its two uses (`whole4_lz`): no list word, wake word or
-  hand names an idle thread (`no_idle_listed`), and the
-  context switched to is prepared (`switch_prepared`).
-  The typing says what values the words hold, not that
-  the lists are lists. The relation's store is now the
-  loop's as `runqueue3` sees it (`whole4_lv`, `14f3aba`:
-  thirteen array names, decided of its listing;
-  `need_resched` left out, which no instruction of either
-  listing reads, a decided table; the kernel's own call
-  of the self arm, `lend_changed`, is a party of no model
-  and said so). Steps that keep the relation, proved: the
-  loop's 126 frame pcs (`whole4_lf`, `3f34431`); a
-  lender's step and its next call, each `runqueue3`'s own
-  by `inv_step` (`whole4_ll`, `49bf885`); the loop's four
-  stretches, each by entry, body and release (`whole4_lc`,
-  `whole4_le`); and every boundary pc (`whole4_lb`,
-  `0b77436`; `whole4_lk`, `31bf754`; `whole4_lg`,
-  `c4d3aea`): each of the loop's 284 pcs has a case.
-  Among them the
-  wake's compare-and-swap (`R_b25`): the winner's thread
-  was BLOCKED, so its seat is at rest, no other CPU has
-  it in hand, no wake list holds it and it is on no run
-  queue's list (`blocked_free`); one of the two places a
-  fault of the loop would have shown. All against the
-  relation as it stands, corrected three times on the
-  way, each at the first proof that leaned on the clause
-  and none a fault of the loop: an offset's sign; dead
-  locals asked to agree at a stretch's entry (mended by
-  re-seating, `whole4_lx`, `6dd0dd7`: the seat's dead
-  locals are set to the loop's, which `runqueue3`'s
-  invariant does not read at its pcs 19 and 153); and a
-  worker's seat made to do its own thread's enqueue, so
-  not free at that thread's next wake (mended by
-  `inv_move`, `0b77436`: the CPU's other seat does it,
-  the invariant telling CPUs apart by id alone). The
-  related state is so one HAVING the invariant, not one
-  `runqueue3`'s test reaches; every lemma used of it
-  takes the invariant only. Rule since: a clause is not
-  said to be kept until a step that establishes it is
-  proved, and nothing here is said of a reachable state
-  until the theorem of all of them exists. By it all
-  four stretches now start from what proved steps
-  establish (the drain's hand at 91, `R_b91`). Also
-  proved: every list and wake word holds none or a
-  worker's id (`workers_listed`, `582cc3f`). The wake
-  lists' half is in (`whole4_w`, `whole4_lg`,
-  `c4d3aea`): the wake words' invariant ported from
-  `whole3_w` in step form, and its one hypothesis, a
-  thread being pushed is on no list, had from the
-  relation and `runqueue3`'s one-owner clause with no
-  new clause; the other place a fault of the loop would
-  have shown. And the cases are put together
-  (`whole4_lj`, `1c779cf`, `rel_jreach`, Lean's three
-  standard axioms): every state the loop reaches on at
-  most NCPU = 4 CPUs, eight worker threads, with any
-  number of lenders beside it, is related to a state
-  having `runqueue3`'s invariant. Not proved: the six
-  statements of `whole4_lq` read off it. One is
-  narrowed first, the coordinator's decision and the
-  owner's to reverse: an enqueue has its thread in hand
-  to its last store, as `runqueue3`'s invariant has it,
-  not to the release; at that one instruction nothing
-  is then said of a second hand on the thread (read,
-  not proved: the lock is held and the thread is on the
-  list). That a drain's wait on a pending link ends is
-  not this proof's (`[PEB-1174]`). If
-  one breaks structurally: the precedent's way (`whole3_q*`,
-  `whole3_jf`), 10 to 13 days in all. If the simulation
-  fails at a pc because the loop does what the proved
-  caller may not: stop, a candidate fault. No reachable
-  state has the theorem until both halves are in.
+  (`[PEB-1171]`, the queues' side proved, one piece owed)**:
+  the loop's proof that the run queues' lists are well
+  formed was of the loop alone; a lender's requeue unlinks
+  and links a queued thread under the queue's lock, a place
+  that proof had no word for. Proved since `c575159`
+  (`whole4_lh`, `queues_sound`; Lean's three standard
+  axioms; no kernel byte changed): of every state the loop
+  reaches with any number of lenders beside it, on at most
+  NCPU = 4 CPUs, eight worker threads, NPRIO = 4, the six
+  statements of `whole4_lq` hold. The lists are lists, tail
+  and back links with them; the membership words say where
+  a thread is, outside named windows; a lender about to
+  unlink finds its thread where its words say; an enqueue's
+  thread names no queue and is on no list before its
+  exchange; RUNNABLE is on a list, popped or being moved;
+  no thread is in two of the queues' hands. The route: the
+  joint system (`whole4_la`) is related, state by state, to
+  `runqueue3`'s own program on the same store (`whole4_lr`;
+  `rel_jreach` in `whole4_lj`), each of the loop's 284 pcs
+  and a lender's step by a case, so `runqueue3`'s invariant
+  is read through the relation and no list step is proved
+  twice; the wake words' invariant is ported from
+  `whole3_w` beside it (`whole4_w`). The related state HAS
+  the invariant; it is not one `runqueue3`'s test reaches.
+  No fault of the loop showed at the wake's
+  compare-and-swap or at the push onto a wake list, the two
+  places one would have. What it does not say: more than
+  four CPUs; at an enqueue's release instruction, that no
+  second hand has the thread (the hand ends at the last
+  store, as `runqueue3`'s invariant has it: the first
+  statement narrowed by one pc, the coordinator's decision
+  and the owner's to reverse; read, not proved: the lock is
+  held and the thread is on the list); that a drain's wait
+  on a pending link ends (`[PEB-1174]`); the kernel's own
+  call of relevel's self arm, a party of no model, which
+  writes `need_resched` only, a word neither listing reads
+  (`whole4_lv`). Owed before it is done: one place beyond
+  the queues (a running thread, one on a wake list, one in
+  a waker's hand), proved inside the relation and not yet
+  stated in the loop's own words; the strikes in
+  `whole4_la`, `scheduler/INVARIANTS.md` and the arch axiom
+  line for the count's clear. About 3.3 working days spent
+  of the 6 to 9.5 first sized. Then the bounds
+  (`[PEB-1165]`, 6 days; the lent layer is stated over
+  `runqueue3`'s own reach and is owed there).
   Found on the way: the toolchain binds a misspelt bare
   name in a statement as a variable (`[PEB-1173]`: to be
   turned off tree-wide; off in this family's new files).
@@ -586,7 +505,7 @@ Linear and `doc/plan-board.html`):
    cited a theorem for a fact only read; said since
    `4876f05`, a theorem with `[PEB-1171]`). Next, in flight, in this
    order: the run queue's lists with a lender and the loop
-   together (`[PEB-1171]`, 0.5 to 2 days left), then `[PEB-1165]`,
+   together (`[PEB-1171]`, proved but for one piece), then `[PEB-1165]`,
    the pass's bound with a lender beside (6 days; the
    lender's masked tenure is 69). Then
    clean-up (one copy of duplicated helpers, stale prose,
