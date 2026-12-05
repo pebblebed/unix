@@ -533,14 +533,19 @@ carry) when used.
   (`f0a3556`): a lender never links a thread into
   the list it took it from (`requeue_other_list`),
   nobody rewriting the level's word under the
-  queue's lock it holds (`move_stable`). IN HAND:
-  the thread it moved is on its new list to the
-  release. The number of moves waits on the
-  hand-off's count of loans taken back. Also not:
-  more than NCPU; x86-TSO. NEXT for this session,
-  the owner's order of 2026-12-04: the switch's
-  clean-up, then the gate word with the decided
-  change, plan and statements first. The
+  queue's lock it holds (`move_stable`); and the
+  thread it moved is on its new list to the release
+  (`72cd717`, `moved_on_list`). The number of moves:
+  unlinks of a thread at most adds to its lending
+  counts (a day, not started), and those adds in
+  one stay by the hand-off's count of loans, to be
+  asked of its plan; boosts are counted by nothing
+  yet. Also not: more than NCPU; x86-TSO. NEXT, the
+  owner's order of 2026-12-04: the switch's
+  clean-up (this session, its list first, with the
+  week's lessons into HACKING.md), then the gate
+  word with the decided change in a FRESH session,
+  plan and statements first. The
   drain alone (DONE `5f380c3`, `joint_drain_bounded`,
   DRAIN_MAX_L (n + m) on any schedule, by a twin lemma
   in `model/Actors.lean`); open under `[PEB-1183]`,
