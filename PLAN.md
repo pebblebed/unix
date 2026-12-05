@@ -353,11 +353,17 @@ carry) when used.
   state entering a stretch satisfies: it asked that every
   local agree with the seat's, the dead ones too. Found
   at the first entry opened; the proof's device, not the
-  loop. The clause is being restated over the locals
-  assigned so far and the eight theorems re-proved; a
-  stretch counts when its entry, body and release are
-  proved of one relation. Rule since: no clause is said
-  to be kept until a step that establishes it is proved.
+  loop. The mend, in hand: the relation stands, and at
+  an entry the seat's dead locals are set to the loop's,
+  licensed by a lemma of `runqueue3`'s invariant alone
+  (at its pcs 19 and 153 no clause reads them). The
+  related state is then one having the invariant, not
+  one `runqueue3`'s test reaches: whatever is concluded
+  must follow from the invariant, which is being
+  checked. A stretch counts when its entry, body and
+  release are proved of one relation. Rule since: no
+  clause is said to be kept until a step that
+  establishes it is proved.
   In since `582cc3f`: one CPU a wake hand, as clauses;
   every list and wake word holds none or a worker's id
   (`workers_listed`). Not proved: the entries and the
