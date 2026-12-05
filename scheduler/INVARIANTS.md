@@ -147,22 +147,25 @@ blocks on an adaptive lock requeues the thread it lends to
 program of this page has. So each statement here is of the kernel
 only as far as it does not depend on who else takes a queue's
 lock; "With lending on", below, says which do.
-WHAT THE LENDING SWITCH LEFT UNPROVED OF THE TWO TOGETHER (Linear
-PEB-1171, written 2026-12-04; it was true from the switch on and
-not said). That the run queues' lists stay well formed and each
-thread is in exactly one place (a queue's list, a wake list, a
-CPU's hands, a lender's hand in the middle of its move) is proved
-of the loop ALONE (this page's statements, by the loop's
-refinement to the one before it) and of the requeue's own test
-ALONE (runqueue3_thm.lean, of CPUs that enqueue, pick and requeue
-but are not the loop). It is proved by nobody of the loop and a
-lender running TOGETHER, which is what the kernel runs. By
-reading, not a theorem: the kernel's C writes the queues' words in
-three operations only, the enqueue, the pick and the requeue, the
-three that runqueue3's family proves together; what is open is
-that the loop keeps their callers' discipline with a lender about
-(it hands the enqueue only a thread that is on no list and in no
-other hand), and the loop's proof of that goes through the lists.
+WHAT THE LENDING SWITCH LEFT UNPROVED OF THE TWO TOGETHER, AND
+WHAT IS NOW PROVED (Linear PEB-1171; the gap written 2026-12-04,
+true from the switch on and not said till then; closed for the
+queues' lists 2026-12-05). That the run queues' lists stay well
+formed and no thread is in two of the queues' hands was proved of
+the loop ALONE (this page's statements, by the loop's refinement to
+the one before it) and of the requeue's own test ALONE
+(runqueue3_thm.lean), and by nobody of the loop and a lender
+running TOGETHER, which is what the kernel runs. IT IS NOW A
+THEOREM OF THE TWO TOGETHER, at no more than NCPU = 4 CPUs, NWORK
+= 8 worker threads, NPRIO = 4, any number of lenders
+(whole4_lh.lean, queues_sound; the paragraphs below say how). What
+remains unproved of the two together: more than four CPUs (the
+kernel's MAX_CPUS is 8); that each thread is in exactly one place
+over all its places, as one statement in the loop's own terms
+(the queues' three hands are; a running thread, a waker's hand and
+the wake lists are held apart inside the proof and not restated);
+what the six do not say at an enqueue's release (below); and every
+bound and liveness theorem ("With lending on", PEB-1165).
 The joint system is scheduler/whole4_la.lean (n CPUs of the loop,
 m lenders on the requeue's path, one store). Proved of it so far:
 a lender stays on that path (lpath_reach); and the queues' LOCKS
@@ -170,18 +173,17 @@ are sound of the two together (whole4_lt.lean, jsafe_reach: the
 loop's own lock invariant over the CPUs and the lenders as n + m
 parties), so a lender inside a queue's section and a CPU of the
 loop inside a section of the same queue never coexist, nor two
-lenders (lender_excludes, lenders_exclude). Of the lists, NOT YET
-A THEOREM OF ANY REACHABLE STATE: what is TO BE PROVED (PEB-1171)
-is written down in the joined system's own terms, as definitions
-with no theorem yet concluding any of them (whole4_lq.lean,
-QueuesSound:
+lenders (lender_excludes, lenders_exclude). Of the lists, WHAT IS
+PROVED (PEB-1171) is written down in the joined system's own
+terms as definitions (whole4_lq.lean, QueuesSound:
 the lists are lists, tail word and back links with them; the
 membership words say where a thread is,
 outside two named windows; a lender about to unlink has its thread
 on the list its words name; an enqueue's thread names no queue and
 is on no list before the exchange; RUNNABLE is on a list, popped or
-being moved; no thread in two hands), statements only. Proved
-toward it (whole4_ls.lean): the loop's three enqueues and its pick
+being moved; no thread in two hands) and concluded of every
+reachable state by whole4_lh.lean's queues_sound. How it is
+proved (whole4_ls.lean): the loop's three enqueues and its pick
 ARE runqueue3's text, instruction for instruction with locals
 renamed (siteA_ok, siteB_ok, siteC_ok, pick_ok, decided of the two
 listings), and a step of the loop inside one of them is the same
@@ -1083,9 +1085,13 @@ lent_pc138), and its section's bound. NOT proved, and nothing is:
 anything about the count's value. It stands by reading: no loop,
 one add, one test, under the lock the thread's qof names. Trusted:
 the clear and the fold, in trusted C outside the emitted enqueue,
-on a thread whose qof is 0 there BY READING of the loop's three
-enqueue sites and by no theorem (no fact about qof is proved of
-the loop; it comes with the joint invariant, PEB-1171), so that no
+on a thread whose qof is 0 there: OF THE MODEL A THEOREM since
+2026-12-05, at no more than NCPU = 4 CPUs (whole4_lh.lean,
+queues_sound, its fourth statement: a CPU of the loop from its
+enqueue's choice of the thread to the exchange has a thread whose
+qof is 0 and that is on no list); BY READING still, that the
+trusted clear sits inside that window (the C is outside the
+listing) and that it holds on more than four CPUs; so that no
 requeue is writing the word (what is a theorem, of the requeue's
 program: one that read qof earlier looks again under the lock,
 finds it changed and writes nothing, runqueue3_zero.lean,

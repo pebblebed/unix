@@ -3720,17 +3720,19 @@ establishes is taken as an axiom by everything that runs after it.
     Since PEB-1099's S6 it also ends the thread's last stay's count
     of loans taken back: a load of t->qback, a compare with and
     perhaps a store to this CPU's ccb.qback_hw, a store of 0 to
-    t->qback, then the call. ASSUMED, AND BY READING ONLY: t's qof
-    is 0 at the clear, so no requeue is writing the word. The
-    reading is of the loop's three enqueue sites (its callers hand
-    it a WAKING thread or the pass's outgoing one; qof is set by
-    the enqueue's own exchange under the queue's lock and cleared
-    by the pop under it, by nothing else). NO THEOREM STATES A FACT
-    ABOUT qof OF THE LOOP: the loop's refinement to the one before
-    it drops the word (scheduler/whole4_r.lean, dropW), and "an
-    enqueue's thread names no queue before its exchange" is proved
-    of runqueue3's own test and not of the loop. It becomes a
-    theorem with the joint invariant, Linear PEB-1171. What IS a
+    t->qback, then the call. ASSUMED: t's qof is 0 at the clear, so
+    no requeue is writing the word. OF THE MODEL THIS IS A THEOREM
+    since 2026-12-05 (Linear PEB-1171): scheduler/whole4_lh.lean,
+    queues_sound, fourth statement (EnqueueFresh), of every state
+    the loop reaches with any number of lenders beside it at no
+    more than NCPU = 4 CPUs: a CPU of the loop from its enqueue's
+    choice of the thread to the enqueue's exchange has a thread
+    whose qof is 0 and that is on no list. STILL BY READING ONLY:
+    that this clear, which is C outside the listing, sits inside
+    that window (its callers hand it a WAKING thread or the pass's
+    outgoing one, and it runs before the emitted enqueue's
+    exchange); and the same on more than four CPUs, the kernel's
+    MAX_CPUS being 8. What else IS a
     theorem, of the requeue's program: a requeue that looks again
     under the lock and finds qof changed writes nothing
     (runqueue3_zero.lean, requeue_zero). The mark is this CPU's

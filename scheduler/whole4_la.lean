@@ -61,13 +61,22 @@ an over-count, said wherever such a bound is stated.
 Said here because a reader meets it here; scheduler/INVARIANTS.md,
 "What the lending switch assumes", has it too.
 
-  - THE LISTS. That the run queues' lists stay well formed, and each
-    thread in exactly one place (a queue's list, a wake list, a
-    CPU's hands, a lender's hand in mid-move), when a lender and the
-    loop run together: proved of the loop alone (by its refinement
-    to scheduler/whole3.lean's, whole4_r.lean) and of runqueue3's
-    test alone (runqueue3_thm.lean), by nobody of the two together.
-    Linear PEB-1171.
+  - THE LISTS were here until 5 December 2026 and are now PROVED
+    of the two together at no more than NCPU = 4 CPUs:
+    scheduler/whole4_lh.lean, `queues_sound` (Linear PEB-1171): the
+    run queues' lists are lists, the membership words say where a
+    thread is, a lender about to unlink finds its thread where the
+    words say, an enqueue's thread names no queue and is on no
+    list, RUNNABLE is on a list or in a pick's or a lender's hand,
+    and no thread is in two of the queues' hands. What that is
+    NOT: of more than four CPUs (the kernel's MAX_CPUS is 8); a
+    statement that each thread is in exactly ONE place over ALL
+    its places (S6 is of the three hands at the queues; a running
+    thread, one in a waker's hand and one on a wake list are held
+    apart inside the proof, scheduler/whole4_lj.lean's `rel_jreach`,
+    and not restated in the loop's own terms); and anything at an
+    enqueue's release instruction about a second hand
+    (scheduler/whole4_lq.lean, "Changed").
   - Every bound and every liveness theorem of the loop: the pass's
     (`pass_bounded`, and SCHED_MAX_C and INTR_OFF_MAX with it;
     PEB-1165), fairness, the tick's, root liveness, `prio_bounded`,
