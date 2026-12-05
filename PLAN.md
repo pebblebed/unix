@@ -33,15 +33,17 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated, with one fault seen four times and not
+**Main is gated, with one fault seen five times and not
 yet explained** (priority lending on since `f9e9edf`,
 2026-12-04; the whole gate last run here on `2afabc4`,
 clean. The
-fault, `[PEB-1168]`: about one plain boot in 1,500 on one
+fault, `[PEB-1168]`: about one plain boot in 1,800 on one
 machine, 0 in 480 on another; one child of
-init's eight-process step does not finish: its CPU stops
-taking every interrupt, the cross-call's included, while
-the thread stays RUNNING; no panic, no lock held.
+init's eight-process step runs many times slower than
+its siblings for its whole life and then finishes; every
+CPU answers interrupts throughout; no panic, no lock
+held. One catch, on an instrumented kernel, looked
+different: a CPU taking no interrupt.
 Found on the way and mended: the tick judged a running
 thread by the level it was queued at (`[PEB-1169]`).
 Lending mended the inversion that hung `t_storm`
@@ -209,41 +211,44 @@ carry) when used.
   having the lock in 6 to 25 ticks of 600). `t_storm` alone:
   0 hangs in 400 boots. A count, not a proof: the lock's
   theorems are SC only and no waiter has a bound.
-- **One CPU stops taking every interrupt and the child on
-  it never finishes (`[PEB-1168]`, open, first in order)**:
-  four times in some 10,000 plain boots on one machine.
-  init forks seven children that loop on getpid and exit;
-  six exit in under a second; one (the first fork twice,
-  the fourth once) is a quarter done seconds later. Its
-  CPU took no timer tick for 400 ticks of the others' and
-  no cross-call either (the busy threads' rounds freeze at
-  that moment), so it hears nothing, the top priority
-  class included; its thread RUNNING at its own level, no
-  loan, no lock, preempt count 0; every count on it small.
-  All catches are read as this one. Withdrawn: lending,
-  the scheduler's queues, an interrupt storm, and a cost
-  of the emulator's on pages that held code (measured in
-  1,492 healthy boots: threads on such pages are no
-  slower). At the watchdog's panic that CPU TOOK the stop
-  interrupt (0xF1, top class): so it is not masked for
-  good, no top-class vector is left in service, and the
-  task priority is not raised. It took nothing for
-  seconds (fifty, unaided, in the first catch) and was
-  released at about the moment of the panic. Read now as
-  stopped, not slow: a thread making calls unmasks in
-  each. Open: masked in the guest for a while, or not
-  executed by the emulator at all. The same sequence
-  looped later in a boot is clean in 16,000 rounds. In
-  hand: three catchers, one on the plain build of
-  `2afabc4`, one on the plain build before it and one on
-  a kernel with the watchdog (the last two with the old
-  calibration, under which alone the fault has been
-  seen; the mend may have moved its rate), which at a
-  stall
-  first record from outside, touching nothing (each
-  emulator thread's state and CPU time), and only then
-  read each CPU's instruction pointer, flags and stack
-  and each local APIC, three times.
+- **One child process many times slower than its siblings
+  for its whole life (`[PEB-1168]`, open, first in
+  order; first read as a CPU deaf to interrupts)**: five
+  times in some 13,000 plain boots on one machine, the
+  fifth on the plain build of `2afabc4` (1 in 1,811
+  there, its calibration healthy: not the calibration
+  fault). init forks seven children that loop on getpid
+  and exit; six exit in under a second; one takes about
+  130 microseconds a call where a healthy one takes a
+  few, for all 400,000, and then exits 0 (51 seconds,
+  seen to its end in the fifth catch; the first was cut
+  off by the harness at the same length). In all three
+  PLAIN catches whose logs are kept the busy threads'
+  cross-call rounds go on throughout, and a round needs
+  every CPU to answer: no CPU was deaf, and the child
+  had a CPU to itself. The emulator's four CPU threads
+  run at every host sample. So: SLOW BY A CONSTANT
+  FACTOR, NOT STOPPED; "stopped, then released" is
+  withdrawn. The one catch on the kernel with the
+  watchdog is the odd one (rounds frozen, no tick on one
+  CPU for 400 of the others', then the stop interrupt
+  taken) and may be another thing. Withdrawn earlier and
+  standing: lending, the scheduler's queues, an
+  interrupt storm. Not shown, to be separated by host
+  stacks of the emulator at the next catch: the address
+  space reloaded at every return to ring 3; code
+  translated again at every call; a slow store path on a
+  page the call writes (a cost of the emulator's on
+  pages that held code was measured harmless in 1,492
+  healthy boots; whether that reached a kernel stack
+  over a still-live translation is asked). If it is the
+  emulator's cost it is no wrong kernel state. The same
+  sequence looped later in a boot is clean in 16,000
+  rounds. In hand: three catchers (plain `2afabc4`, the
+  plain build before it, the watchdog's kernel), which
+  now know the stall 8 seconds into the step and read
+  the guest and the emulator's own stacks while it
+  lasts.
   Found on the way: an external vector with no handler is
   printed and never acknowledged, which deafens the CPU at
   and below that class (`[PEB-1172]`, to be a panic; not

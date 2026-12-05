@@ -176,7 +176,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-12-05, 05:53 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-12-05, 05:58 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>34</b><span>items built, 9 with open parts</span></div>
     <div class="stat"><b>2</b><span>rows in flight, of 37 open (76 pieces of work)</span></div>
@@ -471,7 +471,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <li class="card landed"><h4>A zombie handed to init does not wake an init that is already waiting (PEB-1156)</h4><p>LANDED 4 December. Found on 3 December beside the fault above. When a process exits its children pass to init. If one of them has already exited and init is asleep waiting for any child, nothing wakes it, and it sleeps on with a child to collect. Linux wakes the new parent and signals it. A 40-line probe shows it: Linux returns the child, this kernel prints nothing. Mended in hand-written, trusted code: at the hand-over init is signalled and woken for a child that has finished its releases; a child caught between exiting and releasing wakes its new parent itself when it is done. A new test, the 50th differential program, forces both cases and hung on the old kernel. Nothing of it is proved. One difference from Linux left as it was everywhere in this kernel: the signal is always SIGCHLD, where Linux lets a process choose another at clone. The whole test set passed in the working session and here.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-proc">proc/</span><span class="fly">landed</span></div></li>
 <li class="card landed"><h4>A priority inversion hangs a program that makes many threads, in about 1 boot in 40 (PEB-1157)</h4><p>DONE 4 December: found and mended the same day by the lending switch (Y2), which the owner put first. After the switch the test hung in 0 boots of 400 (about 10 before), and the test for the cure, which now runs in every boot check, passed 40 boots of 40, the waiting thread getting the lock in 6 to 25 timer ticks of an allowed 600. That is a count and not a proof. (A different stall, seen once since, is the next card.) What follows is the fault as found. The thread-storm test makes and joins 96 threads over six rounds. In about 1 boot in 40, on a machine doing nothing else, it printed its first line and then nothing more, with no panic. The cause is a priority inversion, the textbook kind. A low-priority kernel thread (one of the busy threads the boot checks run beside everything) is taken off its CPU while it holds the lock of the allocator of memory frames. The test&#x27;s main thread, of better priority, needs that lock to make a thread, and waits. The threads it has already made, also of better priority, are spinning politely on every CPU until the main thread says go. The scheduler is strict: it never runs a worse priority while a better one wants a CPU. So the holder never runs, never lets go, and go is never said. The standard cure is priority lending: the holder borrows the waiter&#x27;s priority, runs, and lets go. That is proved here and not yet switched in. Evidence: the state of a hung boot was captured and shows exactly this; the hang first appears on the commit that began spreading new threads across CPUs (0 hangs in 150 boots before it, 8 in 150 after); and with the busy threads given the same priority as everyone else, 0 hangs in 147 boots. No user program can cause it by itself today, because user programs cannot choose a priority; it needs the boot checks&#x27; low-priority threads beside it. It becomes anyone&#x27;s hang the day priorities are reachable from user programs. A test for the cure is written and waiting on scratch: a low-priority holder, yielding threads on every CPU, a better-priority waiter that must get the lock within a bound. It fails 22 boots of 22 on today&#x27;s kernel and passes when the holder is given the waiter&#x27;s priority by hand. Until the switch, the whole test set fails on this program about once in 40 runs.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="fly">landed</span></div></li>
 <li class="card landed"><h4>A new thread can read its own id as 0, and cannot be signalled by its maker until it has run (PEB-1163)</h4><p>LANDED 4 December, found the same day by the whole test set here: one program printed one wrong line, once. It was a real fault in the kernel&#x27;s thread creation, in plain C and not in proved code, and it has two sides. One: when a program makes a thread it names a word where the kernel must write the new thread&#x27;s id. The kernel let the new thread start running first and wrote the word after. The C library keeps a thread&#x27;s own id in exactly that word, so a thread that ran at once and sent itself a signal sent it to thread 0, which fails. Measured with a test written for it: wrong in about 22 rounds in 100 when the word is on a page nobody has touched, about 6 in 1,000 otherwise; never on Linux. Two: the kernel finds a thread to signal by an id the new thread writes for itself when it first runs, so the maker&#x27;s signal to a thread it has just made is answered &#x27;no such thread&#x27; about 98 times in 100. That breaks cancelling or signalling a thread straight after creating it. The mend is small and is in: the kernel writes the word, then makes the thread; and the maker writes the id. The new test, the 51st program compared with Linux, is right in 25 boots of 25, five of them on the lending kernel, and the whole test set passed on it in the working session. Also found by measuring Linux rather than assuming: when that word cannot be written, Linux makes the thread anyway and says nothing; this kernel answered an error and made the thread too. Mended the same way. Three small differences are left and written down (PEB-1164), none met by any program here. It went in on top of the lending switch.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-proc">proc/</span><span class="fly">landed</span></div></li>
-<li class="card ready"><h4>About one boot in 1,500 to 2,000, one CPU stops hearing every interrupt and the process on it never finishes (PEB-1168)</h4><p>OPEN since the evening of 4 December, caught four times in about 10,000 boots, NOT EXPLAINED, and first in order of everything in flight. What happens: early in boot the first program starts seven copies of itself; each makes the same trivial system call 400,000 times and exits. About once in 1,500 to 2,000 boots on one test machine, six finish in under a second and one is only a quarter done many seconds later, so the boot does not get past that step. No panic. WHAT IS NOW KNOWN (5 December, 01:00): the CPU that process is on has stopped hearing interrupts altogether. Not only its timer: it also ignores the highest-priority interrupt the kernel has, the one CPUs use to ask each other to do something at once, and so every such request from another CPU waits on it for ever. By every word in the kernel the thread there is running normally, at its own priority, with no lock held and nothing borrowed, and every count on that CPU is small. All four catches are now read as this one fault. ONE MORE FACT, read out of the last catch&#x27;s record on 5 December: when the kernel&#x27;s watchdog gave up and told every CPU to stop, the deaf CPU heard that. So its interrupt controller was not jammed and it was not shut off from interrupts for good. It heard nothing for seconds (fifty, in the first catch, with nothing to wake it) and then heard the very next thing said to it at about the moment of the panic. The process on it is now read as stopped, not slow. WHAT IS LEFT is one question: was that CPU sitting inside the kernel with interrupts off for a while, which would be the kernel&#x27;s fault, or was the emulator the tests run on not running that CPU at all, which would be a fault of the test bench and not of the kernel? Neither is shown. An idea the coordinator put forward at 01:00, that the CPU was stuck in the kernel for good, lasted twenty minutes and is withdrawn on that fact. WHAT IT IS NOT, each withdrawn on evidence: priority lending; the scheduler&#x27;s queues; a flood of interrupts; and the emulator making writes slow to pages that once held code, which is real but was measured harmless here in 1,492 healthy boots. It is not always the same process: the first of the seven twice, the fourth once. Hunting it has found five other real faults, each its own card (PEB-1169, mended; PEB-1170; PEB-1172; PEB-1174; PEB-1175, mended). ALSO KNOWN: the same step run again later in a boot is clean in 16,000 rounds. Not seen in 480 boots on a second machine. Whether it is older than the lending switch is not known. BEING DONE: three catchers run boots around the clock: one on the ordinary build of today&#x27;s kernel, one on the ordinary build from before the timer mend of 5 December (PEB-1175), and one on a build whose watchdog recognises the stall. The fault has only ever been seen on kernels from before that mend, which changed boot timing, so its rate on today&#x27;s kernel is not known and may be different; one catcher at about 23,000 boots a day will say within a day or two. If the old build goes on catching it and the new one does not, that points at timing and changes where to look. At a catch they first watch from outside for up to a minute, touching nothing: is the emulator&#x27;s thread for that CPU running, and if not, what is it waiting for. Then they read three times, five seconds apart, where each CPU is executing and with interrupts on or off, and what each CPU&#x27;s interrupt controller holds. That order answers the question above in one catch.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-proc">proc/</span><span class="fly">in flight</span></div></li>
+<li class="card ready"><h4>About one boot in 1,800, one process runs many times slower than its siblings for its whole life; first read as a CPU deaf to interrupts (PEB-1168)</h4><p>OPEN since the evening of 4 December, caught five times in about 13,000 boots, NOT EXPLAINED, first in order of everything in flight, and READ DIFFERENTLY since the fifth catch at about 05:50 UTC on 5 December. What happens: early in boot the first program starts seven copies of itself; each makes the same trivial system call 400,000 times and exits. About once in 1,800 boots on one test machine, six finish in under a second and one takes about 130 millionths of a second a call where a healthy one takes a few. WHAT THE FIFTH CATCH SHOWED. It was on the ordinary build of today&#x27;s kernel, so the timer mend of 5 December (PEB-1175) did not remove it; that boot&#x27;s timer measurement was healthy. For the first time the boot was left to run: after 51 seconds the slow process FINISHED, correctly, and the boot went on to its end. And the other CPUs&#x27; requests to every CPU, which need every CPU to answer an interrupt, were answered all through it, 1,600 rounds of them. The hunting session went back to the two older ordinary catches whose logs are kept and found the same there. So in the ordinary catches NO CPU WAS DEAF and nothing was stopped: one process was slower than its siblings by a constant factor for its whole life, with a CPU to itself, while the emulator the tests run on was busy executing it. The earlier readings on this card, a deaf CPU and then a CPU stopped and released, were wrong for these catches; the hunting session withdrew its own, and the coordinator&#x27;s went with it. The first catch never finished only because the test harness cut it off at the same length. THE ODD ONE: the single catch on the kernel built with a watchdog did look deaf (requests frozen, no timer tick on one CPU for 400 of the others&#x27;). It may be a different thing; it has not recurred in about 2,000 boots. WHAT IS LEFT is why one process is slow. Three candidates, none shown, all about cost inside the emulator: the kernel reloading the process&#x27;s memory map on every return to the program, which the emulator makes expensive; the emulator translating the same code again on every call; and the emulator&#x27;s slow path for writes to a memory page it still holds translated code for. The coordinator put forward a sharper form of the third (the slow thread&#x27;s kernel stack landing on a recycled page of old program code), then found this card already recorded that cost as measured harmless in 1,492 healthy boots; whether that measurement reached this exact case has been asked, and until it is answered the idea has a count against it. IF any of the three is the cause, the kernel&#x27;s state is never wrong and real hardware would not show it; the first would still be a waste worth mending, and the third is a one-line mend for the test bench&#x27;s sake. STILL WITHDRAWN on evidence: priority lending; the scheduler&#x27;s queues; a flood of interrupts. Hunting it has found five other real faults, each its own card (PEB-1169, mended; PEB-1170; PEB-1172; PEB-1174; PEB-1175, mended). ALSO KNOWN: the same step run again later in a boot is clean in 16,000 rounds; not seen in 480 boots on a second machine. BEING DONE: three catchers run boots around the clock (today&#x27;s kernel, the kernel from before the timer mend, and the watchdog build). They now recognise the slow step eight seconds in, and while it lasts they record where the emulator itself is spending its time for the slow CPU, eight times a second apart. That one record separates the three candidates. Rates so far: today&#x27;s kernel 1 in 1,811; the older ordinary build 0 in 3,737 today and three in about 4,700 before; the watchdog build 0 in about 2,000 since its one catch.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-proc">proc/</span><span class="fly">in flight</span></div></li>
 <li class="card landed"><h4>The timer judges a running thread by a priority that can be out of date (PEB-1169)</h4><p>DONE 4 December: found by reading while hunting the fault in the card above, shown by a test built for it, and mended the same night in two parts (the end of this card says how). On each timer tick the kernel decides whether the running thread must give up its CPU. It judges by the priority the thread had when it was last put on a run queue. With lending on, that can go out of date: a thread is lent a high priority, starts running, and then another thread takes the loan back. Nothing tells the CPU it is running on. If the lent priority was the highest, the timer sees every ordinary thread waiting behind it as less urgent and never makes it give way; it runs until it blocks of its own accord. So the promise that no thread keeps a CPU past a bounded time does not hold across a loan. In main since the lending switch. The mend, in order: a test built to show the fault, seen to fail; then the timer judging by the thread&#x27;s priority as it is now, which is about a day because the timer path&#x27;s step count is part of the interrupts-off bound and is restated from the code; then the lender telling the borrower&#x27;s CPU at once, which rides the last change of the lending switch (Y2). SHOWN late on 4 December by the test built for it: on today&#x27;s kernel the borrower ran on at the stale priority in 22 boots of 24; with the one-line mend, 0 of 12. Both parts LANDED the same night behind the whole test set. First, the timer now judges by the thread&#x27;s priority as it is. The interrupts-off bound did not move: the timer&#x27;s path got 40 steps longer, but it was not the longest path in that bound. Second, the thread that takes a loan back now tells the borrower&#x27;s CPU at once when something more urgent is waiting there. Each part has its own test in every boot check. One limit: the tests set the bad state up by hand; the lock&#x27;s own route to it, three threads meeting in a window of a few instructions, is known by reading and was counted only on the lock&#x27;s simulator (about once in 174 lock acquisitions under the simulator&#x27;s random schedule, which says the window is entered, not how often a real machine enters it).</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="fly">landed</span></div></li>
 <li class="card"><h4>A thread being woken gives a less urgent waiting thread a turn ahead of the thread that outranks it (PEB-1170)</h4><p>OPEN, found 4 December by the same test, by reading; not measured. Whenever one thread wakes another, the CPU is asked to choose again who runs. The scheduler makes that choice before it puts the thread that was running back in line, so if the only thread waiting is a less urgent one, it wins: the more urgent thread is not in line to be compared with. This is in the proved scheduler, and the proof is true as stated; it speaks only of threads that are in line. The cost of one such wake is bounded: the next timer tick puts the urgent thread back. But nothing bounds the total, because a wake just after each tick does it again. That is a hole in strict priority, the promise the owner chose on 2 December, with or without lending. Not being patched alone: it is weighed together with the older item about a CPU taking more urgent work from other CPUs&#x27; queues, because both change the same proved loop.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span></div></li>
 <li class="card"><h4>An interrupt nobody registered for is printed and never acknowledged, which leaves that CPU deaf to everything of the same or lower priority (PEB-1172)</h4><p>OPEN, found 5 December by reading the interrupt entry while hunting the fault three cards up; no boot is known to have taken this path. Every interrupt must be acknowledged to the CPU&#x27;s interrupt controller, or the controller offers that CPU nothing more of the same or lower priority. Each handler the kernel registers does so. The arm for an interrupt number that has no handler prints one line, &#x27;unexpected interrupt&#x27;, and returns without acknowledging. After one such stray interrupt in the ordinary priority band, that CPU never again takes its timer tick, a request to reschedule, or a device&#x27;s interrupt; after one in the top band, it takes nothing at all. The kernel would then carry on in a state nobody understands, which the owner&#x27;s standing rule says it must not: the arm becomes a panic. Half a day, in proved code, behind the whole test set. It is not the fault three cards up: that fault&#x27;s record has no such line and counts no stray interrupt.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-proc">proc/</span></div></li>
@@ -561,7 +561,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (549 lines)</summary>
+  <details class="archive"><summary>Show the handoff (554 lines)</summary>
   <pre class="handoff">HANDOFF, 2026-12-02
 -------------------
 
@@ -571,15 +571,17 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated, with one fault seen four times and not
+**Main is gated, with one fault seen five times and not
 yet explained** (priority lending on since `f9e9edf`,
 2026-12-04; the whole gate last run here on `2afabc4`,
 clean. The
-fault, `[PEB-1168]`: about one plain boot in 1,500 on one
+fault, `[PEB-1168]`: about one plain boot in 1,800 on one
 machine, 0 in 480 on another; one child of
-init&#x27;s eight-process step does not finish: its CPU stops
-taking every interrupt, the cross-call&#x27;s included, while
-the thread stays RUNNING; no panic, no lock held.
+init&#x27;s eight-process step runs many times slower than
+its siblings for its whole life and then finishes; every
+CPU answers interrupts throughout; no panic, no lock
+held. One catch, on an instrumented kernel, looked
+different: a CPU taking no interrupt.
 Found on the way and mended: the tick judged a running
 thread by the level it was queued at (`[PEB-1169]`).
 Lending mended the inversion that hung `t_storm`
@@ -747,41 +749,44 @@ carry) when used.
   having the lock in 6 to 25 ticks of 600). `t_storm` alone:
   0 hangs in 400 boots. A count, not a proof: the lock&#x27;s
   theorems are SC only and no waiter has a bound.
-- **One CPU stops taking every interrupt and the child on
-  it never finishes (`[PEB-1168]`, open, first in order)**:
-  four times in some 10,000 plain boots on one machine.
-  init forks seven children that loop on getpid and exit;
-  six exit in under a second; one (the first fork twice,
-  the fourth once) is a quarter done seconds later. Its
-  CPU took no timer tick for 400 ticks of the others&#x27; and
-  no cross-call either (the busy threads&#x27; rounds freeze at
-  that moment), so it hears nothing, the top priority
-  class included; its thread RUNNING at its own level, no
-  loan, no lock, preempt count 0; every count on it small.
-  All catches are read as this one. Withdrawn: lending,
-  the scheduler&#x27;s queues, an interrupt storm, and a cost
-  of the emulator&#x27;s on pages that held code (measured in
-  1,492 healthy boots: threads on such pages are no
-  slower). At the watchdog&#x27;s panic that CPU TOOK the stop
-  interrupt (0xF1, top class): so it is not masked for
-  good, no top-class vector is left in service, and the
-  task priority is not raised. It took nothing for
-  seconds (fifty, unaided, in the first catch) and was
-  released at about the moment of the panic. Read now as
-  stopped, not slow: a thread making calls unmasks in
-  each. Open: masked in the guest for a while, or not
-  executed by the emulator at all. The same sequence
-  looped later in a boot is clean in 16,000 rounds. In
-  hand: three catchers, one on the plain build of
-  `2afabc4`, one on the plain build before it and one on
-  a kernel with the watchdog (the last two with the old
-  calibration, under which alone the fault has been
-  seen; the mend may have moved its rate), which at a
-  stall
-  first record from outside, touching nothing (each
-  emulator thread&#x27;s state and CPU time), and only then
-  read each CPU&#x27;s instruction pointer, flags and stack
-  and each local APIC, three times.
+- **One child process many times slower than its siblings
+  for its whole life (`[PEB-1168]`, open, first in
+  order; first read as a CPU deaf to interrupts)**: five
+  times in some 13,000 plain boots on one machine, the
+  fifth on the plain build of `2afabc4` (1 in 1,811
+  there, its calibration healthy: not the calibration
+  fault). init forks seven children that loop on getpid
+  and exit; six exit in under a second; one takes about
+  130 microseconds a call where a healthy one takes a
+  few, for all 400,000, and then exits 0 (51 seconds,
+  seen to its end in the fifth catch; the first was cut
+  off by the harness at the same length). In all three
+  PLAIN catches whose logs are kept the busy threads&#x27;
+  cross-call rounds go on throughout, and a round needs
+  every CPU to answer: no CPU was deaf, and the child
+  had a CPU to itself. The emulator&#x27;s four CPU threads
+  run at every host sample. So: SLOW BY A CONSTANT
+  FACTOR, NOT STOPPED; &quot;stopped, then released&quot; is
+  withdrawn. The one catch on the kernel with the
+  watchdog is the odd one (rounds frozen, no tick on one
+  CPU for 400 of the others&#x27;, then the stop interrupt
+  taken) and may be another thing. Withdrawn earlier and
+  standing: lending, the scheduler&#x27;s queues, an
+  interrupt storm. Not shown, to be separated by host
+  stacks of the emulator at the next catch: the address
+  space reloaded at every return to ring 3; code
+  translated again at every call; a slow store path on a
+  page the call writes (a cost of the emulator&#x27;s on
+  pages that held code was measured harmless in 1,492
+  healthy boots; whether that reached a kernel stack
+  over a still-live translation is asked). If it is the
+  emulator&#x27;s cost it is no wrong kernel state. The same
+  sequence looped later in a boot is clean in 16,000
+  rounds. In hand: three catchers (plain `2afabc4`, the
+  plain build before it, the watchdog&#x27;s kernel), which
+  now know the stall 8 seconds into the step and read
+  the guest and the emulator&#x27;s own stacks while it
+  lasts.
   Found on the way: an external vector with no handler is
   printed and never acknowledged, which deafens the CPU at
   and below that class (`[PEB-1172]`, to be a panic; not
