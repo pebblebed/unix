@@ -161,8 +161,8 @@ THEOREM OF THE TWO TOGETHER, at no more than NCPU = 4 CPUs, NWORK
 (whole4_lh.lean, queues_sound; the paragraphs below say how). What
 remains unproved of the two together: more than four CPUs (the
 kernel's MAX_CPUS is 8; PEB-1177); that a thread in a wake's hand
-or on the wake lists is WAKING and a thread a CPU holds RUNNING
-(PEB-1178); what the six do not say at an enqueue's release
+or on the wake lists is WAKING (PEB-1178; that a thread a CPU
+holds is RUNNING is whole4_lm.lean's held_running); what the six do not say at an enqueue's release
 (below); the kernel's figures with a lender (PEB-1165); and the
 bounds and liveness theorems listed below as "of the loop alone",
 each with its issue.

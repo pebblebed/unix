@@ -628,4 +628,29 @@ theorem placed_all (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach
 #guard_msgs in
 #print axioms placed_all
 
+/-- **P7, A THREAD A CPU HOLDS IS RUNNING, OF EVERY REACHABLE
+STATE** (scheduler/whole4_lu.lean's `HeldRunning`; half of Linear
+PEB-1178). At most NCPU = 4 CPUs, NWORK = 8 worker threads, NPRIO =
+4, any number of lenders. The slot's seat runs the thread at
+runqueue3's 51 (`held_owner`), where that program's invariant has
+it RUNNING (`RoleOK`), and the state word of a thread that is not
+idle is the loop's; an idle thread's word reads 0 through the
+relation, so the thread is not idle. -/
+theorem held_running (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x) :
+    HeldRunning x := by
+  intro k τ h
+  obtain ⟨L, S, _, _, inv, hR⟩ := rel_jreach hn hr
+  obtain ⟨c, -, hrun⟩ := held_owner hR k τ h
+  have hst := (inv.roles c).2.2.1 τ
+    ⟨hrun.2, h.1, Or.inl ⟨by have := hrun.1; omega, by have := hrun.1; omega⟩⟩
+  by_cases hi : Idle τ
+  · rw [rel_state_idle hR hi] at hst
+    exact absurd hst (by decide)
+  · rw [rel_state hR hi] at hst
+    exact hst
+
+/-- info: 'Scheduler.Whole4.held_running' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms held_running
+
 end Scheduler.Whole4

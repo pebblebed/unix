@@ -121,10 +121,11 @@ Of the state word and the place, what is and is not said:
     WAKING    ==>  hand, wake lists or enqueue (P5)
     RUNNING   ==>  five places, two of them slack (P5)
     BLOCKED   ==>  no place (P6)
+    held      ==>  RUNNING (P7)
     NOT SAID (Linear PEB-1178): a thread in a wake's hand or on
-    the wake lists is WAKING; a thread a CPU holds is RUNNING; an
-    idle thread is RUNNING. (By P6 and `apart_not_runnable` the
-    first two are neither BLOCKED nor RUNNABLE.)
+    the wake lists is WAKING; an idle thread is RUNNING. (By P6
+    and `apart_not_runnable` the first is neither BLOCKED nor
+    RUNNABLE.)
 
 Nor that a held thread is in one of `current`, `prev`, `next`
 only.
@@ -262,6 +263,16 @@ def BlockedNowhere (x : Joint n m) (Q : Nat → List Nat) (L : Lists n) : Prop :
     (∀ k, ¬ wakeHand (x.p.cpu k) τ ∧ ¬ enqHand (x.p.cpu k) τ ∧ ¬ popHand (x.p.cpu k) τ ∧
       ¬ cpuHolds x.p.g (x.p.cpu k) τ) ∧
     ∀ j, ¬ lenderMoving (x.ag j) τ
+
+/-- P7. A THREAD A CPU HOLDS IS RUNNING: a thread in one of the
+slots that name what a CPU runs or has claimed to run (`cpuHolds`:
+not NONE, not the CPU's own idle thread) has the state word
+RUNNING. The converse of P5's first disjunct for a RUNNING thread;
+half of Linear PEB-1178. Not proved in this file; of every state
+the joined system reaches at no more than NCPU CPUs it is
+scheduler/whole4_lm.lean's `held_running`. -/
+def HeldRunning (x : Joint n m) : Prop :=
+  ∀ k τ, cpuHolds x.p.g (x.p.cpu k) τ → x.p.g "state" τ = Threads.RUNNING
 
 /-- **The statement, with "at least"**: `OnePlaceAll`'s ten, P5 and
 P6, of the same two witnesses. Not proved in this file; of every state
