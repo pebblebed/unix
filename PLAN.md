@@ -293,7 +293,7 @@ carry) when used.
   next tick, no floor on the sum. Weighed with pull by level
   (`[PEB-726]`), not mended in `[PEB-1169]`.
 - **The lists with a lender and the loop together
-  (`[PEB-1171]`, proved 2026-12-05)**:
+  (`[PEB-1171]`, done 2026-12-05)**:
   the loop's proof that the run queues' lists are well
   formed was of the loop alone; a lender's requeue unlinks
   and links a queued thread under the queue's lock, a place
@@ -344,7 +344,8 @@ carry) when used.
   one CPU, at most one. Not said (`[PEB-1178]`, low): a
   thread in a wake's hand or on a wake list is WAKING; a
   held thread is RUNNING. About 3.6 working days of the 6
-  to 9.5 first sized. Left: one documents commit.
+  to 9.5 first sized. Closed; the pages count it and name
+  each gap's issue (`5d50994`).
 - **The bounds with a lender beside the loop
   (`[PEB-1165]`, in flight since 2026-12-05)**: the pass's
   bound and `INTR_OFF_MAX` restated of the joined system.
