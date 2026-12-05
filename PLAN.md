@@ -444,8 +444,8 @@ carry) when used.
   `joint_enter_fair`, at the plain lock's constants as
   the loop alone's are, the tick's discipline read);
   root liveness, then the
-  reschedule interrupt's bounds (`[PEB-1179]`, high,
-  PROVED 2026-12-05, rebuilt here: `7b94341`, the six
+  reschedule interrupt's bounds (`[PEB-1179]`, DONE
+  2026-12-05, rebuilt here: `7b94341`, the six
   of `whole4_jt.lean`, a queued thread claimed within
   LIVE_MAX_L (n + m) TS, the pick the best list's head,
   the claimed thread RUNNING; `033b558`, the five of
@@ -453,9 +453,11 @@ carry) when used.
   cite the twins (Liveness, Wakeup latency, Wake lists
   are drained, The tick), what is read of the joined
   system said once; `7aeecbf`, the reschedule clock's
-  step lemmas one text. Left, the scheduler page's
-  count, released for all but the place of
-  `[PEB-1165]`'s four in the kernel's stated bounds.
+  step lemmas one text; `669ad2a`, the scheduler's
+  page counts the fourteen as proved of the joined
+  system, what is read beside them said, and not yet
+  the place of `[PEB-1165]`'s four in the kernel's
+  stated bounds.
   The step lemmas of the loop alone were reused as
   they stand, their facts read through the list
   proof's relation; `pick_best`'s statement carries
@@ -466,12 +468,23 @@ carry) when used.
   from the files and the rows (`2d26e6a`), and the
   page's own promise, "the oldest of the best level",
   stands as written until the owner words it again);
-  next, statement first, the lent layer's level
-  statements of the loop with lenders (`[PEB-1176]`);
+  IN HAND, statements agreed, 1.5 to 2.5 days: the
+  lent layer's level statements of the loop with
+  lenders (`[PEB-1176]`: a queued thread stands at
+  its lent level outside a named window, a lender's
+  from its add to its store of the level, an
+  enqueue's from its exchange; of the window nothing
+  is said but that it ends within the call's or the
+  pass's bound; the list proof's relation gains the
+  lent layer's invariant as a conjunct);
   the by-level bound, whose
   arrivals budget changes meaning (`[PEB-1181]`); the
-  drain alone and "a WAKING thread is enqueued within"
-  (`[PEB-1183]`); x86-TSO of the joined system
+  drain alone (DONE `5f380c3`, `joint_drain_bounded`,
+  DRAIN_MAX_L (n + m) on any schedule, by a twin lemma
+  in `model/Actors.lean`); open under `[PEB-1183]`,
+  "a WAKING thread is enqueued within" and the
+  drain's takes and count of passes, which are of the
+  program before; x86-TSO of the joined system
   (`[PEB-1182]`, over a week).
   Found on the way: the toolchain binds a misspelt bare
   name in a statement as a variable (`[PEB-1173]`: to be
