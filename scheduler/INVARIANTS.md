@@ -195,12 +195,12 @@ a step seeing it: no instruction on the lender's path names the
 state word (lender_mask), the loop names it at seven pcs only
 (loop_mask), its write at boot is to the CPU's own idle thread
 (loop_boot, boot_idle) and its wake's thread is a worker
-(loop_wake); at the other five (loop_live) the step is the same IF
-the thread is not an idle one, a hypothesis NOT discharged there.
-A lender whose read of qof[t] returns 0 returns having taken no
-lock and written one word, the lending count it moved
-(lquiet_step); a lender may choose an idle thread, and that qof of
-an idle thread is 0 with lenders about is NOT yet proved. Of every
+(loop_wake); at the other five the step is the same because the
+thread is not an idle one (loop_live, its hypothesis discharged by
+whole4_lz.lean's loop_live_reach). A lender whose read of qof[t]
+returns 0 returns having taken no lock and written one word, the
+lending count it moved (lquiet_step); a lender may choose an idle
+thread, and then reads 0 (lender_idle_reads_zero). Of every
 reachable state of the two together (whole4_lw.lean, own_jreach): a
 CPU's words current, prev, next and idle are written by that CPU
 alone, never by a lender, and the locals that cache them (me, cur,
@@ -216,14 +216,20 @@ MAX_CPUS CPUs (whole4_lo.lean, more_jreach): the wake's thread is 5
 to 12 at its compare-and-swap; the queue index is below 16 where a
 stretch takes its lock (eq at an enqueue's first pc, q through the
 pick's rounds); current[k] is not 0 but between the block's two
-stores, and prev[k] and next[k] are not 0 through the finish. THE
-CONTEXT SWITCHED TO IS PREPARED (the thread a CPU switches to has a
-context at the entry) is a fact about the running kernel that
-nobody has proved with lenders beside the loop; of the loop alone
-it is loop.lean's. What is missing between these and QueuesSound:
+stores, and prev[k] and next[k] are not 0 through the finish. And
+two theorems of every reachable state of the two together that do
+not need the lists to be lists, only what values the list words can
+hold (whole4_lp.lean, a typing of thread ids checked of every
+instruction of the loop's listing and of the lender's path;
+whole4_ly.lean, typed_jreach; whole4_lz.lean): NO LIST WORD, NO
+WAKE WORD AND NO HAND NAMES AN IDLE THREAD, and qof of an idle
+thread is 0 (no_idle_listed); and THE CONTEXT SWITCHED TO IS
+PREPARED, so a CPU at the switch lands at the entry
+(switch_prepared, switch_lands). A lender's t is untyped from its
+choice to its look under the queue's lock and may be an idle
+thread until then. What is missing between these and QueuesSound:
 that every step keeps R (the loop's steps outside the four
-stretches, the seats' walks between roles), the prepared context,
-and the wake lists.
+stretches, the seats' walks between roles), and the wake lists.
 Also of the loop alone, each one:
 the pass's bound and SCHED_MAX_C and INTR_OFF_MAX with it
 (PEB-1165), fairness, the tick's bound, root liveness,

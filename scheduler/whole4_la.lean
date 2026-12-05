@@ -68,12 +68,6 @@ Said here because a reader meets it here; scheduler/INVARIANTS.md,
     to scheduler/whole3.lean's, whole4_r.lean) and of runqueue3's
     test alone (runqueue3_thm.lean), by nobody of the two together.
     Linear PEB-1171.
-  - THE CONTEXT SWITCHED TO IS PREPARED. That the thread a CPU
-    switches to at 216 has a context at the entry (so that the CPU
-    does not run the boot again and abandon the threads it holds)
-    is a fact about the running kernel that nobody has proved with
-    lenders beside the loop. Of the loop alone it is the base
-    model's (scheduler/loop.lean, `prepared`; loop_bound.lean).
   - Every bound and every liveness theorem of the loop: the pass's
     (`pass_bounded`, and SCHED_MAX_C and INTR_OFF_MAX with it;
     PEB-1165), fairness, the tick's, root liveness, `prio_bounded`,

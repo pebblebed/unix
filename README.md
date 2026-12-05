@@ -953,6 +953,12 @@ Map of the source tree:
       whole4_lo.lean     three facts of the loop R needs, lenders
                          about: the wake's thread, the queue
                          index below 16, the thread held not 0
+      whole4_lp.lean     a typing of thread ids: the checker of
+                         one instruction and its soundness
+      whole4_ly.lean     what ids the list words hold, lenders
+                         about: the typing as an invariant
+      whole4_lz.lean     no list word names an idle thread; the
+                         context switched to is prepared
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

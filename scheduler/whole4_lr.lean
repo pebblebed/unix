@@ -73,13 +73,9 @@ to one of `x` or none. No role is handed from one seat to another.
     its threads. Of the loop alone this is
     scheduler/whole4_thm.lean's `context_running`, by the
     refinement, whose relation holds the lists' invariant, so it
-    does not carry over by a frame argument; of the joined system
-    it is NOT PROVED and is NOT A CLAUSE OF R AS WRITTEN. It is
-    planned as a theorem of its own before R: a context once at the
-    entry stays there, so "0 or prepared" is a property of an id
-    that never becomes false, and it is enough that every id a list
-    word, a wake word or a local loaded from one holds has it (a
-    typing of the two listings; no theorem yet).
+    does not carry over by a frame argument. Of the joined system
+    it is PROVED apart from R, scheduler/whole4_lz.lean,
+    `switch_prepared` and `switch_lands`; it is not a clause of R.
   - THE WAKE LISTS. A worker's seat is parked exactly while the
     thread is in a waker's hand or on a wake list. Which threads the
     wake lists hold is the wake lists' half of the work; R takes it

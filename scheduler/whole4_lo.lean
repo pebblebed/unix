@@ -12,8 +12,8 @@ the relation R, proved here before R and apart from it: no lender
 writes a local of the loop or one of its per-CPU words
 (scheduler/whole4_lw.lean), so none needs the run queues.
 
-  - THE WAKE'S THREAD is a worker's id: at the compare-and-swap
-    (pc 25) `t` is 5 to 12.
+  - THE WAKE'S THREAD is a worker's id: from the compare-and-swap
+    to the preparing of its context (pcs 25 to 28) `t` is 5 to 12.
   - THE QUEUE INDEX is below 16 where a stretch takes its lock: at
     an enqueue's first pc (40, 100, 237) `eq` is the CPU's number
     or that plus 8; through the pick's rounds (149 to 191) `q` is
@@ -58,7 +58,7 @@ variable {n m : Nat}
 /-! ## The ranges -/
 
 def rT24 (p : Nat) : Bool := p == 24
-def rT25 (p : Nat) : Bool := p == 25
+def rT25 (p : Nat) : Bool := 25 ≤ p && p ≤ 28
 def rEq (p : Nat) : Bool := p == 38 || p == 40 || p == 98 || p == 100 || p == 235 || p == 237
 def rQ (p : Nat) : Bool := 149 ≤ p && p ≤ 191
 def rNc (p : Nat) : Bool := 143 ≤ p && p ≤ 191
