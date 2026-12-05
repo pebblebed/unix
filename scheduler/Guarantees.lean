@@ -99,8 +99,9 @@ theorem liveness_claim_in_pass {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.
   Scheduler.Whole4.claim_in_pass hn d pin hr hA hd ha
 
 open Model Scheduler.Whole4 in
-/-- root_live4.lean, `pick_best`: at the claim the thread taken is the
-head of the best non-empty level of its queue. -/
+/-- root_live4.lean, `pick_best`: at its pop the pick holds the head
+of the best level's list that is not empty, the lists read under the
+queue's lock. -/
 theorem liveness_pick_best {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
     (h : Reach prog (init n) s) (d : Fin n) (hp : (s.cpu d).pc = 173) :
     (s.cpu d).l "next" ≠ 0 ∧ (s.cpu d).l "lvl" < 4 ∧
@@ -122,6 +123,8 @@ def liveness : Row where
     "Of the loop the kernel runs since G8p's L3 (2026-11-28): root_live3.lean's three, of the loop before, stand and are no longer cited.",
     "The kernel's schedules being the tick discipline's is read, not proved: a schedule outside it has no bound (lax_runs_on). Since 2026-12-02 (PEB-1137) the kernel's are that discipline only where a thread of the running thread's level or better is queued on the CPU: a queued thread of a worse level than its CPU's running thread waits for it, by design (strict priority), and claim_bounded and whole4_prio's prio_bounded give the kernel their bound only while the running thread is not of a strictly better level.",
     "\"Runnable on a queue\" is \"one of its four heads is not 0\"; that the linked kernel's queues are this program's is not a theorem.",
+    "\"The thread claimed is the oldest of the best level\" is more than pick_best says and, of the kernel since the lending switch (PEB-1099, 2026-12-04), false in two ways. pick_best: the pop holds the head of the best level's list that is not empty, the lists read under the queue's lock. OLDEST: a lender moves a queued thread to the tail of another level's list, so a list's head can be a thread that entered the queue after the one behind it (of the loop alone the head is the list's oldest: whole4_prio.lean, fifo_step). BEST: between a lender's add to a thread's lending count and its relink of the thread, the thread stands on a worse level's list than its lent level, and a pick then takes a head that is not the best thread by lent level (the lent layer's statement is of runqueue3's own system only; Linear PEB-1176).",
+    "This row's theorems are of the loop ALONE: with lenders beside it (the kernel since the lending switch) none of them is proved (Linear PEB-1179; the tick's bounds they rest on, PEB-1180).",
     "Fixed at twelve threads and NPRIO = 4; no theorem is of more threads or levels."]
 
 /-! ## 2. Starvation freedom among peers

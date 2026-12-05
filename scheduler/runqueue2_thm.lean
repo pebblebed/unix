@@ -307,8 +307,9 @@ theorem Inv.blocked_nowhere {s : Sys n} (hi : Inv s) : BlockedNowhere s := by
   rw [hb] at this; exact absurd this (by decide)
 
 /-- At the pop (pc 94), `t` is the head of level `lvl` of queue `q`
-and every level above it is empty: the oldest thread at the highest
-non-empty priority. -/
+and every level above it is empty: the head of the best list that
+is not empty. Not "the oldest thread": this program's requeue moves
+a thread to another level's tail. -/
 theorem Inv.take_is_best {s : Sys n} (hi : Inv s) : TakeIsBest s := by
   obtain ⟨Q, hQ⟩ := hi.q
   intro c hp

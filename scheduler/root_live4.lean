@@ -30,8 +30,10 @@ pin`: its pinned queue or its stealable one).
   the queue's round ahead, `SCHED_MAX n`.
 * `claim_fair`: under a scheduler that moves every CPU in every `F`
   steps, within `F * LIVE_MAX n TS` steps of all CPUs.
-* `pick_best`: at its pop the pick holds the head of a FIFO of its
-  queue with every better level of that queue empty.
+* `pick_best`: at its pop the pick holds the head of a list of its
+  queue with every better level of that queue empty, the lists read
+  under the queue's lock. Not "the oldest thread", and not "the best
+  by lent level": see the theorem.
 
 The discipline is the tick's with an online count of at least 1
 (`sched TS`: the choice at pc 142), as root_live3.lean says and why.
@@ -870,9 +872,15 @@ theorem claimed_running (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n
     rw [← hnext]
     exact Whole3.state_of_abs hS this (by decide)
 
-/-- **The pick takes the best.** At its pop the pick holds the head of
-a FIFO of its queue, every better level of the queue being empty: the
-oldest thread of the best level that has one. -/
+/-- **The pick takes the best list's head.** At its pop the pick
+holds the head of the best level's list that is not empty, the lists
+read under the queue's lock at the pop. That the head is the list's
+oldest thread is not this theorem's: of this loop alone it follows
+from scheduler/whole4_prio.lean's `fifo_step` (a list changes only by
+a pop of its head or an append at its tail); of the kernel, where a
+lender moves a queued thread to another level's tail, it is false,
+and so is "the best thread" while a lender is between its count's
+add and its relink (Linear PEB-1179, PEB-1176). -/
 theorem pick_best (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) s) (d : Fin n)
     (hp : (s.cpu d).pc = 173) :
     (s.cpu d).l "next" ≠ 0 ∧ (s.cpu d).l "lvl" < 4 ∧

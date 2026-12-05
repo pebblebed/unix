@@ -286,9 +286,12 @@ Bounds, by their symbolic names.
           which terms are by reading: INVARIANTS.md).
 Liveness. While a CPU's queue has a runnable thread, that CPU claims
 a thread that was runnable within LIVE_MAX n TS, or the queue is
-emptied by other CPUs' picks; the thread claimed is the oldest of
-the best non-empty level of the queue it is taken from
-(root_live4.lean: claim_bounded, pick_best, claimed_running). On
+emptied by other CPUs' picks; the thread claimed is the head of
+the best level's list that is not empty, the lists read under the
+queue's lock (root_live4.lean: claim_bounded, pick_best,
+claimed_running). Of the loop ALONE: with lenders beside it none
+of the three is proved (PEB-1179), and the head is then neither
+the oldest thread nor always the best by lent level (PEB-1176). On
 the tick's schedules, which the kernel's are read to be, not proved;
 and since 2026-12-02 the kernel's are those schedules only where a
 thread of the running thread's level or better is queued on the CPU
@@ -347,7 +350,7 @@ Who takes what from here.
   level, then the holder's own step back to RUNNING; R and T are in
   no term of the bound (concurrency/INVARIANTS.md, "The adaptive
   lock's contract"). From here it can take: the claim within
-  LIVE_MAX n T of the oldest of the best level (above); a pop of a
+  LIVE_MAX n T of the head of the best list (above); a pop of a
   thread queued at a level within PRIO_MAX n TS R A, nothing below
   that level counted (whole4_prio.lean, prio_bounded); and that the
   enqueue files a thread at the level its counts say, read under the

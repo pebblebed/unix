@@ -562,9 +562,12 @@ theorem claimed_running (hn : n ≤ Scheduler.Loop.NCPU) (h : JReach x) (d : Fin
     rw [← hnext]
     exact state_of_abs hS this (by decide)
 
-/-- **The pick takes the best.** At its pop the pick holds the head of
-a FIFO of its queue, every better level of the queue being empty: the
-oldest thread of the best level that has one. -/
+/-- **The pick takes the best list's head.** At its pop the pick
+holds the head of the best level's list that is not empty, the lists
+read under the queue's lock at the pop. Not "the oldest thread of
+the best level": an agent's requeue moves a thread to another
+level's tail, so a list's head need not be the thread longest in
+the queue. -/
 theorem pick_best (hn : n ≤ Scheduler.Loop.NCPU) (h : JReach x) (d : Fin n)
     (hp : (x.p.cpu d).pc = 149) :
     (x.p.cpu d).l "next" ≠ 0 ∧ (x.p.cpu d).l "lvl" < 4 ∧

@@ -54,9 +54,10 @@ of `d`'s queues (`qOf d pin`: its pinned queue or its stealable one).
 * `claim_fair`: under a scheduler that moves every CPU in every `F`
   steps, within `F * LIVE_MAX n TS` steps of all CPUs.
 * `pick_best`: at its pop the pick holds the head of a FIFO of its
-  queue with every better level of that queue empty: the oldest
-  thread of the best level that has one (scheduler/runqueue2_thm.lean's
-  `take_is_best`, over this program).
+  queue with every better level of that queue empty
+  (scheduler/runqueue2_thm.lean's `take_is_best`, over this
+  program); that the head is the list's oldest thread is
+  root_fair3.lean's, of this loop alone.
 
 Why `2 * SCHED_MAX`. A CPU that has just claimed one thread, with
 another still on the queue, finishes its pass (the switch, the
@@ -776,9 +777,12 @@ theorem claimed_running (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n
     rw [← hnext]
     exact state_of_abs hS this (by decide)
 
-/-- **The pick takes the best.** At its pop the pick holds the head of
-a FIFO of its queue, every better level of the queue being empty: the
-oldest thread of the best level that has one. -/
+/-- **The pick takes the best list's head.** At its pop the pick
+holds the head of the best level's list that is not empty, the lists
+read under the queue's lock at the pop. Of this loop alone (no
+requeue) the head is also the list's oldest thread; that is the
+lists' first-in-first-out (scheduler/root_fair3.lean), not this
+theorem. -/
 theorem pick_best (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) s) (d : Fin n)
     (hp : (s.cpu d).pc = 149) :
     (s.cpu d).l "next" ≠ 0 ∧ (s.cpu d).l "lvl" < 4 ∧
