@@ -231,7 +231,7 @@ runqueue3's invariant for its thread**, whose state word is then
 not BLOCKED: R puts it at 12 or 13 (`arr`) or parked (`pre`), and
 nowhere else. -/
 theorem seat_busy {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)}
-    (inv : RunQueue3.InvL S) (h : R Wk x S) (w : Fin Scheduler.Loop.NWORK)
+    (inv : RunQueue3.Inv S) (h : R Wk x S) (w : Fin Scheduler.Loop.NWORK)
     (hne : ¬ Rest (S.cpu (seatT w))) : S.g "state" (workerOf w) ≠ 0 := by
   have park : Parked (workerOf w) (S.cpu (seatT w)) → S.g "state" (workerOf w) ≠ 0 :=
     fun ⟨p1, p2, p3⟩ => (inv.roles (seatT w)).own_ne_blocked
@@ -415,7 +415,7 @@ wake hand, and by runqueue3's invariant of the related state no seat
 owns it, none is moving it and it is on no run queue's list. This
 is what a wake that wins its compare-and-swap finds. -/
 theorem blocked_free {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)}
-    (inv : RunQueue3.InvL S) (h : R Wk x S) (w : Fin Scheduler.Loop.NWORK)
+    (inv : RunQueue3.Inv S) (h : R Wk x S) (w : Fin Scheduler.Loop.NWORK)
     (hb : S.g "state" (workerOf w) = 0) :
     Rest (S.cpu (seatT w)) ∧ ¬ Wk (workerOf w) ∧
     (∀ k, ¬ inWakeHand (x.p.cpu k) (workerOf w)) ∧
