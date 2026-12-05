@@ -35,7 +35,7 @@ local socket paths, more networking) are filed in Linear and held.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
-2026-12-04; the whole gate last run here on `da246f5`,
+2026-12-04; the whole gate last run here on `72514f1`,
 clean. The
 stall: about one plain boot in 1,800 on one machine, one
 child of init's eight-process step many times slower
@@ -43,9 +43,9 @@ than its siblings for its whole life: old program text
 under a new kernel stack's top page, which the emulator
 makes slow to write; no wrong kernel state, nothing on
 hardware. Open beside it: one catch on an instrumented
-kernel of a CPU taking no interrupt (`[PEB-1184]`), and
-the calibration's panic on an overloaded host
-(`[PEB-1185]`, in hand).
+kernel of a CPU taking no interrupt (`[PEB-1184]`). The
+calibration's panic on an overloaded host is mended by
+a longer try (`[PEB-1185]`, `72514f1`).
 Found on the way and mended: the tick judged a running
 thread by the level it was queued at (`[PEB-1169]`).
 Lending mended the inversion that hung `t_storm`
@@ -247,8 +247,11 @@ carry) when used.
   look deaf (no tick on a CPU for 400 of the others',
   cross-calls frozen, no such mark; `[PEB-1184]`, one
   catcher on it); other kernel pages on old text frames
-  (a thread's record takes two stores a call: a
-  slowdown expected, not a stall; `[PEB-1186]`, low).
+  (a thread's record takes two stores a call: measured
+  with a planted translation, at most a second on the
+  step and not told from noise; the fpu page healthy;
+  to be noted among the bench's behaviours and left;
+  `[PEB-1186]`, low).
   Found on the way: an external vector with no handler is
   printed and never acknowledged, which deafens the CPU at
   and below that class (`[PEB-1172]`, to be a panic; not
@@ -263,8 +266,10 @@ carry) when used.
   more is taken once another is within 1/64 of it, and no
   two of CALIBRATE_MAX agreeing is a panic (32, which a
   host with seven emulators on four cores met once, its
-  smallest right: `[PEB-1185]`, the limit to 256 and the
-  panic kept, at the gate); no counted catch of this
+  smallest right: `[PEB-1185]`; the limit is 256 since
+  `72514f1`, the panic kept, whole gate; that such a host
+  now boots is arithmetic, to be measured); no counted
+  catch of this
   fault had a wrong count. On a loaded host the old order
   was more than 1 part in 100 off in 1,031 boots of
   2,665, to seven times long and an eighth short; the
@@ -375,9 +380,25 @@ carry) when used.
   queue's lock through the checked primitive. And
   `lender_call_bounded` (`34be858`): a lender's call, its
   own steps and the holder's while it waits, at most
-  LEND_CALL_MAX_OF K (n + m). Left: fairness (statement
-  agreed, at the lender's 69 with no charges), the
-  numbers, the prose;
+  LEND_CALL_MAX_OF K (n + m). And `joint_schedule_fair`
+  (`04840ca`): under a fair schedule of the n + m
+  parties a pass ends. The model lender's idle call is
+  accounted by a reading, said to be one (`c4c8334`).
+  THE NUMBERS ARE WITH THE OWNER, uncommitted: at
+  n = 4, m = 4 the checked pass 9,591 to 20,239 and
+  INTR_OFF_MAX 11,113 to 21,761 model steps; the lend
+  stretch enters INTR_OFF_MAX as a new stretch with no
+  pass, a read bracket of 26 and the lender's call with
+  its admission at ADMISSION_MAX (a lender may hold two
+  sleep-queue locks), 1,126, far below the pass's term.
+  The question: take the two-fold count now
+  (recommended), or first the system where a lender is
+  its CPU (`[PEB-1188]`, 3 to 4 days, about 12,169, and
+  resting on a reading of the mask). Found by reading
+  for the prose: the walk's section is bounded with
+  `lend_changed` one step where the kernel's is this
+  call and a look (`[PEB-1187]`; no pass waits on it).
+  Left: the numbers, the prose;
   not counted on the scheduler's page yet. Not in it,
   each its own issue: the lent layer's level statements
   (a queued lent thread is at its lent level) are of
