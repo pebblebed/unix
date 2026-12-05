@@ -243,9 +243,11 @@ carry) when used.
   seconds' work done in a quarter second). MENDED
   `da246f5`: each frame is written to zero before it is
   mapped (trusted C, whole gate). A catcher on the
-  mended kernel counts boots as confirmation: 2,007
-  with no slow step, the longest 3.1 seconds, going on
-  to 10,000. The cause
+  mended kernel counts boots as confirmation: 5,000
+  with no slow step, the longest 6.0 seconds with
+  other emulators beside it (a chance of about 6 in
+  100 had nothing changed), going on to 10,000. The
+  cause
   had been struck on 2026-12-04 on a count of frames
   once mapped executable, which is not frames with a
   live translation low in the page. LEFT, each its own
@@ -313,7 +315,9 @@ carry) when used.
   Taken as a limit of the bench and written on the
   arch page; a second check over two window lengths,
   panicking when they are not in proportion, is the
-  owner's to ask for (the issue stays open). No counted
+  owner's to ask for (the issue stays open). The rule
+  before it also took a long period at ordinary load,
+  three emulators and a build: 5 boots of 5,000. No counted
   catch of this
   fault had a wrong count. On a loaded host the old order
   was more than 1 part in 100 off in 1,031 boots of
@@ -525,12 +529,18 @@ carry) when used.
   tail a thread on no list, or leaves the lists.
   NOT SAID, and filed (`[PEB-1190]`): A BOUND ON THE
   WHOLE WAIT ACROSS A LENDER'S MOVES, their number
-  not being bounded. Its first piece IN HAND,
-  statement agreed: a lender never links a thread
-  into the list it took it from (read today, the
-  level's word being stored only under the queue's
-  lock it holds). Also not: more than NCPU; x86-TSO.
-  The
+  not being bounded. Its first piece DONE
+  (`f0a3556`): a lender never links a thread into
+  the list it took it from (`requeue_other_list`),
+  nobody rewriting the level's word under the
+  queue's lock it holds (`move_stable`). IN HAND:
+  the thread it moved is on its new list to the
+  release. The number of moves waits on the
+  hand-off's count of loans taken back. Also not:
+  more than NCPU; x86-TSO. NEXT for this session,
+  the owner's order of 2026-12-04: the switch's
+  clean-up, then the gate word with the decided
+  change, plan and statements first. The
   drain alone (DONE `5f380c3`, `joint_drain_bounded`,
   DRAIN_MAX_L (n + m) on any schedule, by a twin lemma
   in `model/Actors.lean`); open under `[PEB-1183]`,
