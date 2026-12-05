@@ -969,10 +969,13 @@ Map of the source tree:
                          R, by runqueue3's own step theorem
       whole4_lc.lean     the loop's four stretches, body and
                          release, keep R: a seat in step, then
-                         its walk on; no entry proved
+                         its walk on
       whole4_lx.lean     re-seating: runqueue3's invariant reads
                          no local at the first pc of the pick or
                          an enqueue but the enqueue's thread
+      whole4_le.lean     the four stretches' entries keep R:
+                         the seat walks to the first pc and
+                         takes the loop's locals
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

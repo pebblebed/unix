@@ -41,18 +41,24 @@ it read before.
     30           the base's choice: the seat's is the same choice
     33, 34       to the push or the enqueue; `et := t`
     38, 39       into the arrival's enqueue
+                 PROVED: whole4_le.lean, `R_arrive_enter`
     78           the push: the wake lists gain the thread
     91, 94       a drain takes a thread off its chain; `et := wc`
     98, 99       into the drain's enqueue
+                 PROVED: whole4_le.lean, `R_drain_enter`
     147          `next := NONE`
     152          into the pick, or past it
+                 PROVED: whole4_le.lean, `R_pick_enter`
     206          `next := idl`
     210          to the switch, or out with no thread picked
     216          the switch
     227, 230, 275   `current[me] := n`: the seats change places
     235, 236     into the yield's enqueue
+                 PROVED: whole4_le.lean, `R_yield_enter`
 
-and every pc of the four stretches, and 25, 31 and 274.
+and every pc of the four stretches, and 25, 31 and 274. Seven of
+the twenty-three are proved (the entries); sixteen are not: 4, 26,
+28, 30, 33, 34, 78, 91, 94, 147, 206, 210, 216, 227, 230, 275.
 -/
 
 set_option warningAsError true

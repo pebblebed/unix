@@ -11,27 +11,29 @@ with its release: 132 pcs. The boundary pcs and the wake lists are
 not here, and NO REACHABLE-STATE THEOREM OF THE LISTS FOLLOWS FROM
 THIS FILE.
 
-WHAT THESE EIGHT THEOREMS ARE WORTH TODAY. Each is true and proved,
-of R as scheduler/whole4_lr.lean writes it. But R's clause for a
+WHAT THESE EIGHT THEOREMS NEED BESIDE THEM. R's clause for a
 stretch asks corresponding locals over the stretch's whole
-vocabulary, and NO STEP THAT ENTERS A STRETCH IS PROVED (152 to
-153; 38 or 39 to 40; 98 or 99 to 100; 235 or 236 to 237). Until
-scheduler/whole4_lx.lean's re-seating lemma there was no way to
-enter one at all: a seat's dead locals are its own history's. So
-by stretch, as it stands:
+vocabulary, and a seat's dead locals are its own history's; so no
+state satisfies the clause until a step that ENTERS the stretch is
+proved to establish it. The entries are scheduler/whole4_le.lean's,
+by scheduler/whole4_lx.lean's re-seating lemma, against this same
+R. By stretch:
 
-    stretch    entry         body      release
-    pick       NOT PROVED    R_pick    R_pick_rel
-    yield      NOT PROVED    R_yield   R_yield_rel
-    arrival    NOT PROVED    R_arrive  R_arrive_rel
-    drain      NOT PROVED    R_drain   R_drain_rel
+    stretch    entry                      body      release
+    pick       R_pick_enter   (152)       R_pick    R_pick_rel
+    yield      R_yield_enter  (235, 236)  R_yield   R_yield_rel
+    arrival    R_arrive_enter (38, 39)    R_arrive  R_arrive_rel
+    drain      R_drain_enter  (98, 99)    R_drain   R_drain_rel
 
-A stretch counts toward "every step keeps R" when all three are
-proved against the same R; none does yet. The same holds of the
-clauses `oneHand` and `offHand`: no case proved so far could break
-them, and none ESTABLISHES a wake hand (the compare-and-swap at 25,
-the drain's take at 91 and 94), so "kept" of them means no more
-than that.
+The clauses the entries start FROM are another matter: the
+arrival's and the drain's start from a worker's seat parked with
+the thread (`WakeHand.hand`, `.drain`), which only the wake's
+compare-and-swap at 25 and the drain's take at 91 and 94 establish,
+and those are NOT PROVED. So the arrival and the drain are proved
+entry, body and release, from a hand no proved step yet puts a
+thread in. The same holds of the clauses `oneHand` and `offHand`:
+no case proved could break them and none establishes a wake hand,
+so "kept" of them means no more than that.
 
 In a stretch the loop's instruction IS runqueue3's
 (scheduler/whole4_ls.lean, `pick_ok`, `siteC_ok`), and R has a seat
