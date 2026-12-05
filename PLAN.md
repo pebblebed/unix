@@ -394,10 +394,21 @@ carry) when used.
   thread being pushed is on no list, had from the
   relation and `runqueue3`'s one-owner clause with no
   new clause; the other place a fault of the loop would
-  have shown. Not proved: the theorem of every
-  reachable state (drafted), and the statements of
-  `whole4_lq` from it; that a drain's wait on a pending
-  link ends is not this proof's (`[PEB-1174]`). If
+  have shown. And the cases are put together
+  (`whole4_lj`, `1c779cf`, `rel_jreach`, Lean's three
+  standard axioms): every state the loop reaches on at
+  most NCPU = 4 CPUs, eight worker threads, with any
+  number of lenders beside it, is related to a state
+  having `runqueue3`'s invariant. Not proved: the six
+  statements of `whole4_lq` read off it. One is
+  narrowed first, the coordinator's decision and the
+  owner's to reverse: an enqueue has its thread in hand
+  to its last store, as `runqueue3`'s invariant has it,
+  not to the release; at that one instruction nothing
+  is then said of a second hand on the thread (read,
+  not proved: the lock is held and the thread is on the
+  list). That a drain's wait on a pending link ends is
+  not this proof's (`[PEB-1174]`). If
   one breaks structurally: the precedent's way (`whole3_q*`,
   `whole3_jf`), 10 to 13 days in all. If the simulation
   fails at a pc because the loop does what the proved
