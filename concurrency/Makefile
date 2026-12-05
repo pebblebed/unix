@@ -54,7 +54,11 @@
 # lendlock2's ranks and bounds with tables computed for its pcs;
 # and its piece six: gatelock_progress.lean, that a wanted lock is
 # taken, with the gate named as a phase of its own; and its piece
-# seven: gatelock_waiter.lean, the handed waiter's bound),
+# seven: gatelock_waiter.lean, the handed waiter's bound; and the
+# twin whose every pop is made with the gate in hand: gatelock2.lean,
+# a model that emits nothing, adaptive_gate2.lean, its bodies behind
+# the contract, and gatelock2_renum.py, the map of pcs between the
+# two listings),
 # the
 # lending record
 # (lend.lean -> lend.c; its lake build
@@ -139,6 +143,7 @@ LEND_SRCS := lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.le
          gatelock_whole.lean gatelock_rank.lean gatelock_bound.lean \
          gatelock_progress.lean gatelock_waiter.lean \
          gatelock_regen.py \
+         gatelock2.lean adaptive_gate2.lean gatelock2_renum.py \
          $(ROOT)/scheduler/whole4_prio.lean \
          adaptive.lean adaptive_words.lean adaptive_spec.lean adaptive_outlive.lean adaptive_contract.lean \
          $(ROOT)/model/Call.lean $(ROOT)/model/Flag.lean $(ROOT)/model/Wait.lean \
@@ -200,7 +205,8 @@ $(LL2GEN): lendlock2_gen.lean $(ADAPTIVE_SRCS) $(LEND_SRCS)
 	  concurrency.adaptive_lending concurrency.lendlock_text \
 	  concurrency.adaptive_lending_join \
 	  concurrency.adaptive_gate concurrency.gatelock_gate concurrency.gatelock_wake \
-	  concurrency.gatelock_whole concurrency.gatelock_waiter
+	  concurrency.gatelock_whole concurrency.gatelock_waiter \
+	  concurrency.adaptive_gate2
 
 lendlock2.c: $(LL2GEN)
 	$(LL2GEN) > $@.tmp && mv $@.tmp $@
@@ -239,6 +245,7 @@ check: $(GEN) $(LL2GEN) $(LGEN) $(XGEN)
 	cd $(ROOT) && python3 concurrency/lendlock2_regen.py check
 	cd $(ROOT) && python3 concurrency/gatelock_regen.py check
 	cd $(ROOT) && python3 concurrency/gatelock_renum.py check
+	cd $(ROOT) && python3 concurrency/gatelock2_renum.py check
 	$(LGEN) | diff -u lend.c -
 	@echo "lend.c matches lend.lean"
 	$(LL2GEN) | diff -u lendlock2.c -

@@ -330,6 +330,7 @@ roots = [
   "concurrency.gatelock_whole", "concurrency.gatelock_rank", "concurrency.gatelock_bound",
   "concurrency.gatelock_progress", "concurrency.gatelock_waiter",
   "concurrency.adaptive_gate",
+  "concurrency.gatelock2", "concurrency.adaptive_gate2",
   "concurrency.turnstile",
   "concurrency.turnstile2",
   "concurrency.turnstile2_inv",

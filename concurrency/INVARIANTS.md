@@ -1521,6 +1521,37 @@ the lock's own words and locals) and its one check of the bodies,
   renamed bodies to the program: the family's later pieces.
   The kernel's lock is lendlock2.c since the lending switch
   (PEB-1099), and barges; the gate lock is a model.
+  THE GATE-WORD LOCK WITH THE GATE AT EVERY POP (Linear PEB-1144;
+  decided 2026-12-04; concurrency/gatelock2.lean, a twin beside
+  gatelock.lean, emitting nothing; in flight). The change that
+  closes the stretch from a waiter's loss to the hand: the wake,
+  after it gives its loan back, takes the gate back by one
+  compare-and-swap if the fast path freed it. With the gate it pops
+  and hands as before. Without it (the retake lost) it pops NOBODY:
+  if the lock has a turnstile it walks the chain from the lock, as
+  an enroller does, so that the gate's thread when the walk reads
+  the gate is lent the sleepers' level, and it leaves the flag set.
+  598 instructions (the acquire 244, unchanged; the release 286,
+  the walk written out a second time in it); nothing is added to
+  the uncontended acquire and release. Two tests of `hg` on the
+  pop's side are dead and kept so that the family ports by a map of
+  pcs (concurrency/gatelock2_renum.py, checked against the two
+  listings at every `make`).
+  PROVED of it (concurrency/adaptive_gate2.lean): `gate2_behind`,
+  `Behind` of its acquire and release renamed apart (244 and 286
+  instructions), axioms [propext]; `gate2_owner_writes`;
+  `gate2_client`, `mutual_exclusion_gate2`. No pinned statement
+  changed.
+  ONLY RUN (concurrency/gatelock2_sim.py, `selftest`): every check
+  of gatelock_sim.py that knows no pc; HW, a sleeper whose `lost`
+  word is set is woken only with the gate, and that a pop is made
+  only by the gate's holder; the mutants that must fail (`popfree`,
+  gatelock.lean's release, on random runs; `nowalk`, on the directed
+  schedule `lostretake`, where the lock is left with a sleeper and
+  lending to nobody); the starving schedule.
+  NOT PROVED of it: anything of its reachable states. The seven
+  pieces above are of gatelock.lean's listing and say nothing of
+  this one until they are proved again at its pcs.
   NOT KEPT, OR NOT YET.
   - The join (PEB-1138): JOINED UNDER A STATED INTERFACE, which is
     ASSUMED. `lent` alone ends at the holder's own step, R and T in

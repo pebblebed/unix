@@ -8,8 +8,8 @@ The lending lock with a GATE WORD: concurrency/lendlock2.lean's lock
 handing itself to a waiter that has lost (Linear PEB-1144, decided by
 the owner, 2026-12-03: the gate word, of three routes measured). A
 twin beside lendlock2.lean, which stays until this one's family is
-proved (HACKING.md, "A proved program many families are built on,
-changed"). A model: it emits nothing. The kernel's lock is
+proved (HACKING.md, "Sizing and shaping a proof over an existing
+family"). A model: it emits nothing. The kernel's lock is
 lendlock2.lean's, printed as lendlock2.c since the lending switch
 (PEB-1099).
 
