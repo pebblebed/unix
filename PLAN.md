@@ -357,9 +357,15 @@ carry) when used.
   lender's step and its next call, each `runqueue3`'s own
   by `inv_step` (`whole4_ll`, `49bf885`); the loop's four
   stretches, each by entry, body and release (`whole4_lc`,
-  `whole4_le`); and nineteen of twenty-three boundary pcs
-  (`whole4_lb`, `0b77436`). All against the relation as
-  it stands at `0b77436`, corrected three times on the
+  `whole4_le`); and the boundary pcs but three
+  (`whole4_lb`, `0b77436`; `whole4_lk`, `31bf754`): 281
+  of the loop's 284 pcs have a case. Among them the
+  wake's compare-and-swap (`R_b25`): the winner's thread
+  was BLOCKED, so its seat is at rest, no other CPU has
+  it in hand, no wake list holds it and it is on no run
+  queue's list (`blocked_free`); one of the two places a
+  fault of the loop would have shown. All against the
+  relation as it stands, corrected three times on the
   way, each at the first proof that leaned on the clause
   and none a fault of the loop: an offset's sign; dead
   locals asked to agree at a stretch's entry (mended by
@@ -376,14 +382,16 @@ carry) when used.
   said to be kept until a step that establishes it is
   proved, and nothing here is said of a reachable state
   until the theorem of all of them exists. By it the
-  stretches are not whole: the wake's hand is
-  established at 25 and the drain's at 91, 94, not yet
-  proved. Also proved: every list and wake word holds
-  none or a worker's id (`workers_listed`, `582cc3f`).
-  Not proved: boundary pcs 30, 78, 91, 94 and 25, 31,
-  274; no seat at 72, as a clause; the wake lists; the
-  theorem of every reachable state, and the statements
-  of `whole4_lq` from it. If
+  pick, the yield and the arrival start from what proved
+  steps establish; the drain does not, its hand being
+  established at 91, 94. Also proved: every list and
+  wake word holds none or a worker's id
+  (`workers_listed`, `582cc3f`). Not proved: the wake
+  lists' half (the wake words' invariant ported from
+  `whole3_w`; the pushed thread on no list, from the
+  relation; pcs 78, 91, 94); the theorem of every
+  reachable state, and the statements of `whole4_lq`
+  from it. If
   one breaks structurally: the precedent's way (`whole3_q*`,
   `whole3_jf`), 10 to 13 days in all. If the simulation
   fails at a pc because the loop does what the proved
