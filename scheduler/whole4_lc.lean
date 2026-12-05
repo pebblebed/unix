@@ -254,10 +254,13 @@ seat takes runqueue3's step at its own pc, 134 below. -/
 theorem R_pick (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
     (v : Nat) (hp : 153 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 181) :
-    ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
+    ∃ c : Fin (Seats n m), (S.cpu c).pc + 134 = (x.p.cpu k).pc ∧
+      Corr Scheduler.Whole.renP PV (x.p.cpu k) (S.cpu c) ∧
+      RunQueue3.InvL (step RunQueue3.prog S c v) ∧
+      R Wk { x with p := step prog x.p k v } (step RunQueue3.prog S c v) := by
   obtain ⟨b, hb⟩ := h.loop k
   obtain ⟨hpc, hcorr⟩ := hb.oPick ⟨hp.1, by omega⟩
-  refine ⟨step RunQueue3.prog S (oSeat b k) v, RunQueue3.invl_step S _ v inv, ?_⟩
+  refine ⟨oSeat b k, hpc, hcorr, RunQueue3.invl_step S _ v inv, ?_⟩
   obtain ⟨i, hi, chk⟩ := allPcs_get pick_tbl (by omega : (x.p.cpu k).pc < 284)
     (by simp only [Bool.not_eq_false', Bool.and_eq_true, decide_eq_true_eq]; omega)
   simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
@@ -312,10 +315,13 @@ the seat that held the thread takes runqueue3's step at its own pc,
 theorem R_yield (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
     (v : Nat) (hp : 237 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 269) :
-    ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
+    ∃ c : Fin (Seats n m), (S.cpu c).pc + 84 = (x.p.cpu k).pc ∧
+      Corr enqueueLocal EV (x.p.cpu k) (S.cpu c) ∧
+      RunQueue3.InvL (step RunQueue3.prog S c v) ∧
+      R Wk { x with p := step prog x.p k v } (step RunQueue3.prog S c v) := by
   obtain ⟨b, hb⟩ := h.loop k
   obtain ⟨hpc, hcorr⟩ := hb.oEnq ⟨hp.1, by omega⟩
-  refine ⟨step RunQueue3.prog S (oSeat b k) v, RunQueue3.invl_step S _ v inv, ?_⟩
+  refine ⟨oSeat b k, hpc, hcorr, RunQueue3.invl_step S _ v inv, ?_⟩
   obtain ⟨i, hi, chk⟩ := allPcs_get yield_tbl (by omega : (x.p.cpu k).pc < 284)
     (by simp only [Bool.not_eq_false', Bool.and_eq_true, decide_eq_true_eq]; omega)
   simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
@@ -721,10 +727,13 @@ CPU's other seat takes runqueue3's step at its own pc, 113 above. -/
 theorem R_arrive (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
     (v : Nat) (hp : 40 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 72) :
-    ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
+    ∃ c : Fin (Seats n m), (S.cpu c).pc = (x.p.cpu k).pc + 113 ∧
+      Corr enqueueLocal EV (x.p.cpu k) (S.cpu c) ∧
+      RunQueue3.InvL (step RunQueue3.prog S c v) ∧
+      R Wk { x with p := step prog x.p k v } (step RunQueue3.prog S c v) := by
   obtain ⟨b, hb⟩ := h.loop k
   obtain ⟨hpc, hcorr⟩ := hb.oArr ⟨hp.1, by omega⟩
-  refine ⟨step RunQueue3.prog S (oSeat b k) v, RunQueue3.invl_step S _ v inv, ?_⟩
+  refine ⟨oSeat b k, hpc, hcorr, RunQueue3.invl_step S _ v inv, ?_⟩
   obtain ⟨i, hi, chk⟩ := allPcs_get arrA_tbl (by omega : (x.p.cpu k).pc < 284)
     (by simp only [Bool.not_eq_false', Bool.and_eq_true, decide_eq_true_eq]; omega)
   simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
@@ -821,10 +830,13 @@ CPU's other seat takes runqueue3's step at its own pc, 53 above. -/
 theorem R_drain (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
     (v : Nat) (hp : 100 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 132) :
-    ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
+    ∃ c : Fin (Seats n m), (S.cpu c).pc = (x.p.cpu k).pc + 53 ∧
+      Corr enqueueLocal EV (x.p.cpu k) (S.cpu c) ∧
+      RunQueue3.InvL (step RunQueue3.prog S c v) ∧
+      R Wk { x with p := step prog x.p k v } (step RunQueue3.prog S c v) := by
   obtain ⟨b, hb⟩ := h.loop k
   obtain ⟨hpc, hcorr⟩ := hb.oDrn ⟨hp.1, by omega⟩
-  refine ⟨step RunQueue3.prog S (oSeat b k) v, RunQueue3.invl_step S _ v inv, ?_⟩
+  refine ⟨oSeat b k, hpc, hcorr, RunQueue3.invl_step S _ v inv, ?_⟩
   obtain ⟨i, hi, chk⟩ := allPcs_get arrB_tbl (by omega : (x.p.cpu k).pc < 284)
     (by simp only [Bool.not_eq_false', Bool.and_eq_true, decide_eq_true_eq]; omega)
   simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk

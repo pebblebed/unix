@@ -154,13 +154,13 @@ theorem rel_step (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x
       c | c | c | c | c | c | c | c | c | c | c | c | c | c | c | c | c | c
     · exact same (fun e => by rw [e] at c; revert c; decide) (fun e => by rw [e] at c; revert c; decide)
         ⟨S, inv, R_frame hn hr hR k v c⟩
-    · exact same (by omega) (by omega) (R_arrive hn hr inv hR k v c)
+    · exact same (by omega) (by omega) (let ⟨_, _, _, a, b⟩ := R_arrive hn hr inv hR k v c; ⟨_, a, b⟩)
     · exact same (by omega) (by omega) (R_arrive_rel hn hr inv hR k v c)
-    · exact same (by omega) (by omega) (R_drain hn hr inv hR k v c)
+    · exact same (by omega) (by omega) (let ⟨_, _, _, a, b⟩ := R_drain hn hr inv hR k v c; ⟨_, a, b⟩)
     · exact same (by omega) (by omega) (R_drain_rel hn hr inv hR k v c)
-    · exact same (by omega) (by omega) (R_pick hn hr inv hR k v c)
+    · exact same (by omega) (by omega) (let ⟨_, _, _, a, b⟩ := R_pick hn hr inv hR k v c; ⟨_, a, b⟩)
     · exact same (by omega) (by omega) (R_pick_rel hn hr inv hR k v c)
-    · exact same (by omega) (by omega) (R_yield hn hr inv hR k v c)
+    · exact same (by omega) (by omega) (let ⟨_, _, _, a, b⟩ := R_yield hn hr inv hR k v c; ⟨_, a, b⟩)
     · exact same (by omega) (by omega) (R_yield_rel hn hr inv hR k v c)
     · exact same (by omega) (by omega) (R_pick_enter hr inv hR k v c)
     · exact same (by omega) (by omega) (R_arrive_enter hn hr inv hR k v (Or.inl c))
