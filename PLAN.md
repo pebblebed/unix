@@ -35,8 +35,8 @@ local socket paths, more networking) are filed in Linear and held.
 
 **Main is gated, with one fault seen four times and not
 yet explained** (priority lending on since `f9e9edf`,
-2026-12-04; the whole gate last run here on `8991f3e`,
-clean, and `9dc99ee` over it is the same kernel bytes. The
+2026-12-04; the whole gate last run here on `0200a7e`,
+clean. The
 fault, `[PEB-1168]`: about one plain boot in 1,500 on one
 machine, 0 in 480 on another; one child of
 init's eight-process step does not finish: its CPU stops
@@ -224,22 +224,25 @@ carry) when used.
   the scheduler's queues, an interrupt storm, and a cost
   of the emulator's on pages that held code (measured in
   1,492 healthy boots: threads on such pages are no
-  slower). Open, and it decides where to look: slow or
-  STOPPED. The call totals (107,000 and 119,000) are 25
-  to 30 healthy ticks' worth; if that is the time the
-  thread had before its CPU went deaf, the CPU is stuck
-  masked in ring 0 and the kernel can be the cause (by
-  reading, none shown: the cross-call stub's wait on a
-  pending link, a spin in a stub or a fault handler). If
-  the thread still makes calls, the APIC or the emulator
-  is withholding. The same sequence looped later in a
-  boot is clean in 16,000 rounds. In hand: catchers that
-  keep the machine alive and read, three times, each
-  CPU's instruction pointer, flags and stack, each local
-  APIC, and the host's view of each emulator thread.
+  slower). At the watchdog's panic that CPU TOOK the stop
+  interrupt (0xF1, top class): so it is not masked for
+  good, no top-class vector is left in service, and the
+  task priority is not raised. It took nothing for
+  seconds (fifty, unaided, in the first catch) and was
+  released at about the moment of the panic. Read now as
+  stopped, not slow: a thread making calls unmasks in
+  each. Open: masked in the guest for a while, or not
+  executed by the emulator at all. The same sequence
+  looped later in a boot is clean in 16,000 rounds. In
+  hand: catchers on a kernel that does not panic, which
+  read the host's view of each emulator thread first
+  (state, CPU time, stack) and then, three times, each
+  CPU's instruction pointer, flags and stack and each
+  local APIC.
   Found on the way: an external vector with no handler is
   printed and never acknowledged, which deafens the CPU at
-  and below that class (`[PEB-1172]`, to be a panic).
+  and below that class (`[PEB-1172]`, to be a panic; not
+  this fault: the caught log has no such line).
 - **The tick judged a runner by a stale level (`[PEB-1169]`,
   landed `ea4714a`, `8991f3e`)**: `sched_tick` read `qlv`,
   the level a thread was queued at; a loan taken back by
@@ -282,9 +285,9 @@ carry) when used.
   and a CPU are never in one queue's section together, nor
   two lenders; the lender's 69 as a rank's ceiling, not yet
   a tenure); and, `94375ac`, what is to be proved, as
-  definitions only with no stand-in in them (`whole4_lq`;
-  its lists still lack the tail and back-link words, to
-  be added), beside the route's one technical turn
+  definitions only with no stand-in in them (`whole4_lq`,
+  the tail and back-link words in since `df1e574`),
+  beside the route's one technical turn
   (`whole4_ls`: in the 136 pcs where the loop touches the
   lists its step is `runqueue3`'s on renamed locals, a
   theorem). The route, which a one-day spike says stands
@@ -299,14 +302,23 @@ carry) when used.
   precedent's pattern (`whole3_w`), on the loop's
   refinement in step form (`refines_step`, landed
   `9dc99ee`; a lender's writes are not yet in it: a frame
-  lemma owed). Untested: the idle
-  threads' state word (the one place the two stores
-  differ), the relation written down, the wake lists. If
+  lemma owed); and, `df1e574`, the idle threads' state
+  word, the one place the two stores differ (`whole4_li`:
+  read as BLOCKED, and no lender names a state word, by a
+  decided table; two hypotheses left to the induction, so
+  "no idle thread on a list" is not yet a theorem of the
+  two together). Owed to the relation, found writing it
+  down: no CPU switches to a context never prepared,
+  proved of the loop alone only. Untested: that any step
+  keeps the relation, the wake lists. If
   one breaks structurally: the precedent's way (`whole3_q*`,
   `whole3_jf`), 10 to 13 days in all. If the simulation
   fails at a pc because the loop does what the proved
   caller may not: stop, a candidate fault. No reachable
   state has the theorem until both halves are in.
+  Found on the way: the toolchain binds a misspelt bare
+  name in a statement as a variable (`[PEB-1173]`: to be
+  turned off tree-wide; off in this family's new files).
 - **Boot tests and the boot cache of thread records
   (`[PEB-1166]`, landed `67300dc`)**: a thread whose maker
   may not block draws on the boot cache alone
@@ -317,9 +329,9 @@ carry) when used.
   `kthread_storm` and `kthread_rqx` pay a fresh unit for
   each thread first. The count that makes the rule hold (26
   of 32 at 8 CPUs) is in `threads/INVARIANTS.md`. Beside it
-  (`[PEB-1167]`, waiting): the serial and keyboard lines are
-  routed to "this CPU" after their pinned thread is made,
-  preemption on between.
+  (`[PEB-1167]`, landed `0200a7e`): the serial and keyboard
+  threads are made and their lines routed in one stretch,
+  preemption off, as the network device's.
 - **`t_storm`'s frame line (`[PEB-1160]`)**: "frames back 0"
   came in 18 boots of 777 with nothing leaked: the same live
   slab objects sat in one frame more or fewer (the 1024-byte

@@ -390,6 +390,11 @@ Traps already fallen into
 - **Empty wait proofs**: verify your test harness actually reaches the
   blocking/slow path (e.g., via a reachability theorem or simulator
   coverage check) so invariants over waits aren't vacuously true.
+- **Auto-bound names**: `autoImplicit` is on by default, so an
+  unknown name used bare in a signature or a structure's field (not
+  applied, not in a `def` body) is silently bound as a variable and
+  the file builds. Put `set_option autoImplicit false` at the head
+  of a new file, as `vm/tlb.lean` does (`[PEB-1173]`).
 - **TSO across `ctx_switch`**: a store-buffer window does not end at
   `ctx_switch`; use `model/Switch.lean`.
 
