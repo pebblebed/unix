@@ -8,7 +8,8 @@ THE STATE WORD OF A THREAD IN A WAKE'S HAND, ON THE WAKE LISTS OR
 IN AN ENQUEUE'S HAND, WITH LENDERS BESIDE THE LOOP: WHAT IS TO BE
 PROVED (Linear PEB-1178). STATEMENTS ONLY, as
 scheduler/whole4_lu.lean's are: two statements, a third they give,
-one of an idle thread and what it gives with P7; and two lemmas,
+one of an idle thread and what it gives with P7, one of a pick's
+hand past its claim; and two lemmas,
 that the enqueue's two sites are all of its hand's pcs and that
 the third gives whole4_lu.lean's P5. NOTHING ELSE IN THIS FILE IS
 A THEOREM; the theorems are scheduler/whole4_je.lean's. The system
@@ -32,6 +33,8 @@ others.
 * `SomewhereTight`: P5 without the two places, and with the
   enqueue's hand split by whose enqueue it is.
 * `IdleRunning` (P10): a booted CPU's idle thread is RUNNING.
+* `PopRunning` (P11): a thread in a pick's hand past its claim is
+  RUNNING.
 * `SlotRunning`: P7 and P10 together. Every thread in a booted
   CPU's slot is RUNNING, the idle thread too.
 
@@ -59,9 +62,7 @@ RUNNABLE and still in the hand, and `enqWoken` (the first two) and
                    thread's enqueue (P5 tightened; P8, P9)
     RUNNING   <=>  held by a CPU, in a pick's hand past its claim,
                    or a yielded thread's enqueue (P5 tightened;
-                   P7, P9). Right to left but for one place: of a
-                   pick's hand past its claim it is said at pc 181
-                   (scheduler/whole4_jt.lean's L5) and not at 182
+                   P7, P11, P9)
     BLOCKED   ==>  no place (P6)
     idle           a booted CPU's is RUNNING (P10), its CPU
                    running it or a worker
@@ -135,6 +136,14 @@ def EnqState (x : Joint n m) : Prop :=
   ∀ k τ, enqHand (x.p.cpu k) τ →
     (enqWoken (x.p.cpu k) → x.p.g "state" τ = Threads.WAKING) ∧
     (enqYield (x.p.cpu k) → x.p.g "state" τ = Threads.RUNNING)
+
+/-- P11. A THREAD IN A PICK'S HAND PAST ITS CLAIM IS RUNNING: at
+both of `popHand`'s pcs past the pick's compare-and-swap (181 and
+182) the popped thread's state word is RUNNING. At 181 this is
+scheduler/whole4_jt.lean's L5. -/
+def PopRunning (x : Joint n m) : Prop :=
+  ∀ k τ, popHand (x.p.cpu k) τ → 181 ≤ (x.p.cpu k).pc →
+    x.p.g "state" τ = Threads.RUNNING
 
 /-- P5 WITH NO SLACK. A thread that is not an idle thread and is
 WAKING is in some CPU's wake hand, on the wake lists or in some

@@ -278,7 +278,8 @@ whole4_je.lean's stated_all has both: PEB-1178.) THE STATE WORD
 FROM THE PLACE is A THEOREM too, at the same numbers
 (whole4_jc.lean's statements; whole4_je.lean, by its own
 induction over the joined system's steps): a thread a CPU holds
-is RUNNING (whole4_lm.lean, held_running); a thread in a wake's
+is RUNNING (whole4_lm.lean, held_running), and so is a thread
+in a pick's hand past its claim (pop_running); a thread in a wake's
 hand or on the wake lists is WAKING (wake_waking); a thread in
 an enqueue's hand is WAKING in a woken thread's enqueue and
 RUNNING in a yielded thread's, up to that enqueue's store of

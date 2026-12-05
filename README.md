@@ -1045,7 +1045,8 @@ Map of the source tree:
       whole4_jd.lean     what one step does to a state word and to
                          a hand
       whole4_je.lean     their proofs (stated_all, wake_waking,
-                         enq_state, idle_running, slot_running)
+                         enq_state, idle_running, slot_running,
+                         pop_running)
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

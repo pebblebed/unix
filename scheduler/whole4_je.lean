@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import scheduler.whole4_jd
+import scheduler.whole4_ju
 
 /-!
 # scheduler/whole4_je.lean
@@ -22,6 +23,8 @@ queue, any number of lenders, under sequential consistency:
     idle_running     P10: a booted CPU's idle thread is RUNNING
     slot_running     every thread in a booted CPU's slot is
                      RUNNING (`held_running` and P10)
+    pop_running      P11: a thread in a pick's hand past its claim
+                     is RUNNING, at 181 and at 182
 
 ## How
 
@@ -58,6 +61,11 @@ that the yielded thread is RUNNING when its enqueue takes it is
 P10 is its own induction (`idle_running`) with the same
 `state_step`: of the seven, only the boot's store at 3 names an
 idle thread, and the pick's compare-and-swap stores RUNNING.
+
+P11 at 181 is scheduler/whole4_ju.lean's `joint_claimed_running`;
+at 182 it is one more induction (`pop_running`): the step from 181
+writes no state word, and no other party's write is to a thread in
+a pick's hand (`one_place_all`'s S6 and P3).
 
 ## What is not here
 
@@ -460,5 +468,124 @@ theorem slot_running (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JRea
 /-- info: 'Scheduler.Whole4.slot_running' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms slot_running
+
+/-! ## A pick's hand past its claim -/
+
+/-- Only the steps from 179 and 181 land on 182; the one from 181
+leaves `next`, and the one from 179 lands there with `next` NONE. -/
+private theorem pop_tbl : allPcs prog 284 (fun p => p == 28 || p == 179 || p == 181 || p == 216)
+    (fun p i => i.plain && (i.succs p).all (fun q => q != 182)) = true := by decide +kernel
+
+private theorem pop_181 : (match prog[181]? with
+    | some i => i.plain && i.def? != some "next" && (i.succs 181).all (fun q => q == 182)
+    | none => false) = true := by decide +kernel
+
+/-- **P11, OF EVERY REACHABLE STATE**: a thread in a pick's hand
+past its claim is RUNNING, at both pcs. At most NCPU = 4 CPUs,
+NWORK = 8 worker threads, NPRIO = 4 levels a queue, any number of
+lenders, under sequential consistency. -/
+theorem pop_running (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x) :
+    PopRunning x := by
+  induction hr with
+  | init => intro k τ hp; simp [jinit, init, popHand] at hp
+  | @step x0 y0 hr hs ih =>
+    intro k' τ hp h181
+    by_cases e181 : (y0.p.cpu k').pc = 181
+    · have := joint_claimed_running hn k' y0 (hr.step hs) ⟨e181, hp.1 ▸ hp.2.1⟩
+      rw [hp.1] at this; exact this
+    have e182 : (y0.p.cpu k').pc = 182 := by have := hp.2.2.2; omega
+    cases hs with
+    | prog k v =>
+      have hp' : popHand ((step prog x0.p k v).cpu k') τ := hp
+      have e182' : ((step prog x0.p k v).cpu k').pc = 182 := e182
+      show (step prog x0.p k v).g "state" τ = 1
+      by_cases hk : k' = k
+      · subst hk
+        obtain ⟨_, _, saved⟩ := boot_jreach hr
+        have hx : (x0.p.cpu k').pc = 181 := by
+          refine Classical.byContradiction fun hne => ?_
+          by_cases bound : (x0.p.cpu k').pc < 284
+          · by_cases h28 : (x0.p.cpu k').pc = 28
+            · have hc : (step prog x0.p k' v).cpu k' = walkC (x0.p.cpu k') 29 (x0.p.cpu k').l := by
+                simp [step, h28, entry_is.2, walkC]
+              rw [hc] at e182'; simp [walkC] at e182'
+            by_cases h216 : (x0.p.cpu k').pc = 216
+            · have hsw : prog[(x0.p.cpu k').pc]? = some (.switch (.var "cur") (.var "next")) := by
+                rw [h216]; exact entry_is.1
+              have hl : ((step prog x0.p k' v).cpu k').pc = 0 ∨
+                  ((step prog x0.p k' v).cpu k').pc = ENTRY := by
+                have := savedAt_step saved k' v ((x0.p.cpu k').l "next")
+                simpa [step, hsw, Expr.eval] using this
+              rcases hl with e | e <;> rw [e] at e182' <;> simp [ENTRY] at e182'
+            by_cases h179 : (x0.p.cpu k').pc = 179
+            · have hi : prog[(x0.p.cpu k').pc]? =
+                  some (.br (.ne (.var "next") (.sym "THREAD_NONE" 0)) 182) := by
+                rw [h179, prog_eq]; rfl
+              have hc := step_cpu (v := v) hi rfl
+              rw [hc] at e182' hp'
+              unfold popHand at hp'
+              by_cases e : (x0.p.cpu k').l "next" = 0 <;>
+                simp [execInstr, Cond.eval, Expr.eval, e, h179] at e182' hp'
+              first | exact hp'.2 hp'.1.symm | exact hp'.2 hp'.1
+            obtain ⟨i, hi, chk⟩ := allPcs_get pop_tbl bound (by simp [h28, hne, h216, h179])
+            simp only [Bool.and_eq_true, List.all_eq_true, bne_iff_ne, ne_eq] at chk
+            exact chk.2 _ (step_pc_succs (v := v) hi chk.1) e182'
+          · have endPC : prog[(x0.p.cpu k').pc]? = none :=
+              List.getElem?_eq_none (by rw [prog_length]; omega)
+            rw [step_none endPC] at e182'; omega
+        have h181 := pop_181
+        obtain ⟨i, hi⟩ : ∃ i, prog[(x0.p.cpu k').pc]? = some i := by
+          rw [hx]; revert h181; cases prog[181]? <;> simp
+        rw [← hx, hi] at h181
+        simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at h181
+        have hl := step_keeps_local prog x0.p k' v hi
+          (fun a b e => by subst e; simp [Instr.plain] at h181) h181.1.2
+        have hn0 : (x0.p.cpu k').l "next" ≠ 0 := by rw [← hl, hp'.1]; exact hp'.2.1
+        have := joint_claimed_running hn k' x0 hr ⟨hx, hn0⟩
+        rw [← hl, hp'.1] at this
+        rw [state_same x0.p k' v τ (by
+          simp only [statePcs, List.mem_cons, List.not_mem_nil, or_false]; omega)]
+        exact this
+      · rw [step_cpu_other prog x0.p k k' v hk] at hp' e182'
+        have h1 : x0.p.g "state" τ = 1 := ih k' τ hp' (by omega)
+        obtain ⟨L, S, jw, mem5, inv, hR⟩ := rel_jreach hn hr
+        obtain ⟨Q, hQ⟩ := inv.q
+        have P3 := p3_held hn hr inv mem5 jw hR hQ
+        have S6 := s6_one hn hr inv hR hQ
+        have more := more_jreach hn hr
+        have ent := ent_jreach hr
+        have own := own_jreach hr
+        rcases state_step x0.p k v τ with e | ⟨_, _, e1⟩ | ⟨_, _, e0⟩ | ⟨hpc, e⟩ | ⟨_, _, e2, _⟩ |
+          ⟨hpc, e⟩
+        · rw [e]; exact h1
+        · exact e1
+        · omega
+        · exact absurd hp' (S6.2.2.2.2.2.2.2 k k' τ ⟨e.symm, by omega⟩)
+        · omega
+        · have a1 := (own k).p (by simp only [pR, Bool.and_eq_true, decide_eq_true_eq]; omega)
+          have a2 := (more k).prev (by
+            simp only [rPrev, Bool.and_eq_true, decide_eq_true_eq]; omega)
+          have a3 := (ent k).pn (by simp only [eN, Bool.and_eq_true, decide_eq_true_eq]; omega)
+          have a4 := (own k).idl (by
+            simp only [idlR, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]; omega)
+          rw [a4] at a3
+          have hc : cpuHolds x0.p.g (x0.p.cpu k) τ :=
+            ⟨by rw [e, a1]; exact a2, by rw [e]; exact a3,
+              Or.inr (Or.inl ⟨by rw [e, a1], by omega⟩)⟩
+          exact absurd hp' ((P3 k τ hc).2.2.2.1 k').1
+    | lender j v _ =>
+      have hl := lpath_reach hr j
+      obtain ⟨i, hi, chk⟩ := allPcs_get lender_state (lpath_pc hl).2 (by simp [(lpath_pc hl).1])
+      show (lstep x0 j v).p.g "state" τ = 1
+      rw [show (lstep x0 j v).p.g "state" τ = x0.p.g "state" τ from
+        step_keepsW (s := x0.sa) (fun ins h'' => by
+          have h3 : RunQueue3.prog[(x0.ag j).pc]? = some ins := h''
+          rw [hi] at h3; cases h3; exact chk) τ]
+      exact ih k' τ hp h181
+    | call j hpc => exact ih k' τ hp h181
+
+/-- info: 'Scheduler.Whole4.pop_running' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms pop_running
 
 end Scheduler.Whole4
