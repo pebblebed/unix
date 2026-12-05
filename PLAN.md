@@ -700,8 +700,17 @@ Linear and `doc/plan-board.html`):
    CHECKPOINT reached 2026-12-05: 4 to 7 days left by its
    figure, one new argument a layer where the losing
    release differs from an enroller; the proof pieces HELD
-   for the owner's word on pacing. STATED, not proved (`f76fb83`,
-   `gatelock2_ws.lean`): a sleeper that has lost and is off
+   for the owner's word on pacing. STATED, not proved
+   (`gatelock2_ws.lean`, `f76fb83`, mended `f5bb760`: two of
+   the statements were FALSE as first landed, each in a
+   window where a local or a list is briefly not what the
+   prose said, found by running each word for word on the
+   simulator before any proof; the lock at fault in
+   neither. `WaiterPassed` read R as 0 of a waiter a walker
+   had unlinked to move, and now asks the whole queue
+   there; `WaiterHanded` named the thread popped by a local
+   that for eight instructions holds the next sleeper):
+   a sleeper that has lost and is off
    the queue has the gate (`WaiterHanded`, no hypothesis)
    and leaves its sleep only with it; others take the lock
    at most R + A + 2 times while it waits (`WaiterPassed`;
@@ -713,6 +722,10 @@ Linear and `doc/plan-board.html`):
    (`BacksOnce`), and at most NCLASS * NPRIO adds to its
    lent counts (`LendsBounded`), which with `[PEB-1190]`'s
    scheduler half would bound the whole wait on a run queue.
+   RUN, 54M steps, locks dying and records recycled: at most
+   1 loan taken back between a thread's own steps and in an
+   acquire, 3 adds to its lent counts, 1 taking over R + A.
+   Not judged by the simulator: the two bounds in steps.
    Of adds, not of calls: the lock does not bound the calls
    of the requeue on one thread. Not approved yet: the
    lending promise for the gate lock (`LendingOwes`), behind
