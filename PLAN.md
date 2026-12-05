@@ -416,15 +416,21 @@ carry) when used.
   (`[PEB-1177]`). And, from the proving session's table
   of what is carried, proved of the loop alone and owed
   of the loop with lenders, in the order they depend:
-  the tick's bounds (`[PEB-1180]`, IN HAND, statements
-  agreed, 1.5 to 2 days); root liveness, then the
+  the tick's bounds (`[PEB-1180]`, DONE `8f82e82`:
+  `joint_enter_bounded`, `joint_arrival_bounded`,
+  `joint_enter_fair`, at the plain lock's constants as
+  the loop alone's are, the tick's discipline read);
+  root liveness, then the
   reschedule interrupt's bounds (`[PEB-1179]`, high,
-  next, 3 to 4 days; `pick_best`'s statement carries
+  IN HAND, 3 to 4 days; `pick_best`'s statement carries
   unchanged, the issue's "not true as stated" came of
   a count and is withdrawn: what a lender falsifies is
   the gloss, the head being neither the oldest in the
-  queue nor the best by lent level, and that gloss is
-  being struck from the pages); the by-level bound, whose
+  queue nor the best by lent level; the gloss is struck
+  from the files and the rows (`2d26e6a`), and the
+  page's own promise, "the oldest of the best level",
+  stands as written until the owner words it again);
+  the by-level bound, whose
   arrivals budget changes meaning (`[PEB-1181]`); the
   drain alone and "a WAKING thread is enqueued within"
   (`[PEB-1183]`); x86-TSO of the joined system
