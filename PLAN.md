@@ -36,7 +36,7 @@ local socket paths, more networking) are filed in Linear and held.
 **Main is gated, with one fault seen four times and not
 yet explained** (priority lending on since `f9e9edf`,
 2026-12-04; the whole gate last run here on `8991f3e`,
-clean, and `0852c75` over it is the same kernel bytes. The
+clean, and `9dc99ee` over it is the same kernel bytes. The
 fault, `[PEB-1168]`: about one plain boot in 1,500 on one
 machine, 0 in 480 on another; one child of
 init's eight-process step does not finish, and in the one
@@ -289,8 +289,10 @@ carry) when used.
   callers' discipline is then what the simulation checks
   pc by pc. 5 to 8 days from here: the run queues 3 to 5,
   the wake lists 2 to 3 in the same induction on the
-  precedent's pattern (`whole3_w`), the loop's refinement
-  restated as a step lemma first. Untested: the idle
+  precedent's pattern (`whole3_w`), on the loop's
+  refinement in step form (`refines_step`, landed
+  `9dc99ee`; a lender's writes are not yet in it: a frame
+  lemma owed). Untested: the idle
   threads' state word (the one place the two stores
   differ), the relation written down, the wake lists. If
   one breaks structurally: the precedent's way (`whole3_q*`,
