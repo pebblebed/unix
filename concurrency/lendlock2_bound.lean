@@ -28,6 +28,14 @@ listing, on every state reached on at most `MAX_CPUS = 8` CPUs under SC:
 * `move_bounded`: `turnstile_change_pri` (`206..229`) is at most `LEND_MOVE = 24` steps.
 * `woken_within_best`: at priority level `0`, at most `p + 1 + n` releases pass.
 
+What a step is here. The listing's `lend_changed` is a primitive,
+one step (pcs 58, 135, 146, 164, 284, 358). The kernel's body for
+it is `sched_relevel` (scheduler/runqueue3.lean's requeue under a
+run queue's lock, and a look at the CPU a thread runs on), which
+this module does not count: `LEND_SECTION_MAX` bounds the steps of
+this listing, not how long the kernel's walker holds its chain
+locks. That count is owed (Linear PEB-1187).
+
 No sorry, no custom axioms.
 -/
 

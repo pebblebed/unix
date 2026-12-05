@@ -1595,6 +1595,20 @@ the lock's own words and locals) and its one check of the bodies,
     bodies' bounds have their x86-TSO count (adaptive_tso.lean); the
     lending bodies store plainly, so they need a footprint argument
     that is not made.
+  - The walk's section with lend_changed's body (PEB-1187):
+    tenure_bounded and LEND_SECTION_MAX count lend_changed as one
+    step of the walk, a primitive at pcs 58, 135, 146, 164, 284
+    and 358 of lendlock2.lean's listing. In the kernel that step
+    is sched_relevel: a call of sched_requeue_lent, which waits
+    for and holds a run queue's lock, and for a thread found on no
+    queue the look at the CPU it runs on (scheduler/INVARIANTS.md,
+    "WHAT THE LOOK'S CALLER HOLDS"). So no bound here is of how
+    long a walker holds its chain locks in the kernel; it is of
+    the listing's steps. The requeue's call alone has a bound
+    beside the scheduler's loop (scheduler/whole4_jq.lean,
+    LEND_CALL_MAX_OF; PEB-1165); the weighted count that puts it
+    and the look's loads into the section is owed, and no figure
+    for it is written before its theorem.
   - The bound's size (PEB-1141): LEND_SECTION_MAX is exponential in
     the classes. At n = 4, NCLASS = 3, ACQ_MAX 4 S D is about 2.1
     million steps plus 3 * (S + D), and ACQ_CHAIN_MAX about three

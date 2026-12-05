@@ -3764,7 +3764,9 @@ establishes is taken as an axiom by everything that runs after it.
     walk's chain locks (sleep-queue class), preemption off,
     outside every masked stretch (lender_leave has run): in no
     bound here, INTR_OFF_MAX does not move, and the walk's bound
-    (PEB-1165) must count it. smp_send_resched there: one wrmsr,
+    must count it: lendlock2_bound.lean's counts lend_changed as
+    one step, so no bound has the look or the requeue's call yet
+    (Linear PEB-1187). smp_send_resched there: one wrmsr,
     no lock, as sched_stub_wake calls it today from wakers that
     hold a sleep-queue lock with preemption off. Two words beside
     it, test's: ccb.look_sends, added to at each send (this CPU's

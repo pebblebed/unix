@@ -1081,9 +1081,17 @@ WHAT THE LOOK'S CALLER HOLDS: preemption off and its walk's chain
 locks (sleep-queue class), unmasked. Its loads and its one wrmsr
 are inside that hold, once for each requeue of the walk that
 answers 0, in no masked stretch: INTR_OFF_MAX does not move. No
-bound of a chain lock's hold is restated for it here: the walk's
-bound is PEB-1165's, against this listing, and must count at most
-smp_online() + 2 * NPRIO loads, the scan and one wrmsr a hop.
+bound of a chain lock's hold is restated for it here, and none
+covers it. The walk's section bound (concurrency/
+lendlock2_bound.lean, tenure_bounded: LEND_SECTION_MAX) counts
+lend_changed as ONE step, a primitive of lendlock2.lean's listing
+at its six sites; the body the kernel runs there, sched_relevel
+with sched_requeue_lent's wait and section and this look, is in no
+count. That bound is owed (Linear PEB-1187). Against this listing
+it must count, at each lend_changed, the requeue's call (for the
+loop with lenders, whole4_jq.lean's LEND_CALL_MAX_OF) and the
+look's at most smp_online() + 2 * NPRIO loads, the scan and one
+wrmsr. No figure is written here before that theorem.
 Not yet: sched_enqueue_home calls sched_enqueue_lent (G8p), and
 lend_changed is sched_relevel since PEB-1099 (S4), with the lending
 lock its caller since the switch (S5). The loop with
