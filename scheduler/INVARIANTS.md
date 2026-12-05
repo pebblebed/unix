@@ -171,8 +171,10 @@ loop's own lock invariant over the CPUs and the lenders as n + m
 parties), so a lender inside a queue's section and a CPU of the
 loop inside a section of the same queue never coexist, nor two
 lenders (lender_excludes, lenders_exclude). Of the lists, NOT YET
-A THEOREM OF ANY REACHABLE STATE: what is to be proved is written
-down in the joined system's own terms (whole4_lq.lean, QueuesSound:
+A THEOREM OF ANY REACHABLE STATE: what is TO BE PROVED (PEB-1171)
+is written down in the joined system's own terms, as definitions
+with no theorem yet concluding any of them (whole4_lq.lean,
+QueuesSound:
 the lists are lists; the membership words say where a thread is,
 outside two named windows; a lender about to unlink has its thread
 on the list its words name; an enqueue's thread names no queue and

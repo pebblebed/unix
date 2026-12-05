@@ -4,9 +4,11 @@ import scheduler.whole4_lt
 /-!
 # scheduler/whole4_lq.lean
 
-What "the run queues are sound of the loop and a lender together"
-MEANS, in the joined system's own terms (Linear PEB-1171): the
-statements, and no proof of them yet.
+DEFINITIONS OF WHAT IS TO BE PROVED (Linear PEB-1171), and nothing
+else: what "the run queues are sound of the loop and a lender
+together" means, in the joined system's own terms. NOTHING IN THIS
+FILE IS PROVED OF ANY REACHABLE STATE; no theorem here or elsewhere
+yet has one of these definitions as its conclusion.
 
 STATEMENTS ONLY. Every definition here is a proposition about a
 state of scheduler/whole4_la.lean's joined system, written with the
