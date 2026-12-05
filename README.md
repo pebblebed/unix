@@ -967,6 +967,8 @@ Map of the source tree:
                          the boundary pcs listed, not yet done
       whole4_ll.lean     a lender's step and its next call keep
                          R, by runqueue3's own step theorem
+      whole4_lc.lean     the pick and the yield's enqueue keep R:
+                         the seat in step, then its walk on
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

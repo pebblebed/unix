@@ -10,7 +10,8 @@ scheduler/runqueue3.lean's own program (Linear PEB-1171), WRITTEN
 DOWN, and its base case. R is a device of a proof that is not yet
 made: NO STEP OF THE JOINED SYSTEM IS SHOWN TO KEEP IT HERE (the
 loop's frame steps are scheduler/whole4_lf.lean's case, a lender's
-step and next call scheduler/whole4_ll.lean's), and
+step and next call scheduler/whole4_ll.lean's, the pick and the
+yield's enqueue scheduler/whole4_lc.lean's), and
 none of scheduler/whole4_lq.lean's statements is concluded. What is
 proved in this file is `R_init` (the initial state is related to a
 state that has runqueue3's invariant) and `seat_ticket` (the lock
@@ -87,6 +88,12 @@ to one of `x` or none. No role is handed from one seat to another.
     there by `lpath_reach`; a loop's seat is to be kept off it by
     its walks, which pass 63 only with `mode` at most 1 and so go
     on to 151.
+  - ONE CPU A WAKE HAND. R says where a worker's seat is for each
+    CPU that has the thread in a wake hand, and does not say that
+    at most one CPU has. OWED: two clauses, NOT YET IN R: at most
+    one CPU has a given thread in a wake hand; a thread the wake
+    lists hold is in no CPU's hand. Without them the arrival's and
+    the drain's enqueues cannot be shown to keep R.
   - THE WAKE LISTS. A worker's seat is parked exactly while the
     thread is in a waker's hand or on a wake list. Which threads the
     wake lists hold is the wake lists' half of the work; R takes it
@@ -166,7 +173,7 @@ structure LoopSeats (g : Store) (lc N O : Cpu) : Prop where
   /-- The seats have changed places: `O` holds the thread yielded. -/
   oYield : (231 ≤ lc.pc ∧ lc.pc ≤ 236) → Holds lc.id (g "prev" lc.id) O
   /-- In the yield's enqueue, in step: runqueue3's 153 to 186. -/
-  oEnq : (237 ≤ lc.pc ∧ lc.pc ≤ 270) → O.pc = lc.pc + 84 ∧ Corr enqueueLocal EV lc O
+  oEnq : (237 ≤ lc.pc ∧ lc.pc ≤ 270) → O.pc + 84 = lc.pc ∧ Corr enqueueLocal EV lc O
 
 /-- A CPU of the loop has claimed `τ`'s wake and not yet handed it
 on, and where `τ`'s seat `T` then is. -/
