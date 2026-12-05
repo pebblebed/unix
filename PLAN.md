@@ -700,7 +700,8 @@ Linear and `doc/plan-board.html`):
    same-word scan, at most `8 * THREADS_MAX + 4` steps with
    preemption off, is now its largest term (`[PEB-1148]`).
 7. **Priority lending switch (`[PEB-1099]`, switched in; the
-   clean-up's last edits in hand)**: since `f9e9edf` (2026-12-04) the kernel's
+   clean-up's last edits in hand)**: since `f9e9edf`
+   (2026-12-04) the kernel's
    lock is `concurrency/lendlock2.c`, emitted from
    `lendlock2.lean`; `adaptive.c`, `turnstile.c` and their
    generators are gone, `adaptive.lean` and `turnstile.lean`
