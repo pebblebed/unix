@@ -36,7 +36,7 @@ local socket paths, more networking) are filed in Linear and held.
 **Main is gated, with one fault seen four times and not
 yet explained** (priority lending on since `f9e9edf`,
 2026-12-04; the whole gate last run here on `8991f3e`,
-clean, and `5c917a6` over it is the same kernel bytes. The
+clean, and `0852c75` over it is the same kernel bytes. The
 fault, `[PEB-1168]`: about one plain boot in 1,500 on one
 machine, 0 in 480 on another; one child of
 init's eight-process step does not finish, and in the one
@@ -274,10 +274,14 @@ carry) when used.
   `94cfdf0`: `LockInv` over the n + m parties, so a lender
   and a CPU are never in one queue's section together, nor
   two lenders; the lender's 69 as a rank's ceiling, not yet
-  a tenure). The route, which a one-day spike says stands
-  for what a day could test (`whole4_ls`: in the 136 pcs
-  where the loop touches the lists its step is
-  `runqueue3`'s on renamed locals, a theorem): a
+  a tenure); and, `94375ac`, what is to be proved, as
+  definitions only with no stand-in in them (`whole4_lq`;
+  its lists still lack the tail and back-link words, to
+  be added), beside the route's one technical turn
+  (`whole4_ls`: in the 136 pcs where the loop touches the
+  lists its step is `runqueue3`'s on renamed locals, a
+  theorem). The route, which a one-day spike says stands
+  for what a day could test: a
   simulation of the joint system onto `runqueue3`'s own
   program on the same store, the loop's roles carried by
   stand-ins, so that `runqueue3`'s `Inv` holds of the
