@@ -176,7 +176,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-12-05, 04:37 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-12-05, 04:42 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>34</b><span>items built, 9 with open parts</span></div>
     <div class="stat"><b>2</b><span>rows in flight, of 37 open (73 pieces of work)</span></div>
@@ -345,7 +345,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <div class="rows">
 <div class="row wide" id="row-Y1"><span class="code">Y1</span><ol class="chain">
 <li class="card landed"><h4>Theorems that name a program counter by number, restated through the contract&#x27;s map (PEB-1125, first piece)</h4><p>LANDED 28 November. Every statement that named a pc of a client&#x27;s program by its number is restated through the contract&#x27;s map. Measured against three changes to the lock&#x27;s code (the head of acquire, inside its loop, the release): no hand-written line above the lock breaks, and four generated files are rewritten by one command. The contract&#x27;s pin gained one declaration and changed none.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span><span class="fly">landed</span></div></li>
-<li class="card ready"><h4>x86-TSO theorems from the abstract listing (PEB-1125, second piece)</h4><p>Each client&#x27;s x86-TSO theorem is checked today by evaluating its whole listing with the lock&#x27;s code inside it. One statement about the lock&#x27;s code, proved once, would give every client&#x27;s. Sized at three to four days. Not started.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span><span class="start">can start</span></div></li>
+<li class="card ready"><h4>x86-TSO theorems from the abstract listing (PEB-1125, second piece)</h4><p>Each client&#x27;s x86-TSO theorem is checked today by evaluating its whole listing with the lock&#x27;s code inside it. One statement about the lock&#x27;s code, proved once, would give every client&#x27;s. SCOPED 5 December, not started, and larger than the three to four days first written. The eleven theorems are of the old lock, whose code never writes memory plainly; the lending lock now in the kernel does, so no client&#x27;s proof carries over by renaming. Three pieces: (A) the lending lock&#x27;s own proof under x86&#x27;s memory model, for the code the kernel links (PEB-1140; weeks); (B) one theorem that joins a client&#x27;s proof to the lock&#x27;s (4 to 6 days once A is stated); (C) each client&#x27;s proof restated over its short abstract program (10 to 12 days). C needs neither A nor B if done against the old lock&#x27;s contract, so it can go first and to a separate session. Cost to be said: the carried theorems hold for at most eight CPUs, where today&#x27;s hold for any number.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span><span class="start">can start</span></div></li>
 </ol></div>
 <div class="row wide" id="row-Y2"><span class="code">Y2</span><ol class="chain">
 <li class="card landed"><h4>Priority lending, stage 1: the lending lock&#x27;s code meets the present contract (PEB-1098)</h4><p>LANDED 28 November. It is a theorem (lending_behind) that the real lending acquire and release, 229 and 115 instructions, do to a caller exactly what the contract says: they change the owner word at three instructions, which are the contract&#x27;s own, everything else they do touches only state that is the lock&#x27;s, and they never touch the interrupt flag. As written the model missed by one instruction in each body and shared variable names with every one of the lock&#x27;s fourteen users; both were mended by renaming on the lock&#x27;s side, with no change to the contract or its pin. Thirteen users pass the one mechanical check as they are; the fourteenth needs two lines at the switch. The build&#x27;s seal check now lists 50 modules that can see the present lock&#x27;s code, where it listed 86. No C changed and the kernel image is identical; lending is still off. Not run: the build of everything above the lock with the lending lock in its place.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-lock">adaptive lock, its clients</span><span class="fly">landed</span></div></li>
@@ -558,7 +558,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (567 lines)</summary>
+  <details class="archive"><summary>Show the handoff (575 lines)</summary>
   <pre class="handoff">HANDOFF, 2026-12-02
 -------------------
 
@@ -1118,9 +1118,17 @@ Linear and `doc/plan-board.html`):
    lender&#x27;s requeue keeps the pass&#x27;s ranking is proved
    (`[PEB-1165]`). `[PEB-1141]` before its bounds are cited.
 8. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
-   proofs from the abstract lock contract rather than inlined listings;
-   a precondition of the lending switch (the lending lock stores
-   plainly, see `[PEB-1099]`).
+   proofs from the abstract lock contract rather than inlined listings.
+   The eleven are of the previous lock&#x27;s bodies, which never
+   store plainly; the lending bodies do, so nothing carries
+   by renaming. Scoped 2026-12-05, not started: (A) the
+   lending lock&#x27;s own x86-TSO footprint for the bodies the
+   kernel links (`[PEB-1140]`, weeks); (B) one composition
+   theorem beside `lending_client` (4 to 6 days after A&#x27;s
+   statement); (C) each client&#x27;s footprint over its abstract
+   program (10 to 12 days; needs neither A nor B if done
+   against the previous contract, so it can go first). The
+   carried theorems inherit at most MAX_CPUS CPUs.
 9. **More contracts &amp; core emission (`[PEB-1123]`, `[PEB-1111]`,
    `[PEB-1118]`)**: contracts for `vnode_get`/`vnode_put`, thread
    identity join, emit `mm` locking skeletons from `proc/mm_calls.lean`,

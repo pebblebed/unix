@@ -583,9 +583,17 @@ Linear and `doc/plan-board.html`):
    lender's requeue keeps the pass's ranking is proved
    (`[PEB-1165]`). `[PEB-1141]` before its bounds are cited.
 8. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
-   proofs from the abstract lock contract rather than inlined listings;
-   a precondition of the lending switch (the lending lock stores
-   plainly, see `[PEB-1099]`).
+   proofs from the abstract lock contract rather than inlined listings.
+   The eleven are of the previous lock's bodies, which never
+   store plainly; the lending bodies do, so nothing carries
+   by renaming. Scoped 2026-12-05, not started: (A) the
+   lending lock's own x86-TSO footprint for the bodies the
+   kernel links (`[PEB-1140]`, weeks); (B) one composition
+   theorem beside `lending_client` (4 to 6 days after A's
+   statement); (C) each client's footprint over its abstract
+   program (10 to 12 days; needs neither A nor B if done
+   against the previous contract, so it can go first). The
+   carried theorems inherit at most MAX_CPUS CPUs.
 9. **More contracts & core emission (`[PEB-1123]`, `[PEB-1111]`,
    `[PEB-1118]`)**: contracts for `vnode_get`/`vnode_put`, thread
    identity join, emit `mm` locking skeletons from `proc/mm_calls.lean`,
