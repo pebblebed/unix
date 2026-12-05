@@ -104,7 +104,7 @@ when off its rest, and the question does not arise.
   - QUEUE. A seat's choice of a queue is `choose q < 16`. The
     loop's is `eq` (the CPU's number, or that plus MAX_CPUS = 8) at
     an enqueue, and `q` (`me + 8`, `me`, or `(me + off) % nc`) at a
-    pick: below 16 with at most MAX_CPUS CPUs. PROVED, whole4_lo.lean,
+    pick: below 16 with at most NCPU (4) CPUs. PROVED, whole4_lo.lean,
     `more_jreach` (`eq` at the enqueues' first pcs, `q` through the
     pick's rounds).
   - BASE. Both sides choose it below NPRIO with one value: nothing

@@ -79,6 +79,8 @@ is scheduler/wakebatch_irq.lean's (`spin_awaits`: the link's pusher
 is a CPU that can move) under the discipline scheduler/INVARIANTS.md
 states as "Stub wake is safe and bounded", where the model's
 fairness stands in for the machine; nothing here rests on more.
+The drain's masked wait on a store made with interrupts on is
+filed as Linear PEB-1174.
 -/
 
 set_option warningAsError true

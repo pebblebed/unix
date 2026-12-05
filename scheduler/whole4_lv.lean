@@ -67,7 +67,7 @@ has); it writes a word neither listing reads.
     loop_view_boot   the boot's write is to an idle thread's state
 
     loop_view_reach, loop_frame_reach   the same two of every
-                     reachable joint state at most MAX_CPUS CPUs,
+                     reachable joint state at most NCPU CPUs,
                      the hypotheses discharged by
                      scheduler/whole4_lz.lean (`no_idle_listed`)
                      and whole4_lo.lean, whole4_li.lean

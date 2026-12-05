@@ -83,7 +83,7 @@ variable {n m : Nat}
 
 /-! ## The mask -/
 
-/-- The ids the idle threads have at MAX_CPUS CPUs: CPU `k`'s is
+/-- The ids the idle threads have at NCPU CPUs: CPU `k`'s is
 `k + 1`. A worker's id is above them (scheduler/loop.lean). -/
 def Idle (τ : Nat) : Prop := 1 ≤ τ ∧ τ ≤ Scheduler.Loop.NCPU
 
@@ -341,7 +341,7 @@ theorem boot_jreach {x : Joint n m} (h : JReach x) : IdsOK x.p ∧ BootInv x.p �
     | lender j v _ => exact ih
     | call j _ => exact ih
 
-/-- At boot, in a reachable state of at most MAX_CPUS CPUs, the
+/-- At boot, in a reachable state of at most NCPU CPUs, the
 thread written is an idle thread. -/
 theorem boot_idle (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JReach x) (k : Fin n)
     (hp : (x.p.cpu k).pc = 3) : Idle ((x.p.cpu k).l "self") := by

@@ -991,6 +991,8 @@ Map of the source tree:
       whole4_lj.lean     every reachable state of the loop with
                          lenders has a related state with
                          runqueue3's invariant (rel_jreach)
+      whole4_lh.lean     QueuesSound of every reachable state of
+                         the loop with lenders (queues_sound)
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

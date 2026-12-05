@@ -37,7 +37,7 @@ its `qof` as 0, so `lquiet_step` applies to it).
 
 `P τ := ¬ Idle τ`, of no state. True of 0; never becomes false;
 and the woken thread at 28 is 5 to 12 (scheduler/whole4_lo.lean,
-`more_jreach`), above the idle ids at MAX_CPUS CPUs. The pending
+`more_jreach`), above the idle ids at NCPU CPUs. The pending
 link (65) is no idle id, so the W-typed `wnext` names none either.
 A lender's `t` BEFORE its look may be an idle thread and the
 theorem says nothing against it: it says that such a lender's two
@@ -426,7 +426,7 @@ theorem prep_jreach {x : Joint n m} (h : JReach x) : PrepInv x.p := by
     | call j _ => exact ih
 
 /-- **THE CONTEXT SWITCHED TO IS PREPARED**: in every state the loop
-reaches with lenders beside it, at most MAX_CPUS CPUs, a CPU at the
+reaches with lenders beside it, at most NCPU CPUs, a CPU at the
 switch has the context of the thread it switches to at the entry. -/
 theorem switch_prepared (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JReach x)
     (k : Fin n) (hp : (x.p.cpu k).pc = 216) :

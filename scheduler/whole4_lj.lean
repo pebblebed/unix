@@ -7,7 +7,7 @@ import scheduler.whole4_lg
 THE RUN QUEUES' RELATION OF EVERY REACHABLE STATE (Linear
 PEB-1171): the cases of "every step keeps R" put together.
 
-    rel_jreach   n ≤ MAX_CPUS, any number m of lenders, `x` a state
+    rel_jreach   n ≤ NCPU (4), any number m of lenders, `x` a state
                  the loop with the lenders beside it reaches
                  (scheduler/whole4_la.lean, `JReach`)
                  ⟹ there are a witness `L` of the wake words and
@@ -23,9 +23,11 @@ lists: scheduler/whole4_lq.lean's `QueuesSound` is to be read off
 `RunQueue3.Inv S` through R, and THAT IS NOT DONE HERE. `S` is a
 state having the invariant, not a state runqueue3's program
 reaches from its own start (scheduler/whole4_lr.lean, "What S
-is"). The bound on the CPUs is the loop's: the per-CPU queue
-indices are below 16 only with at most MAX_CPUS CPUs
-(scheduler/whole4_lo.lean).
+is"). The bound on the CPUs, NCPU = 4 (scheduler/loop.lean), is
+the loop model's: the facts of the loop's locals this rests on
+(scheduler/whole4_lo.lean, `more_jreach`) are proved with a CPU's
+number below 4. The kernel's MAX_CPUS is 8; nothing here is of
+more than four CPUs.
 
 ## The induction
 
@@ -34,8 +36,12 @@ initial state with the lenders at their choice, `R_init`. A step:
 
   - of the loop (`rel_step`): the wake words' invariant takes the
     step with its witness (`JW_stepL`, its hypothesis from
-    `fresh_of_R`), and a decided cover of the 284 pcs (`cover`)
-    sends the pc to its case:
+    `fresh_of_R`), and a cover of the 284 pcs sends the pc to its
+    case. The cover is DECIDED: `cover_tbl`, by `decide +kernel`,
+    says of every pc below 284 that it is a frame pc or one of the
+    ranges and pcs listed; no case theorem carries a hypothesis
+    beyond reachability, the wake words' invariant, runqueue3's
+    invariant of the related state and R.
       126 frame pcs            R_frame       whole4_lf.lean
       the four stretches       R_pick, R_yield, R_arrive, R_drain
                                and each one's _rel; whole4_lc.lean
@@ -47,7 +53,8 @@ initial state with the lenders at their choice, `R_init`. A step:
     A pc past the listing's end is a frame pc (the step is none).
     Off 78 and 91 the case keeps R for the wake lists' set as it
     was, and the set is the same after (`wk_other`, `wk_132`).
-  - of a lender (`R_lstep`), which writes neither wake word
+  - of a lender (`R_lstep`; the lender's two cases are in the
+    induction itself, `rel_jreach`), which writes neither wake word
     (`lender_wake`, decided of runqueue3's listing on the lender's
     path), so the wake words' invariant stands (`JW_of_g`);
   - a lender's next call (`R_lcall`).
@@ -172,7 +179,7 @@ theorem rel_step (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x
 
 /-- **THE RUN QUEUES' RELATION, OF EVERY REACHABLE STATE.** Every
 state the loop reaches with any number of lenders beside it, on at
-most MAX_CPUS CPUs, has a witness of its wake words and a related
+most NCPU (4) CPUs, has a witness of its wake words and a related
 state of runqueue3's program that has runqueue3's invariant. -/
 theorem rel_jreach (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JReach x) : QRel x := by
   induction h with

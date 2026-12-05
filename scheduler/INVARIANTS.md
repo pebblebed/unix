@@ -216,7 +216,7 @@ queue's lock shown to be of the same tickets under it (seat_ticket);
 in whole4_lr.lean NO
 STEP IS YET SHOWN TO KEEP R. Three facts of the loop that R needs
 are proved of every reachable state of the two together, at most
-MAX_CPUS CPUs (whole4_lo.lean, more_jreach): the wake's thread is 5
+NCPU CPUs (whole4_lo.lean, more_jreach): the wake's thread is 5
 to 12 at its compare-and-swap; the queue index is below 16 where a
 stretch takes its lock (eq at an enqueue's first pc, q through the
 pick's rounds); current[k] is not 0 but between the block's two
@@ -311,11 +311,23 @@ has a theorem that the step keeps "some state with runqueue3's
 invariant is related by R" (whole4_lf.lean lists the boundary pcs
 with their theorems). AND THE CASES ARE PUT TOGETHER
 (whole4_lj.lean, rel_jreach): every state the loop reaches with
-any number of lenders beside it, on at most MAX_CPUS CPUs, has a
+any number of lenders beside it, on at most NCPU = 4 CPUs, has a
 witness of its wake words and a related state of runqueue3's
-program that has runqueue3's invariant. What is missing between
-this and QueuesSound: the reading of QueuesSound's six statements
-off runqueue3's invariant through R. No seat of the related state ever
+program that has runqueue3's invariant. AND QueuesSound IS READ
+OFF IT (whole4_lh.lean, queues_sound): of every state the loop
+reaches with any number of lenders beside it, at most NCPU = 4
+CPUs, NWORK = 8 worker threads, NPRIO = 4, the six statements of
+whole4_lq.lean hold, each through the clauses of runqueue3's
+invariant its header names. One of the six was changed first: an
+enqueue has its thread "in hand" (enqHand) up to its RUNNABLE
+store and no longer through its release, one pc on, where
+runqueue3's invariant says nothing; so at an enqueue's release the
+six do not say that no second enqueue, pick or lender has the same
+thread (the queue's lock excludes it: read, not proved), and they
+do say the thread is RUNNABLE there if it is on a list. One part
+is not read off the related state: an idle thread is never
+RUNNABLE, proved of the loop itself (idle_state), the related
+state's view erasing those words. No seat of the related state ever
 steps at runqueue3's pc 72, whose word the view leaves out: each
 case names the pcs its seats step at (whole4_lr.lean says where).
 Also of the loop alone, each one:

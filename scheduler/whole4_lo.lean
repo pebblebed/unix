@@ -54,7 +54,7 @@ bound proved holds either way.
 ## What it rests on
 
 `OwnWords` and `IdsOK` of the state (scheduler/whole4_lw.lean,
-whole4_li.lean), saved contexts at the entry, and at most MAX_CPUS
+whole4_li.lean), saved contexts at the entry, and at most NCPU
 CPUs (a CPU's number below 4). One decided table of the loop's
 listing (`more_tbl`): off forty-one pcs taken one by one, an
 instruction is plain, enters no clause's range from outside it,
@@ -357,7 +357,7 @@ theorem moreInv_lstep {x : Joint n m} (h : MoreInv x.p) (j : Fin m) (v : Nat)
   intro k
   exact (h k).of_g (keep _ chk.1.1.1 _) (keep _ chk.1.1.2 _) (keep _ chk.1.2 _)
 
-/-- **Of every state the joined system reaches**, at most MAX_CPUS
+/-- **Of every state the joined system reaches**, at most NCPU
 CPUs. -/
 theorem more_jreach (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JReach x) :
     MoreInv x.p := by

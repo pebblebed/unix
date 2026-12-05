@@ -24,8 +24,8 @@ says so there and scheduler/INVARIANTS.md cites that file.
     on a list          `Q i`, the witness of list `i = q * NPRIO + p`
     in an enqueue      a CPU of the loop inside one of its three
                        enqueues with the thread in `et`: from the
-                       choice of the thread to the release
-                       (`enqHand`; sites 35..73, 95..133, 232..270,
+                       choice of the thread to its RUNNABLE store
+                       (`enqHand`; sites 35..72, 95..132, 232..269,
                        each from the pc after `et` is set)
     popped             a CPU of the loop that has unlinked the head
                        in its pick and not yet released (`popHand`,
@@ -79,6 +79,30 @@ Of an EMPTY list neither says anything of `qtail`, and nor does
 `QOK`: the pick that empties a list leaves the tail word as it was,
 and every reader of `qtail` has first read a head that is not NONE.
 
+## Changed after it was first written (5 December 2026)
+
+`enqHand` first ran "to the release": 35..73, 95..133, 232..270. It
+now ends one pc sooner at each site, at the RUNNABLE store: 35..72,
+95..132, 232..269. scheduler/runqueue3_inv.lean's own `enq`, which
+this stands on, is runqueue3's 152..185 with the release (186)
+outside it; the first form was one pc wider than its source, and
+runqueue3's invariant has no clause at the release from which the
+wider form could be read.
+
+WHAT IS NO LONGER SAID. At the release instruction of an enqueue
+(73, 133, 270), S6 does not say that no second enqueue, pick or
+lender has the same thread in hand. S5's second clause says MORE
+than before: at those pcs the thread is RUNNABLE (its excuse is one
+pc shorter at each site).
+
+WHY THE MACHINE EXCLUDES IT (READ, NOT PROVED): the releasing CPU
+holds the queue's lock until that instruction; the thread is on
+that queue's list and RUNNABLE; so no wake's compare-and-swap wins
+it, and no pick or lender reaches it without the lock. The release
+writes the lock word only: every store an enqueue makes to the
+thread's words and to the list is at or before the last pc of
+`enqHand`. No other definition of this file changed with this.
+
 ## The thread 0
 
 THREAD_NONE is 0 and no thread. `popHand` says `τ ≠ 0` itself, as
@@ -105,9 +129,10 @@ def JNxt (x : Joint n m) (a b : Nat) : Prop := x.p.g "qnext" a = b
 /-! ## Where a party is -/
 
 /-- A CPU of the loop inside an enqueue of `τ`, at any of the three
-sites, from the thread's choice to the release. -/
+sites, from the thread's choice to its RUNNABLE store (the release,
+one pc on, is outside: the header says why). -/
 def enqHand (c : Cpu) (τ : Nat) : Prop :=
-  c.l "et" = τ ∧ ((35 ≤ c.pc ∧ c.pc ≤ 73) ∨ (95 ≤ c.pc ∧ c.pc ≤ 133) ∨ (232 ≤ c.pc ∧ c.pc ≤ 270))
+  c.l "et" = τ ∧ ((35 ≤ c.pc ∧ c.pc ≤ 72) ∨ (95 ≤ c.pc ∧ c.pc ≤ 132) ∨ (232 ≤ c.pc ∧ c.pc ≤ 269))
 
 /-- The same before its exchange of `qof`: the thread is chosen and
 the queue's lock asked for or held, nothing of the thread written. -/
@@ -198,9 +223,10 @@ def EnqueueFresh (x : Joint n m) (Q : Nat → List Nat) : Prop :=
   ∀ k τ, enqBefore (x.p.cpu k) τ → x.p.g "qof" τ = 0 ∧ ∀ i, τ ∉ Q i
 
 /-- S5. RUNNABLE IS ON A LIST, POPPED OR BEING MOVED; and a thread
-on a list, its enqueue done, is RUNNABLE. (An enqueue links before
-it stores the state: the three pcs after the link at each site are
-the excuse.) -/
+on a list, no enqueue having it in hand, is RUNNABLE. (An enqueue
+links before it stores the state: the pcs from the link to the
+RUNNABLE store at each site are the excuse, and `enqHand` covers
+them.) -/
 def RunnableOK (x : Joint n m) (Q : Nat → List Nat) : Prop :=
   (∀ τ, x.p.g "state" τ = Threads.RUNNABLE →
      (∃ i, τ ∈ Q i) ∨ (∃ k, popHand (x.p.cpu k) τ) ∨ ∃ j, lenderMoving (x.ag j) τ) ∧
@@ -221,8 +247,9 @@ def OnePlace (x : Joint n m) (Q : Nat → List Nat) : Prop :=
   (∀ k k' τ, enqHand (x.p.cpu k) τ → ¬ popHand (x.p.cpu k') τ)
 
 /-- **The statement of PEB-1171's queue half**: some witness of the
-lists makes all six hold. To be proved of every state the joined
-system reaches; NOT PROVED HERE. -/
+lists makes all six hold. Not proved in this file; of every state
+the joined system reaches at no more than NCPU CPUs it is
+scheduler/whole4_lh.lean's `queues_sound`. -/
 def QueuesSound (x : Joint n m) : Prop :=
   ∃ Q : Nat → List Nat,
     ListsOK x Q ∧ WordsOK x Q ∧ LenderFinds x Q ∧ EnqueueFresh x Q ∧ RunnableOK x Q ∧ OnePlace x Q

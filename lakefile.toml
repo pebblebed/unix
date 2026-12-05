@@ -573,6 +573,7 @@ roots = [
   "scheduler.whole4_w",
   "scheduler.whole4_lg",
   "scheduler.whole4_lj",
+  "scheduler.whole4_lh",
   "scheduler.whole4_wait",
   "scheduler.whole4_checked",
   "scheduler.whole4_r",
