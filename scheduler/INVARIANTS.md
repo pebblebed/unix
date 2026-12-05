@@ -160,13 +160,11 @@ THEOREM OF THE TWO TOGETHER, at no more than NCPU = 4 CPUs, NWORK
 = 8 worker threads, NPRIO = 4, any number of lenders
 (whole4_lh.lean, queues_sound; the paragraphs below say how). What
 remains unproved of the two together: more than four CPUs (the
-kernel's MAX_CPUS is 8); that no thread is in two places over all
-its places (the six are of the queues' lists and the three hands at
-them; for a running thread, a waker's hand and the wake lists the
-statement is whole4_lu.lean's, which says where its theorem
-stands); that every thread is in AT LEAST one place (only a
-RUNNABLE thread is said to be); what the six do not say at an
-enqueue's release (below); and every bound and liveness theorem
+kernel's MAX_CPUS is 8); that every thread is in AT LEAST one
+place (only a RUNNABLE thread is said to be; for WAKING, RUNNING
+and BLOCKED threads the statements are whole4_lu.lean's P5 and P6,
+not counted as proved on this page yet); what the six do not say at
+an enqueue's release (below); and every bound and liveness theorem
 ("With lending on", PEB-1165).
 The joint system is scheduler/whole4_la.lean (n CPUs of the loop,
 m lenders on the requeue's path, one store). Proved of it so far:
@@ -214,11 +212,17 @@ lock excludes it: read, not proved). ONE PART IS NOT READ OFF THE
 RELATED STATE: that an idle thread is never RUNNABLE is proved of
 the loop itself (idle_state), the related state's view of the store
 erasing those words. A RUNNING THREAD, A WAKE'S HAND AND THE WAKE
-LISTS: that no thread is in two of these or in one of them and at
-the queues is stated in the loop's own words in whole4_lu.lean
-(four statements; its header says where the theorem stands) and is
-not counted as proved on this page yet. That a drain's wait on a pending wake link ends is not
-part of this (wakebatch_irq.lean, spin_awaits; "Stub wake is safe
+LISTS: that no thread is in two of these, or in one of them and at
+the queues, is A THEOREM too, at the same four numbers
+(whole4_lu.lean's four statements in the loop's own words;
+whole4_lm.lean, one_place_all: each place has a seat of the
+related state that owns the thread, and an owner is one seat). It
+is AT MOST one place, but for the overlaps whole4_lu.lean names.
+AT LEAST one (a WAKING or RUNNING thread that is not idle is
+somewhere, a BLOCKED one nowhere) is stated there as P5 and P6,
+with whole4_lm.lean's placed_all, and is not counted as proved on
+this page yet. That a drain's wait on a pending wake link ends is
+not part of this (wakebatch_irq.lean, spin_awaits; "Stub wake is safe
 and bounded" below; PEB-1174).
 Also of the loop alone, each one:
 the pass's bound and SCHED_MAX_C and INTR_OFF_MAX with it

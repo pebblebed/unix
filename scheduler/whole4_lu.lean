@@ -5,11 +5,12 @@ import scheduler.whole4_w
 /-!
 # scheduler/whole4_lu.lean
 
-NO THREAD IN TWO PLACES, BEYOND THE QUEUES (Linear PEB-1171): what
-is said of a thread a CPU is running, a thread in a waker's or a
-drain's hand and a thread the wake lists hold, with lenders beside
-the loop. STATEMENTS ONLY, as scheduler/whole4_lq.lean's are; the
-theorem is scheduler/whole4_lm.lean's `one_place_all`. Each is a
+NO THREAD IN TWO PLACES, BEYOND THE QUEUES, AND A WAKING OR RUNNING
+THREAD IN ONE, A BLOCKED THREAD IN NONE (Linear PEB-1171): what is said of a thread a CPU is
+running, a thread in a waker's or a drain's hand and a thread the
+wake lists hold, with lenders beside the loop. STATEMENTS ONLY, as
+scheduler/whole4_lq.lean's are; the theorems are
+scheduler/whole4_lm.lean's `one_place_all` and `placed_all`. Each is a
 predicate of a state of scheduler/whole4_la.lean's joined system,
 written with the loop's pcs, locals and words and the wake words'
 witness, and with nothing a proof introduces to reach it (no seat,
@@ -71,18 +72,61 @@ A waker's hand and an enqueue's hand overlap on ONE CPU, at 35..39
 and 95..99 (the thread is chosen for the enqueue, the enqueue not
 entered): P2 says the two are that CPU's.
 
+## At least one place
+
+P1 to P4 and scheduler/whole4_lq.lean's S6 are AT MOST ONE PLACE:
+no thread is in two. P5 (`Somewhere`) is AT LEAST ONE, of a thread
+that is not an idle thread and whose state word is WAKING or
+RUNNING:
+
+    WAKING    in some CPU's wake hand, or on the wake lists, or in
+              some CPU's enqueue's hand
+    RUNNING   held by some CPU, or in some CPU's pick's hand with
+              its claim made (181, 182), or in some CPU's enqueue's
+              hand (a yield's), or one of the two below
+
+scheduler/whole4_lq.lean's S5 says it of a RUNNABLE thread (on a
+list, in a pick's hand or a lender's). So with P5 every thread
+that is not idle and not BLOCKED is in at least one place, and by
+P1 to P3 and S6 in no two, but for the overlaps those name: one
+CPU's wake hand and its enqueue's hand at 35..39 and 95..99; one
+CPU's held thread and its enqueue's hand at 232..236; and an
+enqueue's hand with the list it has linked the thread into, from
+the link to the RUNNABLE store.
+
+P5's RUNNING has two places the machine does not use: a wake's hand
+past the base's store (32..39, 76..78, 94..99) and the wake lists.
+A thread there is WAKING in the machine. The proof cannot say so:
+the invariant it reads (runqueue3's, of a related state) says of a
+thread about to be enqueued only that it is WAKING or RUNNING, a
+woken thread and a yielded one alike. "A thread in a wake's hand or
+on the wake lists is WAKING" is a statement of its own and is NOT
+PROVED; with it the two places go.
+
 ## What this does not say
 
-These statements, and scheduler/whole4_lq.lean's S6, are AT MOST
-ONE PLACE: no thread is in two. They do not say AT LEAST ONE: that
-a WAKING thread is in some wake's hand, on a wake list or in an
-enqueue, or that a RUNNING worker is held by some CPU. Of the
-places named, only S5 says "at least" (a RUNNABLE thread is on a
-list, popped or being moved). A thread whose state word says it is
-somewhere and that is nowhere is not excluded by this file.
+Nothing of a thread that is somewhere and is never served: that a
+thread on a wake list is drained, one on a run queue's list picked,
+is liveness (Linear PEB-1165), not this file's.
 
-Nor do they say that a running worker's state word is RUNNING, or
-that a held thread is in one of `current`, `prev`, `next` only.
+Nothing of idle threads (ids 1 to NCPU) but P4: P5 leaves them out,
+and an idle thread is in no place when its CPU runs it.
+
+Nothing of more than NCPU = 4 CPUs.
+
+Of the state word and the place, what is and is not said:
+
+    RUNNABLE  <=>  on a list, popped or moved (S5, both ways, with
+                   its excuse)
+    WAKING    ==>  hand, wake lists or enqueue (P5)
+    RUNNING   ==>  five places, two of them slack (P5)
+    BLOCKED   ==>  no place (P6)
+    NOT SAID: a thread in a wake's hand or on the wake lists is
+    WAKING; a thread a CPU holds is RUNNING. (By P6 and
+    `apart_not_runnable` it is neither BLOCKED nor RUNNABLE.)
+
+Nor that a held thread is in one of `current`, `prev`, `next`
+only.
 -/
 
 set_option warningAsError true
@@ -184,5 +228,49 @@ def OnePlaceAll (x : Joint n m) : Prop :=
     (ListsOK x Q ∧ WordsOK x Q ∧ LenderFinds x Q ∧ EnqueueFresh x Q ∧ RunnableOK x Q ∧
       OnePlace x Q) ∧
     JW x.p L ∧ WakeApart x Q L ∧ HandApart x Q L ∧ HeldApart x Q L ∧ IdleOwn x
+
+/-- P5. A WAKING OR RUNNING THREAD THAT IS NOT AN IDLE THREAD IS
+SOMEWHERE. WAKING: in some CPU's wake hand, on the wake lists or in
+some CPU's enqueue's hand. RUNNING: held by some CPU, in some CPU's
+pick's hand with its claim made, or in some CPU's enqueue's hand,
+or one of two more.
+
+FOR A RUNNING THREAD THE LAST TWO DISJUNCTS (a wake's hand past the
+base's store; the wake lists) ARE PLACES THE MACHINE NEVER USES FOR
+IT. They are kept because "a thread in a wake's hand past the
+base's store or on the wake lists is WAKING" is NOT PROVED of the
+joined system. -/
+def Somewhere (x : Joint n m) (L : Lists n) : Prop :=
+  ∀ τ, Scheduler.Loop.NCPU < τ →
+    (x.p.g "state" τ = Threads.WAKING →
+      (∃ k, wakeHand (x.p.cpu k) τ) ∨ onWake x L τ ∨ ∃ k, enqHand (x.p.cpu k) τ) ∧
+    (x.p.g "state" τ = Threads.RUNNING →
+      (∃ k, cpuHolds x.p.g (x.p.cpu k) τ) ∨
+      (∃ k, popHand (x.p.cpu k) τ ∧ 181 ≤ (x.p.cpu k).pc) ∨
+      (∃ k, enqHand (x.p.cpu k) τ) ∨
+      (∃ k, wakeHand (x.p.cpu k) τ ∧ 32 ≤ (x.p.cpu k).pc) ∨ onWake x L τ)
+
+/-- P6. A BLOCKED THREAD THAT IS NOT AN IDLE THREAD IS IN NO PLACE:
+on no run queue's list, not held by the wake lists, in no wake's,
+enqueue's or pick's hand, held by no CPU, moved by no lender. This
+is what a wake's compare-and-swap that wins finds. (A thread never
+created reads BLOCKED too, and is in no place.) -/
+def BlockedNowhere (x : Joint n m) (Q : Nat → List Nat) (L : Lists n) : Prop :=
+  ∀ τ, Scheduler.Loop.NCPU < τ → x.p.g "state" τ = Threads.BLOCKED →
+    (∀ i, τ ∉ Q i) ∧ ¬ onWake x L τ ∧
+    (∀ k, ¬ wakeHand (x.p.cpu k) τ ∧ ¬ enqHand (x.p.cpu k) τ ∧ ¬ popHand (x.p.cpu k) τ ∧
+      ¬ cpuHolds x.p.g (x.p.cpu k) τ) ∧
+    ∀ j, ¬ lenderMoving (x.ag j) τ
+
+/-- **The statement, with "at least"**: `OnePlaceAll`'s ten, P5 and
+P6, of the same two witnesses. Not proved in this file; of every state
+the joined system reaches at no more than NCPU CPUs it is
+scheduler/whole4_lm.lean's `placed_all`. -/
+def PlacedAll (x : Joint n m) : Prop :=
+  ∃ (Q : Nat → List Nat) (L : Lists n),
+    (ListsOK x Q ∧ WordsOK x Q ∧ LenderFinds x Q ∧ EnqueueFresh x Q ∧ RunnableOK x Q ∧
+      OnePlace x Q) ∧
+    JW x.p L ∧ WakeApart x Q L ∧ HandApart x Q L ∧ HeldApart x Q L ∧ IdleOwn x ∧
+    Somewhere x L ∧ BlockedNowhere x Q L
 
 end Scheduler.Whole4

@@ -69,15 +69,16 @@ Said here because a reader meets it here; scheduler/INVARIANTS.md,
     words say, an enqueue's thread names no queue and is on no
     list, RUNNABLE is on a list or in a pick's or a lender's hand,
     and no thread is in two of the queues' hands. What that is
-    NOT: of more than four CPUs (the kernel's MAX_CPUS is 8); a
-    statement that no thread is in two places over ALL its places
-    (S6 is of the three hands at the queues; for a running thread,
-    one in a waker's hand and one on a wake list the statement is
-    scheduler/whole4_lu.lean's, which says where its theorem
-    stands); that every thread is in AT LEAST one place (only a
-    RUNNABLE thread is said to be, by S5); and anything at an
+    NOT: of more than four CPUs (the kernel's MAX_CPUS is 8);
+    that every thread is in AT LEAST one place (only a RUNNABLE
+    thread is said to be, by S5; for WAKING, RUNNING and BLOCKED
+    threads the statements are scheduler/whole4_lu.lean's P5 and
+    P6, which says where their theorem stands); and anything at an
     enqueue's release instruction about a second hand
-    (scheduler/whole4_lq.lean, "Changed").
+    (scheduler/whole4_lq.lean, "Changed"). NO THREAD IN TWO PLACES
+    OVER ALL ITS PLACES (a running thread, a waker's hand and the
+    wake lists with the queues' three hands) is proved too, at the
+    same numbers: scheduler/whole4_lm.lean, `one_place_all`.
   - Every bound and every liveness theorem of the loop: the pass's
     (`pass_bounded`, and SCHED_MAX_C and INTR_OFF_MAX with it;
     PEB-1165), fairness, the tick's, root liveness, `prio_bounded`,

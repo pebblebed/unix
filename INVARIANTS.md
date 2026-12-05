@@ -170,9 +170,10 @@ what the count needs of the locks a CPU holds); lending off; the
 hardware's terms. SINCE THE LENDING SWITCH (Linear PEB-1099,
 2026-12-04) THE KERNEL LENDS, SO THAT CONDITION DOES NOT HOLD AND
 THE NUMBER IS NOT A BOUND OF THE KERNEL AS LINKED: it is of the
-kernel of 3 December. (Nor is the run queues' own safety, each
-thread in one place, proved of the loop and a lender together:
-of each alone; scheduler/INVARIANTS.md, Linear PEB-1171.) What
+kernel of 3 December. (The run queues' own safety, no thread in
+two places, IS proved of the loop and a lender together, at no
+more than NCPU = 4 CPUs: scheduler/INVARIANTS.md, Linear
+PEB-1171.) What
 lending adds that no term counts: a
 lender (a thread blocking on an adaptive lock) requeues
 the thread it lends to under that thread's run-queue lock

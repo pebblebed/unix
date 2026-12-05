@@ -994,10 +994,11 @@ Map of the source tree:
       whole4_lh.lean     QueuesSound of every reachable state of
                          the loop with lenders (queues_sound)
       whole4_lu.lean     no thread in two places beyond the
-                         queues: statements (a CPU's threads, a
-                         wake's hand, the wake lists, idle ids)
+                         queues, a WAKING or RUNNING one in at
+                         least one, a BLOCKED one in none:
+                         statements
       whole4_lm.lean     those statements of every reachable
-                         state (one_place_all)
+                         state (one_place_all, placed_all)
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served
