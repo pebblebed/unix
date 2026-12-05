@@ -33,14 +33,15 @@ threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
-**Main is gated, with one fault seen three times and not
+**Main is gated, with one fault seen four times and not
 yet explained** (priority lending on since `f9e9edf`,
 2026-12-04; the whole gate last run here on `8991f3e`,
 clean, and `5c917a6` over it is the same kernel bytes. The
 fault, `[PEB-1168]`: about one plain boot in 1,500 on one
 machine, 0 in 480 on another; one child of
-init's eight-process step runs its system calls some fifty
-times slower than its siblings; no panic, nothing stuck.
+init's eight-process step does not finish, and in the one
+catch that recorded it its CPU took no timer tick while
+the thread stayed RUNNING; no panic, no lock held.
 Found on the way and mended: the tick judged a running
 thread by the level it was queued at (`[PEB-1169]`).
 Lending mended the inversion that hung `t_storm`
@@ -208,36 +209,30 @@ carry) when used.
   having the lock in 6 to 25 ticks of 600). `t_storm` alone:
   0 hangs in 400 boots. A count, not a proof: the lock's
   theorems are SC only and no waiter has a bound.
-- **One process runs fifty times slow (`[PEB-1168]`, open,
-  first in order)**: three times in about 4,500 plain boots
-  on one machine. init forks seven children that loop on a
-  system call and exit; six exit in under a second; one
-  (the first forked, in both dumps) is a quarter done at
-  14 s. Caught with dumps: init
-  blocked in `wait4` as it should be; the child RUNNING at
-  its own level, no loan, every lock free, no signal
-  pending, its counter sound and falling by one a call. So
-  not the scheduler's queues and not lending (withdrawn by
-  the dumps and by reading). Lead, not yet measured with
-  the machine left alone: some 3,500 interrupts a second on
-  that CPU, the reschedule interrupt among them. The step
-  alone, late in boot, is clean in 6,600 rounds: the moment
-  matters (and the whole sequence looped in one boot is
-  clean in 3,000 rounds). In hand: scratch kernels
-  counting, per CPU, interrupts by vector, who sends each
-  reschedule interrupt, what each pass picked, and each
-  thread's ticks in ring 3 and ring 0, read three times at
-  the next catch; none in about 3,100 boots so far.
-  Leading hypothesis (2026-12-04, measured on a scratch
-  program, not yet on a caught machine): the emulator's
-  cost and no hardware's. Under QEMU's TCG a page that
-  holds translated code makes every write to it 100 to
-  1,000 times slower until the code is written over; a
-  frame that held executed user code, freed and handed out
-  as that thread's stack, record or FPU area without a
-  whole-page write, would give exactly this. The catchers
-  now test it at a catch (rewrite one page, watch the
-  rate); a directed case is asked for.
+- **One child does not finish and its CPU goes deaf
+  (`[PEB-1168]`, open, first in order)**: four times in
+  some 8,000 plain boots on one machine. init forks seven
+  children that loop on a system call and exit; six exit
+  in under a second; one (the first fork twice, the fourth
+  once) is a quarter done seconds later. The fourth catch
+  (2026-12-05), with counters: that CPU took no timer tick
+  for 400 ticks of the others'; its thread RUNNING at its
+  own level, no loan, no lock, preempt count 0; every
+  count on it small (reschedule interrupts, passes, space
+  switches, FPU restores, faults), so no storm of anything;
+  the stubs each acknowledge before the scheduler is
+  entered (read). Withdrawn: lending, the scheduler's
+  queues, an interrupt storm, and a cost of the emulator's
+  on pages that held code (real, measured, and none of
+  this thread's pages was one). Open: slow or STOPPED (the
+  call totals, 107,000 and 119,000, are 25 to 30 healthy
+  ticks' worth, and no rate was ever measured untouched);
+  and whether the earlier catches are this one. The same
+  sequence looped later in a boot is clean in 16,000
+  rounds. In hand: catchers that keep the machine alive
+  and read, three times, the calls, the emulator's view
+  of each CPU and local APIC, and the host's view of each
+  emulator thread.
 - **The tick judged a runner by a stale level (`[PEB-1169]`,
   landed `ea4714a`, `8991f3e`)**: `sched_tick` read `qlv`,
   the level a thread was queued at; a loan taken back by
