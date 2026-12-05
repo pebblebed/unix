@@ -540,12 +540,19 @@ carry) when used.
   counts (a day, not started), and those adds in
   one stay by the hand-off's count of loans, to be
   asked of its plan; boosts are counted by nothing
-  yet. Also not: more than NCPU; x86-TSO. NEXT, the
-  owner's order of 2026-12-04: the switch's
-  clean-up (this session, its list first, with the
-  week's lessons into HACKING.md), then the gate
-  word with the decided change in a FRESH session,
-  plan and statements first. The
+  yet. Also not: more than NCPU; x86-TSO. READ, NOT
+  PROVED, found 2026-12-05 (`[PEB-1192]`): that the
+  kernel's lender is the model's. The model's makes
+  one add to a lending count, then its call; the
+  kernel's lock makes two adds before one call
+  where a loan replaces a worse one, and calls with
+  none where the loan in place is as good. Nothing
+  is known wrong; every `joint_*` theorem is of the
+  model's lender. NEXT, the owner's order of
+  2026-12-04: the switch's clean-up, DONE
+  (`b553b80`); then the gate word with the decided
+  change, in a fresh session since 2026-12-05
+  (item 5 under What is next). The
   drain alone (DONE `5f380c3`, `joint_drain_bounded`,
   DRAIN_MAX_L (n + m) on any schedule, by a twin lemma
   in `model/Actors.lean`); open under `[PEB-1183]`,
@@ -627,7 +634,9 @@ Linear and `doc/plan-board.html`):
    (`[PEB-1147]`); the checker itself is now constant-time
    (`[PEB-1129]`, done).
 5. **Lending follow-ups**: `lent` is joined to the scheduler's
-   `prio_bounded` (`[PEB-1138]`, `lending_joined`); left of it
+   `prio_bounded` (`[PEB-1138]`, `lending_joined`), which is of
+   the loop alone, the thread on one list for its whole wait
+   and no lender beside; left of it
    (`[PEB-1142]`), the requeue's stretch as a third side of the joint
    run, and deriving the interface `JoinAssumes`; a holder blocked in a
    nested acquire (`[PEB-1139]`, proved as "taken by somebody": the
@@ -667,14 +676,27 @@ Linear and `doc/plan-board.html`):
    596 instructions (the walk is inlined twice; the emitted C
    gains one call). Decided by the owner (2026-12-04): make
    the change, after the lending switch's remaining pieces.
-   10 to 11.5 days: the seven pieces carried
-   over (`vinv_reach` the risk), then `waiter_handed` (an
-   enrolled thread that has lost leaves the queue holding the
-   gate, no hypothesis) and `waiter_bounded` (its wait in
-   awaited steps, under `GoodOp` and `NoNest`). A taker that
-   lends to itself was tried and is broken (an unbounded
-   window before the self-lend). The owner's decision, not yet
-   made; the gate word is paused behind the switch, item 7);
+   IN FLIGHT since 2026-12-05, a fresh session, plan and
+   statements first. The 596 listing has no surviving copy;
+   rebuilt, it is 598 (release 286, acquire 244), and on the
+   simulator 0 wakes of lost sleepers without the gate
+   against 14 of 1,520 as landed. It lands as a twin family
+   `gatelock2*` beside the 443 one, emitting nothing, the old
+   one deleted at the end. Its estimate: 6 to 9.5 days (was 10
+   to 11.5), the view (`vinv_reach`) the risk and the first
+   test; approved so far, the model, the statements and the
+   view. To be stated: `waiter_handed` (an enrolled thread
+   that has lost leaves the queue holding the gate, no
+   hypothesis); `waiter_bounded` (its wait in awaited steps,
+   from the loss, under `GoodOp`, `NoNest` and a budget of
+   arrivals at better levels); the takings of the lock by
+   others meanwhile; at most one loan taken back from a
+   thread while it takes no step, and the adds to its lent
+   counts, which with `[PEB-1190]`'s scheduler half would
+   bound the whole wait on a run queue. Not approved yet: the
+   lending promise for the gate lock (`LendingOwes`), behind
+   `[PEB-1192]`. A taker that lends to itself was tried and
+   is broken (an unbounded window before the self-lend));
    then
    x86-TSO (`[PEB-1140]`) and the bound's size (`[PEB-1141]`).
    The boot gate's requeue case failed 8 boots in 40 on a margin of
@@ -699,8 +721,8 @@ Linear and `doc/plan-board.html`):
    lock's tenure (`preemptionBounded` is `notBacked`); the futex
    same-word scan, at most `8 * THREADS_MAX + 4` steps with
    preemption off, is now its largest term (`[PEB-1148]`).
-7. **Priority lending switch (`[PEB-1099]`, switched in; the
-   clean-up's last edits in hand)**: since `f9e9edf`
+7. **Priority lending switch (`[PEB-1099]`, switched in and
+   cleaned up)**: since `f9e9edf`
    (2026-12-04) the kernel's
    lock is `concurrency/lendlock2.c`, emitted from
    `lendlock2.lean`; `adaptive.c`, `turnstile.c` and their
@@ -730,8 +752,8 @@ Linear and `doc/plan-board.html`):
    beside (`[PEB-1165]`, proved; its figures held for the
    owner). The clean-up: helpers merged and ten headers
    reworded (`ccb2fbf`), dead functions removed
-   (`277c4a9`); the rest of the stale prose and two more
-   helpers in hand. LEFT, not clean-up (`[PEB-1191]`):
+   (`277c4a9`), the rest of the stale prose and two more
+   helpers (`b553b80`). LEFT, not clean-up (`[PEB-1191]`):
    helpers whose sharing changes a cited statement or an
    emitted file; thirty tactic macros of one name and two
    bodies; and the `lend.lean` rename, either reading of

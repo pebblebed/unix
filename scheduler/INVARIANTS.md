@@ -220,7 +220,12 @@ a CPU's clock may count a lender's steps (a lender of the model is
 a party of its own; the kernel's is a CPU inside the lender's
 bracket, so the kernel's instance is m = n); and the count of
 n + m parties at a lock where the kernel has at most n, an
-over-count of about twice. Of the lists, WHAT IS
+over-count of about twice; and that the kernel's lender is the
+model's, which makes one add to a lending count and then its
+call, where the kernel's lock (concurrency/lend.c) makes two
+adds before one call when a loan replaces a worse one, and
+calls having made none when the loan in place is as good
+(PEB-1192). Of the lists, WHAT IS
 PROVED (PEB-1171) is written down in the joined system's own
 terms as definitions (whole4_lq.lean, QueuesSound:
 the lists are lists, tail word and back links with them; the

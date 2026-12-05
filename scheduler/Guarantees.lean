@@ -120,7 +120,7 @@ def whole4L : String :=
 /-- What the joined system's disciplines and count assume of the
 kernel. -/
 def readL : String :=
-  "of the joined system, read and not proved: that the kernel's schedules are the disciplines' (jtick, jsched with smp_online() ≥ 1, jresched); that a CPU's clock may count a lender's steps, a lender of the model being a party of its own where the kernel's is a CPU inside the lender's bracket (scheduler/lender_prims.h, trusted: masked, one a CPU), so the kernel's instance is m = n; and the count of n + m parties at a lock where the kernel has at most n, an over-count of about twice"
+  "of the joined system, read and not proved: that the kernel's schedules are the disciplines' (jtick, jsched with smp_online() ≥ 1, jresched); that a CPU's clock may count a lender's steps, a lender of the model being a party of its own where the kernel's is a CPU inside the lender's bracket (scheduler/lender_prims.h, trusted: masked, one a CPU), so the kernel's instance is m = n; and the count of n + m parties at a lock where the kernel has at most n, an over-count of about twice; and that the kernel's lender is the model's, which makes one add to a lending count and then its call, where the kernel's lock (concurrency/lend.c) makes two adds before one call when a loan replaces a worse one, and calls having made none when the loan in place is as good (Linear PEB-1192)"
 
 open Scheduler.Whole4 in
 /-- whole4_jv.lean, `joint_claim_bounded`: root liveness of the loop
