@@ -1552,6 +1552,22 @@ the lock's own words and locals) and its one check of the bodies,
   NOT PROVED of it: anything of its reachable states. The seven
   pieces above are of gatelock.lean's listing and say nothing of
   this one until they are proved again at its pcs.
+  STATED, NOT PROVED (concurrency/gatelock2_ws.lean, statements
+  only): a sleeper that has lost leaves the queue and its sleep
+  only holding the gate (`WaiterHanded`, `WaiterWakes`,
+  `WaiterExit`); while it waits others take the lock at most
+  R + A + 2 times, R the threads ahead and A a budget of arrivals
+  at better levels, a hypothesis (`WaiterPassed`); its wait in
+  awaited steps from the queue and from the loss, under GoodOp and
+  NoNest (`WaiterBounded`, `LostBounded`); at most one loan is
+  taken back from a thread by others while it takes no step, and
+  in one acquire (`BacksOnce`, `BacksAcquire`); adds to its `lent`
+  counts in such a stretch at most NCLASS * NPRIO
+  (`LendsBounded`). Decided there of the listing's text alone:
+  where the walk's waive stands and where `lend_changed` is called
+  (`waive_pcs`, `call_pcs`). The counts were run, not proved
+  (gatelock2_sim.py, 30,000,000 steps with locks dying and records
+  recycled: at most 1 and 1, and 3 adds).
   NOT KEPT, OR NOT YET.
   - The join (PEB-1138): JOINED UNDER A STATED INTERFACE, which is
     ASSUMED. `lent` alone ends at the holder's own step, R and T in

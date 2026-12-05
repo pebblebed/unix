@@ -57,8 +57,9 @@
 # seven: gatelock_waiter.lean, the handed waiter's bound; and the
 # twin whose every pop is made with the gate in hand: gatelock2.lean,
 # a model that emits nothing, adaptive_gate2.lean, its bodies behind
-# the contract, and gatelock2_renum.py, the map of pcs between the
-# two listings),
+# the contract, gatelock2_renum.py, the map of pcs between the two
+# listings, and gatelock2_ws.lean, what is to be proved of a waiter
+# that has lost and of the loans taken back, statements only),
 # the
 # lending record
 # (lend.lean -> lend.c; its lake build
@@ -143,7 +144,7 @@ LEND_SRCS := lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.le
          gatelock_whole.lean gatelock_rank.lean gatelock_bound.lean \
          gatelock_progress.lean gatelock_waiter.lean \
          gatelock_regen.py \
-         gatelock2.lean adaptive_gate2.lean gatelock2_renum.py \
+         gatelock2.lean adaptive_gate2.lean gatelock2_renum.py gatelock2_ws.lean \
          $(ROOT)/scheduler/whole4_prio.lean \
          adaptive.lean adaptive_words.lean adaptive_spec.lean adaptive_outlive.lean adaptive_contract.lean \
          $(ROOT)/model/Call.lean $(ROOT)/model/Flag.lean $(ROOT)/model/Wait.lean \
@@ -206,7 +207,7 @@ $(LL2GEN): lendlock2_gen.lean $(ADAPTIVE_SRCS) $(LEND_SRCS)
 	  concurrency.adaptive_lending_join \
 	  concurrency.adaptive_gate concurrency.gatelock_gate concurrency.gatelock_wake \
 	  concurrency.gatelock_whole concurrency.gatelock_waiter \
-	  concurrency.adaptive_gate2
+	  concurrency.adaptive_gate2 concurrency.gatelock2_ws
 
 lendlock2.c: $(LL2GEN)
 	$(LL2GEN) > $@.tmp && mv $@.tmp $@
