@@ -297,7 +297,10 @@ carry) when used.
   stand-ins, so that `runqueue3`'s `Inv` holds of the
   kernel's system and no list step is proved twice; the
   callers' discipline is then what the simulation checks
-  pc by pc. 5 to 8 days from here: the run queues 3 to 5,
+  pc by pc. 5 to 8.5 days from 2026-12-05, 02:00 (6 to 9.5
+  in all, a day spent; up by the prepared context, three
+  facts of the loop's locals, and the related store held
+  to `runqueue3`'s own words): the run queues, then
   the wake lists 2 to 3 in the same induction on the
   precedent's pattern (`whole3_w`), on the loop's
   refinement in step form (`refines_step`, landed
@@ -309,8 +312,14 @@ carry) when used.
   "no idle thread on a list" is not yet a theorem of the
   two together). Owed to the relation, found writing it
   down: no CPU switches to a context never prepared,
-  proved of the loop alone only. Untested: that any step
-  keeps the relation, the wake lists. If
+  proved of the loop alone only. The relation itself is
+  written down (`whole4_lr`, `4b53a2d`: seats, two a loop
+  CPU, one a lender, one a worker thread; its base case
+  and the lock seen from both sides proved; its header
+  lists what the loop must supply and where each stands),
+  on `whole4_lw` (a CPU's own words are written by it
+  alone, of every reachable joint state). Not proved:
+  that any step keeps the relation; the wake lists. If
   one breaks structurally: the precedent's way (`whole3_q*`,
   `whole3_jf`), 10 to 13 days in all. If the simulation
   fails at a pc because the loop does what the proved
@@ -488,7 +497,7 @@ Linear and `doc/plan-board.html`):
    cited a theorem for a fact only read; said since
    `4876f05`, a theorem with `[PEB-1171]`). Next, in flight, in this
    order: the run queue's lists with a lender and the loop
-   together (`[PEB-1171]`, 5 to 8 days), then `[PEB-1165]`,
+   together (`[PEB-1171]`, 5 to 8.5 days), then `[PEB-1165]`,
    the pass's bound with a lender beside (6 days; the
    lender's masked tenure is 69). Then
    clean-up (one copy of duplicated helpers, stale prose,
