@@ -35,8 +35,9 @@ local socket paths, more networking) are filed in Linear and held.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
-2026-12-04; the whole gate last run here on `72514f1`,
-clean. The
+2026-12-04; the whole gate last run here on `72514f1`
+and by the proving session on `277c4a9`, both clean,
+the second's bytes rebuilt here. The
 stall: about one plain boot in 1,800 on one machine, one
 child of init's eight-process step many times slower
 than its siblings for its whole life: old program text
@@ -398,7 +399,14 @@ carry) when used.
   for the prose: the walk's section is bounded with
   `lend_changed` one step where the kernel's is this
   call and a look (`[PEB-1187]`; no pass waits on it).
-  Left: the numbers, the prose;
+  The prose is in (`1de02b9`), and the root page's
+  "Threads are conserved" cites the list proof of the
+  loop with lenders (`7b7180f`). The lending family's
+  stale words went with it (`ccb2fbf`), and
+  `runqueue.c` is the pop and the pick alone, four
+  functions nothing called no longer printed
+  (`277c4a9`, whole gate). Left: the numbers, held for
+  the owner; the four bounds are
   not counted on the scheduler's page yet. Not in it,
   each its own issue: the lent layer's level statements
   (a queued lent thread is at its lent level) are of
@@ -408,10 +416,15 @@ carry) when used.
   (`[PEB-1177]`). And, from the proving session's table
   of what is carried, proved of the loop alone and owed
   of the loop with lenders, in the order they depend:
-  the tick's bounds (`[PEB-1180]`); root liveness, where
-  `pick_best` is not true as stated once a lender moves
-  a thread, then the reschedule interrupt's bounds
-  (`[PEB-1179]`, high); the by-level bound, whose
+  the tick's bounds (`[PEB-1180]`, IN HAND, statements
+  agreed, 1.5 to 2 days); root liveness, then the
+  reschedule interrupt's bounds (`[PEB-1179]`, high,
+  next, 3 to 4 days; `pick_best`'s statement carries
+  unchanged, the issue's "not true as stated" came of
+  a count and is withdrawn: what a lender falsifies is
+  the gloss, the head being neither the oldest in the
+  queue nor the best by lent level, and that gloss is
+  being struck from the pages); the by-level bound, whose
   arrivals budget changes meaning (`[PEB-1181]`); the
   drain alone and "a WAKING thread is enqueued within"
   (`[PEB-1183]`); x86-TSO of the joined system
