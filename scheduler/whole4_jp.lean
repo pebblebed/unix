@@ -1,0 +1,284 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
+import scheduler.whole4_jt
+import scheduler.whole4_jn
+import scheduler.whole4_prio
+
+/-!
+# scheduler/whole4_jp.lean
+
+THE BOUND BY LEVEL, WITH LENDERS BESIDE THE LOOP: WHAT IS TO BE
+PROVED (Linear PEB-1181). STATEMENTS ONLY, as
+scheduler/whole4_jt.lean's are: the lists, the goal, the discipline
+with its budget, the bound's constant and six statements. NOTHING
+IN THIS FILE IS A THEOREM. The system is scheduler/whole4_la.lean's
+(`Joint n m`); the count is scheduler/whole4_jq.lean's (`jact`).
+
+scheduler/whole4_prio.lean has the bound of the loop ALONE
+(`prio_bounded`, `prio_bounded_top`, `prio_fair`, `leaves_by_pop`).
+`ahead`, `pos`, `higherIdx` and `isHigherEnq` are its definitions,
+unchanged, read here on the joined system's lists.
+
+## What a lender changes
+
+A lender's requeue unlinks a queued thread from anywhere in a list
+and links it at the TAIL of another list of the same queue; between
+the two the thread is on no list. So, beside the loop's own moves:
+
+  * a thread can ARRIVE on a better list with no enqueue;
+  * a thread can LEAVE a list with no pop;
+  * the thread the bound is of can itself be unlinked: it leaves
+    its list unpopped and comes back at a tail.
+
+A pick still takes the head of the best list that is not empty, as
+the lists stand under the queue's lock (scheduler/whole4_ju.lean,
+`joint_pick_best`).
+
+## The goal is a STAY
+
+`JPrioQueued d pin lvl τ`: τ is on the list (qOf d pin, lvl). A
+pop of τ ends it, and SO DOES A LENDER'S UNLINK OF τ. B1 to B3 are
+of one stay on one list, from any state of it: from the last
+enqueue or requeue that put τ there, or from later.
+
+## The statements
+
+* `LentIsList` (L0): a queued thread in no window, popped by no
+  pick, whose lent level is `lvl`, is on the list (its queue,
+  `lvl`). With scheduler/whole4_jo.lean's `joint_lent_on_list` the
+  other way: outside the windows a thread's list IS its lent
+  level's, and "better lists" are better lent levels.
+* `JointPrioBounded` (B1): while τ stays on (qOf d pin, lvl),
+  those `d` waits on, CPUs and lenders, take at most
+  `PRIO_MAX_L (n + m) TS R A` steps, `R` being `ahead` at the
+  state and `A` the budget left.
+* `JointPrioBoundedTop` (B2): on d's pinned queue at level 0 no
+  list is better, and the bound needs no budget:
+  `(pos + 2) * (LIVE_MAX_L (n + m) TS + 1)`. UNCONDITIONAL IN THE
+  BUDGET ONLY: a lender's unlink of τ itself still ends the stay.
+* `JointPrioFair` (B3): `F` times the bound in steps of all, where
+  every CPU and every lender moves in every `F`: τ has left the
+  list.
+* `JointLeaves` (B4): a thread leaves a list only by a pick's pop
+  of it or by a lender's unlink of it.
+* `JointMoveDiffers` (B5): a lender goes on to its unlink only
+  from its test of the level, the level it computed not being the
+  thread's `qlv` in that state.
+
+## What "ahead" counts
+
+LISTS AS THEY STAND, not lent levels: the threads before τ on its
+list, every thread on a better level's list of its queue, and,
+for the stealable queue, every thread on d's pinned queue. A
+thread whose lent level is better than `lvl` but which still
+stands on a worse list (inside its lender's window) is NOT ahead;
+the lender's link of it into the better list is an arrival. A
+thread on a better list whose lent level has fallen is ahead until
+its lender unlinks it.
+
+## The budget
+
+`A` counts links into a strictly better list (`higherIdx`) by ANY
+party: a wake's or a yield's enqueue (`isHigherEnq`, as for the
+loop alone) or a lender's requeue (its stores at runqueue3's 130
+and 134). Arrivals at `lvl` and worse, and every unlink, are free.
+COARSE IN ONE WAY: a lender that moves a thread from one better
+list to another spends 1, though its unlink gave 1 back.
+
+`A` is a hypothesis. Nothing here bounds how many boosts lenders
+make.
+
+## A thread in a lender's hands
+
+What is proved of a thread a lender has unlinked: it is
+`lenderMoving` (the lender at runqueue3's 119 to 134 with it in
+hand); it is on no list, in no enqueue's or pick's hand and moved
+by no second lender (scheduler/whole4_lq.lean's S6); the lender is
+inside its call, and the call ends within
+scheduler/whole4_jw.lean's `lender_call_bounded`.
+
+NOT A THEOREM: that the thread is on a list of its queue at the
+call's end. Read: the lender links it at 130 or 134, before it
+releases the queue's lock.
+
+## When a lender unlinks
+
+By reading runqueue3.lean's requeue, under the thread's queue's
+lock: 94 to 105 compute a level `p` from the lender's reads; 106
+reads `qlv`; 107 tests the two. Equal: the lender releases and
+returns, and writes no list word. Different: 113 reads `qlv`
+again, the unlink is from that level's list (118 or 120) and the
+link is at the tail of level `p`'s (130 or 134).
+
+B5 is the test. THAT `p` IS STILL NOT THE THREAD'S `qlv` AT THE
+UNLINK AND AT THE LINK IS READ, NOT PROVED: nobody rewrites
+`qlv` of a thread between a lender's 107 and its 113, because the
+lender holds the thread's queue's lock and the only stores of
+`qlv` are under it. With that as a theorem: a lender never links a
+thread into the list it took it from.
+
+"The level it computed" is exact. What a lender's scan read may
+not be what memory says by the time it tests (another lender's
+add lands meanwhile), so `p` need not be the thread's lent level
+then; scheduler/whole4_jo.lean's `joint_stale_has_party` says a
+thread left off its level has a party that will look again.
+
+## What these do NOT say
+
+NO BOUND ON τ'S TOTAL WAIT ACROSS REQUEUES. Lenders, any number,
+may unlink τ again and again; each stay is bounded and the number
+of stays is not. A bound across `M` requeues of τ is statable with
+B5's reading made a theorem, and is not here.
+
+Nothing of τ while a lender has it in hand but what the section
+above lists.
+
+Nothing bounds `A`.
+
+Nothing of more than NCPU = 4 CPUs (Linear PEB-1177) or of x86-TSO
+(PEB-1182). Not which CPU pops τ, nor the switch.
+
+## What is read of the kernel, not proved
+
+What scheduler/whole4_jt.lean's header lists.
+-/
+
+set_option warningAsError true
+set_option autoImplicit false
+
+namespace Scheduler.Whole4
+open Model
+
+variable {n m : Nat}
+
+/-! ## The lists, the goal and the budget -/
+
+/-- `L` is list `i` of the joined system's state: the chain from
+its head by the link word. The state determines it (`JNxt` is a
+function). scheduler/whole4_lq.lean's S1 says every state the
+joined system reaches has one for every `i`. -/
+def JQAt (x : Joint n m) (i : Nat) (L : List Nat) : Prop :=
+  Chain (JNxt x) (x.p.g "qhead" i) L
+
+/-- The goal pending: τ is on the list (qOf d pin, lvl). -/
+def JPrioQueued (d : Fin n) (pin : Bool) (lvl τ : Nat) (x : Joint n m) : Prop :=
+  ∃ Q : Nat → List Nat, (∀ i, JQAt x i (Q i)) ∧ τ ∈ Q (qOf d pin * 4 + lvl)
+
+/-- A lender's link of its thread into list `i`: the store of the
+head of an empty list (runqueue3's 130) or of the last thread's
+link (134). -/
+def lenderLinkP (p : Nat) : Prop := p = 130 ∨ p = 134
+
+/-- The party's next step links a thread into a list strictly
+better than (qOf d pin, lvl): a CPU's enqueue, or a lender's
+requeue. A lender's `i` is the list it links INTO at 130 and 134:
+the requeue reassigns it to its queue's list at the level it
+computed (runqueue3's 125, `i := q * 4 + p`) after the unlink,
+where `i` was the list unlinked FROM (114; B4 reads it there). -/
+def jHigherLink (d : Fin n) (pin : Bool) (lvl : Nat) (x : Joint n m) : Fin n ⊕ Fin m → Prop
+  | .inl k => isHigherEnq d pin lvl x.p k
+  | .inr j => lenderLinkP (x.ag j).pc ∧ higherIdx d pin lvl ((x.ag j).l "i")
+
+/-- scheduler/whole4_jt.lean's `jsched TS` with a budget: every link
+into a strictly better list spends 1 of it, and none is made with
+the budget at 0. Links at `lvl` and worse, and unlinks, spend
+nothing. -/
+def jschedPrio (TS : Nat) (d : Fin n) (pin : Bool) (lvl : Nat) :
+    Actors.Pace (Joint n m) (Fin n ⊕ Fin m) (Clock n × Nat) where
+  ok c x b v := (jsched TS : Actors.Pace (Joint n m) (Fin n ⊕ Fin m) (Clock n)).ok c.1 x b v ∧
+    (jHigherLink d pin lvl x b → 0 < c.2)
+  next c x b v c' :=
+    (jsched TS : Actors.Pace (Joint n m) (Fin n ⊕ Fin m) (Clock n)).next c.1 x b v c'.1 ∧
+    (jHigherLink d pin lvl x b → c'.2 + 1 = c.2) ∧ (¬ jHigherLink d pin lvl x b → c'.2 = c.2)
+
+/-- The bound: `R` threads ahead, `A` arrivals on better lists, and
+for each a pass that claims; with lenders. -/
+def PRIO_MAX_L (N TS R A : Nat) : Nat := (R + A + 2) * (LIVE_MAX_L N TS + 1)
+
+/-! ## The statements -/
+
+/-- L0. A QUEUED THREAD OUTSIDE THE WINDOWS IS ON ITS LENT LEVEL'S
+LIST: a thread that names queue `q`, with no party inside a window
+of it (scheduler/whole4_jn.lean's `jinside`) and popped by no pick,
+whose lent level is `lvl`, is on list (q, lvl). The third
+hypothesis is needed: a thread a pick has popped keeps `qof` until
+the pick clears it (the loop's 174 to 177), is in no window, and
+is on no list. -/
+def LentIsList (n m : Nat) : Prop :=
+  n ≤ Scheduler.Loop.NCPU → ∀ (x : Joint n m), JReach x →
+    ∀ Q : Nat → List Nat, (∀ i, JQAt x i (Q i)) → ∀ τ q lvl,
+      x.p.g "qof" τ = q + 1 → ¬ jinside x τ → (∀ k, ¬ popHand (x.p.cpu k) τ) →
+      RunQueue3.Lvl x.p.g τ lvl → τ ∈ Q (q * 4 + lvl)
+
+/-- B1. THE BOUND BY LEVEL, WITH LENDERS: on every schedule the tick
+allows on which at most `A` more links are made into lists strictly
+better than (qOf d pin, lvl), while τ stays on that list, those `d`
+waits on, CPUs and lenders, take at most
+`PRIO_MAX_L (n + m) TS R A` steps between them, `R` being the
+count ahead of τ in the lists as they stand.
+
+The state is reached from a budget `A0` to `A`, any `A0`: `A` is
+the budget LEFT. This is stronger than
+scheduler/whole4_prio.lean's `prio_bounded` in its form, not only
+different: that theorem asks the run so far to have spent none of
+the budget, which no state after an arrival on a better list
+meets. -/
+def JointPrioBounded (n m : Nat) : Prop :=
+  n ≤ Scheduler.Loop.NCPU → ∀ (d : Fin n) (pin : Bool) (lvl τ : Nat), lvl < 4 →
+    ∀ (TS A0 A : Nat) (c0 c : Clock n) (x : Joint n m),
+    Actors.PReach jact (jschedPrio TS d pin lvl) (c0, A0) (jinit n m) (c, A) x →
+    ∀ Q : Nat → List Nat, (∀ i, JQAt x i (Q i)) →
+    ∀ (σ : Actors.Trace (Fin n ⊕ Fin m)) (k : Nat),
+      Actors.Paced jact (jschedPrio TS d pin lvl) (c, A) x σ →
+      Actors.Awaited jact (JPrioQueued d pin lvl τ) (JAw d) x σ k →
+      k ≤ PRIO_MAX_L (n + m) TS (ahead Q d pin lvl τ) A
+
+/-- B2. AT THE TOP, NO BUDGET: on d's pinned queue at level 0 no
+list is better, and on every schedule `jsched TS` allows the steps
+are at most `(pos + 2) * (LIVE_MAX_L (n + m) TS + 1)`, `pos` being
+the threads before τ on its list. Unconditional in the budget only:
+a lender's unlink of τ ends the stay as a pop does. -/
+def JointPrioBoundedTop (n m : Nat) : Prop :=
+  n ≤ Scheduler.Loop.NCPU → ∀ (d : Fin n) (τ : Nat) (TS : Nat) (c0 c : Clock n) (x : Joint n m),
+    Actors.PReach jact (jsched TS) c0 (jinit n m) c x →
+    ∀ Q : Nat → List Nat, (∀ i, JQAt x i (Q i)) →
+    ∀ (σ : Actors.Trace (Fin n ⊕ Fin m)) (k : Nat), Actors.Paced jact (jsched TS) c x σ →
+      Actors.Awaited jact (JPrioQueued d true 0 τ) (JAw d) x σ k →
+      k ≤ (pos τ (Q ((d.val + 8) * 4)) + 2) * (LIVE_MAX_L (n + m) TS + 1)
+
+/-- B3. UNDER A SCHEDULER: if every CPU and every lender moves in
+every `F` consecutive steps of such a schedule, then within `F`
+times B1's bound τ has left the list. -/
+def JointPrioFair (n m : Nat) : Prop :=
+  n ≤ Scheduler.Loop.NCPU → ∀ (d : Fin n) (pin : Bool) (lvl τ : Nat), lvl < 4 →
+    ∀ (TS A0 A F : Nat) (c0 c : Clock n) (x : Joint n m),
+    Actors.PReach jact (jschedPrio TS d pin lvl) (c0, A0) (jinit n m) (c, A) x →
+    ∀ Q : Nat → List Nat, (∀ i, JQAt x i (Q i)) → τ ∈ Q (qOf d pin * 4 + lvl) →
+    ∀ σ : Actors.Trace (Fin n ⊕ Fin m),
+      Actors.Paced jact (jschedPrio TS d pin lvl) (c, A) x σ → Actors.Fair F σ →
+      F * PRIO_MAX_L (n + m) TS (ahead Q d pin lvl τ) A ≤ σ.length →
+      ∃ ρ r, σ = ρ ++ r ∧ ¬ JPrioQueued d pin lvl τ (Actors.runTrace jact x ρ)
+
+/-- B4. A THREAD LEAVES A LIST ONLY BY A PICK'S POP OF IT OR BY A
+LENDER'S UNLINK OF IT: the pick at its pop of that list (pc 173),
+the thread in hand; or the lender at one of its unlink's two stores
+(runqueue3's 118, 120), that list its index and the thread its
+own. -/
+def JointLeaves (n m : Nat) : Prop :=
+  n ≤ Scheduler.Loop.NCPU → ∀ (x : Joint n m), JReach x → ∀ (b : Fin n ⊕ Fin m) (v : Nat)
+    (Q Q' : Nat → List Nat), (∀ i, JQAt x i (Q i)) → (∀ i, JQAt (jact x b v) i (Q' i)) →
+    ∀ i τ, τ ∈ Q i → τ ∉ Q' i →
+      (∃ k, b = .inl k ∧ (x.p.cpu k).pc = 173 ∧ (x.p.cpu k).l "pi" = i ∧
+        (x.p.cpu k).l "next" = τ) ∨
+      (∃ j, b = .inr j ∧ ((x.ag j).pc = 118 ∨ (x.ag j).pc = 120) ∧ (x.ag j).l "i" = i ∧
+        (x.ag j).l "t" = τ)
+
+/-- B5. A LENDER GOES ON TO ITS UNLINK ONLY IF THE LEVEL IT COMPUTED
+IS NOT THE THREAD'S `qlv`: at its test of the two (runqueue3's
+107), a step that lands on the move's first instruction (113) is
+from a state in which `qlv` of its thread is not `p`. -/
+def JointMoveDiffers (n m : Nat) : Prop :=
+  n ≤ Scheduler.Loop.NCPU → ∀ (x : Joint n m), JReach x → ∀ (j : Fin m) (v : Nat),
+    (x.ag j).pc = 107 → ((lstep x j v).ag j).pc = 113 →
+    x.p.g "qlv" ((x.ag j).l "t") ≠ (x.ag j).l "p"
+
+end Scheduler.Whole4
