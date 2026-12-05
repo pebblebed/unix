@@ -16,6 +16,7 @@ import scheduler.whole4_pass
 import scheduler.loop_ipi4
 import scheduler.loop_mark4
 import scheduler.whole4_live_tso
+import scheduler.whole4_jz
 
 /-!
 # scheduler/Guarantees.lean
@@ -109,14 +110,72 @@ theorem liveness_pick_best {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU
     ∀ j, j < (s.cpu d).l "lvl" → s.g "qhead" ((s.cpu d).l "q" * 4 + j) = 0 :=
   Scheduler.Whole4.pick_best hn h d hp
 
+/-- The loop with lenders beside it: the instance of the theorems
+named `joint_*`. -/
+def whole4L : String :=
+  "whole4 with lenders (the theorems named joint_*): scheduler/whole4_la.lean's joined system (`Joint n m`): whole4.lean's prog on n ≤ NCPU := 4 CPUs and m lenders, any number, each forever on runqueue3.lean's listing held to the lender's path (it chooses a thread, moves one of its lending counts by an add and calls sched_relevel(t, 0), the requeue sched_requeue_lent with its look), on one store and the same queue locks; NWORK := 8 workers, NPRIO := 4, SC; a step is a CPU's or a lender's (`jact`), and the bounds count the steps of the CPUs and lenders waited on (`JAw`), at n + m parties at a lock, with a lender's tenure (LENDER_TENURE_MAX = 69) for a ticket's and nothing charged for the lock-order checker (`LPLAIN`)"
+
+/-- What the joined system's disciplines and count assume of the
+kernel. -/
+def readL : String :=
+  "of the joined system, read and not proved: that the kernel's schedules are the disciplines' (jtick, jsched with smp_online() ≥ 1, jresched); that a CPU's clock may count a lender's steps, a lender of the model being a party of its own where the kernel's is a CPU inside the lender's bracket (scheduler/lender_prims.h, trusted: masked, one a CPU), so the kernel's instance is m = n; and the count of n + m parties at a lock where the kernel has at most n, an over-count of about twice"
+
+open Scheduler.Whole4 in
+/-- whole4_jv.lean, `joint_claim_bounded`: root liveness of the loop
+with lenders beside it, at most LIVE_MAX_L (n + m) TS steps of those
+the CPU waits on. -/
+theorem liveness_joint_claim_bounded {n m : Nat} : JointClaimBounded n m := joint_claim_bounded
+
+open Scheduler.Whole4 in
+/-- whole4_jv.lean, `joint_claim_in_pass`: from a pass with the
+queue's round ahead, SCHED_MAX_L (n + m). -/
+theorem liveness_joint_claim_in_pass {n m : Nat} : JointClaimInPass n m := joint_claim_in_pass
+
+open Scheduler.Whole4 in
+/-- whole4_ju.lean, `joint_pick_best`: pick_best's conclusion, of the
+loop with lenders. -/
+theorem liveness_joint_pick_best {n m : Nat} : JointPickBest n m := joint_pick_best
+
+open Scheduler.Whole4 in
+/-- whole4_ju.lean, `joint_claimed_running`: a thread just claimed is
+RUNNING, of the loop with lenders. -/
+theorem liveness_joint_claimed_running {n m : Nat} : JointClaimedRunning n m :=
+  joint_claimed_running
+
+open Scheduler.Whole4 in
+/-- whole4_jz.lean, `joint_wake_enter_bounded`: a CPU whose
+reschedule clock is running is at its pass's entry within
+SCHED_MAX_L (n + m) + IPI + WORK_L (n + m) + 1, with lenders. -/
+theorem wakeup_joint_enter_bounded {n m : Nat} : JointWakeEnterBounded n m :=
+  joint_wake_enter_bounded
+
+open Scheduler.Whole4 in
+/-- whole4_jz.lean, `joint_listed_enter_bounded`: the same of a CPU
+with a thread listed or left over, outside its drain. -/
+theorem drained_joint_listed_enter_bounded {n m : Nat} : JointListedEnterBounded n m :=
+  joint_listed_enter_bounded
+
+open Scheduler.Whole4 in
+/-- whole4_js.lean, `joint_enter_bounded`: the tick brings a CPU to
+its drain within ENTER_MAX_L (n + m) TS, with lenders. -/
+theorem tick_joint_enter_bounded {n m : Nat} : JointEnterBounded n m := joint_enter_bounded
+
+open Scheduler.Whole4 in
+/-- whole4_js.lean, `joint_arrival_bounded`: from outside schedule,
+TS + WORK_L (n + m) + 1. -/
+theorem tick_joint_arrival_bounded {n m : Nat} : JointArrivalBounded n m := joint_arrival_bounded
+
 def liveness : Row where
   guarantee := "Liveness"
   status := .backedInPart
   theorems := [``Scheduler.Whole4.claim_bounded, ``Scheduler.Whole4.claim_in_pass,
-    ``Scheduler.Whole4.pick_best]
-  «instance» := [whole4,
+    ``Scheduler.Whole4.pick_best, ``Scheduler.Whole4.joint_claim_bounded,
+    ``Scheduler.Whole4.joint_claim_in_pass, ``Scheduler.Whole4.joint_pick_best,
+    ``Scheduler.Whole4.joint_claimed_running]
+  «instance» := [whole4, whole4L,
     "on the schedules `sched TS` allows (loop_irq4.lean's tick clock plus smp_online() ≥ 1), counting the steps of the CPUs waited on (`Awaited`, `Paced`)"]
   trusted := ["arch/x86_64/INVARIANTS.md: the Tick and the return from interrupt honouring need-resched, read as the discipline `sched TS` and not proved to be it",
+    readL,
     "scheduler/loop_prims.h and runqueue_prims.h: the primitives the emitted loop calls"]
   notCovered := [
     "The bound is LIVE_MAX n TS = 2 * SCHED_MAX n + TS + WORK n + 1 model steps of the CPUs waited on (9 993 + TS at n = 4), with nothing charged for the lock-order checker (the checked pass is its own theorem, The scheduler is bounded); that it is TS + INTR_OFF_MAX + CORE_MAX + 2 * S instructions is read, not proved.",
@@ -124,7 +183,8 @@ def liveness : Row where
     "The kernel's schedules being the tick discipline's is read, not proved: a schedule outside it has no bound (lax_runs_on). Since 2026-12-02 (PEB-1137) the kernel's are that discipline only where a thread of the running thread's level or better is queued on the CPU: a queued thread of a worse level than its CPU's running thread waits for it, by design (strict priority), and claim_bounded and whole4_prio's prio_bounded give the kernel their bound only while the running thread is not of a strictly better level.",
     "\"Runnable on a queue\" is \"one of its four heads is not 0\"; that the linked kernel's queues are this program's is not a theorem.",
     "\"The thread claimed is the oldest of the best level\" is more than pick_best says and, of the kernel since the lending switch (PEB-1099, 2026-12-04), false in two ways. pick_best: the pop holds the head of the best level's list that is not empty, the lists read under the queue's lock. OLDEST: a lender moves a queued thread to the tail of another level's list, so a list's head can be a thread that entered the queue after the one behind it (of the loop alone the head is the list's oldest: whole4_prio.lean, fifo_step). BEST: between a lender's add to a thread's lending count and its relink of the thread, the thread stands on a worse level's list than its lent level, and a pick then takes a head that is not the best thread by lent level (the lent layer's statement is of runqueue3's own system only; Linear PEB-1176).",
-    "This row's theorems are of the loop ALONE: with lenders beside it (the kernel since the lending switch) none of them is proved (Linear PEB-1179; the tick's bounds they rest on, PEB-1180).",
+    "With lenders beside the loop (the kernel since the lending switch) the row's three have their twins of the joined system: joint_claim_bounded and joint_claim_in_pass with LIVE_MAX_L (n + m) TS = 2 * SCHED_MAX_L (n + m) + TS + WORK_L (n + m) + 1 and SCHED_MAX_L (n + m) for LIVE_MAX n TS and SCHED_MAX n, joint_pick_best with pick_best's conclusion word for word, and joint_claimed_running (Linear PEB-1179; on the tick's bounds with lenders, PEB-1180). The goal is the same: a queue's only thread in a lender's hands in mid-move leaves no head, and the goal is then not pending, as when another CPU's pick has emptied the queue.",
+    "Not reached with lenders: the bound by level and fairness among peers (PEB-1181, which needs the lent levels of the joined system, PEB-1176); more than four CPUs, the kernel's MAX_CPUS being 8 (PEB-1177); x86-TSO, the joined system being SC (PEB-1182).",
     "Fixed at twelve threads and NPRIO = 4; no theorem is of more threads or levels."]
 
 /-! ## 2. Starvation freedom among peers
@@ -268,13 +328,16 @@ def wakeupLatency : Row where
   guarantee := "Wakeup latency"
   status := .backedInPart
   theorems := [``Scheduler.Whole4.wake_enter_bounded, ``Scheduler.Whole4.drain_bounded,
-    ``Scheduler.Whole4.claim_in_pass]
-  «instance» := [whole4,
+    ``Scheduler.Whole4.claim_in_pass, ``Scheduler.Whole4.joint_wake_enter_bounded,
+    ``Scheduler.Whole4.joint_claim_in_pass]
+  «instance» := [whole4, whole4L,
     "the first stretch on the schedules `resched IPI` allows (the reschedule interrupt's clock), the third on those `sched TS` allows: two disciplines, two theorems"]
   trusted := ["arch/x86_64/INVARIANTS.md, the Inter-processor interrupt and the return from interrupt honouring need-resched, read as `resched IPI`",
+    readL,
     "sched_stub_wake's choice of need-resched or an IPI, hand-written C read as the discipline"]
   notCovered := [
     "The three stretches are three theorems on two disciplines; no theorem states them as one bound from the wake.",
+    "With lenders beside the loop the first and the third stretch have their twins of the joined system (joint_wake_enter_bounded: SCHED_MAX_L (n + m) + IPI + WORK_L (n + m) + 1; joint_claim_in_pass; Linear PEB-1179). The second, the drain alone (drain_bounded), is of the loop ALONE (PEB-1183).",
     "The pass entered takes a batch (DRAIN_BATCH) off the remainder or the list: the woken thread is in it when it was woken alone, and otherwise within PASSES_MAX entries (whole3_pass.lean, passes_bounded, of the program before: Wake lists are drained), which the stretches do not count.",
     "\"Some CPU is idle\" and the choice of an idle CPU: policy of the stub wake's callers that no theorem reads.",
     "\"That thread, or another of equal or higher priority, is running\": the theorems end at the claim, not at the thread running after the switch.",
@@ -594,12 +657,13 @@ theorem drained_passes_bounded {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.
 def wakeListsDrained : Row where
   guarantee := "Wake lists are drained"
   status := .backedInPart
-  theorems := [``Scheduler.Whole4.listed_enter_bounded, ``Scheduler.Whole3.drain_takes_rest,
+  theorems := [``Scheduler.Whole4.listed_enter_bounded, ``Scheduler.Whole4.joint_listed_enter_bounded,
+    ``Scheduler.Whole3.drain_takes_rest,
     ``Scheduler.Whole3.drain_takes, ``Scheduler.Whole3.unlisted_runnable,
     ``Scheduler.Whole3.passes_bounded, ``Scheduler.Whole4.drain_bounded]
-  «instance» := [whole4, "the takes, the count of passes and unlisted_runnable: " ++ whole3, "the entry bound on the schedules `resched IPI` allows, from no wake outstanding (`fun _ => none`)",
+  «instance» := [whole4, whole4L ++ "; of this row joint_listed_enter_bounded alone is of it: the takes, the count of passes and the drain's bound are of the loop alone (PEB-1183)", "the takes, the count of passes and unlisted_runnable: " ++ whole3, "the entry bound on the schedules `resched IPI` allows, from no wake outstanding (`fun _ => none`)",
     "the count of passes with the program's batch (2), THREADS_MAX the cap on a list"]
-  trusted := ["sched_stub_wake's need-resched or reschedule interrupt, the drain's own reschedule interrupt to its CPU (wakelist_rearm), the Inter-processor interrupt Rely and the return from interrupt honouring need-resched, read as the discipline",
+  trusted := [readL, "sched_stub_wake's need-resched or reschedule interrupt, the drain's own reschedule interrupt to its CPU (wakelist_rearm), the Inter-processor interrupt Rely and the return from interrupt honouring need-resched, read as the discipline",
     "DRAIN_BATCH in scheduler/wakelist.h (16) for the program's batch: the bounds in steps are stated in it, the count of passes is of the program's"]
   notCovered := [
     "That the kernel's schedules are the reschedule interrupt's discipline is read, not proved.",
@@ -821,9 +885,11 @@ theorem tick_work_bounded {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
 def tickBringsCpu : Row where
   guarantee := "The tick brings a CPU to the scheduler"
   status := .backedInPart
-  theorems := [``Scheduler.Whole4.enter_bounded, ``Scheduler.Whole4.arrival_bounded]
-  «instance» := [whole4, "on the schedules `tick TS` allows: a per-CPU clock of the steps of the CPU waited on, reset by schedule's stores of SLICE_TICKS"]
-  trusted := ["arch/x86_64/INVARIANTS.md, the Tick and the return from interrupt honouring need-resched; sched_tick's count of SLICE_TICKS (hand-written C)"]
+  theorems := [``Scheduler.Whole4.enter_bounded, ``Scheduler.Whole4.arrival_bounded,
+    ``Scheduler.Whole4.joint_enter_bounded, ``Scheduler.Whole4.joint_arrival_bounded]
+  «instance» := [whole4, whole4L ++ "; on the schedules `jtick TS` allows, ENTER_MAX_L (n + m) TS = SCHED_MAX_L (n + m) + TS + WORK_L (n + m) + 1 (Linear PEB-1180)", "on the schedules `tick TS` allows: a per-CPU clock of the steps of the CPU waited on, reset by schedule's stores of SLICE_TICKS"]
+  trusted := ["arch/x86_64/INVARIANTS.md, the Tick and the return from interrupt honouring need-resched; sched_tick's count of SLICE_TICKS (hand-written C)",
+    readL]
   notCovered := [
     "That the kernel's schedules are the tick discipline's is read, not proved, as the text says; since 2026-12-02 (PEB-1137) they are only where a thread of the running thread's level or better is queued on the CPU: with only worse levels queued the kernel's tick does not enter the pass at the slice's end, by design, and the bound is not given of the kernel there.",
     "That a period T is at most so many model steps of the CPUs waited on, and that no masked stretch outlasts T, are read, not proved (INTR_OFF_MAX's chain is a theorem of its links' bounds since G8p's L2, some of them by reading: the root's Guarantees.lean).",
@@ -875,6 +941,22 @@ def count (st : Status) : Nat := (index.filter (·.status == st)).length
 #guard_msgs in #print axioms peers_leaves_requeue
 /-- info: 'Scheduler.Guarantees.peers_requeue_at_tail' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms peers_requeue_at_tail
+/-- info: 'Scheduler.Guarantees.liveness_joint_claim_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms liveness_joint_claim_bounded
+/-- info: 'Scheduler.Guarantees.liveness_joint_claim_in_pass' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms liveness_joint_claim_in_pass
+/-- info: 'Scheduler.Guarantees.liveness_joint_pick_best' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms liveness_joint_pick_best
+/-- info: 'Scheduler.Guarantees.liveness_joint_claimed_running' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms liveness_joint_claimed_running
+/-- info: 'Scheduler.Guarantees.wakeup_joint_enter_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms wakeup_joint_enter_bounded
+/-- info: 'Scheduler.Guarantees.drained_joint_listed_enter_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms drained_joint_listed_enter_bounded
+/-- info: 'Scheduler.Guarantees.tick_joint_enter_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms tick_joint_enter_bounded
+/-- info: 'Scheduler.Guarantees.tick_joint_arrival_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms tick_joint_arrival_bounded
 /-- info: 'Scheduler.Guarantees.wakeup_enter_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms wakeup_enter_bounded
 /-- info: 'Scheduler.Guarantees.wakeup_drain_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
