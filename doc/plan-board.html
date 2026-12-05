@@ -545,7 +545,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <tr><th scope="row"><code>arch/x86_64</code></th><td class="n">2,060</td><td class="n">6,709</td><td class="n">23%</td><td class="n">19,586</td><td>entry.S, fpu.c, intr.c, sigframe.c, sigreturn.c, trap.c, uaccess_fixup.c, uaccess_site.S, uaccess_wrap.c</td><td>start.c (the boot exercise), mmu.c, user.c, entry.S</td><td>Hardware facts stay axioms.</td></tr>
 <tr><th scope="row"><code>concurrency</code></th><td class="n">609</td><td class="n">1,164</td><td class="n">34%</td><td class="n">151,303</td><td>corelock.c, lend.c, lendlock2.c, xcall.c</td><td>headers, the lock and cross-call primitives, xcall_handlers.c, lockorder.c (the run-time order check)</td><td>I2: the lock-order checker&#x27;s cost in the bounds. The rest is emitted but for primitives and the handlers.</td></tr>
 <tr><th scope="row"><code>threads</code></th><td class="n">233</td><td class="n">666</td><td class="n">26%</td><td class="n">17,691</td><td>thread.c, thread_alloc.c, thread_life.c</td><td>thread_alloc.c (the cache); exit and the reaper are emitted</td><td>No open row.</td></tr>
-<tr><th scope="row"><code>scheduler</code></th><td class="n">696</td><td class="n">1,378</td><td class="n">34%</td><td class="n">93,473</td><td>loop.c, runqueue.c, runqueue3.c, sleepq.c, wakelist.c</td><td>sched.c (glue around the loop), pollwait.c</td><td>S1 for the proofs. No row for sched.c.</td></tr>
+<tr><th scope="row"><code>scheduler</code></th><td class="n">696</td><td class="n">1,378</td><td class="n">34%</td><td class="n">93,757</td><td>loop.c, runqueue.c, runqueue3.c, sleepq.c, wakelist.c</td><td>sched.c (glue around the loop), pollwait.c</td><td>S1 for the proofs. No row for sched.c.</td></tr>
 <tr><th scope="row"><code>time</code></th><td class="n">410</td><td class="n">291</td><td class="n">58%</td><td class="n">10,913</td><td>callout.c, epoch.c, handoff.c, tick.c</td><td>callout_glue.c and headers; callout.c and tick.c are emitted</td><td>I2 (the timer lock under the checker)</td></tr>
 <tr><th scope="row"><code>memory_management</code></th><td class="n">474</td><td class="n">460</td><td class="n">51%</td><td class="n">13,991</td><td>boot_alloc.c, frame.c, share.c, slab.c</td><td>boot_map.c, the tables, headers; the slab and the boot allocator are emitted</td><td>No open row.</td></tr>
 <tr><th scope="row"><code>vm</code></th><td class="n">547</td><td class="n">1,971</td><td class="n">22%</td><td class="n">28,920</td><td>kva.c, kva_region.c, slot_arena.c, space_switch.c, space_vm.c</td><td>space.c, kstack.c; the region allocator is emitted</td><td>A1 to A3</td></tr>
@@ -556,7 +556,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <tr><th scope="row"><code>lib</code></th><td class="n">122</td><td class="n">61</td><td class="n">67%</td><td class="n">893</td><td>string.c</td><td>strstr.c, panic.c; string.c&#x27;s five functions are emitted</td><td>No row.</td></tr>
     </tbody>
     <tfoot><tr><th scope="row">All</th><td class="n">16,789</td><td class="n">34,143</td>
-      <td class="n">33%</td><td class="n">531,769</td>
+      <td class="n">33%</td><td class="n">532,053</td>
       <td colspan="3">Lines count less than what they guard: the emitted share is the locks, the scheduler, the queues, the shootdown, the cross-call, the allocators of frames and regions, the reference counts of files and vnodes, and every user pointer the dispatcher takes.</td></tr></tfoot>
   </table>
   </div>
@@ -565,7 +565,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (703 lines)</summary>
+  <details class="archive"><summary>Show the handoff (706 lines)</summary>
   <pre class="handoff">HANDOFF, 2026-12-02
 -------------------
 
@@ -1053,8 +1053,11 @@ carry) when used.
   (`[PEB-1181]`): the by-level bound with lenders,
   PER STAY on a level&#x27;s list. A stay ends by a pick
   or by a lender&#x27;s move to another level&#x27;s list (a
-  lender relinks only when the level differs, never
-  to the tail of the same list), within PRIO_MAX_L of
+  lender goes on to its unlink only when the level it
+  computed differs, to be proved; that it never links
+  to the tail of the same list is then READ, the
+  level&#x27;s word being stored only under the queue&#x27;s
+  lock it holds), within PRIO_MAX_L of
   the arrivals budget LEFT at better levels, the
   budget a hypothesis as before. NOT SAID: a bound on
   the whole wait across moves (how many follow one

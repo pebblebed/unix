@@ -511,8 +511,11 @@ carry) when used.
   (`[PEB-1181]`): the by-level bound with lenders,
   PER STAY on a level's list. A stay ends by a pick
   or by a lender's move to another level's list (a
-  lender relinks only when the level differs, never
-  to the tail of the same list), within PRIO_MAX_L of
+  lender goes on to its unlink only when the level it
+  computed differs, to be proved; that it never links
+  to the tail of the same list is then READ, the
+  level's word being stored only under the queue's
+  lock it holds), within PRIO_MAX_L of
   the arrivals budget LEFT at better levels, the
   budget a hypothesis as before. NOT SAID: a bound on
   the whole wait across moves (how many follow one
