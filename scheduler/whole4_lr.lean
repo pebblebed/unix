@@ -1,0 +1,317 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
+import scheduler.whole4_lw
+import scheduler.runqueue3_thm
+
+/-!
+# scheduler/whole4_lr.lean
+
+The relation R between the loop with lenders beside it and
+scheduler/runqueue3.lean's own program (Linear PEB-1171), WRITTEN
+DOWN, and its base case. R is a device of a proof that is not yet
+made: NO STEP OF THE JOINED SYSTEM IS SHOWN TO KEEP IT HERE, and
+none of scheduler/whole4_lq.lean's statements is concluded. What is
+proved in this file is `R_init` (the initial state is related to a
+state that has runqueue3's invariant) and `seat_ticket` (the lock
+seen from the two sides, below). The definitions may change as the
+induction is built; nothing outside this family cites them.
+
+## The idea
+
+`RunQueue3.Inv` is kept by every step of runqueue3's program on any
+number of CPUs (`inv_step`), and it says of the store what PEB-1171
+needs: the lists, the membership words, one owner a thread. The
+lenders ARE CPUs of that program. The loop's three enqueues and its
+pick are that program's text (scheduler/whole4_ls.lean). So a state
+`x` of the joined system is related to a state `S` of runqueue3's
+program on the same store (but for the idle threads' state words,
+scheduler/whole4_li.lean) in which, for each thing the loop is
+doing at the queues, a CPU of `S` (a SEAT) is doing it:
+
+    seatA k, seatB k   two for each CPU `k` of the loop. One holds
+                       the thread `k` is running (runqueue3's `run`
+                       role, at its pc 51); the other is at rest,
+                       then makes the pick and holds the thread
+                       picked. At `current := n` they change places
+                       (R says "one or the other", `∃ b`).
+    seatL j            lender `j` itself.
+    seatT w            one for each worker thread, for its arrival:
+                       the wake's compare-and-swap, the base, then
+                       parked in runqueue3's `pre` role while the
+                       thread is in a waker's hand or on a wake
+                       list, then the enqueue at site A or B.
+
+A seat takes runqueue3's own steps and no others: inside a stretch
+the loop's step IS the seat's (`lockstep`); between stretches the
+seat walks runqueue3's test from its role back to pc 0 and out again
+(its `choose`s given the values the loop has), several steps of `S`
+to one of `x` or none. No role is handed from one seat to another.
+
+## What the loop must supply (obligations, and where each stands)
+
+  - THREAD. A seat's choice of a thread is `choose t < 64` then
+    `t + 1`. The wake's thread is 5 to 12: at least 5 is
+    `boot_jreach` (whole4_li.lean); AT MOST 12 IS NOT YET PROVED.
+    The pick's thread is not chosen: the seat loads it as the loop
+    does.
+  - QUEUE. A seat's choice of a queue is `choose q < 16`. The
+    loop's is `eq` (the CPU's number, or that plus MAX_CPUS = 8) at
+    an enqueue, and `q` (`me + 8`, `me`, or `(me + off) % nc` with
+    `nc < 5`) at a pick: below 16 with at most MAX_CPUS CPUs. NOT
+    YET PROVED of the locals at the stretches' first pcs (a fact of
+    the kind scheduler/whole4_lw.lean proves).
+  - BASE. Both sides choose it below NPRIO with one value: nothing
+    to supply.
+  - THE THREAD HELD IS A THREAD. To leave pc 51 for the enqueue or
+    the block the seat must be there: the thread in `prev[k]` at the
+    finish is not 0 and, if not the CPU's idle thread, has a seat.
+    R's `Holds` is at rest for 0 and for the CPU's own idle thread
+    only; that `prev[k]` is never 0 at the finish is NOT YET PROVED.
+  - THE CONTEXT SWITCHED TO IS PREPARED. A CPU that switched to a
+    context still at pc 0 would run the boot again and abandon both
+    its threads. Of the loop alone this is
+    scheduler/whole4_thm.lean's `context_running`, by the
+    refinement; of the joined system it is NOT PROVED and is NOT A
+    CLAUSE OF R AS WRITTEN. It is expected as one more invariant in
+    the same induction (a context once at the entry stays there;
+    `ctxinit` at 28 precedes every enqueue of a woken thread).
+  - THE WAKE LISTS. A worker's seat is parked exactly while the
+    thread is in a waker's hand or on a wake list. Which threads the
+    wake lists hold is the wake lists' half of the work; R takes it
+    as a parameter (`Wk`) and says nothing of the lists' shape.
+
+## The lock, seen twice
+
+scheduler/whole4_lt.lean proves the queue locks' invariant of the
+joined system directly (`JSafe`: the loop's CPUs with their ticket
+locals `ek`/`es`/`eq` and `pk`/`ps`/`q`, the lenders as further
+parties). `RunQueue3.Inv S` has a lock invariant of its own, of the
+seats' `tk`/`sv`/`q`. `seat_ticket`: under R they are the same
+tickets, a CPU of the loop inside a stretch and its seat holding
+equal queue, ticket and owner read.
+-/
+
+set_option warningAsError true
+set_option maxRecDepth 100000
+
+namespace Scheduler.Whole4
+open Model
+
+variable {n m : Nat}
+
+/-! ## The seats -/
+
+/-- runqueue3's CPUs in the related state. -/
+abbrev Seats (n m : Nat) : Nat := n + m + n + Scheduler.Loop.NWORK
+
+def seatA (k : Fin n) : Fin (Seats n m) := ⟨k.val, by have := k.isLt; unfold Seats; omega⟩
+def seatL (j : Fin m) : Fin (Seats n m) := ⟨n + j.val, by have := j.isLt; unfold Seats; omega⟩
+def seatB (k : Fin n) : Fin (Seats n m) :=
+  ⟨n + m + k.val, by have := k.isLt; unfold Seats; omega⟩
+def seatT (w : Fin Scheduler.Loop.NWORK) : Fin (Seats n m) :=
+  ⟨n + m + n + w.val, by have := w.isLt; unfold Seats; omega⟩
+
+/-- The worker thread seat `w` is for. -/
+def workerOf (w : Fin Scheduler.Loop.NWORK) : Nat := w.val + (Scheduler.Loop.NCPU + 1)
+
+/-! ## Where a seat is -/
+
+/-- At rest: in no role. -/
+def Rest (c : Cpu) : Prop := c.pc = 0
+
+/-- Holding `τ` as the thread a CPU runs: runqueue3's `run`. -/
+def Runs (τ : Nat) (c : Cpu) : Prop := c.pc = 51 ∧ c.l "t" = τ
+
+/-- Holding `τ` between its wake and its enqueue: runqueue3's `pre`. -/
+def Parked (τ : Nat) (c : Cpu) : Prop := c.pc = 151 ∧ c.l "mode" = 1 ∧ c.l "t" = τ
+
+/-- The seat of the thread a CPU numbered `i` holds: at rest if it
+holds none or its own idle thread. -/
+def Holds (i τ : Nat) (c : Cpu) : Prop := if τ = 0 ∨ τ = i + 1 then Rest c else Runs τ c
+
+/-- The two seats of a CPU of the loop, by its pc: `N` for the thread
+it holds, `O` the other. -/
+structure LoopSeats (g : Store) (lc N O : Cpu) : Prop where
+  /-- The thread held is `current[k]`. -/
+  nCur : (lc.pc ≤ 216 ∨ lc.pc = 228 ∨ (231 ≤ lc.pc ∧ lc.pc ≤ 272) ∨ 276 ≤ lc.pc) →
+    Holds lc.id (g "current" lc.id) N
+  /-- After the switch, until `current` is stored: it is `prev[k]`. -/
+  nPrev : ((217 ≤ lc.pc ∧ lc.pc ≤ 227) ∨ lc.pc = 229 ∨ lc.pc = 230 ∨ lc.pc = 273 ∨ lc.pc = 274) →
+    Holds lc.id (g "prev" lc.id) N
+  /-- The block's store made, `current` not yet. -/
+  nDone : lc.pc = 275 → Rest N
+  /-- No pick begun, or the thread left has been disposed of. -/
+  oRest : (lc.pc ≤ 147 ∨ lc.pc = 228 ∨ lc.pc = 271 ∨ lc.pc = 272 ∨ 276 ≤ lc.pc) → Rest O
+  /-- Between picks and after the last: the thread picked, if any. -/
+  oNext : ((148 ≤ lc.pc ∧ lc.pc ≤ 152) ∨ (183 ≤ lc.pc ∧ lc.pc ≤ 216)) →
+    Holds lc.id (lc.l "next") O
+  /-- In the pick, in step: runqueue3's 19 to 48. -/
+  oPick : (153 ≤ lc.pc ∧ lc.pc ≤ 182) → O.pc + 134 = lc.pc ∧ Corr Scheduler.Whole.renP PV lc O
+  /-- After the switch: the thread switched to, `next[k]`. -/
+  oNew : ((217 ≤ lc.pc ∧ lc.pc ≤ 227) ∨ lc.pc = 229 ∨ lc.pc = 230 ∨
+      (273 ≤ lc.pc ∧ lc.pc ≤ 275)) → Holds lc.id (g "next" lc.id) O
+  /-- The seats have changed places: `O` holds the thread yielded. -/
+  oYield : (231 ≤ lc.pc ∧ lc.pc ≤ 236) → Holds lc.id (g "prev" lc.id) O
+  /-- In the yield's enqueue, in step: runqueue3's 153 to 186. -/
+  oEnq : (237 ≤ lc.pc ∧ lc.pc ≤ 270) → O.pc = lc.pc + 84 ∧ Corr enqueueLocal EV lc O
+
+/-- A CPU of the loop has claimed `τ`'s wake and not yet handed it
+on, and where `τ`'s seat `T` then is. -/
+structure WakeHand (lc : Cpu) (τ : Nat) (T : Cpu) : Prop where
+  /-- The compare-and-swap won; the context, then the base's choice. -/
+  won : (26 ≤ lc.pc ∧ lc.pc ≤ 30 ∧ lc.l "t" = τ ∧ (lc.pc = 26 → lc.l "old" = 0)) →
+    T.pc = 12 ∧ T.l "t" = τ
+  /-- The base chosen, its store next. -/
+  base : (lc.pc = 31 ∧ lc.l "t" = τ) → T.pc = 13 ∧ T.l "t" = τ ∧ T.l "bp" = lc.l "bp"
+  /-- Between the base and the enqueue or the push. -/
+  hand : (((32 ≤ lc.pc ∧ lc.pc ≤ 39) ∨ (76 ≤ lc.pc ∧ lc.pc ≤ 78)) ∧ lc.l "t" = τ) → Parked τ T
+  /-- The arrival's enqueue, in step: runqueue3's 153 to 186. -/
+  siteA : (40 ≤ lc.pc ∧ lc.pc ≤ 73 ∧ lc.l "et" = τ) →
+    T.pc = lc.pc + 113 ∧ Corr enqueueLocal EV lc T
+  /-- A drain has taken `τ` off its chain. -/
+  drain : ((lc.pc = 94 ∧ lc.l "wc" = τ) ∨ (95 ≤ lc.pc ∧ lc.pc ≤ 99 ∧ lc.l "et" = τ)) → Parked τ T
+  /-- The drain's enqueue, in step. -/
+  siteB : (100 ≤ lc.pc ∧ lc.pc ≤ 133 ∧ lc.l "et" = τ) →
+    T.pc = lc.pc + 53 ∧ Corr enqueueLocal EV lc T
+
+/-- `lc` has `τ` in one of those hands. -/
+def inWakeHand (lc : Cpu) (τ : Nat) : Prop :=
+  (26 ≤ lc.pc ∧ lc.pc ≤ 39 ∧ lc.l "t" = τ ∧ (lc.pc = 26 → lc.l "old" = 0)) ∨
+  (76 ≤ lc.pc ∧ lc.pc ≤ 78 ∧ lc.l "t" = τ) ∨
+  (40 ≤ lc.pc ∧ lc.pc ≤ 73 ∧ lc.l "et" = τ) ∨
+  (lc.pc = 94 ∧ lc.l "wc" = τ) ∨ (95 ≤ lc.pc ∧ lc.pc ≤ 133 ∧ lc.l "et" = τ)
+
+/-- A lender and its seat: the same pc and the same locals, but for
+`op` (never read on the lender's path) and, from a call's return to
+the store of `mode` at 5, `mode` (the seat has run runqueue3's 149
+and the test's loop back to 3; `lcall` goes there at once). -/
+def LSeat (lc c : Cpu) : Prop :=
+  c.pc = lc.pc ∧ ∀ y, y ≠ "op" → (y = "mode" → 6 ≤ lc.pc) → c.l y = lc.l y
+
+/-- **R.** `Wk` is the set of threads the wake lists hold (a waker's
+push made, no drain's enqueue begun), the wake lists' half's to
+define. -/
+structure R (Wk : Nat → Prop) (x : Joint n m) (S : Sys (Seats n m)) : Prop where
+  /-- One store, the idle threads' state words read as BLOCKED. -/
+  store : S.g = maskG x.p.g
+  lend : ∀ j, LSeat (x.ag j) (S.cpu (seatL j))
+  loop : ∀ k, ∃ b : Bool,
+    LoopSeats x.p.g (x.p.cpu k) (S.cpu (if b then seatA k else seatB k))
+      (S.cpu (if b then seatB k else seatA k))
+  hands : ∀ k w, WakeHand (x.p.cpu k) (workerOf w) (S.cpu (seatT w))
+  listed : ∀ w, Wk (workerOf w) → Parked (workerOf w) (S.cpu (seatT w))
+  /-- A worker's seat is at rest otherwise. -/
+  idleT : ∀ w, ¬ Rest (S.cpu (seatT w)) →
+    (∃ k, inWakeHand (x.p.cpu k) (workerOf w)) ∨ Wk (workerOf w)
+
+/-! ## The base case -/
+
+/-- runqueue3's initial state with the lenders already at their
+choice of a thread, as `jinit` has them. -/
+def sinit (n m : Nat) : Sys (Seats n m) :=
+  { g := fun _ _ => 0,
+    cpu := fun c => { pc := if n ≤ c.val ∧ c.val < n + m then 3 else 0, id := c.val,
+                      l := fun _ => 0 },
+    ctx := fun _ => { pc := 0, l := fun _ => 0 } }
+
+theorem sinit_pc (c : Fin (Seats n m)) : ((sinit n m).cpu c).pc = 0 ∨ ((sinit n m).cpu c).pc = 3 := by
+  simp only [sinit]; split <;> simp
+
+open RunQueue3 in
+/-- runqueue3's invariant holds of it: no clause speaks of pc 0 or 3
+with every word and local zero. -/
+theorem inv_sinit (n m : Nat) : RunQueue3.Inv (sinit n m) where
+  ids := fun _ => rfl
+  lock := ⟨fun _ => Nat.le_refl _,
+           fun c => by
+             rcases sinit_pc c with e | e <;> simp [LockCpu, holding, freshSv, inCrit, e],
+           fun c c' _ hc => by rcases sinit_pc c with e | e <;> simp [holding, e] at hc⟩
+  roles := fun c => by
+    rcases sinit_pc c with e | e <;> simp [RoleOK, arr, popped, run, pre, enq, moving, e]
+  actO := fun τ hs => by simp [sinit, WAKING, RUNNING] at hs
+  ownU := fun c c' τ ho _ => by
+    rcases sinit_pc c with e | e <;> simp [own, arr, popped, run, pre, enq, e] at ho
+  movO := fun c c' τ hm _ => by rcases sinit_pc c with e | e <;> simp [moving, e] at hm
+  movU := fun c c' τ hm _ => by rcases sinit_pc c with e | e <;> simp [moving, e] at hm
+  prio := fun τ => by show (0 : Nat) < NPRIO; decide
+  q := ⟨fun _ => [], {
+    chain := fun i => by simp [sinit]; exact .nil
+    nodup := fun _ => List.nodup_nil
+    disj := fun _ _ _ h => by simp at h
+    tail := fun _ _ h => by simp at h
+    mirror := fun _ l1 b l2 e => by simp at e
+    memOf := fun _ _ _ _ h => by simp at h
+    ofMem := fun τ h0 => by simp [sinit] at h0
+    memS := fun _ _ h => by simp at h
+    runQ := fun τ h => by simp [sinit, RUNNABLE] at h
+    ownNQ := fun _ _ _ _ _ h => by simp at h
+    movNQ := fun _ _ _ _ h => by simp at h
+    cpus := fun c => by rcases sinit_pc c with e | e <;> simp [cpuOK_iff, e] }⟩
+
+/-- **The initial state is related**, to a state with runqueue3's
+invariant, the wake lists holding nothing. -/
+theorem R_init (n m : Nat) :
+    RunQueue3.Inv (sinit n m) ∧ R (fun _ => False) (jinit n m) (sinit n m) := by
+  refine ⟨inv_sinit n m, ?_⟩
+  have rest : ∀ c : Fin (Seats n m), ¬ (n ≤ c.val ∧ c.val < n + m) → ((sinit n m).cpu c).pc = 0 :=
+    fun c h => by simp [sinit, h]
+  have restA : ∀ k : Fin n, ((sinit n m).cpu (seatA k)).pc = 0 := fun k =>
+    rest _ (by have := k.isLt; simp only [seatA]; omega)
+  have restB : ∀ k : Fin n, ((sinit n m).cpu (seatB k)).pc = 0 := fun k =>
+    rest _ (by simp only [seatB]; omega)
+  have restT : ∀ w, ((sinit n m).cpu (seatT w)).pc = 0 := fun w =>
+    rest _ (by simp only [seatT]; omega)
+  refine ⟨?_, fun j => ?_, fun k => ⟨true, ?_⟩, fun k w => ?_, fun w h => h.elim, fun w h => ?_⟩
+  · funext a i; simp [sinit, jinit, init, maskG, Threads.BLOCKED]
+  · refine ⟨?_, fun _ _ _ => rfl⟩
+    have := j.isLt
+    simp [sinit, jinit, seatL]
+  · constructor <;> intro h <;>
+      first
+      | (simp [jinit, init] at h; done)
+      | (simp [jinit, init, Holds, Rest]; first | exact restA k | exact restB k)
+  · constructor <;> intro h <;> simp [jinit, init] at h
+  · exact absurd (restT w) h
+
+/-! ## The lock, seen twice -/
+
+/-- **A CPU of the loop inside a stretch and its seat hold the same
+ticket**: equal queue, ticket and owner read. The pick's seat, the
+yield's, and a worker's at the arrival's enqueue and the drain's. -/
+theorem seat_ticket {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)} (h : R Wk x S)
+    (k : Fin n) :
+    (153 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 182 →
+      ∃ c, (c = S.cpu (seatA k) ∨ c = S.cpu (seatB k)) ∧ c.l "q" = (x.p.cpu k).l "q" ∧
+        c.l "tk" = (x.p.cpu k).l "pk" ∧ c.l "sv" = (x.p.cpu k).l "ps") ∧
+    (237 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 270 →
+      ∃ c, (c = S.cpu (seatA k) ∨ c = S.cpu (seatB k)) ∧ c.l "q" = (x.p.cpu k).l "eq" ∧
+        c.l "tk" = (x.p.cpu k).l "ek" ∧ c.l "sv" = (x.p.cpu k).l "es") ∧
+    (∀ w, ((40 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 73) ∨
+        (100 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 133)) → (x.p.cpu k).l "et" = workerOf w →
+      (S.cpu (seatT w)).l "q" = (x.p.cpu k).l "eq" ∧
+      (S.cpu (seatT w)).l "tk" = (x.p.cpu k).l "ek" ∧
+      (S.cpu (seatT w)).l "sv" = (x.p.cpu k).l "es") := by
+  obtain ⟨b, hb⟩ := h.loop k
+  have side : ∀ c, c = S.cpu (if b then seatB k else seatA k) →
+      c = S.cpu (seatA k) ∨ c = S.cpu (seatB k) := fun c e => by
+    cases b
+    · exact Or.inl e
+    · exact Or.inr e
+  refine ⟨fun hp => ?_, fun hp => ?_, fun w hp het => ?_⟩
+  · obtain ⟨_, hc⟩ := hb.oPick hp
+    exact ⟨_, side _ rfl, (hc "q" (by decide)).symm, (hc "tk" (by decide)).symm,
+      (hc "sv" (by decide)).symm⟩
+  · obtain ⟨_, hc⟩ := hb.oEnq hp
+    exact ⟨_, side _ rfl, (hc "q" (by decide)).symm, (hc "tk" (by decide)).symm,
+      (hc "sv" (by decide)).symm⟩
+  · have hw := h.hands k w
+    rcases hp with hp | hp
+    · obtain ⟨_, hc⟩ := hw.siteA ⟨hp.1, hp.2, het⟩
+      exact ⟨(hc "q" (by decide)).symm, (hc "tk" (by decide)).symm, (hc "sv" (by decide)).symm⟩
+    · obtain ⟨_, hc⟩ := hw.siteB ⟨hp.1, hp.2, het⟩
+      exact ⟨(hc "q" (by decide)).symm, (hc "tk" (by decide)).symm, (hc "sv" (by decide)).symm⟩
+
+/-- info: 'Scheduler.Whole4.R_init' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms R_init
+
+end Scheduler.Whole4

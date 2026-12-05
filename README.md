@@ -944,6 +944,12 @@ Map of the source tree:
                          by the loop's at named pcs only; a lender
                          that finds its thread on no queue writes
                          one count and returns; step lemmas
+      whole4_lw.lean     a CPU's own words (current, prev, next,
+                         idle) are its alone, lenders about, and
+                         its locals hold what they hold
+      whole4_lr.lean     the relation R to runqueue3's program,
+                         written down, with its base case; no
+                         step yet shown to keep it
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served

@@ -200,11 +200,23 @@ the thread is not an idle one, a hypothesis NOT discharged there.
 A lender whose read of qof[t] returns 0 returns having taken no
 lock and written one word, the lending count it moved
 (lquiet_step); a lender may choose an idle thread, and that qof of
-an idle thread is 0 with lenders about is NOT yet proved. What is
-missing between these and QueuesSound: the relation that seats a
-CPU of runqueue3's program at each of the loop's roles, the loop's
-steps outside the four stretches, and the wake lists. Also of the
-loop alone, each one:
+an idle thread is 0 with lenders about is NOT yet proved. Of every
+reachable state of the two together (whole4_lw.lean, own_jreach): a
+CPU's words current, prev, next and idle are written by that CPU
+alone, never by a lender, and the locals that cache them (me, cur,
+idl, p, n) hold what the words hold from each load to the next
+switch. The relation that seats a CPU of runqueue3's program at
+each of the loop's roles is WRITTEN DOWN (whole4_lr.lean, R: two
+seats a CPU, the lenders themselves, one a worker thread for its
+arrival) with its base case (R_init) and the two views of a queue's
+lock shown to be of the same tickets under it (seat_ticket); NO
+STEP IS YET SHOWN TO KEEP R. What is missing between these and
+QueuesSound: that every step keeps R (the loop's steps outside the
+four stretches, the seats' walks between roles), four facts of the
+loop R's header lists as not yet proved (the wake's thread at most
+12; a queue below 16 at a stretch's first pc; prev[k] not 0 at the
+finish; the context switched to prepared), and the wake lists.
+Also of the loop alone, each one:
 the pass's bound and SCHED_MAX_C and INTR_OFF_MAX with it
 (PEB-1165), fairness, the tick's bound, root liveness,
 prio_bounded, and the x86-TSO twins.
