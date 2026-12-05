@@ -1026,6 +1026,8 @@ Map of the source tree:
       whole4_jv.lean     its ranking and bounds
                          (joint_claim_bounded, _from_work, _in_pass,
                          _fair)
+      whole4_jx.lean     the reschedule interrupt with lenders: the
+                         discipline and five statements
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served
