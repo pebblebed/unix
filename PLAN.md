@@ -320,8 +320,9 @@ carry) when used.
   stand-ins, so that `runqueue3`'s `Inv` holds of the
   kernel's system and no list step is proved twice; the
   callers' discipline is then what the simulation checks
-  pc by pc. 6 to 9.5 days in all, about two spent by
-  2026-12-05, 03:45: the run queues, then
+  pc by pc. 6 to 9.5 days in all as first sized; about
+  three spent and 0.5 to 2 left by 2026-12-05, 04:48:
+  the run queues, then
   the wake lists 2 to 3 in the same induction on the
   precedent's pattern (`whole3_w`), on the loop's
   refinement in step form (`refines_step`, landed
@@ -357,9 +358,10 @@ carry) when used.
   lender's step and its next call, each `runqueue3`'s own
   by `inv_step` (`whole4_ll`, `49bf885`); the loop's four
   stretches, each by entry, body and release (`whole4_lc`,
-  `whole4_le`); and the boundary pcs but three
-  (`whole4_lb`, `0b77436`; `whole4_lk`, `31bf754`): 281
-  of the loop's 284 pcs have a case. Among them the
+  `whole4_le`); and every boundary pc (`whole4_lb`,
+  `0b77436`; `whole4_lk`, `31bf754`; `whole4_lg`,
+  `c4d3aea`): each of the loop's 284 pcs has a case.
+  Among them the
   wake's compare-and-swap (`R_b25`): the winner's thread
   was BLOCKED, so its seat is at rest, no other CPU has
   it in hand, no wake list holds it and it is on no run
@@ -381,17 +383,21 @@ carry) when used.
   takes the invariant only. Rule since: a clause is not
   said to be kept until a step that establishes it is
   proved, and nothing here is said of a reachable state
-  until the theorem of all of them exists. By it the
-  pick, the yield and the arrival start from what proved
-  steps establish; the drain does not, its hand being
-  established at 91, 94. Also proved: every list and
-  wake word holds none or a worker's id
-  (`workers_listed`, `582cc3f`). Not proved: the wake
-  lists' half (the wake words' invariant ported from
-  `whole3_w`; the pushed thread on no list, from the
-  relation; pcs 78, 91, 94); the theorem of every
-  reachable state, and the statements of `whole4_lq`
-  from it. If
+  until the theorem of all of them exists. By it all
+  four stretches now start from what proved steps
+  establish (the drain's hand at 91, `R_b91`). Also
+  proved: every list and wake word holds none or a
+  worker's id (`workers_listed`, `582cc3f`). The wake
+  lists' half is in (`whole4_w`, `whole4_lg`,
+  `c4d3aea`): the wake words' invariant ported from
+  `whole3_w` in step form, and its one hypothesis, a
+  thread being pushed is on no list, had from the
+  relation and `runqueue3`'s one-owner clause with no
+  new clause; the other place a fault of the loop would
+  have shown. Not proved: the theorem of every
+  reachable state (drafted), and the statements of
+  `whole4_lq` from it; that a drain's wait on a pending
+  link ends is not this proof's (`[PEB-1174]`). If
   one breaks structurally: the precedent's way (`whole3_q*`,
   `whole3_jf`), 10 to 13 days in all. If the simulation
   fails at a pc because the loop does what the proved
@@ -569,7 +575,7 @@ Linear and `doc/plan-board.html`):
    cited a theorem for a fact only read; said since
    `4876f05`, a theorem with `[PEB-1171]`). Next, in flight, in this
    order: the run queue's lists with a lender and the loop
-   together (`[PEB-1171]`, 4 to 7.5 days), then `[PEB-1165]`,
+   together (`[PEB-1171]`, 0.5 to 2 days left), then `[PEB-1165]`,
    the pass's bound with a lender beside (6 days; the
    lender's masked tenure is 69). Then
    clean-up (one copy of duplicated helpers, stale prose,
