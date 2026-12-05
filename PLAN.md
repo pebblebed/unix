@@ -686,15 +686,23 @@ Linear and `doc/plan-board.html`):
    one deleted at the end. Its estimate: 6 to 9.5 days (was 10
    to 11.5), the view (`vinv_reach`) the risk and the first
    test; approved so far, the model, the statements and the
-   view. To be stated: `waiter_handed` (an enrolled thread
-   that has lost leaves the queue holding the gate, no
-   hypothesis); `waiter_bounded` (its wait in awaited steps,
-   from the loss, under `GoodOp`, `NoNest` and a budget of
-   arrivals at better levels); the takings of the lock by
-   others meanwhile; at most one loan taken back from a
-   thread while it takes no step, and the adds to its lent
-   counts, which with `[PEB-1190]`'s scheduler half would
-   bound the whole wait on a run queue. Not approved yet: the
+   view. LANDED: the model and `gate2_behind`, its bodies
+   behind the unchanged pin (`27d77bb`); no theorem yet of
+   its reachable states. STATED, not proved (`f76fb83`,
+   `gatelock2_ws.lean`): a sleeper that has lost and is off
+   the queue has the gate (`WaiterHanded`, no hypothesis)
+   and leaves its sleep only with it; others take the lock
+   at most R + A + 2 times while it waits (`WaiterPassed`;
+   takings, not tries; the 2 provisional); its wait in
+   awaited steps from the queue and from the loss
+   (`WaiterBounded`, `LostBounded`, under `GoodOp`, `NoNest`
+   and a budget A of arrivals ahead of it); at most one loan
+   taken back from a thread while it takes no step
+   (`BacksOnce`), and at most NCLASS * NPRIO adds to its
+   lent counts (`LendsBounded`), which with `[PEB-1190]`'s
+   scheduler half would bound the whole wait on a run queue.
+   Of adds, not of calls: the lock does not bound the calls
+   of the requeue on one thread. Not approved yet: the
    lending promise for the gate lock (`LendingOwes`), behind
    `[PEB-1192]`. A taker that lends to itself was tried and
    is broken (an unbounded window before the self-lend));
