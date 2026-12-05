@@ -1013,6 +1013,8 @@ Map of the source tree:
                          (lender_call_bounded)
       whole4_jy.lean     a pass ends under a fair schedule with
                          lenders (joint_schedule_fair)
+      whole4_jr.lean     the tick with lenders: the discipline and
+                         three statements
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served
