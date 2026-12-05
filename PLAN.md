@@ -243,10 +243,10 @@ carry) when used.
   seconds' work done in a quarter second). MENDED
   `da246f5`: each frame is written to zero before it is
   mapped (trusted C, whole gate). A catcher on the
-  mended kernel counts boots as confirmation: 5,000
+  mended kernel counted boots as confirmation: 10,000
   with no slow step, the longest 6.0 seconds with
-  other emulators beside it (a chance of about 6 in
-  100 had nothing changed), going on to 10,000. The
+  other emulators beside it (a chance of about 4 in
+  1,000 had nothing changed), and stopped. The
   cause
   had been struck on 2026-12-04 on a count of frames
   once mapped executable, which is not frames with a
@@ -254,7 +254,8 @@ carry) when used.
   issue: the one catch on the watchdog's kernel that did
   look deaf (no tick on a CPU for 400 of the others',
   cross-calls frozen, no such mark; `[PEB-1184]`, one
-  catcher on it); other kernel pages on old text frames
+  catcher on it, none in some 16,000 boots since);
+  other kernel pages on old text frames
   (a thread's record takes two stores a call: measured
   with a planted translation, at most a second on the
   step and not told from noise; the fpu page healthy;
