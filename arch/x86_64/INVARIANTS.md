@@ -581,7 +581,9 @@ chosen it is recorded here, with how it was obtained.
   IPI_MAX        unbound
   T              10 ms (TICK_HZ = 100, hal/apic.h): the APIC timer's
                  initial count is measured against PIT channel 2 for
-                 one period at boot (hal/apic.c, apic_timer_calibrate)
+                 one period at boot, five times or more, and the
+                 smallest taken once another agrees with it
+                 (hal/apic.c, apic_timer_calibrate; PEB-1175)
                  and programmed on every CPU; 625125 counts at
                  divider 16 under QEMU's 1 GHz bus
   TS             50 ms: the timeslice, SLICE_TICKS = 5 periods T
@@ -3367,7 +3369,24 @@ establishes is taken as an axiom by everything that runs after it.
     in mode 0 raises its output when its count reaches zero. The
     current-count register (MSR 0x839) reads the APIC timer's
     remaining count. Hence the APIC counts elapsed while the PIT counts
-    down 11931 are the counts per 10 ms.
+    down 11931 are the counts per 10 ms, PROVIDED the CPU executes
+    throughout: the two ends of the measurement are this CPU's
+    instructions, and a stretch in which it executes none (a
+    system-management interrupt; an emulator's thread off its host's
+    CPU) is seen by nothing. The APIC timer is started before the
+    PIT's count is written and read after OUT2 is seen high, so the
+    PIT's period lies inside what the APIC timer counted whether the
+    period begins at the gate's rise (the 8254) or at the write of
+    the count with the gate ignored (QEMU's model of mode 0, seen by
+    a probe): a measurement is never below the true count, and is
+    above it by any such stretch. apic_timer_calibrate makes at least
+    five and takes the smallest once the next smallest is within 1/64
+    of it; it makes up to 32, and panics if no two agree. Assumed,
+    not checked: that two measurements which agree so were not both
+    lengthened, by nearly the same stretch (PEB-1175: with one
+    measurement, a boot on a loaded host ran with a tick nineteen
+    times too long; with the count written before the APIC timer's
+    start, as it was, the emulator also gave measurements too short).
   hal/ctx.S and hal/ctxinit.c. ctx_switch(save, new) stores the
     caller's callee-saved registers and stack pointer at *save and
     resumes the context whose stack pointer is new, which continues

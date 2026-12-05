@@ -105,31 +105,70 @@ void apic_init(void)
     intr_register(VECTOR_STOP, stop_handler);
 }
 
-uint32_t apic_timer_calibrate(void)
+/* One measurement: the APIC timer's counts across one period of PIT
+ * channel 2. The APIC timer, masked and one-shot, is started from its
+ * maximum BEFORE the PIT's count is written, and read after OUT2 is
+ * seen high. Channel 2 in mode 0 counts down from the write of its
+ * count once the gate is high (the 8254), or from the write whatever
+ * the gate (QEMU's model of it, seen by a probe: PEB-1175); either
+ * way the period lies inside the stretch the APIC timer counted. So a
+ * measurement is never below the true count. It is above it by any
+ * time this CPU did not execute between the two ends (a
+ * system-management interrupt; under an emulator, its thread off the
+ * host's CPU), which nothing here sees, and by three port writes. */
+static uint32_t calibrate_once(void)
 {
-    /* PIT channel 2 in mode 0 counts down once the gate goes high and
-     * raises OUT2 at zero; meanwhile the APIC timer, masked and
-     * one-shot, counts down from its maximum. */
     uint16_t pit = (uint16_t)(PIT_HZ * TICK_MS / 1000);
     uint8_t gate = inb(PIT_GATE_PORT) & (uint8_t)~(PIT_GATE2 | PIT_SPEAKER);
-    outb(PIT_GATE_PORT, gate);                        /* gate low: hold */
-    outb(PIT_CMD, PIT_CH2_MODE0_LOHI);
-    outb(PIT_CH2, (uint8_t)pit);
-    outb(PIT_CH2, (uint8_t)(pit >> 8));
+    outb(PIT_GATE_PORT, gate);                        /* gate low */
+    outb(PIT_CMD, PIT_CH2_MODE0_LOHI);                /* mode 0, no count yet */
     wrmsr(X2APIC_TIMER_DIV, TIMER_DIV_16);
     wrmsr(X2APIC_LVT_TIMER, LVT_MASKED | VECTOR_TIMER);  /* one-shot, no interrupt */
-    wrmsr(X2APIC_TIMER_INIT, 0xFFFFFFFFu);
-    outb(PIT_GATE_PORT, gate | PIT_GATE2);            /* gate high: count */
+    wrmsr(X2APIC_TIMER_INIT, 0xFFFFFFFFu);            /* the APIC timer counts from here */
+    outb(PIT_CH2, (uint8_t)pit);
+    outb(PIT_CH2, (uint8_t)(pit >> 8));               /* the period begins here at the earliest */
+    outb(PIT_GATE_PORT, gate | PIT_GATE2);            /* and here at the latest */
     while (!(inb(PIT_GATE_PORT) & PIT_OUT2))
         pause();
     uint32_t left = (uint32_t)rdmsr(X2APIC_TIMER_CUR);
     wrmsr(X2APIC_TIMER_INIT, 0);                      /* stop */
     outb(PIT_GATE_PORT, gate);
-    uint32_t count = 0xFFFFFFFFu - left;
-    if (count < 1000 || count == 0xFFFFFFFFu)
-        panic("timer calibration implausible: %u counts in %u ms", count, TICK_MS);
-    apic_timer_period_count = count;
-    return count;
+    return 0xFFFFFFFFu - left;
+}
+
+/* A measurement errs upward only, so the smallest is the best; and it
+ * is taken only when the next smallest is within 1/CALIBRATE_AGREE of
+ * it, which two measurements lengthened by unrelated stretches are
+ * not. At least CALIBRATE_MIN are made; more, until two agree, to
+ * CALIBRATE_MAX, past which the boot panics rather than run on a
+ * period nothing vouches for. */
+#define CALIBRATE_MIN   5
+#define CALIBRATE_MAX   32
+#define CALIBRATE_AGREE 64
+
+uint32_t apic_timer_calibrate(unsigned *runs)
+{
+    uint32_t lo = 0xFFFFFFFFu;
+    uint32_t next = 0xFFFFFFFFu;
+    unsigned n = 0;
+    while (n < CALIBRATE_MAX) {
+        uint32_t c = calibrate_once();
+        n++;
+        if (c < lo) {
+            next = lo;
+            lo = c;
+        } else if (c < next) {
+            next = c;
+        }
+        if (n >= CALIBRATE_MIN && next - lo <= lo / CALIBRATE_AGREE)
+            break;
+    }
+    if (lo < 1000 || lo == 0xFFFFFFFFu || next - lo > lo / CALIBRATE_AGREE)
+        panic("timer calibration: %u measurements, the two smallest %u and %u counts in %u ms",
+              n, lo, next, TICK_MS);
+    apic_timer_period_count = lo;
+    *runs = n;
+    return lo;
 }
 
 void apic_ipi_send(uint32_t apic_id, uint8_t vector)

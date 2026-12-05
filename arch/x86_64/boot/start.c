@@ -2425,9 +2425,10 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     callout_init_cpu();
     legacy_pic_mask_all();
     apic_init();
-    uint32_t count = apic_timer_calibrate();
-    printk("timer: calibrated %u counts per %u ms against the PIT; T = %u ms\n",
-           count, TICK_MS, TICK_MS);
+    unsigned runs;
+    uint32_t count = apic_timer_calibrate(&runs);
+    printk("timer: calibrated %u counts per %u ms against the PIT; T = %u ms (%u measurements)\n",
+           count, TICK_MS, TICK_MS, runs);
     /* The epoch, read once here, on the boot CPU with interrupts
      * masked and the other CPUs not yet started, just before the
      * tick count's zero: CLOCK_REALTIME is it plus the ticks

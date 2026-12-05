@@ -37,11 +37,15 @@ void apic_eoi(void);
 
 /* Measure the local APIC timer against PIT channel 2: the number of
  * timer counts (at the divider configured in apic.c) in one tick
- * period, TICK_MS. Boot CPU, once, before the timer starts; the APICs
- * share a bus clock, so every CPU uses the result. Interrupts masked. */
+ * period, TICK_MS. A measurement errs upward only (apic.c,
+ * calibrate_once); the result is the smallest of at least five, taken
+ * once another is within 1/64 of it, and *runs is how many were made.
+ * Panics when no two of 32 agree. Boot CPU, once, before the timer
+ * starts; the APICs share a bus clock, so every CPU uses the result.
+ * Interrupts masked. */
 #define TICK_HZ 100
 #define TICK_MS (1000 / TICK_HZ)             /* T = 10 ms; arch/x86_64/INVARIANTS.md */
-uint32_t apic_timer_calibrate(void);
+uint32_t apic_timer_calibrate(unsigned *runs);
 
 /* The calibrated count; set by apic_timer_calibrate, read by every
  * CPU's apic_timer_start caller. */
