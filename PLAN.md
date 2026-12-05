@@ -439,7 +439,16 @@ carry) when used.
   the loop alone's are, the tick's discipline read);
   root liveness, then the
   reschedule interrupt's bounds (`[PEB-1179]`, high,
-  IN HAND, 3 to 4 days; `pick_best`'s statement carries
+  PROVED 2026-12-05, rebuilt here: `7b94341`, the six
+  of `whole4_jt.lean`, a queued thread claimed within
+  LIVE_MAX_L (n + m) TS, the pick the best list's head,
+  the claimed thread RUNNING; `033b558`, the five of
+  `whole4_jx.lean`; left, the Guarantees rows and the
+  page's count, released for all but the place of
+  `[PEB-1165]`'s four in the kernel's stated bounds.
+  The step lemmas of the loop alone were reused as
+  they stand, their facts read through the list
+  proof's relation; `pick_best`'s statement carries
   unchanged, the issue's "not true as stated" came of
   a count and is withdrawn: what a lender falsifies is
   the gloss, the head being neither the oldest in the
@@ -447,6 +456,8 @@ carry) when used.
   from the files and the rows (`2d26e6a`), and the
   page's own promise, "the oldest of the best level",
   stands as written until the owner words it again);
+  next, statement first, the lent layer's level
+  statements of the loop with lenders (`[PEB-1176]`);
   the by-level bound, whose
   arrivals budget changes meaning (`[PEB-1181]`); the
   drain alone and "a WAKING thread is enqueued within"
