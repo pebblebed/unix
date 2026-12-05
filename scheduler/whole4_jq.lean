@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import scheduler.whole4_jf
+import model.Actors
 
 /-!
 # scheduler/whole4_jq.lean
@@ -7,11 +8,13 @@ import scheduler.whole4_jf
 THE PASS'S BOUND WITH LENDERS BESIDE THE LOOP: WHAT IS TO BE PROVED
 (Linear PEB-1165, piece D4). STATEMENTS ONLY, as
 scheduler/whole4_lq.lean's are: the count, whom a CPU or a lender
-waits on, the measure, and three statements. NOTHING IN THIS FILE
+waits on, the measure, and four statements. NOTHING IN THIS FILE
 IS A THEOREM. J1 and J2 are scheduler/whole4_jl.lean's
 `joint_pass_bounded` and `joint_work_bounded`; J3 is
-scheduler/whole4_jw.lean's `lender_call_bounded`. The system is scheduler/whole4_la.lean's: n CPUs of
-the loop, m lenders on the requeue's path, one store.
+scheduler/whole4_jw.lean's `lender_call_bounded`; J4 is
+scheduler/whole4_jy.lean's `joint_schedule_fair`. The system is
+scheduler/whole4_la.lean's: n CPUs of the loop, m lenders on the
+requeue's path, one store.
 
 ## The count
 
@@ -70,6 +73,35 @@ party at every lock. The kernel's CPU is in its pass or lending
 and never both, so read at m = n the bound counts each CPU twice,
 and is about twice what a system with one party a CPU would give.
 That system is a different joined system and is not built.
+
+## Under a schedule (J4)
+
+`JointScheduleFair`: if every party takes a step in every F
+consecutive steps of the joined system, a CPU that has entered its
+pass has left it within F * SCHED_MAX_L (n + m) steps of all
+parties. Its costs are `LPLAIN`: a tenure of LENDER_TENURE_MAX
+(69), nothing charged, because a schedule's fairness counts steps
+and the checker's charges have no meaning for a schedule. The loop
+alone's `schedule_fair` and SCHED_MAX are not changed.
+
+How a run of the kernel is read as one of these. `Actors.Fair F`
+asks that every LENDER take a step in every F consecutive steps; in
+the kernel a CPU that is not lending is no lender doing anything.
+The model's lender returns and calls again at once, and a call
+whose thread is on no queue goes out without the lock
+(runqueue3's 75 to 76). Such a thread always exists, an idle
+thread: its qof is 0 at every reachable state
+(scheduler/whole4_lz.lean, `workers_listed`). So a run of the
+kernel in which nobody lends is a run of the model with the
+lenders' idle calls interleaved, and F is counted over n + m
+parties, the idle calls' steps included. One difference: every
+call of the model's lender, an idle one too, first moves one of its
+thread's lending counts (runqueue3's `bump`); for an idle call that
+is a count of an idle thread, which the kernel's idle CPU does not
+write and no statement proved here reads for a thread on no queue.
+It is the same over-count as the n + m in the constant, said in the
+same terms: sound, about twice, and a model with one party a CPU is
+a different joined system and is not built.
 
 ## What these do not say
 
@@ -232,5 +264,23 @@ def LenderCallBounded (n m : Nat) : Prop :=
     ∀ (j : Fin m) (x : Joint n m), JReach x → (x.ag j).pc = 3 →
       ∀ (σ : List ((Fin n ⊕ Fin m) × Nat)) (c : Nat),
         JCharged K (fun y => inCall (y.ag j)) (LAw j) x σ c → c ≤ LEND_CALL_MAX_OF K (n + m)
+
+/-! ## Under a schedule -/
+
+/-- A build's costs with a lender's tenure and nothing charged. -/
+def LPLAIN : Costs := { core := LENDER_TENURE_MAX, adm := 0, record := 0, drop := 0, serve := 0 }
+
+/-- The plain bound with lenders, in the model's steps. -/
+def SCHED_MAX_L (N : Nat) : Nat := SCHED_MAX_OF LPLAIN N
+
+/-- J4. A PASS ENDS UNDER A FAIR SCHEDULE, WITH LENDERS: if every CPU
+and every lender takes a step in every F consecutive steps, a CPU
+that has entered its pass (83) in a state the joined system reaches
+has left it within F * SCHED_MAX_L (n + m) steps. -/
+def JointScheduleFair (n m : Nat) : Prop :=
+  n ≤ Scheduler.Loop.NCPU → ∀ (d : Fin n) (x : Joint n m), JReach x → (x.p.cpu d).pc = 83 →
+    ∀ (F : Nat) (σ : Actors.Trace (Fin n ⊕ Fin m)), Actors.Fair F σ →
+      F * SCHED_MAX_L (n + m) ≤ σ.length →
+      ∃ τ r, σ = τ ++ r ∧ ¬ inSched ((Actors.runTrace jact x τ).p.cpu d).pc
 
 end Scheduler.Whole4

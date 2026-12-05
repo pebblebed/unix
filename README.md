@@ -1011,6 +1011,8 @@ Map of the source tree:
                          (joint_pass_bounded, joint_work_bounded)
       whole4_jw.lean     a lender's call bounded
                          (lender_call_bounded)
+      whole4_jy.lean     a pass ends under a fair schedule with
+                         lenders (joint_schedule_fair)
       whole4_wait.lean   a served tenure's rank; a ticket is
                          released within 53 n steps of the CPUs
                          served
