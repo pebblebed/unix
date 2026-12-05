@@ -253,8 +253,8 @@ carry) when used.
   live translation low in the page. LEFT, each its own
   issue: the one catch on the watchdog's kernel that did
   look deaf (no tick on a CPU for 400 of the others',
-  cross-calls frozen, no such mark; `[PEB-1184]`, one
-  catcher on it, none in some 16,000 boots since);
+  cross-calls frozen, no such mark; `[PEB-1184]`, none
+  in some 21,700 boots since, the catcher stopped);
   other kernel pages on old text frames
   (a thread's record takes two stores a call: measured
   with a planted translation, at most a second on the
