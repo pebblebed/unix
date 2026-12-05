@@ -141,9 +141,13 @@ static uint32_t calibrate_once(void)
  * it, which two measurements lengthened by unrelated stretches are
  * not. At least CALIBRATE_MIN are made; more, until two agree, to
  * CALIBRATE_MAX, past which the boot panics rather than run on a
- * period nothing vouches for. */
+ * period nothing vouches for. CALIBRATE_MAX was 32: a host so loaded
+ * that about one measurement in 32 was clean then panicked a boot
+ * whose smallest was right (Linear PEB-1185). At 256 such a host
+ * finds its pair but for about 3 boots in 1,000, and the cost is paid
+ * only there: a period T for each measurement past the fifth. */
 #define CALIBRATE_MIN   5
-#define CALIBRATE_MAX   32
+#define CALIBRATE_MAX   256
 #define CALIBRATE_AGREE 64
 
 uint32_t apic_timer_calibrate(unsigned *runs)

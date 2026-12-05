@@ -757,8 +757,9 @@ it. A stretch not listed has a model and a theorem (above).
     program has them as a prim.                   (the unit)
   Not bounded, and outside INTR_OFF_MAX: panic, the stop stub
     and boot.S's halt never unmask; boot runs masked to a CPU's
-    first unmask (the frame table, the PIT's calibration for one
-    period T; each AP to its idle loop's first wait); and the
+    first unmask (the frame table, the PIT's calibration for five
+    to CALIBRATE_MAX periods T; each AP to its idle loop's first
+    wait); and the
     message for an unexpected vector (hal/trap.c) is a printk
     made masked, behind the console lock and the UART's
     transmit poll, a device. No vector is delivered but
@@ -3385,7 +3386,11 @@ establishes is taken as an axiom by everything that runs after it.
     a probe): a measurement is never below the true count, and is
     above it by any such stretch. apic_timer_calibrate makes at least
     five and takes the smallest once the next smallest is within 1/64
-    of it; it makes up to 32, and panics if no two agree. Assumed,
+    of it; it makes up to CALIBRATE_MAX = 256, and panics if no two
+    agree (32 until PEB-1185: on a host so loaded that about one
+    measurement in 32 was clean, a boot whose smallest was right
+    panicked; the smallest alone is not taken, since nothing would
+    vouch for it). Assumed,
     not checked: that two measurements which agree so were not both
     lengthened, by nearly the same stretch (PEB-1175: with one
     measurement, a boot on a loaded host ran with a tick nineteen

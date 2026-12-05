@@ -40,7 +40,8 @@ void apic_eoi(void);
  * period, TICK_MS. A measurement errs upward only (apic.c,
  * calibrate_once); the result is the smallest of at least five, taken
  * once another is within 1/64 of it, and *runs is how many were made.
- * Panics when no two of 32 agree. Boot CPU, once, before the timer
+ * Panics when no two of CALIBRATE_MAX (apic.c, 256) agree. Boot CPU,
+ * once, before the timer
  * starts; the APICs share a bus clock, so every CPU uses the result.
  * Interrupts masked. */
 #define TICK_HZ 100
