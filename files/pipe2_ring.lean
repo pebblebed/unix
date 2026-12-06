@@ -1792,7 +1792,7 @@ theorem mk_ok' {pc : Nat} (h : inR [(10, 15)] pc = true) : stkN pc = true ∧ mK
   simp only [mkOK, h, Bool.not_true, Bool.false_or, Bool.and_eq_true, beq_iff_eq] at this
   exact this
 
-theorem act_stake (hl : LocOK c) (hal : deadPc c.pc = false) {P : Nat} (h : act c P) :
+theorem act_stake {c : Cpu} (hl : LocOK c) (hal : deadPc c.pc = false) {P : Nat} (h : act c P) :
     (view c).stake P ∧ ((view c).mkr = P ∨ (actPc c.pc = true ∧ c.l "p" = P)) := by
   rcases h with ⟨hr, e⟩ | ⟨ha, e⟩
   · obtain ⟨hs, hm⟩ := mk_ok' hr

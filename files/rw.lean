@@ -132,6 +132,7 @@ set_option linter.unusedSimpArgs false
 
 namespace Files.RW
 open Model
+variable {n : Nat}
 
 /-! ## The program -/
 

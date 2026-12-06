@@ -134,9 +134,9 @@ theorem up_flat (hB : Boot E.W K.root) (h1 : E.ra G.cur ≠ 0) (h2 : E.g0 "mcov"
   refine Classical.byContradiction (fun hn => hc (hB.flat _ ?_))
   simpa [Env.W] using hn
 
-theorem down_none (h : E.cv w = 0) : (E.W.down w).getD w = w := by simp [Env.W, h]
-theorem down_zero (h : E.g0 "mroot" (E.cv w) = 0) : (E.W.down w).getD w = w := by simp [Env.W, h]
-theorem down_some (h1 : E.cv w ≠ 0) (h2 : E.g0 "mroot" (E.cv w) ≠ 0) :
+theorem down_none {w : Nat} (h : E.cv w = 0) : (E.W.down w).getD w = w := by simp [Env.W, h]
+theorem down_zero {w : Nat} (h : E.g0 "mroot" (E.cv w) = 0) : (E.W.down w).getD w = w := by simp [Env.W, h]
+theorem down_some {w : Nat} (h1 : E.cv w ≠ 0) (h2 : E.g0 "mroot" (E.cv w) ≠ 0) :
     (E.W.down w).getD w = E.g0 "mroot" (E.cv w) := by simp [Env.W, h1, h2]
 
 /-! ## The steps that are more than a frame -/

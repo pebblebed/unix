@@ -74,6 +74,7 @@ set_option linter.unusedSimpArgs false
 
 namespace Files.PollScan
 open Model
+variable {n : Nat}
 
 /-! ## The program -/
 

@@ -34,6 +34,7 @@ set_option warningAsError true
 
 namespace Files.TmpfsHeld
 open Model Concurrency.Adaptive.Spec
+variable {n : Nat} {s : Sys n}
 
 /-- The program with the lending lock's bodies inlined. -/
 def progLend : List Instr := compile (lendContract.inline (test absAcquire absRelease)) 0

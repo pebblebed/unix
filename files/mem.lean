@@ -44,6 +44,7 @@ set_option linter.unusedSimpArgs false
 
 namespace Files.Mem
 open Model
+variable {n : Nat}
 
 /-! ## The program -/
 

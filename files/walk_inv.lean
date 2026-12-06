@@ -182,7 +182,7 @@ structure Inv (E : Env) (K : Kc) (k : Fin n) (s : Sys n) : Prop where
 
 /-! ## A reader, entered, stepped, left -/
 
-theorem ro_step (h : RO E s.g) (j : Fin n) (v : Nat) : RO E (step progL s j v).g := by
+theorem ro_step {s : Sys n} (h : RO E s.g) (j : Fin n) (v : Nat) : RO E (step progL s j v).g := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [← h1]; funext i; exact step_ro calm s j v (by simp [F]) i
