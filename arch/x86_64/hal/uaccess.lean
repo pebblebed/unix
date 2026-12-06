@@ -327,6 +327,8 @@ structure Entry (b n src dst : Nat) (m0 : Nat → Nat) (m : Machine) : Prop wher
   wr : m.wr = []
   faults : m.faults = []
 
+universe u
+
 theorem ifP {α : Sort u} {c : Prop} [Decidable c] {a b : α} (h : c) :
     (if c then a else b) = a := by simp [h]
 theorem ifN {α : Sort u} {c : Prop} [Decidable c] {a b : α} (h : ¬ c) :

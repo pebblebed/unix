@@ -164,6 +164,8 @@ def InvCpu (G : Store) (c : Cpu) : Prop :=
      ((c.l "ret" = 0 ∧ NoneBelow G (c.l "rip") (c.l "n")) ∨ Found G c)) ∧
   (c.pc = 16 → Post G c)
 
+variable {n : Nat}
+
 def Inv (G : Store) (s : Sys n) : Prop := s.g = G ∧ ∀ c, InvCpu G (s.cpu c)
 
 /-- A step of CPU `k` leaves every other CPU as it was. -/

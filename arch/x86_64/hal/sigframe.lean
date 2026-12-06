@@ -197,6 +197,8 @@ def InvCpu (c : Cpu) : Prop :=
   (14 ≤ c.pc ∧ c.pc ≤ 15 → c.l "u" = c.l "fr") ∧
   (c.pc = 15 → c.l "len" + c.l "fr" = c.l "end")
 
+variable {n : Nat}
+
 def Inv (s : Sys n) : Prop := ∀ c, InvCpu (s.cpu c)
 
 theorem inv_init (n : Nat) : Inv (init n) := by

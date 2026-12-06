@@ -208,6 +208,9 @@ def module : List Fn := [intr_disable, intr_set, intr_enabled, intr_wait]
 Each is stated for every starting machine `m` and every oracle `o`, so
 it holds whatever interrupts arrive, whenever they arrive. -/
 
+section
+variable {o : Oracle} {m : Machine}
+
 @[simp] theorem tick_IF     : (tick o m).IF     = m.IF       := by simp [tick]
 @[simp] theorem tick_locals : (tick o m).locals = m.locals   := by simp [tick]
 @[simp] theorem tick_halted : (tick o m).halted = m.halted   := by simp [tick]
@@ -220,6 +223,8 @@ it holds whatever interrupts arrive, whenever they arrive. -/
     (tick o m).pending = (m.pending || o m.step) := by simp [tick, h]
 @[simp] theorem tick_intrs_masked (h : m.IF = false) :
     (tick o m).intrs = m.intrs := by simp [tick, h]
+
+end
 
 /-- After `intr_disable`, interrupts are off. -/
 theorem disable_clears (o : Oracle) (m : Machine) :

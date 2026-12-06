@@ -267,6 +267,8 @@ def InvCpu (c : Cpu) : Prop :=
   (24 ≤ c.pc ∧ c.pc ≤ 29 → c.l "cs" = 35) ∧
   (25 ≤ c.pc ∧ c.pc ≤ 29 → c.l "ss" = 27)
 
+variable {n : Nat}
+
 def Inv (s : Sys n) : Prop := ∀ c, InvCpu (s.cpu c)
 
 theorem inv_init (n : Nat) : Inv (init n) := by
