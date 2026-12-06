@@ -45,6 +45,8 @@ set_option linter.unusedSimpArgs false
 namespace Concurrency.CoreLock
 open Model
 
+variable {n : Nat}
+
 /-! ## The program -/
 
 /-- `corelock_acquire(l)`: take a ticket, spin until it is served.
@@ -148,7 +150,7 @@ theorem inv_init (n : Nat) : Inv (init n) := by
   · simp [init, holding] at hi
 
 /-- Another CPU's view survives a ticket being taken. -/
-theorem InvCpu.next_succ {c : Cpu} (h : InvCpu owner next c) :
+theorem InvCpu.next_succ {owner next : Nat} {c : Cpu} (h : InvCpu owner next c) :
     InvCpu owner (next + 1) c := by
   obtain ⟨hH, hF, hC⟩ := h
   refine ⟨fun hh => ?_, hF, hC⟩
@@ -156,7 +158,7 @@ theorem InvCpu.next_succ {c : Cpu} (h : InvCpu owner next c) :
 
 /-- Another CPU's view survives a release, given its ticket is not the
 one being served. -/
-theorem InvCpu.owner_succ {c : Cpu} (h : InvCpu owner next c)
+theorem InvCpu.owner_succ {owner next : Nat} {c : Cpu} (h : InvCpu owner next c)
     (hne : holding c.pc → c.l "t" ≠ owner) :
     InvCpu (owner + 1) next c := by
   obtain ⟨hH, hF, hC⟩ := h

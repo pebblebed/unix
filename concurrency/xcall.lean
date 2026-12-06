@@ -106,6 +106,8 @@ set_option linter.unusedSimpArgs false
 namespace Concurrency.XCall
 open Model
 
+variable {n : Nat}
+
 /-! ## Constants and the program -/
 
 /-- The stride of a request's per-CPU words in the model: the link of

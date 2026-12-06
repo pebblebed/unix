@@ -58,6 +58,8 @@ set_option linter.unusedSimpArgs false
 namespace Concurrency.XCall
 open Model
 
+variable {n : Nat}
+
 /-! ## The discipline -/
 
 /-- CPU `c`'s thread level and interrupt level. -/
@@ -73,9 +75,9 @@ def Allowed (M : Nat → Prop) (s : Sys (n + n)) (a : Fin (n + n)) (v : Nat) : P
   (∃ c : Fin n, a = stub c ∧ ((s.cpu a).pc = 0 → ¬ M (s.cpu (thr c)).pc) ∧
     ((s.cpu a).pc = 1 → v = 1) ∧ ((s.cpu a).pc = 52 → v = c.val))
 
-inductive IReach (M : Nat → Prop) : Sys (n + n) → Prop
-  | init : IReach M (init (n + n))
-  | next {s : Sys (n + n)} (a : Fin (n + n)) (v : Nat) :
+inductive IReach (M : Nat → Prop) : {n : Nat} → Sys (n + n) → Prop
+  | init {n : Nat} : IReach M (init (n + n))
+  | next {n : Nat} {s : Sys (n + n)} (a : Fin (n + n)) (v : Nat) :
       IReach M s → Allowed M s a v → IReach M (Model.step prog s a v)
 
 /-- A disciplined run is a run: xcall.lean's theorems hold of it. -/
@@ -95,7 +97,7 @@ theorem thr_inj {c c' : Fin n} (e : thr c = thr c') : c = c' :=
 theorem stub_inj {c c' : Fin n} (e : stub c = stub c') : c = c' :=
   Fin.ext (by have := congrArg Fin.val e; simp [stub] at this; omega)
 
-theorem step_other (s : Sys m) (k j : Fin m) (v : Nat) (hjk : j ≠ k) :
+theorem step_other {m : Nat} (s : Sys m) (k j : Fin m) (v : Nat) (hjk : j ≠ k) :
     (Model.step prog s k v).cpu j = s.cpu j := by
   unfold Model.step
   split
