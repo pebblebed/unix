@@ -25,10 +25,10 @@ equality with CORE_DEPTH before incrementing. Drop finds a live
 entry before decrementing. Both updates run with interrupts masked. -/
 inductive DepthReach : Nat → Prop where
   | initial : DepthReach 0
-  | append : DepthReach n → n ≠ CORE_DEPTH → DepthReach (n + 1)
-  | drop : DepthReach (n + 1) → DepthReach n
+  | append {n} : DepthReach n → n ≠ CORE_DEPTH → DepthReach (n + 1)
+  | drop {n} : DepthReach (n + 1) → DepthReach n
 
-theorem depth_bounded (h : DepthReach n) : n ≤ CORE_DEPTH := by
+theorem depth_bounded {n : Nat} (h : DepthReach n) : n ≤ CORE_DEPTH := by
   induction h with
   | initial => exact Nat.zero_le _
   | append _ room ih => omega
@@ -69,7 +69,7 @@ theorem findHeld_count {held lock n r} (found : findHeld held lock n = some r) :
         obtain ⟨lo, hi, count⟩ := ih prev
         exact ⟨lo, Nat.le.step hi, by dsimp; omega⟩
 
-theorem forward_count (h : Forward n i moves) : moves = n - i := by
+theorem forward_count {n i moves : Nat} (h : Forward n i moves) : moves = n - i := by
   induction h with
   | done hi => omega
   | next hi _ ih => omega

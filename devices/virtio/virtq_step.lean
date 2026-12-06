@@ -371,7 +371,8 @@ theorem CG.take (h : CG N g gh ta tl dl infl dw du) (hne : dl % 65536 ≠ g "a_i
     · exact ow d hd (by simpa [Store.set_def, hdd] using h0)
 
 /-- The device writes a used entry for an entry it has in hand. -/
-theorem CG.fill (h : CG N g gh ta tl dl (pre ++ e :: post) dw du) (w : Nat) :
+theorem CG.fill {pre : List Ent} {e : Ent} {post : List Ent}
+    (h : CG N g gh ta tl dl (pre ++ e :: post) dw du) (w : Nat) :
     CG N ((g.set "u_id" (dw % N) e.h).set "u_len" (dw % N) w)
       ((gh.set "own" e.h 3).set "at" e.h dw) ta tl dl (pre ++ post) (dw + 1) du := by
   have hle := h.out_le
