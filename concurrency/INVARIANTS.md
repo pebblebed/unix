@@ -1604,6 +1604,14 @@ the lock's own words and locals) and its one check of the bodies,
     Its walk leaves the local `ts` at the last lock it lent at, so
     the read of `inh[ts]` at the wake's end (548) is of that
     lock's record there, and decides nothing.
+    FOR THE EMISSION STEP: the printer makes the walk a callee
+    whose locals are its own (model/Print.lean prints a `call` as
+    its text and collects none of the callee's locals), so C's
+    `ts` at the wake's end is still the lock's and C reads
+    `inh[l]` there, where the model, one frame, reads the record
+    of the last lock lent at. THE TWO READ DIFFERENT RECORDS on
+    the losing release's path. Harmless in both: `more` is 1
+    before the walk is called and the read can only set it to 1.
   - A RELEASE IN FLIGHT is one with the gate still in hand. The
     release that frees the gate on the fast path, finds the flag
     set on its second look and loses the retake pops nothing, and
@@ -1615,14 +1623,35 @@ the lock's own words and locals) and its one check of the bodies,
   `flight_keep` and `woken_within` are also run at every step
   (gatelock2_sim.py, `fl`), and fail read as gatelock.lean's
   (`fllit`) and without the slack (`fllow`).
-  NOT PROVED of it: whom a gate names, lending, the bounds, the
-  waiter. Pieces four to seven above are of gatelock.lean's
-  listing and say nothing of this one until they are proved again
-  at its pcs.
-  STATED, NOT PROVED (concurrency/gatelock2_ws.lean, statements
-  only): a sleeper that has lost leaves the queue and its sleep
-  only holding the gate (`WaiterHanded`, `WaiterWakes`,
-  `WaiterExit`); while it waits others take the lock at most
+  Whom a gate names, PROVED of it (gatelock2_hold.lean:
+  `gate_back`, `gate_alive`, `handed_asleep`): a gate word that
+  names a thread finds the lock owned by it, or the thread's CPU
+  on that lock at the end of an acquire (21 to 25, 49 to 53),
+  asleep or just woken (246 to 254), or in a release with the gate
+  not yet let go (272 to 275, 282 to 312, and the pop's side to 543
+  or 545). NEVER IN THE LOSING RELEASE'S WALK. A release that wins
+  its retake has the gate with `hg` still 0 for two lines (308,
+  309). Run at every step (gatelock2_sim.py, `inv`: N:; `holdlit`
+  fails).
+  The waiter that has lost, the first three statements PROVED
+  (gatelock2_handed.lean, each ending `: X n` for the `X` of
+  gatelock2_ws.lean): `waiter_handed`, a sleeper whose `lost` word
+  is set and that is off the queue has the gate, or the release
+  that popped it holds the gate and has it in hand;
+  `waiter_wakes`, it leaves its sleep only handed; `waiter_exit`,
+  its wait ends only by its own compare-and-swap of the owner
+  word, which wins. NOT SAID by them: that it is ever popped, or
+  how long it waits.
+  NOT PROVED of it: lending, the bounds, and the waiter's counts
+  (`WaiterPassed`, `WaiterBounded`, `LostBounded`, `BacksOnce`,
+  `BacksAcquire`, `LendsBounded`). Pieces four (but for whom a gate
+  names) to seven above are of gatelock.lean's listing and say
+  nothing of this one until they are proved again at its pcs.
+  STATED (concurrency/gatelock2_ws.lean), the first three proved
+  as above and the rest NOT PROVED: a sleeper that has lost leaves
+  the queue and its sleep only holding the gate (`WaiterHanded`,
+  `WaiterWakes`, `WaiterExit`); while it waits others take the
+  lock at most
   R + A + 2 times, R the threads ahead and A a budget of arrivals
   at better levels, a hypothesis (`WaiterPassed`); its wait in
   awaited steps from the queue and from the loss, under GoodOp and

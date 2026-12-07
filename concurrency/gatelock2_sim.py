@@ -16,10 +16,13 @@
 # layer (concurrency/gatelock2_gate.lean), `K:`, the joining line by
 # pc, and `S:`, the losing release's scan
 # (concurrency/gatelock2_view.lean, proved by
-# concurrency/gatelock2_scan.lean). NOT HERE YET: whom a gate names
-# and whom a record may lend to, by pc (H:, C2: of gatelock_sim.py);
-# `check_hold` and `check_cand` below are that file's, at ITS pcs,
-# and are not run.
+# concurrency/gatelock2_scan.lean), and `N:`, whom a gate names
+# (concurrency/gatelock2_hold.lean; `holdlit` reads the slow path's
+# clause as gatelock_hold.lean has it, mapped by pc, and MUST FAIL:
+# a release that wins its retake of the gate has the gate with `hg`
+# still 0 for two lines). NOT HERE YET: whom a record may lend to,
+# by pc (C2: of gatelock_sim.py); `check_cand` below is that
+# file's, at ITS pcs, and is not run.
 #
 # New here, at every step:
 #   HW  a sleeper whose `lost` word is set is woken only by a
@@ -38,7 +41,7 @@
 #   python3 concurrency/gatelock2_sim.py [runs] [n=4] [steps=N]
 #       [seed=N] [stall=P] [deep] [flat] [inv] [waive] [w4] [w4lit]
 #       [ws] [ws1] [ws2] [ws3] [wslit] [nohw] [wvlog]
-#       [fl] [fllit] [fllow]
+#       [fl] [fllit] [fllow] [holdlit]
 #       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
@@ -165,6 +168,7 @@ W4 = 'w4' in OPTS or W4LIT
 WSLIT = 'wslit' in OPTS
 WSN = [i for i in (1, 2, 3) if f'ws{i}' in OPTS] or [1, 2, 3]
 WS = 'ws' in OPTS or WSLIT or len(WSN) < 3
+HOLDLIT = 'holdlit' in OPTS
 FLLIT = 'fllit' in OPTS
 FLLOW = 'fllow' in OPTS
 FL = 'fl' in OPTS or FLLIT or FLLOW
@@ -541,15 +545,21 @@ def check_scan(s, n):
     return None
 
 def check_hold(s, n):
-    """Whom a gate names, by pc (concurrency/gatelock_hold.lean's `HInv`):
-    `back`, a gate names its lock's owner or a thread at a holder's place
-    on that lock; and the CPU's clauses, where its gate is not its
-    thread's (`mineW`, `hg1`, `freed`, `slow0`) and that a thread handed
-    the gate asleep is off `on` (`handOn`)."""
+    """Whom a gate names, by pc (concurrency/gatelock2_hold.lean's
+    `HInv`): `back`, a gate names its lock's owner or a thread at a
+    holder's place on that lock; and the CPU's clauses, where its gate
+    is not its thread's (`mineW`, `hg1`, `freed`, `slow0`, `slowP`)
+    and that a thread handed the gate asleep is off `on` (`handOn`).
+    With `holdlit` the slow path's clause is gatelock_hold.lean's
+    mapped by pc, which a retake of the gate won (308, 309) fails."""
     g = s['g']; cpus = s['cpu']
     G = lambda w, i: g.get((w, i), 0)
-    hold = lambda p: (21 <= p <= 25 or 49 <= p <= 53 or 246 <= p <= 254 or 272 <= p <= 275
-                      or 282 <= p <= 310 or 313 <= p <= 388 or p == 390)
+    if HOLDLIT:
+        hold = lambda p: (21 <= p <= 25 or 49 <= p <= 53 or 246 <= p <= 254 or 272 <= p <= 275
+                          or 282 <= p <= 465 or 468 <= p <= 543 or p == 545)
+    else:
+        hold = lambda p: (21 <= p <= 25 or 49 <= p <= 53 or 246 <= p <= 254 or 272 <= p <= 275
+                          or 282 <= p <= 312 or 461 <= p <= 465 or 468 <= p <= 543 or p == 545)
     for y in range(0, NLOCKS + 2):
         t = G('gate', y)
         if 1 <= t <= n:
@@ -563,8 +573,14 @@ def check_hold(s, n):
         if pc in (23, 49) and mine and lv('gt') not in (0, me): return f'mineW: cpu {k} pc {pc}'
         if 273 <= pc <= 275 and lv('hg') == 0: return f'hg1: cpu {k} pc {pc}'
         if 276 <= pc <= 281 and mine: return f'freed: cpu {k} pc {pc}'
-        if (282 <= pc <= 310 or 313 <= pc <= 388 or pc == 390) and lv('hg') == 0 and mine:
-            return f'slow0: cpu {k} pc {pc}'
+        if HOLDLIT:
+            if (282 <= pc <= 465 or 468 <= pc <= 543 or pc == 545) and lv('hg') == 0 and mine:
+                return f'slow0: cpu {k} pc {pc}'
+        else:
+            if 282 <= pc <= 312 and lv('hg') == 0 and (pc not in (308, 309) or lv('gt') != 0) and mine:
+                return f'slow0: cpu {k} pc {pc}'
+            if (461 <= pc <= 465 or 468 <= pc <= 543 or pc == 545) and lv('hg') == 0 and mine:
+                return f'slowP: cpu {k} pc {pc}'
         if 246 <= pc <= 250 and mine and G('on', me) != 0: return f'handOn: cpu {k} pc {pc}'
     return None
 
@@ -604,6 +620,8 @@ def check(s, n, stats):
         if bad: raise Bad('K: ' + bad)
         bad = check_scan(s, n)
         if bad: raise Bad('S: ' + bad)
+        bad = check_hold(s, n)
+        if bad: raise Bad('N: ' + bad)
     for b in range(1, NLOCKS + 1):
         o = g.get(('owner', b), 0)
         if o and g.get(('gate', b), 0) != o: raise Bad(f'GZ: lock {b}: owner word {o}, gate {g.get(("gate", b), 0)}')
@@ -1131,6 +1149,12 @@ def selftest():
     r = subprocess.run(me + ['10', 'inv', 'noshadow'], capture_output=True, text=True)
     good = r.returncode == 1 and 'G: Gate.' in r.stdout
     print(('ok   ' if good else 'BAD  ') + 'inv noshadow: ' + r.stdout.strip().splitlines()[0][:150])
+    ok = ok and good
+    # Whom a gate names, read as gatelock_hold.lean's clause mapped
+    # by pc, fails on a retake of the gate won.
+    r = subprocess.run(me + ['6', 'inv', 'holdlit', 'steps=200000', 'seed=1000'], capture_output=True, text=True)
+    good = r.returncode == 1 and 'N: slow0' in r.stdout
+    print(('ok   ' if good else 'BAD  ') + 'inv holdlit: ' + r.stdout.strip().splitlines()[0][:150])
     ok = ok and good
     # W4 as the simulator counts it holds on the run that W4 with
     # `AheadLe` read literally fails on.

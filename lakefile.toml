@@ -340,6 +340,7 @@ roots = [
   "concurrency.gatelock2_gate", "concurrency.gatelock2_view", "concurrency.gatelock2_view_step",
   "concurrency.gatelock2_scan", "concurrency.gatelock2_lists", "concurrency.gatelock2_flag",
   "concurrency.gatelock2_sleep", "concurrency.gatelock2_fifo", "concurrency.gatelock2_wake",
+  "concurrency.gatelock2_hold", "concurrency.gatelock2_handed",
   "concurrency.turnstile",
   "concurrency.turnstile2",
   "concurrency.turnstile2_inv",

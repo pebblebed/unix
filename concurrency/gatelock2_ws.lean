@@ -1,5 +1,5 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import concurrency.gatelock2
+import concurrency.gatelock2_inv
 import concurrency.lendlock_place
 import model.Pace
 
@@ -12,7 +12,10 @@ STATEMENTS ONLY. NOTHING IN THIS FILE IS A THEOREM OF THE LOCK'S
 REACHABLE STATES; what is decided here is of the listing's text
 alone (`waive_pcs`, `call_pcs`), so that two definitions can be
 read. The proofs come in this family's later files, each ending
-`: X n` for the `X` here.
+`: X n` for the `X` here. PROVED SO FAR: `WaiterHanded`,
+`WaiterWakes`, `WaiterExit` (concurrency/gatelock2_handed.lean:
+`waiter_handed`, `waiter_wakes`, `waiter_exit`). `pushing`, read
+by `GoodOp`, is concurrency/gatelock2_inv.lean's.
 
 Pcs are gatelock2.lean's (598 instructions). The ones named:
 
@@ -210,7 +213,9 @@ def LostAsleep (s : Sys n) (l : Nat) (w : Fin n) : Prop :=
 the gate. The thread popped is in the release's `t`, but for the
 stretch where the release hands the lock's turnstile on to the next
 sleeper (496 to 503): there `t` is that sleeper and the thread
-popped is kept in `wk`. -/
+popped is kept in `wk`. That the thread so read IS the thread the
+release popped at 484 (gatelock2_sleep.lean's `pT`):
+gatelock2_handed.lean, `inHand_popped`. -/
 def inHand (c : Cpu) (τ l : Nat) : Prop :=
   484 < c.pc ∧ c.pc ≤ 543 ∧ c.l "l" = l ∧
     (((496 ≤ c.pc ∧ c.pc ≤ 503) ∧ c.l "wk" = τ) ∨
@@ -293,11 +298,6 @@ pcs. -/
 def GoodOp (s : Sys n) : Prop :=
   ∀ c : Fin n, ((s.cpu c).pc = 7 ∨ (s.cpu c).pc = 266) →
     (s.cpu c).l "top" ≠ 0 → (s.cpu c).l "op" = 1
-
-/-- Straight on from the lock won to the test's bookkeeping.
-concurrency/gatelock_inv.lean's `pushing`. -/
-def pushing (c : Cpu) : Prop :=
-  (c.pc = 255 ∧ c.l "old" = 0) ∨ c.pc = 256 ∨ c.pc = 259 ∨ c.pc = 260
 
 /-- The holder of `l` is not blocked inside an acquire of another
 lock. concurrency/gatelock_progress.lean's `NoNest`. -/
