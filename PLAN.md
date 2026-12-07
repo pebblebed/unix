@@ -702,8 +702,12 @@ Linear and `doc/plan-board.html`):
    read-outs, the wake, lending, bounds, the waiter.
    CHECKPOINT reached 2026-12-05: 4 to 7 days left by its
    figure, one new argument a layer where the losing
-   release differs from an enroller; the proof pieces HELD
-   for the owner's word on pacing. STATED, not proved
+   release differs from an enroller; the proof pieces, HELD
+   for the owner's word, are GO since 2026-12-07 ("assuming
+   we know of no bugs in the construction": a fault of the
+   lock itself, if proof finds one, stops that piece and
+   comes to the owner; `LendingOwes` still waits behind
+   `[PEB-1192]`). STATED, not proved
    (`gatelock2_ws.lean`, `f76fb83`, mended `f5bb760`: two of
    the statements were FALSE as first landed, each in a
    window where a local or a list is briefly not what the
