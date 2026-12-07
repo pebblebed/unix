@@ -20,9 +20,9 @@
 # (concurrency/gatelock2_hold.lean; `holdlit` reads the slow path's
 # clause as gatelock_hold.lean has it, mapped by pc, and MUST FAIL:
 # a release that wins its retake of the gate has the gate with `hg`
-# still 0 for two lines). NOT HERE YET: whom a record may lend to,
-# by pc (C2: of gatelock_sim.py); `check_cand` below is that
-# file's, at ITS pcs, and is not run.
+# still 0 for two lines), and `C2:`, whom a record may lend to
+# (concurrency/gatelock2_cand.lean; `candlit` leaves the release
+# that has freed the gate out of the candidates and MUST FAIL).
 #
 # New here, at every step:
 #   HW  a sleeper whose `lost` word is set is woken only by a
@@ -41,7 +41,7 @@
 #   python3 concurrency/gatelock2_sim.py [runs] [n=4] [steps=N]
 #       [seed=N] [stall=P] [deep] [flat] [inv] [waive] [w4] [w4lit]
 #       [ws] [ws1] [ws2] [ws3] [wslit] [nohw] [wvlog]
-#       [fl] [fllit] [fllow] [holdlit]
+#       [fl] [fllit] [fllow] [holdlit] [candlit]
 #       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
@@ -169,6 +169,7 @@ WSLIT = 'wslit' in OPTS
 WSN = [i for i in (1, 2, 3) if f'ws{i}' in OPTS] or [1, 2, 3]
 WS = 'ws' in OPTS or WSLIT or len(WSN) < 3
 HOLDLIT = 'holdlit' in OPTS
+CANDLIT = 'candlit' in OPTS
 FLLIT = 'fllit' in OPTS
 FLLOW = 'fllow' in OPTS
 FL = 'fl' in OPTS or FLLIT or FLLOW
@@ -585,10 +586,12 @@ def check_hold(s, n):
     return None
 
 def check_cand(s, n):
-    """Whom a record may lend to, by pc (concurrency/gatelock_cand.lean's
-    `Cand`): `pinned`, the thread a walker read at the lock it stands at is
-    a candidate of that lock; `lends`, a record lends only to a candidate
-    of its lock."""
+    """Whom a record may lend to, by pc (concurrency/gatelock2_cand.lean's
+    `Cand`): `pinned`, the thread a walker read at the lock it stands at,
+    in either walk, is a candidate of that lock; `lends`, a record lends
+    only to a candidate of its lock. With `candlit` a release that has
+    freed the gate and not yet returned its loan is no candidate, which
+    MUST FAIL: a walker that read it at the gate is still pinned."""
     g = s['g']; cpus = s['cpu']
     G = lambda w, i: g.get((w, i), 0)
     def cand(t, b):
@@ -598,11 +601,12 @@ def check_cand(s, n):
         if L.get('l', 0) != b: return False
         rel = 276 <= pc <= 277 or (pc == 278 and L.get('w', 0) != 0) or 281 <= pc <= 303
         tran = (246 <= pc <= 250 and G('on', t) == 0) or 251 <= pc <= 254 or 17 <= pc <= 65
-        return rel or tran
+        return (rel and not CANDLIT) or tran
     for k, c in enumerate(cpus):
         pc, L = c['pc'], c['l']
         o = L.get('o', 0)
-        if (103 <= pc <= 106 or 113 <= pc <= 177) and o != 0 and not cand(o, L.get('x', 0)):
+        if ((103 <= pc <= 106 or 113 <= pc <= 177 or 322 <= pc <= 325 or 332 <= pc <= 396)
+                and o != 0 and not cand(o, L.get('x', 0))):
             return f'pinned: cpu {k} pc {pc} read {o} at lock {L.get("x", 0)}'
     for b in range(0, NLOCKS + 2):
         t = G('inh', b)
@@ -622,6 +626,8 @@ def check(s, n, stats):
         if bad: raise Bad('S: ' + bad)
         bad = check_hold(s, n)
         if bad: raise Bad('N: ' + bad)
+        bad = check_cand(s, n)
+        if bad: raise Bad('C2: ' + bad)
     for b in range(1, NLOCKS + 1):
         o = g.get(('owner', b), 0)
         if o and g.get(('gate', b), 0) != o: raise Bad(f'GZ: lock {b}: owner word {o}, gate {g.get(("gate", b), 0)}')
@@ -1155,6 +1161,12 @@ def selftest():
     r = subprocess.run(me + ['6', 'inv', 'holdlit', 'steps=200000', 'seed=1000'], capture_output=True, text=True)
     good = r.returncode == 1 and 'N: slow0' in r.stdout
     print(('ok   ' if good else 'BAD  ') + 'inv holdlit: ' + r.stdout.strip().splitlines()[0][:150])
+    ok = ok and good
+    # Whom a record may lend to, without the release that has freed
+    # the gate among the candidates, fails.
+    r = subprocess.run(me + ['6', 'inv', 'candlit', 'steps=200000', 'seed=1000'], capture_output=True, text=True)
+    good = r.returncode == 1 and 'C2: ' in r.stdout
+    print(('ok   ' if good else 'BAD  ') + 'inv candlit: ' + r.stdout.strip().splitlines()[0][:150])
     ok = ok and good
     # W4 as the simulator counts it holds on the run that W4 with
     # `AheadLe` read literally fails on.

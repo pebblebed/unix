@@ -1642,7 +1642,17 @@ the lock's own words and locals) and its one check of the bodies,
   its wait ends only by its own compare-and-swap of the owner
   word, which wins. NOT SAID by them: that it is ever popped, or
   how long it waits.
-  NOT PROVED of it: lending, the bounds, and the waiter's counts
+  Whom a record may lend to, PROVED of it (gatelock2_cand.lean:
+  `owner_pinned`, `lends_to_cand`, `retire_clean_inh`,
+  `cand_step_pin`): gatelock.lean's statements with a walker pinned
+  in either walk. A record lends only to a candidate of its lock:
+  the thread its gate names, a release that has freed the gate and
+  not yet returned its loan, or a thread in its acquire of the lock
+  or woken from its sleep on it. THE LOSING RELEASE DOES NOT LEND
+  ITS OWN LOCK'S RECORD TO ITSELF (`twin_not_self`). Run at every
+  step (gatelock2_sim.py, `inv`: C2:; `candlit` fails).
+  NOT PROVED of it: the rest of lending (cover, order, counts, the
+  busy and level layers), the bounds, and the waiter's counts
   (`WaiterPassed`, `WaiterBounded`, `LostBounded`, `BacksOnce`,
   `BacksAcquire`, `LendsBounded`). Pieces four (but for whom a gate
   names) to seven above are of gatelock.lean's listing and say
