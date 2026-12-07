@@ -707,8 +707,12 @@ Linear and `doc/plan-board.html`):
    held. Whom a gate names (`7de6a89`, `gate_back`: never a
    thread in the losing release's walk) and on it W1 to W3
    PROVED, `waiter_handed`, `waiter_wakes`, `waiter_exit`,
-   no hypothesis beyond reachability on 8 CPUs. Not yet:
-   lending (next), bounds, progress, W4 to W5', C1 to C3.
+   no hypothesis beyond reachability on 8 CPUs. Lending,
+   first of eight layers (`e5df270`, `lends_to_cand`: a
+   record lends only to a candidate of its lock; the losing
+   release does not lend its own lock's record to itself).
+   Not yet: the rest of lending (order and cover next),
+   bounds, progress, W4 to W5', C1 to C3.
    CHECKPOINT reached 2026-12-05: 4 to 7 days left by its
    figure, one new argument a layer where the losing
    release differs from an enroller; the proof pieces, HELD
