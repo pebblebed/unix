@@ -75,8 +75,8 @@
 # leave lent, gatelock2_none.lean, when a release leaves nobody
 # enrolled, gatelock2_count.lean, the counts of what is lent,
 # gatelock2_busy.lean, a lock with a thread enrolled lends or is
-# being worked on, and gatelock2_level.lean, the level a record
-# lends at),
+# being worked on, gatelock2_level.lean, the level a record lends
+# at, and gatelock2_whole.lean, the cover with no chain lock held),
 # the
 # lending record
 # (lend.lean -> lend.c; its lake build
@@ -168,7 +168,7 @@ LEND_SRCS := lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.le
          gatelock2_fifo.lean gatelock2_wake.lean gatelock2_hold.lean gatelock2_handed.lean \
          gatelock2_cand.lean gatelock2_order.lean gatelock2_cover.lean \
          gatelock2_none.lean gatelock2_count.lean gatelock2_busy.lean \
-         gatelock2_level.lean \
+         gatelock2_level.lean gatelock2_whole.lean \
          gatelock2_regen.py \
          $(ROOT)/scheduler/whole4_prio.lean \
          adaptive.lean adaptive_words.lean adaptive_spec.lean adaptive_outlive.lean adaptive_contract.lean \
@@ -235,7 +235,8 @@ $(LL2GEN): lendlock2_gen.lean $(ADAPTIVE_SRCS) $(LEND_SRCS)
 	  concurrency.adaptive_gate2 concurrency.gatelock2_ws concurrency.gatelock2_gate \
 	  concurrency.gatelock2_wake concurrency.gatelock2_handed concurrency.gatelock2_order \
 	  concurrency.gatelock2_cover concurrency.gatelock2_none concurrency.gatelock2_count \
-	  concurrency.gatelock2_busy concurrency.gatelock2_level
+	  concurrency.gatelock2_busy concurrency.gatelock2_level \
+	  concurrency.gatelock2_whole
 
 lendlock2.c: $(LL2GEN)
 	$(LL2GEN) > $@.tmp && mv $@.tmp $@

@@ -1723,8 +1723,20 @@ the lock's own words and locals) and its one check of the bodies,
   without the losing walk's windows, fails on the schedule
   `losthop` and on no random run made; `poplit`, `scanlit`,
   `quietlit` fail).
-  NOT PROVED of it: the whole of lending (the three layers
-  joined), the bounds, and the waiter's counts
+  The cover with no chain lock held, whole, PROVED of it
+  (gatelock2_whole.lean: `cover_lent`, `cover_of_level`,
+  `cover_whole`, `cover_gate`, `cover_owner`,
+  `cover_owner_nonvacuous`): gatelock.lean's statements, word for
+  word. A lock with a sleeper, no chain lock held on its chain and
+  no release clearing lends, to a thread whose effective priority
+  is at least as good as the sleeper's level; with no thread in
+  transit that thread is the one at its gate; with no release
+  between its clear of the owner word and its free of the gate
+  (272 to 275) it is the owner; and a reachable state has all of
+  it. `cover_whole` is run at every step (gatelock2_sim.py, Q:;
+  on the schedule `lostretake` a losing release that does not
+  walk, `nowalk`, fails it).
+  NOT PROVED of it: the bounds, and the waiter's counts
   (`WaiterPassed`, `WaiterBounded`, `LostBounded`, `BacksOnce`,
   `BacksAcquire`, `LendsBounded`). Pieces four (but for whom a gate
   names) to seven above are of gatelock.lean's listing and say

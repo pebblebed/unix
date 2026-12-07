@@ -343,7 +343,7 @@ roots = [
   "concurrency.gatelock2_hold", "concurrency.gatelock2_handed",
   "concurrency.gatelock2_cand", "concurrency.gatelock2_order", "concurrency.gatelock2_cover",
   "concurrency.gatelock2_none", "concurrency.gatelock2_count", "concurrency.gatelock2_busy",
-  "concurrency.gatelock2_level",
+  "concurrency.gatelock2_level", "concurrency.gatelock2_whole",
   "concurrency.turnstile",
   "concurrency.turnstile2",
   "concurrency.turnstile2_inv",
