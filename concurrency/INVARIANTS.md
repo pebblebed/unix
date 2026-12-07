@@ -1651,8 +1651,20 @@ the lock's own words and locals) and its one check of the bodies,
   or woken from its sleep on it. THE LOSING RELEASE DOES NOT LEND
   ITS OWN LOCK'S RECORD TO ITSELF (`twin_not_self`). Run at every
   step (gatelock2_sim.py, `inv`: C2:; `candlit` fails).
-  NOT PROVED of it: the rest of lending (cover, order, counts, the
-  busy and level layers), the bounds, and the waiter's counts
+  The lock order and the walk's ascent, PROVED of it
+  (gatelock2_order.lean: `two_chains_ascend`, `ord_reach`, and the
+  stale hop of each walk, `hop_ascends_at_189`,
+  `staleHop_step_self`, `staleHop_step_other`, `staleHop_at_204`
+  and, of the losing release's walk, `hop_ascends_at_408`,
+  `staleHop2_step_self`, `staleHop2_step_other`,
+  `staleHop2_at_423`): of two chains one CPU holds the lower is its
+  own lock's, held by the block path OR BY THE LOSING RELEASE IN
+  ITS WALK; a walker that read a lock from `on[o]` saw a strictly
+  higher chain while `o` stays in that enrolment; at the hop's
+  assignment the hop ascends or is stale, and a stale hop fails
+  its re-check.
+  NOT PROVED of it: the rest of lending (cover, counts, the busy
+  and level layers), the bounds, and the waiter's counts
   (`WaiterPassed`, `WaiterBounded`, `LostBounded`, `BacksOnce`,
   `BacksAcquire`, `LendsBounded`). Pieces four (but for whom a gate
   names) to seven above are of gatelock.lean's listing and say

@@ -69,8 +69,9 @@
 # gatelock2_lists.lean to gatelock2_wake.lean, the lists, flag,
 # sleeper and wake order at its pcs, gatelock2_hold.lean, whom a
 # gate names, gatelock2_handed.lean, the first three of
-# gatelock2_ws.lean's statements, and gatelock2_cand.lean, whom a
-# record may lend to),
+# gatelock2_ws.lean's statements, gatelock2_cand.lean, whom a
+# record may lend to, and gatelock2_order.lean, the lock order and
+# the walk's ascent),
 # the
 # lending record
 # (lend.lean -> lend.c; its lake build
@@ -160,7 +161,7 @@ LEND_SRCS := lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.le
          gatelock2_view.lean gatelock2_view_step.lean gatelock2_scan.lean \
          gatelock2_lists.lean gatelock2_flag.lean gatelock2_sleep.lean \
          gatelock2_fifo.lean gatelock2_wake.lean gatelock2_hold.lean gatelock2_handed.lean \
-         gatelock2_cand.lean \
+         gatelock2_cand.lean gatelock2_order.lean \
          gatelock2_regen.py \
          $(ROOT)/scheduler/whole4_prio.lean \
          adaptive.lean adaptive_words.lean adaptive_spec.lean adaptive_outlive.lean adaptive_contract.lean \
@@ -225,7 +226,7 @@ $(LL2GEN): lendlock2_gen.lean $(ADAPTIVE_SRCS) $(LEND_SRCS)
 	  concurrency.adaptive_gate concurrency.gatelock_gate concurrency.gatelock_wake \
 	  concurrency.gatelock_whole concurrency.gatelock_waiter \
 	  concurrency.adaptive_gate2 concurrency.gatelock2_ws concurrency.gatelock2_gate \
-	  concurrency.gatelock2_wake concurrency.gatelock2_handed concurrency.gatelock2_cand
+	  concurrency.gatelock2_wake concurrency.gatelock2_handed concurrency.gatelock2_order
 
 lendlock2.c: $(LL2GEN)
 	$(LL2GEN) > $@.tmp && mv $@.tmp $@
