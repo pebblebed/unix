@@ -756,17 +756,21 @@ Linear and `doc/plan-board.html`):
    word; `LEND_OWN` 1530 and `LEND_HOP` 256 confirmed by
    proof (`own_le`, a walking release included);
    `pop_bounded`, `pop_awaits` narrowed to the pop's side,
-   461 to 555, `LEND_POP` = 205 + 2 * `LEND_SCAN`. Not
-   yet: a release's bound from its clear of the owner word
-   (two theorems), progress, W4 to W5', C1 to C3. OPEN in
+   461 to 555, `LEND_POP` = 205 + 2 * `LEND_SCAN`.
+   Second part: `a4a1163`, a release from its clear of the
+   owner word in two theorems: `wake_bounded`, one that
+   keeps or retakes the gate, to its wake, the old lock's
+   bound in form; `release_bounded`, any release, to its
+   chain let go, the loser's bound. Not yet: progress, W4
+   to W5', C1 to C3. OPEN in
    progress: two constants bound a release's rank before
    its retake, which now carries the walk's term; a
    reduced measure is tried first, else they take
    `LEND_SECTION_MAX n 1` for `LEND_POP` (a term of a size
    `ACQ_MAX` already has). ESTIMATE MOVED 2026-12-07: past
    the 7 days by perhaps one. The
-   bounds are not a copy, and their form is agreed
-   and put to the owner (2026-12-07), nothing proved: a
+   bounds are not a copy, and their form was agreed
+   and put to the owner (2026-12-07), no objection: a
    release that holds the gate keeps `pop_bounded` and
    `wake_bounded`; one that loses its retake makes no wake
    and is a walker, clear of the owner word to its chain
