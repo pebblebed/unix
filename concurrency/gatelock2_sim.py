@@ -41,7 +41,7 @@
 #   python3 concurrency/gatelock2_sim.py [runs] [n=4] [steps=N]
 #       [seed=N] [stall=P] [deep] [flat] [inv] [waive] [w4] [w4lit]
 #       [ws] [ws1] [ws2] [ws3] [wslit] [nohw] [wvlog]
-#       [fl] [fllit] [fllow] [holdlit] [candlit]
+#       [fl] [fllit] [fllow] [holdlit] [candlit] [busy] [busylit]
 #       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
@@ -110,6 +110,20 @@
 #             MUST FAIL: the release that loses the gate's retake
 #             leaves at 460 without a pop.
 #   fllow     `woken_within` without `1 + a + n`. MUST FAIL.
+#   busy      `lends_or_busy` of concurrency/gatelock2_busy.lean at
+#             every step, word for word (B:): a lock with a thread
+#             enrolled lends, or a release that has freed the gate
+#             is on its way to its chain, or a holder of its chain
+#             has not finished. Printed: `busy_clr`, the states and
+#             locks that stood on the release on its way alone, and
+#             `lw_none`, the losing releases that left their walk
+#             having found the gate free and the record lending to
+#             nobody.
+#   busylit   the same without the release on its way. MUST FAIL.
+# `sched=lostfree`: the losing release reads the gate FREE, because
+# the thread it lost the retake to has since freed it on its own fast
+# path; the record lends to that thread already, and that thread's
+# second look brings it back to pop. Run it with `busy`.
 # `sched=lostretake`: thread 1 releases lock 1 and reads the flag
 # clear; thread 3 enrols and lends to thread 1, the gate's thread
 # still; thread 1 frees the gate; thread 2 takes the gate and the
@@ -170,6 +184,8 @@ WSN = [i for i in (1, 2, 3) if f'ws{i}' in OPTS] or [1, 2, 3]
 WS = 'ws' in OPTS or WSLIT or len(WSN) < 3
 HOLDLIT = 'holdlit' in OPTS
 CANDLIT = 'candlit' in OPTS
+BUSYLIT = 'busylit' in OPTS
+BUSY = 'busy' in OPTS or BUSYLIT
 FLLIT = 'fllit' in OPTS
 FLLOW = 'fllow' in OPTS
 FL = 'fl' in OPTS or FLLIT or FLLOW
@@ -613,8 +629,43 @@ def check_cand(s, n):
         if t != 0 and not cand(t, b): return f'lends: lock {b} lends to {t}'
     return None
 
+def check_busy(s, n, stats):
+    """`lends_or_busy` (concurrency/gatelock2_busy.lean's `Un.lends`),
+    word for word: of every lock with a thread enrolled on it, its
+    record lends; or a release of it has freed the gate on its fast
+    path and is bound for its chain (`Clr`: at 276 or 277, at 278
+    with the flag read set, or at 281 to 294); or a CPU holding its
+    chain has not finished (`unWin`: a blocker not yet at its walk,
+    a walk standing at it that has not lent, a release of it that
+    has not lent). With `busylit` the release on its way is left
+    out, which MUST FAIL."""
+    g = s['g']; cpus = s['cpu']
+    G = lambda w, i: g.get((w, i), 0)
+    def clearing(c):
+        pc = c['pc']
+        return pc in (276, 277) or (pc == 278 and c['l'].get('w', 0) != 0) or 281 <= pc <= 294
+    def unwin(c, b):
+        pc = c['pc']; L = c['l']; l = L.get('l', 0); x = L.get('x', 0)
+        return ((55 <= pc <= 100 and l == b)
+                or (101 <= pc <= 165 and x == b and (x == l or pc <= 108 or 113 <= pc))
+                or (320 <= pc <= 384 and x == b and (x == l or pc <= 327 or 332 <= pc))
+                or ((295 <= pc <= 522 or 525 <= pc <= 529) and l == b))
+    for t in range(1, n + 1):
+        b = G('on', t)
+        if b == 0: continue
+        if G('inh', b) != 0: continue
+        if any(unwin(c, b) for c in cpus): continue
+        if any(clearing(c) and c['l'].get('l', 0) == b for c in cpus):
+            stats['busy_clr'] += 1
+            if not BUSYLIT: continue
+        return f'lock {b} has thread {t} enrolled, lends to nobody, and nobody is on the way: pcs {[c["pc"] for c in cpus]}'
+    return None
+
 def check(s, n, stats):
     g = s['g']; cpus = s['cpu']
+    if BUSY:
+        bad = check_busy(s, n, stats)
+        if bad: raise Bad('B: ' + bad)
     if INVCL is not None:
         bad = gatelock2_regen.check_inv(s, n, INVCL)
         if bad: raise Bad('I: ' + bad)
@@ -897,12 +948,15 @@ def run(seed, stats):
             pre = w4_pre(s, k) if W4 else None
             wsp = ws_view(s) if WS else None
             flp = fl_pre(s, k) if FL else None
+            bpc = c['pc']
             tr0 = set(s['transit']) if WAIVE else None
             exec1(s, k, v, stats)
             check(s, n, stats)
             if WS: ws_check(s, k, wsp)
             if W4: w4_post(s, k, pre, stats)
             if FL: fl_post(s, k, flp, stats)
+            if BUSY:
+                if c['pc'] == 460 and bpc == 330 and c['l'].get('ch', 0) == 0: stats['lw_none'] += 1
             if WAIVE:
                 for t in set(s['transit']) - tr0:           # just popped without the gate
                     if random.random() < 0.8: s['cpu'][t - 1]['stall'] = random.randrange(300, 4000)
@@ -1075,6 +1129,38 @@ def sched_run(name):
             what = (f'the release lost {stats["retake_lost"] - r0} retake, popped nobody, '
                     f'and lock 1 lends to thread {g.get(("inh", 1), 0)}')
             ok = stats['retake_lost'] == r0 + 1 and g.get(('inh', 1), 0) == Xt + 1 and g.get(('on', Wt + 1), 0) == 1
+        elif name == 'lostfree':
+            # Lock 1. Rl releases it, reads the flag clear and frees
+            # the gate. St takes the gate and the lock, and releases:
+            # owner word cleared, the flag read clear, the gate still
+            # its own. Wt enrols and lends to St, the gate's thread.
+            # Rl looks again, sees the flag, takes the chain, loses
+            # the retake to St and starts its walk. St frees the gate
+            # on its fast path. Rl READS THE GATE FREE, finds the
+            # record lending to St and leaves. St's second look finds
+            # the flag set: it comes for the chain, retakes the gate
+            # and pops Wt.
+            Rl, St, Wt = 0, 1, 2
+            for k, b in ((Rl, 3), (St, 3), (Wt, 0), (3, 3)): go(k, IDLE, [b])
+            take(Rl, 1)
+            op(Rl, 1, (), PC_REL + 3)
+            go(Rl, PC_LOOK2)                                   # Rl has freed the gate
+            take(St, 1)
+            op(St, 1, (), PC_REL + 3)                          # St's first look: clear
+            assert s['cpu'][St]['l']['w'] == 0 and g[('gate', 1)] == St + 1
+            take(Wt, 1, PC_SLEEP)
+            assert g.get(('inh', 1), 0) == St + 1
+            r0 = stats['retake_lost']; go(Rl, 321)             # the walk's read of the gate to come
+            assert stats['retake_lost'] == r0 + 1 and g[('gate', 1)] == St + 1
+            go(St, PC_LOOK2)                                   # St frees the gate
+            assert g.get(('gate', 1), 0) == 0
+            go(Rl, 323); assert s['cpu'][Rl]['l']['o'] == 0    # read free
+            go(Rl, IDLE)
+            lent = g.get(('inh', 1), 0); enr = g.get(('on', Wt + 1), 0)
+            p0 = stats['pops']; go(St, IDLE)
+            what = (f'the losing release read the gate free and left lock 1 lending to thread {lent}; '
+                    f'the release that freed it came back and popped {stats["pops"] - p0}')
+            ok = lent == St + 1 and enr == 1 and stats['pops'] == p0 + 1 and g.get(('on', Wt + 1), 0) == 0
         else:
             raise SystemExit(f'no schedule {name}')
     except Bad as e:
@@ -1204,6 +1290,19 @@ def selftest():
         good = r.returncode == 1 and want in r.stdout
         print(('ok   ' if good else 'BAD  ') + ' '.join(args) + ': ' + r.stdout.strip().splitlines()[0][:150])
         ok = ok and good
+    # A lock with a thread enrolled lends, or a release is on its way,
+    # or a chain holder has not finished: word for word on random
+    # runs and on the schedule where a losing release reads the gate
+    # free; without the release on its way it fails.
+    for args in (['4', 'busy'], ['sched=lostfree', 'busy']):
+        r = subprocess.run(me + args, capture_output=True, text=True)
+        good = r.returncode == 0
+        print(('ok   ' if good else 'BAD  ') + ' '.join(args) + ': ' + r.stdout.strip().splitlines()[-2 if args[0] == 'sched=lostfree' else -1][:150])
+        ok = ok and good
+    r = subprocess.run(me + ['8', 'busylit', 'steps=300000', 'seed=8000'], capture_output=True, text=True)
+    good = r.returncode == 1 and 'B: lock' in r.stdout
+    print(('ok   ' if good else 'BAD  ') + 'busylit: ' + r.stdout.strip().splitlines()[0][:150])
+    ok = ok and good
     for name, want in EXPECT.items():
         for var in ('', SCHED_VAR.get(name, name)):
             r = subprocess.run([sys.executable, os.path.abspath(__file__), f'sched={name}'] + ([var] if var else []),
@@ -1217,7 +1316,7 @@ STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops
              'refused', 'waives', 'recycles', 'retires', 'quiet', 'covered', 'hopping', 'quiet_all',
              'e1', 'e1_waived', 'hands', 'lost_takes', 'lost_pass_max', 'wv_releaser', 'wv_transit',
              'wv_holder', 'wv_other', 'wv_wait_max', 'lw', 'retake', 'retake_lost', 'tb_max', 'tb_acq_max', 'ln_max', 'lc_max', 'w4_waits', 'w4_takes_max',
-             'ww_stays', 'ww_max')
+             'ww_stays', 'ww_max', 'busy_clr', 'lw_none')
 
 def main():
     if 'selftest' in OPTS: selftest()
