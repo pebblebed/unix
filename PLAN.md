@@ -745,8 +745,13 @@ Linear and `doc/plan-board.html`):
    random coverage thinner than said. FIXED, `2611374`,
    and every long run redone, all passing (`thin` is the
    old scheduler, kept for the one seed that needs it).
-   Not yet: ranks and bounds, progress, W4 to W5', C1 to
-   C3. The bounds are not a copy, and their form is agreed
+   Ranks: `f062fcb`, `step_facts`, what each of the 598
+   instructions does to a CPU's rank (a release's carries
+   a blocker's hop terms from its clear of the owner word
+   to the end of its walk; the tables' largest values, 244
+   and 139, are unchanged; it bounds nothing by itself).
+   Not yet: bounds, progress, W4 to W5', C1 to C3. The
+   bounds are not a copy, and their form is agreed
    and put to the owner (2026-12-07), nothing proved: a
    release that holds the gate keeps `pop_bounded` and
    `wake_bounded`; one that loses its retake makes no wake
