@@ -762,13 +762,21 @@ Linear and `doc/plan-board.html`):
    keeps or retakes the gate, to its wake, the old lock's
    bound in form; `release_bounded`, any release, to its
    chain let go, the loser's bound. Not yet: progress, W4
-   to W5', C1 to C3. OPEN in
-   progress: two constants bound a release's rank before
-   its retake, which now carries the walk's term; a
-   reduced measure is tried first, else they take
-   `LEND_SECTION_MAX n 1` for `LEND_POP` (a term of a size
-   `ACQ_MAX` already has). ESTIMATE MOVED 2026-12-07: past
-   the 7 days by perhaps one. The
+   to W5', C1 to C3. PROGRESS RESISTS (2026-12-07,
+   nothing proved in it; a matter of the proof, no fault
+   of the lock seen): the old measure only moves down
+   through its phases, and here a release that freed the
+   gate takes it back to pop and may free it again, once
+   for each such release of the wanted lock, up to n - 1.
+   A measure that counts them proves `ACQ_MAX` with
+   `PHASE_B_MAX` grown by a factor of up to n - 1: A
+   CHANGE OF FORM IN THE WAITER'S BOUND, and the line
+   below that W5 keeps its kind is NOT YET KNOWN. Half a
+   day is boxed for a sharper measure (a small charge a
+   retake while a sleeper is enrolled, which is W5's
+   case); else the factor, said plainly. The terms come
+   to the coordinator before proof. ESTIMATE MOVED: past
+   the 7 days by a day and a half, perhaps two. The
    bounds are not a copy, and their form was agreed
    and put to the owner (2026-12-07), no objection: a
    release that holds the gate keeps `pop_bounded` and
