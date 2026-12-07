@@ -42,6 +42,7 @@
 #       [seed=N] [stall=P] [deep] [flat] [inv] [waive] [w4] [w4lit]
 #       [ws] [ws1] [ws2] [ws3] [wslit] [nohw] [wvlog]
 #       [fl] [fllit] [fllow] [holdlit] [candlit] [busy] [busylit]
+#       [level] [levlit] [poplit] [scanlit] [quietlit] [levtight]
 #       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
@@ -120,6 +121,29 @@
 #             having found the gate free and the record lending to
 #             nobody.
 #   busylit   the same without the release on its way. MUST FAIL.
+#   level     the statements of concurrency/gatelock2_level.lean at
+#             every step, word for word (L:): `level_covers`,
+#             `level_quiet`, `pop_takes_best`, `walk_scanned`,
+#             `walk_scanned2`, `release_scanned`. A record that
+#             lends, with no window open on its lock (or no chain
+#             lock held on its chain), lends at least the level of
+#             every thread enrolled there; a release pops the best;
+#             the level a walk or a release is about to lend is no
+#             worse than any thread's enrolled on the lock.
+#   levlit    the same with no window for the losing release's
+#             walk. MUST FAIL, and does on `sched=losthop`; no
+#             random run has found it (18,000,000 steps on 8 CPUs).
+#   poplit    `pop_takes_best` one pc on, past the clear of the
+#             popped thread's `on`. MUST FAIL.
+#   scanlit   `walk_scanned2` from the scan's start. MUST FAIL.
+#   quietlit  `level_quiet` with the chain held. MUST FAIL.
+#   levtight  `level_covers` with the losing walk's window only at
+#             a lock it has hopped to. Holds in every run made; NOT
+#             PROVED, and not what the proof states.
+# `sched=losthop`: the losing release's walk finds the gate's thread
+# asleep on a second lock, raises it and hops: between the raise and
+# its lend there, the second lock's record lends at a level worse
+# than its sleeper's, under that walk's window. Run with `level`.
 # `sched=lostfree`: the losing release reads the gate FREE, because
 # the thread it lost the retake to has since freed it on its own fast
 # path; the record lends to that thread already, and that thread's
@@ -186,6 +210,12 @@ HOLDLIT = 'holdlit' in OPTS
 CANDLIT = 'candlit' in OPTS
 BUSYLIT = 'busylit' in OPTS
 BUSY = 'busy' in OPTS or BUSYLIT
+LEVLIT = 'levlit' in OPTS
+POPLIT = 'poplit' in OPTS
+SCANLIT = 'scanlit' in OPTS
+LEVTIGHT = 'levtight' in OPTS
+QUIETLIT = 'quietlit' in OPTS
+LEVEL = 'level' in OPTS or LEVLIT or POPLIT or SCANLIT or LEVTIGHT or QUIETLIT or SCHED == 'losthop'
 FLLIT = 'fllit' in OPTS
 FLLOW = 'fllow' in OPTS
 FL = 'fl' in OPTS or FLLIT or FLLOW
@@ -661,8 +691,74 @@ def check_busy(s, n, stats):
         return f'lock {b} has thread {t} enrolled, lends to nobody, and nobody is on the way: pcs {[c["pc"] for c in cpus]}'
     return None
 
+def check_level(s, n, stats):
+    """The level layer's statements (concurrency/gatelock2_level.lean),
+    word for word. `level_covers`: a record of `b` that lends, with
+    no window open on `b` (`lendingWin`: a blocker that has said its
+    level and not started its walk, or a walk of either kind standing
+    at `b` that has not finished lending there; `raisedWin`: a walk
+    that has raised a sleeper of `b` and does not yet stand at `b`),
+    lends at least the level of every thread enrolled on `b` and past
+    the store of its level. `pop_takes_best`: the thread a release
+    pops is enrolled on its lock and no thread enrolled there is
+    better. `walk_scanned`, `release_scanned`: the level a walk or a
+    release is about to lend is no worse than any thread's enrolled
+    on the lock. `level_quiet`: `level_covers` with no chain lock
+    held on b's chain in place of no window. With `levlit` the
+    losing release's walk has no window, with `poplit` the pop's
+    range runs one pc on, with `scanlit` the walk's range starts one
+    scan early, with `quietlit` the chain may be held: each MUST
+    FAIL."""
+    g = s['g']; cpus = s['cpu']
+    G = lambda w, i: g.get((w, i), 0)
+    def lending(c, b):
+        pc = c['pc']; L = c['l']; l = L.get('l', 0); x = L.get('x', 0)
+        return ((96 <= pc <= 100 and l == b)
+                or (101 <= pc <= 152 and x == b and (x == l or pc <= 108 or 113 <= pc))
+                or (not LEVLIT and 320 <= pc <= 371 and x == b and (x == l or pc <= 327 or 332 <= pc)
+                    and not (LEVTIGHT and x == l)))
+    def raised(c, b):
+        pc = c['pc']
+        return (239 <= pc <= 240 or (not LEVLIT and 458 <= pc <= 459)) and c['l'].get('l2', 0) == b
+    for b in range(1, NLOCKS + 1):
+        if G('inh', b) == 0: continue
+        if any(lending(c, b) or raised(c, b) for c in cpus): continue
+        for k in range(n):
+            if G('on', k + 1) == b and 96 <= cpus[k]['pc'] and not G('tepri', b) <= G('tpri', k + 1):
+                return f'level_covers: lock {b} lends at {G("tepri", b)}, thread {k + 1} sleeps at {G("tpri", k + 1)}: pcs {[c["pc"] for c in cpus]}'
+        stats['lev_judged'] += 1
+    held = set()
+    for c in cpus: held.update(c['held'])
+    for b in range(1, NLOCKS + 1):
+        if G('inh', b) == 0 or (chain(g, b) in held and not QUIETLIT): continue
+        for k in range(n):
+            if G('on', k + 1) == b and 96 <= cpus[k]['pc'] and not G('tepri', b) <= G('tpri', k + 1):
+                return f'level_quiet: lock {b} lends at {G("tepri", b)}, thread {k + 1} sleeps at {G("tpri", k + 1)}: pcs {[c["pc"] for c in cpus]}'
+    for i, c in enumerate(cpus):
+        pc = c['pc']; L = c['l']; l = L.get('l', 0); t = L.get('t', 0)
+        if (pc == 470 and t != 0) or 474 <= pc <= (485 if POPLIT else 484):
+            if G('on', t) != l: return f'pop_takes_best: cpu {i} pc {pc}: thread {t} is enrolled on {G("on", t)}, not {l}'
+            for w in range(1, n + 1):
+                if G('on', w) == l and not G('tpri', t) <= G('tpri', w):
+                    return f'pop_takes_best: cpu {i} pc {pc}: popped {t} at {G("tpri", t)}, thread {w} at {G("tpri", w)}'
+            stats['pop_judged'] += 1
+        x = L.get('x', 0); p = L.get('p', 0)
+        if 126 <= pc <= 170 or (332 if SCANLIT else 345) <= pc <= 389:
+            for w in range(1, n + 1):
+                if G('on', w) == x and not p <= G('tpri', w):
+                    return f'walk_scanned: cpu {i} pc {pc}: level {p} at lock {x}, thread {w} at {G("tpri", w)}'
+            if pc >= 345: stats['scan2_judged'] += 1
+        if 520 <= pc <= 534:
+            for w in range(1, n + 1):
+                if G('on', w) == l and not p <= G('tpri', w):
+                    return f'release_scanned: cpu {i} pc {pc}: level {p} at lock {l}, thread {w} at {G("tpri", w)}'
+    return None
+
 def check(s, n, stats):
     g = s['g']; cpus = s['cpu']
+    if LEVEL:
+        bad = check_level(s, n, stats)
+        if bad: raise Bad('L: ' + bad)
     if BUSY:
         bad = check_busy(s, n, stats)
         if bad: raise Bad('B: ' + bad)
@@ -1161,6 +1257,35 @@ def sched_run(name):
             what = (f'the losing release read the gate free and left lock 1 lending to thread {lent}; '
                     f'the release that freed it came back and popped {stats["pops"] - p0}')
             ok = lent == St + 1 and enr == 1 and stats['pops'] == p0 + 1 and g.get(('on', Wt + 1), 0) == 0
+        elif name == 'losthop':
+            # Locks 1 and 2 of classes 0 and 1. T3 holds 2. Rl holds
+            # 1 and releases: the flag read clear, the gate still its
+            # own. Wt (base 0) enrols on 1 and lends to Rl. Rl frees
+            # the gate. Xt (base 3) takes the gate and lock 1, blocks
+            # on lock 2 and sleeps: lock 2 lends to T3 at Xt's level.
+            # Rl looks again, takes the chain, gives its loan back,
+            # loses the retake and walks: it lends lock 1 to Xt at
+            # Wt's level, finds Xt asleep on lock 2, RAISES Xt and
+            # hops; lock 2 must lend at Wt's level when it is done.
+            Rl, Xt, Wt, T3 = 0, 1, 2, 3
+            for k, b in ((Rl, 3), (Xt, 3), (Wt, 0), (T3, 3)): go(k, IDLE, [b])
+            retire(T3, 2, 1)
+            take(T3, 2)
+            take(Rl, 1)
+            op(Rl, 1, (), PC_REL + 3)
+            assert s['cpu'][Rl]['l']['w'] == 0 and g[('gate', 1)] == Rl + 1
+            take(Wt, 1, PC_SLEEP)
+            go(Rl, PC_LOOK2)
+            take(Xt, 1)
+            block(Xt, 2, T3)
+            assert g.get(('inh', 2), 0) == T3 + 1 and g.get(('tepri', 2), 9) == 3
+            r0 = stats['retake_lost']; go(Rl, 458)
+            assert stats['retake_lost'] == r0 + 1 and s['cpu'][Rl]['l']['l2'] == 2
+            raised = g.get(('tpri', Xt + 1), 9)
+            go(Rl, IDLE)
+            what = (f'the losing release raised thread {Xt + 1} to level {raised} and hopped; '
+                    f'lock 2 lends to thread {g.get(("inh", 2), 0)} at level {g.get(("tepri", 2), 9)}')
+            ok = raised == 0 and g.get(('inh', 2), 0) == T3 + 1 and g.get(('tepri', 2), 9) == 0
         else:
             raise SystemExit(f'no schedule {name}')
     except Bad as e:
@@ -1174,8 +1299,9 @@ EXPECT = {'zero': 'A: a pass on another enrolment', 'clsread': 'D: cls[2] of a d
           'nobump': 'A: a pass under chain 2', 'noclamp': 'O: chain 2 wanted under [2]',
           'hopstore': 'A: a pass under chain 3',
           'lastclass': 'J: 3 is lent 0 by lock 2',
-          'lostretake': 'Q: lock 1 has sleepers'}
-SCHED_VAR = {'lastclass': 'shortbound', 'lostretake': 'nowalk'}
+          'lostretake': 'Q: lock 1 has sleepers',
+          'losthop': 'L: level_covers: lock 2 lends at 3'}
+SCHED_VAR = {'lastclass': 'shortbound', 'lostretake': 'nowalk', 'losthop': 'levlit'}
 STARVE_GAP = 20000
 def starve():
     n = 2; s = new_state(n); stats = {k: 0 for k in STAT_KEYS}; g = s['g']
@@ -1303,6 +1429,18 @@ def selftest():
     good = r.returncode == 1 and 'B: lock' in r.stdout
     print(('ok   ' if good else 'BAD  ') + 'busylit: ' + r.stdout.strip().splitlines()[0][:150])
     ok = ok and good
+    # The level layer's statements word for word on random runs; each
+    # of three fails with its variant (the fourth, `levlit`, fails on
+    # the schedule `losthop` below).
+    r = subprocess.run(me + ['4', 'level'], capture_output=True, text=True)
+    good = r.returncode == 0
+    print(('ok   ' if good else 'BAD  ') + 'level: ' + r.stdout.strip().splitlines()[-1][:150])
+    ok = ok and good
+    for var, want in (('poplit', 'L: pop_takes_best'), ('scanlit', 'L: walk_scanned'), ('quietlit', 'L: level_quiet')):
+        r = subprocess.run(me + ['4', var], capture_output=True, text=True)
+        good = r.returncode == 1 and want in r.stdout
+        print(('ok   ' if good else 'BAD  ') + f'{var}: ' + r.stdout.strip().splitlines()[0][:150])
+        ok = ok and good
     for name, want in EXPECT.items():
         for var in ('', SCHED_VAR.get(name, name)):
             r = subprocess.run([sys.executable, os.path.abspath(__file__), f'sched={name}'] + ([var] if var else []),
@@ -1316,7 +1454,7 @@ STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops
              'refused', 'waives', 'recycles', 'retires', 'quiet', 'covered', 'hopping', 'quiet_all',
              'e1', 'e1_waived', 'hands', 'lost_takes', 'lost_pass_max', 'wv_releaser', 'wv_transit',
              'wv_holder', 'wv_other', 'wv_wait_max', 'lw', 'retake', 'retake_lost', 'tb_max', 'tb_acq_max', 'ln_max', 'lc_max', 'w4_waits', 'w4_takes_max',
-             'ww_stays', 'ww_max', 'busy_clr', 'lw_none')
+             'ww_stays', 'ww_max', 'busy_clr', 'lw_none', 'lev_judged', 'pop_judged', 'scan2_judged')
 
 def main():
     if 'selftest' in OPTS: selftest()
