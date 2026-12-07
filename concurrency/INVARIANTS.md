@@ -1585,11 +1585,40 @@ the lock's own words and locals) and its one check of the bodies,
   the sleeper that word stood for stays enrolled at its level
   until the scan finds it. Both are also run at every step
   (gatelock2_sim.py, `inv`: K:, S:).
-  NOT PROVED of it: the queue's read-outs (the lists, the flag,
-  the sleeper, the wake order), lending, the bounds, the waiter.
-  The rest of piece three and pieces four to seven above are of
-  gatelock.lean's listing and say nothing of this one until they
-  are proved again at its pcs.
+  The queue's read-outs, PROVED of it (gatelock2_lists.lean,
+  gatelock2_flag.lean, gatelock2_sleep.lean, gatelock2_fifo.lean,
+  gatelock2_wake.lean), the statements of gatelock.lean's piece
+  three at this listing's pcs with the losing release's walk:
+  `queue_lists`, `joining_line`, `retire_clean_queue`,
+  `dead_untouched`, `recycle_clean_rest`, `wake_finds_blocked`;
+  `waiters_flagged`, `flag_while_lends`; `woke`, `sleep_st`,
+  `st_on`, `asleep_above`, `popl_reach`, `popped`; `pop_first`,
+  `place_step`, `wake_order`, `wake_order_level`, `leaves_by`,
+  `enrol_last`, `move_last`; `flight_keep`, `releases_le`,
+  `woken_within`. Where they differ from gatelock.lean's:
+  - either walk's re-check, mover and hops are named (the lists,
+    the flag, `linkM` and `unlinkM` of the order).
+  - THE FLAG IN THE LOSING RELEASE'S WALK is set because the
+    release found its lock's turnstile under the lock's chain, not
+    because it set it; it leaves with `more = 1` and clears none.
+    Its walk leaves the local `ts` at the last lock it lent at, so
+    the read of `inh[ts]` at the wake's end (548) is of that
+    lock's record there, and decides nothing.
+  - A RELEASE IN FLIGHT is one with the gate still in hand. The
+    release that frees the gate on the fast path, finds the flag
+    set on its second look and loses the retake pops nothing, and
+    is not in flight; no release begun while a thread is queued is
+    such a one. `woken_within` is word for word gatelock.lean's:
+    while a thread is on level q at place p, releases begun are at
+    most p + better + 1 + a + n, a the links into better levels
+    (`linksAt`, which counts a walk's relink of any thread).
+  `flight_keep` and `woken_within` are also run at every step
+  (gatelock2_sim.py, `fl`), and fail read as gatelock.lean's
+  (`fllit`) and without the slack (`fllow`).
+  NOT PROVED of it: whom a gate names, lending, the bounds, the
+  waiter. Pieces four to seven above are of gatelock.lean's
+  listing and say nothing of this one until they are proved again
+  at its pcs.
   STATED, NOT PROVED (concurrency/gatelock2_ws.lean, statements
   only): a sleeper that has lost leaves the queue and its sleep
   only holding the gate (`WaiterHanded`, `WaiterWakes`,

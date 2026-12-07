@@ -38,6 +38,7 @@
 #   python3 concurrency/gatelock2_sim.py [runs] [n=4] [steps=N]
 #       [seed=N] [stall=P] [deep] [flat] [inv] [waive] [w4] [w4lit]
 #       [ws] [ws1] [ws2] [ws3] [wslit] [nohw] [wvlog]
+#       [fl] [fllit] [fllow]
 #       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
@@ -92,6 +93,20 @@
 #             MUST FAIL: from 496 to 503 `t` is the next sleeper
 #             and the thread popped is in `wk`.
 #   wvlog     print each waive: who, of whom, where both stand.
+#   fl        `flight_keep` and `woken_within` of
+#             concurrency/gatelock2_wake.lean, word for word (FL:,
+#             WW:): a release in flight (`inFlight`, the gate still
+#             in hand) with a thread queued on its lock stays in
+#             flight to its pop; and over every stay of a thread on
+#             a level and every state of it, the releases begun
+#             after the state, less the links into better levels
+#             after it, less the threads ahead at it, are at most
+#             1 + n. Printed: `ww_max`, that figure's largest.
+#   fllit     `inFlight` as gatelock_wake.lean has it, mapped to
+#             this listing's pcs: every release short of its pop.
+#             MUST FAIL: the release that loses the gate's retake
+#             leaves at 460 without a pop.
+#   fllow     `woken_within` without `1 + a + n`. MUST FAIL.
 # `sched=lostretake`: thread 1 releases lock 1 and reads the flag
 # clear; thread 3 enrols and lends to thread 1, the gate's thread
 # still; thread 1 frees the gate; thread 2 takes the gate and the
@@ -150,6 +165,9 @@ W4 = 'w4' in OPTS or W4LIT
 WSLIT = 'wslit' in OPTS
 WSN = [i for i in (1, 2, 3) if f'ws{i}' in OPTS] or [1, 2, 3]
 WS = 'ws' in OPTS or WSLIT or len(WSN) < 3
+FLLIT = 'fllit' in OPTS
+FLLOW = 'fllow' in OPTS
+FL = 'fl' in OPTS or FLLIT or FLLOW
 W4H = {}
 INVCL = None
 if 'inv' in OPTS:
@@ -720,6 +738,70 @@ def ws_check(s, k, pre):
                 if not (k == w and pc0 == 254 and g.get(('owner', b), 0) == w + 1):
                     raise Bad(f'W3: the wait of thread {w + 1} on lock {b} ended by a step of thread {k + 1} at pc {pre[k][2]}, its own pc {pc0}')
 
+def queue(g, l):
+    """The levels of lock l's turnstile, best first."""
+    tq = g.get(('lts', l), 0); out = []
+    for q in range(NPRIO):
+        lev = []; t = g.get(('head', tq * NPRIO + q), 0) if tq else 0
+        while t and len(lev) < 64: lev.append(t); t = g.get(('tnext', t), 0)
+        out.append(lev)
+    return out
+
+def in_flight(c, l):
+    """concurrency/gatelock2_wake.lean's `inFlight l c`. With `fllit`
+    it is gatelock_wake.lean's at this listing's pcs: every release
+    past its clear of the owner word and short of its pop, the one
+    that has lost the gate's retake among them."""
+    L = c['l']; pc = c['pc']
+    if L.get('l', 0) != l: return False
+    if FLLIT:
+        return (pc in (272, 273) or (pc == 274 and L.get('w', 0) != 0) or 282 <= pc <= 461
+                or (pc == 462 and L.get('tq', 0) != 0) or 468 <= pc <= 477)
+    hg = L.get('hg', 0) != 0
+    return (pc == 272 or (pc == 273 and hg) or (pc == 274 and L.get('w', 0) != 0 and hg)
+            or (282 <= pc <= 312 and hg) or pc == 461
+            or (pc == 462 and L.get('tq', 0) != 0) or 468 <= pc <= 477)
+
+def fl_pre(s, k):
+    g = s['g']; c = s['cpu'][k]; L = c['l']
+    qs = {b: queue(g, b) for b in range(1, NLOCKS + 1)}
+    return (c['pc'], L.get('l', 0), L.get('l2', 0), L.get('p', 0), qs,
+            {b: in_flight(c, b) for b in qs})
+
+def fl_post(s, k, pre, stats):
+    """`flight_keep` of the step, and `woken_within` on the run, of
+    concurrency/gatelock2_wake.lean, word for word: over every stay
+    of a thread on a level of a lock's queue and every state j of
+    it, the releases begun after j, less the links into better
+    levels after j, less the threads ahead at j, are at most
+    1 + n. With `fllow` the bound is read without `1 + a + n`."""
+    kpc, kl, kl2, kp, qs, fl = pre
+    g = s['g']; c = s['cpu'][k]; n = len(s['cpu'])
+    for b, lev in qs.items():
+        if any(lev) and fl[b] and not (kpc == 477 and kl == b) and not in_flight(c, b):
+            raise Bad(f'FL: a release of lock {b}, in flight with a thread queued, left flight at pc {kpc} without a pop')
+    tr = s.setdefault('ww', {})
+    now = {b: queue(g, b) for b in range(1, NLOCKS + 1)}
+    for b, lev in qs.items():
+        for q in range(NPRIO):
+            for tau in lev[q]:
+                key = (tau, b, q); e = tr.get(key)
+                if e is None:
+                    ah = sum(len(x) for x in lev[:q]) + lev[q].index(tau)
+                    e = tr[key] = [0, 0, ah]
+                rel = kpc == 271 and kl == b
+                arr = ((kpc in (91, 93) and kl == b) or (kpc in (234, 236, 453, 455) and kl2 == b)) and kp < q
+                e[0] += rel; e[1] += arr
+                over = e[0] - e[1] - e[2] if not FLLOW else e[0] - e[2] + 1 + n
+                stats['ww_max'] = max(stats['ww_max'], e[0] - e[1] - e[2])
+                if over > 1 + n:
+                    raise Bad(f'WW: thread {tau} on level {q} of lock {b}: {e[0]} releases begun, {e[1]} links ahead, {e[2]} ahead at the start')
+                if tau in now[b][q]:
+                    ah = sum(len(x) for x in now[b][:q]) + now[b][q].index(tau)
+                    e[2] = min(e[2], e[0] - e[1] + ah)
+                else:
+                    del tr[key]; stats['ww_stays'] += 1
+
 def w4_pre(s, k):
     c = s['cpu'][k]; L = c['l']
     return (c['pc'], L.get('l', 0), L.get('l2', 0), L.get('p', 0), L.get('o', 0),
@@ -790,11 +872,13 @@ def run(seed, stats):
         try:
             pre = w4_pre(s, k) if W4 else None
             wsp = ws_view(s) if WS else None
+            flp = fl_pre(s, k) if FL else None
             tr0 = set(s['transit']) if WAIVE else None
             exec1(s, k, v, stats)
             check(s, n, stats)
             if WS: ws_check(s, k, wsp)
             if W4: w4_post(s, k, pre, stats)
+            if FL: fl_post(s, k, flp, stats)
             if WAIVE:
                 for t in set(s['transit']) - tr0:           # just popped without the gate
                     if random.random() < 0.8: s['cpu'][t - 1]['stall'] = random.randrange(300, 4000)
@@ -1072,6 +1156,18 @@ def selftest():
         good = r.returncode == 1 and want in r.stdout
         print(('ok   ' if good else 'BAD  ') + ' '.join(args) + ': ' + r.stdout.strip().splitlines()[0][:150])
         ok = ok and good
+    # The wake's flight and bound word for word: they hold of the
+    # listing; the flight read as gatelock_wake.lean's and the bound
+    # without its slack each fail.
+    r = subprocess.run(me + ['4', 'fl'], capture_output=True, text=True)
+    good = r.returncode == 0
+    print(('ok   ' if good else 'BAD  ') + 'fl (the listing): ' + r.stdout.strip().splitlines()[-1][:150])
+    ok = ok and good
+    for args, want in ((['fllit'], 'FL: '), (['fllow'], 'WW: ')):
+        r = subprocess.run(me + ['4'] + args, capture_output=True, text=True)
+        good = r.returncode == 1 and want in r.stdout
+        print(('ok   ' if good else 'BAD  ') + ' '.join(args) + ': ' + r.stdout.strip().splitlines()[0][:150])
+        ok = ok and good
     for name, want in EXPECT.items():
         for var in ('', SCHED_VAR.get(name, name)):
             r = subprocess.run([sys.executable, os.path.abspath(__file__), f'sched={name}'] + ([var] if var else []),
@@ -1084,7 +1180,8 @@ def selftest():
 STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops', 'passes', 'clamped',
              'refused', 'waives', 'recycles', 'retires', 'quiet', 'covered', 'hopping', 'quiet_all',
              'e1', 'e1_waived', 'hands', 'lost_takes', 'lost_pass_max', 'wv_releaser', 'wv_transit',
-             'wv_holder', 'wv_other', 'wv_wait_max', 'lw', 'retake', 'retake_lost', 'tb_max', 'tb_acq_max', 'ln_max', 'lc_max', 'w4_waits', 'w4_takes_max')
+             'wv_holder', 'wv_other', 'wv_wait_max', 'lw', 'retake', 'retake_lost', 'tb_max', 'tb_acq_max', 'ln_max', 'lc_max', 'w4_waits', 'w4_takes_max',
+             'ww_stays', 'ww_max')
 
 def main():
     if 'selftest' in OPTS: selftest()
