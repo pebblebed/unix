@@ -742,14 +742,19 @@ Linear and `doc/plan-board.html`):
    instructions, jumps moved by 219. The simulator's own
    scheduler never ran a sleeper between its setting its
    state and its letting the chain go: no check unsound,
-   random coverage thinner than said; to be fixed and the
-   long runs redone before W4 to W5' are proved. Not yet:
-   ranks and bounds (not a copy: the tables, `LEND_OWN`
-   and `LEND_HOP` are recomputed for 598 instructions, and
-   the release's bound is expected to change in kind, a
-   losing release walking and waiting a hop at a time; its
-   form comes to the owner before proof), progress, W4 to
-   W5', C1 to C3.
+   random coverage thinner than said. FIXED, `2611374`,
+   and every long run redone, all passing (`thin` is the
+   old scheduler, kept for the one seed that needs it).
+   Not yet: ranks and bounds, progress, W4 to W5', C1 to
+   C3. The bounds are not a copy, and their form is agreed
+   and put to the owner (2026-12-07), nothing proved: a
+   release that holds the gate keeps `pop_bounded` and
+   `wake_bounded`; one that loses its retake makes no wake
+   and is a walker, clear of the owner word to its chain
+   let go within `LEND_WAIT n b + LEND_SECTION_MAX n b`;
+   `REL_TAIL n` takes `LEND_SECTION_MAX n 2` for
+   `LEND_POP`, under one part in n * (2n + 1) of what it
+   had, so W5 and W5' keep their text and their kind.
    CHECKPOINT reached 2026-12-05: 4 to 7 days left by its
    figure, one new argument a layer where the losing
    release differs from an enroller; the proof pieces, HELD
