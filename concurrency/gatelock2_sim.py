@@ -176,6 +176,22 @@
 # asleep on a second lock, raises it and hops: between the raise and
 # its lend there, the second lock's record lends at a level worse
 # than its sleeper's, under that walk's window. Run with `level`.
+# `sched=losthop2`: the same with a third lock, on which the second
+# lock's holder sleeps: the losing release's walk hops TWICE.
+# `sched=w4hop`: W4 and its literal reading under the corrected
+# scheduler. A waiter that has lost sleeps at level 3 behind four
+# threads at level 1; a walk moves it to level 1 (unlinked, on no
+# list, then linked behind the four); the four take the lock before
+# it. W4 as mended holds; with `w4lit` it FAILS (4 takings by
+# others over R + A + 2 by 1).
+# Counted on every random run, beside the bound layer's release
+# theorems (gatelock2_bound.lean): `rel_keep_max`, the most steps
+# awaited by a release under its chain that stays on the pop's side
+# (beside LEND_POP = 333; and R: if such a release ever awaits
+# another CPU, which `pop_awaits` says it does not); `rel_lose_max`,
+# the same of a release that loses its retake and walks (beside
+# LEND_SECTION_MAX n b); `rel_lose_waits`, how many of those waited
+# unserved for a hop's chain.
 # `sched=lostfree`: the losing release reads the gate FREE, because
 # the thread it lost the retake to has since freed it on its own fast
 # path; the record lends to that thread already, and that thread's
@@ -234,7 +250,7 @@ for o in OPTS:
 DEEP = 'deep' in OPTS or 'lose' in OPTS
 WAIVE = 'waive' in OPTS
 W4LIT = 'w4lit' in OPTS
-W4 = 'w4' in OPTS or W4LIT
+W4 = 'w4' in OPTS or W4LIT or SCHED == 'w4hop'
 WSLIT = 'wslit' in OPTS
 WSN = [i for i in (1, 2, 3) if f'ws{i}' in OPTS] or [1, 2, 3]
 WS = 'ws' in OPTS or WSLIT or len(WSN) < 3
@@ -249,7 +265,7 @@ LEVTIGHT = 'levtight' in OPTS
 QUIETLIT = 'quietlit' in OPTS
 LOSE = 'lose' in OPTS
 THIN = 'thin' in OPTS
-LEVEL = 'level' in OPTS or LEVLIT or POPLIT or SCANLIT or LEVTIGHT or QUIETLIT or SCHED == 'losthop'
+LEVEL = 'level' in OPTS or LEVLIT or POPLIT or SCANLIT or LEVTIGHT or QUIETLIT or SCHED in ('losthop', 'losthop2')
 FLLIT = 'fllit' in OPTS
 FLLOW = 'fllow' in OPTS
 FL = 'fl' in OPTS or FLLIT or FLLOW
@@ -1107,6 +1123,50 @@ def plot_step(s, n, P, step, stats):
     if rpc == PC_IDLE: return end(1)              # the release takes the chain, loses the retake and walks
     return {Y}, {R: None}
 
+WAIT_PCS = ((42, 46), (197, 201), (290, 294), (416, 420))
+def awaited(s, j, depth=0):
+    """The CPU whose step the rank of `j` waits on (gatelock2_bound's
+    `aw`): `j` itself unless it waits unserved for a chain lock; then
+    whoever is awaited by the CPU that holds the chain or has the
+    ticket served."""
+    c = s['cpu'][j]; g = s['g']; pc = c['pc']
+    if depth > NCLASS + 1 or not any(a <= pc <= b for a, b in WAIT_PCS): return j
+    ch = c['l'].get('ch', 0) if 185 <= pc <= 214 or 404 <= pc <= 433 else c['l'].get('b', 0)
+    if g.get(('lk_owner', ch), 0) == c['l'].get('tk', 0): return j
+    for k, o in enumerate(s['cpu']):                # who has the chain, or the ticket being served
+        if k == j or ch not in o['held']: continue
+        w = any(a <= o['pc'] <= b for a, b in WAIT_PCS)
+        och = o['l'].get('ch', 0) if 185 <= o['pc'] <= 214 or 404 <= o['pc'] <= 433 else o['l'].get('b', 0)
+        if not (w and och == ch) or g.get(('lk_owner', ch), 0) == o['l'].get('tk', -1):
+            return awaited(s, k, depth + 1)
+    return j
+
+def rel_count(s, k, stats):
+    """Beside the bound layer's two release theorems, counted and not
+    judged but for one thing: of every release under its lock's chain
+    (295 to 555), the steps taken by the CPU it awaits. One that
+    stays on the pop's side must await ONLY ITSELF (`pop_awaits`;
+    R: if not) and its count is `rel_keep_max`, beside LEND_POP = 333;
+    one that loses its retake and walks counts into `rel_lose_max`,
+    beside LEND_SECTION_MAX n b, and `rel_lose_waits` is how many of
+    those waited unserved for a hop's chain."""
+    for j, c in enumerate(s['cpu']):
+        pc = c['pc']
+        if 295 <= pc <= 555:
+            r = c.setdefault('relc', {'n': 0, 'lost': 0, 'waited': 0})
+            a = awaited(s, j)
+            if 313 <= pc <= 460: r['lost'] = 1
+            if a != j:
+                r['waited'] = 1
+                if not r['lost']: raise Bad(f'R: a release at {pc} that has not lost its retake awaits cpu {a}')
+            if a == k: r['n'] += 1
+        elif c.get('relc'):
+            r = c.pop('relc')
+            if r['lost']:
+                stats['rel_lose_max'] = max(stats['rel_lose_max'], r['n']); stats['rel_lose_waits'] += r['waited']
+            else:
+                stats['rel_keep_max'] = max(stats['rel_keep_max'], r['n'])
+
 def run(seed, stats):
     random.seed(seed)
     n = NFIX or random.choice([2, 3, 4, 4, 6, 8])
@@ -1151,6 +1211,7 @@ def run(seed, stats):
             wsp = ws_view(s) if WS else None
             flp = fl_pre(s, k) if FL else None
             bpc = c['pc']
+            rel_count(s, k, stats)
             tr0 = set(s['transit']) if WAIVE else None
             exec1(s, k, v, stats)
             check(s, n, stats)
@@ -1177,10 +1238,12 @@ def run(seed, stats):
 # walker refused at its re-check; with its variant it must fail the
 # check named. Threads are CPUs 0 to 3 (thread k + 1); locks 1 to 3.
 def sched_run(name):
-    n = 4; s = new_state(n); stats = {k: 0 for k in STAT_KEYS}; st = [0]
+    n = {'losthop2': 5, 'w4hop': 8}.get(name, 4); s = new_state(n); stats = {k: 0 for k in STAT_KEYS}; st = [0]
     g = s['g']
     def step(k, v=0):
+        pre = w4_pre(s, k) if W4 else None
         exec1(s, k, v, stats); check(s, n, stats); st[0] += 1
+        if W4: w4_post(s, k, pre, stats)
     def go(k, pc, ch=()):
         ch = list(ch); lim = 0
         while s['cpu'][k]['pc'] != pc:
@@ -1394,6 +1457,57 @@ def sched_run(name):
             what = (f'the losing release raised thread {Xt + 1} to level {raised} and hopped; '
                     f'lock 2 lends to thread {g.get(("inh", 2), 0)} at level {g.get(("tepri", 2), 9)}')
             ok = raised == 0 and g.get(('inh', 2), 0) == T3 + 1 and g.get(('tepri', 2), 9) == 0
+        elif name == 'losthop2':
+            # `losthop` with a third lock: locks 1, 2, 3 of classes 0,
+            # 1, 2. T4 holds 3; Yt (base 2) holds 2 and sleeps on 3.
+            # Rl releases 1 as in `losthop`; Wt (base 0) enrols behind
+            # it; Xt (base 3) takes the gate and lock 1 and sleeps on
+            # 2. Rl loses the retake and walks: it lends 1 to Xt,
+            # raises Xt and hops to 2; lends 2 to Yt, RAISES Yt AND
+            # HOPS AGAIN to 3, which must lend to T4 at Wt's level.
+            Rl, Xt, Wt, Yt, T4 = 0, 1, 2, 3, 4
+            for k, b in ((Rl, 3), (Xt, 3), (Wt, 0), (Yt, 2), (T4, 3)): go(k, IDLE, [b])
+            retire(T4, 2, 1); retire(T4, 3, 2)
+            take(T4, 3); take(Yt, 2); block(Yt, 3, T4)
+            take(Rl, 1)
+            op(Rl, 1, (), PC_REL + 3)
+            assert s['cpu'][Rl]['l']['w'] == 0 and g[('gate', 1)] == Rl + 1
+            take(Wt, 1, PC_SLEEP)
+            go(Rl, PC_LOOK2)
+            take(Xt, 1)
+            take(Xt, 2, PC_SLEEP)
+            assert g.get(('on', Xt + 1), 0) == 2 and g.get(('on', Yt + 1), 0) == 3
+            r0 = stats['retake_lost']; go(Rl, IDLE)
+            what = (f'the losing release walked {stats["lw_hops_max"]} hops; lock 3 lends to thread '
+                    f'{g.get(("inh", 3), 0)} at level {g.get(("tepri", 3), 9)}')
+            ok = (stats['retake_lost'] == r0 + 1 and stats['lw_hops_max'] == 2
+                  and g.get(('inh', 3), 0) == T4 + 1 and g.get(('tepri', 3), 9) == 0)
+        elif name == 'w4hop':
+            # W4, and W4 read literally (`w4lit`). Lock 1 of class 0,
+            # lock 2 of class 1. Th holds 2. Wt (base 3) holds 1 and
+            # sleeps on 2, having lost. A, B, C, D (base 1) sleep on 2.
+            # V (base 1) blocks on 1: its walk lends 1 to Wt, finds Wt
+            # asleep on 2 at a worse level, and MOVES it to level 1:
+            # unlinked, on no list, then linked behind the four. Th
+            # releases 2; A, B, C, D take it in turn before Wt does:
+            # four takings by others from a state where the literal
+            # reading had counted nobody ahead of Wt.
+            Th, Wt, A, B, C, D, V = 0, 1, 2, 3, 4, 5, 6
+            for k, b in ((Th, 3), (Wt, 3), (A, 1), (B, 1), (C, 1), (D, 1), (V, 1), (7, 3)): go(k, IDLE, [b])
+            retire(Th, 2, 1)
+            take(Th, 2); take(Wt, 1)
+            take(Wt, 2, PC_SLEEP)                              # Th runs: Wt spins out, so it has lost
+            assert g.get(('lost', Wt + 1), 0) == 1
+            for x in (A, B, C, D): block(x, 2, Th)
+            assert g.get(('tpri', Wt + 1), 9) == 3
+            take(V, 1, PC_SLEEP)
+            assert g.get(('tpri', Wt + 1), 9) == 1
+            t0 = stats['takes']
+            release(Th)
+            for x in (A, B, C, D): go(x, IDLE); release(x)
+            go(Wt, IDLE)
+            what = f'{stats["takes"] - t0} takings of lock 2 after the move, the moved waiter last'
+            ok = stats['takes'] - t0 == 5 and g.get(('owner', 2), 0) == Wt + 1
         else:
             raise SystemExit(f'no schedule {name}')
     except Bad as e:
@@ -1408,8 +1522,11 @@ EXPECT = {'zero': 'A: a pass on another enrolment', 'clsread': 'D: cls[2] of a d
           'hopstore': 'A: a pass under chain 3',
           'lastclass': 'J: 3 is lent 0 by lock 2',
           'lostretake': 'Q: lock 1 has sleepers',
-          'losthop': 'L: level_covers: lock 2 lends at 3'}
-SCHED_VAR = {'lastclass': 'shortbound', 'lostretake': 'nowalk', 'losthop': 'levlit'}
+          'losthop': 'L: level_covers: lock 2 lends at 3',
+          'losthop2': 'L: level_covers: lock 2 lends at 3',
+          'w4hop': 'W4: thread 2 on lock 2'}
+SCHED_VAR = {'lastclass': 'shortbound', 'lostretake': 'nowalk', 'losthop': 'levlit', 'losthop2': 'levlit',
+             'w4hop': 'w4lit'}
 STARVE_GAP = 20000
 def starve():
     n = 2; s = new_state(n); stats = {k: 0 for k in STAT_KEYS}; g = s['g']
@@ -1576,7 +1693,8 @@ STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops
              'e1', 'e1_waived', 'hands', 'lost_takes', 'lost_pass_max', 'wv_releaser', 'wv_transit',
              'wv_holder', 'wv_other', 'wv_wait_max', 'lw', 'retake', 'retake_lost', 'tb_max', 'tb_acq_max', 'ln_max', 'lc_max', 'w4_waits', 'w4_takes_max',
              'ww_stays', 'ww_max', 'busy_clr', 'lw_none', 'lev_judged', 'pop_judged', 'scan2_judged',
-             'lw_walked', 'lw_hopped', 'lw_hops_max', 'plots', 'plots_done')
+             'lw_walked', 'lw_hopped', 'lw_hops_max', 'plots', 'plots_done',
+             'rel_keep_max', 'rel_lose_max', 'rel_lose_waits')
 
 def main():
     if 'selftest' in OPTS: selftest()

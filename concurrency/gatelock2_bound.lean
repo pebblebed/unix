@@ -1597,8 +1597,12 @@ steps. This is the bound of A RELEASE THAT LOSES ITS RETAKE, which
 walks and may wait for the chain of each lock it hops to. It makes
 NO WAKE: the wake is made by the thread it lost the gate to, at that
 thread's own release, which `wake_bounded` bounds if it keeps or
-retakes the gate and this theorem if it loses in its turn. A release
-that keeps or retakes the gate does better: `wake_bounded`. -/
+retakes the gate and this theorem if it loses in its turn.
+HOW THE TWO FIT: both start at the same clear of the owner word.
+Up to the fork (the retake's test, 312) `wake_bounded` holds of
+every release, with the smaller bound; past it, a release on the
+pop's side stays under `wake_bounded` to its wake, and one that
+lost has only this. -/
 theorem release_bounded (hn : n ≤ MAX_CPUS) (j : Fin n) (b : Nat)
     {σ : Trace n} {c : Nat} (hr : Reach prog (init n) s)
     (ha : Awaited prog (fun s => (272 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 555) ∧
@@ -1729,12 +1733,16 @@ theorem ranked_keep (hn : n ≤ MAX_CPUS) (j : Fin n) (b : Nat) :
       simp at hge
       omega
 
-/-- **A release that keeps or retakes the gate makes its wake within
-`LEND_WAIT n (cls[b] + 1) + LEND_POP`**: from after its clear of the
-owner word through its wake's compare-and-swap, those it awaits take
-at most that many steps, the first family's bound in form. NOT OF A
-RELEASE THAT LOST ITS RETAKE: that one leaves `keepP` at 313, makes
-no wake, and is bounded by `release_bounded`. -/
+/-- **A release, from its clear of the owner word TO ITS WAKE OR TO
+ITS LOSS OF THE RETAKE, whichever comes, is awaited at most
+`LEND_WAIT n (cls[b] + 1) + LEND_POP` steps**: the first family's
+bound in form. It is true of EVERY release up to that fork (`keepP`
+holds of each until it wakes or stands at 313), so nobody has to
+know in advance which keeps the gate. For a release that keeps or
+retakes it this is its whole bound to its wake. NOT, PAST THE FORK,
+OF A RELEASE THAT LOST ITS RETAKE: from 313 it walks and makes no
+wake, and `release_bounded` bounds it, from the same clear of the
+owner word to its chain let go. -/
 theorem wake_bounded (hn : n ≤ MAX_CPUS) (j : Fin n) (b : Nat)
     {σ : Trace n} {c : Nat} (hr : Reach prog (init n) s)
     (ha : Awaited prog (keepP j b) (LAw j) s σ c) :
