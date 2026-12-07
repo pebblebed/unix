@@ -43,6 +43,7 @@
 #       [ws] [ws1] [ws2] [ws3] [wslit] [nohw] [wvlog]
 #       [fl] [fllit] [fllow] [holdlit] [candlit] [busy] [busylit]
 #       [level] [levlit] [poplit] [scanlit] [quietlit] [levtight]
+#       [lose]
 #       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
@@ -140,6 +141,33 @@
 #   levtight  `level_covers` with the losing walk's window only at
 #             a lock it has hopped to. Holds in every run made; NOT
 #             PROVED, and not what the proof states.
+#   lose      random runs in which a release that loses its retake
+#             and whose walk HOPS is common (well over a hundred a
+#             million steps on 8 CPUs; without it, none in
+#             18,000,000). Three CPUs idle with nothing held wait in
+#             the wings. When a release has read the flag clear and
+#             still holds the gate (275), it is held there: W, the
+#             best level of the three, enrols behind it; it frees
+#             the gate, looks again and is held on its way to the
+#             chain; Y takes a free lock of a higher class and is
+#             held; X takes the gate and the lock, then sleeps on
+#             Y's lock; the release goes on, loses the retake, lends
+#             to X, raises it and hops. Only who is held back and
+#             what the three choose is steered; every other step is
+#             at random, and so is the order of the plot's own.
+#             Implies `deep`. Counted: `lw_walked`, the losing
+#             releases that walked; `lw_hopped`, those that hopped;
+#             `lw_hops_max`, the most hops of one; `plots`,
+#             `plots_done`. With `levlit` it FAILS on a random run.
+#             Under `lose` the scheduler does not pass over a
+#             thread that is asleep (state BLOCKED) but still holds
+#             a chain lock. WITHOUT `lose` IT DOES, as it always
+#             has: a thread sets its state one instruction before
+#             it lets its chain go (244, 245), and passed over there
+#             it holds every waiter for that chain until all of them
+#             happen to stall. That thins every other random run;
+#             it is left so that the seeds this file and the proofs'
+#             heads name still give the runs they describe.
 # `sched=losthop`: the losing release's walk finds the gate's thread
 # asleep on a second lock, raises it and hops: between the raise and
 # its lend there, the second lock's record lends at a level worse
@@ -199,7 +227,7 @@ for o in OPTS:
     if o.startswith('stall='): STALL = float(o[6:])
     if o.startswith('n='): NFIX = int(o[2:])
     if o.startswith('sched='): SCHED = o[6:]
-DEEP = 'deep' in OPTS
+DEEP = 'deep' in OPTS or 'lose' in OPTS
 WAIVE = 'waive' in OPTS
 W4LIT = 'w4lit' in OPTS
 W4 = 'w4' in OPTS or W4LIT
@@ -215,6 +243,7 @@ POPLIT = 'poplit' in OPTS
 SCANLIT = 'scanlit' in OPTS
 LEVTIGHT = 'levtight' in OPTS
 QUIETLIT = 'quietlit' in OPTS
+LOSE = 'lose' in OPTS
 LEVEL = 'level' in OPTS or LEVLIT or POPLIT or SCANLIT or LEVTIGHT or QUIETLIT or SCHED == 'losthop'
 FLLIT = 'fllit' in OPTS
 FLLOW = 'fllow' in OPTS
@@ -360,8 +389,15 @@ def exec1(s, k, v, stats):
             c['refused'] += 1; stats['refused'] += 1
             if c['refused'] > 1: raise Bad('H: lend_inherit refused after a waive')
         if ins[1] == 'x':
-            if ins[2] == V('l'): c['walk'] = 1; c['hops'] = 0; c['hopw'] = None; stats['walks'] += 1
-            else: stats['hops'] += 1; c['hopw'] = None
+            if ins[2] == V('l'):
+                c['walk'] = 1; c['hops'] = 0; c['hopw'] = None; stats['walks'] += 1
+                if pc == 318: stats['lw_walked'] += 1; c['lwh'] = 0
+            else:
+                stats['hops'] += 1; c['hopw'] = None
+                if pc == 458:
+                    c['lwh'] = c.get('lwh', 0) + 1
+                    if c['lwh'] == 1: stats['lw_hopped'] += 1
+                    stats['lw_hops_max'] = max(stats['lw_hops_max'], c['lwh'])
         if ins == ('.assign', 'top', V('l')) and c['clearing']: raise Bad('a take inside a release')
         if pc - 6 in PC_P3S: stats['clamped'] += 1
         if 'hopstore' in OPTS and ins == ('.assign', 'ch', V('sc')):
@@ -1009,19 +1045,80 @@ def new_state(n):
                      'retiring': 0, 'acq': 0, 'woken': 0, 'lostf': 0, 'lpassed': 0, 'wv': 0,
                      'tb': 0, 'tba': 0, 'ln': 0, 'lc': 0} for k in range(n)]}
 
+def plot_start(s, n, P, k, step, stats):
+    """`lose`: a release has read the flag clear and holds the gate
+    (275). With the three CPUs in the wings and a free lock of a
+    higher class the plot starts: W, the best level of the three,
+    enrols behind the release; Y takes the second lock; X takes the
+    gate from the release and then sleeps on the second lock."""
+    g = s['g']; b = s['cpu'][k]['l'].get('l', 0); wings = P['wings']
+    G = lambda w, i: g.get((w, i), 0)
+    if len(wings) < 3 or k in wings or not alive(g, b): return
+    up = [x for x in range(1, NLOCKS + 1) if alive(g, x) and chain(g, x) > chain(g, b)
+          and G('gate', x) == 0 and not any(G('on', t) == x for t in range(1, n + 1))]
+    if not up: return
+    o = sorted(wings, key=lambda j: G('base', j + 1))    # the walk hops only to raise: W better than X
+    P.update(ph=1, R=k, b=b, l2=min(up, key=lambda x: chain(g, x)), W=o[0], Y=o[1], X=o[2], t0=step)
+    stats['plots'] += 1
+
+def plot_step(s, n, P, step, stats):
+    """The plot's next move: the CPUs held back, and the one steered
+    at its `choose` with (op, lock). Everything else runs at random."""
+    g = s['g']; cpus = s['cpu']
+    G = lambda w, i: g.get((w, i), 0)
+    if 'ph' not in P:
+        # no plot: up to three CPUs idle with nothing held wait in the wings
+        wings = P.setdefault('wings', [])
+        for j in range(n):
+            c = cpus[j]
+            if len(wings) < 3 and j not in wings and c['pc'] == PC_IDLE and not c['stall'] and not c['asleep'] \
+                    and not c['held'] and c['l'].get('top', 0) == 0:
+                wings.append(j)
+        return set(wings), {}
+    R, W, X, Y, b, l2 = P['R'], P['W'], P['X'], P['Y'], P['b'], P['l2']; ph = P['ph']; rpc = cpus[R]['pc']
+    def end(done):
+        stats['plots_done'] += done; P.clear(); return set(), {}
+    if step - P['t0'] > 6000 or not (alive(g, b) and alive(g, l2) and chain(g, l2) > chain(g, b)): return end(0)
+    if ph == 1:                                   # a thread enrols behind the release
+        if G('waiters', b) == 1 and G('on', W + 1) == b and cpus[W]['asleep'] and not cpus[W]['held']:
+            P['ph'] = 2; P['t0'] = step
+        return {R, X, Y}, {W: (0, b)}
+    if ph == 2:                                   # the release frees the gate and looks again
+        if rpc == 281: P['ph'] = 3; P['t0'] = step
+        elif not 275 <= rpc <= 281: return end(0)
+        return {X, Y}, {R: None}
+    if ph == 3:                                   # the second lock is held
+        if G('owner', l2) == Y + 1 and cpus[Y]['pc'] == PC_IDLE: P['ph'] = 4; P['t0'] = step
+        return {R, X}, {Y: (0, l2)}
+    if G('owner', l2) != Y + 1: return end(0)
+    if ph == 4:                                   # X takes the gate and the lock
+        if G('owner', b) == X + 1 and cpus[X]['pc'] == PC_IDLE: P['ph'] = 5; P['t0'] = step
+        elif G('gate', b) not in (0, X + 1): return end(0)
+        return {R, Y}, {X: (0, b)}
+    if ph == 5:                                   # and sleeps on the second lock
+        if G('on', X + 1) == l2 and cpus[X]['asleep'] and not cpus[X]['held']: P['ph'] = 6; P['t0'] = step
+        elif G('owner', b) != X + 1: return end(0)
+        return {R, Y}, {X: (0, l2)}
+    if rpc == PC_IDLE: return end(1)              # the release takes the chain, loses the retake and walks
+    return {Y}, {R: None}
+
 def run(seed, stats):
     random.seed(seed)
     n = NFIX or random.choice([2, 3, 4, 4, 6, 8])
     s = new_state(n)
+    P = {}
     for step in range(STEPS):
-        live = [k for k in range(n) if s['cpu'][k]['stall'] == 0]
+        held, steer = plot_step(s, n, P, step, stats) if LOSE else (set(), {})
+        live = [k for k in range(n) if s['cpu'][k]['stall'] == 0 and k not in held]
         for c in s['cpu']:
             if c['stall']: c['stall'] -= 1
-        awake = [k for k in live if not (s['cpu'][k]['asleep'] and s['g'].get(('state', k + 1), 0) == BLOCKED)]
+        awake = [k for k in live if not (s['cpu'][k]['asleep'] and s['g'].get(('state', k + 1), 0) == BLOCKED
+                                         and not (LOSE and s['cpu'][k]['held']))]
         pool = awake or live or list(range(n))
-        k = random.choice(pool)
+        want = [k for k in steer if k in pool]
+        k = random.choice(want) if want and random.random() < 0.9 else random.choice(pool)
         c = s['cpu'][k]; g = s['g']
-        if random.random() < STALL and not c['asleep']: c['stall'] = random.randrange(50, 1500)
+        if random.random() < STALL and not c['asleep'] and k not in steer: c['stall'] = random.randrange(50, 1500)
         ins = PROG[c['pc']]
         v = random.randrange(8)
         if ins[0] == '.choose':
@@ -1040,6 +1137,10 @@ def run(seed, stats):
                 v = 0 if x < 0.42 else (1 if x < 0.75 else (2 if x < 0.9 else (3 if x < 0.94 else 4)))
                 spread = len(set(g.get(('cls', b), 0) for b in range(1, NLOCKS + 1))) == NLOCKS
                 if DEEP and v == 4 and spread and random.random() < 0.9: v = 0   # the classes stand
+                if LOSE and 'ph' in P and v >= 3: v = 1                          # no lock dies under a plot
+            if steer.get(k):
+                if ins[1] == 'op': v = steer[k][0]
+                if ins[1] == 'l': v = steer[k][1] - 1
         try:
             pre = w4_pre(s, k) if W4 else None
             wsp = ws_view(s) if WS else None
@@ -1048,6 +1149,8 @@ def run(seed, stats):
             tr0 = set(s['transit']) if WAIVE else None
             exec1(s, k, v, stats)
             check(s, n, stats)
+            if LOSE and 'ph' not in P and c['pc'] == 275 and bpc == 274:
+                plot_start(s, n, P, k, step, stats)
             if WS: ws_check(s, k, wsp)
             if W4: w4_post(s, k, pre, stats)
             if FL: fl_post(s, k, flp, stats)
@@ -1441,6 +1544,19 @@ def selftest():
         good = r.returncode == 1 and want in r.stdout
         print(('ok   ' if good else 'BAD  ') + f'{var}: ' + r.stdout.strip().splitlines()[0][:150])
         ok = ok and good
+    # Losing releases that hop, made common: every layer's check
+    # holds, the tight window holds, and with no window for the losing
+    # walk `level_covers` fails on a random run.
+    for args in (['4', 'lose', 'level', 'busy', 'inv', 'n=8'], ['4', 'lose', 'levtight', 'n=8']):
+        r = subprocess.run(me + args, capture_output=True, text=True)
+        m = re.search(r'lw_hopped=(\d+)', r.stdout)
+        good = r.returncode == 0 and m is not None and int(m.group(1)) >= 40
+        print(('ok   ' if good else 'BAD  ') + ' '.join(args) + f': losing releases that hopped: {m.group(1) if m else "?"}')
+        ok = ok and good
+    r = subprocess.run(me + ['4', 'lose', 'levlit', 'n=8'], capture_output=True, text=True)
+    good = r.returncode == 1 and 'L: level_covers' in r.stdout
+    print(('ok   ' if good else 'BAD  ') + 'lose levlit: ' + r.stdout.strip().splitlines()[0][:150])
+    ok = ok and good
     for name, want in EXPECT.items():
         for var in ('', SCHED_VAR.get(name, name)):
             r = subprocess.run([sys.executable, os.path.abspath(__file__), f'sched={name}'] + ([var] if var else []),
@@ -1454,7 +1570,8 @@ STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops
              'refused', 'waives', 'recycles', 'retires', 'quiet', 'covered', 'hopping', 'quiet_all',
              'e1', 'e1_waived', 'hands', 'lost_takes', 'lost_pass_max', 'wv_releaser', 'wv_transit',
              'wv_holder', 'wv_other', 'wv_wait_max', 'lw', 'retake', 'retake_lost', 'tb_max', 'tb_acq_max', 'ln_max', 'lc_max', 'w4_waits', 'w4_takes_max',
-             'ww_stays', 'ww_max', 'busy_clr', 'lw_none', 'lev_judged', 'pop_judged', 'scan2_judged')
+             'ww_stays', 'ww_max', 'busy_clr', 'lw_none', 'lev_judged', 'pop_judged', 'scan2_judged',
+             'lw_walked', 'lw_hopped', 'lw_hops_max', 'plots', 'plots_done')
 
 def main():
     if 'selftest' in OPTS: selftest()
