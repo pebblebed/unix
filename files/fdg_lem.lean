@@ -21,6 +21,7 @@ set_option linter.unusedSimpArgs false
 
 namespace Files.Fdg
 open Model Concurrency.Adaptive Concurrency.Adaptive.Spec
+variable {n : Nat}
 
 /-! ## The frame: what another CPU's step leaves alone -/
 

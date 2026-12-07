@@ -72,6 +72,7 @@ set_option linter.unusedSimpArgs false
 
 namespace Proc.Sigmask
 open Model
+variable {n : Nat}
 
 /-! ## The program -/
 

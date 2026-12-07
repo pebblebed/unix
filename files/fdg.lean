@@ -85,6 +85,7 @@ set_option linter.unusedSimpArgs false
 
 namespace Files.Fdg
 open Model Concurrency.Adaptive Concurrency.Adaptive.Spec
+variable {n : Nat}
 
 /-! ## Constants and words -/
 

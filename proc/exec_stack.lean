@@ -50,6 +50,7 @@ set_option linter.unusedSimpArgs false
 
 namespace Proc.ExecStack
 open Model
+variable {n : Nat}
 
 /-! ## The program -/
 

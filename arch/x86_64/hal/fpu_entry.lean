@@ -519,7 +519,7 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   prevWorker : (c.pc = 10 ∨ c.pc = 11) → isWorker (g "prev" c.id)
   pLoc : c.pc = 11 → c.l "p" = g "prev" c.id
 
-structure Inv (s : Sys n) : Prop where
+structure Inv {n : Nat} (s : Sys n) : Prop where
   ids : ∀ c, (s.cpu c).id = c.val
   small : n ≤ NCPU
   cpu : ∀ c, CpuOK s.g (s.cpu c)

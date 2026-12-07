@@ -200,6 +200,8 @@ def InvCpu (c : Cpu) : Prop :=
   (c.pc = 8 ∨ c.pc = 13 ∨ c.pc = 19 ∨ c.pc = 23 → False) ∧
   (c.pc = 24 → Post c)
 
+variable {n : Nat}
+
 def Inv (s : Sys n) : Prop := ∀ c, InvCpu (s.cpu c)
 
 /-- A step of CPU `k` leaves every other CPU as it was. -/

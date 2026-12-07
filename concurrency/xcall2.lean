@@ -79,6 +79,8 @@ namespace Concurrency.XCall2
 open Model
 open Concurrency.XCall (seqs v drainOn headOf nextOf oweOf doneOf opOf argOf arg2Of cNONE cPEND STRIDE owed)
 
+variable {n : Nat}
+
 /-! ## The program -/
 
 /-- `xcall_poll()`: the drain a waiting initiator runs, masked from

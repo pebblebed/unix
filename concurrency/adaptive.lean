@@ -134,6 +134,8 @@ set_option linter.unusedSimpArgs false
 namespace Concurrency.Adaptive
 open Model
 
+variable {n : Nat}
+
 /-! ## The program
 
 The constants, the words (`ownerOf`, `curOf`, ...) and the tests'
@@ -516,7 +518,7 @@ structure Inv (s : Sys n) : Prop where
   cntPend : ∀ c, window (s.cpu c) →
               s.g "nwait" ((s.cpu c).l "l") + 1 = countEnr s.g ((s.cpu c).l "l") NTHREADS
 
-variable {n : Nat} {s : Sys n}
+variable {s : Sys n}
 
 /-! ## What the invariant yields -/
 

@@ -43,6 +43,8 @@ turnstile is by level, in concurrency/lendlock2.lean.
 namespace Concurrency.Turnstile
 open Model
 
+variable {n : Nat}
+
 /-! ## Constants and the program -/
 
 def BLOCKED  : Nat := 0
@@ -431,7 +433,7 @@ structure Inv (s : Sys n) : Prop where
             (s.cpu c).l "b" = (s.cpu c').l "b" → (s.cpu c).l "tk" ≠ (s.cpu c').l "tk"
   lists : ∃ L, ListsOK s L
 
-variable {n : Nat} {s : Sys n}
+variable {s : Sys n}
 
 /-! ## Facts about the lock and the roles -/
 
