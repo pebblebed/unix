@@ -1745,7 +1745,25 @@ the lock's own words and locals) and its one check of the bodies,
   largest own rank (244) and hop rank (139) are what they were,
   so LEND_OWN and LEND_HOP keep their definitions. This is the
   ground for the bounds and bounds nothing by itself.
-  NOT PROVED of it: the bounds, and the waiter's counts
+  The chain locks' bounds, PROVED of it (gatelock2_bound.lean:
+  `rank_step`, `rank_le`, `tickets_held`, `awaited_exists`,
+  `tenure_bounded`, `wait_bounded`, `pop_bounded`, `pop_awaits`,
+  `move_bounded`, `move_bounded2`, `woken_within_best`). While a
+  CPU serves chain b those it awaits take at most
+  LEND_SECTION_MAX n b = LEND_OWN * (2n+1)^(NCLASS - b) steps;
+  while it waits unserved for it, at most LEND_WAIT n b. These
+  are gatelock.lean's word for word, with LEND_OWN and LEND_HOP
+  the numbers they were. WHAT CHANGES IN KIND: there a release
+  under its lock's chain pops in LEND_POP steps, all its own; HERE
+  A RELEASE THAT LOSES ITS RETAKE WALKS, and is bounded as any
+  holder of that chain is (`tenure_bounded`), since it may wait
+  once for the chain of each higher class it hops to.
+  `pop_bounded` and `pop_awaits` are said of the pop's side only
+  (461 to 555, entered only with the gate in hand), with
+  LEND_POP = 205 + 2 * LEND_SCAN.
+  NOT PROVED of it: a release's bound from its clear of the owner
+  word (two theorems to come, for one that keeps or retakes the
+  gate and for one that loses), progress, and the waiter's counts
   (`WaiterPassed`, `WaiterBounded`, `LostBounded`, `BacksOnce`,
   `BacksAcquire`, `LendsBounded`). Pieces four (but for whom a gate
   names) to seven above are of gatelock.lean's listing and say
@@ -1765,8 +1783,12 @@ the lock's own words and locals) and its one check of the bodies,
   (`LendsBounded`). Decided there of the listing's text alone:
   where the walk's waive stands and where `lend_changed` is called
   (`waive_pcs`, `call_pcs`). The counts were run, not proved
-  (gatelock2_sim.py, 30,000,000 steps with locks dying and records
-  recycled: at most 1 and 1, and 3 adds).
+  (gatelock2_sim.py with its scheduler as corrected on
+  2026-12-07, 12,000,000 steps on 8 CPUs with locks dying and
+  records recycled, a quarter each plain, one lock fought over,
+  nested, and with losing releases that hop made common: at most
+  1 and 1, and 3 adds; the 30,000,000 steps quoted here before
+  were under the earlier, thinner scheduler and gave the same).
   NOT KEPT, OR NOT YET.
   - The join (PEB-1138): JOINED UNDER A STATED INTERFACE, which is
     ASSUMED. `lent` alone ends at the holder's own step, R and T in
