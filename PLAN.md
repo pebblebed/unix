@@ -698,8 +698,14 @@ Linear and `doc/plan-board.html`):
    `vinv_reach`: every reached state is one of the queue's
    own proved program, with the joining line and, new,
    `Scan`, that the level a losing release lends is a
-   level). The 598 shape held. Not yet: the queue's
-   read-outs, the wake, lending, bounds, the waiter.
+   level); the queue's read-outs (`cfb8153`: the lists, the
+   flag, the sleeper, the order, and `woken_within`,
+   releases begun while a thread is queued at place p are
+   at most p + better + 1 + a + n; a release "in flight"
+   is here one with the gate in hand, the release that
+   loses the gate's retake popping nothing). The 598 shape
+   held. Not yet: whom a gate names (next, then W1 to W3),
+   lending, bounds, the waiter.
    CHECKPOINT reached 2026-12-05: 4 to 7 days left by its
    figure, one new argument a layer where the losing
    release differs from an enroller; the proof pieces, HELD
