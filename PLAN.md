@@ -704,8 +704,11 @@ Linear and `doc/plan-board.html`):
    at most p + better + 1 + a + n; a release "in flight"
    is here one with the gate in hand, the release that
    loses the gate's retake popping nothing). The 598 shape
-   held. Not yet: whom a gate names (next, then W1 to W3),
-   lending, bounds, the waiter.
+   held. Whom a gate names (`7de6a89`, `gate_back`: never a
+   thread in the losing release's walk) and on it W1 to W3
+   PROVED, `waiter_handed`, `waiter_wakes`, `waiter_exit`,
+   no hypothesis beyond reachability on 8 CPUs. Not yet:
+   lending (next), bounds, progress, W4 to W5', C1 to C3.
    CHECKPOINT reached 2026-12-05: 4 to 7 days left by its
    figure, one new argument a layer where the losing
    release differs from an enroller; the proof pieces, HELD
@@ -713,7 +716,7 @@ Linear and `doc/plan-board.html`):
    we know of no bugs in the construction": a fault of the
    lock itself, if proof finds one, stops that piece and
    comes to the owner; `LendingOwes` still waits behind
-   `[PEB-1192]`). STATED, not proved
+   `[PEB-1192]`). STATED, the first three now proved
    (`gatelock2_ws.lean`, `f76fb83`, mended `f5bb760`: two of
    the statements were FALSE as first landed, each in a
    window where a local or a list is briefly not what the
