@@ -1663,8 +1663,18 @@ the lock's own words and locals) and its one check of the bodies,
   higher chain while `o` stays in that enrolment; at the hop's
   assignment the hop ascends or is stale, and a stale hop fails
   its re-check.
-  NOT PROVED of it: the rest of lending (cover, counts, the busy
-  and level layers), the bounds, and the waiter's counts
+  What a walk and a release leave lent, PROVED of it
+  (gatelock2_cover.lean: `lcov_reach`, `hop_lends`,
+  `second_inherit_accepts`, `own_lent`, `release_lends`): done
+  with lend_inherit at the lock it stands at, EITHER walk leaves
+  that lock's record lending to the thread it read there at the
+  level it carries or better, and its second lend_inherit after a
+  waive is not refused. `own_lent`, the caller's own lock lent to
+  its sleep at its own level, is of the enroller alone: the losing
+  release does not sleep. NOT SAID here: that the losing release
+  leaves its lock lent to somebody.
+  NOT PROVED of it: the rest of lending (counts, the busy and
+  level layers), the bounds, and the waiter's counts
   (`WaiterPassed`, `WaiterBounded`, `LostBounded`, `BacksOnce`,
   `BacksAcquire`, `LendsBounded`). Pieces four (but for whom a gate
   names) to seven above are of gatelock.lean's listing and say
