@@ -98,8 +98,10 @@ proof. The lock was at fault in neither.
   to 236, and 442 to 455), and between the two it is on no list:
   `AheadLe` then held of `R = 0`, and W4 claimed at most `A + 2`
   takings from that state. The run: 8 CPUs, seed 9012, step 181556
-  (`w4lit`): a waiter moved from level 3 to level 1 behind four
-  threads, which then took the lock. MENDED: `AheadLe` now asks,
+  (`w4lit thin`, the simulator's scheduler as it was before
+  2026-12-07; 57,000,000 steps under the corrected one have not
+  found another): a waiter moved from level 3 to level 1 behind
+  four threads, which then took the lock. MENDED: `AheadLe` now asks,
   of a waiter enrolled on the lock and on no list, the whole
   queue's length. And `arrives` no longer counts the waiter's own
   relink as an arrival ahead of it, which had charged the caller

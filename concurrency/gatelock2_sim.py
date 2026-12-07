@@ -43,7 +43,7 @@
 #       [ws] [ws1] [ws2] [ws3] [wslit] [nohw] [wvlog]
 #       [fl] [fllit] [fllow] [holdlit] [candlit] [busy] [busylit]
 #       [level] [levlit] [poplit] [scanlit] [quietlit] [levtight]
-#       [lose]
+#       [lose] [thin]
 #       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
@@ -80,7 +80,7 @@
 #             counted a link ahead of it (`AheadLe`, `arrives`).
 #   w4lit     W4 as it first landed (f76fb83): that waiter's threads
 #             ahead read as 0, `AheadLe` being vacuous off every
-#             list, and its own relink counted. MUST FAIL: `1 w4lit n=8 seed=9012
+#             list, and its own relink counted. MUST FAIL: `1 w4lit thin n=8 seed=9012
 #             steps=300000`, at step 181556, has a
 #             waiter moved from level 3 to level 1 behind four
 #             threads, which then take the lock: 4 takings after the
@@ -159,15 +159,19 @@
 #             releases that walked; `lw_hopped`, those that hopped;
 #             `lw_hops_max`, the most hops of one; `plots`,
 #             `plots_done`. With `levlit` it FAILS on a random run.
-#             Under `lose` the scheduler does not pass over a
-#             thread that is asleep (state BLOCKED) but still holds
-#             a chain lock. WITHOUT `lose` IT DOES, as it always
-#             has: a thread sets its state one instruction before
-#             it lets its chain go (244, 245), and passed over there
-#             it holds every waiter for that chain until all of them
-#             happen to stall. That thins every other random run;
-#             it is left so that the seeds this file and the proofs'
-#             heads name still give the runs they describe.
+# THE SCHEDULER, CORRECTED 2026-12-07. It passes over a thread that
+# is asleep (state BLOCKED) while any other can run. Until this date
+# it passed over such a thread EVEN WHILE IT STILL HELD A CHAIN LOCK:
+# a thread sets its state one instruction before it lets its chain
+# go (244, 245), and passed over there it held every waiter for that
+# chain until all of them happened to stall. No check was unsound:
+# every state judged was a state of the listing. But waiters for a
+# chain spun where they would have been served, and EVERY RANDOM
+# FIGURE QUOTED BEFORE THIS DATE, here, in the proofs' heads and in
+# INVARIANTS.md, is from that scheduler. Now a sleeper that holds a
+# chain lock is scheduled like any other. A seed named before this
+# date gives its run only with `thin`, which is the scheduler as it
+# was; a run under `thin` is a run of the listing all the same.
 # `sched=losthop`: the losing release's walk finds the gate's thread
 # asleep on a second lock, raises it and hops: between the raise and
 # its lend there, the second lock's record lends at a level worse
@@ -244,6 +248,7 @@ SCANLIT = 'scanlit' in OPTS
 LEVTIGHT = 'levtight' in OPTS
 QUIETLIT = 'quietlit' in OPTS
 LOSE = 'lose' in OPTS
+THIN = 'thin' in OPTS
 LEVEL = 'level' in OPTS or LEVLIT or POPLIT or SCANLIT or LEVTIGHT or QUIETLIT or SCHED == 'losthop'
 FLLIT = 'fllit' in OPTS
 FLLOW = 'fllow' in OPTS
@@ -1113,7 +1118,7 @@ def run(seed, stats):
         for c in s['cpu']:
             if c['stall']: c['stall'] -= 1
         awake = [k for k in live if not (s['cpu'][k]['asleep'] and s['g'].get(('state', k + 1), 0) == BLOCKED
-                                         and not (LOSE and s['cpu'][k]['held']))]
+                                         and not (s['cpu'][k]['held'] and not THIN))]
         pool = awake or live or list(range(n))
         want = [k for k in steer if k in pool]
         k = random.choice(want) if want and random.random() < 0.9 else random.choice(pool)
@@ -1485,7 +1490,7 @@ def selftest():
     ok = ok and good
     # W4 as the simulator counts it holds on the run that W4 with
     # `AheadLe` read literally fails on.
-    w4 = ['1', 'n=8', 'seed=9012', 'steps=182000']
+    w4 = ['1', 'thin', 'n=8', 'seed=9012', 'steps=182000']
     r = subprocess.run(me + w4 + ['w4'], capture_output=True, text=True)
     good = r.returncode == 0
     print(('ok   ' if good else 'BAD  ') + 'w4, seed 9012: ' + r.stdout.strip().splitlines()[-2][:150])
