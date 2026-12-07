@@ -1736,6 +1736,15 @@ the lock's own words and locals) and its one check of the bodies,
   it. `cover_whole` is run at every step (gatelock2_sim.py, Q:;
   on the schedule `lostretake` a losing release that does not
   walk, `nowalk`, fails it).
+  A CPU's rank, and what each of the 598 instructions does to
+  it, PROVED of it (gatelock2_rank.lean: `step_facts`,
+  `ple_reach`): gatelock_rank.lean's, and not a copy. A release
+  that loses its retake walks, so a release's rank carries the
+  hop terms a blocker's does from its clear of the owner word to
+  the end of its walk. The tables are computed afresh; the
+  largest own rank (244) and hop rank (139) are what they were,
+  so LEND_OWN and LEND_HOP keep their definitions. This is the
+  ground for the bounds and bounds nothing by itself.
   NOT PROVED of it: the bounds, and the waiter's counts
   (`WaiterPassed`, `WaiterBounded`, `LostBounded`, `BacksOnce`,
   `BacksAcquire`, `LendsBounded`). Pieces four (but for whom a gate
