@@ -562,8 +562,11 @@ carry) when used.
   program before; x86-TSO of the joined system
   (`[PEB-1182]`, over a week).
   Found on the way: the toolchain binds a misspelt bare
-  name in a statement as a variable (`[PEB-1173]`: to be
-  turned off tree-wide; off in this family's new files).
+  name in a statement as a variable (`[PEB-1173]`, DONE
+  `88b36b6`: off for every module in `lakefile.toml`;
+  the 54 files that leaned on it declare their variables,
+  every declaration unchanged by fingerprint, before and
+  after, tree-wide; no misspelt name was found).
 - **Boot tests and the boot cache of thread records
   (`[PEB-1166]`, landed `67300dc`)**: a thread whose maker
   may not block draws on the boot cache alone
