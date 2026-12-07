@@ -192,6 +192,17 @@
 # the same of a release that loses its retake and walks (beside
 # LEND_SECTION_MAX n b); `rel_lose_waits`, how many of those waited
 # unserved for a hop's chain.
+# Counted on every run, beside the progress layer's measure: of a
+# release that takes the gate BACK (`retaken`), how it ends before
+# the next taking of its lock. `ret_a`: it hands the gate to a
+# sleeper that had lost. `ret_b`: it frees the gate and wakes a
+# first-time sleeper. `ret_c`: its turnstile is empty and it frees
+# the gate; RT: if that happens with a thread enrolled on the lock.
+# `ret_max`: the most returns of kind b or c for one lock between
+# two takings.
+# `sched=retakeempty`: a release held on its way to the chain while
+# the lock is taken and released twice; its retake then wins, finds
+# the turnstile empty, and frees the gate: kind c, nobody enrolled.
 # `sched=lostfree`: the losing release reads the gate FREE, because
 # the thread it lost the retake to has since freed it on its own fast
 # path; the record lends to that thread already, and that thread's
@@ -1167,6 +1178,29 @@ def rel_count(s, k, stats):
             else:
                 stats['rel_keep_max'] = max(stats['rel_keep_max'], r['n'])
 
+def ret_count(s, k, bpc, stats):
+    """Counted beside the progress layer's measure: a release that
+    takes the gate BACK (307) and how it ends, between two takings of
+    its lock. `ret_a`: it hands the gate to a sleeper that had lost.
+    `ret_b`: it frees the gate and wakes a first-time sleeper, so the
+    gate went free, to a release, and back to free with no taking.
+    `ret_c`: the same with the turnstile empty (465). `ret_max`: the
+    most returns of kind b or c for one lock between two takings.
+    Judged, RT: a return of kind c with a thread enrolled on the
+    lock, which the proof says cannot be."""
+    c = s['cpu'][k]; g = s['g']; l = c['l'].get('l', 0)
+    rk = s.setdefault('retk', {}); rn = s.setdefault('retn', {})
+    if bpc == 254 and g.get(('owner', l), 0) == k + 1: rn[l] = 0
+    if bpc == 307 and c['pc'] == 308 and c['l'].get('gt', 1) == 0: rk[l] = k; stats['retaken'] += 1
+    if rk.get(l) == k and bpc in (465, 543, 545):
+        del rk[l]
+        if bpc == 543: stats['ret_a'] += 1; return
+        kind = 'ret_c' if bpc == 465 else 'ret_b'
+        stats[kind] += 1; rn[l] = rn.get(l, 0) + 1
+        stats['ret_max'] = max(stats['ret_max'], rn[l])
+        if bpc == 465 and any(g.get(('on', t), 0) == l for t in range(1, len(s['cpu']) + 1)):
+            raise Bad(f'RT: a release that took the gate of lock {l} back found its turnstile empty with a thread enrolled')
+
 def run(seed, stats):
     random.seed(seed)
     n = NFIX or random.choice([2, 3, 4, 4, 6, 8])
@@ -1215,6 +1249,7 @@ def run(seed, stats):
             tr0 = set(s['transit']) if WAIVE else None
             exec1(s, k, v, stats)
             check(s, n, stats)
+            ret_count(s, k, bpc, stats)
             if LOSE and 'ph' not in P and c['pc'] == 275 and bpc == 274:
                 plot_start(s, n, P, k, step, stats)
             if WS: ws_check(s, k, wsp)
@@ -1242,7 +1277,9 @@ def sched_run(name):
     g = s['g']
     def step(k, v=0):
         pre = w4_pre(s, k) if W4 else None
+        bpc = s['cpu'][k]['pc']
         exec1(s, k, v, stats); check(s, n, stats); st[0] += 1
+        ret_count(s, k, bpc, stats)
         if W4: w4_post(s, k, pre, stats)
     def go(k, pc, ch=()):
         ch = list(ch); lim = 0
@@ -1508,6 +1545,31 @@ def sched_run(name):
             go(Wt, IDLE)
             what = f'{stats["takes"] - t0} takings of lock 2 after the move, the moved waiter last'
             ok = stats['takes'] - t0 == 5 and g.get(('owner', 2), 0) == Wt + 1
+        elif name == 'retakeempty':
+            # A release that takes the gate back and finds nobody.
+            # Rl releases lock 1: the flag read clear, the gate its
+            # own. Wt enrols behind it. Rl frees the gate, looks
+            # again, sees the flag, and is held on its way to the
+            # chain. Xt takes the gate and the lock and releases:
+            # the flag is set, so it keeps the gate, pops Wt and
+            # hands it the gate. Wt takes the lock and releases it,
+            # nobody enrolled now. Rl goes on: the gate is free, its
+            # retake WINS, its turnstile is EMPTY, and it frees the
+            # gate again: free, to a release, and back to free.
+            Rl, Xt, Wt = 0, 1, 2
+            for k, b in ((Rl, 3), (Xt, 3), (Wt, 0), (3, 3)): go(k, IDLE, [b])
+            take(Rl, 1)
+            op(Rl, 1, (), PC_REL + 3)
+            take(Wt, 1, PC_SLEEP)
+            go(Rl, 281)
+            take(Xt, 1); release(Xt)
+            go(Wt, IDLE); release(Wt)
+            assert g.get(('gate', 1), 0) == 0 and g.get(('owner', 1), 0) == 0 and g.get(('on', Wt + 1), 0) == 0
+            r0 = stats['retake_lost']; go(Rl, IDLE)
+            what = (f'the release took the gate back ({stats["retaken"]}), found its turnstile empty '
+                    f'({stats["ret_c"]}) and freed the gate')
+            ok = (stats['retake_lost'] == r0 and stats['retaken'] == 1 and stats['ret_c'] == 1
+                  and g.get(('gate', 1), 0) == 0)
         else:
             raise SystemExit(f'no schedule {name}')
     except Bad as e:
@@ -1645,10 +1707,10 @@ def selftest():
     # or a chain holder has not finished: word for word on random
     # runs and on the schedule where a losing release reads the gate
     # free; without the release on its way it fails.
-    for args in (['4', 'busy'], ['sched=lostfree', 'busy']):
+    for args in (['4', 'busy'], ['sched=lostfree', 'busy'], ['sched=retakeempty', 'busy']):
         r = subprocess.run(me + args, capture_output=True, text=True)
         good = r.returncode == 0
-        print(('ok   ' if good else 'BAD  ') + ' '.join(args) + ': ' + r.stdout.strip().splitlines()[-2 if args[0] == 'sched=lostfree' else -1][:150])
+        print(('ok   ' if good else 'BAD  ') + ' '.join(args) + ': ' + r.stdout.strip().splitlines()[-2 if args[0].startswith('sched=') else -1][:150])
         ok = ok and good
     r = subprocess.run(me + ['8', 'busylit', 'steps=300000', 'seed=8000'], capture_output=True, text=True)
     good = r.returncode == 1 and 'B: lock' in r.stdout
@@ -1694,7 +1756,8 @@ STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops
              'wv_holder', 'wv_other', 'wv_wait_max', 'lw', 'retake', 'retake_lost', 'tb_max', 'tb_acq_max', 'ln_max', 'lc_max', 'w4_waits', 'w4_takes_max',
              'ww_stays', 'ww_max', 'busy_clr', 'lw_none', 'lev_judged', 'pop_judged', 'scan2_judged',
              'lw_walked', 'lw_hopped', 'lw_hops_max', 'plots', 'plots_done',
-             'rel_keep_max', 'rel_lose_max', 'rel_lose_waits')
+             'rel_keep_max', 'rel_lose_max', 'rel_lose_waits',
+             'retaken', 'ret_a', 'ret_b', 'ret_c', 'ret_max')
 
 def main():
     if 'selftest' in OPTS: selftest()
