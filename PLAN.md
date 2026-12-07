@@ -713,18 +713,20 @@ Linear and `doc/plan-board.html`):
    thread in the losing release's walk) and on it W1 to W3
    PROVED, `waiter_handed`, `waiter_wakes`, `waiter_exit`,
    no hypothesis beyond reachability on 8 CPUs. Lending,
-   three of eight layers: `e5df270`, `lends_to_cand`, a
+   five of eight layers: `e5df270`, `lends_to_cand`, a
    record lends only to a candidate of its lock (the losing
    release does not lend its own lock's record to itself);
    `c970440`, the lock order and the walk's ascent, of
    either walk; `3a5f250`, what a walk and a release leave
    lent (`own_lent` is of the enroller alone: the losing
-   release has no level of its own). The two walks are the
+   release has no level of its own); `9494d85`, none and
+   count (`lends_counted`, `counts_exact`, `epri_covers`,
+   statements of states, unchanged). The two walks are the
    same 142 instructions, jumps moved by 219. Not yet: the
-   rest of lending (none and count next; then busy, where
-   a losing release may leave without lending and the
-   argument that the lock is not stranded is still to
-   prove), bounds, progress, W4 to W5', C1 to C3.
+   rest of lending (busy next: `lends_or_busy` runs word
+   for word on the simulator, and fails without the release
+   on its way to the chain; not proved), bounds, progress,
+   W4 to W5', C1 to C3.
    CHECKPOINT reached 2026-12-05: 4 to 7 days left by its
    figure, one new argument a layer where the losing
    release differs from an enroller; the proof pieces, HELD
