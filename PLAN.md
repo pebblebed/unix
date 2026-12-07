@@ -750,7 +750,21 @@ Linear and `doc/plan-board.html`):
    a blocker's hop terms from its clear of the owner word
    to the end of its walk; the tables' largest values, 244
    and 139, are unchanged; it bounds nothing by itself).
-   Not yet: bounds, progress, W4 to W5', C1 to C3. The
+   Bounds, first part: `5cacce4`, `tenure_bounded`,
+   `wait_bounded`, `move_bounded`, `woken_within_best`
+   and the four beneath them, the old lock's word for
+   word; `LEND_OWN` 1530 and `LEND_HOP` 256 confirmed by
+   proof (`own_le`, a walking release included);
+   `pop_bounded`, `pop_awaits` narrowed to the pop's side,
+   461 to 555, `LEND_POP` = 205 + 2 * `LEND_SCAN`. Not
+   yet: a release's bound from its clear of the owner word
+   (two theorems), progress, W4 to W5', C1 to C3. OPEN in
+   progress: two constants bound a release's rank before
+   its retake, which now carries the walk's term; a
+   reduced measure is tried first, else they take
+   `LEND_SECTION_MAX n 1` for `LEND_POP` (a term of a size
+   `ACQ_MAX` already has). ESTIMATE MOVED 2026-12-07: past
+   the 7 days by perhaps one. The
    bounds are not a copy, and their form is agreed
    and put to the owner (2026-12-07), nothing proved: a
    release that holds the gate keeps `pop_bounded` and
