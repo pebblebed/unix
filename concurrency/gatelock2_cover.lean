@@ -28,8 +28,13 @@ lent to the caller's SLEEP at the caller's own level, and the
 losing release does not sleep and carries no level of its own:
 what it lends at its own lock it lends as at any lock it stands at
 (`good`, from 392), at the best level it found on that lock's
-queue. That its lock is left lent to somebody when it leaves is
-the busy layer's to say, not this one's.
+queue. What IS of it, without the level: once its walk has lent at
+its own lock, that lock's record lends to somebody while it walks
+on and when it leaves (`ownA2`, `ownB2`, `ownC2`; `own_lent2`).
+At its exit that is said only of a release that walked (`tw` not 0;
+one that read no turnstile does not walk, `twZ`) and that did not
+leave its own lock having found nobody to lend to. The busy layer
+stands on it for a lock the losing release has hopped away from.
 
 HOW THE SECOND WALK'S STATEMENTS WERE MADE. By the map of pcs, and
 read against the listing: the 142 instructions at 318 to 459 are
@@ -122,6 +127,16 @@ structure CovOK (inh tep : Nat → Nat) (c : Cpu) : Prop where
   ownB : (100 ≤ c.pc ∧ c.pc ≤ 177) → c.l "x" ≠ c.l "l" → inh (c.l "l") ≠ 0 ∧ tep (c.l "l") ≤ c.l "r"
   ownC : (241 ≤ c.pc ∧ c.pc ≤ 245) → (c.l "x" ≠ c.l "l" ∨ c.l "o" ≠ 0) → inh (c.l "l") ≠ 0 ∧
     tep (c.l "l") ≤ c.l "r"
+  /-- The losing release that found no turnstile on its lock does
+  not walk. -/
+  twZ : c.pc = 316 → c.l "tw" = 0
+  /-- The losing release's own lock stays lent to somebody once its
+  walk has lent there: the three clauses above without the level,
+  which is the caller's and the losing release has none. At its
+  exit (460) of a release that walked (`tw` is not 0). -/
+  ownA2 : (397 ≤ c.pc ∧ c.pc ≤ 459) → inh (c.l "l") ≠ 0
+  ownB2 : (319 ≤ c.pc ∧ c.pc ≤ 396) → c.l "x" ≠ c.l "l" → inh (c.l "l") ≠ 0
+  ownC2 : c.pc = 460 → c.l "tw" ≠ 0 → (c.l "x" ≠ c.l "l" ∨ c.l "o" ≠ 0) → inh (c.l "l") ≠ 0
 
 /-- **The cover's invariant.** -/
 structure Cov (s : Sys n) : Prop where
@@ -171,7 +186,21 @@ theorem CovOK.frame {inh tep inh' tep' : Nat → Nat} (hI : Inv s) (hK : Claim s
       inh' ((s.cpu c).l "l") = inh ((s.cpu c).l "l") ∧
       tep' ((s.cpu c).l "l") = tep ((s.cpu c).l "l") :=
     fun a => hf _ (outHolds hI (show outerP (s.cpu c).pc by unfold outerP; omega))
+  have hl2 : (295 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 555) →
+      inh' ((s.cpu c).l "l") = inh ((s.cpu c).l "l") ∧
+      tep' ((s.cpu c).l "l") = tep ((s.cpu c).l "l") :=
+    fun a => hf _ (relHolds hI (show relP (s.cpu c).pc by unfold relP; omega))
   exact {
+  twZ := h.twZ
+  ownA2 := fun hq => by
+    have e := hl2 (by omega)
+    simp only [e.1]; exact h.ownA2 hq
+  ownB2 := fun hq e0 => by
+    have e := hl2 (by omega)
+    simp only [e.1]; exact h.ownB2 hq e0
+  ownC2 := fun hq e0 e1 => by
+    have e := hl2 (by omega)
+    simp only [e.1]; exact h.ownC2 hq e0 e1
   iRd := fun hq => by
     have e := hts (by omega)
     simp only [e.1, e.2]; exact h.iRd hq
@@ -275,6 +304,10 @@ def vgoodR (p : Nat) : Bool := p == 530 || rg 536 538 p
 def vownA (p : Nat) : Bool := rg 178 240 p
 def vownB (p : Nat) : Bool := rg 100 177 p
 def vownC (p : Nat) : Bool := rg 241 245 p
+def vtwZ (p : Nat) : Bool := p == 316
+def vownA2 (p : Nat) : Bool := rg 397 459 p
+def vownB2 (p : Nat) : Bool := rg 319 396 p
+def vownC2 (p : Nat) : Bool := p == 460
 
 /-- The instruction writes neither word of a record, brings its CPU
 into no clause's range, and assigns no local a clause it stays in
@@ -301,15 +334,19 @@ def cvOK (p : Nat) (ins : Instr) : Bool :=
     stayOK vgoodR ["ts", "t", "p"] p q ins.def? &&
     stayOK vownA ["l", "r"] p q ins.def? &&
     stayOK vownB ["x", "l", "r"] p q ins.def? &&
-    stayOK vownC ["x", "l", "o", "r"] p q ins.def?
+    stayOK vownC ["x", "l", "o", "r"] p q ins.def? &&
+    stayOK vtwZ ["tw"] p q ins.def? &&
+    stayOK vownA2 ["l"] p q ins.def? &&
+    stayOK vownB2 ["x", "l"] p q ins.def? &&
+    stayOK vownC2 ["tw", "x", "l", "o"] p q ins.def?
 
 def vPcs : List Nat :=
   [60, 61, 64, 65, 80, 99, 101, 106, 111, 112, 121, 128, 129, 130, 133, 135, 136, 138, 139,
    141, 142, 145, 146, 147, 148, 151, 152, 157, 158, 159, 160, 161, 162, 164, 165, 167, 168,
-   169, 170, 171, 172, 177, 183, 193, 207, 214, 239, 240, 298, 299, 302, 303, 318, 320, 325,
-   330, 331, 340, 347, 348, 349, 352, 354, 355, 357, 358, 360, 361, 364, 365, 366, 367, 370,
-   371, 376, 377, 378, 379, 380, 381, 383, 384, 386, 387, 388, 389, 390, 391, 396, 402, 412,
-   426, 433, 458, 459, 521, 522, 526, 528, 529, 531, 532, 534, 535, 591]
+   169, 170, 171, 172, 177, 183, 193, 207, 214, 239, 240, 298, 299, 302, 303, 315, 316, 318,
+   320, 325, 330, 331, 340, 347, 348, 349, 352, 354, 355, 357, 358, 360, 361, 364, 365, 366,
+   367, 370, 371, 376, 377, 378, 379, 380, 381, 383, 384, 386, 387, 388, 389, 390, 391, 396,
+   402, 412, 426, 433, 458, 459, 521, 522, 526, 528, 529, 531, 532, 534, 535, 591]
 
 
 set_option maxRecDepth 100000 in
@@ -339,14 +376,19 @@ theorem CovOK.keep {inh tep : Nat → Nat} {c c' : Cpu} {d : Option String}
       stayOK vgoodR ["ts", "t", "p"] c.pc c'.pc d &&
       stayOK vownA ["l", "r"] c.pc c'.pc d &&
       stayOK vownB ["x", "l", "r"] c.pc c'.pc d &&
-      stayOK vownC ["x", "l", "o", "r"] c.pc c'.pc d) = true) : CovOK inh tep c' := by
+      stayOK vownC ["x", "l", "o", "r"] c.pc c'.pc d &&
+      stayOK vtwZ ["tw"] c.pc c'.pc d &&
+      stayOK vownA2 ["l"] c.pc c'.pc d &&
+      stayOK vownB2 ["x", "l"] c.pc c'.pc d &&
+      stayOK vownC2 ["tw", "x", "l", "o"] c.pc c'.pc d) = true) : CovOK inh tep c' := by
   simp only [Bool.and_eq_true] at hk
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨k1, k2⟩, k3⟩, k4⟩, k5⟩, k6⟩, k7⟩, k8⟩, k9⟩, k14⟩, k15⟩, k16⟩, k17⟩,
-    k18⟩, k19⟩, k20⟩, k21⟩, k22⟩, k23⟩, k24⟩ := hk
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨k1, k2⟩, k3⟩, k4⟩, k5⟩, k6⟩, k7⟩, k8⟩, k9⟩, k14⟩, k15⟩, k16⟩,
+    k17⟩, k18⟩, k19⟩, k20⟩, k21⟩, k22⟩, k23⟩, k24⟩, k25⟩, k26⟩, k27⟩, k28⟩ := hk
   refine ⟨fun hq => ?_, fun hq => ?_, fun hq => ?_, fun hq => ?_, fun hq => ?_, fun hq => ?_,
     fun hq => ?_, fun hq => ?_, fun hq => ?_, fun hq => ?_, fun hq => ?_, fun hq => ?_,
     fun hq => ?_, fun hq => ?_, fun hq e0 => ?_, fun hq e0 => ?_, fun hq => ?_, fun hq => ?_,
-    fun hq e0 => ?_, fun hq e0 => ?_⟩
+    fun hq e0 => ?_, fun hq e0 => ?_, fun hq => ?_, fun hq => ?_, fun hq e0 => ?_,
+    fun hq e0 e1 => ?_⟩
   · obtain ⟨a1, a2⟩ := stay_sound (R := viRd) k1
       (by simp only [viRd, Bool.or_eq_true, rg_iff, beq_iff_eq]; omega)
     simp only [viRd, Bool.or_eq_true, rg_iff, beq_iff_eq] at a1
@@ -449,6 +491,29 @@ theorem CovOK.keep {inh tep : Nat → Nat} {c c' : Cpu} {d : Option String}
     simp only [hl _ (a2 "x" (by simp)), hl _ (a2 "l" (by simp)), hl _ (a2 "o" (by simp)), hl _ (a2 "r" (by simp))] at e0
     simp only [hl _ (a2 "x" (by simp)), hl _ (a2 "l" (by simp)), hl _ (a2 "o" (by simp)), hl _ (a2 "r" (by simp))]
     exact h.ownC (by omega) e0
+  · obtain ⟨a1, a2⟩ := stay_sound (R := vtwZ) k25
+      (by simp only [vtwZ, Bool.or_eq_true, rg_iff, beq_iff_eq]; omega)
+    simp only [vtwZ, Bool.or_eq_true, rg_iff, beq_iff_eq] at a1
+    simp only [hl _ (a2 "tw" (by simp))]
+    exact h.twZ (by omega)
+  · obtain ⟨a1, a2⟩ := stay_sound (R := vownA2) k26
+      (by simp only [vownA2, Bool.or_eq_true, rg_iff, beq_iff_eq]; omega)
+    simp only [vownA2, Bool.or_eq_true, rg_iff, beq_iff_eq] at a1
+    simp only [hl _ (a2 "l" (by simp))]
+    exact h.ownA2 (by omega)
+  · obtain ⟨a1, a2⟩ := stay_sound (R := vownB2) k27
+      (by simp only [vownB2, Bool.or_eq_true, rg_iff, beq_iff_eq]; omega)
+    simp only [vownB2, Bool.or_eq_true, rg_iff, beq_iff_eq] at a1
+    simp only [hl _ (a2 "x" (by simp)), hl _ (a2 "l" (by simp))] at e0
+    simp only [hl _ (a2 "x" (by simp)), hl _ (a2 "l" (by simp))]
+    exact h.ownB2 (by omega) e0
+  · obtain ⟨a1, a2⟩ := stay_sound (R := vownC2) k28
+      (by simp only [vownC2, Bool.or_eq_true, rg_iff, beq_iff_eq]; omega)
+    simp only [vownC2, Bool.or_eq_true, rg_iff, beq_iff_eq] at a1
+    simp only [hl _ (a2 "tw" (by simp))] at e0
+    simp only [hl _ (a2 "x" (by simp)), hl _ (a2 "l" (by simp)), hl _ (a2 "o" (by simp))] at e1
+    simp only [hl _ (a2 "l" (by simp))]
+    exact h.ownC2 (by omega) e0 e1
 
 theorem neutral_v {k : Fin n} {v : Nat} {ins : Instr} (hV : Cov s)
     (hi : prog[(s.cpu k).pc]? = some ins) (hx : cvOK (s.cpu k).pc ins = true) :
@@ -471,7 +536,8 @@ set_option hygiene false in
 force, or carried from the old pc's; what is left, in the order of
 the fields, is what the step brings into force. -/
 macro "vk " hp:ident : tactic => `(tactic| (
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_⟩
   first
     | (focus (intro hq; dsimp only at hq; omega))
     | (focus (
@@ -609,6 +675,37 @@ macro "vk " hp:ident : tactic => `(tactic| (
         have hf := (hV.cpu k).ownC (by dsimp only at hq; omega)
           (by first | (simp [upd_apply] at e0; done) | simpa [upd_apply] using e0)
         first | (simp [upd_apply, Store.set_def]; done) | (simpa [upd_apply, Store.set_def] using hf)))
+    | rotate_left
+  first
+    | (focus (intro hq; dsimp only at hq; omega))
+    | (focus (
+        intro hq
+        have hf := (hV.cpu k).twZ (by dsimp only at hq; omega)
+        first | (simp [upd_apply, Store.set_def]; done) | (simpa [upd_apply, Store.set_def] using hf)))
+    | rotate_left
+  first
+    | (focus (intro hq; dsimp only at hq; omega))
+    | (focus (
+        intro hq
+        have hf := (hV.cpu k).ownA2 (by dsimp only at hq; omega)
+        first | (simp [upd_apply, Store.set_def]; done) | (simpa [upd_apply, Store.set_def] using hf)))
+    | rotate_left
+  first
+    | (focus (intro hq; dsimp only at hq; omega))
+    | (focus (
+        intro hq e0
+        have hf := (hV.cpu k).ownB2 (by dsimp only at hq; omega)
+          (by first | (simp [upd_apply] at e0; done) | simpa [upd_apply] using e0)
+        first | (simp [upd_apply, Store.set_def]; done) | (simpa [upd_apply, Store.set_def] using hf)))
+    | rotate_left
+  first
+    | (focus (intro hq; dsimp only at hq; omega))
+    | (focus (
+        intro hq e0 e1
+        have hf := (hV.cpu k).ownC2 (by dsimp only at hq; omega)
+          (by first | (simp [upd_apply] at e0; done) | simpa [upd_apply] using e0)
+          (by first | (simp [upd_apply] at e1; done) | simpa [upd_apply] using e1)
+        first | (simp [upd_apply, Store.set_def]; done) | (simpa [upd_apply, Store.set_def] using hf)))
     | rotate_left))
 
 set_option hygiene false in
@@ -644,6 +741,15 @@ macro "vown" : tactic => `(tactic| (
   intro _ hne
   have hne' : (s.cpu k).l "x" ≠ (s.cpu k).l "l" := by simpa [upd_apply] using hne
   have hf := (hV.cpu k).ownB (by omega) hne'
+  have e : (s.cpu k).l "l" ≠ (s.cpu k).l "ts" := by rw [hts]; exact Ne.symm hne'
+  simpa [Store.set_def, upd_apply, e] using hf))
+
+set_option hygiene false in
+/-- The same of the losing release's walk (`ownB2`). -/
+macro "vown2" : tactic => `(tactic| (
+  intro _ hne
+  have hne' : (s.cpu k).l "x" ≠ (s.cpu k).l "l" := by simpa [upd_apply] using hne
+  have hf := (hV.cpu k).ownB2 (by omega) hne'
   have e : (s.cpu k).l "l" ≠ (s.cpu k).l "ts" := by rw [hts]; exact Ne.symm hne'
   simpa [Store.set_def, upd_apply, e] using hf))
 
@@ -701,7 +807,8 @@ theorem cv_371 (hI : Inv s) (hK : Claim s) (hF : FInv s) (hC : CInv s) (hV : Cov
   have hh := ts_holds hI hK hF (c := k) (by omega)
   have hts := (hF.cpu k).tsX (by omega)
   vwr hp
-  intro _; simp [Store.set_def]
+  · intro _; simp [Store.set_def]
+  · vown2
 
 theorem cv_80 (hI : Inv s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n) (v : Nat)
     (hp : (s.cpu k).pc = 80) : Cov (step prog s k v) := by
@@ -716,6 +823,7 @@ theorem cv_99 (hI : Inv s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n) 
 theorem cv_318 (hI : Inv s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n) (v : Nat)
     (hp : (s.cpu k).pc = 318) : Cov (step prog s k v) := by
   vloc hp
+  intro _ hne; exact absurd (by simp [upd_apply]) hne
 
 /-- The walk's loop: its test is `tt`, and the exit the listing
 names is never taken. -/
@@ -769,7 +877,13 @@ theorem cv_111 (hI : Inv s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n)
 its own lock nothing is claimed; past a hop its own lock is lent. -/
 theorem cv_330 (hI : Inv s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n) (v : Nat)
     (hp : (s.cpu k).pc = 330) : Cov (step prog s k v) := by
+  have ho := (hV.cpu k).oNone (by omega)
+  have hb := (hV.cpu k).ownB2 (by omega)
   vloc hp
+  intro _ _ h
+  rcases h with h | h
+  · exact hb h
+  · exact absurd ho h
 
 theorem cv_112 (hI : Inv s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n) (v : Nat)
     (hp : (s.cpu k).pc = 112) : Cov (step prog s k v) :=
@@ -849,7 +963,7 @@ theorem cv_lvl (hI : Inv s) (hK : Claim s) (hF : FInv s) (hC : CInv s) (hV : Cov
     have hts := (hF.cpu k).tsX (by omega)
     vwr hp
     · intro _; simp [Store.set_def]
-    all_goals vown
+    all_goals first | vown | vown2
 
 theorem cv_lvlR (hI : Inv s) (hK : Claim s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n) (v : Nat)
     (hp : (s.cpu k).pc = 528 ∨ (s.cpu k).pc = 534) : Cov (step prog s k v) := by
@@ -874,7 +988,7 @@ theorem cv_inh (hI : Inv s) (hK : Claim s) (hF : FInv s) (hC : CInv s) (hV : Cov
     vwr hp
     · intro _
       exact ⟨by simp [Store.set_def, upd_apply, hts, hto], by simp [Store.set_def, upd_apply, htp']⟩
-    all_goals vown
+    all_goals first | vown | vown2
 
 /-- The same in the release, to the thread it popped. -/
 theorem cv_529 (hI : Inv s) (hK : Claim s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n) (v : Nat)
@@ -1092,8 +1206,15 @@ thread sleeps: its own lock is lent, at once if it stands there. -/
 theorem cv_396 (hI : Inv s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n) (v : Nat)
     (hp : (s.cpu k).pc = 396) : Cov (step prog s k v) := by
   have hg := (hV.cpu k).good (by omega)
+  have ho := (hV.cpu k).oPos (by omega)
+  have hb := (hV.cpu k).ownB2 (by omega)
   vloc hp
-  intro _ _; simpa [upd_apply] using hg
+  · intro _ _; simpa [upd_apply] using hg
+  · intro _
+    by_cases e : (s.cpu k).l "x" = (s.cpu k).l "l"
+    · have h1 : s.g "inh" ((s.cpu k).l "l") ≠ 0 := by rw [← e, hg.1]; exact ho
+      simpa [upd_apply] using h1
+    · simpa [upd_apply] using hb e
 
 /-- The walk ends past its first lend_inherit. -/
 theorem cv_end (hI : Inv s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n) (v : Nat)
@@ -1135,7 +1256,9 @@ theorem cv_240 (hI : Inv s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n)
 
 theorem cv_459 (hI : Inv s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n) (v : Nat)
     (hp : (s.cpu k).pc = 459) : Cov (step prog s k v) := by
+  have ha := (hV.cpu k).ownA2 (by omega)
   vloc hp
+  intro _ _; exact ha
 
 /-- Retire clears `inh[rl]` on a dead lock whose `inh` is already 0. -/
 theorem cv_591 (hI : Inv s) (hC : CInv s) (hV : Cov s) (k : Fin n) (v : Nat)
@@ -1161,7 +1284,26 @@ theorem cv_end2 (hI : Inv s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n
     Cov (step prog s k v) := by
   rcases hp with hp | hp | hp | hp
   all_goals
+    have ha := (hV.cpu k).ownA2 (by omega)
     vloc hp
+    intro _ _ _; exact ha
+
+/-- The losing release's test of the turnstile word it read. -/
+theorem cv_315 (hI : Inv s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 315) : Cov (step prog s k v) := by
+  step_simp hp prog_eq
+  split <;> rename_i hc
+  · varm hp
+    intro _; simpa using hc
+  · varm hp
+
+/-- No turnstile: it leaves without a walk, and nothing is claimed
+of what its walk left. -/
+theorem cv_316 (hI : Inv s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 316) : Cov (step prog s k v) := by
+  have hz := (hV.cpu k).twZ hp
+  vloc hp
+  intro _ htw; exact absurd hz htw
 
 theorem lcov_step (hI : Inv s) (hK : Claim s) (hF : FInv s) (hC : CInv s) (hV : Cov s) (k : Fin n)
     (v : Nat) : Cov (step prog s k v) := by
@@ -1196,7 +1338,7 @@ theorem lcov_step (hI : Inv s) (hK : Claim s) (hF : FInv s) (hC : CInv s) (hV : 
       hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp |
       hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp |
       hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp |
-      hp | hp | hp | hp | hp | hp | hp | hp | hp
+      hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
     · exact h60 (by omega)
     · exact h61 (by omega)
     · exact h64 (by omega)
@@ -1249,6 +1391,8 @@ theorem lcov_step (hI : Inv s) (hK : Claim s) (hF : FInv s) (hC : CInv s) (hV : 
     · exact h61 (by omega)
     · exact h64 (by omega)
     · exact h65 (by omega)
+    · exact cv_315 hI hF hC hV k v hp
+    · exact cv_316 hI hF hC hV k v hp
     · exact cv_318 hI hF hC hV k v hp
     · exact cv_320 hI hF hC hV k v hp
     · exact cv_325 hI hF hC hV k v hp
@@ -1366,6 +1510,24 @@ theorem own_lent (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
   · exact hc.ownB ⟨by omega, h2⟩ h3
   · exact hc.ownC ⟨h1, h2⟩ h3
 
+/-- **The losing release's lock stays lent.** Once its walk has
+lent at its own lock (from 397), wherever it stands at a lock that
+is not its own (319 to 396), and at its exit (460) if it walked and
+did not leave its own lock empty-handed, the lock's record lends to
+somebody. `own_lent` without the level. -/
+theorem own_lent2 (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
+    (c : Fin n)
+    (hp : (397 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 459) ∨
+      (319 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 396 ∧ (s.cpu c).l "x" ≠ (s.cpu c).l "l") ∨
+      ((s.cpu c).pc = 460 ∧ (s.cpu c).l "tw" ≠ 0 ∧
+        ((s.cpu c).l "x" ≠ (s.cpu c).l "l" ∨ (s.cpu c).l "o" ≠ 0))) :
+    s.g "inh" ((s.cpu c).l "l") ≠ 0 := by
+  have hc := (lcov_reach hn h).cpu c
+  rcases hp with hp | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩
+  · exact hc.ownA2 hp
+  · exact hc.ownB2 ⟨h1, h2⟩ h3
+  · exact hc.ownC2 h1 h2 h3
+
 /-- **What a release leaves.** A release that has lent to the thread
 it popped (it was not refused: the record lent to nobody, or to that
 thread): the lock's record lends to the thread, at the best level
@@ -1386,5 +1548,8 @@ theorem release_lends (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
 
 /-- info: 'Concurrency.GateLock2.own_lent' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms own_lent
+
+/-- info: 'Concurrency.GateLock2.own_lent2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms own_lent2
 
 end Concurrency.GateLock2

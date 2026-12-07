@@ -1671,8 +1671,12 @@ the lock's own words and locals) and its one check of the bodies,
   level it carries or better, and its second lend_inherit after a
   waive is not refused. `own_lent`, the caller's own lock lent to
   its sleep at its own level, is of the enroller alone: the losing
-  release does not sleep. NOT SAID here: that the losing release
-  leaves its lock lent to somebody.
+  release does not sleep. Of the losing release, without the
+  level (`own_lent2`): once its walk has lent at its own lock, that
+  lock's record lends to somebody while it walks on and when it
+  leaves, if it walked and did not leave its own lock having found
+  nobody to lend to. NOT SAID here: what holds of its lock in that
+  last case; the busy layer's to say.
   When a release leaves nobody enrolled, and the counts, PROVED
   of it (gatelock2_none.lean: `enrolled_queued`, `einv_reach`,
   `scan_finds`; gatelock2_count.lean: `cnt_reach`,

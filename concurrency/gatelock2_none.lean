@@ -28,6 +28,11 @@ hopped to, with its level a level by gatelock2_scan.lean's `pW`
 (the first invariant's `pB` is of the enroller's walk). Read
 against the listing: the second mover's two stores are the first's
 at + 219.
+`enrolled_queued` and `none_at` are also of the losing release
+where it has read its lock's turnstile word and at its exit (313 to
+316, 460): the queue's agents of its CPU are idle there
+(`phi_quietB`, decided), and the argument is the popping
+release's.
 -/
 
 set_option warningAsError true
@@ -51,11 +56,13 @@ abbrev lagP (q : Nat) : Prop :=
 
 def lagB (q : Nat) : Bool := decide (lagP q)
 
-theorem phi_quietB : ∀ p, p < 598 → (p = 463 ∨ p = 467 ∨ (485 ≤ p ∧ p ≤ 555)) →
+theorem phi_quietB : ∀ p, p < 598 →
+    (p = 463 ∨ p = 467 ∨ (485 ≤ p ∧ p ≤ 555) ∨ (313 ≤ p ∧ p ≤ 316) ∨ p = 460) →
     lagB (phiA p) = false ∧ lagB (phiM p) = false := by
   decide +kernel
 
-theorem phi_quiet {p : Nat} (hN : p < 598) (hp : p = 463 ∨ p = 467 ∨ (485 ≤ p ∧ p ≤ 555)) :
+theorem phi_quiet {p : Nat} (hN : p < 598)
+    (hp : p = 463 ∨ p = 467 ∨ (485 ≤ p ∧ p ≤ 555) ∨ (313 ≤ p ∧ p ≤ 316) ∨ p = 460) :
     ¬ lagP (phiA p) ∧ ¬ lagP (phiM p) := by
   obtain ⟨a1, a2⟩ := phi_quietB p hN hp
   exact ⟨of_decide_eq_false a1, of_decide_eq_false a2⟩
@@ -109,7 +116,8 @@ theorem enrolled_queued (hn : n ≤ MAX_CPUS)
     (h : Reach prog (init n) s) {τ : Nat} (k : Fin n)
     (hon : s.g "on" τ = (s.cpu k).l "l")
     (hk : (s.cpu k).pc = 463 ∨ (s.cpu k).pc = 467 ∨
-      (485 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 555)) :
+      (485 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 555) ∨
+      (313 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 316) ∨ (s.cpu k).pc = 460) :
     s.g "lts" ((s.cpu k).l "l") ≠ 0 ∧
       ∃ p, p < 4 ∧ s.g "head" (s.g "lts" ((s.cpu k).l "l") * 4 + p) ≠ 0 := by
   have hI := inv_reach h
@@ -159,7 +167,8 @@ chain held by a release with no thread of the queue in hand. -/
 theorem none_at (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (k : Fin n)
     (hk : (s.cpu k).pc = 463 ∨ (s.cpu k).pc = 467 ∨
-      (485 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 555))
+      (485 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 555) ∨
+      (313 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 316) ∨ (s.cpu k).pc = 460)
     (hz : s.g "lts" ((s.cpu k).l "l") = 0) : ∀ τ, s.g "on" τ ≠ (s.cpu k).l "l" :=
   fun _ hon => (enrolled_queued hn h k hon hk).1 hz
 
