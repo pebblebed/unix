@@ -5,6 +5,7 @@ import scheduler.whole4_checked
 The second caller joins after the first picker has recorded its lock.
 Each release finds its queue lock newest (lockorder_held.lean, rq_drop). -/
 set_option warningAsError true
+set_option autoImplicit false
 namespace CheckedQueueTest
 open Model Scheduler.Whole4 Concurrency.LockOrder
 

@@ -130,7 +130,7 @@ def run_generator(path, more=True):
         t.write(text)
         name = t.name
     try:
-        r = subprocess.run(["lean", "--memory=8192", "-j", "1", name], capture_output=True, text=True,
+        r = subprocess.run(["lean", "--memory=8192", "-DautoImplicit=false", "-j", "1", name], capture_output=True, text=True,
                            env=C.lean_env(), cwd=ROOT, timeout=1800)
     finally:
         os.unlink(name)

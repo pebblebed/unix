@@ -471,11 +471,15 @@ Traps already fallen into
 - **Empty wait proofs**: verify your test harness actually reaches the
   blocking/slow path (e.g., via a reachability theorem or simulator
   coverage check) so invariants over waits aren't vacuously true.
-- **Auto-bound names**: `autoImplicit` is on by default, so an
+- **Auto-bound names**: Lean's `autoImplicit` default binds an
   unknown name used bare in a signature or a structure's field (not
-  applied, not in a `def` body) is silently bound as a variable and
-  the file builds. Put `set_option autoImplicit false` at the head
-  of a new file, as `vm/tlb.lean` does (`[PEB-1173]`).
+  applied, not in a `def` body) as a variable, without a word, so a
+  misspelt constant in a hypothesis builds. It is OFF for every
+  module, in `lakefile.toml` (`leanOptions`): declare each variable
+  (`variable {n : Nat}`, a binder, `universe u`). The option reaches
+  only what lake builds: a direct `lake env lean FILE` needs
+  `-DautoImplicit=false`, which `tools/census.py` and
+  `tools/bodycheck.py` pass (`[PEB-1173]`).
 - **TSO across `ctx_switch`**: a store-buffer window does not end at
   `ctx_switch`; use `model/Switch.lean`.
 

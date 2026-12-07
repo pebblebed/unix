@@ -19,6 +19,8 @@ wakes, 5544 checks, no violation; four CPUs, 342, 281, 3978, none.
 Memory is a hash map so that a long run stays fast.
 -/
 
+set_option autoImplicit false
+
 open Model Model.Seq Devices.Tty Devices.Tty.Wait
 
 structure M where

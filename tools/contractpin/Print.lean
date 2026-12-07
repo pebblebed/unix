@@ -25,6 +25,8 @@ type and, where it is a definition, its value: a change to the
 meaning of a word the contract uses is a change of the pin.
 -/
 
+set_option autoImplicit false
+
 open Lean Meta
 
 def isProj (m : Name) : Bool :=

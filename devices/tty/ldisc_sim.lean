@@ -24,6 +24,8 @@ raw reads that wait and that time out) and fails if any is zero.
 Not part of the build: nothing imports it.
 -/
 
+set_option autoImplicit false
+
 namespace Devices.Tty.Sim
 open Model Devices.Tty
 

@@ -14,6 +14,8 @@ table as a trie (model/Trie.lean). Run by that script with LEAN_PATH
 set, never by lake.
 -/
 
+set_option autoImplicit false
+
 open Model
 
 def emit (name : String) (prog : List Instr) (tab : List Nat) : IO Unit := do
