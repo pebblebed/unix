@@ -768,15 +768,22 @@ Linear and `doc/plan-board.html`):
    through its phases, and here a release that freed the
    gate takes it back to pop and may free it again, once
    for each such release of the wanted lock, up to n - 1.
-   A measure that counts them proves `ACQ_MAX` with
-   `PHASE_B_MAX` grown by a factor of up to n - 1: A
-   CHANGE OF FORM IN THE WAITER'S BOUND, and the line
-   below that W5 keeps its kind is NOT YET KNOWN. Half a
-   day is boxed for a sharper measure (a small charge a
-   retake while a sleeper is enrolled, which is W5's
-   case); else the factor, said plainly. The terms come
-   to the coordinator before proof. ESTIMATE MOVED: past
-   the 7 days by a day and a half, perhaps two. The
+   A measure that counts them, M, is ON PAPER, NOT
+   PROVED, in two cases. With a thread enrolled on the
+   wanted lock (W5's and W5''s case; a retaker then never
+   finds its queue empty) `PHASE_B_MAX n` gains
+   n * (`LEND_POP` + c), c small: W5 keeps its kind. In
+   general it gains n * (`PHASE_FREE_MAX n` + `LEND_POP`
+   + c): a factor, of a lock wanted only by awake threads,
+   to be said plainly as the proof's. Order approved: the
+   measure, the enrolled theorem, the general one, two
+   named lemmas. `1972f2f`, simulator only: release
+   counters (a pop-side release never awaited another
+   CPU), `losthop2`, and `w4hop`, the literal W4 failed
+   under the corrected scheduler; both debts closed.
+   ESTIMATE: past the 7 days by about one; progress is a
+   new proof at the retake, two days, a stop before a
+   third. The
    bounds are not a copy, and their form was agreed
    and put to the owner (2026-12-07), no objection: a
    release that holds the gate keeps `pop_bounded` and
