@@ -1761,9 +1761,16 @@ the lock's own words and locals) and its one check of the bodies,
   `pop_bounded` and `pop_awaits` are said of the pop's side only
   (461 to 555, entered only with the gate in hand), with
   LEND_POP = 205 + 2 * LEND_SCAN.
-  NOT PROVED of it: a release's bound from its clear of the owner
-  word (two theorems to come, for one that keeps or retakes the
-  gate and for one that loses), progress, and the waiter's counts
+  A release from its clear of the owner word, PROVED of it in two
+  theorems where gatelock.lean has one. `wake_bounded`: a release
+  that keeps or retakes the gate makes its wake within
+  LEND_WAIT n (cls[b] + 1) + LEND_POP awaited steps, gatelock's
+  bound in form. `release_bounded`: any release, to its chain let
+  go, within LEND_WAIT n (cls[b] + 1) + LEND_SECTION_MAX n
+  (cls[b] + 1); this is the bound of the release that LOSES its
+  retake, which makes no wake (the thread it lost to makes it, at
+  its own release).
+  NOT PROVED of it: progress, and the waiter's counts
   (`WaiterPassed`, `WaiterBounded`, `LostBounded`, `BacksOnce`,
   `BacksAcquire`, `LendsBounded`). Pieces four (but for whom a gate
   names) to seven above are of gatelock.lean's listing and say

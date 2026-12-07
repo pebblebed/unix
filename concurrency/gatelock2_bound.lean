@@ -20,6 +20,8 @@ listing, on every state reached on at most `MAX_CPUS = 8` CPUs under SC:
   steps are at most `LEND_SECTION_MAX n b`.
 * `wait_bounded`: while a CPU waits unserved for chain `b`, awaited
   steps are at most `LEND_WAIT n b`.
+* `wake_bounded`, `release_bounded`: a release from its clear of
+  the owner word; below.
 * `pop_bounded`, `pop_awaits`: a release on the pop's side (`461` to
   `555`) takes at most `LEND_POP` steps, all its own. NOT OF A
   RELEASE THAT LOST ITS RETAKE.
@@ -52,10 +54,28 @@ pop's side is entered only with the gate in hand. A release from
 its clear of the owner word to its retake (272 to 312) has in its
 rank the walk it may yet make.
 
-NOT YET HERE: the bound of a release from its clear of the owner
-word (the first family's `wake_bounded`), which parts in two, one
-for a release that keeps or retakes the gate and one, with
-`LEND_SECTION_MAX`, for one that loses.
+A RELEASE FROM ITS CLEAR OF THE OWNER WORD (the first family's
+`wake_bounded`) parts in two.
+
+* `wake_bounded`: a release that keeps or retakes the gate, from
+  its clear of the owner word (`271`) through its wake's
+  compare-and-swap (`547`), is awaited at most
+  `LEND_WAIT n (cls[b] + 1) + LEND_POP` steps: the first family's
+  bound in form. Its states are `keepP`: before the test that parts
+  the losing release from the pop (272 to 312), or on the pop's
+  side (461 to 547). The plain rank cannot give this, for before
+  the retake it carries the walk the release may yet make; the
+  measure is the rank LESS THAT TERM (`KMeas`, `preHop`), which is
+  a constant of the lock there, and the one step that crosses to
+  the pop's side (312 to 461) drops the rank by more than it
+  (`ranked_keep`).
+* `release_bounded`: any release, to its chain let go, at most
+  `LEND_WAIT n (cls[b] + 1) + LEND_SECTION_MAX n (cls[b] + 1)`.
+  This is the bound of the release that LOSES its retake. It makes
+  no wake: the wake is made by the thread it lost the gate to, at
+  that thread's own release, bounded by `wake_bounded` if that one
+  keeps or retakes the gate and by this if it loses in its turn.
+  `rank_rel_le` is the same of the rank, for the progress layer.
 
 No sorry, no custom axioms.
 -/
@@ -1497,6 +1517,285 @@ theorem pop_awaits (j m : Fin n) (hp : 461 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤
   show aw (NCLASS + 1) s j m ↔ _
   simp only [aw, hu, ↓reduceIte]
 
+/-! ### A release from its clear of the owner word -/
+
+/-- Before its walk a release's rank has the hop term a blocker's has
+before its own: it may yet lose the retake and walk. -/
+theorem own_pre {s : Sys n} {c : Cpu} (hp : 272 ≤ c.pc ∧ c.pc ≤ 319) :
+    own n s c = st c.pc +
+      (hopG n (s.g "cls" (c.l "l") + 1) + failB n (s.g "cls" (c.l "l") + 1)) +
+      tSpin (kS c.pc) s.g c + tPre n (kP c.pc) s.g c := by
+  have hb : busyP c.pc := Or.inr (Or.inr (by omega))
+  have e1 : kA c.pc = 0 := by unfold kA; (repeat' split) <;> omega
+  have e2 : kB c.pc = 0 := by unfold kB; (repeat' split) <;> omega
+  have e3 : kH c.pc = 1 := by unfold kH; (repeat' split) <;> omega
+  have e4 : t192 c = 0 := by
+    unfold t192; simp [show c.pc ≠ 192 by omega, show c.pc ≠ 411 by omega]
+  have e5 : kC c.pc = 0 := by unfold kC; (repeat' split) <;> omega
+  have e6 : kD c.pc = 0 := by unfold kD; (repeat' split) <;> omega
+  rw [own_busy hb]
+  unfold dyn
+  rw [e1, e2, e3, e4, e5, e6, tScan_zero, tScan_zero, tBest_zero]
+  simp only [tHop, ↓reduceIte]
+  omega
+
+/-- The hop term of a CPU that has not started its walk fits in a
+tenure of its chain, less its own steps. -/
+theorem hop_pre_le (n b : Nat) :
+    hopG n b + failB n b + LEND_OWN ≤ 4 * LEND_HOP + LEND_SECTION_MAX n b := by
+  have h1 := hopG_failB_le n b b (Nat.le_refl _)
+  have h2 := own_failW_le n b
+  unfold fut at h1
+  omega
+
+/-- **A release's rank, from its clear of the owner word to its chain
+let go**, whether it keeps the gate, retakes it or loses the retake:
+its wait for its lock's chain and a tenure of it. -/
+theorem rank_rel_le (hn : n ≤ MAX_CPUS) (hr : Reach prog (init n) s)
+    (j : Fin n) (hp : 272 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 555) :
+    rank DEPTH s (s.cpu j) ≤ LEND_WAIT n (s.g "cls" ((s.cpu j).l "l") + 1) +
+      LEND_SECTION_MAX n (s.g "cls" ((s.cpu j).l "l") + 1) := by
+  have hI := inv_reach hr
+  have hP := ple_reach hr
+  have hpre := hop_pre_le n (s.g "cls" ((s.cpu j).l "l") + 1)
+  by_cases r1 : (s.cpu j).pc ≤ 289
+  · have hu : ¬ unserved s.g (s.cpu j) := fun u => by
+      have := u.1; unfold waitP at this; omega
+    have hst := st_le (s.cpu j).pc (by omega)
+    have e3 : kS (s.cpu j).pc = 0 := by unfold kS; (repeat' split) <;> omega
+    have e4 : kP (s.cpu j).pc = 1 := by unfold kP; (repeat' split) <;> omega
+    rw [rank_served hu, own_pre (by omega), e3, e4, tSpin_zero, tPre_one]
+    unfold LEND_OWN LEND_HOP at hpre
+    omega
+  by_cases r2 : (s.cpu j).pc ≤ 294
+  · have hw : waitP (s.cpu j).pc := by unfold waitP; omega
+    have hwc : wch (s.cpu j) = s.g "cls" ((s.cpu j).l "l") + 1 := by
+      rw [wch_own (by unfold hopP; omega), (hI.cpu j).chB (Or.inr (by omega))]
+      exact (hI.cpu j).ocK (by omega)
+    have hst := st_le (s.cpu j).pc (by omega)
+    have e4 : kP (s.cpu j).pc = 0 := by unfold kP; (repeat' split) <;> omega
+    have hS := tSpin_le (kS (s.cpu j).pc) s.g (s.cpu j)
+    have hsum : (if unserved s.g (s.cpu j) then cpuSum s.cpu (cost n s.g (rank NCLASS s)
+        (wch (s.cpu j)) ((s.cpu j).l "tk")) else 0) ≤
+        LEND_WAIT n (s.g "cls" ((s.cpu j).l "l") + 1) := by
+      split
+      · rw [hwc]
+        exact cpuSum_le_mul (fun k => cost_le hI hP (fun hk => rank_le hn hr NCLASS k _ hk))
+      · exact Nat.zero_le _
+    show rank (NCLASS + 1) s (s.cpu j) ≤ _
+    rw [rank_succ, own_pre (by omega), e4, tPre_zero]
+    unfold LEND_OWN LEND_HOP at hpre
+    omega
+  · have hoc := (hI.cpu j).ocK (by omega)
+    have := rank_le hn hr DEPTH j _ (Or.inl ⟨Or.inr (by unfold relP; omega), hoc⟩)
+    omega
+
+/-- **A release from its clear of the owner word to its chain let
+go, whether or not it loses its retake**: those it awaits take at
+most `LEND_WAIT n (cls[b] + 1) + LEND_SECTION_MAX n (cls[b] + 1)`
+steps. This is the bound of A RELEASE THAT LOSES ITS RETAKE, which
+walks and may wait for the chain of each lock it hops to. It makes
+NO WAKE: the wake is made by the thread it lost the gate to, at that
+thread's own release, which `wake_bounded` bounds if it keeps or
+retakes the gate and this theorem if it loses in its turn. A release
+that keeps or retakes the gate does better: `wake_bounded`. -/
+theorem release_bounded (hn : n ≤ MAX_CPUS) (j : Fin n) (b : Nat)
+    {σ : Trace n} {c : Nat} (hr : Reach prog (init n) s)
+    (ha : Awaited prog (fun s => (272 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 555) ∧
+      (s.cpu j).l "l" = b) (LAw j) s σ c) :
+    c ≤ LEND_WAIT n (s.g "cls" b + 1) + LEND_SECTION_MAX n (s.g "cls" b + 1) := by
+  by_cases hP : (272 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 555) ∧ (s.cpu j).l "l" = b
+  · refine (ranked hn j _ (fun _ h => Or.inr (Or.inr (by omega)))).bound hr ?_ ha
+    unfold LMeas
+    rw [← hP.2]
+    exact rank_rel_le hn hr j hP.1
+  · have := ha.zero_of_done hP; omega
+
+/-! ### A release that keeps or retakes the gate -/
+
+/-- The walk's term in the rank of a release that has not reached the
+pop's side: a constant of its lock while it stands before the
+retake's test. -/
+noncomputable def preHop (n : Nat) (s : Sys n) (c : Cpu) : Nat :=
+  if c.pc ≤ 319 then hopG n (s.g "cls" (c.l "l") + 1) + failB n (s.g "cls" (c.l "l") + 1) else 0
+
+/-- A release of `b` from its clear of the owner word that has not
+lost: before the test that parts the losing release from the pop
+(272 to 312), or on the pop's side to its wake (461 to 547). A
+release that loses its retake leaves this at 313. -/
+def keepP (j : Fin n) (b : Nat) (s : Sys n) : Prop :=
+  ((272 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 312) ∨ (461 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 547)) ∧
+    (s.cpu j).l "l" = b
+
+/-- The rank less the walk it may yet make. -/
+def KMeas (j : Fin n) (s : Sys n) (r : Nat) : Prop :=
+  rank DEPTH s (s.cpu j) ≤ r + preHop n s (s.cpu j)
+
+/-- The only step from before the test to the pop's side is 312's,
+to 461, and none leads back. -/
+def crossOK (p : Nat) (ins : Instr) : Bool :=
+  (!(rg 272 312 p || rg 461 547 p) || execOK ins) &&
+  (ins.nextPcs p).all fun q =>
+    (!(rg 272 312 p && rg 461 547 q) || (p == 312 && q == 461)) &&
+    !(rg 461 547 p && rg 272 312 q)
+
+theorem tblCross : allPcs progL.1 598 (fun _ => false) crossOK = true := by
+  decide +kernel
+
+theorem st_at_312 : st 312 = 190 := by decide +kernel
+theorem st_at_461 : st 461 = 189 := by decide +kernel
+theorem st_wait_rel : ∀ p, p < 598 → 290 ≤ p → st p ≤ 205 := by decide +kernel
+
+theorem keep_pos (j : Fin n) (b : Nat) {m : Nat} (hp : keepP j b s) (hm : KMeas j s m) :
+    0 < m := by
+  unfold KMeas at hm
+  have hge := rank_ge_own DEPTH s (s.cpu j)
+  unfold keepP at hp
+  by_cases h : (s.cpu j).pc ≤ 319
+  · have hst := st_pos (s.cpu j).pc (by omega) (busyB_iff.2 (Or.inr (Or.inr (by omega))))
+    rw [own_pre (by omega)] at hge
+    simp only [preHop, h, ↓reduceIte] at hm
+    omega
+  · have := rank_pos DEPTH s (c := s.cpu j) (Or.inr (Or.inr (by omega)))
+    simp only [preHop, h, ↓reduceIte] at hm; omega
+
+theorem ranked_keep (hn : n ≤ MAX_CPUS) (j : Fin n) (b : Nat) :
+    Ranked prog (init n) (keepP j b) (LAw j) (KMeas j) where
+  pos := fun _ hp hm => keep_pos j b hp hm
+  step := by
+    intro s m k v hr hp hm hp'
+    have hI := inv_reach hr
+    have hpos := keep_pos j b hp hm
+    have hpc := hp.1
+    have hpc' := hp'.1
+    have hb : busyP (s.cpu j).pc := Or.inr (Or.inr (by omega))
+    obtain ⟨h1, h2⟩ := rank_step hn hr k v DEPTH j hb
+    unfold KMeas at hm ⊢
+    by_cases hk : preHop n (step prog s k v) ((step prog s k v).cpu j) = preHop n s (s.cpu j)
+    · rw [hk]
+      by_cases haw : LAw j s k
+      · have := h2 haw
+        exact ⟨m - 1, by omega, by omega, fun _ => by omega⟩
+      · exact ⟨m, Nat.le_trans h1 hm, Nat.le_refl _, fun a => absurd a haw⟩
+    · -- the walk's term went: the step is 312's, to the pop's side
+      have hkj : k = j := Classical.byContradiction fun hne => hk (by
+        rw [step_other k j v (fun e => hne e.symm)]
+        unfold preHop
+        rw [busy_keeps_cls hI k j v hb])
+      subst hkj
+      obtain ⟨ins, hi, ho⟩ := allPcs_get tblCross (p := (s.cpu k).pc) (by omega) rfl
+      rw [← progL.2] at hi
+      simp only [crossOK, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+        rg, decide_eq_true_eq, decide_eq_false_iff_not, beq_iff_eq, Bool.and_eq_false_iff,
+        Bool.or_eq_false_iff] at ho
+      obtain ⟨hek, hq⟩ := ho
+      have hek' : execOK ins = true := by
+        rcases hek with hek | hek
+        · omega
+        · exact hek
+      have hstep := step_execOK (s := s) (k := k) (v := v) hi hek'
+      have hmem := Wait.exec_pc_mem s.g (s.cpu k) v ins
+      have hq' := hq _ hmem
+      have hcpu : (step prog s k v).cpu k = (execInstr s.g (s.cpu k) v ins).2 := by
+        rw [hstep]; simp only [upd_same]
+      rw [← hcpu] at hq'
+      have hcross : (s.cpu k).pc = 312 ∧ ((step prog s k v).cpu k).pc = 461 := by
+        by_cases e1 : (s.cpu k).pc ≤ 312
+        · by_cases e2 : ((step prog s k v).cpu k).pc ≤ 312
+          · exfalso; apply hk
+            unfold preHop
+            simp only [show ((step prog s k v).cpu k).pc ≤ 319 by omega,
+              show (s.cpu k).pc ≤ 319 by omega, ↓reduceIte]
+            rw [hp'.2, ← hp.2, busy_keeps_cls hI k k v hb]
+          · omega
+        · by_cases e2 : ((step prog s k v).cpu k).pc ≤ 312
+          · omega
+          · exfalso; apply hk
+            unfold preHop
+            simp only [show ¬ ((step prog s k v).cpu k).pc ≤ 319 by omega,
+              show ¬ (s.cpu k).pc ≤ 319 by omega, ↓reduceIte]
+      have hnu' : ¬ unserved (step prog s k v).g ((step prog s k v).cpu k) := fun u => by
+        have := u.1; unfold waitP at this; omega
+      have hown' : own n (step prog s k v) ((step prog s k v).cpu k) = 189 := by
+        rw [own_rel (by omega)]
+        simp [hcross.2, st_at_461, kC, kD, kS, kP, tBest, tScan, tSpin, tPre]
+      have hge := rank_ge_own DEPTH s (s.cpu k)
+      rw [own_pre (by omega)] at hge
+      simp only [hcross.1, st_at_312, kS, kP, tSpin, tPre] at hge
+      simp only [preHop, show (s.cpu k).pc ≤ 319 by omega, ↓reduceIte] at hm
+      refine ⟨m - 1, ?_, by omega, fun _ => by omega⟩
+      rw [rank_served hnu', hown']
+      simp only [preHop, show ¬ ((step prog s k v).cpu k).pc ≤ 319 by omega, ↓reduceIte]
+      simp at hge
+      omega
+
+/-- **A release that keeps or retakes the gate makes its wake within
+`LEND_WAIT n (cls[b] + 1) + LEND_POP`**: from after its clear of the
+owner word through its wake's compare-and-swap, those it awaits take
+at most that many steps, the first family's bound in form. NOT OF A
+RELEASE THAT LOST ITS RETAKE: that one leaves `keepP` at 313, makes
+no wake, and is bounded by `release_bounded`. -/
+theorem wake_bounded (hn : n ≤ MAX_CPUS) (j : Fin n) (b : Nat)
+    {σ : Trace n} {c : Nat} (hr : Reach prog (init n) s)
+    (ha : Awaited prog (keepP j b) (LAw j) s σ c) :
+    c ≤ LEND_WAIT n (s.g "cls" b + 1) + LEND_POP := by
+  by_cases hP : keepP j b s
+  · refine (ranked_keep hn j b).bound hr ?_ ha
+    have hI := inv_reach hr
+    have hPl := ple_reach hr
+    have hpc := hP.1
+    unfold KMeas
+    rw [← hP.2]
+    by_cases r1 : (s.cpu j).pc ≤ 289
+    · have hu : ¬ unserved s.g (s.cpu j) := fun u => by
+        have := u.1; unfold waitP at this; omega
+      have hst := st_le (s.cpu j).pc (by omega)
+      have e3 : kS (s.cpu j).pc = 0 := by unfold kS; (repeat' split) <;> omega
+      have e4 : kP (s.cpu j).pc = 1 := by unfold kP; (repeat' split) <;> omega
+      rw [rank_served hu, own_pre (by omega), e3, e4, tSpin_zero, tPre_one]
+      simp only [preHop, show (s.cpu j).pc ≤ 319 by omega, ↓reduceIte]
+      unfold LEND_POP LEND_SCAN LVL
+      have hNP : NPRIO = 4 := rfl
+      omega
+    by_cases r2 : (s.cpu j).pc ≤ 294
+    · have hw : waitP (s.cpu j).pc := by unfold waitP; omega
+      have hwc : wch (s.cpu j) = s.g "cls" ((s.cpu j).l "l") + 1 := by
+        rw [wch_own (by unfold hopP; omega), (hI.cpu j).chB (Or.inr (by omega))]
+        exact (hI.cpu j).ocK (by omega)
+      have hst' := st_wait_rel (s.cpu j).pc (by omega) (by omega)
+      have e4 : kP (s.cpu j).pc = 0 := by unfold kP; (repeat' split) <;> omega
+      have hS := tSpin_le (kS (s.cpu j).pc) s.g (s.cpu j)
+      have hsum : (if unserved s.g (s.cpu j) then cpuSum s.cpu (cost n s.g (rank NCLASS s)
+          (wch (s.cpu j)) ((s.cpu j).l "tk")) else 0) ≤
+          LEND_WAIT n (s.g "cls" ((s.cpu j).l "l") + 1) := by
+        split
+        · rw [hwc]
+          exact cpuSum_le_mul (fun k => cost_le hI hPl (fun hk => rank_le hn hr NCLASS k _ hk))
+        · exact Nat.zero_le _
+      show rank (NCLASS + 1) s (s.cpu j) ≤ _
+      rw [rank_succ, own_pre (by omega), e4, tPre_zero]
+      simp only [preHop, show (s.cpu j).pc ≤ 319 by omega, ↓reduceIte]
+      unfold LEND_POP LEND_SCAN LVL
+      have hNP : NPRIO = 4 := rfl
+      omega
+    by_cases r3 : (s.cpu j).pc ≤ 312
+    · have hu : ¬ unserved s.g (s.cpu j) := fun u => by
+        have := u.1; unfold waitP at this; omega
+      have hst := st_rel (s.cpu j).pc (by omega) (by omega)
+      have e3 : kS (s.cpu j).pc = 0 := by unfold kS; (repeat' split) <;> omega
+      have e4 : kP (s.cpu j).pc = 0 := by unfold kP; (repeat' split) <;> omega
+      rw [rank_served hu, own_pre (by omega), e3, e4, tSpin_zero, tPre_zero]
+      simp only [preHop, show (s.cpu j).pc ≤ 319 by omega, ↓reduceIte]
+      unfold LEND_POP
+      omega
+    · have hu : ¬ unserved s.g (s.cpu j) := fun u => by
+        have := u.1; unfold waitP at this; omega
+      rw [rank_served hu]
+      have := own_pop_le (n := n) hPl j (by omega)
+      simp only [preHop, show ¬ (s.cpu j).pc ≤ 319 by omega, ↓reduceIte]
+      omega
+  · have := ha.zero_of_done hP; omega
+
 /-! ### The move (`move_bounded`) -/
 
 def LEND_MOVE : Nat := 24
@@ -1607,6 +1906,10 @@ theorem woken_within_best (hn : n ≤ MAX_CPUS) (l τ : Nat)
 #guard_msgs in #print axioms wait_bounded
 /-- info: 'Concurrency.GateLock2.pop_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms pop_bounded
+/-- info: 'Concurrency.GateLock2.release_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms release_bounded
+/-- info: 'Concurrency.GateLock2.wake_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms wake_bounded
 /-- info: 'Concurrency.GateLock2.move_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms move_bounded
 /-- info: 'Concurrency.GateLock2.awaited_exists' depends on axioms: [propext, Classical.choice, Quot.sound] -/
