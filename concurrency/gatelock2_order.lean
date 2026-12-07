@@ -34,6 +34,14 @@ second the first with every pc moved by 219
 `staleHop2_step_other`, `staleHop2_at_423`). The argument at the
 read is the same: the releaser holds its own lock's chain as a
 release where the enroller holds it in the block path.
+
+HOW THE SECOND WALK'S STATEMENTS WERE MADE. By the map of pcs, and
+read against the listing: the 142 instructions at 318 to 459 are
+those at 99 to 240, one for one, the only difference the jump
+targets, each moved by 219 (compared instruction by instruction,
+no mismatch). A clause at p + 219 is so the same clause at the same
+instruction. What the map cannot know, what holds on entry and
+what is of the caller, was read and not mapped.
 -/
 
 set_option warningAsError true

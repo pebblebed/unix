@@ -1673,8 +1673,19 @@ the lock's own words and locals) and its one check of the bodies,
   its sleep at its own level, is of the enroller alone: the losing
   release does not sleep. NOT SAID here: that the losing release
   leaves its lock lent to somebody.
-  NOT PROVED of it: the rest of lending (counts, the busy and
-  level layers), the bounds, and the waiter's counts
+  When a release leaves nobody enrolled, and the counts, PROVED
+  of it (gatelock2_none.lean: `enrolled_queued`, `einv_reach`,
+  `scan_finds`; gatelock2_count.lean: `cnt_reach`,
+  `lends_counted`, `counts_exact`, `epri_covers`, `hop_covers`,
+  `recycle_clean_loans`): gatelock.lean's statements. A record
+  that lends is counted at its thread and level; the counts are
+  exact where no chain lock is held; the effective priority
+  computed from them covers every record lending to the thread.
+  The losing release's walk adds to the counts as the enroller's
+  does. The first two of the counts' statements are run at every
+  step (gatelock2_sim.py, C:, C=:).
+  NOT PROVED of it: the rest of lending (the busy and level
+  layers), the bounds, and the waiter's counts
   (`WaiterPassed`, `WaiterBounded`, `LostBounded`, `BacksOnce`,
   `BacksAcquire`, `LendsBounded`). Pieces four (but for whom a gate
   names) to seven above are of gatelock.lean's listing and say

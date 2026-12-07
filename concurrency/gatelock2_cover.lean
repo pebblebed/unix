@@ -30,6 +30,14 @@ what it lends at its own lock it lends as at any lock it stands at
 (`good`, from 392), at the best level it found on that lock's
 queue. That its lock is left lent to somebody when it leaves is
 the busy layer's to say, not this one's.
+
+HOW THE SECOND WALK'S STATEMENTS WERE MADE. By the map of pcs, and
+read against the listing: the 142 instructions at 318 to 459 are
+those at 99 to 240, one for one, the only difference the jump
+targets, each moved by 219 (compared instruction by instruction,
+no mismatch). A clause at p + 219 is so the same clause at the same
+instruction. What the map cannot know, what holds on entry and
+what is of the caller, was read and not mapped.
 -/
 
 set_option warningAsError true
