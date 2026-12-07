@@ -1707,8 +1707,24 @@ the lock's own words and locals) and its one check of the bodies,
   (gatelock2_sim.py, `busy`: B:; `busylit`, the release on its way
   left out, fails). NOT SAID by them: the level a record lends at
   (the level layer's).
-  NOT PROVED of it: the rest of lending (the level layer and the
-  whole), the bounds, and the waiter's counts
+  The level a record lends at, PROVED of it
+  (gatelock2_level.lean: `lvl_reach`, `level_covers`,
+  `level_quiet`, `pop_takes_best`, `walk_scanned`,
+  `walk_scanned2`, `release_scanned`): gatelock.lean's
+  statements. With no chain lock held on a lock's chain, a record
+  that lends, lends at least the level of every thread enrolled
+  on the lock and past the store of its level; a release pops the
+  best sleeper. `level_covers` says the same with no window open
+  on the lock, and its two windows (a walk that has not finished
+  lending where it stands; a walk that has raised a sleeper and
+  does not yet stand at the sleeper's lock) are said of EITHER
+  walk: the losing release raises the gate's thread when it hops.
+  Run at every step (gatelock2_sim.py, `level`: L:; `levlit`,
+  without the losing walk's windows, fails on the schedule
+  `losthop` and on no random run made; `poplit`, `scanlit`,
+  `quietlit` fail).
+  NOT PROVED of it: the whole of lending (the three layers
+  joined), the bounds, and the waiter's counts
   (`WaiterPassed`, `WaiterBounded`, `LostBounded`, `BacksOnce`,
   `BacksAcquire`, `LendsBounded`). Pieces four (but for whom a gate
   names) to seven above are of gatelock.lean's listing and say
