@@ -554,6 +554,8 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   nextKind  : (41 ≤ c.pc ∧ c.pc ≤ 90) → (c.l "next" = 0 ∨ c.l "next" = c.id + 1 ∨ isWorker (c.l "next"))
   nextKindG : (91 ≤ c.pc ∧ c.pc ≤ 117) → (g "next" c.id = c.id + 1 ∨ isWorker (g "next" c.id))
 
+variable {n : Nat}
+
 structure Inv (s : Sys n) : Prop where
   ids   : ∀ c, (s.cpu c).id = c.val
   cpu   : ∀ c, CpuOK s.g (s.cpu c)
@@ -585,7 +587,7 @@ structure Inv (s : Sys n) : Prop where
   -- every CPU index is an idle id below the workers
   small : n ≤ NCPU
 
-variable {n : Nat} {s : Sys n}
+variable {s : Sys n}
 
 /-! ## What the invariant yields -/
 

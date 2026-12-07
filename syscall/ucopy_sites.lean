@@ -661,7 +661,7 @@ def WrapInv (c : Cpu) : Prop := Arch.UaccessWrap.InvCpu c ∧ WrapExit c
 
 set_option maxHeartbeats 16000000 in
 set_option maxRecDepth 100000 in
-theorem wrapInv_step_cpu (s : Sys n) (c : Fin n) (v : Nat) (h : ∀ c, WrapInv (s.cpu c)) :
+theorem wrapInv_step_cpu {n : Nat} (s : Sys n) (c : Fin n) (v : Nat) (h : ∀ c, WrapInv (s.cpu c)) :
     WrapInv ((step Arch.UaccessWrap.prog s c v).cpu c) := by
   have hi := h c
   by_cases hlt : (s.cpu c).pc < 36

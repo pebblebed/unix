@@ -541,7 +541,7 @@ theorem coverFlag : ∀ p, p < 284 →
 /-- A step of `d` sets `popFlag` only at the pop of its queue's round
 (`pc = 173`): of one step from any state with its pc in the program
 and its saved contexts at the entry. -/
-theorem flag_own_of (hlt : (s.cpu d).pc < 284) (hsv : SavedAt s) (v : Nat)
+theorem flag_own_of {d : Fin n} (hlt : (s.cpu d).pc < 284) (hsv : SavedAt s) (v : Nat)
     (pin : Bool) (h1 : popFlag pin ((step prog s d v).cpu d) = 1) :
     ((s.cpu d).pc = 173 ∧ willClaim pin (s.cpu d)) ∨ popFlag pin (s.cpu d) = 1 := by
   have hf : 174 ≤ ((step prog s d v).cpu d).pc ∧ ((step prog s d v).cpu d).pc ≤ 180 ∧

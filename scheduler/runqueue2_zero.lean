@@ -67,6 +67,8 @@ macro "zclose" : tactic => `(tactic| first
   | (simp_all [Store.set_def, upd_apply]; done)
   | (split <;> simp_all [Store.set_def, upd_apply]; done))
 
+variable {n : Nat}
+
 /-- From the first store's side of the level test the requeue goes
 only to its return of 1. -/
 theorem dirty_step (s : Sys n) (k : Fin n) (v : Nat)

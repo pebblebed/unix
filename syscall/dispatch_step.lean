@@ -21,6 +21,8 @@ set_option linter.unusedSimpArgs false
 namespace Syscall.Dispatch
 open Model
 
+variable {n : Nat}
+
 /-- `USER_TOP`, as dispatch.lean's clauses write it (a local notation
 there, so it is repeated here). -/
 local notation "T" => (140737488355328 : Nat)

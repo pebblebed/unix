@@ -1040,6 +1040,8 @@ structure HoldOK (g : Store) (L : Nat → List Nat) (c : Cpu) : Prop where
   keeps every other CPU off the two words (sleepq_tso.lean). -/
   mvOn : 304 ≤ c.pc ∧ c.pc ≤ 306 → c.l "nc" ∈ L (c.l "j")
 
+variable {n : Nat}
+
 /-- The lists, `L q` lock `q`'s, and how their words say it, but for
 the words a lock holder's views (`V`) say lag. -/
 structure CL (g : Store) (L : Nat → List Nat) (V : Fin n → View) : Prop where

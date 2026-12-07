@@ -1623,7 +1623,7 @@ theorem Inv.loadXUn (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 56) :
   sp_close hp
 
 /-- After `k` writes an entry of its own page: no other CPU's pages change. -/
-theorem other_pte {g : Store} {id a w : Nat} (c : Fin n) (hid : (s.cpu c).id ≠ id) (ha : a = pg id ((s.cpu k).l "i"))
+theorem other_pte {k : Fin n} {g : Store} {id a w : Nat} (c : Fin n) (hid : (s.cpu c).id ≠ id) (ha : a = pg id ((s.cpu k).l "i"))
     (hi : (s.cpu k).l "i" < 4) :
     ∀ j, j < 4 → (g.set "pte" a w) "pte" (pg (s.cpu c).id j) = g "pte" (pg (s.cpu c).id j) := by
   intro j hj

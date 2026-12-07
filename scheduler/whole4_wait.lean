@@ -234,11 +234,12 @@ t. Each change of its owner accounts for one core_drop. A final incomplete
 release may already have done some work before the owner word changes. -/
 inductive QueueDrops (q t : Nat) : Sys n → Trace n → Nat → Nat → Prop where
   | nil (s) : QueueDrops q t s [] 0 0
-  | partialDrop {s : Sys n} : s.g "lk_owner" q ≤ t → DropPrefix p m → QueueDrops q t s [] p m
-  | same {s : Sys n} {k : Fin n} {v : Nat} :
+  | partialDrop {p m : Nat} {s : Sys n} : s.g "lk_owner" q ≤ t → DropPrefix p m → QueueDrops q t s [] p m
+  | same {σ : Trace n} {p m : Nat} {s : Sys n} {k : Fin n} {v : Nat} :
       (step prog s k v).g "lk_owner" q = s.g "lk_owner" q →
       QueueDrops q t (step prog s k v) σ p m → QueueDrops q t s ((k, v) :: σ) p m
-  | release {s : Sys n} {k : Fin n} {v : Nat} : s.g "lk_owner" q ≤ t →
+  | release {p m : Nat} {σ : Trace n} {restP restM : Nat}
+      {s : Sys n} {k : Fin n} {v : Nat} : s.g "lk_owner" q ≤ t →
       (step prog s k v).g "lk_owner" q = s.g "lk_owner" q + 1 → DropPrefix p m →
       QueueDrops q t (step prog s k v) σ restP restM →
       QueueDrops q t s ((k, v) :: σ) (p + restP) (m + restM)

@@ -130,7 +130,7 @@ namespace Model
 
 /-! ## Store buffers, drained -/
 
-theorem upd_self [DecidableEq α] (f : α → β) (a : α) : upd f a (f a) = f := by
+theorem upd_self {α : Sort _} {β : Sort _} [DecidableEq α] (f : α → β) (a : α) : upd f a (f a) = f := by
   funext x; by_cases h : x = a <;> simp [upd_apply, h]
 
 theorem Store.set_comm (g : Store) (n n' : String) (i i' v v' : Nat) (h : ¬(n = n' ∧ i = i')) :
@@ -186,6 +186,8 @@ theorem bufDrain_at (b : Buf) (g : Store) (n : String) (i : Nat)
     have := h e (List.mem_cons_self ..)
     have h' : ¬(n = e.1 ∧ i = e.2.1) := fun hh => this ⟨hh.1.symm, hh.2.symm⟩
     simp [Store.set_def, h']
+
+variable {n : Nat}
 
 /-- Memory after every CPU's buffer has drained, in CPU order. -/
 def drainAll (g : Store) (buf : Fin n → Buf) : Store :=
@@ -1234,13 +1236,13 @@ theorem inv_init (n : Nat) : Inv (init n) := by
   · simp [InvCpu, init, holding, freshCur, inCrit]
   · simp [init, holding] at hi
 
-theorem InvCpu.next_succ {c : Cpu} (h : InvCpu owner next c) :
+theorem InvCpu.next_succ {owner next : Nat} {c : Cpu} (h : InvCpu owner next c) :
     InvCpu owner (next + 1) c := by
   obtain ⟨hH, hF, hC⟩ := h
   refine ⟨fun hh => ?_, hF, hC⟩
   have := hH hh; omega
 
-theorem InvCpu.owner_succ {c : Cpu} (h : InvCpu owner next c)
+theorem InvCpu.owner_succ {owner next : Nat} {c : Cpu} (h : InvCpu owner next c)
     (hne : holding c.pc → c.l "t" ≠ owner) :
     InvCpu (owner + 1) next c := by
   obtain ⟨hH, hF, hC⟩ := h

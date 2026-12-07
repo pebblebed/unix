@@ -4709,6 +4709,8 @@ def InvCpu (c : Cpu) : Prop :=
   (2221 ≤ c.pc ∧ c.pc ≤ 2226 → c.l "n" ≤ 128) ∧
   (c.pc = siteConnNameIn → c.l "n" ≤ 512 ∧ c.l "p" + c.l "n" ≤ T)
 
+variable {n : Nat}
+
 def Inv (s : Sys n) : Prop := ∀ c, InvCpu (s.cpu c)
 
 set_option maxRecDepth 100000 in

@@ -81,7 +81,7 @@ inductive Extra (q : Nat) (s : Sys n) (k : Fin n) (v : Nat) : Nat → Prop where
   | same (owner : (step prog s k v).g "lk_owner" q = s.g "lk_owner" q) :
       Extra q s k v (if !recorded (s.cpu k).pc && recorded ((step prog s k v).cpu k).pc
                      then recordPath.length else 0)
-  | release (advance : (step prog s k v).g "lk_owner" q = s.g "lk_owner" q + 1)
+  | release {p m : Nat} (advance : (step prog s k v).g "lk_owner" q = s.g "lk_owner" q + 1)
       (drop : QueueDropPrefix p m) : Extra q s k v (dropCost p m)
 
 /-- A checked trace after ticket issue. A hit counts the underlying
@@ -89,11 +89,13 @@ Whole4 instruction once. Its extra work may be a slice of the attached
 checker block, so a bound also covers a boundary inside that block. -/
 inductive CheckedTrace (q t : Nat) : Sys n → Trace n → Nat → Nat → Prop where
   | nil (s) : CheckedTrace q t s [] 0 0
-  | hit {s : Sys n} {k : Fin n} {v : Nat} : pending q t s → serving q s k →
+  | hit {full charged : Nat} {σ : Trace n} {base extra : Nat}
+      {s : Sys n} {k : Fin n} {v : Nat} : pending q t s → serving q s k →
       Extra q s k v full → charged ≤ full →
       CheckedTrace q t (step prog s k v) σ base extra →
       CheckedTrace q t s ((k,v) :: σ) (base + 1) (extra + charged)
-  | miss {s : Sys n} {k : Fin n} {v : Nat} : pending q t s → ¬ serving q s k →
+  | miss {σ : Trace n} {base extra : Nat}
+      {s : Sys n} {k : Fin n} {v : Nat} : pending q t s → ¬ serving q s k →
       CheckedTrace q t (step prog s k v) σ base extra →
       CheckedTrace q t s ((k,v) :: σ) base extra
 

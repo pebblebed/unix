@@ -209,6 +209,8 @@ def droot (c : Cpu) : Nat :=
   if (19 ≤ c.pc ∧ c.pc ≤ 24) ∨ c.pc = 26 then c.l "cur"
   else if c.pc = 25 then c.l "nxt" else 0
 
+variable {n : Nat}
+
 def Succ (s : Sys n) (a b : Nat) : Prop :=
   (s.g "next" a ≠ PENDING ∧ s.g "next" a = b) ∨
   (s.g "next" a = PENDING ∧ ∃ c, linkTo (s.cpu c) a b)
@@ -323,12 +325,12 @@ structure Inv (s : Sys n) : Prop where
 @[simp] theorem g_head_state : ("head" = "state") = False := by decide
 @[simp] theorem g_head_next : ("head" = "next") = False := by decide
 
-theorem preparing_pc {c : Cpu} (h : preparing c τ) : c.pc = 12 ∨ c.pc = 13 ∨ c.pc = 14 := by
+theorem preparing_pc {τ : Nat} {c : Cpu} (h : preparing c τ) : c.pc = 12 ∨ c.pc = 13 ∨ c.pc = 14 := by
   unfold preparing at h; omega
-theorem linking_pc {c : Cpu} (h : linking c τ) : c.pc = 15 := h.2
-theorem pushing_pc {c : Cpu} (h : pushing c τ) : 12 ≤ c.pc ∧ c.pc ≤ 15 := by
+theorem linking_pc {τ : Nat} {c : Cpu} (h : linking c τ) : c.pc = 15 := h.2
+theorem pushing_pc {τ : Nat} {c : Cpu} (h : pushing c τ) : 12 ≤ c.pc ∧ c.pc ≤ 15 := by
   unfold pushing preparing linking at h; omega
-theorem pushing_t {c : Cpu} (h : pushing c τ) : c.l "t" = τ := by
+theorem pushing_t {τ : Nat} {c : Cpu} (h : pushing c τ) : c.l "t" = τ := by
   unfold pushing preparing linking at h; rcases h with h | h <;> exact h.1
 
 theorem PENDING_gt : NTHREADS < PENDING := by decide

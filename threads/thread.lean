@@ -148,6 +148,8 @@ WAKING. -/
 def stOK (c : Cpu) : Prop :=
   (c.pc = 12 ∨ c.pc = 14 ∨ c.pc = 15) → (c.l "st" = RUNNABLE ∨ c.l "st" = BLOCKED)
 
+variable {n : Nat}
+
 structure J (s : Sys n) : Prop where
   ids  : ∀ c, (s.cpu c).id = c.val
   ownS : ∀ c τ, owns (s.cpu c) τ → s.g "state" τ = RUNNING
@@ -176,9 +178,9 @@ structure J (s : Sys n) : Prop where
 @[simp] theorem state_current : ("state" = "current") = False := by decide
 @[simp] theorem current_state : ("current" = "state") = False := by decide
 
-theorem owns_pc {c : Cpu} (h : owns c τ) : c.pc = 6 ∨ (7 ≤ c.pc ∧ c.pc ≤ 15) := by
+theorem owns_pc {τ : Nat} {c : Cpu} (h : owns c τ) : c.pc = 6 ∨ (7 ≤ c.pc ∧ c.pc ≤ 15) := by
   unfold owns at h; omega
-theorem wakes_pc {c : Cpu} (h : wakes c τ) : c.pc = 19 ∨ c.pc = 20 := by
+theorem wakes_pc {τ : Nat} {c : Cpu} (h : wakes c τ) : c.pc = 19 ∨ c.pc = 20 := by
   unfold wakes at h; omega
 
 theorem j_init (n : Nat) : J (init n) where

@@ -69,6 +69,8 @@ structure DL (g : Store) (Q : Nat → List Nat) (X : Ex) : Prop where
   ofMem  : ∀ τ, g "qof" τ ≠ 0 → ¬ X.unl τ →
              g "qlv" τ < NPRIO ∧ τ ∈ Q ((g "qof" τ - 1) * NPRIO + g "qlv" τ)
 
+variable {n : Nat}
+
 /-- The excuses of runqueue2's own program: some CPU plays the role. -/
 def roleEx (s : Sys n) : Ex where
   stale := fun i => ∃ c, stale (s.cpu c) i

@@ -80,6 +80,8 @@ def execT (g : Store) (b : Buf) (c : Cpu) (v : Nat) : Instr → Store × Buf × 
   | .label _    => (g, b, { c with pc := c.pc + 1 })
   | .prim _     => (g, b, { c with pc := c.pc + 1 })
 
+variable {n : Nat}
+
 /-- CPU `i` executes its next instruction. -/
 def stepT (prog : List Instr) (s : SysT n) (i : Fin n) (v : Nat) : SysT n :=
   match prog[(s.cpu i).pc]? with

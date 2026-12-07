@@ -45,7 +45,7 @@ structure RMap where
   φ : Nat → Nat
 
 namespace RMap
-variable (m : RMap)
+variable (m : RMap) {n : Nat}
 
 def store (g : Store) : Store := fun w i => if m.keepW w then g w i else 0
 def locals (l : String → Nat) : String → Nat := fun x => if m.keepL x then l x else 0
@@ -112,6 +112,8 @@ theorem projS_projS (s : Sys n) : m.projS (m.projS s) = m.projS s := by
   simp [projS, store_idem, proj_proj, projT_projT]
 
 end RMap
+
+variable {n : Nat}
 
 /-! ## What an instruction reads and writes, against a map -/
 

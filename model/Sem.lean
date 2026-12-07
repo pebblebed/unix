@@ -68,6 +68,8 @@ a weaker model exists.
 
 namespace Model
 
+variable {α : Sort _} {β : Sort _}
+
 /-- A finite map update without Mathlib. -/
 def upd [DecidableEq α] (f : α → β) (a : α) (b : β) : α → β :=
   fun x => if x = a then b else f x
@@ -169,6 +171,8 @@ def execInstr (g : Store) (c : Cpu) (v : Nat) : Instr → Store × Cpu
   -- table; here they are no-ops so execInstr stays total.
   | .switch _ _ => (g, { c with pc := c.pc + 1 })
   | .ctxinit _ _ => (g, { c with pc := c.pc + 1 })
+
+variable {n : Nat}
 
 /-- CPU `i` takes one step with environment value `v`. A CPU whose pc
 is off the end is halted and the system is unchanged. -/
