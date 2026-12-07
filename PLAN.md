@@ -713,7 +713,7 @@ Linear and `doc/plan-board.html`):
    thread in the losing release's walk) and on it W1 to W3
    PROVED, `waiter_handed`, `waiter_wakes`, `waiter_exit`,
    no hypothesis beyond reachability on 8 CPUs. Lending,
-   six of eight layers: `e5df270`, `lends_to_cand`, a
+   PROVED, all eight layers: `e5df270`, `lends_to_cand`, a
    record lends only to a candidate of its lock (the losing
    release does not lend its own lock's record to itself);
    `c970440`, the lock order and the walk's ascent, of
@@ -727,11 +727,29 @@ Linear and `doc/plan-board.html`):
    chain, or a chain holder has not finished; run word for
    word on the simulator first, failing without the second;
    `10074c3` added `own_lent2` and widened
-   `enrolled_queued` for it). The two walks are the same
-   142 instructions, jumps moved by 219. Not yet: the rest
-   of lending (level next, its statements to be run before
-   proof; then the whole), bounds, progress, W4 to W5', C1
-   to C3.
+   `enrolled_queued` for it); `9a48176`, level
+   (`level_covers`, `level_quiet`, `pop_takes_best`: a
+   record that lends, lends at least every sleeper's level
+   outside two stated windows of either walk, and a release
+   pops the best sleeper; run word for word first, failing
+   without the losing walk's part of the windows);
+   `282d7a9`, the whole (`cover_whole`, `cover_gate`,
+   `cover_owner`, word for word the old lock's: with no
+   chain lock held on a lock's chain and no release
+   clearing, a lock with a sleeper lends at that sleeper's
+   level or better, and, nobody in transit, to the thread
+   at its gate). The two walks are the same 142
+   instructions, jumps moved by 219. The simulator's own
+   scheduler never ran a sleeper between its setting its
+   state and its letting the chain go: no check unsound,
+   random coverage thinner than said; to be fixed and the
+   long runs redone before W4 to W5' are proved. Not yet:
+   ranks and bounds (not a copy: the tables, `LEND_OWN`
+   and `LEND_HOP` are recomputed for 598 instructions, and
+   the release's bound is expected to change in kind, a
+   losing release walking and waiting a hop at a time; its
+   form comes to the owner before proof), progress, W4 to
+   W5', C1 to C3.
    CHECKPOINT reached 2026-12-05: 4 to 7 days left by its
    figure, one new argument a layer where the losing
    release differs from an enroller; the proof pieces, HELD
