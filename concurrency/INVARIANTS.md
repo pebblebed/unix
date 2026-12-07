@@ -1688,8 +1688,27 @@ the lock's own words and locals) and its one check of the bodies,
   The losing release's walk adds to the counts as the enroller's
   does. The first two of the counts' statements are run at every
   step (gatelock2_sim.py, C:, C=:).
-  NOT PROVED of it: the rest of lending (the busy and level
-  layers), the bounds, and the waiter's counts
+  A lock with a thread enrolled lends or is being worked on,
+  PROVED of it (gatelock2_busy.lean: `lends_or_busy`,
+  `quiet_lends`, `hop_arrives`): gatelock.lean's statements, the
+  window of a walk that stands at a lock and has not lent said of
+  EITHER walk (`unWin`). With no chain lock held on a lock's chain
+  and no release of it clearing, a thread enrolled on it means its
+  record lends. Of the losing release, by clauses of the invariant
+  and not by a statement: WHILE A THREAD IS ENROLLED ON ITS LOCK
+  the gate names a thread or a release of the lock is clearing
+  (`busyR`); with nobody enrolled NOTHING IS SAID OF THE GATE (the
+  flag may be clear, and the thread that frees the gate then
+  leaves on its second look). Where it leaves its walk for the
+  wake's end (460) nobody is enrolled on its lock, or its walk
+  left the lock's record lending, or a release of the lock is
+  clearing; from there on the statement is kept with no clause of
+  that release. `lends_or_busy` is run at every step
+  (gatelock2_sim.py, `busy`: B:; `busylit`, the release on its way
+  left out, fails). NOT SAID by them: the level a record lends at
+  (the level layer's).
+  NOT PROVED of it: the rest of lending (the level layer and the
+  whole), the bounds, and the waiter's counts
   (`WaiterPassed`, `WaiterBounded`, `LostBounded`, `BacksOnce`,
   `BacksAcquire`, `LendsBounded`). Pieces four (but for whom a gate
   names) to seven above are of gatelock.lean's listing and say
