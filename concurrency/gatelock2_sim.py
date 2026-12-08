@@ -44,7 +44,7 @@
 #       [fl] [fllit] [fllow] [holdlit] [candlit] [busy] [busylit]
 #       [level] [levlit] [poplit] [scanlit] [quietlit] [levtight]
 #       [lose] [thin] [cover] [covlit] [owelit] [hplit]
-#       [w4pot] [w4potlit]
+#       [w4pot] [w4potlit] [moveup] [moveuplit]
 #       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
@@ -100,6 +100,16 @@
 #             Printed: `pot_judged`, the steps and waits judged;
 #             `pot_takes`, the takings by others among them.
 #   w4potlit  the same without the 1. MUST FAIL, at a taking.
+#   moveup    a walk moves a sleeper only to a BETTER level
+#             (concurrency/gatelock2_passed.lean's `MoveUp`), at
+#             every step (MU:), run before its proof: at the test
+#             before a move (210; 429 in the losing release's walk)
+#             `q` is the sleeper's level word; past the test won, to
+#             the reload of `q`, `p` is under that word; from there
+#             to the store of the new level `p < q`. Printed:
+#             `mu_judged`, the states that stood in a move.
+#   moveuplit the same asked also where the test was lost (212,
+#             431). MUST FAIL.
 #   ws        W1, W2 and W3 of gatelock2_ws.lean at every state
 #             and step, word for word (`LostAsleep`, `Handed`,
 #             `inHand`, `WaitsLost` by their pcs; `Handed` asked of
@@ -323,6 +333,8 @@ SCANLIT = 'scanlit' in OPTS
 LEVTIGHT = 'levtight' in OPTS
 QUIETLIT = 'quietlit' in OPTS
 LOSE = 'lose' in OPTS
+MOVEUPLIT = 'moveuplit' in OPTS
+MOVEUP = 'moveup' in OPTS or MOVEUPLIT
 COVLIT = 'covlit' in OPTS
 OWELIT = 'owelit' in OPTS
 HPLIT = 'hplit' in OPTS
@@ -931,6 +943,15 @@ def check(s, n, stats):
     if COVER:
         bad = check_cover(s, n, stats)
         if bad: raise Bad(bad)
+    if MOVEUP:
+        for k, c in enumerate(cpus):
+            pc = c['pc']; L = c['l']; p = L.get('p', 0); q = L.get('q', 0); tp = g.get(('tpri', L.get('o', 0)), 0)
+            if pc in (210, 429) and q != tp: raise Bad(f'MU: cpu {k} at {pc}: q {q}, tpri[o] {tp}')
+            if (pc in (211, 215, 216, 430, 434, 435) or (MOVEUPLIT and pc in (212, 431))) and not p < tp:
+                raise Bad(f'MU: cpu {k} at {pc}: p {p}, tpri[o] {tp}')
+            if 217 <= pc <= 238 or 436 <= pc <= 457:
+                if not p < q: raise Bad(f'MU: cpu {k} at {pc}: p {p}, q {q}')
+                stats['mu_judged'] = stats.get('mu_judged', 0) + 1
     if INVCL is not None:
         bad = gatelock2_regen.check_inv(s, n, INVCL)
         if bad: raise Bad('I: ' + bad)
@@ -1923,6 +1944,17 @@ def selftest():
     good = r.returncode == 0
     print(('ok   ' if good else 'BAD  ') + 'sched=w4hop w4pot: ' + r.stdout.strip().splitlines()[-2][:150])
     ok = ok and good
+    # A walk moves a sleeper only to a better level; asked also where
+    # the test before the move was lost, it fails.
+    r = subprocess.run(me + ['4', 'moveup', 'lose', 'n=8'], capture_output=True, text=True)
+    m = re.search(r'mu_judged=(\d+)', r.stdout)
+    good = r.returncode == 0 and m is not None and int(m.group(1)) >= 1000
+    print(('ok   ' if good else 'BAD  ') + f'moveup lose: states in a move judged: {m.group(1) if m else "?"}')
+    ok = ok and good
+    r = subprocess.run(me + ['8', 'moveuplit', 'lose', 'n=8'], capture_output=True, text=True)
+    good = r.returncode == 1 and 'MU: ' in r.stdout
+    print(('ok   ' if good else 'BAD  ') + 'moveuplit: ' + r.stdout.strip().splitlines()[0][:150])
+    ok = ok and good
     # The progress layer's three invariants hold of the listing, and
     # each of the three readings fails.
     r = subprocess.run(me + ['4', 'cover', 'n=8'], capture_output=True, text=True)
@@ -1965,7 +1997,7 @@ STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops
              'lw_walked', 'lw_hopped', 'lw_hops_max', 'plots', 'plots_done',
              'rel_keep_max', 'rel_lose_max', 'rel_lose_waits',
              'retaken', 'ret_a', 'ret_b', 'ret_c', 'ret_max',
-             'cov_owes', 'cov_gate', 'cov_rel', 'cov_com', 'pot_judged', 'pot_takes')
+             'cov_owes', 'cov_gate', 'cov_rel', 'cov_com', 'pot_judged', 'pot_takes', 'mu_judged')
 
 def main():
     if 'selftest' in OPTS: selftest()

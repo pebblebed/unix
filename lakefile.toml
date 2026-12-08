@@ -346,6 +346,7 @@ roots = [
   "concurrency.gatelock2_level", "concurrency.gatelock2_whole",
   "concurrency.gatelock2_rank", "concurrency.gatelock2_bound",
   "concurrency.gatelock2_progress",
+  "concurrency.gatelock2_passed", "concurrency.gatelock2_all",
   "concurrency.turnstile",
   "concurrency.turnstile2",
   "concurrency.turnstile2_inv",
