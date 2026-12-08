@@ -145,6 +145,19 @@ class DiffFilterTest(unittest.TestCase):
             "note: rounds 5\n",
         )
 
+    def test_own_keeps_timestamp_shaped_text(self):
+        # Only `ref` takes out "[ seconds.micro]" lines. This kernel
+        # prints none, so in `own` text of that shape is a program's
+        # and stays, whole lines and mid-line alike.
+        raw = (
+            "t: a\n"
+            "[    1.234567] a program's line, not a kernel's\n"
+            "t: b[    2.000000] and mid-line\n"
+            "t: c [12345.678901]\n"
+        )
+        out = self.mod["filter_log"]("own", raw)
+        self.assertEqual(out, raw)
+
     def test_cli_invocation_matches_run_sh(self):
         # Invoke filter.py as a subprocess the exact way test/diff/run.sh
         # does, including non-UTF-8 bytes handled via latin-1.

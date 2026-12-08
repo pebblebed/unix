@@ -41,7 +41,11 @@ OWN_RE = re.compile(
 # before each line of a record, or "[%5lu.%06lu]" before an empty line).
 # Matched only by its whole form, from "[ seconds.micro]" to its
 # newline, so program bytes before or after it are never eaten; a panic
-# prints many such lines and each is taken out in turn.
+# prints many such lines and each is taken out in turn. A program's own
+# text of that shape ("[12.345678]" and then a space or the newline)
+# would go with it, to its newline: no differential program prints any,
+# and since `own` leaves it in this kernel's log the two would disagree,
+# a failure seen and not an agreement made.
 REF_RE = re.compile(r"\[ *\d+\.\d{6}\](?: [^\n]*)?\n")
 
 
