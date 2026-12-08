@@ -43,7 +43,7 @@
 #       [ws] [ws1] [ws2] [ws3] [wslit] [nohw] [wvlog]
 #       [fl] [fllit] [fllow] [holdlit] [candlit] [busy] [busylit]
 #       [level] [levlit] [poplit] [scanlit] [quietlit] [levtight]
-#       [lose] [thin]
+#       [lose] [thin] [cover] [covlit] [owelit] [hplit]
 #       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
@@ -159,6 +159,31 @@
 #             releases that walked; `lw_hopped`, those that hopped;
 #             `lw_hops_max`, the most hops of one; `plots`,
 #             `plots_done`. With `levlit` it FAILS on a random run.
+#   cover     the three invariants of the progress layer
+#             (concurrency/gatelock2_progress.lean) at every step,
+#             word for word: `Cover` (CV:), no lost wakeups: a lock
+#             that owes a wake (`owes`: a thread enrolled on it, or
+#             about to enrol under its chain) has its gate naming a
+#             thread, or a release of it on its way to a wake
+#             (`relActive`), or a thread awake on its way to the
+#             gate's compare-and-swap (`com`); `NoOwe` (NO:), a
+#             release on its empty-turnstile exit finds the lock
+#             owing nothing; `HandPend` (HP:), a sleeper its gate
+#             names is woken or the release that handed it the gate
+#             has yet to run its wake. `relActive` here is NOT the
+#             first family's mapped by pc: a release that has lost
+#             its retake of the gate is not on its way to a wake
+#             (it makes none), and is left out; the gate then names
+#             another thread. Printed: `cov_owes`, the states and
+#             locks that owed; `cov_gate`, `cov_rel`, `cov_com`,
+#             those that stood on the gate, on a release alone, on
+#             an awake thread alone.
+#   covlit    `Cover` with a release counted on its way only from
+#             its retake won, not from its free of the gate.
+#             MUST FAIL.
+#   owelit    `NoOwe` from the read of the turnstile (461), one line
+#             before its test. MUST FAIL.
+#   hplit     `HandPend` without the handing release. MUST FAIL.
 # THE SCHEDULER, CORRECTED 2026-12-07. It passes over a thread that
 # is asleep (state BLOCKED) while any other can run. Until this date
 # it passed over such a thread EVEN WHILE IT STILL HELD A CHAIN LOCK:
@@ -203,6 +228,12 @@
 # `sched=retakeempty`: a release held on its way to the chain while
 # the lock is taken and released twice; its retake then wins, finds
 # the turnstile empty, and frees the gate: kind c, nobody enrolled.
+# `sched=loserwait`: a release that has lost its retake is AWAITED,
+# as the holder of its lock's chain: the thread it lost to releases
+# in its turn, keeps the gate, and waits for that chain while the
+# loser walks under it. The progress layer's measure never ranks the
+# loser (`loser_not_named`, `loser_not_candidate`); the wait for it
+# is in the waiting release's own rank.
 # `sched=lostfree`: the losing release reads the gate FREE, because
 # the thread it lost the retake to has since freed it on its own fast
 # path; the record lends to that thread already, and that thread's
@@ -275,6 +306,10 @@ SCANLIT = 'scanlit' in OPTS
 LEVTIGHT = 'levtight' in OPTS
 QUIETLIT = 'quietlit' in OPTS
 LOSE = 'lose' in OPTS
+COVLIT = 'covlit' in OPTS
+OWELIT = 'owelit' in OPTS
+HPLIT = 'hplit' in OPTS
+COVER = 'cover' in OPTS or COVLIT or OWELIT or HPLIT
 THIN = 'thin' in OPTS
 LEVEL = 'level' in OPTS or LEVLIT or POPLIT or SCANLIT or LEVTIGHT or QUIETLIT or SCHED in ('losthop', 'losthop2')
 FLLIT = 'fllit' in OPTS
@@ -759,6 +794,52 @@ def check_busy(s, n, stats):
         return f'lock {b} has thread {t} enrolled, lends to nobody, and nobody is on the way: pcs {[c["pc"] for c in cpus]}'
     return None
 
+def check_cover(s, n, stats):
+    """`Cover`, `NoOwe` and `HandPend` of
+    concurrency/gatelock2_progress.lean, word for word. `covlit`,
+    `owelit` and `hplit` are readings that MUST FAIL (the header)."""
+    g = s['g']; cpus = s['cpu']
+    G = lambda w, i: g.get((w, i), 0)
+    L = lambda c, x: c['l'].get(x, 0)
+    def lostG(c): return L(c, 'gt') != 0 and L(c, 'gt') != L(c, 'self')
+    def ent(c): return (c['pc'] == 49 and lostG(c)) or c['pc'] in (54, 55, 56)
+    def rel_active(c):
+        pc = c['pc']
+        if COVLIT:
+            return ((pc == 308 and L(c, 'gt') == 0) or 309 <= pc <= 310
+                    or (pc in (311, 312) and L(c, 'hg') != 0) or pc == 461
+                    or (pc == 462 and L(c, 'tq') != 0) or 468 <= pc <= 547)
+        return (276 <= pc <= 277 or (pc == 278 and L(c, 'w') != 0) or 281 <= pc <= 307
+                or (pc == 308 and L(c, 'gt') == 0) or 309 <= pc <= 310
+                or (pc in (311, 312) and L(c, 'hg') != 0) or pc == 461
+                or (pc == 462 and L(c, 'tq') != 0) or 468 <= pc <= 547)
+    def com(k, c):
+        pc = c['pc']
+        return 15 <= pc <= 22 or 251 <= pc <= 253 or (246 <= pc <= 250 and G('state', k + 1) == WAKING)
+    on = set(v for (w, i), v in g.items() if w == 'on')
+    def owes(l): return l in on or any(ent(c) and L(c, 'l') == l for c in cpus)
+    for l in sorted(set(x for x in on if x >= 1) | set(L(c, 'l') for c in cpus if ent(c) and L(c, 'l') >= 1)):
+        stats['cov_owes'] = stats.get('cov_owes', 0) + 1
+        if G('gate', l) != 0: stats['cov_gate'] = stats.get('cov_gate', 0) + 1; continue
+        if any(rel_active(c) and L(c, 'l') == l for c in cpus): stats['cov_rel'] = stats.get('cov_rel', 0) + 1; continue
+        if any(com(k, c) and L(c, 'l') == l for k, c in enumerate(cpus)): stats['cov_com'] = stats.get('cov_com', 0) + 1; continue
+        return f'CV: lock {l} owes a wake, its gate is free and nobody is on the way: pcs {[c["pc"] for c in cpus]}'
+    for k, c in enumerate(cpus):
+        l = L(c, 'l'); pc = c['pc']
+        if l < 1: continue
+        if pc == 462 and owes(l) and L(c, 'tq') == 0:
+            return f'NO: CPU {k} at 462 on lock {l}, which owes a wake, read no turnstile'
+        if ((461 if OWELIT else 463) <= pc <= 465) and owes(l):
+            return f'NO: CPU {k} at {pc} on lock {l}, which owes a wake'
+    for j, c in enumerate(cpus):
+        if not (246 <= c['pc'] <= 250): continue
+        l = L(c, 'l')
+        if G('gate', l) != j + 1: continue
+        if G('state', j + 1) == WAKING: continue
+        if not HPLIT and any(r['pc'] in (544, 546, 547) and L(r, 't') == j + 1 and L(r, 'l') == l for r in cpus): continue
+        return f'HP: thread {j + 1} asleep with the gate of lock {l}, not woken and nobody about to: pcs {[c["pc"] for c in cpus]}'
+    return None
+
 def check_level(s, n, stats):
     """The level layer's statements (concurrency/gatelock2_level.lean),
     word for word. `level_covers`: a record of `b` that lends, with
@@ -830,6 +911,9 @@ def check(s, n, stats):
     if BUSY:
         bad = check_busy(s, n, stats)
         if bad: raise Bad('B: ' + bad)
+    if COVER:
+        bad = check_cover(s, n, stats)
+        if bad: raise Bad(bad)
     if INVCL is not None:
         bad = gatelock2_regen.check_inv(s, n, INVCL)
         if bad: raise Bad('I: ' + bad)
@@ -1570,6 +1654,35 @@ def sched_run(name):
                     f'({stats["ret_c"]}) and freed the gate')
             ok = (stats['retake_lost'] == r0 and stats['retaken'] == 1 and stats['ret_c'] == 1
                   and g.get(('gate', 1), 0) == 0)
+        elif name == 'loserwait':
+            # THE RELEASE THAT LOST ITS RETAKE IS AWAITED, as the
+            # holder of its lock's chain. As `lostretake` to the
+            # loss; then Rl is held at the start of its walk, under
+            # lock 1's chain. Xt, which took the gate and the lock,
+            # releases: owner word cleared, the first look sees the
+            # flag, it keeps the gate and waits for the chain. At
+            # that state the owner word is clear, the gate is Xt's,
+            # Xt waits unserved, and the CPU its rank awaits
+            # (gatelock2_bound.lean's `aw`) is Rl.
+            Rl, Xt, Wt = 0, 1, 2
+            for k, b in ((Rl, 3), (Xt, 3), (Wt, 0), (3, 3)): go(k, IDLE, [b])
+            take(Rl, 1)
+            op(Rl, 1, (), PC_REL + 3)
+            take(Wt, 1, PC_SLEEP)
+            go(Rl, PC_LOOK2)
+            take(Xt, 1)
+            r0 = stats['retake_lost']; go(Rl, PC_TW + 1)       # lost, and under the chain
+            lost = stats['retake_lost'] - r0
+            op(Xt, 1, (), 291)                                 # the chain's owner word read
+            cx = s['cpu'][Xt]
+            unserved = g.get(('lk_owner', cx['l'].get('b', 0)), 0) != cx['l'].get('tk', 0)
+            aw = awaited(s, Xt)
+            at = (g.get(('owner', 1), 0), g.get(('gate', 1), 0), s['cpu'][Rl]['pc'])
+            go(Rl, IDLE); go(Xt, IDLE)
+            what = (f'the release that lost {lost} retake stood at {at[2]} under the chain; the next release, '
+                    f'keeping the gate, waited unserved for it and awaited CPU {aw}')
+            ok = (lost == 1 and at[0] == 0 and at[1] == Xt + 1 and 313 <= at[2] <= 460 and unserved
+                  and aw == Rl and g.get(('on', Wt + 1), 0) == 0)
         else:
             raise SystemExit(f'no schedule {name}')
     except Bad as e:
@@ -1707,7 +1820,7 @@ def selftest():
     # or a chain holder has not finished: word for word on random
     # runs and on the schedule where a losing release reads the gate
     # free; without the release on its way it fails.
-    for args in (['4', 'busy'], ['sched=lostfree', 'busy'], ['sched=retakeempty', 'busy']):
+    for args in (['4', 'busy'], ['sched=lostfree', 'busy'], ['sched=retakeempty', 'busy'], ['sched=loserwait', 'cover', 'busy']):
         r = subprocess.run(me + args, capture_output=True, text=True)
         good = r.returncode == 0
         print(('ok   ' if good else 'BAD  ') + ' '.join(args) + ': ' + r.stdout.strip().splitlines()[-2 if args[0].startswith('sched=') else -1][:150])
@@ -1728,10 +1841,22 @@ def selftest():
         good = r.returncode == 1 and want in r.stdout
         print(('ok   ' if good else 'BAD  ') + f'{var}: ' + r.stdout.strip().splitlines()[0][:150])
         ok = ok and good
+    # The progress layer's three invariants hold of the listing, and
+    # each of the three readings fails.
+    r = subprocess.run(me + ['4', 'cover', 'n=8'], capture_output=True, text=True)
+    m = re.search(r'cov_rel=(\d+)', r.stdout)
+    good = r.returncode == 0 and m is not None and int(m.group(1)) >= 100
+    print(('ok   ' if good else 'BAD  ') + f'cover: states and locks that stood on a release alone: {m.group(1) if m else "?"}')
+    ok = ok and good
+    for var, want in (('covlit', 'CV: '), ('owelit', 'NO: '), ('hplit', 'HP: ')):
+        r = subprocess.run(me + ['6', var, 'n=8'], capture_output=True, text=True)
+        good = r.returncode == 1 and want in r.stdout
+        print(('ok   ' if good else 'BAD  ') + f'{var}: ' + r.stdout.strip().splitlines()[0][:150])
+        ok = ok and good
     # Losing releases that hop, made common: every layer's check
     # holds, the tight window holds, and with no window for the losing
     # walk `level_covers` fails on a random run.
-    for args in (['4', 'lose', 'level', 'busy', 'inv', 'n=8'], ['4', 'lose', 'levtight', 'n=8']):
+    for args in (['4', 'lose', 'level', 'busy', 'inv', 'cover', 'n=8'], ['4', 'lose', 'levtight', 'n=8']):
         r = subprocess.run(me + args, capture_output=True, text=True)
         m = re.search(r'lw_hopped=(\d+)', r.stdout)
         good = r.returncode == 0 and m is not None and int(m.group(1)) >= 40
@@ -1757,7 +1882,8 @@ STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops
              'ww_stays', 'ww_max', 'busy_clr', 'lw_none', 'lev_judged', 'pop_judged', 'scan2_judged',
              'lw_walked', 'lw_hopped', 'lw_hops_max', 'plots', 'plots_done',
              'rel_keep_max', 'rel_lose_max', 'rel_lose_waits',
-             'retaken', 'ret_a', 'ret_b', 'ret_c', 'ret_max')
+             'retaken', 'ret_a', 'ret_b', 'ret_c', 'ret_max',
+             'cov_owes', 'cov_gate', 'cov_rel', 'cov_com')
 
 def main():
     if 'selftest' in OPTS: selftest()

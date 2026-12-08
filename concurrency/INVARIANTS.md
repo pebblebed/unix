@@ -1770,11 +1770,53 @@ the lock's own words and locals) and its one check of the bodies,
   (cls[b] + 1); this is the bound of the release that LOSES its
   retake, which makes no wake (the thread it lost to makes it, at
   its own release).
-  NOT PROVED of it: progress, and the waiter's counts
+  That a wanted lock is taken, PROVED of it
+  (gatelock2_progress.lean: `cov_reach`, `no_owe_reach`,
+  `hand_pend_reach`, `want_exit`, `acq_awaited`,
+  `acquire_bounded_from`, `acquire_noempty_bounded`,
+  `acquire_owed_bounded`), and NOT gatelock_progress.lean's proof
+  at new pcs. No lost wakeups (`Cover`), with a release that has
+  LOST its retake no longer counted on its way to a wake: at its
+  loss the gate names another thread. While a lock is wanted
+  (`Want`: under GoodOp and NoNest) those awaited take at most
+  ACQ_MAX n S D steps between them before it is taken; this is
+  gatelock.lean's statement word for word, and ACQ_MAX IS LARGER
+  HERE. A release that freed the gate and then saw the flag takes
+  the gate BACK before it pops, and may free it again; the proof
+  pays for that with a count of the releases that may yet retake
+  (at most n), each charged once. With the owner word clear
+  gatelock's phases came to GREL n + 4; here to
+  n * (PHASE_FREE_MAX n + LEND_POP + 26) + GREL n + 4, and, while
+  no release of the lock stands at the free of the gate on its
+  empty-turnstile exit (`NoEmptyFree`; so while the lock owes a
+  wake, by `NoOwe`), to n * (LEND_POP + 36) + GREL n + 4
+  (ACQ_OWED_MAX, the bound meant for W5). THE FACTOR n IS THE
+  PROOF'S AND IS NOT SHOWN TO BE THE LOCK'S: two runs of
+  12,000,000 random steps on 8 CPUs saw 23 and 15 retakes won; 36
+  of the 38 ended in a hand of the gate to a sleeper, one in the
+  gate freed before the wake of a thread that had not lost, one
+  in the gate freed at an empty turnstile, and no lock saw two
+  such frees between two takings; a sharper statement is NOT
+  PROVED. A
+  holder's release of a lock nested above the wanted one may lose
+  its retake and walk, so REL_TAIL n = LEND_WAIT n 1 +
+  LEND_SECTION_MAX n 2 + 10. GREL, PHASE_FREE_MAX, ACQ_SLOW,
+  GA_MAX and HOLD_STEP are gatelock's in text. `Cover`, `NoOwe`
+  and `HandPend` are run at every step (gatelock2_sim.py, `cover`:
+  CV:, NO:, HP:; `covlit`, `owelit`, `hplit` fail); the bounds are
+  not run. A RELEASE THAT HAS LOST ITS RETAKE CAN BE AWAITED, but
+  only as the holder of a chain lock that an awaited thread waits
+  for: it walks under its lock's chain, and the thread it lost to
+  may release in its turn and wait for that chain. The measure
+  never ranks it (`loser_not_named`, `loser_not_candidate`); its
+  tenure is `release_bounded`'s (gatelock2_sim.py, the schedule
+  `loserwait`, is that state). NOT SAID: a bound for a particular
+  waiter. NOT PROVED: that a losing release does not hop while its
+  lock is wanted; nothing proved here needs it.
+  NOT PROVED of it: the waiter's counts
   (`WaiterPassed`, `WaiterBounded`, `LostBounded`, `BacksOnce`,
-  `BacksAcquire`, `LendsBounded`). Pieces four (but for whom a gate
-  names) to seven above are of gatelock.lean's listing and say
-  nothing of this one until they are proved again at its pcs.
+  `BacksAcquire`, `LendsBounded`). Piece seven above is of
+  gatelock.lean's listing and says nothing of this one.
   STATED (concurrency/gatelock2_ws.lean), the first three proved
   as above and the rest NOT PROVED: a sleeper that has lost leaves
   the queue and its sleep only holding the gate (`WaiterHanded`,
