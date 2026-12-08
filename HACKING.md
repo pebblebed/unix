@@ -519,10 +519,14 @@ Traps already fallen into
   fail on `"panic:"`, `"unhandled"`, or `"halt"` anywhere in serial
   output (`kfault`), even if all `"t: "` lines match.
 - **Differential test hygiene**:
-  - `test/diff` strips known Punix kernel messages (`own_lines`) and
-    ignores truncated trailing lines (`whole_lines`). Add any new
-    boot/runtime `printk` format that can fire under `init=` to
-    `own_lines`.
+  - `test/diff` filters serial logs through `test/diff/filter.py`
+    (tested in `make` by `test/diff/test_filter.py`): `own` strips known
+    Punix kernel messages (`OWN_RE`), `ref` strips Linux's timestamped
+    `printk` lines (`REF_RE`, pinned by `printk.time=1`), and both drop
+    truncated trailing lines (`whole_lines`). Add any new boot/runtime
+    `printk` format that can fire under `init=` to `OWN_RE`, and end
+    differential programs by sleeping (`fflush(stdout); for (;;)
+    pause();`) so Linux does not panic at init's exit.
   - Long-running judges get a `user/NAME.settle` file rather than
     cutting test rounds; measure with `test/diff/judge_time.sh`.
   - Pass every `syscall()` argument as a 64-bit `long` (`0L`, not `0`).

@@ -267,5 +267,7 @@ int main(void)
     show("umount2", umount2("/mnt/a", 0));
     close(fd);
     printf("t: done\n");
-    return 0;
+    fflush(stdout);
+    for (;;)
+        pause();
 }

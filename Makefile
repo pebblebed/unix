@@ -186,7 +186,7 @@ LOCKORDER_LDFLAGS := --wrap=adaptive_acquire --wrap=adaptive_release \
 LOCKORDER_GLOBAL := vm/kstack.o
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
-all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck
+all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck diffcheck
 
 build/lockorder/vm/kstack.o: vm/kstack.o
 	@mkdir -p $(dir $@)
@@ -399,6 +399,13 @@ contractpin: guarantees | sealcheck
 bodycheck: guarantees | contractpin
 	$(if $(NOCHECK),@true,python3 -I tools/bodycheck.py --check)
 
+# The differential harness's serial log filter (test/diff/filter.py;
+# PEB-1151): exercises the exact filter test/diff/run.sh runs on both
+# the reference Linux log and this kernel's log, including reference
+# kernel messages injected mid-line. Pure Python, so NOCHECK=1 keeps it.
+diffcheck: | bodycheck
+	python3 -I test/diff/test_filter.py
+
 # The user programs (user/Makefile), rebuilt on every make like the
 # generated C, and the initramfs that carries them (user/
 # initramfs.manifest, tools/mkinitrd.py): the multiboot module the
@@ -440,7 +447,7 @@ test: build/kernel.bin build/initramfs.cpio
 
 # The differential tests against the reference Linux kernel
 # (test/diff/run.sh; tools/fetch-linux.sh fetches the kernel).
-test-diff: build/kernel.bin build/initramfs.cpio
+test-diff: build/kernel.bin build/initramfs.cpio diffcheck
 	test/diff/run.sh $<
 
 disasm: build/kernel.elf
@@ -451,4 +458,4 @@ clean:
 	$(MAKE) -C user clean
 
 FORCE:
-.PHONY: all run run-gui test disasm clean guarantees census stubcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck lean user-progs $(GEN_DIRS) FORCE
+.PHONY: all run run-gui test disasm clean guarantees census stubcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck diffcheck lean user-progs $(GEN_DIRS) FORCE

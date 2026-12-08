@@ -213,5 +213,7 @@ int main(int argc, char **argv)
                m0);
     }
     printf("t: done\n");
-    return 0;
+    fflush(stdout);
+    for (;;)
+        pause();
 }

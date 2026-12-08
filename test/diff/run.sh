@@ -37,43 +37,29 @@ settle=${DIFF_SETTLE:-12}     # seconds before each boot is abandoned
 # reference kernel's log is not read for it.
 kfault='panic:|unhandled|halt'
 
-# own_lines < log: the log's whole lines, this kernel's own messages
-# taken out wherever they stand (PLAN.md, x-gate-chance-failures).
-# A program's line can reach the console in more than one write:
-# musl writes a line of a line-buffered stdout as writev(buffered
-# text, the rest from the newline), and this kernel's writev writes
-# its iovecs one at a time (syscall/dispatch.lean, vecBody), each a
-# console_write under the console lock; a printk of another CPU, as
-# whole a message as the lock makes it, can come between the two
-# (2026-11-16, t_job: "t: nocldstop stop 1 0vm: region pool
-# high-water 2 of 11 records; ..." and the newline after). The
-# reference kernel's tty writes a writev whole, and loglevel=1 keeps
-# its messages off. A message is taken out only by its whole format,
-# from its first byte to its newline, so what is left is the
-# program's bytes in their order. The formats are those this kernel
-# prints while a program runs: the region pool's report (boot/
-# start.c, region_watch, at any time) and the messages a program's
-# own threads cause (proc/sys.c, proc/proc.c, hal/user.c), which
-# another of its threads can be printing beside. A new message
-# printed under init= that can land so goes here. A line with no
-# newline, the one a stop of the machine cut, is not a line and is
-# left out: no program line is compared cut. The log itself is
-# kept as it was, for `kfault` and the tail shown.
-own_lines() {
-    tr -d '\r' | python3 -I -c '
-import re, sys
-own = re.compile(
-    r"vm: region pool high-water \d+ of \d+ records; most slots out: "
-    r"stacks \d+ of \d+, tables \d+ of \d+\n"
-    r"|syscall: \d+ is not implemented \(ENOSYS\), from pid \d+\n"
-    r"|proc: pid \d+ exited with status [0-9a-f]+ and no parent\n"
-    r"|user: thread \d+ (killed by a page fault at [0-9a-f]+"
-    r"|killed: no frame for its write at [0-9a-f]+"
-    r"|killed by exception \d+ \([^)\n]*\)), rip [0-9a-f]+\n")
-text = sys.stdin.buffer.read().decode("latin-1")
-text = own.sub("", text)
-sys.stdout.buffer.write(text[:text.rfind("\n") + 1].encode("latin-1"))
-'
+# filter_log <own|ref> < log: the log's whole lines, the kernel's own
+# messages taken out wherever they stand (test/diff/filter.py; PLAN.md,
+# x-gate-chance-failures; PEB-1151).
+# For this kernel (`own`), a program's line can reach the console in
+# more than one write: musl writes a line of a line-buffered stdout as
+# writev(buffered text, the rest from the newline), and this kernel's
+# writev writes its iovecs one at a time (syscall/dispatch.lean,
+# vecBody), each a console_write under the console lock; a printk of
+# another CPU, as whole a message as the lock makes it, can come
+# between the two (2026-11-16, t_job: "t: nocldstop stop 1 0vm: region
+# pool high-water 2 of 11 records; ..." and the newline after).
+# For the reference kernel (`ref`), loglevel=1 and
+# debug.exception-trace=0 quiet most messages, but a panic or other
+# emergency printk still reaches the serial console and can land
+# mid-line (PEB-1151: t_fusemount, t_grow). printk.time=1 pins Linux's
+# "[ seconds.micro]" prefix on every printk line, and filter.py strips
+# each timestamped line whole, from "[" to its newline, so program
+# bytes before or after it stay in their order.
+# In both modes, a line with no newline, the one a stop of the machine
+# cut, is not a line and is left out: no program line is compared cut.
+# The log itself is kept as it was, for `kfault` and the tail shown.
+filter_log() {
+    python3 -I "$here/filter.py" "$1"
 }
 
 if [ ! -f "$linux" ]; then
@@ -85,16 +71,16 @@ if [ ! -f "$initrd" ]; then
     exit 2
 fi
 
-# boot_lines <serial file> <stdin file or ""> <qemu args...>: run QEMU
-# for $settle seconds (or as user/NAME.settle says, below), then print
-# the program's lines. With a
+# boot_lines <own|ref> <serial file> <stdin file or ""> <qemu args...>:
+# run QEMU for $settle seconds (or as user/NAME.settle says, below),
+# then print the program's lines. With a
 # stdin file, the serial port is a pipe chardev (two FIFOs beside the
 # log): its output is copied to the log, and the file is written into
 # the port once the program has printed "t: ready" (or the pattern in
 # user/NAME.ready: the shell's prompt, user/sh.ready), so both kernels
 # receive the same bytes while the program reads (user/t_tty.c).
 boot_lines() {
-    serial=$1; input=$2; shift 2
+    kind=$1; serial=$2; input=$3; shift 3
     if [ -n "$input" ]; then
         mkfifo "$serial.in" "$serial.out"
         cat "$serial.out" > "$serial" &
@@ -129,19 +115,19 @@ boot_lines() {
     # The copy from the pipe ends at QEMU's close of it; read the log
     # before then and its last bytes are not in it yet.
     [ -n "$input" ] && wait $copier 2>/dev/null
-    own_lines < "$serial" | grep '^t: '
+    filter_log "$kind" < "$serial" | grep '^t: '
 }
 
-# lines_of <txt> <serial file> <stdin file or ""> <qemu args...>: the
-# program's lines into <txt>; if none came, once more with twice the
-# time (a boot that did not reach init on a loaded machine).
+# lines_of <own|ref> <txt> <serial file> <stdin file or ""> <qemu args...>:
+# the program's lines into <txt>; if none came, once more with twice
+# the time (a boot that did not reach init on a loaded machine).
 lines_of() {
-    txt=$1; shift
-    boot_lines "$@" > "$txt"
+    kind=$1; txt=$2; shift 2
+    boot_lines "$kind" "$@" > "$txt"
     if [ ! -s "$txt" ]; then
         rm -f "$1" "$1.in" "$1.out"
         settle=$((settle * 2))
-        boot_lines "$@" > "$txt"
+        boot_lines "$kind" "$@" > "$txt"
         settle=$((settle / 2))
     fi
 }
@@ -217,9 +203,12 @@ for p in $progs; do
     # fault (the "segfault at" line and its "Code:" line) it does not,
     # since x86 prints it at KERN_EMERG when the task is pid 1, which
     # the program is: debug.exception-trace=0 turns that report off.
-    lines_of "$out/linux.txt" "$out/linux.log" "$input" -kernel "$linux" -initrd "$img" \
-        -append "console=ttyS0 rdinit=/bin/$p panic=-1 quiet loglevel=1 sysctl.debug.exception-trace=0"
-    lines_of "$out/ours.txt" "$out/ours.log" "$input" -kernel "$kernel" -initrd "$img" -append "init=/bin/$p"
+    # Panics and other emergency messages still print; printk.time=1
+    # pins their "[ seconds.micro]" prefix so filter_log ref can strip
+    # every line of them wherever it starts (PEB-1151).
+    lines_of ref "$out/linux.txt" "$out/linux.log" "$input" -kernel "$linux" -initrd "$img" \
+        -append "console=ttyS0 rdinit=/bin/$p panic=-1 quiet loglevel=1 sysctl.debug.exception-trace=0 printk.time=1"
+    lines_of own "$out/ours.txt" "$out/ours.log" "$input" -kernel "$kernel" -initrd "$img" -append "init=/bin/$p"
     # The check of this kernel's log comes first and does not stop the
     # comparison: a panic after the last line is a failure all the same.
     limit=$settle
@@ -266,7 +255,7 @@ for p in $progs; do
     esac
     # What a program says of its own run, not compared (a line that
     # begins "note: "; t_dontneed's rounds, PLAN.md j2): shown.
-    own_lines < "$out/ours.log" | grep '^note: ' | sed 's/^/  ours, /'
+    filter_log own < "$out/ours.log" | grep '^note: ' | sed 's/^/  ours, /'
     if [ -n "${DIFF_KEEP:-}" ]; then           # keep the serial logs for a look (DIFF_KEEP=dir)
         mkdir -p "$DIFF_KEEP/$p"
         cp "$out"/*.log "$out"/*.txt "$DIFF_KEEP/$p/" 2>/dev/null
