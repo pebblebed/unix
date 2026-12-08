@@ -31,6 +31,7 @@ import concurrency.gatelock2_passed
 import concurrency.gatelock2_bounded
 import concurrency.gatelock2_lost
 import concurrency.gatelock2_waive
+import concurrency.gatelock2_lends
 
 /-!
 # concurrency/gatelock2_all.lean

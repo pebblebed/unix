@@ -1896,14 +1896,42 @@ the lock's own words and locals) and its one check of the bodies,
   (18,000,000 steps on 8 CPUs in six modes: 271,831 states of a
   release bound for the fast free, 47,545 of a walk pinned against
   another's record, 25,213 in a refusal or a waive, all held).
+  C3, PROVED of it (gatelock2_lends.lean: `lends_bounded`), a new
+  proof: along any run in which a thread takes no step, the other
+  CPUs add to its `lent` counts at most NCLASS * NPRIO times; no
+  hypothesis but that the state is reached. THE BOUND IS BY THE
+  MODEL'S THREE LOCKS, NCLASS STANDING FOR NLOCKS, AND THAT A
+  THREAD IS LENT TO THROUGH AT MOST NCLASS LOCKS IN A KERNEL WITH
+  MORE LOCKS THAN CLASSES IS NOT PROVED (it would need the lock
+  order to bound the gates held). The proof is a room of NPRIO at
+  each lock (`room`): the level a lend_inherit past its add is
+  storing; else the level the record lends the thread at; else
+  NPRIO while the thread can still be lent to afresh there (the
+  gate is its own, it sleeps there, a pinned walk read it, a
+  release has it in hand); else none. An add lowers the room at
+  its lock (afresh from NPRIO to a level; bettering, to a level
+  below the record's: `raise_lt`), and no step of another raises
+  it (`room_step`; a waive of the thread by another leaves it
+  nothing to be lent there, `waive_unlend`, on C1's `waive_at`).
+  NOT SAID: two stretches; calls that add nothing; that twelve is
+  not reached (on 8 CPUs the schedules built for it reach 7; not a
+  theorem, and not needed). Run first (gatelock2_sim.py): C3
+  judged at every step (`counts`; `c3lit` fails on `sched=lends2`);
+  the room (`c3pot`; `c3potlit=pin` fails on `sched=backs`), on the
+  schedules, with threads held still (`freeze=N`), and widely on 8
+  CPUs: 27,000,000 steps in nine modes, 189,000,000 judgements of
+  a thread's rooms across another's step, 19,568 adds by others,
+  the largest sum of three rooms at a start 12, all held. The
+  proof was written while the last modes ran and landed after.
   gatelock2_all.lean imports the whole family, so that two of its
   files declaring one name fail to build.
-  NOT PROVED of it: two of the counts of loans (`BacksAcquire`,
-  `LendsBounded`). Piece seven above is of
+  NOT PROVED of it: one of the counts of loans (`BacksAcquire`).
+  Piece seven above is of
   gatelock.lean's listing and says nothing of this one.
   STATED (concurrency/gatelock2_ws.lean), the first four,
-  `WaiterBounded`, `LostBounded` and `BacksOnce` proved as above
-  and the rest NOT PROVED: a sleeper that has lost leaves
+  `WaiterBounded`, `LostBounded`, `BacksOnce` and `LendsBounded`
+  proved as above and `BacksAcquire` NOT PROVED: a sleeper that
+  has lost leaves
   the queue and its sleep only holding the gate (`WaiterHanded`,
   `WaiterWakes`, `WaiterExit`); while it waits others take the
   lock at most
@@ -1916,7 +1944,7 @@ the lock's own words and locals) and its one check of the bodies,
   counts in such a stretch at most NCLASS * NPRIO
   (`LendsBounded`). Decided there of the listing's text alone:
   where the walk's waive stands and where `lend_changed` is called
-  (`waive_pcs`, `call_pcs`). The two counts not proved were run
+  (`waive_pcs`, `call_pcs`). The three counts were first run
   (gatelock2_sim.py with its scheduler as corrected on
   2026-12-07, 12,000,000 steps on 8 CPUs with locks dying and
   records recycled, a quarter each plain, one lock fought over,

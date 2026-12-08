@@ -18,8 +18,9 @@ read. The proofs come in this family's later files, each ending
 (gatelock2_passed.lean: `waiter_passed`), `WaiterBounded` and
 `LostBounded` at the one instance below (gatelock2_bounded.lean:
 `waiter_bounded`; gatelock2_lost.lean: `lost_bounded`),
-`BacksOnce` (gatelock2_waive.lean: `backs_once`). `pushing`, read
-by `GoodOp`, is concurrency/gatelock2_inv.lean's.
+`BacksOnce` (gatelock2_waive.lean: `backs_once`), `LendsBounded`
+(gatelock2_lends.lean: `lends_bounded`). `pushing`, read by
+`GoodOp`, is concurrency/gatelock2_inv.lean's.
 
 Pcs are gatelock2.lean's (598 instructions). The ones named:
 
@@ -59,7 +60,8 @@ Pcs are gatelock2.lean's (598 instructions). The ones named:
   lost) that is still on its way when another takes the gate past
   it; the next enroller finds the record lending to it.
 * `LendsBounded` (C3): adds to a thread's `lent` counts by others
-  while it takes no step are at most `NCLASS * NPRIO`.
+  while it takes no step are at most `NCLASS * NPRIO`, BY THE
+  MODEL'S THREE LOCKS (the statement's comment).
 
 ## The budget of arrivals, in W4, W5 and W5'
 
@@ -519,9 +521,14 @@ def BacksAcquire (n : Nat) : Prop :=
       c ≤ 1
 
 /-- C3. ADDS TO A THREAD'S `lent` COUNTS WHILE IT TAKES NO STEP ARE
-AT MOST `NCLASS * NPRIO`: a thread holds the gate of, or is the
-record's thread of, at most NCLASS locks, and one lock's loan to it
-is made once and then only bettered. OF ADDS, NOT OF CALLS (the
+AT MOST `NCLASS * NPRIO`. PROVED (gatelock2_lends.lean,
+`lends_bounded`) as a room of `NPRIO` at each lock: one lock's loan
+to a thread is made once and then only bettered, and where another
+has taken it back the thread is lent nothing more there.
+THE BOUND IS BY THE MODEL'S THREE LOCKS, NCLASS STANDING FOR NLOCKS,
+AND THAT A THREAD IS LENT TO THROUGH AT MOST NCLASS LOCKS IN A
+KERNEL WITH MORE LOCKS THAN CLASSES IS NOT PROVED (it would need the
+lock order to bound the gates held). OF ADDS, NOT OF CALLS (the
 head). -/
 def LendsBounded (n : Nat) : Prop :=
   n ≤ WS_MAX_CPUS → ∀ s : Sys n, Reach prog (init n) s →

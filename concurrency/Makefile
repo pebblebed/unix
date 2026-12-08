@@ -85,6 +85,7 @@
 # gatelock2_bounded.lean, W5 (its wait in awaited steps),
 # gatelock2_lost.lean, W5' (the same from its loss),
 # gatelock2_waive.lean, C1 (one loan taken back at most),
+# gatelock2_lends.lean, C3 (the adds to a thread's lent counts),
 # and gatelock2_all.lean, which imports the
 # whole family so that two files declaring one name fail),
 # the
@@ -182,6 +183,7 @@ LEND_SRCS := lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.le
          gatelock2_bound.lean gatelock2_progress.lean \
          gatelock2_passed.lean gatelock2_bounded.lean \
          gatelock2_lost.lean gatelock2_waive.lean \
+         gatelock2_lends.lean \
          gatelock2_all.lean \
          gatelock2_regen.py \
          $(ROOT)/scheduler/whole4_prio.lean \
@@ -254,6 +256,7 @@ $(LL2GEN): lendlock2_gen.lean $(ADAPTIVE_SRCS) $(LEND_SRCS)
 	  concurrency.gatelock2_bound concurrency.gatelock2_progress \
 	  concurrency.gatelock2_passed concurrency.gatelock2_bounded \
 	  concurrency.gatelock2_lost concurrency.gatelock2_waive \
+	  concurrency.gatelock2_lends \
 	  concurrency.gatelock2_all
 
 lendlock2.c: $(LL2GEN)

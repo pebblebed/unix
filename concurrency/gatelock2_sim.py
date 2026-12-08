@@ -1445,7 +1445,8 @@ def c3_phi(s, t, x):
     it; else the level its record lends at; else NPRIO while it can
     still be lent to there (the gate is its own, a pinned walk read
     it, it sleeps there past its own return, or a release has it in
-    hand), and 0 otherwise."""
+    hand: `wk` from 495, as gatelock2_sleep.lean's `pT` reads it and
+    gatelock2_lends.lean's `room` with it), and 0 otherwise."""
     g = s['g']
     for c in s['cpu']:
         if c['id'] == t - 1: continue
@@ -1458,7 +1459,7 @@ def c3_phi(s, t, x):
         if c['id'] == t - 1: continue
         if C3POTLIT != 'pin' and pin_p(c['pc']) and c['l'].get('x', 0) == x and c['l'].get('o', 0) == t: return NPRIO
         if 484 < c['pc'] <= 543 and c['l'].get('l', 0) == x and \
-           (c['l'].get('wk', 0) if 496 <= c['pc'] <= 503 else c['l'].get('t', 0)) == t: return NPRIO
+           (c['l'].get('wk', 0) if 495 <= c['pc'] <= 503 else c['l'].get('t', 0)) == t: return NPRIO
     return 0
 
 def c3_pre(s):
