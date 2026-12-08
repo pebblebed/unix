@@ -46,7 +46,7 @@
 #       [lose] [thin] [cover] [covlit] [owelit] [hplit]
 #       [w4pot] [w4potlit] [moveup] [moveuplit] [w5p] [w5plit]
 #       [counts] [c1lit] [c2lit] [c3lit] [c1pot] [c1potlit=g|h]
-#       [c1inv] [c1invlit=r1|wv]
+#       [c1inv] [c1invlit=r1|wv] [c3pot] [c3potlit=pin] [freeze=N]
 #       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
@@ -164,6 +164,29 @@
 #             or the walk's store of the record after the thread
 #             freed its gate (`sched=backs`; about once in
 #             3,000,000 random steps).
+#   c3pot     the potential C3's proof is to descend by, run
+#             BEFORE that proof (P3:). Of a thread and a lock, the
+#             ROOM: the level a lend_inherit in flight for the
+#             thread is storing there; else the level the lock's
+#             record lends it at; else NPRIO while it can still be
+#             lent to there (the gate is its own, a pinned walk
+#             read it there, it sleeps there past its own return
+#             of a stale loan, or a release has it in hand), and 0
+#             otherwise. The sum over the locks is at most
+#             NLOCKS * NPRIO; NO STEP OF ANOTHER THREAD RAISES IT
+#             and every add to the thread's `lent` counts by
+#             another lowers it by 1 at least. Printed:
+#             `c3_judged`, `c3_adds` (adds by others judged),
+#             `c3_room_max` (the largest sum seen before a step).
+#   c3potlit=pin  the same without the pinned walk. MUST FAIL on
+#             `sched=backs`: the walk that read the thread as the
+#             gate's lends to it after it freed the gate.
+#   freeze=N  the hunt for C3: thread 1 is frozen for good once it
+#             stands idle holding N locks, or sleeps holding N - 1,
+#             or has just freed a gate in a release; the others
+#             then recycle about five times as often, and C1 to C3
+#             are judged (`counts`). Printed: `frz` (runs frozen),
+#             `frz_best` (the most adds to it by others).
 #   c1inv     the two invariants C1's proof stands on
 #             (gatelock2_waive.lean, `WInv`, `XInv`), at every
 #             state (I1:): a release bound for the fast free of
@@ -410,7 +433,8 @@ W5PLIT = 'w5plit' in OPTS
 C1LIT = 'c1lit' in OPTS
 C2LIT = 'c2lit' in OPTS
 C3LIT = 'c3lit' in OPTS
-COUNTS = 'counts' in OPTS or C1LIT or C2LIT or C3LIT or SCHED in ('backs', 'backsacq', 'lends')
+FREEZE = int(next((o[7:] for o in OPTS if o.startswith('freeze=')), 0))
+COUNTS = 'counts' in OPTS or C1LIT or C2LIT or C3LIT or SCHED in ('backs', 'backsacq', 'lends', 'lends2') or FREEZE > 0
 W5P = 'w5p' in OPTS or W5PLIT or SCHED == 'lossspin'
 COVLIT = 'covlit' in OPTS
 OWELIT = 'owelit' in OPTS
@@ -1412,6 +1436,49 @@ def c1_inv(s, stats):
                 if d is not c and (dp == 275 or (dp == 274 and d['l'].get('w', 0) == 0)) and d['l'].get('l', 0) == x:
                     raise Bad(f'I1: NF: thread {me} at {pc} waiving at lock {x}; thread {d["id"] + 1} at {dp} is bound for its fast free')
 
+C3POTLIT = next((o[9:] for o in OPTS if o.startswith('c3potlit=')), '')
+C3POT = 'c3pot' in OPTS or bool(C3POTLIT) or SCHED in ('lends', 'lends2')
+FLIGHT = ((135, 136), (141, 142), (164, 165), (354, 355), (360, 361), (383, 384), (528, 529), (534, 535))
+def c3_phi(s, t, x):
+    """The room left at lock `x` for adds to thread `t`'s `lent`
+    counts: the level being stored by a lend_inherit in flight for
+    it; else the level its record lends at; else NPRIO while it can
+    still be lent to there (the gate is its own, a pinned walk read
+    it, it sleeps there past its own return, or a release has it in
+    hand), and 0 otherwise."""
+    g = s['g']
+    for c in s['cpu']:
+        if c['id'] == t - 1: continue
+        if any(a <= c['pc'] <= b for a, b in FLIGHT) and c['l'].get('ts', 0) == x and c['l'].get('t', 0) == t:
+            return c['l'].get('p', 0)
+    if g.get(('inh', x), 0) == t: return g.get(('tepri', x), 0)
+    if g.get(('gate', x), 0) == t: return NPRIO
+    if g.get(('on', t), 0) == x and s['cpu'][t - 1]['pc'] >= 66: return NPRIO
+    for c in s['cpu']:
+        if c['id'] == t - 1: continue
+        if C3POTLIT != 'pin' and pin_p(c['pc']) and c['l'].get('x', 0) == x and c['l'].get('o', 0) == t: return NPRIO
+        if 484 < c['pc'] <= 543 and c['l'].get('l', 0) == x and \
+           (c['l'].get('wk', 0) if 496 <= c['pc'] <= 503 else c['l'].get('t', 0)) == t: return NPRIO
+    return 0
+
+def c3_pre(s):
+    n = len(s['cpu'])
+    return [(sum(c3_phi(s, t, x) for x in range(1, NLOCKS + 1)),
+             sum(lent(s['g'], t, p) for p in range(NPRIO))) for t in range(1, n + 1)]
+
+def c3_post(s, k, bpc, pre, stats):
+    post = c3_pre(s)
+    for t in range(1, len(s['cpu']) + 1):
+        if t == k + 1: continue
+        (a, la), (b, lb) = pre[t - 1], post[t - 1]
+        stats['c3_judged'] += 1; stats['c3_room_max'] = max(stats['c3_room_max'], a)
+        if b > a: raise Bad(f'P3: the room of thread {t} (at pc {s["cpu"][t - 1]["pc"]}) rose from {a} to {b} '
+                            f'at a step of thread {k + 1} at {bpc}')
+        if lb > la:
+            stats['c3_adds'] += 1
+            if b + (lb - la) > a:
+                raise Bad(f'P3: an add to thread {t} at {bpc} by thread {k + 1} left its room at {b}, from {a}')
+
 def c1_pre(s):
     return [c1_psi(s, t) for t in range(1, len(s['cpu']) + 1)]
 
@@ -1602,7 +1669,22 @@ def run(seed, stats):
             if c['stall']: c['stall'] -= 1
         awake = [k for k in live if not (s['cpu'][k]['asleep'] and s['g'].get(('state', k + 1), 0) == BLOCKED
                                          and not (s['cpu'][k]['held'] and not THIN))]
-        pool = awake or live or list(range(n))
+        if FREEZE:
+            c0 = s['cpu'][0]
+            if not P.get('frozen'):
+                held0 = len(c0['own'])
+                if (held0 >= FREEZE and c0['pc'] == PC_IDLE) or \
+                   (held0 >= FREEZE - 1 and c0['asleep'] and random.random() < 0.002) or \
+                   (held0 >= 1 and 275 <= c0['pc'] <= 281 and random.random() < 0.3):
+                    P['frozen'] = step; stats['frz'] += 1; P['frz_pc'] = c0['pc']; P['frz_own'] = held0
+            if P.get('frozen'):
+                live = [k for k in live if k != 0]; awake = [k for k in awake if k != 0]
+                stats['frz_ln'] = max(stats['frz_ln'], c0['ln'])
+                if c0['ln'] > P.get('best', 0):
+                    P['best'] = c0['ln']
+                    if c0['ln'] >= stats['frz_best']:
+                        stats['frz_best'] = c0['ln']; stats['frz_at'] = P['frz_pc'] * 10 + P['frz_own']
+        pool = awake or live or [k for k in range(n) if not (FREEZE and P.get('frozen') and k == 0)]
         want = [k for k in steer if k in pool]
         k = random.choice(want) if want and random.random() < 0.9 else random.choice(pool)
         c = s['cpu'][k]; g = s['g']
@@ -1623,6 +1705,8 @@ def run(seed, stats):
             if ins[1] == 'op':
                 x = random.random()
                 v = 0 if x < 0.42 else (1 if x < 0.75 else (2 if x < 0.9 else (3 if x < 0.94 else 4)))
+                if FREEZE and P.get('frozen'):
+                    v = 0 if x < 0.5 else (1 if x < 0.75 else (3 if x < 0.97 else 4))
                 spread = len(set(g.get(('cls', b), 0) for b in range(1, NLOCKS + 1))) == NLOCKS
                 if DEEP and v == 4 and spread and random.random() < 0.9: v = 0   # the classes stand
                 if LOSE and 'ph' in P and v >= 3: v = 1                          # no lock dies under a plot
@@ -1637,6 +1721,7 @@ def run(seed, stats):
             rel_count(s, k, stats)
             if W5P: w5p_count(s, k, stats)
             c1p = c1_pre(s) if C1POT else None
+            c3p = c3_pre(s) if C3POT else None
             tr0 = set(s['transit']) if WAIVE else None
             exec1(s, k, v, stats)
             check(s, n, stats)
@@ -1647,6 +1732,7 @@ def run(seed, stats):
             if WS: ws_check(s, k, wsp)
             if W4: w4_post(s, k, pre, stats)
             if C1POT: c1_post(s, k, bpc, c1p, stats)
+            if C3POT: c3_post(s, k, bpc, c3p, stats)
             if FL: fl_post(s, k, flp, stats)
             if BUSY:
                 if c['pc'] == 460 and bpc == 330 and c['l'].get('ch', 0) == 0: stats['lw_none'] += 1
@@ -1666,14 +1752,16 @@ def run(seed, stats):
 # walker refused at its re-check; with its variant it must fail the
 # check named. Threads are CPUs 0 to 3 (thread k + 1); locks 1 to 3.
 def sched_run(name):
-    n = {'losthop2': 5, 'w4hop': 8, 'backs': 5, 'backsacq': 5, 'lends': 8}.get(name, 4); s = new_state(n); stats = {k: 0 for k in STAT_KEYS}; st = [0]
+    n = {'losthop2': 5, 'w4hop': 8, 'backs': 5, 'backsacq': 5, 'lends': 8, 'lends2': 8}.get(name, 4); s = new_state(n); stats = {k: 0 for k in STAT_KEYS}; st = [0]
     g = s['g']
     def step(k, v=0):
         pre = w4_pre(s, k) if W4 else None
         bpc = s['cpu'][k]['pc']
         if W5P: w5p_count(s, k, stats)
         c1p = c1_pre(s) if C1POT else None
+        c3p = c3_pre(s) if C3POT else None
         exec1(s, k, v, stats); check(s, n, stats); st[0] += 1
+        if C3POT: c3_post(s, k, bpc, c3p, stats)
         if C1INV: c1_inv(s, stats)
         ret_count(s, k, bpc, stats)
         if W4: w4_post(s, k, pre, stats)
@@ -2099,6 +2187,34 @@ def sched_run(name):
             what = (f'a thread holding three locks and taking no step: adds to its lent counts by others after each '
                     f'of seven enrolments {seen}, against NCLASS * NPRIO = {NCLASS * NPRIO}')
             ok = seen == [1, 2, 3, 4, 5, 6, 7]
+        elif name == 'lends2':
+            # C3 AGAIN, with every way of adding: Tv holds locks 1
+            # and 2 (classes 0, 1) and sleeps, having lost, on lock 3
+            # (class 2), held by Hd; from here it takes no step.
+            # Three enrol on lock 1 at levels 3, 2, 1; two on lock 2
+            # at 3, 2: five adds, each walk going on through Tv to
+            # lock 3. Bh enrols on lock 3 behind Tv. Hd releases 3:
+            # Tv popped, LENT TO BY THE RELEASE (Bh is left) and
+            # handed the gate. Hd, free again, recycles to level 2
+            # and enrols on lock 3: its walk betters the loan.
+            Tv, Hd, Bh = 0, 1, 7
+            go(Tv, IDLE, [0]); go(Hd, IDLE, [3]); go(Bh, IDLE, [3])
+            for k, b in zip(range(2, 7), (3, 2, 1, 3, 2)): go(k, IDLE, [b])
+            retire(Tv, 2, 1); retire(Tv, 3, 2)
+            take(Hd, 3); take(Tv, 1); take(Tv, 2)
+            take(Tv, 3, PC_SLEEP)
+            lost = g.get(('lost', Tv + 1), 0)
+            seen = []
+            for k in (2, 3, 4): take(k, 1, PC_SLEEP); seen.append(s['cpu'][Tv]['ln'])
+            for k in (5, 6): take(k, 2, PC_SLEEP); seen.append(s['cpu'][Tv]['ln'])
+            take(Bh, 3, PC_SLEEP); seen.append(s['cpu'][Tv]['ln'])
+            release(Hd); seen.append(s['cpu'][Tv]['ln'])
+            handed = g.get(('gate', 3), 0) == Tv + 1
+            recycle(Hd, 2); take(Hd, 3, PC_SLEEP); seen.append(s['cpu'][Tv]['ln'])
+            what = (f'a thread holding two locks, asleep having lost ({lost}) on a third, taking no step: adds after '
+                    f'five enrolments, one behind it, the release that popped it and handed it the gate, and that '
+                    f'thread enrolling again at a better level {seen}, against {NCLASS * NPRIO}')
+            ok = seen == [1, 2, 3, 4, 5, 5, 6, 7] and handed and lost == 1
         else:
             raise SystemExit(f'no schedule {name}')
     except Bad as e:
@@ -2118,10 +2234,11 @@ EXPECT = {'zero': 'A: a pass on another enrolment', 'clsread': 'D: cls[2] of a d
           'w4hop': 'W4: thread 2 on lock 2',
           'lossspin': "W5': thread 3, lost and waiting unserved",
           'backs': 'C1: 1 loans taken back from thread 1', 'backsacq': 'C2: 1 loans taken back from thread 2',
-          'lends': 'C3: 4 adds to the lent counts of thread 1'}
+          'lends': 'C3: 4 adds to the lent counts of thread 1',
+          'lends2': 'C3: 4 adds to the lent counts of thread 1'}
 SCHED_VAR = {'lastclass': 'shortbound', 'lostretake': 'nowalk', 'losthop': 'levlit', 'losthop2': 'levlit',
              'w4hop': 'w4lit', 'lossspin': 'w5plit',
-             'backs': 'c1lit', 'backsacq': 'c2lit', 'lends': 'c3lit'}
+             'backs': 'c1lit', 'backsacq': 'c2lit', 'lends': 'c3lit', 'lends2': 'c3lit'}
 STARVE_GAP = 20000
 def starve():
     n = 2; s = new_state(n); stats = {k: 0 for k in STAT_KEYS}; g = s['g']
@@ -2324,6 +2441,24 @@ def selftest():
         good = r.returncode == 0
         print(('ok   ' if good else 'BAD  ') + f'sched={name} c1inv: ' + r.stdout.strip().splitlines()[-1][:60])
         ok = ok and good
+    # C3's potential on the runs biased to the waive and on the
+    # hunt with a thread frozen; without the pinned walk it fails.
+    for args in (['6', 'c3pot', 'waive', 'n=8'], ['40', 'c3pot', 'freeze=2', 'deep', 'n=8', 'steps=20000']):
+        r = subprocess.run(me + args, capture_output=True, text=True)
+        m = re.search(r'c3_judged=(\d+) c3_adds=(\d+) c3_room_max=(\d+)', r.stdout)
+        good = r.returncode == 0 and m is not None and int(m.group(2)) >= 100 and int(m.group(3)) <= NLOCKS * NPRIO
+        print(('ok   ' if good else 'BAD  ') + ' '.join(args) + f': adds by others judged, largest room: '
+              f'{m.group(2) if m else "?"}, {m.group(3) if m else "?"}')
+        ok = ok and good
+    for name in ('backs', 'backsacq'):
+        r = subprocess.run(me + [f'sched={name}', 'c3pot'], capture_output=True, text=True)
+        good = r.returncode == 0
+        print(('ok   ' if good else 'BAD  ') + f'sched={name} c3pot: ' + r.stdout.strip().splitlines()[-1][:60])
+        ok = ok and good
+    r = subprocess.run(me + ['sched=backs', 'c3potlit=pin'], capture_output=True, text=True)
+    good = r.returncode == 1 and 'P3: the room of thread 1 (at pc 281) rose' in r.stdout
+    print(('ok   ' if good else 'BAD  ') + 'sched=backs c3potlit=pin: ' + r.stdout.strip().splitlines()[0][:150])
+    ok = ok and good
     r = subprocess.run(me + ['sched=backs', 'c1potlit=h'], capture_output=True, text=True)
     good = r.returncode == 1 and 'P1: the potential of thread 1 (at pc 281) rose' in r.stdout
     print(('ok   ' if good else 'BAD  ') + 'sched=backs c1potlit=h: ' + r.stdout.strip().splitlines()[0][:150])
@@ -2371,7 +2506,8 @@ STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops
              'rel_keep_max', 'rel_lose_max', 'rel_lose_waits',
              'retaken', 'ret_a', 'ret_b', 'ret_c', 'ret_max',
              'cov_owes', 'cov_gate', 'cov_rel', 'cov_com', 'pot_judged', 'pot_takes', 'mu_judged',
-             'w5p_n', 'w5p_max', 'c2_max', 'c2_self', 'c1_max', 'c1_judged', 'c1_waives', 'i1_fast', 'i1_pg', 'i1_n')
+             'w5p_n', 'w5p_max', 'c2_max', 'c2_self', 'c1_max', 'c1_judged', 'c1_waives', 'i1_fast', 'i1_pg', 'i1_n',
+             'frz', 'frz_ln', 'frz_best', 'frz_at', 'c3_judged', 'c3_adds', 'c3_room_max')
 
 def main():
     if 'selftest' in OPTS: selftest()
