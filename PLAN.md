@@ -826,10 +826,17 @@ Linear and `doc/plan-board.html`):
    SAID: how often the lock is taken past a thread
    between its loss and its link (no bound exists); the
    waiter's own spin while unserved. THE WAITER'S BOUNDS
-   W1 TO W5' ARE ALL THEOREMS. Not yet: C1 to C3. Read
-   again and run on schedules built to break each
-   (session's tree, 2026-12-08): no slip found; most
-   seen C1 1, C2 1, C3 7 of 12. WHAT EACH IS FOR: C1 is
+   W1 TO W5' ARE ALL THEOREMS. C1 to C3 read again and
+   run on schedules built to break each (`21091d3`): no
+   slip found; most seen C1 1, C2 1, C3 7 of 12. C1
+   PROVED: `a3ced29`, `backs_once : BacksOnce n`
+   (`gatelock2_waive`): others take a loan back from a
+   thread at most once while it takes no step. New
+   under it: a waive is never of the gate's thread
+   (`WInv`, `XInv`; run thinly before the proof, widely
+   after it compiled). NOT SAID: across two stretches;
+   one per release. Not yet: C2, C3. WHAT EACH IS FOR:
+   C1 is
    per stretch with no step, so per stay on a run
    queue: the figure 1 for `LEND_BACK_MAX`
    (`[PEB-1099]`). C1 with C3 bound a stay's moves, for
@@ -839,13 +846,11 @@ Linear and `doc/plan-board.html`):
    wanted only if the owner's limit is per wait on a
    lock. So C1, then C3; C2 on the owner's word.
    ESTIMATE, 2026-12-08, the session's, from reading:
-   about 6.5 days used, inside the checkpoint's 4 to 7
-   (W4 to W5' took 1.75 days of the 5 to 6 sized); C1
-   two, C2 two after it, C3 three to four, the least
-   sure and independent of the rest: 13.5 to 14.5 days
-   for all.
-   OWNER'S CALL on pacing and on C3; the order stands
-   meanwhile.
+   about 7 days used, the checkpoint's upper figure (W4
+   to C1 took a little over 2 days of the 7 to 8
+   sized); C3 three to four, the least sure; C2 two.
+   OWNER'S CALL on pacing and on C2; C3 is next
+   meanwhile, its hard simulator run before any proof.
    CHECKPOINT reached 2026-12-05: 4 to 7 days left by its
    figure, one new argument a layer where the losing
    release differs from an enroller; the proof pieces, HELD
