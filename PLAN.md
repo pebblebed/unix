@@ -786,8 +786,14 @@ Linear and `doc/plan-board.html`):
    `HandPend` run word for word, after the proof was
    written; nothing found. Not yet: W4 to W5', C1 to C3,
    none ever proved of either lock, each a new proof.
-   ESTIMATE: past the 7 days by about one, before W4's
-   own estimate.
+   ESTIMATE, 2026-12-08: about 4.75 days used; W4 two to
+   three more (started; a potential of threads ahead,
+   budget left and one unit for a taking already let
+   through, run on the simulator before proof), W5 about
+   two, W5' about one, C1 to C3 not sized: 10 to 11 days
+   to W5', against the checkpoint's 4 to 7, which counted
+   these as ports. OWNER'S CALL on pacing; the order
+   stands meanwhile.
    CHECKPOINT reached 2026-12-05: 4 to 7 days left by its
    figure, one new argument a layer where the losing
    release differs from an enroller; the proof pieces, HELD
