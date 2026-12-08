@@ -1831,14 +1831,26 @@ the lock's own words and locals) and its one check of the bodies,
   release's. Run first (gatelock2_sim.py): W4 at every step (`w4`;
   `w4lit` and the schedule `w4hop` fail), the measure (`w4pot`;
   `w4potlit` fails), `MoveUp` (`moveup`; `moveuplit` fails).
+  W5, PROVED of it (gatelock2_bounded.lean: `waiter_bounded`), a
+  new proof: while a waiter that has lost waits, GoodOp and NoNest
+  holding, those awaited (whom the taking of the lock awaits, and
+  a taker for its one step past its compare-and-swap) take at most
+  WAITER_MAX (ACQ_OWED_MAX n S D) R A = (R + A + 2) *
+  (ACQ_OWED_MAX n S D + 1) steps between them, on every schedule
+  the budget allows. The measure is W4's, less one, each unit
+  worth a whole taking and the step past it, and the rank of the
+  taking in progress; through the wait no release leaves at an
+  empty turnstile (`waits_no_empty`), so the taking is ranked by
+  ACQ_OWED_MAX and not ACQ_MAX. Steps of CPUs not awaited are not
+  counted. No new invariant; the bound is not run.
   gatelock2_all.lean imports the whole family, so that two of its
   files declaring one name fail to build.
-  NOT PROVED of it: the waiter's bound in steps and the counts of
-  loans (`WaiterBounded`, `LostBounded`, `BacksOnce`,
+  NOT PROVED of it: the waiter's bound in steps from the loss and
+  the counts of loans (`LostBounded`, `BacksOnce`,
   `BacksAcquire`, `LendsBounded`). Piece seven above is of
   gatelock.lean's listing and says nothing of this one.
-  STATED (concurrency/gatelock2_ws.lean), the first four proved
-  as above and the rest NOT PROVED: a sleeper that has lost leaves
+  STATED (concurrency/gatelock2_ws.lean), the first four and
+  `WaiterBounded` proved as above and the rest NOT PROVED: a sleeper that has lost leaves
   the queue and its sleep only holding the gate (`WaiterHanded`,
   `WaiterWakes`, `WaiterExit`); while it waits others take the
   lock at most
