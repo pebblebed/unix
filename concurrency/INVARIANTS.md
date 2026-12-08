@@ -1843,14 +1843,43 @@ the lock's own words and locals) and its one check of the bodies,
   empty turnstile (`waits_no_empty`), so the taking is ranked by
   ACQ_OWED_MAX and not ACQ_MAX. Steps of CPUs not awaited are not
   counted. No new invariant; the bound is not run.
+  W5', PROVED of it (gatelock2_lost.lean: `lost_bounded`), a new
+  proof, OF THE STATEMENT AS CORRECTED WITH IT: from the step that
+  sets a thread's `lo` to its taking of the lock, GoodOp and NoNest
+  holding, those awaited take at most LOSS_OWN + SLOW +
+  WAITER_MAX (ACQ_OWED_MAX n S D) R A steps between them, SLOW =
+  LEND_WAIT n 1 + LEND_SECTION_MAX n 1, R the lock's whole queue at
+  the state, A the budget (every link into the queue by another
+  until the thread is linked, then W5's). On the way to the queue
+  the awaited set is the chain ranking's: the thread itself unless
+  it waits unserved for a chain lock, then that chain's holder.
+  W5' WAS FALSE AS FIRST WRITTEN: it counted the thread itself
+  awaited throughout, and its spin for its chain lock while the
+  holder is not scheduled is a cycle of four of its own steps
+  (gatelock2_sim.py, `sched=lossspin` with `w5plit`). The
+  corrected form does NOT count the waiter's own spin steps while
+  it waits unserved. NOT SAID: HOW OFTEN THE LOCK IS TAKEN PAST
+  THE THREAD BETWEEN ITS LOSS AND ITS LINK, which has no bound
+  (threads that find the gate free never queue); anything of a
+  thread that wins the gate with the owner word set, which by the
+  statement's definitions no longer waits. The measure: the rank
+  of the way (own steps by pc, then the chain ranking) and a whole
+  W5 from the queue as it may stand at the link; the queue grows
+  only by links the budget counts (`len_step`, `links_any`). Run
+  first: the awaited steps of every stretch from a loss to the
+  link, on random runs, against LOSS_OWN + SLOW (`w5p`:
+  15,000,000 steps on 8 CPUs, a fifth each plain, one lock fought
+  over, nested, with losing releases that hop made common, and
+  thin; 9,324 stretches, at most 585 awaited steps in one). No new
+  invariant.
   gatelock2_all.lean imports the whole family, so that two of its
   files declaring one name fail to build.
-  NOT PROVED of it: the waiter's bound in steps from the loss and
-  the counts of loans (`LostBounded`, `BacksOnce`,
+  NOT PROVED of it: the counts of loans (`BacksOnce`,
   `BacksAcquire`, `LendsBounded`). Piece seven above is of
   gatelock.lean's listing and says nothing of this one.
-  STATED (concurrency/gatelock2_ws.lean), the first four and
-  `WaiterBounded` proved as above and the rest NOT PROVED: a sleeper that has lost leaves
+  STATED (concurrency/gatelock2_ws.lean), the first four,
+  `WaiterBounded` and `LostBounded` proved as above and the rest
+  NOT PROVED: a sleeper that has lost leaves
   the queue and its sleep only holding the gate (`WaiterHanded`,
   `WaiterWakes`, `WaiterExit`); while it waits others take the
   lock at most

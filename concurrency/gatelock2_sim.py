@@ -44,7 +44,7 @@
 #       [fl] [fllit] [fllow] [holdlit] [candlit] [busy] [busylit]
 #       [level] [levlit] [poplit] [scanlit] [quietlit] [levtight]
 #       [lose] [thin] [cover] [covlit] [owelit] [hplit]
-#       [w4pot] [w4potlit] [moveup] [moveuplit]
+#       [w4pot] [w4potlit] [moveup] [moveuplit] [w5p] [w5plit]
 #       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
@@ -110,6 +110,25 @@
 #             `mu_judged`, the states that stood in a move.
 #   moveuplit the same asked also where the test was lost (212,
 #             431). MUST FAIL.
+#   w5p       W5' of gatelock2_ws.lean on the stretch from a
+#             thread's loss to its link (`LostWalking` and not
+#             `Handed`), run BEFORE its proof (W5':): the steps
+#             taken there by the CPU its chain ranking awaits
+#             (`awaited`: the thread itself unless it waits
+#             unserved for a chain lock, then that chain's
+#             holder) are at most LOSS_OWN + SLOW, SLOW =
+#             LEND_WAIT n 1 + LEND_SECTION_MAX n 1. GoodOp and
+#             NoNest are not asked. Printed: `w5p_max`, the
+#             largest count; `w5p_n`, the stretches judged. OF
+#             AWAITED STEPS: how often the lock is taken past the
+#             thread on that stretch is not counted and has no
+#             bound.
+#   w5plit    the same with the awaited set AS W5' WAS FIRST
+#             WRITTEN, the thread itself always counted. MUST
+#             FAIL on `sched=lossspin`: the thread's spin for its
+#             chain lock is a cycle of four of its own steps, the
+#             whole state the same after them and each counted;
+#             no number bounds that.
 #   ws        W1, W2 and W3 of gatelock2_ws.lean at every state
 #             and step, word for word (`LostAsleep`, `Handed`,
 #             `inHand`, `WaitsLost` by their pcs; `Handed` asked of
@@ -335,6 +354,8 @@ QUIETLIT = 'quietlit' in OPTS
 LOSE = 'lose' in OPTS
 MOVEUPLIT = 'moveuplit' in OPTS
 MOVEUP = 'moveup' in OPTS or MOVEUPLIT
+W5PLIT = 'w5plit' in OPTS
+W5P = 'w5p' in OPTS or W5PLIT or SCHED == 'lossspin'
 COVLIT = 'covlit' in OPTS
 OWELIT = 'owelit' in OPTS
 HPLIT = 'hplit' in OPTS
@@ -1324,6 +1345,35 @@ def awaited(s, j, depth=0):
             return awaited(s, k, depth + 1)
     return j
 
+LOSS_OWN = 24                                    # gatelock2_ws.lean
+def w5p_slow(n):
+    """LEND_WAIT n 1 + LEND_SECTION_MAX n 1 (gatelock2_rank.lean:
+    LEND_OWN = 1530)."""
+    return (n + 1) * 1530 * (2 * n + 1) ** (NCLASS - 1)
+
+def w5p_walking(s, j):
+    """`LostWalking` and not `Handed` (gatelock2_ws.lean), of thread
+    j + 1 at the lock it wants."""
+    c = s['cpu'][j]; g = s['g']; pc = c['pc']; l = c['l'].get('l', 0)
+    if not (c['l'].get('lo', 0) != 0 and (21 <= pc <= 94 or pc == 253)): return False
+    return not (g.get(('owner', l), 0) == 0 and g.get(('gate', l), 0) == j + 1)
+
+def w5p_count(s, k, stats):
+    """Before CPU `k`'s step: of every thread on the stretch from its
+    loss to its link, whether the step is by the CPU awaited there,
+    and the count against LOSS_OWN + SLOW."""
+    n = len(s['cpu'])
+    for j, c in enumerate(s['cpu']):
+        if w5p_walking(s, j):
+            if 'w5p' not in c: c['w5p'] = 0; stats['w5p_n'] += 1
+            if awaited(s, j) == k or (W5PLIT and k == j): c['w5p'] += 1
+            stats['w5p_max'] = max(stats['w5p_max'], c['w5p'])
+            if c['w5p'] > LOSS_OWN + w5p_slow(n):
+                raise Bad(f"W5': thread {j + 1} from its loss to its link: {c['w5p']} awaited steps, "
+                          f'over {LOSS_OWN + w5p_slow(n)}')
+        else:
+            c.pop('w5p', None)
+
 def rel_count(s, k, stats):
     """Beside the bound layer's two release theorems, counted and not
     judged but for one thing: of every release under its lock's chain
@@ -1418,6 +1468,7 @@ def run(seed, stats):
             flp = fl_pre(s, k) if FL else None
             bpc = c['pc']
             rel_count(s, k, stats)
+            if W5P: w5p_count(s, k, stats)
             tr0 = set(s['transit']) if WAIVE else None
             exec1(s, k, v, stats)
             check(s, n, stats)
@@ -1450,6 +1501,7 @@ def sched_run(name):
     def step(k, v=0):
         pre = w4_pre(s, k) if W4 else None
         bpc = s['cpu'][k]['pc']
+        if W5P: w5p_count(s, k, stats)
         exec1(s, k, v, stats); check(s, n, stats); st[0] += 1
         ret_count(s, k, bpc, stats)
         if W4: w4_post(s, k, pre, stats)
@@ -1771,6 +1823,34 @@ def sched_run(name):
                     f'keeping the gate, waited unserved for it and awaited CPU {aw}')
             ok = (lost == 1 and at[0] == 0 and at[1] == Xt + 1 and 313 <= at[2] <= 460 and unserved
                   and aw == Rl and g.get(('on', Wt + 1), 0) == 0)
+        elif name == 'lossspin':
+            # W5' AS FIRST WRITTEN COUNTED A SPIN. Hd holds lock 1.
+            # Cn blocks on it and is held in its link, under lock
+            # 1's chain. Wt loses (lo set), reaches the chain's
+            # wait unserved and spins: test, pause, reload, jump.
+            # After those four steps the whole state is as before
+            # them. As first written each of the four was awaited
+            # (the thread itself, always): a cycle of counted steps,
+            # and no bound. As corrected the awaited CPU is Cn and
+            # none of the four is counted.
+            Hd, Cn, Wt = 0, 1, 2
+            for k, b in ((Hd, 3), (Cn, 3), (Wt, 3), (3, 3)): go(k, IDLE, [b])
+            take(Hd, 1)
+            take(Cn, 1, 60)
+            take(Wt, 1, 43)
+            cw = s['cpu'][Wt]
+            snap = lambda: (dict(g), [(c['pc'], dict(c['l'])) for c in s['cpu']])
+            before = snap(); c0 = cw.get('w5p', 0); pcs = []
+            walking = w5p_walking(s, Wt); aw = awaited(s, Wt)
+            for _ in range(4): pcs.append(cw['pc']); step(Wt)
+            same = snap() == before; counted = cw.get('w5p', 0) - c0
+            if same and counted == 4:
+                raise Bad(f"W5': thread {Wt + 1}, lost and waiting unserved for its chain lock, took 4 steps of "
+                          f'its own at {pcs}, each counted, and the whole state is as before them: a cycle, no bound')
+            go(Cn, PC_SLEEP); go(Wt, PC_SLEEP)
+            what = (f'the thread that had lost spun at {pcs} for its chain lock, the state the same after the four '
+                    f'steps; {counted} of them counted, the CPU awaited there being {aw} (the chain\'s holder)')
+            ok = same and walking and counted == 0 and aw == Cn and pcs == [43, 44, 45, 46]
         else:
             raise SystemExit(f'no schedule {name}')
     except Bad as e:
@@ -1787,9 +1867,10 @@ EXPECT = {'zero': 'A: a pass on another enrolment', 'clsread': 'D: cls[2] of a d
           'lostretake': 'Q: lock 1 has sleepers',
           'losthop': 'L: level_covers: lock 2 lends at 3',
           'losthop2': 'L: level_covers: lock 2 lends at 3',
-          'w4hop': 'W4: thread 2 on lock 2'}
+          'w4hop': 'W4: thread 2 on lock 2',
+          'lossspin': "W5': thread 3, lost and waiting unserved"}
 SCHED_VAR = {'lastclass': 'shortbound', 'lostretake': 'nowalk', 'losthop': 'levlit', 'losthop2': 'levlit',
-             'w4hop': 'w4lit'}
+             'w4hop': 'w4lit', 'lossspin': 'w5plit'}
 STARVE_GAP = 20000
 def starve():
     n = 2; s = new_state(n); stats = {k: 0 for k in STAT_KEYS}; g = s['g']
@@ -1955,6 +2036,14 @@ def selftest():
     good = r.returncode == 1 and 'MU: ' in r.stdout
     print(('ok   ' if good else 'BAD  ') + 'moveuplit: ' + r.stdout.strip().splitlines()[0][:150])
     ok = ok and good
+    # W5' from the loss to the link: the awaited steps counted on
+    # random runs, as corrected.
+    r = subprocess.run(me + ['4', 'w5p', 'n=8'], capture_output=True, text=True)
+    m = re.search(r'w5p_n=(\d+) w5p_max=(\d+)', r.stdout)
+    good = r.returncode == 0 and m is not None and int(m.group(1)) >= 100
+    print(('ok   ' if good else 'BAD  ') + f'w5p: stretches from a loss to the link judged: {m.group(1) if m else "?"}, '
+          f'most awaited steps in one: {m.group(2) if m else "?"}')
+    ok = ok and good
     # The progress layer's three invariants hold of the listing, and
     # each of the three readings fails.
     r = subprocess.run(me + ['4', 'cover', 'n=8'], capture_output=True, text=True)
@@ -1997,7 +2086,8 @@ STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops
              'lw_walked', 'lw_hopped', 'lw_hops_max', 'plots', 'plots_done',
              'rel_keep_max', 'rel_lose_max', 'rel_lose_waits',
              'retaken', 'ret_a', 'ret_b', 'ret_c', 'ret_max',
-             'cov_owes', 'cov_gate', 'cov_rel', 'cov_com', 'pot_judged', 'pot_takes', 'mu_judged')
+             'cov_owes', 'cov_gate', 'cov_rel', 'cov_com', 'pot_judged', 'pot_takes', 'mu_judged',
+             'w5p_n', 'w5p_max')
 
 def main():
     if 'selftest' in OPTS: selftest()

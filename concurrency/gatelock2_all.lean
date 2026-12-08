@@ -29,6 +29,7 @@ import concurrency.gatelock2_bound
 import concurrency.gatelock2_progress
 import concurrency.gatelock2_passed
 import concurrency.gatelock2_bounded
+import concurrency.gatelock2_lost
 
 /-!
 # concurrency/gatelock2_all.lean

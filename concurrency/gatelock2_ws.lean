@@ -14,8 +14,11 @@ alone (`waive_pcs`, `call_pcs`), so that two definitions can be
 read. The proofs come in this family's later files, each ending
 `: X n` for the `X` here. PROVED SO FAR: `WaiterHanded`,
 `WaiterWakes`, `WaiterExit` (concurrency/gatelock2_handed.lean:
-`waiter_handed`, `waiter_wakes`, `waiter_exit`). `pushing`, read
-by `GoodOp`, is concurrency/gatelock2_inv.lean's.
+`waiter_handed`, `waiter_wakes`, `waiter_exit`), `WaiterPassed`
+(gatelock2_passed.lean: `waiter_passed`), `WaiterBounded` and
+`LostBounded` at the one instance below (gatelock2_bounded.lean:
+`waiter_bounded`; gatelock2_lost.lean: `lost_bounded`). `pushing`,
+read by `GoodOp`, is concurrency/gatelock2_inv.lean's.
 
 Pcs are gatelock2.lean's (598 instructions). The ones named:
 
@@ -87,10 +90,11 @@ before the proof lands, and said. On the simulator
 (concurrency/gatelock2_sim.py, `w4`) the most takings seen over
 `R + A`, at any state of any wait, is 1.
 
-## Two statements were FALSE as first landed, and are mended
+## Three statements were FALSE as first landed, and are mended
 
-Found by running each on the simulator word for word, before any
-proof. The lock was at fault in neither.
+The first two were found by running each on the simulator word for
+word, before any proof; the third by reading, before its proof, and
+then run. The lock was at fault in none.
 
 * W4 (and with it W5, W5'), as landed in f76fb83. `AheadLe` spoke
   only of a waiter on a level's list. A walker that moves the
@@ -112,6 +116,20 @@ proof. The lock was at fault in neither.
   in `t` and the thread popped in `wk`; there `inHand` was false of
   the thread popped and W1 with it (`wslit`, on every plain run).
   MENDED: `inHand` reads `wk` on that stretch.
+* W5' WAS FALSE AS FIRST WRITTEN (to 7b3c3bf). `WAw'` counted the
+  thread itself awaited all the way from its loss to its link:
+  `m = w ∨ LAw w s m`. On that way it waits for its lock's chain
+  lock, spinning (43 to 46: test, pause, reload, jump back), and
+  while the chain's holder is not scheduled each spin step is its
+  own, was counted, and nothing bounds them: after the four steps
+  the whole state is as before them (`sched=lossspin` with
+  `w5plit`: a cycle of counted steps). MENDED: the clause is
+  `LAw w s m` alone, the chain ranking's awaited set, which names
+  the thread itself wherever it does not wait unserved and the
+  chain's holder (or whom that holder awaits) where it does.
+  THE CORRECTED FORM DOES NOT COUNT THE WAITER'S OWN SPIN STEPS
+  WHILE IT WAITS UNSERVED FOR ITS CHAIN LOCK. `LostBounded`'s own
+  text, `LOSS_OWN`, `lossPrio` and `AheadLe'` are as they were.
 
 W2 and W3 hold word for word on the same runs (`ws`), and each of
 W1, W2, W3 fails on the release that frees the gate where it
@@ -130,6 +148,14 @@ W4 and W5 start on the queue. W5' starts at the loss; from the
 acquire's entry to the loss (at most ADAPTIVE_SPIN_MAX failed tries
 while the gate's holder runs, or one sleep) nothing is said.
 
+W5' IS OF AWAITED STEPS AND SAYS NOTHING OF HOW OFTEN THE LOCK IS
+TAKEN PAST A THREAD BETWEEN ITS LOSS AND ITS LINK. On that stretch
+only its chain ranking's CPU is awaited; threads that find the gate
+free take and release the lock without queueing, any number of
+times, and none of those takings is counted or bounded. The count
+of takings (W4) starts at the link, from the queue as it then
+stands.
+
 W5 and W5' are under `GoodOp` and `NoNest` throughout the wait:
 that a holder releases, and that the lock's holder is not itself
 blocked in an acquire of another lock. A holder so blocked has a
@@ -141,20 +167,25 @@ lock classes is not here.
 `Aw` and `ACQ` in W5 and W5', and `LAw`, `SLOW` in W5', are
 ARGUMENTS of the definitions: none is bound by an exists or chosen
 inside one. They are arguments because the family's files that
-define them are not yet ported to this listing, and two of the four
-change with it. ONE INSTANCE IS INTENDED AND NOTHING IS PROMISED OF
-ANY OTHER:
+define them were not yet ported to this listing when this was
+written, and two of the four changed with it. ONE INSTANCE IS
+PROVED AND NOTHING IS PROMISED OF ANY OTHER:
 
-    WaiterBounded n AAw (ACQ_MAX n)
-    LostBounded n LAw AAw (LEND_WAIT n 1 + LEND_SECTION_MAX n 1)
-      (ACQ_MAX n)
+    waiter_bounded : WaiterBounded n AAw (ACQ_OWED_MAX n)
+    lost_bounded : LostBounded n LAw AAw
+      (LEND_WAIT n 1 + LEND_SECTION_MAX n 1) (ACQ_OWED_MAX n)
 
-`AAw S D l` whom the taking of a wanted lock awaits and `ACQ_MAX n
-S D` its bound (this family's `acquire_bounded_from`), `LAw` whom a
-thread at a chain lock awaits (its `wait_bounded`,
-`tenure_bounded`). When those are ported the theorems are stated AT
-this instance, by name, and a page that cites them cites the
-instance and not the scheme.
+`AAw S D l` is whom the taking of a wanted lock awaits
+(gatelock2_progress.lean) and `LAw` whom a thread at a chain lock
+awaits (gatelock2_bound.lean: `wait_bounded`, `tenure_bounded`).
+`ACQ_OWED_MAX n S D` is the bound of one taking while no release of
+the lock leaves at an empty turnstile (`acquire_noempty_bounded`),
+which holds through the whole wait of a thread that has lost
+(gatelock2_bounded.lean, `waits_no_empty`); it is the smaller of
+the two bounds. THE INSTANCE AT `ACQ_MAX n`, the bound of a taking
+with no such premise, IS NOT PROVED AS A THEOREM; it would follow
+from `ACQ_OWED_MAX n S D ≤ ACQ_MAX n S D`. A page that cites these
+cites the instance and not the scheme.
 
 C1 to C3 are of a stretch in which the thread takes NO STEP; a
 thread off its CPU, or preempted anywhere, is that. They do not
@@ -312,10 +343,9 @@ def NoNest (s : Sys n) (l : Nat) : Prop :=
 /-- CPU `k`'s next step TAKES lock `l`, and `k` is not `w`: before
 it the owner word does not name `k`'s thread, after it it does. A
 taking, not a try. (A compare-and-swap reads no choice, so the step
-is the same for every `v`: OWED WITH W4's proof, by name,
-`owner_step_any_choice`: for every `v`, the owner word of `l` after
-`k`'s step with `v` is its owner word after `k`'s step with 0. Until
-it is proved the `0` here is a choice of this definition.) -/
+is the same for every `v`: concurrency/gatelock2_passed.lean's
+`owner_step_any_choice`, for every `v` the owner word of `l` after
+`k`'s step with `v` is its owner word after `k`'s step with 0.) -/
 def takesOf (l : Nat) (w : Fin n) (s : Sys n) (k : Fin n) : Prop :=
   k ≠ w ∧ s.g "owner" l ≠ k.val + 1 ∧ (step prog s k 0).g "owner" l = k.val + 1
 
@@ -395,12 +425,15 @@ def lossPrio (l : Nat) (w : Fin n) : Pace n Nat where
       (¬ LostWalking s l w ∧ arrives l (s.g "tpri" (w.val + 1)) (w.val + 1) s k)
     (ch → A' + 1 = A) ∧ (¬ ch → A' = A)
 
-/-- Awaited from the loss: on its way to the queue, `w` itself or
-whom it awaits at the chain lock (`LAw w`, a parameter: this
-family's ranking of a thread at a chain); then W5's. -/
+/-- Awaited from the loss: on its way to the queue, whom its chain
+ranking awaits (`LAw w`, a parameter: this family's ranking of a
+thread at a chain, which names the thread itself unless it waits
+unserved for a chain lock, and then that chain's holder); then
+W5's. AS FIRST WRITTEN the thread itself was awaited throughout,
+also while it spins unserved, which nothing bounds (the head). -/
 def WAw' (LAw : Fin n → Sys n → Fin n → Prop) (Aw : Sys n → Fin n → Prop)
     (l : Nat) (w : Fin n) (s : Sys n) (m : Fin n) : Prop :=
-  (LostWalking s l w ∧ ¬ Handed s l w ∧ (m = w ∨ LAw w s m)) ∨
+  (LostWalking s l w ∧ ¬ Handed s l w ∧ LAw w s m) ∨
   ((¬ LostWalking s l w ∨ Handed s l w) ∧ WAw Aw l s m)
 
 /-- The thread's own steps from its loss to its link, the chain

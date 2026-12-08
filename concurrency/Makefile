@@ -83,6 +83,7 @@
 # release's retake of the gate costs, gatelock2_passed.lean, W4 of
 # gatelock2_ws.lean (how often a waiter that has lost is passed),
 # gatelock2_bounded.lean, W5 (its wait in awaited steps),
+# gatelock2_lost.lean, W5' (the same from its loss),
 # and gatelock2_all.lean, which imports the
 # whole family so that two files declaring one name fail),
 # the
@@ -179,7 +180,7 @@ LEND_SRCS := lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.le
          gatelock2_level.lean gatelock2_whole.lean gatelock2_rank.lean \
          gatelock2_bound.lean gatelock2_progress.lean \
          gatelock2_passed.lean gatelock2_bounded.lean \
-         gatelock2_all.lean \
+         gatelock2_lost.lean gatelock2_all.lean \
          gatelock2_regen.py \
          $(ROOT)/scheduler/whole4_prio.lean \
          adaptive.lean adaptive_words.lean adaptive_spec.lean adaptive_outlive.lean adaptive_contract.lean \
@@ -250,7 +251,7 @@ $(LL2GEN): lendlock2_gen.lean $(ADAPTIVE_SRCS) $(LEND_SRCS)
 	  concurrency.gatelock2_whole concurrency.gatelock2_rank \
 	  concurrency.gatelock2_bound concurrency.gatelock2_progress \
 	  concurrency.gatelock2_passed concurrency.gatelock2_bounded \
-	  concurrency.gatelock2_all
+	  concurrency.gatelock2_lost concurrency.gatelock2_all
 
 lendlock2.c: $(LL2GEN)
 	$(LL2GEN) > $@.tmp && mv $@.tmp $@
