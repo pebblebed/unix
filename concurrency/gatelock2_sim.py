@@ -45,6 +45,7 @@
 #       [level] [levlit] [poplit] [scanlit] [quietlit] [levtight]
 #       [lose] [thin] [cover] [covlit] [owelit] [hplit]
 #       [w4pot] [w4potlit] [moveup] [moveuplit] [w5p] [w5plit]
+#       [counts] [c1lit] [c2lit] [c3lit] [c1pot] [c1potlit=g|h]
 #       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
@@ -129,6 +130,39 @@
 #             chain lock is a cycle of four of its own steps, the
 #             whole state the same after them and each counted;
 #             no number bounds that.
+#   counts    C1, C2 and C3 of gatelock2_ws.lean JUDGED (C1:, C2:,
+#             C3:), where before they were only counted: loans
+#             taken back from a thread by others between two of
+#             its own steps, at most 1; loans taken back from it
+#             in one acquire (pc 15 to 254), by anyone, itself
+#             included, at most 1; adds to its `lent` counts by
+#             others between two of its own steps, at most
+#             NCLASS * NPRIO. Printed: `tb_max`, `c2_max`
+#             (`c2_self`: how many of those waives were the
+#             thread's own; none seen), `ln_max`.
+#   c1lit, c2lit  the same with "none" for "at most 1". MUST FAIL
+#             (`sched=backs`, `sched=backsacq`; random `waive`).
+#   c3lit     C3 read as one loan a lock and never bettered, at
+#             most NCLASS. MUST FAIL on `sched=lends`.
+#   c1pot     the potential C1's proof is to descend by, run
+#             BEFORE that proof (P1:). Of each thread: the records
+#             that name it at a lock whose gate is not its own;
+#             the waives of it in flight (153, 372, `i` its
+#             name); the walks that have read it as the gate's
+#             thread and have yet to write the record, the gate
+#             no longer its own; and 1 while a wake-side loan to
+#             it can still come (it is enrolled, past its own
+#             return of a stale loan at 66; or a release has it in
+#             hand, to 529). AT MOST 1 AT EVERY STATE; no step of
+#             another thread raises it; a waive of it by another
+#             lowers it. Printed: `c1_max`, `c1_judged`,
+#             `c1_waives`.
+#   c1potlit=g, c1potlit=h  the same without the wake-side term,
+#             or without the walk's. MUST FAIL: a release's loan
+#             to the thread it popped raises it (random `waive`),
+#             or the walk's store of the record after the thread
+#             freed its gate (`sched=backs`; about once in
+#             3,000,000 random steps).
 #   ws        W1, W2 and W3 of gatelock2_ws.lean at every state
 #             and step, word for word (`LostAsleep`, `Handed`,
 #             `inHand`, `WaitsLost` by their pcs; `Handed` asked of
@@ -355,6 +389,10 @@ LOSE = 'lose' in OPTS
 MOVEUPLIT = 'moveuplit' in OPTS
 MOVEUP = 'moveup' in OPTS or MOVEUPLIT
 W5PLIT = 'w5plit' in OPTS
+C1LIT = 'c1lit' in OPTS
+C2LIT = 'c2lit' in OPTS
+C3LIT = 'c3lit' in OPTS
+COUNTS = 'counts' in OPTS or C1LIT or C2LIT or C3LIT or SCHED in ('backs', 'backsacq', 'lends')
 W5P = 'w5p' in OPTS or W5PLIT or SCHED == 'lossspin'
 COVLIT = 'covlit' in OPTS
 OWELIT = 'owelit' in OPTS
@@ -521,6 +559,7 @@ def exec1(s, k, v, stats):
             g[('ep', me)] = g.get(('ep', me), 0) + 1; g[('tchain', me)] = l.get('sc', 0)
         if ins == ('.assign', 'me', ('.cpu',)):
             c['acq'] = l.get('l', 0); c['woken'] = 0; c['lostf'] = 0; c['lpassed'] = 0; c['wv'] = 0; c['tba'] = 0
+            c['c2'] = 0
         l[ins[1]] = ev(c, ins[2])
     elif h == '.load':
         r = ref(c, ins[2]); touch(s, c, r, ins)
@@ -558,6 +597,9 @@ def exec1(s, k, v, stats):
             if c['walk']: c['hopw'] = (l.get('t', 0), l.get('x', 0), None, None)
             if r[1] // NPRIO != me:
                 vc = s['cpu'][r[1] // NPRIO - 1]; vc['ln'] += 1; stats['ln_max'] = max(stats['ln_max'], vc['ln'])
+                if COUNTS and vc['ln'] > (NCLASS if C3LIT else NCLASS * NPRIO):
+                    raise Bad(f'C3: {vc["ln"]} adds to the lent counts of thread {r[1] // NPRIO} by others '
+                              f'while it took no step (at pc {vc["pc"]})')
         if r[0] == 'back' and ins[2][2][1][1] == V('i'):
             s['waived'].add(r[1] // NPRIO); stats['waives'] += 1
             vt = r[1] // NPRIO; x = l.get('ts', 0); vc = s['cpu'][vt - 1]
@@ -573,6 +615,15 @@ def exec1(s, k, v, stats):
             if vt != me:
                 vc['tb'] += 1; vc['tba'] += 1
                 stats['tb_max'] = max(stats['tb_max'], vc['tb']); stats['tb_acq_max'] = max(stats['tb_acq_max'], vc['tba'])
+                if COUNTS and vc['tb'] > (0 if C1LIT else 1):
+                    raise Bad(f'C1: {vc["tb"]} loans taken back from thread {vt} by others while it took no step '
+                              f'(at pc {vc["pc"]}), the last on lock {x} by thread {me}')
+            if 15 <= vc['pc'] <= 254:                       # `wants`: inside one acquire, whoever waives
+                vc['c2'] = vc.get('c2', 0) + 1; stats['c2_max'] = max(stats['c2_max'], vc['c2'])
+                if vt == me: stats['c2_self'] += 1
+                if COUNTS and vc['c2'] > (0 if C2LIT else 1):
+                    raise Bad(f'C2: {vc["c2"]} loans taken back from thread {vt} in one acquire of lock '
+                              f'{vc["l"].get("l", 0)} (at pc {vc["pc"]}), the last on lock {x} by thread {me}')
     elif h == '.cas':
         r = ref(c, ins[2]); touch(s, c, r, ins)
         old = g.get(r, 0)
@@ -1263,6 +1314,56 @@ def w4_post(s, k, pre, stats):
                 W4H[tr[4]] = W4H.get(tr[4], 0) + 1; stats['w4_waits'] += 1; c['w4'] = tr = None
         if l and not tr: c['w4'] = [l, 0, 0, ahead(g, l, w + 1), -ahead(g, l, w + 1)]
 
+C1POTLIT = next((o[9:] for o in OPTS if o.startswith('c1potlit=')), '')
+C1POT = 'c1pot' in OPTS or bool(C1POTLIT) or SCHED in ('backs', 'backsacq')
+WAIVE_PCS = (153, 372)
+def c1_psi(s, t):
+    """The potential C1's proof is to descend by, of thread `t`:
+    records that name it at a lock whose gate is not its own (E);
+    waives of it in flight (P); a walk that has read it as the
+    gate's thread, or will lend to it, where the gate is no longer
+    its own and the record does not name it (H); and one while a
+    wake-side loan to it can still come: it is enrolled past its own
+    return of a stale loan, or a release has it in hand (G)."""
+    g = s['g']; n = len(s['cpu'])
+    E = sum(1 for x in range(1, NLOCKS + 1) if g.get(('inh', x), 0) == t and g.get(('gate', x), 0) != t)
+    P = sum(1 for c in s['cpu'] if c['pc'] in WAIVE_PCS and c['l'].get('i', 0) == t)
+    def win(c):
+        pc = c['pc']
+        return 103 <= pc <= 136 or 146 <= pc <= 165 or 322 <= pc <= 355 or 365 <= pc <= 384
+    H = 0
+    if C1POTLIT != 'h':
+        for c in s['cpu']:
+            x = c['l'].get('x', 0)
+            if c['id'] != t - 1 and win(c) and c['l'].get('o', 0) == t and g.get(('gate', x), 0) != t \
+               and g.get(('inh', x), 0) != t: H += 1
+    def hand(c):
+        if not (484 < c['pc'] <= 529): return 0
+        return c['l'].get('wk', 0) if 496 <= c['pc'] <= 503 else c['l'].get('t', 0)
+    G = 0
+    if C1POTLIT != 'g':
+        if g.get(('on', t), 0) != 0 and s['cpu'][t - 1]['pc'] >= 66: G += 1
+        G += sum(1 for c in s['cpu'] if c['id'] != t - 1 and hand(c) == t)
+    return E + P + H + G, (E, P, H, G)
+
+def c1_pre(s):
+    return [c1_psi(s, t) for t in range(1, len(s['cpu']) + 1)]
+
+def c1_post(s, k, bpc, pre, stats):
+    for t in range(1, len(s['cpu']) + 1):
+        b, parts = c1_psi(s, t); a = pre[t - 1][0]
+        stats['c1_max'] = max(stats['c1_max'], b)
+        if b > 1: raise Bad(f'P1: the potential of thread {t} (at pc {s["cpu"][t - 1]["pc"]}) is {b}: '
+                            f'E, P, H, G = {parts}, after a step of thread {k + 1} at {bpc}')
+        if t != k + 1:
+            stats['c1_judged'] += 1
+            waive = bpc in WAIVE_PCS and pre[t - 1][1][1] > parts[1]
+            if b > a: raise Bad(f'P1: the potential of thread {t} (at pc {s["cpu"][t - 1]["pc"]}) rose from {a} to {b} '
+                                f'{pre[t - 1][1]} -> {parts} at a step of thread {k + 1} at {bpc}')
+            if waive:
+                stats['c1_waives'] += 1
+                if b + 1 > a: raise Bad(f'P1: a waive of thread {t} did not lower its potential')
+
 def new_state(n):
     return {'g': {}, 'transit': {}, 'waived': set(), 'enrol': {},
             'cpu': [{'id': k, 'pc': 0, 'l': {}, 'held': [], 'own': [], 'clearing': 0, 'walk': 0, 'hops': 0,
@@ -1469,6 +1570,7 @@ def run(seed, stats):
             bpc = c['pc']
             rel_count(s, k, stats)
             if W5P: w5p_count(s, k, stats)
+            c1p = c1_pre(s) if C1POT else None
             tr0 = set(s['transit']) if WAIVE else None
             exec1(s, k, v, stats)
             check(s, n, stats)
@@ -1477,6 +1579,7 @@ def run(seed, stats):
                 plot_start(s, n, P, k, step, stats)
             if WS: ws_check(s, k, wsp)
             if W4: w4_post(s, k, pre, stats)
+            if C1POT: c1_post(s, k, bpc, c1p, stats)
             if FL: fl_post(s, k, flp, stats)
             if BUSY:
                 if c['pc'] == 460 and bpc == 330 and c['l'].get('ch', 0) == 0: stats['lw_none'] += 1
@@ -1496,15 +1599,17 @@ def run(seed, stats):
 # walker refused at its re-check; with its variant it must fail the
 # check named. Threads are CPUs 0 to 3 (thread k + 1); locks 1 to 3.
 def sched_run(name):
-    n = {'losthop2': 5, 'w4hop': 8}.get(name, 4); s = new_state(n); stats = {k: 0 for k in STAT_KEYS}; st = [0]
+    n = {'losthop2': 5, 'w4hop': 8, 'backs': 5, 'backsacq': 5, 'lends': 8}.get(name, 4); s = new_state(n); stats = {k: 0 for k in STAT_KEYS}; st = [0]
     g = s['g']
     def step(k, v=0):
         pre = w4_pre(s, k) if W4 else None
         bpc = s['cpu'][k]['pc']
         if W5P: w5p_count(s, k, stats)
+        c1p = c1_pre(s) if C1POT else None
         exec1(s, k, v, stats); check(s, n, stats); st[0] += 1
         ret_count(s, k, bpc, stats)
         if W4: w4_post(s, k, pre, stats)
+        if C1POT: c1_post(s, k, bpc, c1p, stats)
     def go(k, pc, ch=()):
         ch = list(ch); lim = 0
         while s['cpu'][k]['pc'] != pc:
@@ -1851,6 +1956,81 @@ def sched_run(name):
             what = (f'the thread that had lost spun at {pcs} for its chain lock, the state the same after the four '
                     f'steps; {counted} of them counted, the CPU awaited there being {aw} (the chain\'s holder)')
             ok = same and walking and counted == 0 and aw == Cn and pcs == [43, 44, 45, 46]
+        elif name == 'backs':
+            # C1, BUILT TO BREAK IT, the releaser's way. Tv holds
+            # lock 1 and releases: first look, no flag. En comes,
+            # sets the flag, enrols and reads the gate (Tv) in its
+            # walk; held there. Tv frees the gate, looks again, sees
+            # the flag; HELD THERE, taking no step from here on. En
+            # lends to Tv, the gate no longer its own, and sleeps.
+            # Gt takes the gate and the lock. Fn enrols: the record
+            # names Tv, the gate Gt: one loan taken back. Hn enrols
+            # after it: the record names Gt, nothing to take back.
+            Tv, En, Gt, Fn, Hn = 0, 1, 2, 3, 4
+            for k in range(n): go(k, IDLE, [3])
+            take(Tv, 1)
+            op(Tv, 1, (), PC_REL + 3)                 # the first look read no flag
+            take(En, 1, PC_OWN + 1)                   # the gate read: Tv
+            assert s['cpu'][En]['l']['o'] == Tv + 1
+            go(Tv, 281)                               # gate freed, second look saw the flag
+            go(En, PC_SLEEP)
+            exposed = g.get(('inh', 1), 0) == Tv + 1 and g.get(('gate', 1), 0) == 0
+            take(Gt, 1)
+            take(Fn, 1, PC_SLEEP)
+            tb1 = s['cpu'][Tv]['tb']
+            take(Hn, 1, PC_SLEEP)
+            tb2 = s['cpu'][Tv]['tb']; lnv = s['cpu'][Tv]['ln']
+            go(Tv, IDLE)
+            what = (f'a release held after its second look, its gate freed: lent to by a walk that had read the gate '
+                    f'({lnv} add), then {tb1} loan taken back by the next enroller and {tb2 - tb1} more by the one after')
+            ok = exposed and tb1 == 1 and tb2 == 1
+        elif name == 'backsacq':
+            # C2, BUILT TO BREAK IT: both ways a thread is lent to
+            # with the gate not its own, in ONE acquire. Tv sleeps on
+            # lock 1 not having lost (the holder off its CPU), Un
+            # behind it. Hd releases: Tv popped, lent to (Un is
+            # left), the gate freed. Gt takes the lock; Fn enrols and
+            # takes Tv's loan back: 1. Tv wakes, has lost, enrols
+            # again and sleeps. Gt, Un and Fn release in turn: Tv is
+            # popped having lost, lent to under the chain and HANDED
+            # the gate, and takes the lock. Still 1.
+            Hd, Tv, Un, Gt, Fn = 0, 1, 2, 3, 4
+            for k in range(n): go(k, IDLE, [3])
+            take(Hd, 1)
+            block(Tv, 1, Hd); block(Un, 1, Hd)
+            release(Hd)
+            exposed = g.get(('inh', 1), 0) == Tv + 1 and g.get(('gate', 1), 0) == 0
+            take(Gt, 1)
+            take(Fn, 1, PC_SLEEP)
+            c21 = s['cpu'][Tv].get('c2', 0)
+            go(Tv, 253); go(Tv, PC_SLEEP)             # woken, lost, enrolled again
+            lost = g.get(('lost', Tv + 1), 0)
+            release(Gt); go(Un, IDLE); release(Un); go(Fn, IDLE); release(Fn)
+            handed = g.get(('gate', 1), 0) == Tv + 1
+            go(Tv, IDLE)
+            c22 = s['cpu'][Tv].get('c2', 0)
+            what = (f'a thread popped without the gate lost {c21} loan to the next enroller, slept again having lost '
+                    f'({lost}), was lent to and handed the gate, and took the lock: {c22} taken back in the acquire')
+            ok = exposed and c21 == 1 and c22 == 1 and lost == 1 and handed and s['cpu'][Tv]['own'] == [1]
+        elif name == 'lends':
+            # C3, BUILT TO REACH AS MANY ADDS AS 8 CPUS GIVE. Tv
+            # holds locks 1, 2, 3 of classes 0, 1, 2 and takes no
+            # step. Four threads of levels 3, 2, 1, 0 enrol on lock 1
+            # in that order: a loan, then three bettered. Three of
+            # levels 3, 2, 1 on lock 2. Each add leaves its thread
+            # asleep behind Tv, so 7 is what 7 other CPUs give this
+            # way.
+            Tv = 0
+            go(Tv, IDLE, [3])
+            for k, b in zip(range(1, 8), (3, 2, 1, 0, 3, 2, 1)): go(k, IDLE, [b])
+            retire(Tv, 2, 1); retire(Tv, 3, 2)
+            take(Tv, 1); take(Tv, 2); take(Tv, 3)
+            seen = []
+            for k in (1, 2, 3, 4): take(k, 1, PC_SLEEP); seen.append(s['cpu'][Tv]['ln'])
+            for k in (5, 6, 7): take(k, 2, PC_SLEEP); seen.append(s['cpu'][Tv]['ln'])
+            what = (f'a thread holding three locks and taking no step: adds to its lent counts by others after each '
+                    f'of seven enrolments {seen}, against NCLASS * NPRIO = {NCLASS * NPRIO}')
+            ok = seen == [1, 2, 3, 4, 5, 6, 7]
         else:
             raise SystemExit(f'no schedule {name}')
     except Bad as e:
@@ -1868,9 +2048,12 @@ EXPECT = {'zero': 'A: a pass on another enrolment', 'clsread': 'D: cls[2] of a d
           'losthop': 'L: level_covers: lock 2 lends at 3',
           'losthop2': 'L: level_covers: lock 2 lends at 3',
           'w4hop': 'W4: thread 2 on lock 2',
-          'lossspin': "W5': thread 3, lost and waiting unserved"}
+          'lossspin': "W5': thread 3, lost and waiting unserved",
+          'backs': 'C1: 1 loans taken back from thread 1', 'backsacq': 'C2: 1 loans taken back from thread 2',
+          'lends': 'C3: 4 adds to the lent counts of thread 1'}
 SCHED_VAR = {'lastclass': 'shortbound', 'lostretake': 'nowalk', 'losthop': 'levlit', 'losthop2': 'levlit',
-             'w4hop': 'w4lit', 'lossspin': 'w5plit'}
+             'w4hop': 'w4lit', 'lossspin': 'w5plit',
+             'backs': 'c1lit', 'backsacq': 'c2lit', 'lends': 'c3lit'}
 STARVE_GAP = 20000
 def starve():
     n = 2; s = new_state(n); stats = {k: 0 for k in STAT_KEYS}; g = s['g']
@@ -2044,6 +2227,23 @@ def selftest():
     print(('ok   ' if good else 'BAD  ') + f'w5p: stretches from a loss to the link judged: {m.group(1) if m else "?"}, '
           f'most awaited steps in one: {m.group(2) if m else "?"}')
     ok = ok and good
+    # The three counts judged, and the potential of C1's proof, on
+    # the runs biased to the waive; each reading that drops a term
+    # fails.
+    r = subprocess.run(me + ['6', 'counts', 'c1pot', 'waive', 'n=8'], capture_output=True, text=True)
+    m = re.search(r'c1_waives=(\d+)', r.stdout)
+    good = r.returncode == 0 and m is not None and int(m.group(1)) >= 20
+    print(('ok   ' if good else 'BAD  ') + f'counts c1pot waive: waives by others judged: {m.group(1) if m else "?"}')
+    ok = ok and good
+    for var, want in (('c1lit', 'C1: '), ('c2lit', 'C2: '), ('c1potlit=g', 'P1: ')):
+        r = subprocess.run(me + ['40', var, 'waive', 'n=8'], capture_output=True, text=True)
+        good = r.returncode == 1 and want in r.stdout
+        print(('ok   ' if good else 'BAD  ') + f'{var}: ' + r.stdout.strip().splitlines()[0][:150])
+        ok = ok and good
+    r = subprocess.run(me + ['sched=backs', 'c1potlit=h'], capture_output=True, text=True)
+    good = r.returncode == 1 and 'P1: the potential of thread 1 (at pc 281) rose' in r.stdout
+    print(('ok   ' if good else 'BAD  ') + 'sched=backs c1potlit=h: ' + r.stdout.strip().splitlines()[0][:150])
+    ok = ok and good
     # The progress layer's three invariants hold of the listing, and
     # each of the three readings fails.
     r = subprocess.run(me + ['4', 'cover', 'n=8'], capture_output=True, text=True)
@@ -2087,7 +2287,7 @@ STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops
              'rel_keep_max', 'rel_lose_max', 'rel_lose_waits',
              'retaken', 'ret_a', 'ret_b', 'ret_c', 'ret_max',
              'cov_owes', 'cov_gate', 'cov_rel', 'cov_com', 'pot_judged', 'pot_takes', 'mu_judged',
-             'w5p_n', 'w5p_max')
+             'w5p_n', 'w5p_max', 'c2_max', 'c2_self', 'c1_max', 'c1_judged', 'c1_waives')
 
 def main():
     if 'selftest' in OPTS: selftest()
