@@ -269,25 +269,30 @@ int main(void)
     }}
     printf("}},\\n");
 
-    /* Exercise mixed_check across every (core, adaptive) pair and edge context. */
+    /* Exercise mixed_check across every (core, adaptive) pair in the
+     * thread's own context (no entry), with interrupts on and with
+     * them off: a thread that masks and then takes a core lock
+     * (time/callout.c, callout_set) is checked like any other. */
     struct thread th = {{ 0, 0, 7 }};
     int names_ok = 1;
-    printf("  \\"mixed_panic_mask\\": [");
-    for (uint64_t c = 0; c < CORE_NCLASS; c++) {{
-        uint64_t mask = 0;
-        for (uint64_t a = 0; a < ADAPTIVE_NCLASS; a++) {{
-            th.lock_classes = UINT64_C(1) << a;
-            th.lock_entries = 0;
-            if (run_mixed(c, &th, true)) {{
-                mask |= UINT64_C(1) << a;
-                if (!panic_core || !core_name[c] || strcmp(panic_core, core_name[c]) != 0 ||
-                    !panic_adapt || !class_name[a] || strcmp(panic_adapt, class_name[a]) != 0)
-                    names_ok = 0;
+    for (int intr = 1; intr >= 0; intr--) {{
+        printf("  \\"%s\\": [", intr ? "mixed_panic_mask" : "mixed_panic_mask_masked");
+        for (uint64_t c = 0; c < CORE_NCLASS; c++) {{
+            uint64_t mask = 0;
+            for (uint64_t a = 0; a < ADAPTIVE_NCLASS; a++) {{
+                th.lock_classes = UINT64_C(1) << a;
+                th.lock_entries = 0;
+                if (run_mixed(c, &th, intr != 0)) {{
+                    mask |= UINT64_C(1) << a;
+                    if (!panic_core || !core_name[c] || strcmp(panic_core, core_name[c]) != 0 ||
+                        !panic_adapt || !class_name[a] || strcmp(panic_adapt, class_name[a]) != 0)
+                        names_ok = 0;
+                }}
             }}
+            printf("%s%" PRIu64, c ? ", " : "", mask);
         }}
-        printf("%s%" PRIu64, c ? ", " : "", mask);
+        printf("],\\n");
     }}
-    printf("],\\n");
 
     /* Also verify mixed_check contexts: THREAD_NONE, masked stub, unmasked fault, empty set. */
     uint64_t all_a = (ADAPTIVE_NCLASS == 64) ? ~UINT64_C(0) : ((UINT64_C(1) << ADAPTIVE_NCLASS) - 1);
@@ -297,6 +302,7 @@ int main(void)
         th.lock_entries = 0;
         if (run_mixed(c, &th, true)) ctx_ok = 0;
         if (run_mixed(c, THREAD_NONE, true)) ctx_ok = 0;
+        if (run_mixed(c, THREAD_NONE, false)) ctx_ok = 0;
         th.lock_classes = all_a;
         th.lock_entries = 1;
         if (run_mixed(c, &th, false)) ctx_ok = 0; /* masked stub skips mixed_check */
@@ -402,6 +408,14 @@ for i, rc in enumerate(core_rows):
         f"mixed_check({name}) panic mask: got {got_mixed:#x}, expected {exp_mask:#x}"
     )
 
+    # Interrupts off in the thread's own context (no entry) is no
+    # stub: the check is the same one.
+    got_masked = data["mixed_panic_mask_masked"][i]
+    assert got_masked == exp_mask, (
+        f"mixed_check({name}) panic mask with interrupts off, no entry: "
+        f"got {got_masked:#x}, expected {exp_mask:#x}"
+    )
+
 assert data["ctx_ok"], "mixed_check context checks (empty / THREAD_NONE / stub / fault) failed"
 
 leaves_count = sum(1 for r in core_rows if r["layer"] == "scheduler")
@@ -409,5 +423,6 @@ print(
     f"lockorder_mask: {len(layers)} layers, {len(adaptive_rows)} adaptive classes, "
     f"{len(core_rows)} core classes ({leaves_count} scheduler leaves), "
     f"{len(probe_keys)} CORE_FORBID probes, "
-    f"{len(core_rows) * len(adaptive_rows)} mixed_check pairs"
+    f"{len(core_rows) * len(adaptive_rows)} mixed_check pairs "
+    f"(interrupts on and off)"
 )
