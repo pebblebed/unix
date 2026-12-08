@@ -44,6 +44,7 @@
 #       [fl] [fllit] [fllow] [holdlit] [candlit] [busy] [busylit]
 #       [level] [levlit] [poplit] [scanlit] [quietlit] [levtight]
 #       [lose] [thin] [cover] [covlit] [owelit] [hplit]
+#       [w4pot] [w4potlit]
 #       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
@@ -85,6 +86,20 @@
 #             waiter moved from level 3 to level 1 behind four
 #             threads, which then take the lock: 4 takings after the
 #             state, 1 link ahead (its own), R read 0.
+#   w4pot     the potential W4's proof is to descend by, judged at
+#             every step of every wait (P4:), BEFORE the proof was
+#             written: the threads ahead of the waiter, plus 1 if
+#             another thread can take the lock with no further pop
+#             (the owner word clear and the gate not the waiter's,
+#             unless the gate names a release that has yet to pop,
+#             or one that has popped the waiter itself). No step
+#             raises it but an arrival ahead, by 1; every taking by
+#             another lowers it by 1. Ahead of a waiter that a walk
+#             has unlinked and not yet linked again: the threads at
+#             or better than the level it is being moved to.
+#             Printed: `pot_judged`, the steps and waits judged;
+#             `pot_takes`, the takings by others among them.
+#   w4potlit  the same without the 1. MUST FAIL, at a taking.
 #   ws        W1, W2 and W3 of gatelock2_ws.lean at every state
 #             and step, word for word (`LostAsleep`, `Handed`,
 #             `inHand`, `WaitsLost` by their pcs; `Handed` asked of
@@ -292,7 +307,9 @@ for o in OPTS:
 DEEP = 'deep' in OPTS or 'lose' in OPTS
 WAIVE = 'waive' in OPTS
 W4LIT = 'w4lit' in OPTS
-W4 = 'w4' in OPTS or W4LIT or SCHED == 'w4hop'
+W4POTLIT = 'w4potlit' in OPTS
+W4POT = 'w4pot' in OPTS or W4POTLIT
+W4 = 'w4' in OPTS or W4LIT or SCHED == 'w4hop' or W4POT
 WSLIT = 'wslit' in OPTS
 WSN = [i for i in (1, 2, 3) if f'ws{i}' in OPTS] or [1, 2, 3]
 WS = 'ws' in OPTS or WSLIT or len(WSN) < 3
@@ -1125,19 +1142,69 @@ def fl_post(s, k, pre, stats):
                 else:
                     del tr[key]; stats['ww_stays'] += 1
 
+def w4_pot(s, w, l):
+    """The potential W4's proof is to descend by, less the budget:
+    the threads ahead of waiter w + 1 on lock l, and 1 if another
+    thread can take the lock with no further pop (`w4potlit`: without
+    that 1, which MUST FAIL). Ahead of a waiter a walk has unlinked
+    and not yet linked again: those at or better than the level it
+    is being moved to. Returns (ahead, U)."""
+    g = s['g']; cpus = s['cpu']; tau = w + 1
+    G = lambda x, i: g.get((x, i), 0)
+    lev = queue(g, l); ahd = None; before = 0
+    for q in range(NPRIO):
+        if tau in lev[q]: ahd = before + lev[q].index(tau); break
+        before += len(lev[q])
+    if ahd is None:
+        ahd = 0
+        if G('on', tau) == l:
+            for m in cpus:
+                if ((224 <= m['pc'] <= 236 or 443 <= m['pc'] <= 455) and m['l'].get('l2', 0) == l
+                        and m['l'].get('o', 0) == tau):
+                    ahd = sum(len(lev[q]) for q in range(min(NPRIO, m['l'].get('p', 0) + 1)))
+    U = 0; gt = G('gate', l)
+    if G('owner', l) == 0 and gt != tau:
+        U = 1
+        if gt != 0:
+            c = cpus[gt - 1]; pc = c['pc']; L = c['l']
+            if pc in (272, 273) or (pc == 274 and L.get('w', 0) != 0) or 282 <= pc <= 312 or 461 <= pc <= 462 or 468 <= pc <= 477:
+                U = 0
+            elif 478 <= pc <= 547:
+                pt = L.get('wk', 0) if 496 <= pc <= 503 else L.get('t', 0)
+                if pt == tau: U = 0
+    return (ahd, 0 if W4POTLIT else U)
+
 def w4_pre(s, k):
     c = s['cpu'][k]; L = c['l']
+    pot = None
+    if W4POT:
+        pot = {}
+        for w in range(len(s['cpu'])):
+            l = waits_lost(s, w)
+            if l: pot[w] = (l, w4_pot(s, w, l))
     return (c['pc'], L.get('l', 0), L.get('l2', 0), L.get('p', 0), L.get('o', 0),
             {b: s['g'].get(('owner', b), 0) for b in range(0, NLOCKS + 2)},
-            {w: s['g'].get(('tpri', w + 1), 0) for w in range(len(s['cpu']))})
+            {w: s['g'].get(('tpri', w + 1), 0) for w in range(len(s['cpu']))}, pot)
 
 def w4_post(s, k, pre, stats):
     """W4 on the run: over every wait and every state j of it, the
     takings of the lock by others after j, less the links ahead of
     the waiter after j, less the threads ahead of it at j. The
     statement says at most 2."""
-    kpc, kl, kl2, kp, ko, own, tpri = pre
+    kpc, kl, kl2, kp, ko, own, tpri, pot = pre
     g = s['g']
+    if W4POT:
+        for w, (wl, (a0, u0)) in pot.items():
+            if waits_lost(s, w) != wl: continue
+            a1, u1 = w4_pot(s, w, wl)
+            take = 1 if (k != w and own.get(wl) != k + 1 and g.get(('owner', wl), 0) == k + 1) else 0
+            arr = 1 if (((kpc in (91, 93) and kl == wl) or (kpc in (234, 236, 453, 455) and kl2 == wl and ko != w + 1))
+                        and kp < tpri[w]) else 0
+            stats['pot_judged'] = stats.get('pot_judged', 0) + 1
+            stats['pot_takes'] = stats.get('pot_takes', 0) + take
+            if a1 + u1 + take > a0 + u0 + arr:
+                raise Bad(f'P4: thread {w + 1} on lock {wl}: step of cpu {k} at {kpc}: ahead {a0} -> {a1}, U {u0} -> {u1}, '
+                          f'taking {take}, arrival {arr}: pcs {[c["pc"] for c in s["cpu"]]}')
     for w, c in enumerate(s['cpu']):
         tr = c.get('w4'); l = waits_lost(s, w)
         if tr:
@@ -1841,6 +1908,21 @@ def selftest():
         good = r.returncode == 1 and want in r.stdout
         print(('ok   ' if good else 'BAD  ') + f'{var}: ' + r.stdout.strip().splitlines()[0][:150])
         ok = ok and good
+    # The potential of W4's proof never rises, and without its term
+    # for a taking that needs no pop it fails.
+    r = subprocess.run(me + ['4', 'w4pot', 'n=8'], capture_output=True, text=True)
+    m = re.search(r'pot_takes=(\d+)', r.stdout)
+    good = r.returncode == 0 and m is not None and int(m.group(1)) >= 300
+    print(('ok   ' if good else 'BAD  ') + f'w4pot: takings by others judged: {m.group(1) if m else "?"}')
+    ok = ok and good
+    r = subprocess.run(me + ['6', 'w4potlit', 'n=8'], capture_output=True, text=True)
+    good = r.returncode == 1 and 'P4: ' in r.stdout
+    print(('ok   ' if good else 'BAD  ') + 'w4potlit: ' + r.stdout.strip().splitlines()[0][:150])
+    ok = ok and good
+    r = subprocess.run(me + ['sched=w4hop', 'w4pot'], capture_output=True, text=True)
+    good = r.returncode == 0
+    print(('ok   ' if good else 'BAD  ') + 'sched=w4hop w4pot: ' + r.stdout.strip().splitlines()[-2][:150])
+    ok = ok and good
     # The progress layer's three invariants hold of the listing, and
     # each of the three readings fails.
     r = subprocess.run(me + ['4', 'cover', 'n=8'], capture_output=True, text=True)
@@ -1883,7 +1965,7 @@ STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops
              'lw_walked', 'lw_hopped', 'lw_hops_max', 'plots', 'plots_done',
              'rel_keep_max', 'rel_lose_max', 'rel_lose_waits',
              'retaken', 'ret_a', 'ret_b', 'ret_c', 'ret_max',
-             'cov_owes', 'cov_gate', 'cov_rel', 'cov_com')
+             'cov_owes', 'cov_gate', 'cov_rel', 'cov_com', 'pot_judged', 'pot_takes')
 
 def main():
     if 'selftest' in OPTS: selftest()

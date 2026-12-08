@@ -1,6 +1,7 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import concurrency.gatelock2_bound
 import concurrency.gatelock2_busy
+import concurrency.gatelock2_ws
 import concurrency.adaptive_contract
 
 /-!
@@ -1578,22 +1579,9 @@ def Sound (s : Sys n) : Prop :=
 def acq (s : Sys n) (l : Nat) : Prop :=
   ∃ c : Fin n, (s.cpu c).l "l" = l ∧ (s.cpu c).pc = 255
 
-/-- CPU `c` is inside `adaptive_acquire(l)` and has not yet taken the
-lock: from the entry through the compare-and-swap of the owner word. -/
-def wants (c : Cpu) (l : Nat) : Prop :=
-  c.l "l" = l ∧ (15 ≤ c.pc ∧ c.pc ≤ 254)
-
-/-- Test-harness discipline: a CPU holding a lock (`top ≠ 0`) chooses `op = 1`
-(release its top lock) rather than looping on non-release operations. -/
-def GoodOp (s : Sys n) : Prop :=
-  ∀ c : Fin n, ((s.cpu c).pc = 7 ∨ (s.cpu c).pc = 266) →
-    (s.cpu c).l "top" ≠ 0 → (s.cpu c).l "op" = 1
-
-/-- A holder of `l` is not blocked inside a nested `acquire` (`8..258` outside
-straight-line `pushing`). -/
-def NoNest (s : Sys n) (l : Nat) : Prop :=
-  ∀ c : Fin n, s.g "owner" l = c.val + 1 →
-    ¬ (8 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 258 ∧ ¬ pushing (s.cpu c))
+/-! `wants`, `GoodOp` and `NoNest` are concurrency/gatelock2_ws.lean's:
+W5 and C2 are stated with them, and this file's `Want` is of the same
+three. -/
 
 /-- Lock `l` is wanted and not yet taken, under `GoodOp` and `NoNest`. -/
 structure Want (s : Sys n) (l : Nat) : Prop where
