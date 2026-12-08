@@ -794,14 +794,31 @@ Linear and `doc/plan-board.html`):
    step does to any list; `moveUp_reach`, a walk moves a
    sleeper only to a better level; `gatelock2_all`
    imports the family, so a name declared twice fails
-   the build). Not yet: W4 to W5', C1 to C3, none ever
-   proved of either lock, each a new proof.
+   the build). W4 PROVED: `f2d57bf`, `waiter_passed :
+   WaiterPassed n`, the agreed statement by type: others
+   take the lock at most R + A + 2 times while a waiter
+   that has lost waits. The measure is the threads
+   ahead, the budget, and 1 while another thread could
+   take the lock with no further pop (`quiet_step`,
+   where a fault of the lock would have shown; none
+   did). That R + A + 1 would do is NOT PROVED.
+   `owner_step_any_choice` with it. W5 PROVED: `7b3c3bf`,
+   `waiter_bounded : WaiterBounded n AAw (ACQ_OWED_MAX
+   n)` (`gatelock2_bounded`): through such a wait, under
+   `GoodOp` and `NoNest`, those awaited take at most
+   (R + A + 2) * (`ACQ_OWED_MAX n S D` + 1) steps. The
+   smaller of the two taking bounds: no release leaves
+   at an empty turnstile through the wait
+   (`waits_no_empty`). Not tight; says nothing of CPUs
+   not awaited; not run (no run reaches such counts).
+   Not yet: W5', C1 to C3, none ever proved of either
+   lock.
    ESTIMATE, 2026-12-08, the session's, from reading:
-   about 5.25 days used; W4 two more, W5 two, W5' one
-   (10 to 11 days to W5', against the checkpoint's 4 to
-   7, which counted these as ports); C1 two, C2 two
-   after it, C3 three to four, the least sure and
-   independent of the rest: 17 to 19 days for all.
+   about 6 days used (W4 and W5 took 1.25 days of the 4
+   to 5 sized); W5' one (7 days to W5', the checkpoint's
+   upper figure); C1 two, C2 two after it, C3 three to
+   four, the least sure and independent of the rest: 14
+   to 15 days for all.
    OWNER'S CALL on pacing and on C3; the order stands
    meanwhile.
    CHECKPOINT reached 2026-12-05: 4 to 7 days left by its
