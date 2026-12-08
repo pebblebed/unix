@@ -206,5 +206,7 @@ int main(void)
            WIFEXITED(status) ? WEXITSTATUS(status) : -1);
     show_stat("of the mount point", "/mnt/a/file.txt");
     printf("t: done\n");
-    return 0;
+    fflush(stdout);
+    for (;;)
+        pause();
 }

@@ -55,14 +55,13 @@ thread by the level it was queued at (`[PEB-1169]`).
 Lending mended the inversion that hung `t_storm`
 (`[PEB-1157]`, closed: 0 hangs in 400 boots). Seen and
 not the kernel's: a reference-kernel message on a program's
-line (`[PEB-1151]`, twice; claimed 2026-12-08, a pull
-request to come); `t_thread` hung on the reference
-kernel (`[PEB-1159]`, once); `t_netsock`'s frame count in the
-boot checks (`[PEB-1146]`, once)). The
+line (`[PEB-1151]`, seen twice, mended); `t_thread` hung on
+the reference kernel (`[PEB-1159]`, once); `t_netsock`'s
+frame count in the boot checks (`[PEB-1146]`, once)). The
 gate from the root:
 1. `make` — zero warnings, 90 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
-   `bodycheck`, and `Guarantees.lean`.
+   `bodycheck`, `diffcheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 267 boot checks across SMP
    QEMU boots.
 3. `test/diff/run.sh build/kernel.bin` — 51 differential programs

@@ -742,5 +742,7 @@ int main(void)
         printf("t: frames after the rounds: as before\n");
     }
     printf("t: done\n");
-    return 0;
+    fflush(stdout);
+    for (;;)
+        pause();
 }

@@ -294,5 +294,7 @@ int main(void)
     select_line("parent", 100, 128);
     printf("t: parent: 64 %ld EBADF %d\n", g, e == EBADF);
     printf("t: done\n");
-    return 0;
+    fflush(stdout);
+    for (;;)
+        pause();
 }
