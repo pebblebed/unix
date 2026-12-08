@@ -17,8 +17,9 @@ read. The proofs come in this family's later files, each ending
 `waiter_handed`, `waiter_wakes`, `waiter_exit`), `WaiterPassed`
 (gatelock2_passed.lean: `waiter_passed`), `WaiterBounded` and
 `LostBounded` at the one instance below (gatelock2_bounded.lean:
-`waiter_bounded`; gatelock2_lost.lean: `lost_bounded`). `pushing`,
-read by `GoodOp`, is concurrency/gatelock2_inv.lean's.
+`waiter_bounded`; gatelock2_lost.lean: `lost_bounded`),
+`BacksOnce` (gatelock2_waive.lean: `backs_once`). `pushing`, read
+by `GoodOp`, is concurrency/gatelock2_inv.lean's.
 
 Pcs are gatelock2.lean's (598 instructions). The ones named:
 

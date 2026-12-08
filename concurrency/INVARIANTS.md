@@ -1872,14 +1872,38 @@ the lock's own words and locals) and its one check of the bodies,
   over, nested, with losing releases that hop made common, and
   thin; 9,324 stretches, at most 585 awaited steps in one). No new
   invariant.
+  C1, PROVED of it (gatelock2_waive.lean: `backs_once`), a new
+  proof: along any run in which a thread takes no step, the other
+  CPUs take a loan back from it (the walk's waive, 153, 372) at
+  most once; no hypothesis but that the state is reached, locks
+  dying and records recycled among the others' steps. A record
+  names a thread at a lock whose gate is not its own only at the
+  one lock of that thread's own acquire or release
+  (gatelock2_cand.lean, `lends_to_cand`), and a waive is never of
+  the gate's thread: a release bound for the fast free of its gate
+  read the flag clear, so its lock's record is empty or its own and
+  a walk pinned there read it (`WInv`); so a walk that finds the
+  record naming another than the thread it read finds the gate
+  still that thread's, through its clear of the record and its
+  waive (`XInv`). After a waive of a thread by another nothing of
+  that thread's can be taken back, and no step of another changes
+  that (`waive_clean`, `clean_step`). NOT SAID: the thread's own
+  returns; two stretches; that a release loses at most one loan
+  over its whole length. Run (gatelock2_sim.py): C1 judged at every
+  step (`counts`; `c1lit` fails; `sched=backs` is built to break
+  it); the two invariants (`c1inv`; `c1invlit=r1`, `c1invlit=wv`
+  fail), on a copy before the proof and widely after it compiled
+  (18,000,000 steps on 8 CPUs in six modes: 271,831 states of a
+  release bound for the fast free, 47,545 of a walk pinned against
+  another's record, 25,213 in a refusal or a waive, all held).
   gatelock2_all.lean imports the whole family, so that two of its
   files declaring one name fail to build.
-  NOT PROVED of it: the counts of loans (`BacksOnce`,
-  `BacksAcquire`, `LendsBounded`). Piece seven above is of
+  NOT PROVED of it: two of the counts of loans (`BacksAcquire`,
+  `LendsBounded`). Piece seven above is of
   gatelock.lean's listing and says nothing of this one.
   STATED (concurrency/gatelock2_ws.lean), the first four,
-  `WaiterBounded` and `LostBounded` proved as above and the rest
-  NOT PROVED: a sleeper that has lost leaves
+  `WaiterBounded`, `LostBounded` and `BacksOnce` proved as above
+  and the rest NOT PROVED: a sleeper that has lost leaves
   the queue and its sleep only holding the gate (`WaiterHanded`,
   `WaiterWakes`, `WaiterExit`); while it waits others take the
   lock at most
@@ -1892,7 +1916,7 @@ the lock's own words and locals) and its one check of the bodies,
   counts in such a stretch at most NCLASS * NPRIO
   (`LendsBounded`). Decided there of the listing's text alone:
   where the walk's waive stands and where `lend_changed` is called
-  (`waive_pcs`, `call_pcs`). The counts were run, not proved
+  (`waive_pcs`, `call_pcs`). The two counts not proved were run
   (gatelock2_sim.py with its scheduler as corrected on
   2026-12-07, 12,000,000 steps on 8 CPUs with locks dying and
   records recycled, a quarter each plain, one lock fought over,

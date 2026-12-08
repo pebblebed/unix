@@ -46,6 +46,7 @@
 #       [lose] [thin] [cover] [covlit] [owelit] [hplit]
 #       [w4pot] [w4potlit] [moveup] [moveuplit] [w5p] [w5plit]
 #       [counts] [c1lit] [c2lit] [c3lit] [c1pot] [c1potlit=g|h]
+#       [c1inv] [c1invlit=r1|wv]
 #       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
@@ -163,6 +164,23 @@
 #             or the walk's store of the record after the thread
 #             freed its gate (`sched=backs`; about once in
 #             3,000,000 random steps).
+#   c1inv     the two invariants C1's proof stands on
+#             (gatelock2_waive.lean, `WInv`, `XInv`), at every
+#             state (I1:): a release bound for the fast free of
+#             its gate finds the record empty or its own, and a
+#             walk pinned there read it; a walk pinned at a lock
+#             whose record names another than the thread it read
+#             finds the gate still that thread's; a walk refused
+#             finds the record naming another; past its clear of
+#             the record the gate is still the thread's it read,
+#             no fast free is bound, and the thread waived is not
+#             the thread read. Printed: `i1_fast`, `i1_pg`,
+#             `i1_n`, the states judged of each kind.
+#   c1invlit=r1  the first asked of every release at the test
+#             after its first look (274), flag read set or not.
+#             MUST FAIL.
+#   c1invlit=wv  the refusal's clause asked wherever the walk
+#             stands at 131 or 146, refused or not. MUST FAIL.
 #   ws        W1, W2 and W3 of gatelock2_ws.lean at every state
 #             and step, word for word (`LostAsleep`, `Handed`,
 #             `inHand`, `WaitsLost` by their pcs; `Handed` asked of
@@ -1346,6 +1364,54 @@ def c1_psi(s, t):
         G += sum(1 for c in s['cpu'] if c['id'] != t - 1 and hand(c) == t)
     return E + P + H + G, (E, P, H, G)
 
+C1INVLIT = next((o[9:] for o in OPTS if o.startswith('c1invlit=')), '')
+C1INV = 'c1inv' in OPTS or bool(C1INVLIT)
+def pin_p(pc): return 103 <= pc <= 106 or 113 <= pc <= 177 or 322 <= pc <= 325 or 332 <= pc <= 396
+def c1_inv(s, stats):
+    """What C1's proof needs of a walk that waives (I1:;
+    gatelock2_waive.lean's `WInv` and `XInv`). R1: a release bound for
+    the fast free of its gate (275, or 274 having read the flag clear)
+    finds its lock's record lending to nobody or to itself. RP: a walk
+    pinned at that lock has read that release as the gate's thread.
+    PG: where a walk is pinned at a lock whose record names another
+    than the thread it read, the gate is still that thread's. RF: a
+    walk refused at a lock finds the record naming a thread, not the
+    one it read. WV, NF, IO: past its clear of the record the gate is
+    still the thread's it read, no release of that lock is bound for
+    the fast free, and the thread waived is not the thread read."""
+    g = s['g']
+    for c in s['cpu']:
+        pc = c['pc']; l = c['l']; me = c['id'] + 1
+        fast = pc == 275 or (pc == 274 and l.get('w', 0) == 0) or (C1INVLIT == 'r1' and pc == 274)
+        if fast:
+            y = l.get('l', 0); stats['i1_fast'] += 1
+            if g.get(('inh', y), 0) not in (0, me):
+                raise Bad(f'I1: R1: thread {me} at {pc}, bound for the fast free of lock {y}, whose record names {g.get(("inh", y), 0)}')
+            for d in s['cpu']:
+                if d is not c and pin_p(d['pc']) and d['l'].get('x', 0) == y and d['l'].get('o', 0) not in (0, me):
+                    raise Bad(f'I1: RP: thread {me} at {pc} bound for the fast free of lock {y}; thread {d["id"] + 1} pinned there at {d["pc"]} read {d["l"].get("o", 0)}')
+        if pin_p(pc) and l.get('o', 0) != 0:
+            x = l.get('x', 0); o = l['o']; i = g.get(('inh', x), 0)
+            if i not in (0, o):
+                stats['i1_pg'] += 1
+                if g.get(('gate', x), 0) != o:
+                    raise Bad(f'I1: PG: thread {me} pinned at lock {x} at {pc} read {o}; the record names {i}, the gate {g.get(("gate", x), 0)}')
+        q = pc - 219 if 349 <= pc <= 374 else pc           # the losing release's walk, 219 later
+        wv = q == 130 or (q in (131, 146) and l.get('ok', 1) == 0) or 147 <= q <= 155
+        if C1INVLIT == 'wv' and q in (131, 146): wv = True
+        if wv:
+            x = l.get('x', 0); o = l.get('o', 0); stats['i1_n'] += 1
+            if g.get(('gate', x), 0) != o:
+                raise Bad(f'I1: WV: thread {me} at {pc}, refused at lock {x} or waiving there, read {o}; the gate is {g.get(("gate", x), 0)}')
+            if q <= 152 and g.get(('inh', x), 0) in (0, o):
+                raise Bad(f'I1: RF: thread {me} at {pc}, refused at lock {x}, read {o}; the record names {g.get(("inh", x), 0)}')
+            if q in (148, 150, 151, 152, 153) and l.get('i', 0) in (0, o):
+                raise Bad(f'I1: IO: thread {me} at {pc} at lock {x} read {o} and is to waive {l.get("i", 0)}')
+            for d in s['cpu']:
+                dp = d['pc']
+                if d is not c and (dp == 275 or (dp == 274 and d['l'].get('w', 0) == 0)) and d['l'].get('l', 0) == x:
+                    raise Bad(f'I1: NF: thread {me} at {pc} waiving at lock {x}; thread {d["id"] + 1} at {dp} is bound for its fast free')
+
 def c1_pre(s):
     return [c1_psi(s, t) for t in range(1, len(s['cpu']) + 1)]
 
@@ -1574,6 +1640,7 @@ def run(seed, stats):
             tr0 = set(s['transit']) if WAIVE else None
             exec1(s, k, v, stats)
             check(s, n, stats)
+            if C1INV: c1_inv(s, stats)
             ret_count(s, k, bpc, stats)
             if LOSE and 'ph' not in P and c['pc'] == 275 and bpc == 274:
                 plot_start(s, n, P, k, step, stats)
@@ -1607,6 +1674,7 @@ def sched_run(name):
         if W5P: w5p_count(s, k, stats)
         c1p = c1_pre(s) if C1POT else None
         exec1(s, k, v, stats); check(s, n, stats); st[0] += 1
+        if C1INV: c1_inv(s, stats)
         ret_count(s, k, bpc, stats)
         if W4: w4_post(s, k, pre, stats)
         if C1POT: c1_post(s, k, bpc, c1p, stats)
@@ -2240,6 +2308,22 @@ def selftest():
         good = r.returncode == 1 and want in r.stdout
         print(('ok   ' if good else 'BAD  ') + f'{var}: ' + r.stdout.strip().splitlines()[0][:150])
         ok = ok and good
+    r = subprocess.run(me + ['6', 'c1inv', 'waive', 'n=8'], capture_output=True, text=True)
+    m = re.search(r'i1_fast=(\d+) i1_pg=(\d+) i1_n=(\d+)', r.stdout)
+    good = r.returncode == 0 and m is not None and int(m.group(2)) >= 1000 and int(m.group(3)) >= 1000
+    print(('ok   ' if good else 'BAD  ') + f'c1inv waive: fast frees, pins against another\'s record, refusals judged: '
+          f'{m.groups() if m else "?"}')
+    ok = ok and good
+    for var in ('c1invlit=r1', 'c1invlit=wv'):
+        r = subprocess.run(me + ['40', var, 'waive', 'n=8'], capture_output=True, text=True)
+        good = r.returncode == 1 and 'I1: ' in r.stdout
+        print(('ok   ' if good else 'BAD  ') + f'{var}: ' + r.stdout.strip().splitlines()[0][:150])
+        ok = ok and good
+    for name in ('backs', 'backsacq'):
+        r = subprocess.run(me + [f'sched={name}', 'c1inv'], capture_output=True, text=True)
+        good = r.returncode == 0
+        print(('ok   ' if good else 'BAD  ') + f'sched={name} c1inv: ' + r.stdout.strip().splitlines()[-1][:60])
+        ok = ok and good
     r = subprocess.run(me + ['sched=backs', 'c1potlit=h'], capture_output=True, text=True)
     good = r.returncode == 1 and 'P1: the potential of thread 1 (at pc 281) rose' in r.stdout
     print(('ok   ' if good else 'BAD  ') + 'sched=backs c1potlit=h: ' + r.stdout.strip().splitlines()[0][:150])
@@ -2287,7 +2371,7 @@ STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops
              'rel_keep_max', 'rel_lose_max', 'rel_lose_waits',
              'retaken', 'ret_a', 'ret_b', 'ret_c', 'ret_max',
              'cov_owes', 'cov_gate', 'cov_rel', 'cov_com', 'pot_judged', 'pot_takes', 'mu_judged',
-             'w5p_n', 'w5p_max', 'c2_max', 'c2_self', 'c1_max', 'c1_judged', 'c1_waives')
+             'w5p_n', 'w5p_max', 'c2_max', 'c2_self', 'c1_max', 'c1_judged', 'c1_waives', 'i1_fast', 'i1_pg', 'i1_n')
 
 def main():
     if 'selftest' in OPTS: selftest()
