@@ -812,7 +812,14 @@ Linear and `doc/plan-board.html`):
    (`waits_no_empty`). Not tight; says nothing of CPUs
    not awaited; not run (no run reaches such counts).
    Not yet: W5', C1 to C3, none ever proved of either
-   lock.
+   lock. W5' WAS FALSE AS FIRST WRITTEN (the statement,
+   not the lock): `WAw'` counted the waiter's own spin
+   for its chain lock, which nothing bounds while the
+   chain's holder is not scheduled. Corrected before
+   proof, 2026-12-08, by the coordinator, the owner
+   told: the walking stretch awaits `LAw w`, as
+   `wait_bounded` does. C1 to C3 are read again and run
+   on schedules built to break them before their proof.
    ESTIMATE, 2026-12-08, the session's, from reading:
    about 6 days used (W4 and W5 took 1.25 days of the 4
    to 5 sized); W5' one (7 days to W5', the checkpoint's
