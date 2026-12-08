@@ -835,8 +835,18 @@ Linear and `doc/plan-board.html`):
    under it: a waive is never of the gate's thread
    (`WInv`, `XInv`; run thinly before the proof, widely
    after it compiled). NOT SAID: across two stretches;
-   one per release. Not yet: C2, C3. WHAT EACH IS FOR:
-   C1 is
+   one per release. C3 PROVED: `cee0a99`,
+   `lends_bounded : LendsBounded n` (`gatelock2_lends`):
+   others add to a thread's lent counts at most
+   NCLASS * NPRIO times while it takes no step, by a
+   room of NPRIO at each lock that an add lowers and no
+   step of another raises. THE BOUND IS BY THE MODEL'S
+   THREE LOCKS; THAT A THREAD IS LENT TO THROUGH AT MOST
+   NCLASS LOCKS IN A KERNEL WITH MORE LOCKS THAN CLASSES
+   IS NOT PROVED (it needs the lock order; owed with
+   `[PEB-1190]`). NOT SAID: two stretches; calls that
+   add nothing; that 12 is not reached (7 seen). Not
+   yet: C2. WHAT EACH IS FOR: C1 is
    per stretch with no step, so per stay on a run
    queue: the figure 1 for `LEND_BACK_MAX`
    (`[PEB-1099]`). C1 with C3 bound a stay's moves, for
@@ -845,12 +855,12 @@ Linear and `doc/plan-board.html`):
    C2 is per acquire, which the kernel does not count:
    wanted only if the owner's limit is per wait on a
    lock. So C1, then C3; C2 on the owner's word.
-   ESTIMATE, 2026-12-08, the session's, from reading:
-   about 7 days used, the checkpoint's upper figure (W4
-   to C1 took a little over 2 days of the 7 to 8
-   sized); C3 three to four, the least sure; C2 two.
-   OWNER'S CALL on pacing and on C2; C3 is next
-   meanwhile, its hard simulator run before any proof.
+   EVERY AGREED STATEMENT BUT C2 IS A THEOREM,
+   2026-12-08: a little over 7 days used, the
+   checkpoint's upper figure (C3 took hours where three
+   to four days were sized). C2 is sized two days and
+   is the OWNER'S CALL, as is the switch-in; the
+   proving session is stopped until then.
    CHECKPOINT reached 2026-12-05: 4 to 7 days left by its
    figure, one new argument a layer where the losing
    release differs from an enroller; the proof pieces, HELD
