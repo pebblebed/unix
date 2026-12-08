@@ -811,21 +811,30 @@ Linear and `doc/plan-board.html`):
    at an empty turnstile through the wait
    (`waits_no_empty`). Not tight; says nothing of CPUs
    not awaited; not run (no run reaches such counts).
-   Not yet: W5', C1 to C3, none ever proved of either
-   lock. W5' WAS FALSE AS FIRST WRITTEN (the statement,
-   not the lock): `WAw'` counted the waiter's own spin
-   for its chain lock, which nothing bounds while the
+   W5' WAS FALSE AS FIRST WRITTEN (the statement, not
+   the lock): `WAw'` counted the waiter's own spin for
+   its chain lock, which nothing bounds while the
    chain's holder is not scheduled. Corrected before
    proof, 2026-12-08, by the coordinator, the owner
    told: the walking stretch awaits `LAw w`, as
-   `wait_bounded` does. C1 to C3 are read again and run
-   on schedules built to break them before their proof.
+   `wait_bounded` does (`WAw'` the one fingerprint of
+   the statements file to change). W5' PROVED of it:
+   `04bab27`, `lost_bounded : LostBounded n LAw AAw
+   (LEND_WAIT n 1 + LEND_SECTION_MAX n 1) (ACQ_OWED_MAX
+   n)` (`gatelock2_lost`): from the loss, those awaited
+   take at most `LOSS_OWN` + SLOW + W5's bound. NOT
+   SAID: how often the lock is taken past a thread
+   between its loss and its link (no bound exists); the
+   waiter's own spin while unserved. THE WAITER'S BOUNDS
+   W1 TO W5' ARE ALL THEOREMS. Not yet: C1 to C3, read
+   again and run on schedules built to break them
+   before their proof.
    ESTIMATE, 2026-12-08, the session's, from reading:
-   about 6 days used (W4 and W5 took 1.25 days of the 4
-   to 5 sized); W5' one (7 days to W5', the checkpoint's
-   upper figure); C1 two, C2 two after it, C3 three to
-   four, the least sure and independent of the rest: 14
-   to 15 days for all.
+   about 6.5 days used, inside the checkpoint's 4 to 7
+   (W4 to W5' took 1.75 days of the 5 to 6 sized); C1
+   two, C2 two after it, C3 three to four, the least
+   sure and independent of the rest: 13.5 to 14.5 days
+   for all.
    OWNER'S CALL on pacing and on C3; the order stands
    meanwhile.
    CHECKPOINT reached 2026-12-05: 4 to 7 days left by its
