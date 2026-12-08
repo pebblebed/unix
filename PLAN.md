@@ -92,9 +92,9 @@ carry) when used.
   in `concurrency/lockorder_cost.lean`). `LOCKORDER_CHECK=0` and
   `Build.plain` are gone: the kernel has one build. `SCHED_MAX_C 4`
   fell from 10,383 to 9,591 and `INTR_OFF_MAX 4` from 12,012 to
-  11,113. Open: no test ties the mask's keys to
-  `concurrency/LOCKORDER` (`[PEB-1147]`; claimed 2026-12-08, a
-  pull request to come).
+  11,113. `test/lockorder/mask.py` (`[PEB-1147]`) ties the class
+  orders, keys, `CORE_FORBID` masks and `mixed_check` to
+  `concurrency/LOCKORDER` in every `make -C concurrency check`.
 - **Sealed adaptive lock (`[PEB-1115]`, `[PEB-1124]`, `[PEB-1125]`
   pt. 1) — DONE**: clients prove against the pinned contract
   (`concurrency/adaptive_contract.pin`) with no hardcoded client PCs;
@@ -640,10 +640,9 @@ Linear and `doc/plan-board.html`):
 3. **Audit hand-counted `INTR_OFF_MAX` terms (`[PEB-1128]`)**:
    return-to-ring-3 was off by 3x (40 -> 122); re-derive the remaining
    5–6 hand-counted terms.
-4. **The lock-order checker's 16-class cap (`[PEB-1118]`)** and a
-   test that ties its mask to `concurrency/LOCKORDER`
-   (`[PEB-1147]`); the checker itself is now constant-time
-   (`[PEB-1129]`, done).
+4. **The lock-order checker's 16-class cap (`[PEB-1118]`)**; the
+   checker itself is constant-time (`[PEB-1129]`, done) and its mask
+   is checked against `concurrency/LOCKORDER` (`[PEB-1147]`, done).
 5. **Lending follow-ups**: `lent` is joined to the scheduler's
    `prio_bounded` (`[PEB-1138]`, `lending_joined`), which is of
    the loop alone, the thread on one list for its whole wait
@@ -1077,7 +1076,7 @@ Milestone summary
 | Boot, SMP, APIC, interrupts, handoff (M1–M6) | Done | 4-CPU QEMU TCG; `arch/x86_64/` |
 | Scheduler core, wake batching, sleepq, `INTR_OFF_MAX` | Core done | `[PEB-1128]`, `[PEB-1130]`, `[PEB-1143]` |
 | Adaptive lock, contracts & seal, priority lending | Proved with open qualifications | Contract sealed; `[PEB-1098]` proved, joined to the scheduler under an assumed interface (`[PEB-1138]`), nested holders covered (`[PEB-1139]`); open `[PEB-1140]`–`[PEB-1142]`, `[PEB-1144]`; lending switched in at `f9e9edf` (`[PEB-1099]`, 2026-12-04) ahead of `[PEB-1125]` pt. 2, `[PEB-1142]`, `[PEB-1144]`, its assumptions stated; `[PEB-1165]` owed |
-| Lock-order checker | Permanent, constant-time | `[PEB-1129]` done; `[PEB-1118]`, `[PEB-1147]` open |
+| Lock-order checker | Permanent, constant-time | `[PEB-1129]`, `[PEB-1147]` done; `[PEB-1118]` open |
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |
 | Threads, processes, `mm`, exec, signals | Mostly done | `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |
 | VFS, fd tables, vnodes, pipes, `epoll`/`poll`, TTY | Mostly done | Contracts & joins: `[PEB-1123]`/`[PEB-1078]` |

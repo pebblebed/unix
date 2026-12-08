@@ -420,7 +420,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <li class="card ready"><h4>No lock above the core is touched with interrupts off: what is left (PEB-1122)</h4><p>Proved and asserted on 25 November, with a build check that nothing in interrupt context resolves a file. Left: the theorems do not carry &quot;from the boot CPU&#x27;s first unmask&quot; as a hypothesis, and nothing pins the seven bring-up sites, so a new masked acquire before the first unmask would pass unseen.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="start">can start</span></div></li>
 </ol></div>
 <div class="row" id="row-I5"><span class="code">I5</span><ol class="chain">
-<li class="card landed"><h4>The lock-order checker made constant-time, and the unchecked build removed (PEB-1129)</h4><p>LANDED 3 December, by merging pull request 1 on the owner&#x27;s word. The checker found a run-queue lock&#x27;s kind by scanning every CPU, and checked a core lock against the held sleeping locks one at a time. Both are now one step: the kind from the lock&#x27;s address, the check from one precomputed mask. The interrupts-off bound at four CPUs fell from 12,012 model steps to 11,113, and no term of it has the number of lock kinds any more. The build without the checker, which nothing used, is gone, as the owner decided on 28 November. Reviewed before the merge: the mask is the old loop exactly (all sixteen keys compared), and the whole test set passed on the merged tree. Left: no test exercises the new mask or ties its keys to the registry of lock kinds (PEB-1147; CLAIMED on 8 December by another agent, its work to come as a pull request).</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="fly">landed</span></div></li>
+<li class="card landed"><h4>The lock-order checker made constant-time, and the unchecked build removed (PEB-1129)</h4><p>LANDED 3 December, by merging pull request 1 on the owner&#x27;s word. The checker found a run-queue lock&#x27;s kind by scanning every CPU, and checked a core lock against the held sleeping locks one at a time. Both are now one step: the kind from the lock&#x27;s address, the check from one precomputed mask. The interrupts-off bound at four CPUs fell from 12,012 model steps to 11,113, and no term of it has the number of lock kinds any more. The build without the checker, which nothing used, is gone, as the owner decided on 28 November. Reviewed before the merge: the mask is the old loop exactly (all sixteen keys compared), and the whole test set passed on the merged tree. Follow-up test/lockorder/mask.py (PEB-1147) ties the class orders, keys, masks and mixed_check to concurrency/LOCKORDER in every build.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="fly">landed</span></div></li>
 </ol></div>
 </div></section>
 <section class="lane" aria-labelledby="lane-H">
@@ -566,7 +566,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (951 lines)</summary>
+  <details class="archive"><summary>Show the handoff (950 lines)</summary>
   <pre class="handoff">HANDOFF, 2026-12-02
 -------------------
 
@@ -635,9 +635,9 @@ carry) when used.
   in `concurrency/lockorder_cost.lean`). `LOCKORDER_CHECK=0` and
   `Build.plain` are gone: the kernel has one build. `SCHED_MAX_C 4`
   fell from 10,383 to 9,591 and `INTR_OFF_MAX 4` from 12,012 to
-  11,113. Open: no test ties the mask&#x27;s keys to
-  `concurrency/LOCKORDER` (`[PEB-1147]`; claimed 2026-12-08, a
-  pull request to come).
+  11,113. `test/lockorder/mask.py` (`[PEB-1147]`) ties the class
+  orders, keys, `CORE_FORBID` masks and `mixed_check` to
+  `concurrency/LOCKORDER` in every `make -C concurrency check`.
 - **Sealed adaptive lock (`[PEB-1115]`, `[PEB-1124]`, `[PEB-1125]`
   pt. 1) — DONE**: clients prove against the pinned contract
   (`concurrency/adaptive_contract.pin`) with no hardcoded client PCs;
@@ -1183,10 +1183,9 @@ Linear and `doc/plan-board.html`):
 3. **Audit hand-counted `INTR_OFF_MAX` terms (`[PEB-1128]`)**:
    return-to-ring-3 was off by 3x (40 -&gt; 122); re-derive the remaining
    5–6 hand-counted terms.
-4. **The lock-order checker&#x27;s 16-class cap (`[PEB-1118]`)** and a
-   test that ties its mask to `concurrency/LOCKORDER`
-   (`[PEB-1147]`); the checker itself is now constant-time
-   (`[PEB-1129]`, done).
+4. **The lock-order checker&#x27;s 16-class cap (`[PEB-1118]`)**; the
+   checker itself is constant-time (`[PEB-1129]`, done) and its mask
+   is checked against `concurrency/LOCKORDER` (`[PEB-1147]`, done).
 5. **Lending follow-ups**: `lent` is joined to the scheduler&#x27;s
    `prio_bounded` (`[PEB-1138]`, `lending_joined`), which is of
    the loop alone, the thread on one list for its whole wait

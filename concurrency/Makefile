@@ -289,6 +289,7 @@ check: $(GEN) $(LL2GEN) $(LGEN) $(XGEN)
 	cd $(ROOT) && python3 -I test/lockorder/run.py
 	cd $(ROOT) && python3 -I test/lockorder/queue.py
 	cd $(ROOT) && python3 -I test/lockorder/held.py
+	cd $(ROOT) && python3 -I test/lockorder/mask.py
 	cd $(ROOT) && python3 concurrency/lendlock_regen.py check
 	cd $(ROOT) && python3 concurrency/lendlock2_regen.py check
 	cd $(ROOT) && python3 concurrency/gatelock_regen.py check
