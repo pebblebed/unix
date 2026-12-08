@@ -1813,22 +1813,31 @@ the lock's own words and locals) and its one check of the bodies,
   `loserwait`, is that state). NOT SAID: a bound for a particular
   waiter. NOT PROVED: that a losing release does not hop while its
   lock is wanted; nothing proved here needs it.
-  Toward the waiter's counts, PROVED of it and bounding nothing
-  by themselves (gatelock2_passed.lean): `level_step`, what any
-  step does to any list of a turnstile (the place of a thread ON a
-  list was gatelock2_fifo.lean's; this is also of the stretch
-  where a walk has a sleeper unlinked); and `moveUp_reach`, a walk
-  moves a sleeper only to a BETTER level, run at every step first
-  (gatelock2_sim.py, `moveup`: MU:; `moveuplit` fails). The
-  potential W4's proof is to descend by was run before any proof
-  (`w4pot`: P4:; `w4potlit` fails). gatelock2_all.lean imports the
-  whole family, so that two of its files declaring one name fail
-  to build.
-  NOT PROVED of it: the waiter's counts
-  (`WaiterPassed`, `WaiterBounded`, `LostBounded`, `BacksOnce`,
+  W4, PROVED of it (gatelock2_passed.lean: `waiter_passed`,
+  `owner_step_any_choice`), a new proof: while a waiter that has
+  lost waits, others take the lock at most R + A + 2 times, R the
+  threads ahead of it and A the budget of arrivals ahead, on every
+  schedule the budget allows; and the owner word after a step does
+  not depend on the choice the step reads. The measure is the
+  threads ahead, the budget, and 1 while some other thread could
+  take the lock with no further pop: every taking spends that 1,
+  and it comes back only at a pop, which spends one of the threads
+  ahead (`quiet_step`, `ahead_pop`, `ahead_step`). The 2 is the
+  statement's; that 1 would do is NOT PROVED. Under it:
+  `level_step`, what any step does to any list of a turnstile,
+  also where a walk has a sleeper unlinked; `moveUp_reach`, a walk
+  moves a sleeper only to a BETTER level; `on_placed`, an enrolled
+  thread past its link is on a list, in a walk's hand or in a
+  release's. Run first (gatelock2_sim.py): W4 at every step (`w4`;
+  `w4lit` and the schedule `w4hop` fail), the measure (`w4pot`;
+  `w4potlit` fails), `MoveUp` (`moveup`; `moveuplit` fails).
+  gatelock2_all.lean imports the whole family, so that two of its
+  files declaring one name fail to build.
+  NOT PROVED of it: the waiter's bound in steps and the counts of
+  loans (`WaiterBounded`, `LostBounded`, `BacksOnce`,
   `BacksAcquire`, `LendsBounded`). Piece seven above is of
   gatelock.lean's listing and says nothing of this one.
-  STATED (concurrency/gatelock2_ws.lean), the first three proved
+  STATED (concurrency/gatelock2_ws.lean), the first four proved
   as above and the rest NOT PROVED: a sleeper that has lost leaves
   the queue and its sleep only holding the gate (`WaiterHanded`,
   `WaiterWakes`, `WaiterExit`); while it waits others take the

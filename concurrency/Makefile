@@ -80,9 +80,9 @@
 # gatelock2_rank.lean, a CPU's rank and what each step does to it,
 # gatelock2_bound.lean, the chain locks' bounds, and
 # gatelock2_progress.lean, that a wanted lock is taken, with what a
-# release's retake of the gate costs, gatelock2_passed.lean, what a
-# step does to a list and that a walk moves a sleeper only to a
-# better level, toward W4, and gatelock2_all.lean, which imports the
+# release's retake of the gate costs, gatelock2_passed.lean, W4 of
+# gatelock2_ws.lean (how often a waiter that has lost is passed),
+# and gatelock2_all.lean, which imports the
 # whole family so that two files declaring one name fail),
 # the
 # lending record
