@@ -761,38 +761,33 @@ Linear and `doc/plan-board.html`):
    owner word in two theorems: `wake_bounded`, one that
    keeps or retakes the gate, to its wake, the old lock's
    bound in form; `release_bounded`, any release, to its
-   chain let go, the loser's bound. Not yet: progress, W4
-   to W5', C1 to C3. PROGRESS RESISTS (2026-12-07,
-   nothing proved in it; a matter of the proof, no fault
-   of the lock seen): the old measure only moves down
-   through its phases, and here a release that freed the
-   gate takes it back to pop and may free it again, once
-   for each such release of the wanted lock, up to n - 1.
-   A measure that counts them, M, is ON PAPER, NOT
-   PROVED, in two cases. With a thread enrolled on the
-   wanted lock (W5's and W5''s case; a retaker then never
-   finds its queue empty) `PHASE_B_MAX n` gains
-   n * (`LEND_POP` + c), c small: W5 keeps its kind. In
-   general it gains n * (`PHASE_FREE_MAX n` + `LEND_POP`
-   + c): a factor, of a lock wanted only by awake threads,
-   to be said plainly as the proof's. Order approved: the
-   measure, the enrolled theorem, the general one, two
-   named lemmas. `1972f2f`, simulator only: release
-   counters (a pop-side release never awaited another
-   CPU), `losthop2`, and `w4hop`, the literal W4 failed
-   under the corrected scheduler; both debts closed.
-   ESTIMATE: past the 7 days by about one; progress is a
-   new proof at the retake, two days, a stop before a
-   third. The
-   bounds are not a copy, and their form was agreed
-   and put to the owner (2026-12-07), no objection: a
-   release that holds the gate keeps `pop_bounded` and
-   `wake_bounded`; one that loses its retake makes no wake
-   and is a walker, clear of the owner word to its chain
-   let go within `LEND_WAIT n b + LEND_SECTION_MAX n b`;
+   chain let go, the loser's bound. Progress: `e70c3d5`,
+   a new proof and not a port (the old measure only moves
+   down its phases; here a release that freed the gate
+   takes it back to pop and may free it again, so the
+   measure counts the releases that have not resolved
+   their retake). Three theorems of one proof:
+   `acquire_bounded_from`, the old statement, `ACQ_MAX n`,
+   whose phases with the owner word clear gain
+   n * (`PHASE_FREE_MAX n` + `LEND_POP` + 26), THE
+   PROOF'S FACTOR, NOT SHOWN TO BE THE LOCK'S, AND NOT THE
+   B OF W5; `acquire_noempty_bounded` and its instance
+   `acquire_owed_bounded`, `ACQ_OWED_MAX n`, for a lock
+   that owes a wake (a thread enrolled or about to enrol,
+   `NoOwe`), gaining n * (`LEND_POP` + 36): the B of W5
+   and W5', the same in kind as the old lock's.
    `REL_TAIL n` takes `LEND_SECTION_MAX n 2` for
-   `LEND_POP`, under one part in n * (2n + 1) of what it
-   had, so W5 and W5' keep their text and their kind.
+   `LEND_POP`. A release that has lost its retake CAN be
+   awaited, as the holder of a chain lock only
+   (`loser_not_named`, `loser_not_candidate`; the belief
+   that it never is was false as worded). NOT PROVED,
+   and needed by nothing here: that a losing release does
+   not hop while its lock is wanted. `Cover`, `NoOwe`,
+   `HandPend` run word for word, after the proof was
+   written; nothing found. Not yet: W4 to W5', C1 to C3,
+   none ever proved of either lock, each a new proof.
+   ESTIMATE: past the 7 days by about one, before W4's
+   own estimate.
    CHECKPOINT reached 2026-12-05: 4 to 7 days left by its
    figure, one new argument a layer where the losing
    release differs from an enroller; the proof pieces, HELD
