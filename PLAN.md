@@ -826,9 +826,18 @@ Linear and `doc/plan-board.html`):
    SAID: how often the lock is taken past a thread
    between its loss and its link (no bound exists); the
    waiter's own spin while unserved. THE WAITER'S BOUNDS
-   W1 TO W5' ARE ALL THEOREMS. Not yet: C1 to C3, read
-   again and run on schedules built to break them
-   before their proof.
+   W1 TO W5' ARE ALL THEOREMS. Not yet: C1 to C3. Read
+   again and run on schedules built to break each
+   (session's tree, 2026-12-08): no slip found; most
+   seen C1 1, C2 1, C3 7 of 12. WHAT EACH IS FOR: C1 is
+   per stretch with no step, so per stay on a run
+   queue: the figure 1 for `LEND_BACK_MAX`
+   (`[PEB-1099]`). C1 with C3 bound a stay's moves, for
+   `[PEB-1190]`'s whole wait (a call of `lend_changed`
+   with no add moves nothing: `sched_requeue_lent`).
+   C2 is per acquire, which the kernel does not count:
+   wanted only if the owner's limit is per wait on a
+   lock. So C1, then C3; C2 on the owner's word.
    ESTIMATE, 2026-12-08, the session's, from reading:
    about 6.5 days used, inside the checkpoint's 4 to 7
    (W4 to W5' took 1.75 days of the 5 to 6 sized); C1
