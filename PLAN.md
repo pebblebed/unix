@@ -55,7 +55,8 @@ thread by the level it was queued at (`[PEB-1169]`).
 Lending mended the inversion that hung `t_storm`
 (`[PEB-1157]`, closed: 0 hangs in 400 boots). Seen and
 not the kernel's: a reference-kernel message on a program's
-line (`[PEB-1151]`, twice); `t_thread` hung on the reference
+line (`[PEB-1151]`, twice; claimed 2026-12-08, a pull
+request to come); `t_thread` hung on the reference
 kernel (`[PEB-1159]`, once); `t_netsock`'s frame count in the
 boot checks (`[PEB-1146]`, once)). The
 gate from the root:
@@ -92,7 +93,8 @@ carry) when used.
   `Build.plain` are gone: the kernel has one build. `SCHED_MAX_C 4`
   fell from 10,383 to 9,591 and `INTR_OFF_MAX 4` from 12,012 to
   11,113. Open: no test ties the mask's keys to
-  `concurrency/LOCKORDER` (`[PEB-1147]`).
+  `concurrency/LOCKORDER` (`[PEB-1147]`; claimed 2026-12-08, a
+  pull request to come).
 - **Sealed adaptive lock (`[PEB-1115]`, `[PEB-1124]`, `[PEB-1125]`
   pt. 1) — DONE**: clients prove against the pinned contract
   (`concurrency/adaptive_contract.pin`) with no hardcoded client PCs;
