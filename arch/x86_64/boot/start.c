@@ -514,20 +514,18 @@ static void kthread_busy(void *arg)
 }
 
 /* "selftest=inversion": the judge of priority lending (PEB-1099), on
- * the fault of PEB-1157. EXPECTED TO FAIL until lending is switched
- * in: today its line says the waiter does NOT have the lock, in
- * every boot, which is why no case of test/boot/run.sh boots it yet;
- * the piece that switches lending in adds the case.
+ * the fault of PEB-1157.
  *
- * A thread of a worse level (2) holds an adaptive lock and has work
- * to do under it. Threads of a better level (1) yield for ever on
- * every CPU, INV_PER of them a CPU, so that every pick finds one
- * queued and, by the pick's rule, the holder is never given a CPU. A
- * thread of that better level then asks for the lock. The holder
- * must run to finish its work and release, which only lending it the
- * waiter's level does. The judge: the waiter has the lock within
- * INV_BOUND ticks. One line is printed either way, then the yielders
- * are told to stop, so the boot goes on.
+ * A thread of a worse level (2) holds an adaptive lock and spins
+ * until the waiter asks (inv_go). Threads of a better level (1) yield
+ * for ever on every CPU, INV_PER of them a CPU, so that every pick
+ * finds one queued and, by the pick's rule, the holder is preempted
+ * and never given a CPU again at level 2. A thread of that better
+ * level then sets inv_go and asks for the lock. The holder must run
+ * to observe inv_go and release, which only lending it the waiter's
+ * level does. The judge: the waiter has the lock within INV_BOUND
+ * ticks. One line is printed either way, then the yielders are told
+ * to stop, so the boot goes on.
  *
  * Three yielders a CPU, not one: the pass picks before it queues the
  * yielding thread again, so a lone yielder alternates with the worse
@@ -536,20 +534,25 @@ static void kthread_busy(void *arg)
  * whatever its level, so pinned yielders would keep the holder off
  * the CPU with lending too, and the case could never pass.
  *
- * VOID, not a verdict, in two cases, so that neither can be read as
- * a pass or a fail. The holder had released before the waiter asked
- * (INV_WORK was too little). Or some CPU was seen with fewer than
- * two yielders: they are placed a CPU on in turn as they are made
- * (scheduler/INVARIANTS.md, "A thread's home"), which is measured
- * and no theorem, and a CPU with one or none would give the holder
- * slices there with no lending. Each yielder says which CPU it is
- * on at every yield, and the case counts them at every tick of its
- * wait; the line prints the fewest it saw on each CPU. VOID was
- * chosen over only printing the placement because a line that says
- * "has the lock" beside a thin CPU would be read as a pass. */
+ * Gated by inv_go rather than a fixed iteration count: a fixed spin
+ * finished before the yielders were set up on real hardware (KVM),
+ * releasing before the waiter asked. Holding until inv_go forms the
+ * inversion at any CPU speed.
+ *
+ * VOID, not a verdict, in three cases, so that none can be read as a
+ * pass or a fail. The holder had released before the waiter asked;
+ * the holder still ran at level 2 during the starvation check before
+ * the waiter asked; or some CPU was seen with fewer than two
+ * yielders (they are placed a CPU on in turn as they are made,
+ * scheduler/INVARIANTS.md, "A thread's home", which is measured and
+ * no theorem, and a CPU with one or none would give the holder slices
+ * there with no lending). Each yielder says which CPU it is on at
+ * every yield, and the case counts them at every tick of its wait;
+ * the line prints the fewest it saw on each CPU. VOID was chosen over
+ * only printing the placement because a line that says "has the lock"
+ * beside a thin CPU would be read as a pass. */
 #define INV_PER 3
 #define INV_YIELDERS (MAX_CPUS * INV_PER)
-#define INV_WORK 30000000ull
 #define INV_BOUND 600
 static bool inversion_wanted;
 /* Set by the bring-up thread once the boot's last creator that may
@@ -586,7 +589,7 @@ static void boot_creators_wait(void)
         sleep_ticks(1);
 }
 static struct adaptive inv_lock = ADAPTIVE_INIT(ADAPTIVE_DEMO);
-static uint64_t inv_held, inv_stop, inv_got, inv_released, inv_yields;
+static uint64_t inv_held, inv_go, inv_low_loops, inv_stop, inv_got, inv_released, inv_yields;
 static uint64_t inv_on[INV_YIELDERS];   /* yielder i's CPU plus one, as it last said; 0 not yet */
 
 static void kthread_inv_low(void *arg)
@@ -594,8 +597,11 @@ static void kthread_inv_low(void *arg)
     (void)arg;
     adaptive_acquire(&inv_lock);
     __atomic_store_n(&inv_held, 1, __ATOMIC_RELEASE);
-    for (volatile uint64_t spin = 0; spin < INV_WORK; spin++)
-        ;
+    uint64_t loops = 0;
+    while (__atomic_load_n(&inv_go, __ATOMIC_ACQUIRE) == 0) {
+        __atomic_store_n(&inv_low_loops, ++loops, __ATOMIC_RELAXED);
+        __asm__ volatile ("pause" ::: "memory");
+    }
     adaptive_release(&inv_lock);
     __atomic_store_n(&inv_released, ticks_read(), __ATOMIC_RELEASE);
     thread_exit();
@@ -630,6 +636,7 @@ static void inv_count(uint64_t n, uint64_t nc, uint64_t *least)
 static void kthread_inv_high(void *arg)
 {
     (void)arg;
+    __atomic_store_n(&inv_go, 1, __ATOMIC_RELEASE);
     adaptive_acquire(&inv_lock);
     __atomic_store_n(&inv_got, 1, __ATOMIC_RELEASE);
     adaptive_release(&inv_lock);
@@ -658,8 +665,14 @@ static void kthread_inversion(void *arg)
         for (uint64_t i = 0; i < n; i++)
             said += __atomic_load_n(&inv_on[i], __ATOMIC_ACQUIRE) != 0;
     }
+    /* Two ticks guarantee every CPU has ticked and preempted the
+     * holder behind the yielders; three more verify it gets no CPU at
+     * level 2 before the waiter asks. */
+    sleep_ticks(2);
+    uint64_t l0 = __atomic_load_n(&inv_low_loops, __ATOMIC_ACQUIRE);
     sleep_ticks(3);
     bool early = __atomic_load_n(&inv_released, __ATOMIC_ACQUIRE) != 0;
+    bool ran = __atomic_load_n(&inv_low_loops, __ATOMIC_ACQUIRE) != l0;
     thread_create("inv-high", kthread_inv_high, NULL, 1);
     uint64_t w = 0;
     inv_count(n, nc, least);
@@ -677,9 +690,11 @@ static void kthread_inversion(void *arg)
            "(fewest seen on cpus 0 to 3: %lu %lu %lu %lu), a level-1 waiter: %s in %lu ticks of %u (%lu yields)\n",
            n, nc, least[0], nc > 1 ? least[1] : 0, nc > 2 ? least[2] : 0, nc > 3 ? least[3] : 0,
            early ? "VOID, the holder had released before the waiter asked"
+           : ran ? "VOID, the holder still ran at level 2 before the waiter asked"
            : thin ? "VOID, a cpu had fewer than two yielders"
            : got ? "the waiter has the lock" : "the waiter does NOT have the lock",
            w, (unsigned)INV_BOUND, __atomic_load_n(&inv_yields, __ATOMIC_RELAXED));
+    __atomic_store_n(&inv_go, 1, __ATOMIC_RELEASE);
     __atomic_store_n(&inv_stop, 1, __ATOMIC_RELEASE);
     thread_exit();
 }
