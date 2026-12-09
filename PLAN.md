@@ -945,7 +945,8 @@ Linear and `doc/plan-board.html`):
    the boot's hand-made loans must first be set apart,
    and of today's lock 1 is measured, not proved). Measured
    on the locks' own loans: 0 in 24 boots; the boot gate
-   fails above 16, a margin and no bound. The count's clear and the worst-count word are
+   fails above 16, a margin and no bound. The count's clear
+   and the worst-count word are
    trusted C, read and not proved (the clear's axiom line
    cited a theorem for a fact only read; said since
    `4876f05`, a theorem with `[PEB-1171]`). Done after it:
