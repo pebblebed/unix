@@ -78,7 +78,7 @@ twelve is not reached. On 8 CPUs the most the simulator's
 schedules built for it reach is 7 (`sched=lends`, `sched=lends2`),
 and the reading is that each add needs another CPU's walk or
 release, so `n - 1`; neither is a theorem. C2 (`BacksAcquire`) is
-NOT PROVED.
+proved in gatelock2_wacq.lean (`backs_acquire`).
 
 ## What was run, and when
 
