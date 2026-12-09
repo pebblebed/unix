@@ -42,6 +42,12 @@ What it checks.
     lender_prims.h, defined in sched.c, and named in
     arch/x86_64/boot/start.c twice (the boot word "nolook" that
     sets it, and the judge's line that prints it), nowhere else.
+  - Since the limit on loans taken back is a figure (LEND_BACK_MAX,
+    1 since 2026-12-09): the word that sets a boot apart from it,
+    `sched_loans_by_hand`, is read once in lender_prims.h (the
+    panic's test), defined in sched.c, declared in sched.h, and
+    named once in start.c (the boot word "requeue" that sets it),
+    nowhere else.
 
 What a passing run does NOT show: that the bracket masks (the two
 functions' own text, read; the lock-order checker panics on a
@@ -147,6 +153,10 @@ def main():
     want("a member `look_sends`", r"(->|\.)\s*look_sends\b", {PRIMS: 1, "scheduler/sched.c": 1})
     want("the word `sched_look_off`", r"\bsched_look_off\b",
          {PRIMS: 1, "scheduler/sched.c": 1, "scheduler/sched.h": 1, "arch/x86_64/boot/start.c": 2})
+    # The word that sets the by-hand exercise's boot apart from the
+    # limit on loans taken back: one reader, one writer.
+    want("the word `sched_loans_by_hand`", r"\bsched_loans_by_hand\b",
+         {PRIMS: 1, "scheduler/sched.c": 1, "scheduler/sched.h": 1, "arch/x86_64/boot/start.c": 1})
     # The definition in runqueue3.c is a definition, and the call in
     # the prims is inside lender_requeue.
     t = files.get("scheduler/runqueue3.c", "")

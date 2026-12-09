@@ -135,7 +135,16 @@ static inline void sched_mark_runner(struct thread *t)
 
 /* The requeue's panic past LEND_BACK_MAX (scheduler/runqueue.h): the
  * emitted sched_requeue_lent calls it under the queue's lock with
- * the count it has just made. */
+ * the count it has just made. It does nothing on a boot whose
+ * exercise makes loans by hand (sched.h, sched_loans_by_hand; the
+ * boot word "requeue"): those loans are no lock's, thousands are
+ * taken back in one stay, and the limit is a statement about the
+ * locks. In the model the primitive is a step that writes nothing
+ * and goes on (scheduler/runqueue3.lean, `.prim`), so the return is
+ * a path the listing has. */
 #define lend_back_panic(t, nb) \
-    panic("requeue: thread %lu had %lu loans taken back in one stay on a run queue", \
-          thread_tid(t), (uint64_t)(nb))
+    do { \
+        if (__atomic_load_n(&sched_loans_by_hand, __ATOMIC_RELAXED) == 0) \
+            panic("requeue: thread %lu had %lu loans taken back in one stay on a run queue", \
+                  thread_tid(t), (uint64_t)(nb)); \
+    } while (0)

@@ -2387,8 +2387,11 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
         __atomic_store_n(&sched_look_off, 1, __ATOMIC_RELEASE);
     if (strstr(cmdline, "lendback") != NULL)
         lendback_wanted = true;              /* the reporter of the requeue's count */
-    if (strstr(cmdline, "requeue") != NULL)
+    if (strstr(cmdline, "requeue") != NULL) {
         rqx_wanted = mt_skip = true;         /* the boot test's requeue case */
+        /* Its loans are made by hand: not under the limit (sched.h). */
+        __atomic_store_n(&sched_loans_by_hand, 1, __ATOMIC_RELEASE);
+    }
     if (strstr(cmdline, "fusetest") != NULL)
         fuse_test_enabled = 1;               /* /dev/fuse takes the boot test's ioctl (files/fuse.h) */
     boot_mem_init(magic, info_phys);

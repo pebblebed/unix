@@ -500,6 +500,7 @@ uint64_t sched_qback_hw(void)
 }
 
 uint64_t sched_look_off;
+uint64_t sched_loans_by_hand;
 
 uint64_t sched_look_sends(void)
 {

@@ -940,12 +940,15 @@ Linear and `doc/plan-board.html`):
    flag (`tools/lendersites.py` pins its one caller). Since
    `8991f3e` the requeue counts the loans taken back from a
    thread in one stay on a run queue and panics past
-   `LEND_BACK_MAX` (shipped as none; the figure is 1 by
-   the owner's choice of 2026-12-09 and is not set yet:
-   the boot's hand-made loans must first be set apart,
-   and of today's lock 1 is measured, not proved). Measured
-   on the locks' own loans: 0 in 24 boots; the boot gate
-   fails above 16, a margin and no bound. The count's clear
+   `LEND_BACK_MAX`: 1 since 2026-12-09, the owner's figure
+   and word, per wait for a CPU. OF TODAY'S LOCK 1 IS
+   MEASURED, NOT PROVED (0 the most, in 60 boots of the
+   storm under the live limit and 46 before); of the
+   hand-off lock it is `backs_once`. The boot whose
+   exercise makes loans by hand is set apart by one word
+   (`sched_loans_by_hand`, trusted, pinned by
+   `tools/lendersites.py`); the boot gate's own check is
+   now at most 1. The count's clear
    and the worst-count word are
    trusted C, read and not proved (the clear's axiom line
    cited a theorem for a fact only read; said since

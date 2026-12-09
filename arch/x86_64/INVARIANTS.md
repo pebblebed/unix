@@ -3774,7 +3774,13 @@ establishes is taken as an axiom by everything that runs after it.
     (PEB-1099's S6; Linear PEB-1169, (b)): the two primitives the
     emitted relevel and requeue call (scheduler/runqueue3.lean,
     `.prim`, a step that writes nothing in the model).
-    lend_back_panic is a panic with the thread's id and its count.
+    lend_back_panic is a panic with the thread's id and its count,
+    and nothing at all on a boot whose exercise makes loans by hand:
+    it reads sched_loans_by_hand (scheduler/sched.c) first, a word
+    start.c stores 1 in on the boot word "requeue" before any
+    thread runs and nothing else writes (tools/lendersites.py pins
+    the names). Since 2026-12-09 LEND_BACK_MAX is 1, so on every
+    other boot the panic is live.
     sched_mark_runner(t), called when the lender's requeue answers
     0: for each online CPU one aligned load of its ccb.current with
     no lock; at the one whose current is t, and never the caller's

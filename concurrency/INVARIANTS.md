@@ -955,8 +955,12 @@ the lock's own words and locals) and its one check of the bodies,
     loans taken back"). It is a count per stay, not per wait on a
     lock, and of queued threads only: a loan taken back from a
     RUNNING or a sleeping thread is in no count. LEND_BACK_MAX is
-    none until the owner sets a figure; 0 was the most in every
-    boot of the kernel's own locks measured.
+    1 since 2026-12-09 (the owner's figure, per wait for a CPU): a
+    second loan taken back in one stay is a panic. For this lock
+    that is a measurement with a margin of one, 0 being the most
+    in every boot of the kernel's own locks measured, and no
+    theorem; the theorem is the hand-off lock's (gatelock2_waive,
+    backs_once) and becomes the kernel's when that lock is.
   - A WAIVE CAN FALL ON A RELEASER (Linear PEB-1169). A walker
     that finds the record lending to a thread which no longer owns
     the lock waives that loan; if the thread is inside its own

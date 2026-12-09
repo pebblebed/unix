@@ -244,7 +244,7 @@ end_case() {
 # case of that name below): the last figure printed, and the check
 # the cases on the locks' own loans make of it.
 lendback_last() { grep '^lendback: ' "$serial" | tail -1 | tr -d '\r' | sed 's/.*so far: //'; }
-lendback_le16() { n=$(lendback_last); [ -n "$n" ] && [ "$n" -le 16 ]; }
+lendback_le1() { n=$(lendback_last); [ -n "$n" ] && [ "$n" -le 1 ]; }
 case_requeue() {
 begin_case "requeue (requeues and enqueues from several CPUs at once)"
 # PLAN.md, G8p: with "requeue" on the command line eight threads of
@@ -323,7 +323,9 @@ else
 fi
 # The requeue's count here is of loans made by hand without pause,
 # no lock's (PEB-1143's shape: the same threads moved to the tail
-# again and again). A note, not a check; thousands were seen.
+# again and again). A note, not a check; thousands were seen, and
+# this boot is set apart from the kernel's limit of 1 for that
+# (scheduler/sched.h, sched_loans_by_hand).
 echo "  note: the exercise's hand-made loans, not the locks': $(lendback_last) taken back in one ended stay"
 expect serial "no panic, exception or halt" no_fault
 end_case
@@ -839,18 +841,20 @@ begin_case "lendback (the requeue's count of loans taken back, on the locks' own
 # Linear PEB-1099, S6. The requeue counts, under the queue's lock,
 # each move of a queued thread to a worse level, a loan taken back,
 # per stay on a run queue (threads/thread.h, qback), and panics past
-# LEND_BACK_MAX (scheduler/runqueue.h; UINT64_MAX, none, until the
-# owner sets a figure). "lendback" starts the reporter: a line when
+# LEND_BACK_MAX (scheduler/runqueue.h; 1 since 2026-12-09, the
+# owner's figure). "lendback" starts the reporter: a line when
 # the largest count of any ENDED stay rises (a thread still queued
 # when the line is printed is not in it). Two boots whose loans are
 # the adaptive locks' own: user/t_storm.c, which contends them from
-# many processes, and the default init. THE CHECK: the last figure
-# of each is at most 16. 16 IS A MEASUREMENT'S MARGIN AND NO BOUND:
-# 0 was the figure in 22 boots of 22 when the case was written, no
-# theorem bounds it, and the kernel's own constant is none; a boot
-# above 16 fails here so that somebody looks. The requeue case's
+# many processes, and the default init. THE CHECK: no panic, which a
+# second loan taken back in one stay now is, and the last figure of
+# each at most 1. FOR THE LOCK THE KERNEL RUNS, 1 IS A MEASUREMENT
+# WITH A MARGIN OF ONE AND NO BOUND: 0 was the figure in 22 boots of
+# 22 when the case was written; the theorem is the hand-off lock's
+# (concurrency/gatelock2_waive.lean, backs_once). The requeue case's
 # loans are made by hand, not by any lock, and reach thousands in a
-# stay (PEB-1143's shape): its figure is not checked.
+# stay (PEB-1143's shape): its boot is set apart from the limit and
+# its figure is not checked.
 fail=0
 settle_max=100; deadline=110
 boot "lendback init=/bin/t_storm" "^t: done\|panic:" || boot_failed
@@ -858,7 +862,7 @@ settle_max=12; deadline=20
 expect serial "banner"           grep -q "$banner" "$serial"
 expect serial "the storm ended"  grep -q "^t: done" "$serial"
 expect serial "the reporter's line" grep -q "^lendback: the most loans taken back from one thread in one stay on a run queue, of the stays ended so far: [0-9]*" "$serial"
-expect serial "under the storm, at most 16 in one ended stay (a measurement's margin, no bound): $(lendback_last)" lendback_le16
+expect serial "under the storm, at most 1 in one ended stay (the kernel's limit): $(lendback_last)" lendback_le1
 expect serial "no panic, exception or halt" no_fault
 end_case
 
@@ -867,7 +871,7 @@ fail=0
 boot "lendback" "^hello\|panic:" || boot_failed
 expect serial "banner"           grep -q "$banner" "$serial"
 expect serial "the reporter's line, default init" grep -q "^lendback: the most loans taken back from one thread in one stay on a run queue, of the stays ended so far: [0-9]*" "$serial"
-expect serial "default init, at most 16 in one ended stay (a measurement's margin, no bound): $(lendback_last)" lendback_le16
+expect serial "default init, at most 1 in one ended stay (the kernel's limit): $(lendback_last)" lendback_le1
 expect serial "no panic, exception or halt" no_fault
 end_case
 

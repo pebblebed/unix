@@ -1106,20 +1106,29 @@ requeue is writing the word (what is a theorem, of the requeue's
 program: one that read qof earlier looks again under the lock,
 finds it changed and writes nothing, runqueue3_zero.lean,
 requeue_zero); and that the mark is this CPU's alone, written in a
-pass or masked. LEND_BACK_MAX is UINT64_MAX, none: the count is
-kept and reported, the panic cannot fire, until the owner sets a
-figure. Measured, the reporter's line (boot word "lendback"), a
-figure of stays that have ENDED (a thread still queued when the
-line is printed is not in it): on the adaptive locks' own loans,
-0 in 22 boots of 22 (20 under user/t_storm.c, 2 of the default
-init); on the boot's requeue exercise, whose movers lend and take
-back by hand without pause, thousands in one stay (3086 in one
-boot): a figure for the panic below that needs the exercise's
-threads set apart. The boot test fails a boot on the locks' own
-loans whose figure is above 16 (test/boot/run.sh, "lendback"): 16
-is a measurement's margin and no bound, there so that somebody
-looks; the exercise's figure is a note there, named as not the
-locks'.
+pass or masked. LEND_BACK_MAX is 1 since 2026-12-09, the owner's
+figure, per wait for a CPU: a second loan taken back from a thread
+in one stay is a panic. WHAT STANDS BEHIND THE 1. Of the hand-off
+lock, a theorem: others take a loan back from a thread at most once
+while it takes no step (concurrency/gatelock2_waive.lean,
+backs_once), and a queued thread takes none. OF THE LOCK THE KERNEL
+RUNS, the lending lock without hand-off, NOTHING IS PROVED of the
+count: there 1 is a measurement with a margin of one and the
+kernel's statement that it will not run past it, until the hand-off
+lock is switched in. Measured, the reporter's line (boot word
+"lendback"), a figure of stays that have ENDED (a thread still
+queued when the line is printed is not in it): on the adaptive
+locks' own loans, 0 in 22 boots of 22 when the count was built (20
+under user/t_storm.c, 2 of the default init). The boot's requeue
+exercise, whose movers lend and take back by hand without pause,
+reaches thousands in one stay (3086 in one boot): its boot is set
+apart, the panic doing nothing there (lender_prims.h,
+lend_back_panic; the word sched_loans_by_hand, set by the boot word
+"requeue" alone), and its figure is a note in the boot test, named
+as not the locks'. The boot test's "lendback" cases
+(test/boot/run.sh) boot the locks' own loans under the live limit:
+a second loan taken back fails them by the panic, and the
+reporter's figure is checked to be at most 1.
 A releaser reschedules. A running thread is on no list, so
 lend_changed has nothing to requeue when a thread gives back a
 level it was lent; its level may have fallen below a thread's that

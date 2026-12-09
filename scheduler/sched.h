@@ -162,6 +162,12 @@ uint64_t sched_qback_hw(void);
  * tick's rule alone. 0 in every other boot. */
 uint64_t sched_look_sends(void);
 extern uint64_t sched_look_off;
+/* A word that sets a boot apart from the requeue's limit on loans
+ * taken back (runqueue.h, LEND_BACK_MAX; lender_prims.h,
+ * lend_back_panic): set only by the boot word "requeue", whose
+ * exercise makes loans by hand and takes them back thousands of
+ * times in one stay, before any thread runs. 0 in every other boot. */
+extern uint64_t sched_loans_by_hand;
 
 /* Called by entry.S after the dispatcher, interrupts masked: preempt
  * if need-resched is set and preemption is enabled. */
