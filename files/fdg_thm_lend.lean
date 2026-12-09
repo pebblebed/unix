@@ -283,6 +283,9 @@ theorem get_live_lend {s : Sys n} (h : Reach progLend (init n) s) (c : Fin n)
   have := countBelow_pos a.g "slot" _ SB j hj hs
   omega
 
+-- The hand-off bodies' longer name lists make the `decide`s of the
+-- section's words slower than under the lending bodies.
+set_option maxHeartbeats 400000 in
 /-- A reserved slot is not handed out again: fd_install's store of a
 file and each fd_reserve's store of the mark (the slot `i`), and
 fd_dup2's store of a file (the slot `newfd`), are to a slot whose

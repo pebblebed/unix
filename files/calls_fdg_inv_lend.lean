@@ -53,27 +53,27 @@ def ml : RMap := { keepW := m.keepW, keepL := m.keepL, φ := fun p => m.φ (lmap
 
 /-- No word the join keeps is the lock's own, the hand-off bodies'
 among them. -/
-theorem lendWords_out : ∀ w ∈ lendWords, m.keepW w = false := by decide
+theorem gate2Words_out : ∀ w ∈ gate2Words, m.keepW w = false := by decide
 /-- No local the join keeps is the lock's own. -/
-theorem lendLocals_out : ∀ x ∈ lendLocals, m.keepL x = false := by decide
+theorem gate2Locals_out : ∀ x ∈ gate2Locals, m.keepL x = false := by decide
 
 /-- The join's words are kept by the hand-off contract's map. -/
 theorem keepW_sub_lend {w : String} (h : m.keepW w = true) : lmap.keepW w = true := by
   cases hw : lmap.keepW w
-  · have hc : lendWords.contains w = true := by
-      have : (!lendWords.contains w) = false := hw
+  · have hc : gate2Words.contains w = true := by
+      have : (!gate2Words.contains w) = false := hw
       simpa using this
-    have := lendWords_out w (by simpa using hc)
+    have := gate2Words_out w (by simpa using hc)
     rw [h] at this; cases this
   · rfl
 
 /-- The join's locals are kept by the hand-off contract's map. -/
 theorem keepL_sub_lend {x : String} (h : m.keepL x = true) : lmap.keepL x = true := by
   cases hx : lmap.keepL x
-  · have hc : lendLocals.contains x = true := by
-      have : (!lendLocals.contains x) = false := hx
+  · have hc : gate2Locals.contains x = true := by
+      have : (!gate2Locals.contains x) = false := hx
       simpa using this
-    have := lendLocals_out x (by simpa using hc)
+    have := gate2Locals_out x (by simpa using hc)
     rw [h] at this; cases this
   · rfl
 
