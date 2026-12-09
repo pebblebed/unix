@@ -177,12 +177,23 @@ Classes, one per line:
                                             never taken by a stub
   devices    1     core  CONSOLE_MAX  console  the console multiplexer,
                                             held for the whole of one
-                                            printk so lines from
-                                            different CPUs do not
-                                            interleave; never taken
-                                            by a stub, and panic
-                                            prints without it
-                                            (devices/console/printk.c)
+                                            printk or console_write(s,
+                                            n) so lines from different
+                                            CPUs do not interleave;
+                                            never taken by a stub, and
+                                            panic prints without it
+                                            (devices/console/printk.c,
+                                            console_io.c). CONSOLE_MAX
+                                            is unbound (polled UART
+                                            LSR wait in serial.c and
+                                            message length; in vga.c,
+                                            cell writes, 500 64-bit
+                                            MMIO stores per scroll,
+                                            and four CRTC outbs once
+                                            per write in vga_flush)
+                                            and exceeds the proved
+                                            core-section bounds in
+                                            arch/x86_64/INVARIANTS.md
   devices    2     core  RANDOM_SECTION_MAX random  the random
                                             generator's key, count and
                                             request number

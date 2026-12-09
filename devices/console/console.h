@@ -4,9 +4,10 @@
 #pragma once
 
 typedef void (*console_putc_fn)(char);
+typedef void (*console_flush_fn)(void);
 
-/* Register a console. Returns false if the table is full. */
-_Bool console_register(console_putc_fn putc);
+/* Register a console (flush may be NULL). Returns false if the table is full. */
+_Bool console_register(console_putc_fn putc, console_flush_fn flush);
 
 /* Write n bytes as they are, under the console lock: the console
  * device's write (files/consdev.c). */

@@ -3,8 +3,8 @@
  * Do not edit. The Lean file holds the program, the console's write,
  * and the proofs, of every CPU writing: one CPU at a time is between
  * the console lock's two calls, under x86-TSO too, and every byte
- * handed to console_emit is inside the caller's count. console_emit
- * and the console lock are devices/console/printk.c's
+ * handed to console_emit is inside the caller's count. console_emit,
+ * console_flush and the console lock are devices/console/printk.c's
  * (console_io_prims.h).
  */
 #include <stdint.h>
@@ -23,5 +23,6 @@ void console_write(const char *s, unsigned long n)
         console_emit(s[i]);
         i = i + 1;
     }
+    console_flush();
     corelock_release(&console_lock);
 }

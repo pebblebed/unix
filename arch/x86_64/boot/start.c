@@ -2377,8 +2377,8 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
 
     serial_init();
     vga_init();
-    console_register(serial_putc);
-    console_register(vga_putc);
+    console_register(serial_putc, NULL);
+    console_register(vga_putc, vga_flush);
 
     printk("Hello from Punix\n");
     if (magic != MULTIBOOT_BOOTLOADER_MAGIC)
