@@ -955,4 +955,21 @@ expect serial "no panic, exception or halt" no_fault
 deadline=20
 end_case
 
+# rt_sigreturn with reserved MXCSR bits (PEB-1135): on real hardware
+# (KVM) Linux 6.12 relies on XRSTOR/FXRSTOR64 raising #GP (caught by
+# EX_TYPE_FAULT_MCE_SAFE in restore_fpregs_from_user) to kill the child
+# with SIGSEGV, which test/diff/run.sh compares directly on
+# "t: fp_mxcsr signal 11". Under TCG, QEMU's cpu_set_mxcsr never faults
+# on reserved MXCSR bits, so Linux lets the child exit 42 and t_sigret
+# emits a "note: " line instead of "t: "; Punix checks MXCSR_MASK in
+# copy_in_fpu and kills it with SIGSEGV on both. This case holds Punix
+# to SIGSEGV in the TCG gate as well as under KVM.
+begin_case "init=/bin/t_sigret, hostile rt_sigreturn and reserved MXCSR"
+fail=0
+boot "init=/bin/t_sigret" "^t: done\|panic:" || boot_failed
+expect serial "reserved MXCSR killed with SIGSEGV" grep -Eq "^(t|note): fp_mxcsr signal 11( |$)" "$serial"
+expect serial "done" grep -q "^t: done$" "$serial"
+expect serial "no panic, exception or halt" no_fault
+end_case
+
 finish

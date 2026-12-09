@@ -490,9 +490,12 @@ Traps already fallen into
   processes if you interrupt a test loop.
 - **TCG is not the hardware**: TCG forces SS's RPL to 3 at `sysretq`
   and AMD does not, so a wrong `IA32_STAR` passed every TCG test until
-  2026-12-01. A VM that resets under `-no-reboot` exits QEMU with
-  status 0 and no panic text: a log that stops mid-line with status 0
-  can be a triple fault.
+  2026-12-01. TCG also does not raise `#GP` on reserved MXCSR bits in
+  `LDMXCSR`/`FXRSTOR`/`XRSTOR`, so Linux 6.12's 64-bit `rt_sigreturn`
+  (which relies on the hardware `#GP` fixup) does not kill `t_sigret`'s
+  `fp_mxcsr` under TCG (PEB-1135). A VM that resets under `-no-reboot`
+  exits QEMU with status 0 and no panic text: a log that stops mid-line
+  with status 0 can be a triple fault.
 - **TCG charges for old code under new data**: QEMU's TCG keeps a
   guest page write-protected in its own TLB while it holds a
   translation of code on that page; every store to the page then

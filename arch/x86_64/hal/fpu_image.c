@@ -56,14 +56,19 @@ void fpu_image_copy(void *dst, const void *src)
 /* rt_sigreturn's image (syscall/dispatch_prims.h): FPSTATE_LEN bytes
  * from the user address w, checked by the dispatcher, into the
  * current thread's area, which the return to ring 3 loads: the
- * program's write of a thread's own area (hal/fpu_lazy.lean, pcs 34
- * and 35: the mark cleared, then the area), with the image for its
- * value, through fpu_area_copy. FXRSTOR faults in ring 0 on a
- * reserved MXCSR bit, so MXCSR is cut to the mask the reset image
- * reports (bytes 28..31; 0xFFBF when it reports none); nothing else
- * in the image can fault. */
+ * program's write of a thread's own area (hal/fpu_defer.lean, pcs 32
+ * and 33: the forced save, the mark cleared, then the area), with the
+ * image for its value, through fpu_area_copy. FXRSTOR faults (#GP) in
+ * ring 0 on a reserved MXCSR bit, so an image with any bit set
+ * outside the mask the reset image reports (bytes 28..31; 0xFFBF when
+ * it reports none) is refused (non-zero return, area untouched,
+ * dispatcher calls sys_sigreturn_fail -> SIGSEGV), matching Linux
+ * x86_64's #GP fixup in restore_fpregs_from_user without taking a
+ * ring-0 fault; nothing else in the image can fault. */
 uint64_t copy_in_fpu(uint64_t w)
 {
+    if (!reset_recorded)
+        panic("fpu: no reset image yet");
     _Alignas(FPU_AREA_ALIGN) uint8_t img[FPU_AREA_SIZE];
     _Static_assert(FPU_AREA_SIZE == FPSTATE_LEN, "the image fpu_image_in copies");
     uint64_t left = fpu_image_in(img, w);            /* emitted: syscall/ucopy.c, handed w unchanged */
@@ -74,8 +79,8 @@ uint64_t copy_in_fpu(uint64_t w)
     memcpy(&mask, reset_image + 28, sizeof mask);
     if (mask == 0)
         mask = 0xffbf;
-    mxcsr &= mask;
-    memcpy(img + 24, &mxcsr, sizeof mxcsr);
+    if ((mxcsr & ~mask) != 0)
+        return 1;
     fpu_area_copy(fpu_area_of(thread_self()), img);  /* clears the mark first */
     return 0;
 }

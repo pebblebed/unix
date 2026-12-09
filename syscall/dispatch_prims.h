@@ -327,9 +327,10 @@ uint64_t sys_arch_prctl_get_fs(void);
  * the floating-point image that ucontext names (0 for none), which
  * the dispatcher checks before copy_in_fpu reads FPSTATE_LEN bytes
  * into the thread's save area (arch/x86_64/hal/fpu_image.c; precondition
- * w + FPSTATE_LEN <= USER_TOP); the rewrite of the thread's frame
- * from the scratch area, returning the restored rax; and the failure:
- * the group gets SIGSEGV. */
+ * w + FPSTATE_LEN <= USER_TOP; also returns non-zero, leaving the area
+ * untouched, if MXCSR has any bit set outside MXCSR_MASK); the rewrite
+ * of the thread's frame from the scratch area, returning the restored
+ * rax; and the failure: the group gets SIGSEGV. */
 uint64_t sys_sigaltstack(bool has_new, bool has_old);
 /* pause, and rt_sigsuspend with its set in the scratch area: both
  * return ERESTARTNOHAND, so the call restarts unless a handler ran. */

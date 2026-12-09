@@ -4650,7 +4650,8 @@ establishes is taken as an axiom by everything that runs after it.
     FXRSTOR64 m512: it loads that state from a, and faults (#GP in
     ring 0) only if the image's MXCSR has a bit set outside
     MXCSR_MASK; every image it is given was written by FXSAVE64 or
-    is the reset image, or had its MXCSR cut by copy_in_fpu; the
+    is the reset image, or passed copy_in_fpu's MXCSR_MASK check
+    (which refuses any image with a bit set outside the mask); the
     program's load of the area and store of reg. (Intel SDM vol. 2,
     FXSAVE and FXRSTOR; vol. 1, 10.5.) Both run masked (fpu_sync's
     own mask; the return path's), so the CPU whose registers they
@@ -4699,11 +4700,16 @@ establishes is taken as an axiom by everything that runs after it.
     copy_in_fpu(w), the dispatcher's site for rt_sigreturn's image:
     FPSTATE_LEN bytes into a kernel buffer (by the emitted
     fpu_image_in, syscall/ucopy.c, which it hands w unchanged and a
-    local buffer of that size), MXCSR cut to the mask the
-    reset image reports, then into the current thread's area through
-    fpu_area_copy, which the return loads: the program's write of a
-    thread's own area (fpu_defer.lean, pcs 32 and 33) with the image
-    for its value, by reading. The array fpu_owner is here.
+    local buffer of that size); refuses any image whose MXCSR has a
+    bit set outside the mask the reset image reports (bytes 28..31;
+    0xFFBF when it reports 0), leaving the thread's area untouched
+    and returning non-zero so the dispatcher calls sys_sigreturn_fail
+    (SIGSEGV, matching Linux x86_64's #GP fixup in
+    restore_fpregs_from_user without taking a ring-0 fault);
+    otherwise into the current thread's area through fpu_area_copy,
+    which the return loads: the program's write of a thread's own
+    area (fpu_defer.lean, pcs 32 and 33) with the image for its
+    value, by reading. The array fpu_owner is here.
   hal/signal.c. The signal frame is Linux x86_64's struct
     rt_sigframe: the return address (the handler's restorer), a
     struct ucontext of SIGFRAME_UC_LEN bytes (flags, link, the
@@ -4760,7 +4766,10 @@ establishes is taken as an axiom by everything that runs after it.
     kernel's, on whose return a selector that is no user segment and
     an address that is not canonical fault: user/t_sigret.c hands
     twenty-one hostile contexts and frames to both kernels and they
-    agree on each (the trusted text this replaced forced the
+    agree on each (for fp_mxcsr, under KVM/hardware where the CPU
+    faults on reserved MXCSR bits; QEMU TCG never faults on them, so
+    Linux does not catch it there and test/boot/run.sh holds Punix
+    to SIGSEGV under TCG; the trusted text this replaced forced the
     selectors, took ID from the image and dropped RF); NT is the
     handler's, as Linux leaves it (t_sigret's nt), the interrupt
     return that carries it being made with the kernel's NT clear

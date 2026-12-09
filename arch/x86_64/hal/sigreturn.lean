@@ -80,8 +80,9 @@ theorems hold under x86-TSO as under SC (`restore_inv_tso`).
 * The numbers: USER_TOP is boot/layout.h's, USER_CS, USER_SS and
   RFLAGS_USER hal/user.h's, and the flags' bits the processor's
   (static asserts in hal/sigreturn_prims.h).
-* The floating-point image the context names is copied in and cut by
-  the dispatcher and hal/fpu_image.c before this is called.
+* The floating-point image the context names is copied in and checked
+  against MXCSR_MASK by the dispatcher and hal/fpu_image.c before this
+  is called.
 * That a ring-3 frame with these four words is safe to return
   through is arch/x86_64/INVARIANTS.md's ("hal/signal.c"). The
   stack pointer is the context's, any value: the processor checks it
