@@ -1,6 +1,14 @@
 Copyright 2026 Pebblebed Management Company, LLC.
 
-This notice covers every file in this tree: the Lean models and
-proofs, the C and assembly, the linker scripts, the build files, the
-documentation, and the C files generated from the Lean models, whose
-generators print the notice into each file they emit.
+This notice covers every file in this tree but one: the Lean models
+and proofs, the C and assembly, the linker scripts, the build files,
+the documentation, and the C files generated from the Lean models,
+whose generators print the notice into each file they emit.
+
+The one file it does not cover is third_party/musl-1.2.5.tar.gz.
+That is the musl C library's own release file, version 1.2.5, kept
+here unchanged (SHA-256 a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e408
+5d90102b8596fc7c75e4) so that the tests build when musl's site does
+not answer. It is its authors' work and not Pebblebed's, and this
+notice makes no claim on it. They license it under the MIT license;
+the terms and their names are in the COPYRIGHT file inside it.

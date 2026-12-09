@@ -8,8 +8,11 @@
 # where it is installed, otherwise whatever PATH finds (HACKING.md).
 #
 # The source is pinned (Linear PEB-1154). A missing source tree is
-# fetched as the release tarball, which must have the SHA-256 below;
-# if that host does not answer, as the git tag, which must be the
+# unpacked from the release tarball, which must have the SHA-256
+# below: this repository's own copy of it (third_party/; musl's file
+# and not Pebblebed's, see COPYRIGHT) is tried first, so that nothing
+# is fetched; without it the tarball is fetched from musl's site; if
+# that host does not answer, the git tag is cloned, which must be the
 # commit below. The two are the same 2697 files (compared 2026-12-03).
 # On every run the tree's files are compared with the pinned ones
 # before anything is built, and a tree that differs is refused: a git
@@ -26,16 +29,22 @@ commit=0784374d561435f7c787a555aeab8ede699ed298
 tarurl=https://musl.libc.org/releases/musl-$ver.tar.gz
 giturl=https://git.musl-libc.org/git/musl
 tarball=$(dirname "$src")/musl-$ver.tar.gz
+kept=$(cd "$(dirname "$0")/.." && pwd)/third_party/musl-$ver.tar.gz
 llvm=/opt/homebrew/opt/llvm/bin
 [ -x "$llvm/clang" ] || llvm=$(dirname "$(command -v clang)")
 
 die() { echo "musl-build: $*" >&2; exit 1; }
 sha256=sha256sum
 command -v sha256sum >/dev/null 2>&1 || sha256="shasum -a 256"
-# The tarball, present and the pinned one; fetched if it is not there.
+# The tarball, present and the pinned one; if it is not there, copied
+# from this repository's copy, or fetched where that is missing.
 have_tarball() {
     if [ ! -f "$tarball" ]; then
-        curl -sSfL -o "$tarball.part" "$tarurl" || { rm -f "$tarball.part"; return 1; }
+        if [ -f "$kept" ]; then
+            cp "$kept" "$tarball.part"
+        else
+            curl -sSfL -o "$tarball.part" "$tarurl" || { rm -f "$tarball.part"; return 1; }
+        fi
         mv "$tarball.part" "$tarball"
     fi
     got=$($sha256 "$tarball" | cut -d' ' -f1)

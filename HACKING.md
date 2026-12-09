@@ -376,11 +376,12 @@ Working in parallel
     status files.
   - musl's source is pinned in `tools/musl-build.sh`: the release
     tarball by SHA-256, else the git tag by commit, and the script
-    refuses a tree that differs. If neither of musl's hosts answers
-    (both were down together three times on 2026-12-03), wait, or
-    put a copy of `musl-1.2.5.tar.gz` with the pinned SHA-256 at
-    `~/src/musl-src/`; do not link the differential tests against
-    another libc.
+    refuses a tree that differs. The tarball is in this repository
+    (`third_party/`, musl's file: `COPYRIGHT`) and is tried first,
+    so the build fetches nothing and musl's hosts being down (both
+    together three times on 2026-12-03, again on 2026-12-08) stops
+    no one; do not link the differential tests against another
+    libc.
 - **Landing on `main`**: develop on `main` (no feature PRs, no
   force-pushes). Commit and push gated work directly to `origin/main`
   in small gated commits, then update Linear (and `doc/plan-board.html`

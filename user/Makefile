@@ -25,8 +25,8 @@ bin/x/ok: bin/hello.elf $(ROOT)/tools/mkhostile.py initramfs.manifest
 
 # t_musl, t_thread, t_file, t_tty, t_job, t_poll, t_fault, t_cow, t_exec, t_sigret, t_region, t_link, t_mmap, t_bss, t_bssexec, t_cap, t_random, t_eventfd, t_epoll, t_grow, t_net, t_bigro, t_bigroexec, t_bigmem, t_wait, t_fusedev, t_fusemount, t_fusehello, t_fusebad, t_oom, t_range, t_unix, t_unixname, t_storm, t_hold, t_anon, t_anonmem, t_dontneed, t_touch, t_fixed, t_initsig, t_netsock, t_tmpfs, t_tmpstress, t_rdfault, t_trim, t_tmpmount, t_tmplink, t_getcwd, t_vmshare, t_execrace, t_udp, t_resolv (the netd judge's, test/netd), t_requeue (the requeue stress, not in the gate), t_spread_c (placement at creation, sp2) and t_slice_c (a slice's end, the boot harness's) are hosted C against musl (tools/musl-build.sh;
 # syscall/ABI.md). The binaries are not checked in: where the musl
-# prefix is absent it is built first (about ten seconds, and a shallow
-# clone of musl 1.2.5 the first time).
+# prefix is absent it is built first (about ten seconds, from the
+# release file of musl 1.2.5 in third_party/).
 MUSL ?= $(HOME)/src/musl-src/prefix
 MCFLAGS := --target=x86_64-linux-musl -std=c11 -D_GNU_SOURCE -nostdinc -isystem $(MUSL)/include \
            -fno-pic -fno-pie -fno-stack-protector \

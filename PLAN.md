@@ -176,13 +176,13 @@ carry) when used.
 - **musl's source pinned (`[PEB-1154]`)**: `tools/musl-build.sh`
   fetches the release tarball by SHA-256, else the git tag by
   commit, and refuses a tree that differs; the libc built is byte
-  for byte the one before. Decided by the owner (2026-12-04):
-  a copy on GitHub, since musl's two hosts go down together
-  (three times on 2026-12-03). Prepared, not pushed: the
-  release tarball in this repository (`third_party/`), tried
-  first, same checksum; a libc built from it with no network
-  is byte for byte the gate's. It waits on the owner's word
-  for the sentence `COPYRIGHT` then needs (the file is musl's).
+  for byte the one before. DONE (2026-12-09), on the owner's
+  decision of 2026-12-04: the release tarball is in this
+  repository (`third_party/`), tried first, same checksum,
+  since musl's two hosts go down together (three times on
+  2026-12-03, once on 2026-12-08, a gate waiting on it). A
+  build with no network gives the gate's boot image byte for
+  byte. `COPYRIGHT` says the file is musl's and not covered.
 - **A wait follows the exit's releases (`[PEB-1155]`) — DONE**:
   `wait4` could collect a child before the child's files, cwd and
   memory were released (`t_tmpmount` failed on it twice in seven

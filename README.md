@@ -36,7 +36,8 @@ Map of the source tree:
 
 ```
    COPYRIGHT             Copyright 2026 Pebblebed Management Company,
-                         LLC; covers every file, generated ones too
+                         LLC; covers every file, generated ones too,
+                         but musl's release file in third_party/
    INVARIANTS.md         system-wide guarantees; the form every
                          INVARIANTS.md follows
    PLAN.md               current goal, decisions, milestone status
@@ -2588,6 +2589,11 @@ Map of the source tree:
                          calls, or is listed with its reason (run by
                          make; PEB-1145)
       qemu.sh            boot an image with serial on the terminal
+   third_party/          musl-1.2.5.tar.gz: the musl C library's own
+                         release file, unchanged, which
+                         tools/musl-build.sh unpacks so that the
+                         tests build with no network; musl's authors'
+                         and not Pebblebed's (COPYRIGHT)
    build/                kernel.elf and kernel.bin (not committed)
 ```
 
