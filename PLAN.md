@@ -102,7 +102,8 @@ carry) when used.
   `space_protect` and `space_unmap_run` panic on non-frame entries.
 - **Priority lending, Stages 1–3 (`[PEB-1098]`) — proved, with open
   qualifications**: `lending_owes : LendingOwes (lendingLock n)`
-  (`concurrency/adaptive_lending.lean`, 20 new `lendlock2_*` modules);
+  (`concurrency/adaptive_lending.lean`, 20 new `lendlock2_*` modules,
+  deleted with the lending lock at the hand-off switch; git history);
   no `sorry`, no new axiom, the pin unchanged; `lendlock2_equiv.lean`
   ties the 412-instruction program to the bodies. `taken`: a wanted
   lock, or one on its chain of blocked holders, is taken by SOME CPU
@@ -857,8 +858,9 @@ Linear and `doc/plan-board.html`):
    SO EVERY STATEMENT WANTED IS A THEOREM, 2026-12-08:
    a little over 7 days used, the checkpoint's upper
    figure (C3 took hours where three to four days were
-   sized). The switch-in is the OWNER'S CALL; the
-   proving session is stopped until then.
+   sized). SWITCHED IN (owner's GO, 2026-12-09): the
+   kernel's lock is `concurrency/gatelock2.c`, printed
+   from `gatelock2.lean` (item 7).
    CHECKPOINT reached 2026-12-05: 4 to 7 days left by its
    figure, one new argument a layer where the losing
    release differs from an enroller; the proof pieces, HELD
@@ -921,19 +923,38 @@ Linear and `doc/plan-board.html`):
    lock's tenure (`preemptionBounded` is `notBacked`); the futex
    same-word scan, at most `8 * THREADS_MAX + 4` steps with
    preemption off, is now its largest term (`[PEB-1148]`).
-7. **Priority lending switch (`[PEB-1099]`, switched in and
-   cleaned up)**: since `f9e9edf`
-   (2026-12-04) the kernel's
-   lock is `concurrency/lendlock2.c`, emitted from
-   `lendlock2.lean`; `adaptive.c`, `turnstile.c` and their
-   generators are gone, `adaptive.lean` and `turnstile.lean`
-   stay as the previous lock's models. It is the mend of
-   `[PEB-1157]`, put ahead of the gate word by the owner.
-   The seal reads the lending bodies as the kernel's; every
-   SC theorem of every client is stated over them (seventeen
-   `*_lend.lean` files); `tools/adaptiveinit.py` checks all
-   20 locks' construction. The uncontended pair is the same
-   instructions as before (24 and 6); the kernel grew a page.
+7. **Priority lending switch (`[PEB-1099]`), then the hand-off
+   switch (`[PEB-1144]`, 2026-12-09)**: from `f9e9edf`
+   (2026-12-04) the kernel's lock was `lendlock2.c`, the mend
+   of `[PEB-1157]`, put ahead of the gate word by the owner.
+   SINCE THE HAND-OFF SWITCH it is `concurrency/gatelock2.c`,
+   printed by `gatelock2_gen.lean` from `gatelock2.lean` (598
+   instructions), which imports `gatelock2_all` so the C is
+   printed only from a model whose family builds. New in the
+   C: the lock's `gate` word (`ADAPTIVE_INIT` gives it
+   free), the thread's `lost` word, `ADAPTIVE_SPIN_MAX` 3,
+   and `turnstile_wakeone(l, hg)`. HARVESTED with it: the
+   lending lock's proof family (`lendlock2_*`, `lendlock2.c`
+   and `.h`, `adaptive_lending.lean`, the join
+   `adaptive_lending_join.lean`), the first listing's
+   (`lendlock*`), the first gate lock's (`gatelock*`,
+   `adaptive_gate.lean`), and their regen/renum/sim
+   scripts; kept, as imports of the new family:
+   `lendlock2.lean`, `lendlock2_apart.lean`,
+   `lendlock_place.lean`; the join's scheduler theorems
+   (`prio_bounded_from`) moved unchanged to
+   `scheduler/whole4_prio_from.lean`. The seal reads the
+   hand-off bodies as the kernel's (`adaptive_gate2.lean`,
+   `gate2_client`, `gate2_frame`, `respects gate2Keep`);
+   every SC theorem of every client is stated over them
+   (seventeen `*_lend.lean` files, names alone changed).
+   WEAKENED by the switch, each in
+   `concurrency/INVARIANTS.md`: `LendingOwes` has no
+   instance (`[PEB-1192]`); the join is gone, owed again
+   (`[PEB-1142]`); the C is tied to the model by printing
+   and by `bodycheck`, not by a lockstep proof as
+   `lendlock2_equiv` tied it. `tools/adaptiveinit.py`
+   checks all 20 locks' construction.
    The lender's requeue is taken masked since `d4aaca7`, by a
    trusted wrapper around the emitted requeue that sets a
    per-CPU word the lock-order checker reads in place of the
@@ -941,10 +962,9 @@ Linear and `doc/plan-board.html`):
    `8991f3e` the requeue counts the loans taken back from a
    thread in one stay on a run queue and panics past
    `LEND_BACK_MAX`: 1 since 2026-12-09, the owner's figure
-   and word, per wait for a CPU. OF TODAY'S LOCK 1 IS
-   MEASURED, NOT PROVED (0 the most, in 60 boots of the
-   storm under the live limit and 46 before); of the
-   hand-off lock it is `backs_once`. The boot whose
+   and word, per wait for a CPU. SINCE THE HAND-OFF SWITCH
+   1 IS A THEOREM of the kernel's lock, `backs_once` (SC;
+   before it, measured: 0 the most in 106 storm boots). The boot whose
    exercise makes loans by hand is set apart by one word
    (`sched_loans_by_hand`, trusted, pinned by
    `tools/lendersites.py`); the boot gate's own check is
@@ -967,7 +987,8 @@ Linear and `doc/plan-board.html`):
    or weakens, each said in `INVARIANTS.md`: the clients'
    x86-TSO theorems are of the previous bodies (`[PEB-1125]`
    pt. 2); the lock's bounds SC only (`[PEB-1140]`); the join
-   (`[PEB-1142]`); no waiter has a bound (`[PEB-1144]`);
+   (`[PEB-1142]`); a waiter's bound came with the hand-off
+   switch (`[PEB-1144]`, W1 to W5');
    `INTR_OFF_MAX` and the scheduler pass's bound are numbers
    of the kernel before the switch until the lemma that a
    lender's requeue keeps the pass's ranking is proved
@@ -1058,7 +1079,9 @@ Standing decisions
 - **Lending is switched in ahead of the hand-off lock**
   (2026-12-04): `lendlock2` as proved replaces `adaptive.c`
   first, to mend `[PEB-1157]`; the gate word follows behind the
-  sealed contract (`[PEB-1099]`, `[PEB-1144]`).
+  sealed contract (`[PEB-1099]`, `[PEB-1144]`). The hand-off
+  lock is switched in and the lending lock's families removed
+  (owner, 2026-12-09), `LendingOwes` for it still owed.
 - **Strict priority is the liveness promise** (2026-12-02): a level
   waits while a better one is runnable on its CPU (`[PEB-1137]`).
 - **Lock-order checker is permanent** (2026-11-28): its lookup is
@@ -1091,7 +1114,7 @@ Milestone summary
 | --- | --- | --- |
 | Boot, SMP, APIC, interrupts, handoff (M1–M6) | Done | 4-CPU QEMU TCG; `arch/x86_64/` |
 | Scheduler core, wake batching, sleepq, `INTR_OFF_MAX` | Core done | `[PEB-1128]`, `[PEB-1130]`, `[PEB-1143]` |
-| Adaptive lock, contracts & seal, priority lending | Proved with open qualifications | Contract sealed; `[PEB-1098]` proved, joined to the scheduler under an assumed interface (`[PEB-1138]`), nested holders covered (`[PEB-1139]`); open `[PEB-1140]`–`[PEB-1142]`, `[PEB-1144]`; lending switched in at `f9e9edf` (`[PEB-1099]`, 2026-12-04) ahead of `[PEB-1125]` pt. 2, `[PEB-1142]`, `[PEB-1144]`, its assumptions stated; `[PEB-1165]` owed |
+| Adaptive lock, contracts & seal, priority lending | Proved with open qualifications | Contract sealed; `[PEB-1098]` proved, joined to the scheduler under an assumed interface (`[PEB-1138]`), nested holders covered (`[PEB-1139]`); open `[PEB-1140]`–`[PEB-1142]`, `[PEB-1144]`; lending switched in at `f9e9edf` (`[PEB-1099]`, 2026-12-04); the hand-off lock switched in 2026-12-09 (`[PEB-1144]`: W1–W5', C1, C3 proved; `LendingOwes` owed, `[PEB-1192]`; the join owed again, `[PEB-1142]`); `[PEB-1125]` pt. 2, `[PEB-1165]` owed |
 | Lock-order checker | Permanent, constant-time | `[PEB-1129]`, `[PEB-1147]` done; `[PEB-1118]` open |
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |
 | Threads, processes, `mm`, exec, signals | Mostly done | `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |

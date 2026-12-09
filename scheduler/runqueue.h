@@ -75,14 +75,13 @@ uint64_t sched_requeue_lent(struct thread *t);   /* called by lender_requeue alo
  * PEB-1099, S6; the owner's decision of 2026-12-03). Each such move
  * puts the thread at the tail of its level, behind peers that never
  * yield. The figure is the owner's, of 2026-12-09: 1, per wait for a
- * CPU. OF THE HAND-OFF LOCK that is a theorem (concurrency/
+ * CPU. It is a theorem of the lock the kernel runs, the hand-off
+ * lock since its switch (Linear PEB-1144, 2026-12-09; concurrency/
  * gatelock2_waive.lean, backs_once: others take a loan back from a
- * thread at most once while it takes no step). OF THE LOCK THE
- * KERNEL RUNS, the lending lock without hand-off, NOTHING IS PROVED
- * of the count: there 1 is a measurement with a margin of one (0 was
- * the most in every boot measured) and the kernel's statement that
- * it will not run past it. A boot whose exercise makes loans by hand
- * is set apart (lender_prims.h, lend_back_panic). */
+ * thread at most once while it takes no step, and a thread on a run
+ * queue takes none), under sequential consistency, of the model the
+ * C is printed from. A boot whose exercise makes loans by hand is
+ * set apart (lender_prims.h, lend_back_panic). */
 #define LEND_BACK_MAX UINT64_C(1)
 /* What a change of t's lending counts owes the scheduler: the body of
  * lend_changed for a kernel that lends. self is not 0 when t is the

@@ -42,7 +42,7 @@ MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean
 all: ldisc.o tty_io.o
 
 $(GEN): ldisc.lean ldisc_ring.lean ldisc_input.lean ldisc_take.lean ldisc_latch.lean ldisc_lock.lean \
-        ldisc_real.lean ldisc_lend.lean $(ROOT)/concurrency/adaptive_lending.lean $(ROOT)/model/CallAt.lean \
+        ldisc_real.lean ldisc_lend.lean $(ROOT)/concurrency/adaptive_gate2.lean $(ROOT)/model/CallAt.lean \
         ldisc_tso.lean ldisc_ready.lean ldisc_wait.lean ldisc_sig.lean ldisc_gen.lean \
         $(MODEL) $(ROOT)/model/Refine.lean $(ROOT)/model/DRF.lean \
         $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean

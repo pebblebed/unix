@@ -2,7 +2,7 @@
 # says what each kind means and what was measured).
 #
 # [kernel]: every module that imports the KERNEL'S real bodies, the
-# lending lock (concurrency/lendlock2.lean; Linear PEB-1099), directly
+# hand-off lock (concurrency/gatelock2.lean; Linear PEB-1144), directly
 # or through another module, and is not of the lock's own family by
 # its name. As `KIND MODULE reason`, KIND carry or below.
 #
@@ -18,25 +18,25 @@
 
 [kernel]
 
-carry devices.tty.ldisc_lend the terminal's section at the lending bodies: the section through the lending contract's map, its ends by the forward map (entL, exitL); no pc named by number
-carry files.calls_fdg_lend the joined program with the lending bodies and its refinement of the one over the lock's specification, by lending_client; test_inline_lend says it is the test written with those bodies
-carry files.calls_fdg_inv_lend the joined program's nine theorems at the lending bodies, composed with calls_fdg_ci's of the program over the lock's specification; also in [previous], for calls_fdg_ci
-carry files.fdg_lend the descriptor table's theorems at the lending bodies, by lending_client and lending_frame; no listing written out
-carry files.fdg_thm_lend the descriptor table's theorems read off fdg_lend's refinement through the lending contract's map
-carry files.fscontext_lend the context's theorems at the lending bodies, by the lending contract; no listing written out
-carry files.tmpfs_held_lend the tmpfs count's theorems at the lending bodies; inside a call of the name lock is said through the map (inNameLockL)
-carry files.unmasked_lend fscontext's and fdg's listings with the lending bodies never mask: each an evaluation of the listing
-carry files.vcount_lend the vnode count's theorems at the lending bodies, by a contract of three calls with the lending bodies renamed (vcLend); no pc of the listing named
-carry memory_management.page_alloc.frame_lend the frame allocator's theorems at the lending bodies, by the lending contract; no pc of the listing named
-carry memory_management.slab_alloc.slab_lend the slab's eight theorems at the lending bodies, read through the lending contract's map; also in [previous], for slab_thm's lemmas of the abstract program
-carry proc.mm_calls_lend the callers' discipline at the lending bodies; the panics and the untouched entry are said through the map
-carry proc.mm_lend the mm's theorems at the lending bodies; inside a call of the lock is said through the map (inLockL)
-carry vm.cow_lend copy-on-write's theorems at the lending bodies; the write-protect and the clear are said through the map
-carry vm.cow_tlb_lend copy-on-write's link to the TLB machine at the lending bodies: share_clean_lend through the lending contract's map; also in [previous], for cow_ref_tlb's lemmas of the abstract program
-carry vm.kva_lend the kernel map's theorems at the lending bodies, by the lending contract; unmap_clean_lend through the map
-carry vm.space_lend a space's theorems at the lending bodies, by the lending contract; unmap_clean_lend and its like through the map
+carry devices.tty.ldisc_lend the terminal's section at the hand-off bodies: the section through the hand-off contract's map, its ends by the forward map (entL, exitL); no pc named by number
+carry files.calls_fdg_lend the joined program with the hand-off bodies and its refinement of the one over the lock's specification, by gate2_client; test_inline_lend says it is the test written with those bodies
+carry files.calls_fdg_inv_lend the joined program's nine theorems at the hand-off bodies, composed with calls_fdg_ci's of the program over the lock's specification; also in [previous], for calls_fdg_ci
+carry files.fdg_lend the descriptor table's theorems at the hand-off bodies, by gate2_client and gate2_frame; no listing written out
+carry files.fdg_thm_lend the descriptor table's theorems read off fdg_lend's refinement through the hand-off contract's map
+carry files.fscontext_lend the context's theorems at the hand-off bodies, by the hand-off contract; no listing written out
+carry files.tmpfs_held_lend the tmpfs count's theorems at the hand-off bodies; inside a call of the name lock is said through the map (inNameLockL)
+carry files.unmasked_lend fscontext's and fdg's listings with the hand-off bodies never mask: each an evaluation of the listing
+carry files.vcount_lend the vnode count's theorems at the hand-off bodies, by a contract of three calls with the hand-off bodies renamed (vcLend); no pc of the listing named
+carry memory_management.page_alloc.frame_lend the frame allocator's theorems at the hand-off bodies, by the hand-off contract; no pc of the listing named
+carry memory_management.slab_alloc.slab_lend the slab's eight theorems at the hand-off bodies, read through the hand-off contract's map; also in [previous], for slab_thm's lemmas of the abstract program
+carry proc.mm_calls_lend the callers' discipline at the hand-off bodies; the panics and the untouched entry are said through the map
+carry proc.mm_lend the mm's theorems at the hand-off bodies; inside a call of the lock is said through the map (inLockL)
+carry vm.cow_lend copy-on-write's theorems at the hand-off bodies; the write-protect and the clear are said through the map
+carry vm.cow_tlb_lend copy-on-write's link to the TLB machine at the hand-off bodies: share_clean_lend through the hand-off contract's map; also in [previous], for cow_ref_tlb's lemmas of the abstract program
+carry vm.kva_lend the kernel map's theorems at the hand-off bodies, by the hand-off contract; unmap_clean_lend through the map
+carry vm.space_lend a space's theorems at the hand-off bodies, by the hand-off contract; unmap_clean_lend and its like through the map
 
-below Guarantees restates the clients' theorems at the lending bodies (the `*_lend` modules) as the kernel's statement since the lending switch; names no pc of an inlined listing itself; also in [previous], for the x86-TSO forms it still cites
+below Guarantees restates the clients' theorems at the hand-off bodies (the `*_lend` modules) as the kernel's statement since the lending switch (at the hand-off bodies since PEB-1144); names no pc of an inlined listing itself; also in [previous], for the x86-TSO forms it still cites
 
 [previous]
 
@@ -47,14 +47,11 @@ family concurrency.adaptive_present the second leaf: the present bodies meet the
 family concurrency.adaptive_progress the lock's own: a wanted lock is taken within ACQ_MAX
 family concurrency.adaptive_step the lock's own: the step theorem over its program
 family concurrency.adaptive_tso the lock's own: its bounds over x86-TSO runs
-family concurrency.lendlock_abs the first lending listing (lendlock.lean) against the present lock: simulated by its test over adaptive.lean's abstract turnstile (tsBlock, tsWake, countEnr), so of the real module by what it says
-family concurrency.lendlock_abs_step the step theorem of that simulation, over lendlock_abs
-family concurrency.lendlock_text the lending models' locks, and lendlock2's bodies renamed apart, print the C the previous lock's acquire and release printed: equations with those bodies' text, cut out of lendlock.lean and lendlock2.lean so that those import nothing of the previous lock (PEB-1098, stage one)
 
 carry devices.tty.ldisc_real the terminal's section at the real bodies: the section through the map, its ends by the forward map (entC, exitC), recipe 13's region between them; no pc named by number
 carry devices.tty.ldisc_tso x86-TSO of the terminal's lock: its section through the map, its check an evaluation of the listing
 carry files.calls_fdg_inv_tab the joined program at the real bodies, by the contract; its listing and trie written out are calls_fdg_ctab's
-carry files.calls_fdg_inv_lend the joined program's nine theorems at the LENDING bodies (calls_fdg_lend's progLend), composed with calls_fdg_ci's theorems of the joined program over the lock's specification; reaches the real bodies only through calls_fdg_ci (calls_fdg_tab takes its kept words from fdg_cinv) and names nothing of them: no progR, no acquire or release, no pc
+carry files.calls_fdg_inv_lend the joined program's nine theorems at the HAND-OFF bodies (calls_fdg_lend's progLend), composed with calls_fdg_ci's theorems of the joined program over the lock's specification; reaches the real bodies only through calls_fdg_ci (calls_fdg_tab takes its kept words from fdg_cinv) and names nothing of them: no progR, no acquire or release, no pc
 carry files.calls_fdg_sim the joined program's simulation, over calls_fdg_tab; of the abstract programs
 carry files.calls_fdg_tab the joined program's check against fdg's abstract one; imports fdg_cinv for its kept words
 carry files.fdg_cinv the descriptor table's theorems at the real bodies, by the contract; its listing and trie written out are fdg_ctab's
@@ -67,7 +64,7 @@ carry files.vcount_c the vnode count's theorems at the real bodies, by a contrac
 carry memory_management.page_alloc.frame_c the frame allocator's theorems at the real bodies, by the contract; no pc of the listing named
 carry memory_management.page_alloc.frame_tso x86-TSO of the frame allocator: its sections through the constructed map, its footprint check an evaluation of the listing (it names the test's prologue, pcs 0 to 2, which stand before every call)
 carry memory_management.slab_alloc.slab_gen prints slab.c, with the abstract bodies; imports slab_tso so that no C is printed from a failed proof
-carry memory_management.slab_alloc.slab_lend the slab's eight theorems at the LENDING bodies, read through the lending contract's map; reaches the real bodies only because the theorems over the lock's specification (the *A ones) are in slab_thm, of whose carry it uses holdsL_proj, view_proj and the kept names of its map, not its pc map, its program or a body
+carry memory_management.slab_alloc.slab_lend the slab's eight theorems at the HAND-OFF bodies, read through the hand-off contract's map; reaches the real bodies only because the theorems over the lock's specification (the *A ones) are in slab_thm, of whose carry it uses holdsL_proj, view_proj and the kept names of its map, not its pc map, its program or a body
 carry memory_management.slab_alloc.slab_thm the slab's theorems at the real bodies, through the map; its section's bound SLAB_MAX counts the steps whose image moves, the slab's own instructions and none of the lock's
 carry memory_management.slab_alloc.slab_tso x86-TSO of the slab: its footprint through the constructed map, its two own instructions outside the section by the forward map (pStore, pBr)
 carry proc.mm_c the mm's theorems at the real bodies; inside a call of the lock is said through the map (inLockC)
@@ -75,7 +72,7 @@ carry proc.mm_calls_c the callers' discipline at the real bodies; the panics and
 carry vm.cow_ref copy-on-write's theorems at the real bodies; the write-protect and the clear are said through the map
 carry vm.cow_ref_tlb copy-on-write's theorems at the TLB machine, over cow_ref; share_clean_c through the map
 carry vm.cow_ref_tso x86-TSO of copy-on-write: sections through the constructed map, over cow_ref
-carry vm.cow_tlb_lend copy-on-write's link to the TLB machine at the LENDING bodies (cow_lend's progLend): share_clean_lend through the lending contract's map; reaches the real bodies only because cached_write_of and share_clean_of, of the program over the lock's specification, are in cow_ref_tlb, and names nothing of them
+carry vm.cow_tlb_lend copy-on-write's link to the TLB machine at the HAND-OFF bodies (cow_lend's progLend): share_clean_lend through the hand-off contract's map; reaches the real bodies only because cached_write_of and share_clean_of, of the program over the lock's specification, are in cow_ref_tlb, and names nothing of them
 carry vm.kva_c the kernel map's theorems at the real bodies, by the contract; unmap_clean_c through the map
 carry vm.kva_tso x86-TSO of the kernel map: its section is the pcs whose image under the constructed map is in the abstract section, and its check evaluates the listing again
 carry vm.kva_walk_tso the walker under x86-TSO over the kernel map: its windows through the map
@@ -89,7 +86,7 @@ table files.fdg_ctab the descriptor table's inlined listing and its map's trie w
 table files.fdg_tso_key the footprint's check down fdg_ctab's written listing, cut in chunks of a hundred by its length 3211; written again by tools/ctab.py
 table tools.ctab.Print the printer tools/ctab.py runs: reads the two inlined programs and their maps from the built tree; run by that script, built by no make
 
-below Guarantees restates two x86-TSO theorems of the joined program with the previous bodies (calls_fdg_tso: freed_unheld_tso, call_live_tso) and says in their row that they are not of the kernel's lock; its theorems under sequential consistency are the lending carries' ([kernel]); names no pc of an inlined listing itself
+below Guarantees restates two x86-TSO theorems of the joined program with the previous bodies (calls_fdg_tso: freed_unheld_tso, call_live_tso) and says in their row that they are not of the kernel's lock; its theorems under sequential consistency are the hand-off carries' ([kernel]); names no pc of an inlined listing itself
 below files.calls_fdg_ci the calls' theorems at the joined program; imports fdg_tso for one lemma about kept locals (klocs_kept)
 below files.calls_fdg_inv the calls' theorems at the real bodies, over calls_fdg_ci
 below files.fd_gen prints fd.c, with the abstract bodies; imports fdg_tso so that no C is printed from a failed proof

@@ -103,8 +103,8 @@ builds and post-link audits:
      `sched_mark_runner` and `lend_back_panic` each have their one
      writer or caller; source text only).
    - `tools/sealcheck.py` against `tools/sealcheck.allow` (no module
-     above the adaptive lock imports real bodies, the kernel's lending
-     ones or the previous ones, without a listed reason).
+     above the adaptive lock imports real bodies, the kernel's hand-off
+     ones, without a listed reason).
    - `tools/contractpin.py` against `concurrency/adaptive_contract.pin`
      (pinned contract statements and axioms have not drifted).
    - `tools/bodycheck.py --check` against `tools/bodycheck.allow`
@@ -248,15 +248,15 @@ The adaptive lock is sealed (`tools/sealcheck.py`, `tools/contractpin.py`):
 - Split clients into **two modules**: `X.lean` (imports
   `concurrency.adaptive_spec`; proves against `absAcquire`/`absRelease`;
   generators pass abstract bodies) and `X_lend.lean` (imports
-  `concurrency.adaptive_lending`; carries theorems to `progLend`, the
-  program with the kernel's lock, the lending bodies, inlined, by
-  `lending_client`/`lending_frame` and one pass `respects lendKeep`;
+  `concurrency.adaptive_gate2`; carries theorems to `progLend`, the
+  program with the kernel's lock, the hand-off bodies, inlined, by
+  `gate2_client`/`gate2_frame` and one pass `respects gate2Keep`;
   states `test_inline_lend`; listed in `tools/sealcheck.allow`'s
   `[kernel]` part). An `X_c.lean` (imports `concurrency.adaptive_call`;
   `progC`) is of the PREVIOUS lock's bodies, which the kernel linked
   until the lending switch (PEB-1099): it is where the x86-TSO forms
   still stand, and is not a theorem of the kernel's lock. The rules
-  below read the same with `progLend`, `lmap` and `lendContract`.
+  below read the same with `progLend`, `lmap` and `gate2Contract`.
 - **Never name a PC or length of `progC` by number.** Use `progC.length`,
   state hypotheses/negations via the image `rmap.φ pc = a`, and state
   conclusions ("reaches PC") via the forward map

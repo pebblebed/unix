@@ -10,10 +10,12 @@ The changed gate-word lock's bodies stand behind the adaptive lock's
 contract (Linear PEB-1144): `gate2_behind`, which is `Behind` of
 concurrency/adaptive_contract.lean for concurrency/gatelock2.lean's
 acquire and release renamed apart (`gate2Acquire`, `gate2Release`).
-concurrency/adaptive_gate.lean has the same of gatelock.lean's
-bodies and says what each theorem is; this file is that one for the
-release whose wake retakes the gate and, losing the retake, walks.
-No client of the tree and no emitted C is of the bodies here. NO
+It was written as adaptive_gate.lean (the first gate lock's, deleted
+at the hand-off switch) for the release whose wake retakes the gate
+and, losing the retake, walks. SINCE THE HAND-OFF SWITCH (PEB-1144,
+2026-12-09) these are the kernel's bodies: every `*_lend.lean`
+client carries its theorems to them through `gate2_client` and
+`gate2_frame`, and gatelock2.c is printed from the same program. NO
 PINNED STATEMENT CHANGES: concurrency/adaptive_contract.pin is as it
 was, and this module only reads the contract.
 
@@ -29,7 +31,7 @@ states, and the tie between these renamed bodies and that program.
 `Behind` is refinement: a body that never returned would pass it.
 
 The bodies enter renamed apart by concurrency/lendlock2_apart.lean's
-functions, as adaptive_gate.lean's do; the one name added is the
+functions; the one name added to the first gate lock's is the
 losing release's local `tw`.
 -/
 
@@ -73,8 +75,8 @@ def gate2AcquireMap : List Nat :=
 stutters at the abstract body's end. -/
 def gate2ReleaseMap : List Nat := 0 :: List.replicate 285 1
 
-/-- The locals these bodies add to lendlock2's: gatelock.lean's six
-and `tw`. -/
+/-- The locals these bodies add to lendlock2's: the first gate
+lock's six and `tw`. -/
 def gate2AddedLocals : List String := ["lo", "sp", "go", "gt", "hg", "ro", "tw"]
 /-- The words the gate lock's bodies add to lendlock2's. -/
 def gate2AddedWords : List String := ["gate", "lost"]

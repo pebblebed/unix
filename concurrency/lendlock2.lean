@@ -11,20 +11,19 @@ import concurrency.lend
 concurrency/lendlock.lean's lock with priority lending, in the world
 the kernel has: locks that die and thread records that are recycled
 (PLAN.md, "G8s", (I) and (II); "G8t"). The kernel's adaptive lock
-since the lending switch (Linear PEB-1099):
-concurrency/lendlock2_gen.lean prints concurrency/lendlock2.c from
-this file's own terms. lendlock.lean, the first listing, stays
-beside it as a model and emits nothing.
+from the lending switch (Linear PEB-1099, 2026-12-04) to the
+hand-off switch (PEB-1144, 2026-12-09), printed then as
+lendlock2.c. Since the hand-off switch a model that emits nothing:
+concurrency/gatelock2.lean imports its pieces (the chain, the
+lists, the scan, a level's change, the test's operations), and its
+proof family, the printer and lendlock.lean, the first listing,
+were deleted (git history before the switch).
 
 A CHECKPOINT (HACKING.md, "Working in parallel"). This file states
 the program, its listing (`prog_eq`), the words it stores plainly
 (`prog_storeKinds`); that its acquire and release print the C the
 previous lock's did (concurrency/adaptive.lean's, a model since the
-switch) is concurrency/lendlock_text.lean's (`acquire_text`,
-`release_text` in this namespace), so that this module imports
-nothing of that lock's bodies. concurrency/lendlock2_sim.py runs
-the listing on random and directed schedules; that is evidence, not
-proof. NO THEOREM of this program's reachable states is here.
+switch) was lendlock_text.lean's, deleted at the hand-off switch. NO THEOREM of this program's reachable states is here.
 
 What lendlock.lean leaves out, and what is here.
 

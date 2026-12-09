@@ -692,7 +692,7 @@ static void kthread_inversion(void *arg)
  * The fault. A thread lent a better level is queued and picked at
  * it; its qlv is that level. If the loan is then taken back by
  * ANOTHER thread while the borrower runs (a blocker's walk that
- * waives the record, concurrency/lendlock2.c), lend_changed's
+ * waives the record, concurrency/gatelock2.c), lend_changed's
  * requeue finds the borrower on no queue and does nothing, and
  * nobody tells its CPU. The tick (scheduler/sched.c, sched_tick)
  * judges the runner by qlv: with only worse levels queued it never
@@ -1880,7 +1880,7 @@ static void rqx_requeue(struct thread *t)
         __atomic_fetch_add(&rqx_zero, 1, __ATOMIC_ACQ_REL);
 }
 
-/* As a lender's walk requeues at a hop (concurrency/lendlock2.c,
+/* As a lender's walk requeues at a hop (concurrency/gatelock2.c,
  * lend_walk; PEB-1099): holding two sleep-queue chain locks, the
  * lower index first, it calls sched_relevel, which takes the
  * thread's run-queue lock under both. The lock-order checker judges

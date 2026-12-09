@@ -55,7 +55,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/user_entry.o \
         arch/$(ARCH)/hal/uaccess_site.o \
         concurrency/corelock.o \
-        concurrency/lendlock2.o \
+        concurrency/gatelock2.o \
         concurrency/lend.o \
         concurrency/xcall.o \
         concurrency/xcall_handlers.o \
@@ -245,8 +245,8 @@ gen-tty: lean | gen-console
 devices/tty/ldisc.c devices/tty/tty_io.c: gen-tty ;
 
 gen-concurrency: lean | gen-tty
-	+$(GEN) -C concurrency corelock.c lend.c lendlock2.c xcall.c check
-concurrency/corelock.c concurrency/lend.c concurrency/lendlock2.c concurrency/xcall.c: gen-concurrency ;
+	+$(GEN) -C concurrency corelock.c lend.c gatelock2.c xcall.c check
+concurrency/corelock.c concurrency/lend.c concurrency/gatelock2.c concurrency/xcall.c: gen-concurrency ;
 
 gen-threads: lean | gen-concurrency
 	+$(GEN) -C threads thread.c thread_life.c thread_alloc.c check
@@ -343,7 +343,8 @@ corelocksites: build/kernel.elf | stubcheck
 
 # Every adaptive lock is born by ADAPTIVE_INIT (tools/adaptiveinit.py;
 # Linear PEB-1099): the lending record is two words of the lock, and
-# its theorems begin from a lock that lends to nobody. The check
+# its theorems begin from a lock that lends to nobody; the gate word
+# is born free (PEB-1144). The check
 # reads the kernel's C: each object and each struct's member of type
 # struct adaptive has one construction by the macro, and no other
 # text makes a lock or names its record. It does not show that the
@@ -356,8 +357,8 @@ adaptiveinit: | corelocksites
 # The seal of the adaptive lock (PLAN.md, "x-seal-lock"), two checks,
 # each one line, after the stub check. tools/sealcheck.py reads the
 # import lines of every .lean file: the contract's modules import
-# neither pair of real bodies, the kernel's (the lending lock,
-# concurrency/lendlock2.lean, since the switch of PEB-1099) nor the
+# neither pair of real bodies, the kernel's (the hand-off lock,
+# concurrency/gatelock2.lean, since the switch of PEB-1144) nor the
 # previous ones (concurrency/adaptive.lean, a model since); every
 # module that imports the kernel's is of the lock's own family or
 # is named in tools/sealcheck.allow's [kernel] part, and every

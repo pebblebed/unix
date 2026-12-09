@@ -7,8 +7,10 @@ import concurrency.adaptive_spec
 
 concurrency/lendlock2.lean's lending acquire and release with their
 names made the lock's own (Linear PEB-1098, stage one): the bodies as
-they enter the adaptive lock's contract
-(concurrency/adaptive_lending.lean). Definitions and two evaluations;
+they enter the adaptive lock's contract (then
+adaptive_lending.lean; since the hand-off switch, PEB-1144, the
+same functions rename gatelock2.lean's bodies in
+concurrency/adaptive_gate2.lean). Definitions and two evaluations;
 no theorem of a reachable state.
 
 Why. A C function's locals are its own; the model has one namespace
@@ -40,8 +42,8 @@ What is renamed.
   compare-and-swap stores), and the abstract bodies have no such
   instruction where these stand, so as they are the two bodies do
   NOT refine the abstract ones: one instruction each fails, and no
-  other (`selfApart` is the mend; adaptive_lending.lean's page has
-  the evaluation). Inside the block and the wake, and only there,
+  other (`selfApart` is the mend; adaptive_gate2.lean has the
+  evaluation for the kernel's bodies). Inside the block and the wake, and only there,
   `self` becomes a local of the turnstile's (`tself`, then
   `ll_tself`). lendlock2 takes the block and the wake as parameters
   of its acquire and release (`acquireWith`, `releaseWith`), so

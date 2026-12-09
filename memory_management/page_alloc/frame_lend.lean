@@ -1,31 +1,32 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import concurrency.adaptive_lending
+import concurrency.adaptive_gate2
 import memory_management.page_alloc.frame
 
 /-!
 # memory_management/page_alloc/frame_lend.lean
 
 memory_management/page_alloc/frame.lean's theorems of the frame
-allocator, of the program with the LENDING acquire and release
-inlined (`progLend`; PEB-1099, S4b), carried from the program over
-the lock's specification by the lending bodies' contract
-(concurrency/adaptive_lending.lean, `lending_frame`), as
+allocator, of the program with the HAND-OFF acquire and release
+inlined (`progLend`; PEB-1099, S4b; at the hand-off bodies since PEB-1144), carried from the program over
+the lock's specification by the hand-off bodies' contract
+(concurrency/adaptive_gate2.lean, `gate2_frame`), as
 frame_c.lean carries them to the previous bodies (`frames_lend`,
 `one_owner_lend`, `freed_once_lend`). One pass over the abstract
 program (`respects_lend`: it reads nothing that is the lock's own,
-the lending bodies' names among them); no instruction of the
-program with the lending bodies is examined, and no pc of it is
+the hand-off bodies' names among them); no instruction of the
+program with the hand-off bodies is examined, and no pc of it is
 named by its number: a CPU's roles are read through the contract's
 map (`absCpuL`).
 
-`test_inline_lend`: `progLend` is the test written with the lending
-bodies as they enter the contract (`lendAcquire`, `lendRelease`:
-concurrency/lendlock2.lean's with their names made the lock's own,
-which concurrency/lendlock2_equiv.lean ties step for step to the
-program concurrency/lendlock2.c, the kernel's lock since the switch
-of PEB-1099, is printed from).
+`test_inline_lend`: `progLend` is the test written with the hand-off
+bodies as they enter the contract (`gate2Acquire`, `gate2Release`:
+concurrency/gatelock2.lean's with their names made the lock's own
+(concurrency/adaptive_gate2.lean): the hand-off lock, which
+concurrency/gatelock2.c, the kernel's lock since the switch of
+PEB-1144, is printed from; the renaming is read, not tied step for
+step to that program as lendlock2's was).
 
-This module imports the lending leaf and the abstract program only:
+This module imports the hand-off leaf and the abstract program only:
 it reaches nothing of the previous bodies (tools/sealcheck.py) and
 changes no statement of frame_c.lean, which is the theorem of
 the previous lock. Sequential consistency only:
@@ -40,31 +41,31 @@ open Model Concurrency.Adaptive.Spec
 
 variable {n : Nat} {s : Sys n}
 
-/-- The program with the lending lock's bodies inlined. -/
-def progLend : List Instr := compile (lendContract.inline (test absAcquire absRelease)) 0
+/-- The program with the hand-off lock's bodies inlined. -/
+def progLend : List Instr := compile (gate2Contract.inline (test absAcquire absRelease)) 0
 
 set_option maxRecDepth 100000 in
-/-- The program with the lending bodies is the abstract one with
-each call of the lock made the call of its lending body. -/
-theorem test_inline_lend : lendContract.inline (test absAcquire absRelease) = test lendAcquire lendRelease := by
+/-- The program with the hand-off bodies is the abstract one with
+each call of the lock made the call of its hand-off body. -/
+theorem test_inline_lend : gate2Contract.inline (test absAcquire absRelease) = test gate2Acquire gate2Release := by
   decide +kernel
 
-/-- The lending contract's map for this program: every word and local
+/-- The hand-off contract's map for this program: every word and local
 but the lock's own kept, the pc map constructed from the statement. -/
-abbrev lmap : RMap := lendContract.rmap (test absAcquire absRelease)
+abbrev lmap : RMap := gate2Contract.rmap (test absAcquire absRelease)
 
 set_option maxRecDepth 100000 in
 /-- The allocator's instructions read nothing that is the lock's own,
-the lending bodies' names among them: the one pass the lending
-contract asks (concurrency/adaptive_lending.lean, `lending_client`). -/
-theorem respects_lend : respects lendKeep progA = true := by decide +kernel
+the hand-off bodies' names among them: the one pass the hand-off
+contract asks (concurrency/adaptive_gate2.lean, `gate2_client`). -/
+theorem respects_lend : respects gate2Keep progA = true := by decide +kernel
 
-/-- The program with the lending bodies refines the one over the
+/-- The program with the hand-off bodies refines the one over the
 specification, by the contract. -/
 theorem sim_lend : simOK lmap progLend progA = true :=
-  lending_client (test absAcquire absRelease) respects_lend
+  gate2_client (test absAcquire absRelease) respects_lend
 
-/-- A CPU's roles in the program with the lending bodies, read
+/-- A CPU's roles in the program with the hand-off bodies, read
 through the pc map. -/
 abbrev absCpuL (c : Cpu) : Cpu := lmap.abs c
 
@@ -74,7 +75,7 @@ theorem ownsF_proj_lend (c : Cpu) (f : Nat) : ownsF (lmap.proj c) f ↔ ownsF c 
 theorem cntLow_proj_lend (c : Cpu) : cntLow (lmap.proj c) ↔ cntLow c := by simp [cntLow, RMap.proj]
 theorem cntHigh_proj_lend (c : Cpu) : cntHigh (lmap.proj c) ↔ cntHigh c := by simp [cntHigh, RMap.proj]
 
-/-- The frame allocator, with the lending lock's bodies
+/-- The frame allocator, with the hand-off lock's bodies
 inlined: the free list is a `fnext` chain from the head
 without repeats, whose members have owner 0; a frame with a nonzero
 owner is off the list and the owner names exactly the CPU that holds
@@ -87,7 +88,7 @@ theorem frames_lend {s : Sys n} (h : Reach progLend (init n) s) :
       (∀ f ∈ L, s.g "fowner" f = 0) ∧
       (∀ f, s.g "fowner" f ≠ 0 → f ∉ L ∧ ∃ c : Fin n, s.g "fowner" f = (s.cpu c).id + 1 ∧ ownsF (absCpuL (s.cpu c)) f) ∧
       ((∀ c, ¬ cntLow (absCpuL (s.cpu c))) → (∀ c, ¬ cntHigh (absCpuL (s.cpu c))) → s.g "nfree" 0 = L.length) := by
-  obtain ⟨s', hr, he⟩ := lending_frame (test absAcquire absRelease) respects_lend h
+  obtain ⟨s', hr, he⟩ := gate2_frame (test absAcquire absRelease) respects_lend h
   have hi := inv_reach hr
   obtain ⟨L, hL⟩ := hi.lists
   have hw : ∀ w i, lmap.keepW w = true → s.g w i = s'.g w i := fun w i hk => refines_word lmap he hk i
@@ -115,7 +116,7 @@ theorem one_owner_lend {s : Sys n} (h : Reach progLend (init n) s) (f : Nat) (hf
       ∀ c' : Fin n, s.g "fowner" f = (s.cpu c').id + 1 → c' = c := by
   obtain ⟨L, -, -, -, howned, -⟩ := frames_lend h
   obtain ⟨-, c, htag, how⟩ := howned f hf
-  obtain ⟨s', hr, he⟩ := lending_frame (test absAcquire absRelease) respects_lend h
+  obtain ⟨s', hr, he⟩ := gate2_frame (test absAcquire absRelease) respects_lend h
   have hi := inv_reach hr
   have hid : ∀ c, (s.cpu c).id = c.val := fun c => by
     have := congrArg (fun t => (t.cpu c).id) he; simp [RMap.absS, RMap.projS, RMap.abs, RMap.proj] at this

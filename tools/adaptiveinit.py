@@ -6,7 +6,9 @@ inheritor, epri), and its theorems begin from a lock that lends to
 nobody (concurrency/lend.lean's initial state). A lock whose
 inheritor word held anything else at its first release would give
 back a level nobody lent, into the counts of whatever that word
-names. ADAPTIVE_INIT is the one text that writes the right record;
+names; and since the hand-off switch (Linear PEB-1144) a lock whose
+gate word named a thread at birth would be held by nobody who ever
+frees it. ADAPTIVE_INIT is the one text that writes the right record;
 this check, a step of every `make` since the lending switch (Linear
 PEB-1099), reads the kernel's C for it. No run-time test stands in
 its place: a lock's words are all valid values, so a test in the
@@ -30,7 +32,7 @@ What it checks.
     ADAPTIVE_INIT, no other `(struct adaptive)` compound literal, no
     `struct adaptive` local, parameter, array or return by value,
     and no text outside concurrency/lend.c and
-    concurrency/lendlock2.c that names a member `inheritor`.
+    concurrency/gatelock2.c that names a member `inheritor`.
 
 What a passing run does NOT show.
 
@@ -66,7 +68,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKIP = {"user", "test", "tools", "build", ".lake", ".git"}
-RECORD_OWNERS = {"concurrency/lend.c", "concurrency/lendlock2.c"}
+RECORD_OWNERS = {"concurrency/lend.c", "concurrency/gatelock2.c"}
 HEADER = "concurrency/adaptive.h"
 
 
@@ -194,7 +196,7 @@ def main():
         if f not in RECORD_OWNERS:
             for m in re.finditer(r"(->|\.)\s*inheritor\b", t):
                 bad.append(f"{f}:{line_of(t, m.start())}: names a member `inheritor`; the lending record is written "
-                           f"by concurrency/lend.c alone and read there and in lendlock2.c")
+                           f"by concurrency/lend.c alone and read there and in gatelock2.c")
 
     if bad:
         for b in bad:

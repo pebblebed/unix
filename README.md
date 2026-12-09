@@ -23,9 +23,9 @@ Design commitments, each spelled out in the INVARIANTS.md named:
   - clone is the one creation primitive. Threads, address spaces and
     processes are separate entities; fork, vfork and pthread_create
     are clone with flags. (proc/, threads/)
-  - Two kinds of lock. Adaptive locks, with priority lending (as of
-    2026-11-16 a model, concurrency/lendlock.lean, the kernel's lock
-    the proved FIFO), above the scheduler core; bounded core spin
+  - Two kinds of lock. Adaptive locks, with priority lending and a
+    hand-off to a waiter that has lost (concurrency/gatelock2.lean,
+    emitted as gatelock2.c), above the scheduler core; bounded core spin
     locks inside it; stubs take none. Lock order is a global ranking
     over the layers of the system, registered in concurrency/LOCKORDER.
     (concurrency/)
@@ -364,8 +364,8 @@ Map of the source tree:
                          written with
       adaptive.lean      the PREVIOUS adaptive lock, the one the
                          kernel linked until the lending switch
-                         (PEB-1099, 2026-12-04; lendlock2.lean is
-                         the kernel's since): a model, emitting
+                         (PEB-1099, 2026-12-04; gatelock2.lean is
+                         the kernel's since PEB-1144): a model, emitting
                          nothing. Its word protocol with the
                          turnstile abstracted to a membership word and
                          a count: the invariant and its lemmas
@@ -409,43 +409,29 @@ Map of the source tree:
                          what adaptive_contract.lean states (`callee`,
                          `present_behind`, `Caller.frame`,
                          `present_live`), and write no interrupt flag
-      adaptive_lending.lean  a leaf for the lending bodies (Linear
-                         PEB-1098, stages one to three): lendlock2's
-                         acquire and release, their names made the
-                         lock's own, stand behind the same contract
-                         (`lending_behind`), and the counter is
-                         carried to them by it; as they stand they
-                         do not, by one instruction each
-                         (`as_they_stand`). `lending_owes`: the
-                         three fields of `LendingOwes`, the bounds
-                         of the test program under SC only, with
-                         open qualifications
-                         (concurrency/INVARIANTS.md, "The adaptive
-                         lock's contract"). `lockContract` is the
-                         previous bodies'; the kernel's lock is
-                         the lending one since the switch
-                         (PEB-1099). That contract's clients are
-                         carried to these bodies too (PEB-1099,
-                         S4b), each by a file named *_lend.lean
-                         beside it, under sequential consistency:
-                         proc/mm_lend, mm_calls_lend; files/
-                         tmpfs_held_lend, fscontext_lend, fdg_lend,
-                         calls_fdg_lend, calls_fdg_inv_lend and
-                         fdg_thm_lend; vcount_lend (vcount_c's, by
-                         a three-call contract of its own);
-                         unmasked_lend;
+      adaptive_gate2.lean  THE KERNEL'S LEAF since the hand-off
+                         switch (Linear PEB-1144, 2026-12-09):
+                         gatelock2's acquire and release, their
+                         names made the lock's own, stand behind
+                         the contract (`gate2_behind`), write the
+                         owner word only where it says, and the
+                         counter is carried to them by it.
+                         `LendingOwes`'s `taken` and `lent` are
+                         owed of them (PEB-1192). `lockContract` is
+                         the previous bodies'. Its clients are
+                         carried to these bodies (PEB-1099, S4b;
+                         again at PEB-1144), each by a file named
+                         *_lend.lean beside it, under sequential
+                         consistency: proc/mm_lend, mm_calls_lend;
+                         files/tmpfs_held_lend, fscontext_lend,
+                         fdg_lend, calls_fdg_lend,
+                         calls_fdg_inv_lend and fdg_thm_lend;
+                         vcount_lend (vcount_c's, by a three-call
+                         contract of its own); unmasked_lend;
                          vm/cow_lend, cow_tlb_lend, kva_lend,
                          space_lend; memory_management/page_alloc/
                          frame_lend, slab_alloc/slab_lend;
                          devices/tty/ldisc_lend
-      adaptive_lending_join.lean  the lending lock's bound on a
-                         holder's stretch off its CPU joined to the
-                         scheduler's priority-filtered bound (Linear
-                         PEB-1138): a joint run of the two programs,
-                         the holder's return taken only with the
-                         pop of its thread (`lending_joined`), from
-                         an interface that is assumed
-                         (`JoinAssumes`)
       adaptive_contract.pin  the contract's statements as they
                          elaborated, recorded; tools/contractpin.py
                          compares on every make
@@ -457,9 +443,9 @@ Map of the source tree:
                          client whose declared sections pass a check
                          of its text (`Sections.mutex`), what other
                          bodies owe to stand behind the contract
-                         (`Behind`) and what the lending family owes
-                         (`LendingOwes`; adaptive_lending.lean
-                         proves it), the
+                         (`Behind`) and what a lending lock owes
+                         (`LendingOwes`; of the kernel's bodies
+                         owed, PEB-1192), the
                          liveness side by name (`Live`); statements
                          only, nothing of the real lock imported
       adaptive_nest.lean the same exclusion for nested sections, of
@@ -472,7 +458,7 @@ Map of the source tree:
                          its own program (the pipe: pipe2_safe.lean)
       adaptive.h         the lock's type, classes and ADAPTIVE_INIT
                          (tools/adaptiveinit.py checks every lock is
-                         born by it); the functions are lendlock2.c's
+                         born by it); the functions are gatelock2.c's
       turnstile.lean     the PREVIOUS turnstile, first in first
                          out, linked until the lending switch: a
                          model since. Per-thread, donated to a
@@ -483,7 +469,7 @@ Map of the source tree:
                          the FIFO, ownership and no lost wakeups under
                          SC (it printed turnstile.c until the
                          switch; the kernel's turnstile is by
-                         level, in lendlock2.c)
+                         level, in gatelock2.c)
       turnstile_fifo.lean the queue discipline: a blocker joins at
                          the tail, a wake takes the head, a sleeper
                          at position p is taken within p + 1 pops of
@@ -494,64 +480,61 @@ Map of the source tree:
                          discipline (threads/thread_wakers.lean): the
                          thread a wake pops is asleep in its block, on
                          no FIFO, in no other waker's hand
-      lendlock.lean      the adaptive lock with priority lending
-                         as one program: adaptive.lean's protocol,
-                         turnstile2.lean's queue by level, lend.lean's
-                         record and lend_walk2.lean's walk with the
-                         count; its listing, and no theorem of its
-                         reachable states (PLAN.md, G8, G8a); a
-                         model, emitting nothing since G8r;
-                         lendlock_sim.py checks the families'
-                         statements on its executions
-      lendlock_abs.lean, lendlock_abs_step.lean
-                         the listing simulated by its own test over
-                         adaptive.lean's abstract block and wake
-                         (lendlock_abs: the owner, flag and state
-                         words the same, the wake's answer the
-                         same; no bound carried; PLAN.md, G8n)
-      lendlock2.lean     lendlock.lean's twin among locks that die
-                         and thread records that are recycled
-                         (G8s, G8t): 412 instructions, its
-                         first layer proved (lendlock2_inv, _data,
-                         _step); the rest of its family, under SC,
-                         on at most MAX_CPUS CPUs (PEB-1098);
-                         lendlock2_gen.lean prints lendlock2.c,
-                         THE KERNEL'S ADAPTIVE LOCK, its turnstile
-                         by level and the walk that lends, since
-                         the lending switch (PEB-1099, 2026-12-04):
-      lendlock2_apart.lean  lendlock2's acquire and release as they
-                         enter the adaptive lock's contract: their
-                         28 locals and 18 words `ll_<name>`, the
+      lendlock2.lean     the lending lock as one program
+                         (adaptive.lean's protocol, turnstile2's
+                         queue by level, lend.lean's record and
+                         lend_walk2's walk with the count; G8s,
+                         G8t), the kernel's lock from 2026-12-04
+                         to 2026-12-09; now the pieces gatelock2
+                         takes (the chain, the lists, the scan, a
+                         level's change, the test's operations).
+                         Its own proof family, the first lending
+                         listing's (lendlock.lean) and the first
+                         gate lock's (gatelock.lean) were deleted at
+                         the hand-off switch (git history before it)
+      lendlock2_apart.lean  the renaming of a lock's bodies as they
+                         enter the adaptive lock's contract: added
+                         locals and words `ll_<name>`, the
                          turnstile's own `self` a local of its own
-      lendlock2_equiv.lean  the program with the bodies renamed
-                         apart steps in lockstep with lendlock2's,
-                         so its bounds carry over unchanged
-      lendlock2_view.lean, _view_step, _lists  every state seen as
-                         turnstile2.lean's, its queues lists
-      lendlock2_flag.lean, _sleep, _fifo, _wake  the flag, the
-                         sleeper's side, the queue's order, the wake
-      lendlock2_cand.lean, _order  whom a record lends to; the
-                         chain locks taken in ascending order
-      lendlock2_rank.lean, _bound  a CPU's rank and the chain
-                         locks' bounds, LEND_SECTION_MAX
-                         exponential in the classes
-      lendlock2_cover.lean, _count, _none, _busy, _level, _whole
-                         the cover: a lock with sleepers lends, at
-                         least every sleeper's level, to its owner
-      lendlock2_progress.lean  a wanted lock is taken within
-                         ACQ_MAX (acquire_bounded_from), while its
-                         holder is in no nested acquire
-      lendlock2_chain.lean  the same through a chain of holders
-                         each blocked on the next, within
-                         ACQ_CHAIN_MAX (acquire_chain_bounded);
-                         of somebody's taking, the lock barges
-      lendlock2_lent.lean  an off-CPU holder is lent the best
-                         sleeper's level within LEND_BOOST_MAX
-                         (lent_bounded); the scheduler not in it
-      lendlock_text.lean the lending models' acquire and release
-                         print the C the previous lock's did, cut
-                         out of the two models so that they import
-                         nothing of the previous lock's bodies
+      lendlock_place.lean  a sleeper's place in a queue by level
+                         across one step of turnstile2.lean's
+                         program (`place_step`), which
+                         gatelock2_fifo reads across its view
+      gatelock2.lean     THE KERNEL'S ADAPTIVE LOCK since the
+                         hand-off switch (PEB-1144): a gate word a
+                         thread takes before it may try the owner
+                         word, handed by a release to a popped
+                         waiter that has lost; every pop made with
+                         the gate in hand; 598 instructions.
+                         gatelock2_gen.lean prints gatelock2.c, the
+                         lock, its turnstile by level and the walk
+                         that lends; gatelock2_sim.py runs the
+                         listing
+      gatelock2_inv.lean, _data, _step, _gate  the first invariant
+                         and the gate (mutual exclusion, the chain
+                         locks, one gate holder, its holder alone
+                         wins the owner word, every pop with the
+                         gate); gatelock2_regen.py writes _data
+      gatelock2_view.lean, _view_step, _scan, _lists, _flag, _sleep,
+      _fifo, _wake       every state seen as turnstile2.lean's; the
+                         lists, flag, sleeper, wake order
+      gatelock2_hold.lean, _handed, _cand, _order, _cover, _none,
+      _count, _busy, _level, _whole  whom a gate names; W1 to W3;
+                         whom a record lends to; the cover
+      gatelock2_rank.lean, _bound, _progress  ranks, chain locks'
+                         bounds, a wanted lock is taken within
+                         ACQ_MAX (`acquire_bounded_from`)
+      gatelock2_ws.lean  what is owed of a waiter and of the loans
+                         (W1 to W5', C1 to C3), as statements
+      gatelock2_passed.lean, _bounded, _lost  W4, W5, W5': how often
+                         a waiter that has lost is passed, and its
+                         wait in awaited steps
+      gatelock2_waive.lean, _lends  C1 (`backs_once`: one loan taken
+                         back while a thread takes no step; the
+                         figure of LEND_BACK_MAX) and C3
+                         (`lends_bounded`)
+      gatelock2_all.lean imports the family, so a name declared
+                         twice fails
       turnstile.h        the turnstile's record, by level;
                          turnstile_prims.h the block and the count
       lend_walk2.lean    the walk under the release that wakes one
@@ -643,7 +626,7 @@ Map of the source tree:
                          snapshot, and what it is instead.
                          lend_scan_sim.py tried it first
       lend.c             generated; lend.h, lend_prims.h. Called by
-                         lendlock2.c, the kernel's lock
+                         gatelock2.c, the kernel's lock
       xcall.lean         cross-calls, the first family (proof only;
                          the second reads its theorems back): the
                          per-CPU mailbox and the counted wait; every
@@ -1077,9 +1060,9 @@ Map of the source tree:
       whole4_prio.lean   a queued thread is popped within
                          PRIO_MAX n TS R A, counting only threads
                          at its level or better (prio_bounded,
-                         prio_bounded_top, prio_fair); joined to
-                         the lending lock's `lent` in
-                         concurrency/adaptive_lending_join.lean
+                         prio_bounded_top, prio_fair); was joined
+                         to the lending lock's `lent` (deleted at
+                         the hand-off switch; PEB-1142)
       loop_irq4.lean     the tick brings a CPU of this loop to its
                          drain (enter_bounded); loop_mark4.lean, a
                          marked CPU within one arrival
@@ -2667,15 +2650,20 @@ and the tmpfs's glue with the core's paths to a writable filesystem
 files/calls.c and files/vfs.c). A virtio device is not contained: bus
 mastering is on and the machine has no IOMMU.
 
-Models that emit nothing. concurrency/lendlock.lean, the first
-listing of the adaptive lock with priority lending: turnstile.c was
+Models that emit nothing. concurrency/lendlock.lean (deleted at the
+hand-off switch), the first listing of the adaptive lock with
+priority lending: turnstile.c was
 printed from it on 2026-11-15 and printed again from turnstile.lean's
 proved FIFO the same day, by the owner's ruling (G8r). Since the
 lending switch (Linear PEB-1099, 2026-12-04) the kernel's lock DOES
-lend: it is concurrency/lendlock2.c, printed from lendlock2.lean, and
+lend, and since the hand-off switch (PEB-1144, 2026-12-09) it hands
+the lock's gate to a waiter that has lost: it is
+concurrency/gatelock2.c, printed from gatelock2.lean.
 concurrency/adaptive.lean and turnstile.lean, the lock and the
-turnstile it replaced, are the models (concurrency/INVARIANTS.md,
-"The adaptive lock's contract", says what that weakens).
+turnstile the lending switch replaced, are the models; lendlock.lean
+and the lending lock's own proofs were deleted at the hand-off switch
+(concurrency/INVARIANTS.md, "The adaptive lock's contract", says
+what each switch weakens).
 vm/space_evict.lean, the eviction's protocol as a model, not the C:
 the C is emitted from vm/space_switch.lean since 2026-11-16 (the
 address-space switch, the eviction, the last put and the cross-call's
@@ -2704,9 +2692,7 @@ the reason).
 
 Known gaps, in progress as of 2026-11-16 in other sessions: the walk's
 arrival theorem restated for links (F4e: walk_arrives and walk_names are
-of the walk before links); the lending lock's proofs (G8b: the first
-layer is proved of lendlock.lean, its queue's lists are a simulator's);
-epoll's no lost wakeup (e1); the virtqueue's x86-TSO theorem joined to
+of the walk before links); epoll's no lost wakeup (e1); the virtqueue's x86-TSO theorem joined to
 the device's contract (q1); the callout pass's termination (t1). Not
 started: the eviction inside the proved boundary (v7c). PLAN.md has
 each.

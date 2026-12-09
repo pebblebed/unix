@@ -1,30 +1,30 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Refine
 import model.CallAt
-import concurrency.adaptive_lending
+import concurrency.adaptive_gate2
 import devices.tty.ldisc_lock
 
 /-!
 # devices/tty/ldisc_lend.lean
 
-The line discipline under the terminal's lock with the LENDING
-acquire and release inlined (`progLend`; PEB-1099, S4b):
+The line discipline under the terminal's lock with the HAND-OFF
+acquire and release inlined (`progLend`; PEB-1099, S4b; at the hand-off bodies since PEB-1144):
 devices/tty/ldisc_real.lean's theorems, which are of the previous
-bodies, carried to the lending ones, in the same statements under
+bodies, carried to the hand-off ones, in the same statements under
 the names that file has, in this namespace (Devices.Tty.Lend).
 
-`progLend` stutter-refines ldisc_lock.lean's `progA` by the lending
-bodies' contract (concurrency/adaptive_lending.lean,
-`lending_client`; `respects_lend`, one pass over the abstract
+`progLend` stutter-refines ldisc_lock.lean's `progA` by the hand-off
+bodies' contract (concurrency/adaptive_gate2.lean,
+`gate2_client`; `respects_lend`, one pass over the abstract
 program), which carries what is said of the words and the places:
 `mutex`, `free_good`, `enter_good`. What is said of a run does not
 come through a projection, in ldisc_real.lean or here, and is proved
 of `progLend`'s own instructions: its section is the same statement
-at another place (`sect_embL`), closed against the words the lending
+at another place (`sect_embL`), closed against the words the hand-off
 bodies write (`closedL`: `current`, the owner word and the lock's
-own, the lending bodies' among them), so the triples apply as they
+own, the hand-off bodies' among them), so the triples apply as they
 stand (`section_run`, `section_spec`). So this carry, unlike the
-others of S4b, does examine the program with the lending bodies:
+others of S4b, does examine the program with the hand-off bodies:
 checks by evaluation over its instructions (`closedL`, `sect_embL`,
 `outside_writesL`, `outside_next`, and the two instructions at the
 section's ends, `at_ent` and `at_exit`), as ldisc_real.lean has of
@@ -36,16 +36,17 @@ table (`Contract.phiT`; `lmap_eq`: it is the contract's map), so the
 section's ends are computed (`entL`, `exitL`, model/CallAt.lean,
 `Contract.psi`) and named by no number.
 
-`client_inline_lend`: `progLend` is the client written with the lending
-bodies as they enter the contract (`lendAcquire`, `lendRelease`:
-concurrency/lendlock2.lean's with their names made the lock's own,
-which concurrency/lendlock2_equiv.lean ties step for step to the
-program concurrency/lendlock2.c, the kernel's lock since the switch
-of PEB-1099, is printed from). The bound is the
-section's own instructions, as in ldisc_real.lean; the lending
+`client_inline_lend`: `progLend` is the client written with the hand-off
+bodies as they enter the contract (`gate2Acquire`, `gate2Release`:
+concurrency/gatelock2.lean's with their names made the lock's own
+(concurrency/adaptive_gate2.lean): the hand-off lock, which
+concurrency/gatelock2.c, the kernel's lock since the switch of
+PEB-1144, is printed from; the renaming is read, not tied step for
+step to that program as lendlock2's was). The bound is the
+section's own instructions, as in ldisc_real.lean; the hand-off
 lock's two procedures are bounded by the lock's theorems, not here.
 
-This module imports the lending leaf and ldisc_lock.lean only: it
+This module imports the hand-off leaf and ldisc_lock.lean only: it
 reaches nothing of the previous bodies (tools/sealcheck.py) and
 changes no statement of ldisc_real.lean, which is the theorem of
 the previous lock. Sequential consistency only:
@@ -58,8 +59,8 @@ set_option linter.unusedSimpArgs false
 
 namespace Devices.Tty.Lend
 open Model Model.Seq Devices.Tty
-open Concurrency.Adaptive.Spec (absAcquire absRelease lendAcquire lendRelease lendContract
-  lendContract_ok lendWords lendKeep respects_lendKeep lending_client)
+open Concurrency.Adaptive.Spec (absAcquire absRelease gate2Acquire gate2Release gate2Contract
+  gate2Contract_ok gate2Words gate2Keep respects_gate2Keep gate2_client)
 open Devices.Tty.Lock (progA sect SECT DW KL SectPost)
 open Devices.Tty.Real (tw good_words)
 
@@ -67,48 +68,48 @@ open Devices.Tty.Real (tw good_words)
 constructed from. -/
 abbrev clientA : Stmt := Lock.client absAcquire absRelease
 
-/-- The program with the lending lock's bodies inlined. -/
-def progLend : List Instr := compile (lendContract.inline clientA) 0
+/-- The program with the hand-off lock's bodies inlined. -/
+def progLend : List Instr := compile (gate2Contract.inline clientA) 0
 
 set_option maxRecDepth 100000 in
-/-- The program with the lending bodies is the abstract one with
-each call of the lock made the call of its lending body. -/
-theorem client_inline_lend : lendContract.inline clientA = Lock.client lendAcquire lendRelease := by
+/-- The program with the hand-off bodies is the abstract one with
+each call of the lock made the call of its hand-off body. -/
+theorem client_inline_lend : gate2Contract.inline clientA = Lock.client gate2Acquire gate2Release := by
   decide +kernel
 
-/-- The map: everything kept but the lock's own, the lending bodies'
+/-- The map: everything kept but the lock's own, the hand-off bodies'
 names among them, and the pc map constructed from the client's
 statement, read from its one-pass table (model/Call.lean,
 `Contract.phiT`). -/
-def lmap : RMap := lendContract.rmapOf (lendContract.phiT clientA)
+def lmap : RMap := gate2Contract.rmapOf (gate2Contract.phiT clientA)
 
 set_option maxRecDepth 100000 in
-/-- It is the lending contract's map for the client. -/
-theorem lmap_eq : lmap = lendContract.rmap clientA := by
+/-- It is the hand-off contract's map for the client. -/
+theorem lmap_eq : lmap = gate2Contract.rmap clientA := by
   unfold lmap Call.Contract.rmap
-  rw [lendContract.phiT_eq lendContract_ok clientA (by decide +kernel)]
+  rw [gate2Contract.phiT_eq gate2Contract_ok clientA (by decide +kernel)]
 
 set_option maxRecDepth 100000 in
 /-- The client's instructions read nothing that is the lock's own,
-the lending bodies' names among them: the one pass the lending
-contract asks (concurrency/adaptive_lending.lean, `lending_client`). -/
-theorem respects_lend : respects lendKeep progA = true := by decide +kernel
+the hand-off bodies' names among them: the one pass the hand-off
+contract asks (concurrency/adaptive_gate2.lean, `gate2_client`). -/
+theorem respects_lend : respects gate2Keep progA = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
 /-- The same pass, said of the map. -/
 theorem respects_lmap : respects lmap progA = true := by
-  rw [lmap_eq]; exact (respects_lendKeep clientA _).trans respects_lend
+  rw [lmap_eq]; exact (respects_gate2Keep clientA _).trans respects_lend
 
 set_option maxRecDepth 100000 in
-/-- The program with the lending bodies refines the one over the
+/-- The program with the hand-off bodies refines the one over the
 specification, by the contract. -/
 theorem sim_lend : simOK lmap progLend progA = true := by
-  rw [lmap_eq]; exact lending_client clientA respects_lend
+  rw [lmap_eq]; exact gate2_client clientA respects_lend
 
 /-! ## The section in `progLend` -/
 
 /-- The words CPUs outside the section write: the lock's. -/
-def DWL (x : String) : Bool := x == "current" || x == "owner" || lendWords.contains x
+def DWL (x : String) : Bool := x == "current" || x == "owner" || gate2Words.contains x
 /-- The section, said through the map: the pcs whose image is in the
 abstract program's section, from its label (abstract 37) to the
 instruction before the release's exchange (383), its exit. -/
@@ -117,10 +118,10 @@ def inSL (p : Nat) : Bool := decide (37 ≤ lmap.φ p ∧ lmap.φ p < 383)
 /-- Where the label stands in `progLend`: the abstract label's pc sent
 forward (model/CallAt.lean, `Contract.psi`). It moves with the
 lock's bodies and is named by no number. -/
-def entL : Nat := lendContract.psi clientA 37
+def entL : Nat := gate2Contract.psi clientA 37
 /-- Where the release's exchange stands: the abstract release's pc
 sent forward. -/
-def exitL : Nat := lendContract.psi clientA 383
+def exitL : Nat := gate2Contract.psi clientA 383
 
 set_option maxRecDepth 100000 in
 /-- The label, the section's 345 instructions, then the exchange. -/
@@ -144,11 +145,11 @@ that only `q` has the image `a`, and the abstract program's end is
 not `a`. -/
 theorem phi_only (a q : Nat)
     (h : Call.Contract.walkAll (fun p v => decide (v = a → p = q)) clientA.size
-      (lendContract.phiTab clientA) 0 (lendContract.phiTab clientA).length = true)
+      (gate2Contract.phiTab clientA) 0 (gate2Contract.phiTab clientA).length = true)
     (hend : clientA.size ≠ a) {p : Nat} (hp : lmap.φ p = a) : p = q := by
-  by_cases hl : p < (lendContract.phiTab clientA).length
-  · exact of_decide_eq_true (lendContract.phiT_all clientA _ _ h hl) hp
-  · exact absurd ((lendContract.phiT_past clientA (by omega)).symm.trans hp) hend
+  by_cases hl : p < (gate2Contract.phiTab clientA).length
+  · exact of_decide_eq_true (gate2Contract.phiT_all clientA _ _ h hl) hp
+  · exact absurd ((gate2Contract.phiT_past clientA (by omega)).symm.trans hp) hend
 
 set_option maxRecDepth 100000 in
 /-- The label is the one pc whose image is the abstract label. -/
@@ -156,7 +157,7 @@ theorem phi_ent_only {p : Nat} (hp : lmap.φ p = 37) : p = entL :=
   phi_only 37 entL (by decide +kernel) (by decide +kernel) hp
 set_option maxRecDepth 100000 in
 /-- The release's exchange is the one pc whose image is the abstract
-release: the lending release's other instructions stand at the pc
+release: the hand-off release's other instructions stand at the pc
 after it. -/
 theorem phi_exit_only {p : Nat} (hp : lmap.φ p = 383) : p = exitL :=
   phi_only 383 exitL (by decide +kernel) (by decide +kernel) hp
@@ -277,7 +278,7 @@ theorem step_next {s : Sys n} {k : Fin n} (v : Nat)
       · exact h.2
 
 theorem inv_initL : InvL (init n) :=
-  ⟨Reach_refines lmap respects_lmap sim_lend (lendContract.phiT_zero lendContract_ok clientA (by decide)) Reach.refl,
+  ⟨Reach_refines lmap respects_lmap sim_lend (gate2Contract.phiT_zero gate2Contract_ok clientA (by decide)) Reach.refl,
     fun k h => by
       have h0 : ((init n).cpu k).pc = 0 := rfl
       rw [h0] at h
@@ -412,7 +413,7 @@ theorem inv_outL {s : Sys n} (hi : InvL s) {j k : Fin n} (hS : inSL (s.cpu k).pc
     simpa [hnot] using this
   · rw [List.getElem?_eq_none (by omega)]; rfl
 
-/-- The section is its specification, with the lending lock's bodies, on
+/-- The section is its specification, with the hand-off lock's bodies, on
 any number of CPUs. Let CPU `k` have just taken the lock in a
 reachable state `s`. The terminal is well formed there (`enter_good`),
 and there is the run of `k` alone from `s`: within SECT + 2

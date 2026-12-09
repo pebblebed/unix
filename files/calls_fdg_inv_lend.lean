@@ -5,13 +5,13 @@ import files.calls_fdg_ci
 /-!
 # files/calls_fdg_inv_lend.lean
 
-The descriptor calls joined to the growing table, with the LENDING
-acquire and release inlined (PEB-1099, S4b):
+The descriptor calls joined to the growing table, with the HAND-OFF
+acquire and release inlined (PEB-1099, S4b; at the hand-off bodies since PEB-1144):
 files/calls_fdg_inv.lean's nine theorems, which are of the previous
 bodies' program (`progR`), stated of files/calls_fdg_lend.lean's
 `progLend`. That file's refinement of `progLend` to the joined
 program over the lock's specification (`refines_lend`, by the
-lending bodies' contract) is composed with files/calls_fdg_sim.lean's
+hand-off bodies' contract) is composed with files/calls_fdg_sim.lean's
 simulation of that program onto the table's (`joined_lend`), and so
 `progLend`'s states stand beside states of the logical program
 (`beside_lend`: files/calls_fdg_ci.lean's `CJ` of the composed map
@@ -20,7 +20,7 @@ simulation of that program onto the table's (`joined_lend`), and so
 files/calls_fdg_inv.lean's statements, with `ml` for its `mc`.
 
 This module reaches both pairs of bodies, and is named for it in
-tools/sealcheck.allow (kind carry). The lending ones it reaches
+tools/sealcheck.allow (kind carry). The hand-off ones it reaches
 through files/calls_fdg_lend.lean. The previous ones it reaches only
 because files/calls_fdg_ci.lean, whose theorems of the joined
 program over the lock's SPECIFICATION are what is composed here,
@@ -30,7 +30,7 @@ stated: no theorem here names `progR`, `acquire` or `release`, and
 none is new of them.
 
 Not stated here: that `progLend` is the joined test written with
-the lending bodies (the switching piece's, PEB-1099, S5; see
+the hand-off bodies (the switching piece's, PEB-1099, S5; see
 files/calls_fdg_lend.lean). Sequential consistency only: the x86-TSO
 theorems (files/calls_fdg_tso.lean) are of the previous bodies
 (PEB-1125, part 2).
@@ -47,17 +47,17 @@ variable {n : Nat}
 
 /-! ## The composed map -/
 
-/-- From `progLend` to the table's program (`progP`): the lending
+/-- From `progLend` to the table's program (`progP`): the hand-off
 contract's pc map, then the join's; the join's words and locals. -/
 def ml : RMap := { keepW := m.keepW, keepL := m.keepL, φ := fun p => m.φ (lmap.φ p) }
 
-/-- No word the join keeps is the lock's own, the lending bodies'
+/-- No word the join keeps is the lock's own, the hand-off bodies'
 among them. -/
 theorem lendWords_out : ∀ w ∈ lendWords, m.keepW w = false := by decide
 /-- No local the join keeps is the lock's own. -/
 theorem lendLocals_out : ∀ x ∈ lendLocals, m.keepL x = false := by decide
 
-/-- The join's words are kept by the lending contract's map. -/
+/-- The join's words are kept by the hand-off contract's map. -/
 theorem keepW_sub_lend {w : String} (h : m.keepW w = true) : lmap.keepW w = true := by
   cases hw : lmap.keepW w
   · have hc : lendWords.contains w = true := by
@@ -67,7 +67,7 @@ theorem keepW_sub_lend {w : String} (h : m.keepW w = true) : lmap.keepW w = true
     rw [h] at this; cases this
   · rfl
 
-/-- The join's locals are kept by the lending contract's map. -/
+/-- The join's locals are kept by the hand-off contract's map. -/
 theorem keepL_sub_lend {x : String} (h : m.keepL x = true) : lmap.keepL x = true := by
   cases hx : lmap.keepL x
   · have hc : lendLocals.contains x = true := by
@@ -121,7 +121,7 @@ theorem abs_comp_lend {s s' : Sys n} (he : lmap.absS s = lmap.projS s') (c : Fin
 
 /-! ## The relation -/
 
-/-- Every state the joined program with the lending bodies reaches
+/-- Every state the joined program with the hand-off bodies reaches
 is, through the composed map, a state the table's program reaches. -/
 theorem joined_lend {s : Sys n} (h : Reach progLend (init n) s) :
     ∃ a, Reach progP (init n) a ∧ ml.absS s = m.projS a := by

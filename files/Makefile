@@ -161,7 +161,7 @@ VNLEAN := vnode.lean vnode_data.lean vnode_step.lean vnode_w1.lean vnode_w2.lean
           $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean $(ROOT)/model/Progress.lean
 
 VCLEAN := vcount_model.lean vnode_gauge.lean fscontext_gauge.lean vcount.lean vcount_step.lean \
-          vcount_inv.lean vcount_c.lean vcount_lend.lean $(ROOT)/concurrency/adaptive_lending.lean $(ROOT)/model/Sim.lean
+          vcount_inv.lean vcount_c.lean vcount_lend.lean $(ROOT)/concurrency/adaptive_gate2.lean $(ROOT)/model/Sim.lean
 
 PLEAN  := path.lean path_gen.lean path_run.lean naming.lean alone.lean walk_last.lean walk.lean walk_text.lean \
           walk_j.lean walk_jp.lean walk_facts.lean walk_own.lean walk_inv.lean walk_same.lean

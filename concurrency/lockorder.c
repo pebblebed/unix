@@ -280,7 +280,7 @@ static const char *core_first_held(void)
 /* And what a LENDER may take one under (LOCKORDER, "Lending";
  * PEB-1099): two, both sleep-queue locks, its own lock's chain and
  * the chain of the one hop its walk stands at
- * (concurrency/lendlock2.c, lend_walk: the loan it makes there
+ * (concurrency/gatelock2.c, lend_walk: the loan it makes there
  * requeues the thread lent to, sched_requeue_lent). A lender says
  * so: its requeue runs between lender_enter and lender_leave
  * (scheduler/lender_prims.h), masked, with its CPU's word

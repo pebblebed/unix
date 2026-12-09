@@ -1,5 +1,5 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import concurrency.adaptive_lending
+import concurrency.adaptive_gate2
 import files.fscontext_reach
 
 /-!
@@ -7,24 +7,25 @@ import files.fscontext_reach
 
 files/fscontext_reach.lean's invariant of the filesystem contexts' and
 their vnodes' counts, and the theorems read off it, of the program
-with the LENDING acquire and release inlined (`progLend`; PEB-1099,
-S4b), carried from the program over the lock's specification by the
-lending bodies' contract (concurrency/adaptive_lending.lean,
-`lending_frame`), as files/fscontext_inv.lean carries them to the
+with the HAND-OFF acquire and release inlined (`progLend`; PEB-1099,
+S4b; at the hand-off bodies since PEB-1144), carried from the program over the lock's specification by the
+hand-off bodies' contract (concurrency/adaptive_gate2.lean,
+`gate2_frame`), as files/fscontext_inv.lean carries them to the
 previous bodies. One pass over the abstract program (`respects_lend`:
-it reads nothing that is the lock's own, the lending bodies' names
-among them); no instruction of the program with the lending bodies is
+it reads nothing that is the lock's own, the hand-off bodies' names
+among them); no instruction of the program with the hand-off bodies is
 examined, and no pc of it is named by its number: a site is said
 through the contract's map (`lmap`).
 
-`test_inline_lend`: `progLend` is the test written with the lending
-bodies as they enter the contract (`lendAcquire`, `lendRelease`:
-concurrency/lendlock2.lean's with their names made the lock's own,
-which concurrency/lendlock2_equiv.lean ties step for step to the
-program concurrency/lendlock2.c, the kernel's lock since the switch
-of PEB-1099, is printed from).
+`test_inline_lend`: `progLend` is the test written with the hand-off
+bodies as they enter the contract (`gate2Acquire`, `gate2Release`:
+concurrency/gatelock2.lean's with their names made the lock's own
+(concurrency/adaptive_gate2.lean): the hand-off lock, which
+concurrency/gatelock2.c, the kernel's lock since the switch of
+PEB-1144, is printed from; the renaming is read, not tied step for
+step to that program as lendlock2's was).
 
-This module imports the lending leaf and the abstract program only: it
+This module imports the hand-off leaf and the abstract program only: it
 reaches nothing of the previous bodies (tools/sealcheck.py) and changes
 no statement of files/fscontext_inv.lean, which is the theorem of
 the previous lock. Sequential consistency only: the
@@ -37,29 +38,29 @@ namespace Files.Fsc
 open Model Concurrency.Adaptive.Spec
 variable {n : Nat}
 
-/-- The program with the lending lock's bodies inlined. -/
-def progLend : List Instr := compile (lendContract.inline (test absAcquire absRelease)) 0
+/-- The program with the hand-off lock's bodies inlined. -/
+def progLend : List Instr := compile (gate2Contract.inline (test absAcquire absRelease)) 0
 
 set_option maxRecDepth 100000 in
-/-- The program with the lending bodies is the abstract one with
-each call of the lock made the call of its lending body. -/
-theorem test_inline_lend : lendContract.inline (test absAcquire absRelease) = test lendAcquire lendRelease := by
+/-- The program with the hand-off bodies is the abstract one with
+each call of the lock made the call of its hand-off body. -/
+theorem test_inline_lend : gate2Contract.inline (test absAcquire absRelease) = test gate2Acquire gate2Release := by
   decide +kernel
 
-/-- The lending contract's map for this program: every word and local
+/-- The hand-off contract's map for this program: every word and local
 but the lock's own kept, the pc map constructed from the statement. -/
-abbrev lmap : RMap := lendContract.rmap (test absAcquire absRelease)
+abbrev lmap : RMap := gate2Contract.rmap (test absAcquire absRelease)
 
 set_option maxRecDepth 100000 in
 /-- The program's instructions read nothing that is the lock's own,
-the lending bodies' names among them: the one pass the lending
-contract asks (concurrency/adaptive_lending.lean, `lending_client`). -/
-theorem respects_lend : respects lendKeep progA = true := by decide +kernel
+the hand-off bodies' names among them: the one pass the hand-off
+contract asks (concurrency/adaptive_gate2.lean, `gate2_client`). -/
+theorem respects_lend : respects gate2Keep progA = true := by decide +kernel
 
-/-- The program with the lending bodies refines_lend the one over the
+/-- The program with the hand-off bodies refines_lend the one over the
 specification, by the contract. -/
 theorem sim_lend : simOK lmap progLend progA = true :=
-  lending_client (test absAcquire absRelease) respects_lend
+  gate2_client (test absAcquire absRelease) respects_lend
 
 
 /-! ## The theorems, read off the concrete program
@@ -75,12 +76,12 @@ theorem heldC_proj_lend (c : Cpu) : heldC (lmap.proj c) = heldC c := rfl
 theorem stake_proj_lend (c : Cpu) (t : Nat) : stake (lmap.proj c) t ↔ stake c t := Iff.rfl
 theorem tearing_proj_lend (c : Cpu) : tearing (lmap.proj c) ↔ tearing c := Iff.rfl
 
-/-- Every state the program with the lending bodies reaches is,
+/-- Every state the program with the hand-off bodies reaches is,
 through the map, one the proof covers. -/
 theorem refines_lend {s : Sys n} (h : Reach progLend (init n) s) :
     ∃ s', Inv s' ∧ (∀ w i, lmap.keepW w = true → s.g w i = s'.g w i) ∧
       ∀ c, lmap.abs (s.cpu c) = lmap.proj (s'.cpu c) := by
-  obtain ⟨s', hr, he⟩ := lending_frame (test absAcquire absRelease) respects_lend h
+  obtain ⟨s', hr, he⟩ := gate2_frame (test absAcquire absRelease) respects_lend h
   exact ⟨s', inv_reach hr, fun w i hw => refines_word lmap he hw i,
     fun c => congrArg (fun t => t.cpu c) he⟩
 
@@ -93,7 +94,7 @@ theorem slots_eq_lend {s s' : Sys n} (hw : ∀ w i, lmap.keepW w = true → s.g 
     countBelow s.g "slot" x SB = countBelow s'.g "slot" x SB :=
   countBelow_congr SB (fun j _ => hw "slot" j rfl)
 
-/-- The vnode count, at the lending bodies: a vnode's count is the
+/-- The vnode count, at the hand-off bodies: a vnode's count is the
 number of contexts' root and current-directory words naming it, plus
 the references the CPUs hold (in an operation, or the caller's). -/
 theorem vnode_count_lend {s : Sys n} (h : Reach progLend (init n) s) (x : Nat) (hx : 1 ≤ x) :

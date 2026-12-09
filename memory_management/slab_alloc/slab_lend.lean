@@ -1,27 +1,27 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import concurrency.adaptive_lending
+import concurrency.adaptive_gate2
 import memory_management.slab_alloc.slab_thm
 
 /-!
 # memory_management/slab_alloc/slab_lend.lean
 
-The slab's theorems of the program with the LENDING acquire and
-release inlined (`progLend`; PEB-1099, S4b): slab_thm.lean's eight
-of the previous bodies' program (`progC`), stated of the lending
-one in the same statements, with the lending contract's map (`lmap`)
+The slab's theorems of the program with the HAND-OFF acquire and
+release inlined (`progLend`; PEB-1099, S4b; at the hand-off bodies since PEB-1144): slab_thm.lean's eight
+of the previous bodies' program (`progC`), stated of the hand-off
+one in the same statements, with the hand-off contract's map (`lmap`)
 for the previous one and by the same route: the discipline read
 through the map (`AllowedL`, `DReachL`, `DReach_refines_lend`), and
 `section_bounded_lend` by a run matched step for step
 (`run_refines_lend`), the stutters dropped. As there, the bound
 SLAB_MAX counts the steps whose image under the map moves, the
-slab's own instructions; the lending lock's own steps are not
+slab's own instructions; the hand-off lock's own steps are not
 bounded here. One pass over the abstract program (`respects_lend`);
-no instruction of the program with the lending bodies is examined
+no instruction of the program with the hand-off bodies is examined
 and no pc of it is named by its number.
 
 This module reaches both pairs of bodies, and is named for it in
-tools/sealcheck.allow (kind carry). The lending ones it reaches
-through concurrency/adaptive_lending.lean. The previous ones it
+tools/sealcheck.allow (kind carry). The hand-off ones it reaches
+through concurrency/adaptive_gate2.lean. The previous ones it
 reaches only because the slab's theorems over the lock's
 SPECIFICATION (`objects_disjointA` and the nine beside it) are in
 slab_thm.lean, which also has their carry to the previous bodies.
@@ -30,12 +30,13 @@ through them the kept names of its map (`proj_lend`): what the
 slab's roles read. Its pc map, its program and `acquire` and
 `release` are not named here, and no theorem here is new of them.
 
-`test_inline_lend`: `progLend` is the test written with the lending
-bodies as they enter the contract (`lendAcquire`, `lendRelease`:
-concurrency/lendlock2.lean's with their names made the lock's own,
-which concurrency/lendlock2_equiv.lean ties step for step to the
-program concurrency/lendlock2.c, the kernel's lock since the switch
-of PEB-1099, is printed from).
+`test_inline_lend`: `progLend` is the test written with the hand-off
+bodies as they enter the contract (`gate2Acquire`, `gate2Release`:
+concurrency/gatelock2.lean's with their names made the lock's own
+(concurrency/adaptive_gate2.lean): the hand-off lock, which
+concurrency/gatelock2.c, the kernel's lock since the switch of
+PEB-1144, is printed from; the renaming is read, not tied step for
+step to that program as lendlock2's was).
 Sequential consistency only: the
 x86-TSO form (slab_tso.lean) is of the previous bodies (PEB-1125,
 part 2).
@@ -50,60 +51,60 @@ open Model Concurrency.Adaptive.Spec
 
 variable {n : Nat}
 
-/-- The program with the lending lock's bodies inlined. -/
-def progLend : List Instr := compile (lendContract.inline (test absAcquire absRelease)) 0
+/-- The program with the hand-off lock's bodies inlined. -/
+def progLend : List Instr := compile (gate2Contract.inline (test absAcquire absRelease)) 0
 
 set_option maxRecDepth 100000 in
-/-- The program with the lending bodies is the abstract one with
-each call of the lock made the call of its lending body. -/
-theorem test_inline_lend : lendContract.inline (test absAcquire absRelease) = test lendAcquire lendRelease := by
+/-- The program with the hand-off bodies is the abstract one with
+each call of the lock made the call of its hand-off body. -/
+theorem test_inline_lend : gate2Contract.inline (test absAcquire absRelease) = test gate2Acquire gate2Release := by
   decide +kernel
 
-/-- The lending contract's map for this program: every word and local
+/-- The hand-off contract's map for this program: every word and local
 but the lock's own kept, the pc map constructed from the statement. -/
-abbrev lmap : RMap := lendContract.rmap (test absAcquire absRelease)
+abbrev lmap : RMap := gate2Contract.rmap (test absAcquire absRelease)
 
 set_option maxRecDepth 100000 in
 /-- The test's instructions read nothing that is the lock's own, the
-lending bodies' names among them: the one pass the lending contract
-asks (concurrency/adaptive_lending.lean, `lending_client`). -/
-theorem respects_lend : respects lendKeep progA = true := by decide +kernel
+hand-off bodies' names among them: the one pass the hand-off contract
+asks (concurrency/adaptive_gate2.lean, `gate2_client`). -/
+theorem respects_lend : respects gate2Keep progA = true := by decide +kernel
 
 /-- The same pass, said of the contract's map. -/
 theorem respects_lmap : respects lmap progA = true :=
-  (respects_lendKeep (test absAcquire absRelease) _).trans respects_lend
+  (respects_gate2Keep (test absAcquire absRelease) _).trans respects_lend
 
-/-- The program with the lending bodies refines the one over the
+/-- The program with the hand-off bodies refines the one over the
 specification, by the contract. -/
 theorem sim_lend : simOK lmap progLend progA = true :=
-  lending_client (test absAcquire absRelease) respects_lend
+  gate2_client (test absAcquire absRelease) respects_lend
 
-theorem phi_zero_lend : lmap.φ 0 = 0 := lendContract.phi_zero lendContract_ok _
+theorem phi_zero_lend : lmap.φ 0 = 0 := gate2Contract.phi_zero gate2Contract_ok _
 
-/-- A CPU's roles in the program with the lending bodies, read
+/-- A CPU's roles in the program with the hand-off bodies, read
 through the pc map. -/
 abbrev absCpuL (c : Cpu) : Cpu := lmap.abs c
 
-/-- The views of the CPUs of the program with the lending lock. -/
+/-- The views of the CPUs of the program with the hand-off lock. -/
 def viewsL (s : Sys n) : Fin n → View := fun c => view (absCpuL (s.cpu c))
 
 /-- No local the slab's previous map keeps is the lock's own, the
-lending bodies' among them. -/
-theorem lendLocals_out : ∀ x ∈ lendLocals, rmap.keepL x = false := by decide
+hand-off bodies' among them. -/
+theorem lendLocals_out : ∀ x ∈ gate2Locals, rmap.keepL x = false := by decide
 
-/-- The locals slab_thm.lean's map keeps, the lending contract's map
+/-- The locals slab_thm.lean's map keeps, the hand-off contract's map
 keeps. -/
 theorem keepL_sub_lend {x : String} (h : rmap.keepL x = true) : lmap.keepL x = true := by
   cases hx : lmap.keepL x
-  · have hc : lendLocals.contains x = true := by
-      have : (!lendLocals.contains x) = false := hx
+  · have hc : gate2Locals.contains x = true := by
+      have : (!gate2Locals.contains x) = false := hx
       simpa using this
     have := lendLocals_out x (by simpa using hc)
     rw [h] at this; cases this
   · rfl
 
 /-- So slab_thm.lean's projection of a CPU is its projection of the
-lending map's. Used for the kept names only: `rmap`'s pc map, which
+hand-off map's. Used for the kept names only: `rmap`'s pc map, which
 is of the previous bodies, is not read. -/
 theorem proj_lend (c : Cpu) : rmap.proj (lmap.proj c) = rmap.proj c := by
   refine Cpu.ext' rfl rfl (funext fun x => ?_)
@@ -126,16 +127,16 @@ theorem allowed_proj_lend (s : Sys n) (k : Fin n) : Allowed (lmap.projS s) k ↔
   simp [RMap.projS, RMap.proj, RMap.locals, show lmap.keepL "ow" = true by decide,
     show lmap.keepL "hd" = true by decide, show lmap.keepL "p" = true by decide]
 
-/-- The discipline, of the program with the lending lock: read through
+/-- The discipline, of the program with the hand-off lock: read through
 the map. -/
 def AllowedL (s : Sys n) (k : Fin n) : Prop := Allowed (lmap.absS s) k
 
-/-- Reachable by allowed steps of the program with the lending lock. -/
+/-- Reachable by allowed steps of the program with the hand-off lock. -/
 inductive DReachL : Sys n → Prop
   | refl : DReachL (init n)
   | next {s : Sys n} (k : Fin n) (v : Nat) : DReachL s → AllowedL s k → DReachL (step progLend s k v)
 
-/-- Every state the program with the lending lock reaches by allowed
+/-- Every state the program with the hand-off lock reaches by allowed
 steps projects to one the abstract program reaches by allowed steps. -/
 theorem DReach_refines_lend {s : Sys n} (h : DReachL s) :
     ∃ s', DReach s' ∧ lmap.absS s = lmap.projS s' := by
@@ -153,7 +154,7 @@ theorem DReach_refines_lend {s : Sys n} (h : DReachL s) :
       have : Allowed (lmap.projS s') k := by rw [← he]; exact ha
       exact (allowed_proj_lend s' k).1 this
 
-/-- Running CPU `k` of the program with the lending lock alone for the
+/-- Running CPU `k` of the program with the hand-off lock alone for the
 choices `vs`. -/
 def runKL (k : Fin n) : Sys n → List Nat → Sys n
   | s, [] => s
@@ -168,7 +169,7 @@ def allInL (k : Fin n) : Sys n → List Nat → Prop
 
 /-- The steps of the run whose image under the pc map moves: those
 that are a step of the abstract program. The others are stutters, the
-lending lock's own instructions inside the specification's one. -/
+hand-off lock's own instructions inside the specification's one. -/
 def movesL (k : Fin n) : Sys n → List Nat → Nat
   | _, [] => 0
   | s, v :: vs => (if lmap.φ ((step progLend s k v).cpu k).pc = lmap.φ (s.cpu k).pc then 0 else 1) +
@@ -203,12 +204,12 @@ theorem run_refines_lend {k : Fin n} : ∀ (vs : List Nat) (s s' : Sys n), DReac
       refine ⟨v :: ws, ⟨hL, hA, hw⟩, by simpa [runKL, runK] using he', ?_⟩
       simp only [movesL, List.length_cons]; split <;> omega
 
-/-- The section's bound, of the program with the lending lock: a run of
+/-- The section's bound, of the program with the hand-off lock: a run of
 one CPU by allowed steps, through which it owns the lock, has at most
 `SLAB_MAX` steps whose image under the pc map moves. The steps that do
-not move are the lending lock's own, run inside one of the
-specification's instructions (concurrency/adaptive_lending.lean,
-`lendAcquireMap`); this theorem does not count them. -/
+not move are the hand-off lock's own, run inside one of the
+specification's instructions (concurrency/adaptive_gate2.lean,
+`gate2AcquireMap`); this theorem does not count them. -/
 theorem section_bounded_lend {s : Sys n} (h : DReachL s) (k : Fin n) (vs : List Nat)
     (hin : allInL k s vs) (hend : holdsL (absCpuL ((runKL k s vs).cpu k))) :
     movesL k s vs ≤ SLAB_MAX := by
@@ -225,7 +226,7 @@ theorem viewsL_eq {s s' : Sys n} (he : lmap.absS s = lmap.projS s') : viewsL s =
   show view (lmap.abs (s.cpu c)) = view (s'.cpu c)
   rw [hcpu, view_proj_lend]
 
-/-- CPU `c` of the program with the lending lock holds the object `o`
+/-- CPU `c` of the program with the hand-off lock holds the object `o`
 of class `cl`. -/
 def HoldsL (s : Sys n) (c : Fin n) (o cl : Nat) : Prop :=
   (viewsL s c).hold = o ∧ o ≠ 0 ∧ (viewsL s c).hc = cl
@@ -315,13 +316,13 @@ theorem frame_return_empty_lend {s : Sys n} (h : DReachL s) (k : Fin n)
   rw [refines_local lmap he k (x := "f") (by decide)]
   exact frame_return_emptyA hr k (by rw [← hpc]; exact hp) j hj
 
-/-- The program with the lending lock has the three bad paths, the
+/-- The program with the hand-off lock has the three bad paths, the
 push and the return of a frame that `own_never_bad_lend`,
 `wild_never_pushes_lend` and `frame_return_empty_lend` speak of: each
 of the abstract pcs 103, 114, 121, 124 and 149 is the image of a pc of
 `progLend`. (Which pc is not said: it moves with the lock's bodies.)
 -/
-theorem bad_pcs_lend : ∀ a ∈ [103, 114, 121, 124, 149], a ∈ lendContract.phiTab (test absAcquire absRelease) := by
+theorem bad_pcs_lend : ∀ a ∈ [103, 114, 121, 124, 149], a ∈ gate2Contract.phiTab (test absAcquire absRelease) := by
   decide
 
 /-! No `sorry` beneath the theorems. -/

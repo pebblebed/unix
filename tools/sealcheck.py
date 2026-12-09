@@ -13,19 +13,22 @@ does not rebuild it when a body changes.
 TWO PAIRS OF REAL BODIES stand behind the contract, and since the
 lending switch (Linear PEB-1099, S5) the rule is turned round:
 
-  the kernel's   concurrency/lendlock2.lean, the lending lock: what
-                 concurrency/lendlock2.c is printed from and the
-                 kernel links. Before the switch these were the
-                 side that had to stay clear of the lock's bodies;
-                 now they ARE the lock's bodies, and it is who
-                 reaches THEM that is listed.
+  the kernel's   concurrency/gatelock2.lean, the hand-off lock (the
+                 lending lock with a gate word, since the switch of
+                 PEB-1144; it takes its shared pieces from
+                 concurrency/lendlock2.lean): what
+                 concurrency/gatelock2.c is printed from and the
+                 kernel links. Before the lending switch these were
+                 the side that had to stay clear of the lock's
+                 bodies; now they ARE the lock's bodies, and it is
+                 who reaches THEM that is listed.
   the previous   concurrency/adaptive.lean, the lock the kernel
                  linked until the switch, with the first-in-first-
                  out turnstile. It emits nothing since. It stays as
                  a model, because the clients' x86-TSO theorems and
                  the lock's own bounds under x86-TSO are of the
                  program with THESE bodies and are not carried to
-                 the lending ones (PEB-1125, part 2; PEB-1140). A
+                 the hand-off ones (PEB-1125, part 2; PEB-1140). A
                  module on this list says nothing of the kernel's
                  lock.
 
@@ -33,25 +36,25 @@ What it checks.
 
   - The contract's modules (SEALED below) reach neither pair. No
     entry of the allow file excuses one.
-  - The kernel's bodies and their leaf (LENDING below: lendlock2,
-    its bodies renamed apart, adaptive_lending) do not reach the
-    previous bodies. No entry excuses one.
+  - The kernel's bodies and their leaf (HANDOFF below: lendlock2,
+    its bodies renamed apart, gatelock2, adaptive_gate2) do not
+    reach the previous bodies. No entry excuses one.
   - Every module that reaches the KERNEL'S bodies is either of the
     lock's own family, by its name (FAMILY below: a module of
-    concurrency/ whose name begins lendlock2, gatelock,
-    adaptive_lending or adaptive_gate, or is lendlock_text), or is
-    named in the allow file's `[kernel]` part with its kind and
+    concurrency/ whose name begins gatelock2 or adaptive_gate2), or
+    is named in the allow file's `[kernel]` part with its kind and
     reason:
-      carry    a client's theorems at the lending bodies (the
-               `*_lend` modules, PEB-1099, S4b): it reads the
-               program with the kernel's bodies only through the
-               lending contract (lending_client, lending_frame) and
-               the constructed pc map, and names no pc and no
-               length of the inlined listing by its number. BY
-               READING, not measured: the previous list's carries
-               were built again under three changes of their
-               bodies; no change of the lending bodies has been
-               made to build these under;
+      carry    a client's theorems at the hand-off bodies (the
+               `*_lend` modules, PEB-1099, S4b, carried again at
+               the switch of PEB-1144): it reads the program with
+               the kernel's bodies only through the hand-off
+               contract (gate2_client, gate2_frame) and the
+               constructed pc map, and names no pc and no length of
+               the inlined listing by its number. MEASURED ONCE:
+               at the switch of PEB-1144 the kernel's bodies went
+               from lendlock2's (229 and 115 instructions) to
+               gatelock2's (244 and 286) and every carry built
+               again with its names alone changed;
       below    it imports a carry and restates or composes its
                theorems; names no pc itself.
   - Every module that reaches the PREVIOUS bodies is named in the
@@ -63,12 +66,7 @@ What it checks.
     on the list built: one instruction more at the head of the
     acquire, one in the release after its exchange, one in the
     middle of the acquire's loop):
-      family   that lock's own modules, proved of its bodies, and
-               three of the lending family that are of them by
-               what they say: lendlock_abs and lendlock_abs_step
-               (the first lending listing over that lock's abstract
-               turnstile) and lendlock_text (the lending locks'
-               acquire and release print the C that lock's did);
+      family   that lock's own modules, proved of its bodies;
       carry    ROBUST, built again unchanged under all three: it
                reads the program with those bodies only through
                the contract and the constructed pc map, and names
@@ -85,7 +83,7 @@ What it checks.
                footprint is taken from the abstract listing and the
                lock's own check (PLAN.md, "x-seal-lock", THE LIMIT
                (2); PEB-1125 piece 2), which is also what would
-               carry the x86-TSO theorems to the lending bodies;
+               carry the x86-TSO theorems to the hand-off bodies;
       below    it imports a module of kind table and names no pc
                and no length itself.
     Three carries of the `[kernel]` part are on this list too
@@ -117,8 +115,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ALLOW = os.path.join(ROOT, "tools", "sealcheck.allow")
 
-# The kernel's real bodies (the lending lock) and the previous ones.
-KERNEL = "concurrency.lendlock2"
+# The kernel's real bodies (the hand-off lock) and the previous ones.
+KERNEL = "concurrency.gatelock2"
 PREVIOUS = "concurrency.adaptive"
 
 # The contract: the abstract bodies, the lock's words, the two sides'
@@ -136,17 +134,16 @@ SEALED = [
 ]
 
 # The kernel's bodies and their leaf. None may reach PREVIOUS.
-LENDING = [
+HANDOFF = [
     "concurrency.lendlock2",
     "concurrency.lendlock2_apart",
-    "concurrency.adaptive_lending",
+    "concurrency.gatelock2",
+    "concurrency.adaptive_gate2",
 ]
 
-# The lending lock's own family, by name: proved of its bodies, or
-# built on them (the gate-word models, PEB-1144).
-FAMILY = ("concurrency.lendlock2_", "concurrency.gatelock", "concurrency.adaptive_lending",
-          "concurrency.adaptive_gate")
-FAMILY_EXACT = ("concurrency.lendlock_text",)
+# The hand-off lock's own family, by name: proved of its bodies.
+FAMILY = ("concurrency.gatelock2", "concurrency.adaptive_gate2")
+FAMILY_EXACT = ()
 
 KINDS = {"previous": ["family", "carry", "table", "below"], "kernel": ["carry", "below"]}
 
@@ -261,7 +258,7 @@ def main():
                 bad.append(f"{m} is the contract's and imports {what[part]}; no entry of the allow file excuses it")
             if m in allow[part]:
                 bad.append(f"tools/sealcheck.allow names {m}, which is the contract's")
-    for m in LENDING:
+    for m in HANDOFF:
         if m not in mods:
             bad.append(f"the kernel's bodies' module {m} is not in the tree")
         if m in seen["previous"]:
@@ -295,8 +292,8 @@ def main():
     kk = collections.Counter(allow["kernel"][m][0] for m in seen["kernel"] if not family(m))
     kp = collections.Counter(allow["previous"][m][0] for m in seen["previous"])
     both = sorted(m for m in seen["kernel"] & seen["previous"])
-    print(f"sealcheck: of {len(mods)} modules {len(seen['kernel'])} import the kernel's real bodies (the lending "
-          f"lock): {fam} of its own family, {kk['carry']} clients' carries through the lending contract and "
+    print(f"sealcheck: of {len(mods)} modules {len(seen['kernel'])} import the kernel's real bodies (the hand-off "
+          f"lock): {fam} of its own family, {kk['carry']} clients' carries through the hand-off contract and "
           f"{kk['below']} above them, each named in tools/sealcheck.allow; {len(seen['previous'])} import the "
           f"previous bodies, a model since the lending switch, each named: {kp['family']} of that lock's "
           f"family, {kp['carry']} carries, {kp['table']} generated tables and {kp['below']} above those; "

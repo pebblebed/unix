@@ -1,20 +1,20 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import concurrency.adaptive_lending
+import concurrency.adaptive_gate2
 import vm.space_sim
 
 /-!
 # vm/space_lend.lean
 
 vm/space_sim.lean's theorems of a user address space's
-operations, of the program with the LENDING acquire and release inlined
-(`progLend`; PEB-1099, S4b), carried from the program over the
-lock's specification by the lending bodies' contract
-(concurrency/adaptive_lending.lean, `lending_client` and
-`lending_frame`), as vm/space_c.lean carries them to the previous
+operations, of the program with the HAND-OFF acquire and release inlined
+(`progLend`; PEB-1099, S4b; at the hand-off bodies since PEB-1144), carried from the program over the
+lock's specification by the hand-off bodies' contract
+(concurrency/adaptive_gate2.lean, `gate2_client` and
+`gate2_frame`), as vm/space_c.lean carries them to the previous
 bodies.
 One pass over the abstract program (`respects_lend`: it reads
-nothing that is the lock's own, the lending bodies' names among
-them); no instruction of the program with the lending bodies is
+nothing that is the lock's own, the hand-off bodies' names among
+them); no instruction of the program with the hand-off bodies is
 examined, and no pc of it is named by its number: each theorem says
 where a CPU is by its pc's image under the contract's map (`lmap`).
 
@@ -29,14 +29,15 @@ its map.
 are vm/space_sim.lean's, which this module and vm/space_c.lean
 both import.
 
-`test_inline_lend`: `progLend` is the test written with the lending
-bodies as they enter the contract (`lendAcquire`, `lendRelease`:
-concurrency/lendlock2.lean's with their names made the lock's own,
-which concurrency/lendlock2_equiv.lean ties step for step to the
-program concurrency/lendlock2.c, the kernel's lock since the switch
-of PEB-1099, is printed from).
+`test_inline_lend`: `progLend` is the test written with the hand-off
+bodies as they enter the contract (`gate2Acquire`, `gate2Release`:
+concurrency/gatelock2.lean's with their names made the lock's own
+(concurrency/adaptive_gate2.lean): the hand-off lock, which
+concurrency/gatelock2.c, the kernel's lock since the switch of
+PEB-1144, is printed from; the renaming is read, not tied step for
+step to that program as lendlock2's was).
 
-This module imports the lending leaf and vm/space_sim.lean only: it
+This module imports the hand-off leaf and vm/space_sim.lean only: it
 reaches nothing of the previous bodies (tools/sealcheck.py) and
 changes no statement of vm/space_c.lean.
 -/
@@ -51,33 +52,33 @@ open VM.Prot (permOfProt)
 
 variable {n : Nat} {s : Sys n}
 
-/-- The program with the lending lock's bodies inlined. -/
-def progLend : List Instr := compile (lendContract.inline (test absAcquire absRelease)) 0
+/-- The program with the hand-off lock's bodies inlined. -/
+def progLend : List Instr := compile (gate2Contract.inline (test absAcquire absRelease)) 0
 
 set_option maxRecDepth 100000 in
-/-- The program with the lending bodies is the abstract one with
-each call of the lock made the call of its lending body. -/
-theorem test_inline_lend : lendContract.inline (test absAcquire absRelease) = test lendAcquire lendRelease := by
+/-- The program with the hand-off bodies is the abstract one with
+each call of the lock made the call of its hand-off body. -/
+theorem test_inline_lend : gate2Contract.inline (test absAcquire absRelease) = test gate2Acquire gate2Release := by
   decide +kernel
 
-/-- The lending contract's map for this program: every word and local
+/-- The hand-off contract's map for this program: every word and local
 but the lock's own kept, the pc map constructed from the statement. -/
-abbrev lmap : RMap := lendContract.rmap (test absAcquire absRelease)
+abbrev lmap : RMap := gate2Contract.rmap (test absAcquire absRelease)
 
 set_option maxRecDepth 100000 in
 /-- The test's instructions read nothing that is the lock's own, the
-lending bodies' names among them: the one pass the lending contract
-asks (concurrency/adaptive_lending.lean, `lending_client`). -/
-theorem respects_lend : respects lendKeep progA = true := by decide +kernel
+hand-off bodies' names among them: the one pass the hand-off contract
+asks (concurrency/adaptive_gate2.lean, `gate2_client`). -/
+theorem respects_lend : respects gate2Keep progA = true := by decide +kernel
 
 /-- The same pass, said of the contract's map. -/
 theorem respects_lmap : respects lmap progA = true :=
-  (respects_lendKeep (test absAcquire absRelease) _).trans respects_lend
+  (respects_gate2Keep (test absAcquire absRelease) _).trans respects_lend
 
-/-- The program with the lending bodies refines the one over the
+/-- The program with the hand-off bodies refines the one over the
 specification, by the contract. -/
 theorem sim_lend : simOK lmap progLend progA = true :=
-  lending_client (test absAcquire absRelease) respects_lend
+  gate2_client (test absAcquire absRelease) respects_lend
 
 /-- A word the map keeps is the same in a state and its projection. -/
 theorem projS_word_lend {w : String} (hw : lmap.keepW w = true) (s : Sys n) (i : Nat) :
@@ -107,7 +108,7 @@ inductive CReachL : Sys n → St KPage Nat (Fin n) → Prop
   | evict {s : Sys n} {st : St KPage Nat (Fin n)} (c : Fin n) (p : Path) (x : KPage) (w : Perm) :
       CReachL s st → CReachL s { st with cache := fun c' p' x' w' => st.cache c' p' x' w' ∧ ¬ (c' = c ∧ p' = p ∧ x' = x ∧ w' = w) }
 
-theorem phi_zero_lend : lmap.φ 0 = 0 := lendContract.phi_zero lendContract_ok _
+theorem phi_zero_lend : lmap.φ 0 = 0 := gate2Contract.phi_zero gate2Contract_ok _
 
 theorem absS_init_lend : lmap.absS (init n) = init n := by
   have hl : lmap.locals (fun _ => 0) = fun _ => 0 := by funext x; simp [RMap.locals]
@@ -126,12 +127,12 @@ theorem creachL_inv {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachL s st) :
   | fill c p x w hd hw hr _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.fill c p x w hd hw hr) ih.2.2⟩
   | evict c p x w _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.evict c p x w) ih.2.2⟩
 
-/-- Every step of the program with the lending lock has its run of the
+/-- Every step of the program with the hand-off lock has its run of the
 machine. -/
 theorem creachL_sim {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachL s st) (k : Fin n) (v : Nat) :
     ∃ st', CReachL (step progLend s k v) st' := by
   obtain ⟨hr, hA, -⟩ := creachL_inv h
-  obtain ⟨s', hr', he⟩ := lending_frame (test absAcquire absRelease) respects_lend hr
+  obtain ⟨s', hr', he⟩ := gate2_frame (test absAcquire absRelease) respects_lend hr
   rcases sim_step lmap sim_lend s k v with h1 | h2
   · exact ⟨st, CReachL.soft k v h VM.Reach.refl (by rw [h1]; exact hA)⟩
   · rw [he] at hA
@@ -140,8 +141,8 @@ theorem creachL_sim {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachL s st) (
     rw [h2, he, ← projS_step lmap respects_lmap]
     exact Abs.proj_lend.2 hA'
 
-/-- At the lending bodies: when `space_unmap_run` is about to return
-`head` (its pc's image is abstract 72: the return, and the lending
+/-- At the hand-off bodies: when `space_unmap_run` is about to return
+`head` (its pc's image is abstract 72: the return, and the hand-off
 release's instructions that map to it), each of the `n` frames of the
 run from `va` is in no CPU's TLB and in no table, and the chain from
 `head` through `vnext` is those frames, last first. -/
@@ -152,7 +153,7 @@ theorem unmap_clean_lend {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachL s 
       (∀ P i, st.mem P i ≠ some (.frame ((s.cpu k).l "va" + j)))) ∧
     chainOf s.g ((s.cpu k).l "head") ((s.cpu k).l "n") = runDown (s.cpu k).id ((s.cpu k).l "n") := by
   obtain ⟨hr, hA, hI⟩ := creachL_inv h
-  obtain ⟨s', hr', he⟩ := lending_frame (test absAcquire absRelease) respects_lend hr
+  obtain ⟨s', hr', he⟩ := gate2_frame (test absAcquire absRelease) respects_lend hr
   rw [he] at hA
   have hpc : (s'.cpu k).pc = 72 := by rw [← refines_pc lmap he k]; exact hp
   have hva : (s'.cpu k).l "va" = (s.cpu k).l "va" := (refines_local lmap he k (by decide)).symm
@@ -164,7 +165,7 @@ theorem unmap_clean_lend {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachL s 
   rw [← hva, ← hn, ← hhead, ← hid, chainOf_congr hnext]
   exact clean_of_abs (inv_reach hr') (Abs.proj_lend.1 hA) hI k hpc
 
-/-- At the lending bodies, the destroy: when `space_destroy` has
+/-- At the hand-off bodies, the destroy: when `space_destroy` has
 freed the user half (its pc's image is abstract 115, after
 `space_half_free`), the
 space's root, its table and every frame of its run are in no CPU's
@@ -176,7 +177,7 @@ theorem destroy_clean_lend {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachL 
     ∀ j, j < 4 →
       (∀ c p, ¬ st.tlb c p (.frame (pg (s.cpu k).id j))) ∧ (∀ P i, st.mem P i ≠ some (.frame (pg (s.cpu k).id j))) := by
   obtain ⟨hr, hA, hI⟩ := creachL_inv h
-  obtain ⟨s', hr', he⟩ := lending_frame (test absAcquire absRelease) respects_lend hr
+  obtain ⟨s', hr', he⟩ := gate2_frame (test absAcquire absRelease) respects_lend hr
   rw [he] at hA
   have hpc : (s'.cpu k).pc = 115 := by rw [← refines_pc lmap he k]; exact hp
   have hid : (s'.cpu k).id = (s.cpu k).id := by
@@ -185,17 +186,17 @@ theorem destroy_clean_lend {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachL 
   exact destroy_clean_of_abs (inv_reach hr') (Abs.proj_lend.1 hA) hI k hpc
 
 set_option maxRecDepth 8000 in
-/-- At the lending bodies, the trim: when `space_trim`'s
+/-- At the hand-off bodies, the trim: when `space_trim`'s
 cross-call has returned (its pc's image is abstract 219, the call of
 `space_tables_free` that gives the frame back), the table is in no
 CPU's TLB at any path, its own among them (the paging-structure
 entry), and no table names it. tlb.lean's `done_clean`, read off the
-program through the lending contract's map. -/
+program through the hand-off contract's map. -/
 theorem trim_clean_lend {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachL s st) (k : Fin n)
     (hp : lmap.φ (s.cpu k).pc = 219) :
     (∀ c p, ¬ st.tlb c p (.utab ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((s.cpu k).id + 1))) := by
   obtain ⟨hr, hA, hI⟩ := creachL_inv h
-  obtain ⟨s', hr', he⟩ := lending_frame (test absAcquire absRelease) respects_lend hr
+  obtain ⟨s', hr', he⟩ := gate2_frame (test absAcquire absRelease) respects_lend hr
   rw [he] at hA
   have hpc : (s'.cpu k).pc = 219 := by rw [← refines_pc lmap he k]; exact hp
   have hid : (s'.cpu k).id = (s.cpu k).id := by
@@ -215,7 +216,7 @@ theorem trim_clean_lend {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachL s s
 /-- info: 'VM.Space.creachL_sim' depends on axioms: [propext, choice, Quot.sound] -/
 #guard_msgs in #print axioms creachL_sim
 
-/-- At the lending bodies, the narrowing: when `space_protect` has
+/-- At the hand-off bodies, the narrowing: when `space_protect` has
 narrowed the run's first page and the cross-call has returned and the
 operation is done (its pc's image is abstract 182, the assignment of
 `old` after the flush), the table holds the page's frame with the
@@ -225,7 +226,7 @@ that permission lacks; for none, no pair at all (every cached pair is
 readable, tlb.lean's `cacheR`): the old permission is gone from every
 TLB before the widening, if any, and before `space_protect` returns.
 tlb.lean's `narrow_done_clean`, read off the program through the
-lending contract's map. -/
+hand-off contract's map. -/
 theorem narrow_clean_lend {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachL s st) (k : Fin n)
     (hp : lmap.φ (s.cpu k).pc = 182) :
     st.mem (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = some (.frame (pg (s.cpu k).id 0)) ∧
@@ -238,7 +239,7 @@ theorem narrow_clean_lend {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachL s
       ∀ c p, st.ownerOf (st.cr3 c) p = .user ((s.cpu k).id + 1) →
         ∀ w, ¬ st.cache c p (.frame (pg (s.cpu k).id 0)) w) := by
   obtain ⟨hr, hA, hI⟩ := creachL_inv h
-  obtain ⟨s', hr', he⟩ := lending_frame (test absAcquire absRelease) respects_lend hr
+  obtain ⟨s', hr', he⟩ := gate2_frame (test absAcquire absRelease) respects_lend hr
   rw [he] at hA
   have hpc : (s'.cpu k).pc = 182 := by rw [← refines_pc lmap he k]; exact hp
   have hid : (s'.cpu k).id = (s.cpu k).id := by

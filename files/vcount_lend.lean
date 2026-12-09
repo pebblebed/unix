@@ -1,14 +1,14 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import concurrency.adaptive_lending
+import concurrency.adaptive_gate2
 import files.vcount_inv
 
 /-!
 # files/vcount_lend.lean
 
 The joined count of files/vcount.lean, of the program with the
-LENDING acquire and release and vnode.c's own `vnode_put` inlined
-(`progLend`; PEB-1099, S4b): files/vcount_c.lean's four theorems,
-which are of the previous bodies, stated of the lending ones
+HAND-OFF acquire and release and vnode.c's own `vnode_put` inlined
+(`progLend`; PEB-1099, S4b; at the hand-off bodies since PEB-1144): files/vcount_c.lean's four theorems,
+which are of the previous bodies, stated of the hand-off ones
 (`vnode_count_lend`, `freed_unnamed_lend`, `named_live_lend`,
 `held_live_lend`) in the same statements, with this module's map
 for that one's.
@@ -16,9 +16,9 @@ for that one's.
 vcount_c.lean does not call by the lock's contract but by one of its
 own, of three calls: the lock's two and `vnode_put(f)`, whose
 abstract body is fscontext.lean's decrement and whose real one is
-vnode.c's. So the lending bodies' contract
-(concurrency/adaptive_lending.lean, `lendContract`) does not carry
-it, and this module has the three-call contract with the lending
+vnode.c's. So the hand-off bodies' contract
+(concurrency/adaptive_gate2.lean, `gate2Contract`) does not carry
+it, and this module has the three-call contract with the hand-off
 bodies (`vcLend`) and its one check (`vcLend_ok`: each of the three
 real bodies, as a program of its own, refines its abstract one; an
 evaluation over the three bodies and over no client). The client's
@@ -28,22 +28,23 @@ instruction of `progLend` is examined and no pc of it is named.
 
 As in vcount_c.lean the lock's bodies have two locals renamed, `w`
 and `m`, which vnode.lean also uses: a C function's locals are its
-own, the model's are the CPU's. Here both lending bodies are renamed
+own, the model's are the CPU's. Here both hand-off bodies are renamed
 (`rnS`), the acquire too, whether or not it has a local of either
 name. The renaming's five functions (`rn` to `rnS`) and `relink`
 say nothing of either lock; they are files/vcount_inv.lean's, which
 this module and vcount_c.lean both import.
 
 `test_inline_lend`: `progLend` is `testLend`, the test written with
-the lending bodies as they enter the contract, renamed, and
+the hand-off bodies as they enter the contract, renamed, and
 vnode.c's `vnode_put` relinked (vcount_c.lean's `test_inline` and
-`testC`, of the previous ones). The lending bodies are
-concurrency/lendlock2.lean's with their names made the lock's own,
-which concurrency/lendlock2_equiv.lean ties step for step to the
-program concurrency/lendlock2.c, the kernel's lock since the switch
-of PEB-1099, is printed from.
+`testC`, of the previous ones). The hand-off bodies are
+concurrency/gatelock2.lean's with their names made the lock's own
+(concurrency/adaptive_gate2.lean): the hand-off lock, which
+concurrency/gatelock2.c, the kernel's lock since the switch of
+PEB-1144, is printed from; the renaming is read, not tied step for
+step to that program as lendlock2's was.
 
-This module imports the lending leaf and files/vcount_inv.lean only:
+This module imports the hand-off leaf and files/vcount_inv.lean only:
 it reaches nothing of the previous bodies (tools/sealcheck.py) and
 changes no statement of vcount_c.lean. Sequential consistency only.
 -/
@@ -52,8 +53,8 @@ set_option warningAsError true
 
 namespace Files.Vc
 open Model Files.Join
-open Concurrency.Adaptive.Spec (absAcquire absRelease lendAcquire lendRelease lendAcquireMap lendReleaseMap
-  lendWords lendLocals)
+open Concurrency.Adaptive.Spec (absAcquire absRelease gate2Acquire gate2Release gate2AcquireMap gate2ReleaseMap
+  gate2Words gate2Locals)
 
 variable {n : Nat}
 
@@ -70,35 +71,35 @@ instructions, then stutters at the end. -/
 def putMapL : List Nat :=
   List.range putAbsL.size ++ List.replicate ((Vn.vnodePutS "f").size - putAbsL.size) putAbsL.size
 
-/-- The contract with the lending bodies: the lock's two calls, both
+/-- The contract with the hand-off bodies: the lock's two calls, both
 bodies renamed, and `vnode_put(f)`. -/
 def vcLend : Call.Contract :=
-  { privW := lendWords
-    privL := lendLocals.map rn
-    specs := [⟨absAcquire, rnS lendAcquire, lendAcquireMap⟩, ⟨absRelease, rnS lendRelease, lendReleaseMap⟩,
+  { privW := gate2Words
+    privL := gate2Locals.map rn
+    specs := [⟨absAcquire, rnS gate2Acquire, gate2AcquireMap⟩, ⟨absRelease, rnS gate2Release, gate2ReleaseMap⟩,
               ⟨putAbsL, Vn.vnodePutS "f", putMapL⟩] }
 
 set_option maxRecDepth 100000 in
 /-- **The three real bodies refine their abstract ones**, each as a
-program of its own: the lending acquire and release, as renamed
+program of its own: the hand-off acquire and release, as renamed
 here, and `vnode_put`'s. No instruction of this module's program is
 examined. -/
 theorem vcLend_ok : vcLend.ok = true := by decide +kernel
 
-/-- The program with the lending lock's bodies and vnode.c's
+/-- The program with the hand-off lock's bodies and vnode.c's
 `vnode_put` inlined. -/
 def progLend : List Instr := compile (vcLend.inline (test absAcquire absRelease)) 0
 
-/-- vcount.lean's test over the lending bodies, as vcount_c.lean's
+/-- vcount.lean's test over the hand-off bodies, as vcount_c.lean's
 `testC` is over the previous ones. -/
 def testLend : Stmt :=
   .seq Concurrency.Adaptive.initCpu
   (.«while» .tt (.seq (.assign "f" (.lit 0)) (.seq (.choose "side" (.lit 2))
      (.ite (.eq (.var "side") (.lit 0)) (bodyOf Vn.test)
-       (relink (bodyOf (Fsc.test (rnS lendAcquire) (rnS lendRelease))))))))
+       (relink (bodyOf (Fsc.test (rnS gate2Acquire) (rnS gate2Release))))))))
 
 set_option maxRecDepth 100000 in
-/-- The program with the lending bodies is the abstract one with
+/-- The program with the hand-off bodies is the abstract one with
 each call of a callee made the call of its real body. -/
 theorem test_inline_lend : vcLend.inline (test absAcquire absRelease) = testLend := by
   decide +kernel
@@ -109,7 +110,7 @@ abbrev lmap : RMap := vcLend.rmap (test absAcquire absRelease)
 
 set_option maxRecDepth 100000 in
 /-- The joined program's instructions read nothing that is the
-lock's own, the lending bodies' names among them: the one pass the
+lock's own, the hand-off bodies' names among them: the one pass the
 contract asks, which does not depend on the pc map. -/
 theorem respects_keep : respects (vcLend.rmapOf id) progA = true := by rw [progA_eq]; decide +kernel
 
@@ -119,12 +120,12 @@ theorem respects_lend : respects lmap progA = true := by
   unfold respects
   exact congrArg _ (funext fun ins => Call.readsKept_phi (vcLend.rmapOf id) (vcLend.phi _) ins)
 
-/-- The program with the lending bodies refines the one over the
+/-- The program with the hand-off bodies refines the one over the
 specification, by the contract. -/
 theorem sim_lend : simOK lmap progLend progA = true :=
   vcLend.simOK_inline vcLend_ok (test absAcquire absRelease) respects_lend
 
-/-! ## The theorems, of the program with the lending lock -/
+/-! ## The theorems, of the program with the hand-off lock -/
 
 /-- Every state it reaches is, through the map, one the proof
 covers. -/
@@ -229,7 +230,7 @@ theorem cb_eq_lend {s s' : Sys n} (hw : ∀ w i, lmap.keepW w = true → s.g w i
     (hk : lmap.keepW w = true) (x m : Nat) : countBelow s.g w x m = countBelow s'.g w x m :=
   countBelow_congr m (fun j _ => hw w j hk)
 
-/-- A vnode's count is its references, in the program with the lending
+/-- A vnode's count is its references, in the program with the hand-off
 lock: the filesystems' own, the contexts' root and current-directory
 words naming it, the open files' words, the mounts' root and covered
 words, and what the CPUs hold. -/

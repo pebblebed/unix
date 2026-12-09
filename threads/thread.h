@@ -87,7 +87,7 @@ struct thread {
     /* Guard: the chain lock of the turnstile the thread is enrolled
      * on; concurrency/turnstile.h. */
     struct thread *tsnext;
-    /* The lending lock's words (concurrency/lendlock2.c). tsprev:
+    /* The adaptive lock's words (concurrency/gatelock2.c). tsprev:
      * the queue by level is doubly linked, so that a sleeper can be
      * moved. on: the lock the thread is enrolled on, ADAPTIVE_NONE
      * none. tpri: its level on that turnstile. Guard of the three:
@@ -95,7 +95,7 @@ struct thread {
      * wake, a locked add by the thread itself. tchain: the chain it
      * last set out under, stored by the thread and read by a walker
      * under that chain's lock or none (concurrency/lendlock2.lean,
-     * P2, P3). All five are 0 at birth, the proofs' initial state;
+     * P2, P3, which gatelock2.lean keeps). All five are 0 at birth, the proofs' initial state;
      * at recycling four are zeroed and ep is KEPT
      * (threads/thread_alloc_unit.c, thread_unit_reset), as the
      * model's `recycle` keeps it: a walker compares two readings of
@@ -105,6 +105,13 @@ struct thread {
     uint64_t tpri;
     uint64_t ep;
     uint64_t tchain;
+    /* The hand-off lock's "has lost" (concurrency/gatelock2.c): 1 if
+     * the thread has lost the gate in its present acquire. Stored by
+     * the thread under its lock's chain before it enrols, read by
+     * the release that pops it under the same chain, which hands it
+     * the gate if it has lost. Any value at birth: it is read only
+     * after the thread's own store (gatelock2.lean, `lost`). */
+    uint64_t lost;
     /* The turnstile this thread owns (NULL: the one born with it).
      * Guard: the thread while running; the chain lock while it is
      * enrolled, when a waker hands it one. */

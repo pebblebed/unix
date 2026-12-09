@@ -6,15 +6,15 @@ import vm.cow_ref_tlb
 # vm/cow_tlb_lend.lean
 
 vm/cow_tlb.lean's link to the TLB machine, of the program with the
-LENDING acquire and release inlined (vm/cow_lend.lean's `progLend`;
-PEB-1099, S4b): vm/cow_ref_tlb.lean's `CReachC`, `creachC_sim` and
+HAND-OFF acquire and release inlined (vm/cow_lend.lean's `progLend`;
+PEB-1099, S4b; at the hand-off bodies since PEB-1144): vm/cow_ref_tlb.lean's `CReachC`, `creachC_sim` and
 `share_clean_c`, which are of the previous bodies, stated of the
-lending ones (`CReachL`, `creachL_sim`, `share_clean_lend`) in the
-same statements, with the lending contract's map for the previous
+hand-off ones (`CReachL`, `creachL_sim`, `share_clean_lend`) in the
+same statements, with the hand-off contract's map for the previous
 one.
 
 This module reaches both pairs of bodies, and is named for it in
-tools/sealcheck.allow (kind carry). The lending ones it reaches
+tools/sealcheck.allow (kind carry). The hand-off ones it reaches
 through vm/cow_lend.lean. The previous ones it reaches only because
 the two lemmas `share_clean_lend` stands on, `cached_write_of` and
 `share_clean_of`, which are of the program over the lock's
@@ -34,7 +34,7 @@ open Model Concurrency.Adaptive.Spec
 
 variable {n : Nat} {s : Sys n}
 
-theorem phi_zero_lend : lmap.φ 0 = 0 := lendContract.phi_zero lendContract_ok _
+theorem phi_zero_lend : lmap.φ 0 = 0 := gate2Contract.phi_zero gate2Contract_ok _
 
 /-- `Abs` reads only kept words, pcs and kept locals. -/
 theorem Abs.proj_lend {s : Sys n} {st : St CPage Nat (Fin n)} : Abs (lmap.projS s) st ↔ Abs s st := by
@@ -59,7 +59,7 @@ theorem Abs.proj_lend {s : Sys n} {st : St CPage Nat (Fin n)} : Abs (lmap.projS 
   · intro hA
     exact hA.stutter hpte (fun v _ => hprm v) hcr hdet hop (fun c _ => ⟨hS c, hva c⟩)
 
-/-- The program with the lending lock and the machine, each stepping:
+/-- The program with the hand-off lock and the machine, each stepping:
 vm/cow_tlb.lean's `CReach` with `progLend`. -/
 inductive CReachL : Sys n → St CPage Nat (Fin n) → Prop
   | start : CReachL (init n) (absOf (init n) (fun _ _ _ _ => False))
@@ -78,7 +78,7 @@ theorem absS_init_lend : lmap.absS (init n) = init n := by
   · funext c; simp only [RMap.absS, RMap.abs, init, phi_zero_lend, hl]
   · funext t; simp only [RMap.absS, RMap.absT, init, phi_zero_lend, hl]
 
-/-- Along every combined trace the program with the lending lock is
+/-- Along every combined trace the program with the hand-off lock is
 reachable, the
 machine's state is its abstraction's, and the machine's invariant
 holds. -/
@@ -92,7 +92,7 @@ theorem creachL_inv {s : Sys n} {st : St CPage Nat (Fin n)} (h : CReachL s st) :
   | fill c p x w hd hw hr _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.fill c p x w hd hw hr) ih.2.2⟩
   | evict c p x w _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.evict c p x w) ih.2.2⟩
 
-/-- Every step of the program with the lending lock has its run of the
+/-- Every step of the program with the hand-off lock has its run of the
 machine. -/
 theorem creachL_sim {s : Sys n} {st : St CPage Nat (Fin n)} (h : CReachL s st) (k : Fin n) (v : Nat) :
     ∃ st', CReachL (step progLend s k v) st' := by
@@ -107,7 +107,7 @@ theorem creachL_sim {s : Sys n} {st : St CPage Nat (Fin n)} (h : CReachL s st) (
     exact Abs.proj_lend.2 hA'
 
 /-- No write through a stale entry once the protect has returned, of
-the program with the lending lock: when the share is about to count
+the program with the hand-off lock: when the share is about to count
 its new reference (its pc's image under the map is abstract 69, after
 the write-protect and its cross-call), no CPU of any space holds a
 cached pair for the entry that allows writing. -/

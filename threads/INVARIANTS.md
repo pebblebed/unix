@@ -124,19 +124,20 @@ interrupt thread is not in it. The eight:
     waker's hand; `listed_in_wait`: a thread on a list is in its own
     wait. Whatever record a kick is handed, the thread it wakes is
     one it found on a list under that list's lock.
-  the turnstile's (concurrency/lendlock2.c, turnstile_wakeone;
+  the turnstile's (concurrency/gatelock2.c, turnstile_wakeone;
     emitted), which is the adaptive lock's. SINCE THE LENDING
     SWITCH (Linear PEB-1099, 2026-12-04) the kernel's turnstile
-    is the lending lock's, by priority level, and what is proved
-    of ITS wake is concurrency/lendlock2_sleep.lean's `popped`
+    is by priority level, the hand-off lock's since PEB-1144
+    (2026-12-09), and what is proved
+    of ITS wake is concurrency/gatelock2_sleep.lean's `popped`
     (the thread a release has popped is in its sleep loop on the
     popper's lock, BLOCKED) and `asleep_above` (a thread whose
     `on` word names a lock is in its own block on that lock),
-    with lendlock2_lists.lean's `wake_finds_blocked`: under
+    with gatelock2_lists.lean's `wake_finds_blocked`: under
     sequential consistency, on at most 8 CPUs, and not said in
     one statement of the discipline's shape (that no other waker
     has the thread in hand is the chain lock's exclusion,
-    lendlock2_step.lean's chain_exclusive, read beside them). The
+    gatelock2_step.lean's chain_exclusive, read beside them). The
     two statements this line stood on before,
     concurrency/turnstile_wakers.lean's `wake_takes_one` and
     `queued_in_block`, are of the first-in-first-out turnstile
@@ -634,7 +635,7 @@ nothing checks the table against the code):
     sched_init                            preemption off; boot
   concurrency/xcall.c, xcall_prims.h,   preemption off (the      safe
     xcall_handlers.c                      call), masked (stubs)
-  concurrency/lendlock2.c's turnstile   the chain's core lock    safe
+  concurrency/gatelock2.c's turnstile   the chain's core lock    safe
     and walk (current, block_lock)        held: preemption off
   scheduler/sleepq.c block_lock store   the queue's core lock    safe
                                           held
@@ -663,7 +664,7 @@ nothing checks the table against the code):
     (t = current)                         is taken                 mended
   hal/fpu_image.c copy_in_fpu, hal/     system calls             RACY,
     fpu.c fpu_area_init, fpu_area_copy                             mended
-  concurrency/lendlock2.c               thread context, nothing  RACY,
+  concurrency/gatelock2.c               thread context, nothing  RACY,
     adaptive_acquire (me, self),          held                     mended
     adaptive_chain (current)
 
@@ -691,6 +692,7 @@ has shown one. Mended means the read is thread_self() (or, for the
 count, masked) as of 2026-11-12; scheduler/sleepq.c's is the
 generator's spelling of `current[cpu]` (sleepq_gen.lean), the model
 unchanged. The adaptive lock's is its generator's spelling too
-(concurrency/lendlock2_gen.lean since the lending switch,
-PEB-1099: `current[me]` and `current[cpu]` print as thread_self()
+(concurrency/gatelock2_gen.lean since the hand-off switch,
+PEB-1144, as lendlock2_gen.lean's did: `current[me]` and
+`current[cpu]` print as thread_self()
 in the acquire, the chain's function, the block and the wake).

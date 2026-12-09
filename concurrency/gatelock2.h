@@ -1,11 +1,11 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
-/* The lending lock's C, concurrency/lendlock2.c, generated from
- * concurrency/lendlock2.lean (concurrency/INVARIANTS.md, "The
- * adaptive lock's contract", WHAT THE LENDING FAMILY GUARANTEES;
- * Linear PEB-1099): the kernel's adaptive lock since the lending
+/* The hand-off lock's C, concurrency/gatelock2.c, generated from
+ * concurrency/gatelock2.lean (concurrency/INVARIANTS.md, "The
+ * adaptive lock's contract", WHAT THE HAND-OFF FAMILY GUARANTEES;
+ * Linear PEB-1144): the kernel's adaptive lock since the hand-off
  * switch. Its callers' header is adaptive.h (adaptive_acquire,
  * adaptive_release) and its turnstile's turnstile.h; this one is
- * what lendlock2.c itself is compiled against, with the functions
+ * what gatelock2.c itself is compiled against, with the functions
  * no other object calls. */
 #pragma once
 #include <stdint.h>
@@ -24,6 +24,10 @@ _Static_assert(LEND_LEVELS == NPRIO, "a list for each priority level");
 /* No lock: the `on` word of a thread enrolled on none. */
 #define ADAPTIVE_NONE ((struct adaptive *)0)
 
+/* How often a thread that has not lost may find the gate's holder
+ * running and pause before it enrols: gatelock2.lean's SPIN_MAX. */
+#define ADAPTIVE_SPIN_MAX 3
+
 /* Chain lock of l held; p <= NPRIO. The best waiting level of l if
  * it is better than p (a lower number), else p: a scan of the level
  * heads below p. */
@@ -34,7 +38,7 @@ uint64_t turnstile_best(struct adaptive *l, uint64_t p);
 void turnstile_change_pri(struct adaptive *l2, struct thread *o, uint64_t p);
 
 /* A lock's chain is its class's, counted from 1: lendlock2.lean's
- * `cls + 1`. Sixteen classes, sixteen chains (the assert below), so
+ * `cls + 1`, which gatelock2.lean keeps. Sixteen classes, sixteen chains (the assert below), so
  * chain indexes ascend with the classes (adaptive.h, enum
  * adaptive_class), and the next class fails the assert. The two
  * ways on. Share a class between locks no thread holds two of, as
@@ -45,7 +49,7 @@ void turnstile_change_pri(struct adaptive *l2, struct thread *o, uint64_t p);
  * sq_head, sq_tail, each NSLEEPQ + 1 words or locks);
  * sleepq_index's modulus, so which queue a wait channel hashes to;
  * and lockorder.c's test that a core lock is a sleep queue's, by
- * the table's bounds. No proof fixes sixteen: the lending lock's
+ * the table's bounds. No proof fixes sixteen: the hand-off lock's
  * theorems are of 3 classes (concurrency/INVARIANTS.md, "Priority
  * is lent": the model's ADAPTIVE_CHAIN_END is 4, this one 17), and
  * INTR_OFF_MAX has no term in NSLEEPQ. ADAPTIVE_CHAIN_END is one
@@ -69,8 +73,9 @@ uint64_t adaptive_chain_of(struct adaptive *l);
  * lock only above its own. */
 uint64_t adaptive_chain_asleep(struct thread *o, struct adaptive *l);
 
-/* Chain lock of l held; the caller enrolled on l at level p. Lends
- * through l's holder, and through a holder that is itself asleep to
+/* Chain lock of l held; the caller enrolled on l at level p, or a
+ * release that lost its retake of the gate, at p = NPRIO. Lends
+ * through l's gate holder (else the thread l's record names), and through a holder that is itself asleep to
  * the holder of the lock that one waits for, while the level is
  * better than what is there. At most one chain lock beside l's is
  * held at a time, above l's, and none on return. */

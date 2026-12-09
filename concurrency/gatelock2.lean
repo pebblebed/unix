@@ -9,9 +9,13 @@ EVERY POP IS MADE WITH THE GATE IN HAND (Linear PEB-1144; decided by
 the owner, 2026-12-04: "the release's second look retakes the gate
 before any pop, and a release that loses the retake returns its loan
 and walks the chain from the gate's thread, as an enroller does").
-A twin beside concurrency/gatelock.lean, whose family stays whole
-until this one's is proved, and of concurrency/lendlock2.lean, the
-kernel's lock. A model: it emits nothing and nothing calls it.
+Written as a twin of concurrency/gatelock.lean (the first gate
+lock, deleted at the switch) beside concurrency/lendlock2.lean.
+THE KERNEL'S ADAPTIVE LOCK since the hand-off switch (owner's GO,
+2026-12-09): concurrency/gatelock2_gen.lean prints
+concurrency/gatelock2.c from this file's terms. Where this page
+says "gatelock.lean's" it names that deleted lock (git history
+before the switch).
 
 A CHECKPOINT. This file states the program, its listing (`prog_eq`,
 598 instructions), the words it stores plainly (`prog_storeKinds`)
@@ -185,8 +189,10 @@ def block : Stmt := .block (seqs [
 
 /-! ## The wake -/
 
-/-- `more = turnstile_wakeone(l)`: chain lock of `l` held; `hg` says
-whether the caller still has the gate. The loan is given back
+/-- `more = turnstile_wakeone(l, hg)`: chain lock of `l` held; `hg`
+says whether the caller still has the gate (in the C a parameter,
+the release's local passed in; the release reads only `more` after
+the call). The loan is given back
 first. A caller without the gate then tries to take it back, by one
 compare-and-swap from THREAD_NONE to itself. With the gate: the pop
 of concurrency/gatelock.lean's wake, and the gate's hand-off after
@@ -307,7 +313,7 @@ def releaseWith (wk : Stmt) : Stmt :=
       .skip,
     chainEnrol "b" "l",
     chainAcquire "b",
-    .call "more = turnstile_wakeone(l)" wk,
+    .call "more = turnstile_wakeone(l, hg)" wk,
     .ite (.eq (.var "more") (.lit 0)) (.xchg "_" (waitersOf (.var "l")) (.lit 0)) .skip,
     chainRelease "b"])
 

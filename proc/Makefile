@@ -132,7 +132,7 @@ exitmark.o: exitmark.c exitmark_prims.h proc.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(NGEN): mm.lean mm_inv.lean mm_step.lean mm_w1.lean mm_w2.lean mm_w3.lean mm_w4.lean mm_thm.lean \
-         mm_c.lean mm_lend.lean mm_gen.lean $(ROOT)/concurrency/adaptive_lending.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
+         mm_c.lean mm_lend.lean mm_gen.lean $(ROOT)/concurrency/adaptive_gate2.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
          $(ROOT)/model/Tactics.lean $(ROOT)/model/Cut.lean $(ROOT)/model/Count.lean \
          $(ROOT)/model/Refine.lean $(ROOT)/model/TSO.lean \
          $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \

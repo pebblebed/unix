@@ -421,28 +421,28 @@ Who takes what from here.
   `LendingOwes.lent` (the same file) reads: while a lock has a
   sleeper and a holder off its CPU and able to run, the holder is
   claimed within lendD R T, R the threads able to run at or above
-  the best sleeper's effective priority. What is proved of the
-  lending lock (concurrency/adaptive_lending.lean, lending_lent) is
-  of the lock's own program, in which this loop is not: the lending
-  protocol's steps to lend the holder at least the best sleeper's
-  level, then the holder's own step back to RUNNING; R and T are in
-  no term of the bound (concurrency/INVARIANTS.md, "The adaptive
-  lock's contract"). From here it can take: the claim within
+  the best sleeper's effective priority. It was proved of the
+  lending lock's own program (lending_lent, deleted with that lock
+  at the hand-off switch, PEB-1144), in which this loop is not, and
+  is OWED of the hand-off lock the kernel runs since (PEB-1192;
+  concurrency/INVARIANTS.md, "The adaptive lock's contract"). From
+  here it can take: the claim within
   LIVE_MAX n T of the head of the best list (above); a pop of a
   thread queued at a level within PRIO_MAX n TS R A, nothing below
   that level counted (whole4_prio.lean, prio_bounded); and that the
   enqueue files a thread at the level its counts say, read under the
-  queue's lock (runqueue3_thm.lean, runqueue3_lent.lean). JOINED
-  SINCE PEB-1138, under a stated interface that is ASSUMED:
-  concurrency/adaptive_lending_join.lean's lending_joined adds the
-  lock's bound to prio_bounded's over a joint run in which the
-  holder's return is taken only with the pop of its thread; the
-  interface is the structure JoinAssumes (the return is the pop,
-  ctx_switch; the holder's thread queued at the level lent,
-  sched_requeue_lent; the tick and the counts R and A), listed with
-  what is left in "A thread is popped within a bound of its level
-  and better" below and in concurrency/INVARIANTS.md, "The adaptive
-  lock's contract". It CANNOT
+  queue's lock (runqueue3_thm.lean, runqueue3_lent.lean). The
+  lending lock's bound was JOINED to prio_bounded's (PEB-1138,
+  lending_joined) over a joint run in which the holder's return is
+  taken only with the pop of its thread, under an interface ASSUMED
+  (JoinAssumes: the return is the pop, ctx_switch; the holder's
+  thread queued at the level lent, sched_requeue_lent; the tick and
+  the counts R and A); that join was deleted with the lending lock,
+  and the hand-off lock has none yet (PEB-1142). The scheduler's
+  side of it stands (whole4_prio_from.lean: prio_bounded_from,
+  queued_reached); what is left is in "A thread is popped within a
+  bound of its level and better" below and in
+  concurrency/INVARIANTS.md, "The adaptive lock's contract". It CANNOT
   yet take the requeue beside the pass (whole3_q's family is of
   runqueue2.lean's sched_requeue, a model's: no C is printed from
   it): that lemma was the lending
@@ -737,35 +737,29 @@ sched TS keeps a budget of 0, so (p + 2) * (LIVE_MAX n TS + 1) holds
 there with no hypothesis on arrivals. prio_fair: where every CPU
 steps in every F steps, the thread leaves its queue within
 F * PRIO_MAX n TS R A steps of all CPUs. prio_bounded_from
-(concurrency/adaptive_lending_join.lean): from ANY state the model
+(scheduler/whole4_prio_from.lean): from ANY state the model
 reaches from init under some boot budget A0, the bound is PRIO_MAX
 with the budget REMAINING at that state; no other condition is asked
-of the past. JOINED to the lending lock (PEB-1138; "Who takes what
-from here", at the head of these Guarantees): lending_joined adds
-this bound to the lock's `lent`, over a joint run of the two
-programs in which the holder's return is taken only together with
-the pop of its thread. The bound follows from a stated interface;
-the interface is not derived. ASSUMED, the fields of the structure
-JoinAssumes: (H1) the holder's return is this loop's pop of its
-thread (ctx_switch); (H2) while the lock waits for its holder, the
-holder's thread is `PrioQueued` on (qOf d pin, lvl)
-(sched_requeue_lent, requeue_moves); (H3) lvl is at least as good as
-the holder's effective priority; (H4) the state is reached under
-schedPrio, and when the thread is found queued the budget remaining
-is at most A and `ahead` at most R. What the kernel needs since
-PEB-1137's fix, beyond the model: the tick asks for a pass only for
-a strictly better queued level, or at a slice's end, so the bound is
-the kernel's only while no thread of a strictly better level than
-lvl is RUNNING on d; a hypothesis on the kernel's side, no field in
-Lean, and not counted in A. For a stealable thread `ahead` counts
-all of d's pinned queue, lower levels included, so "no thread below
-the sleeper is counted" holds for pin = true only
-(lending_joined_pinned). NOT in the join: the requeue's stretch,
-from the lender's store of the loan to the holder's thread standing
-on the FIFO of the level lent (sched_requeue_lent, runqueue3.lean:
-requeue_moves, requeue_section_bounded); (H2) and (H3) assume its
-result, and closing it takes runqueue3's program as a third side of
-the joint run with a second joined step. Nor is
+of the past. It was JOINED to the lending lock's `lent` (PEB-1138,
+lending_joined, deleted with that lock at the hand-off switch,
+PEB-1144; "Who takes what from here", at the head of these
+Guarantees) over a joint run of the two programs in which the
+holder's return is taken only together with the pop of its thread,
+from an interface ASSUMED (JoinAssumes, H1 to H4: the return is the
+pop; the holder's thread queued at the level lent; that level as
+good as its effective priority; paced, with the budget remaining at
+most A and `ahead` at most R). The hand-off lock has no `lent` in
+steps yet and no join (PEB-1192, PEB-1142). What the kernel needs
+since PEB-1137's fix, beyond the model: the tick asks for a pass
+only for a strictly better queued level, or at a slice's end, so
+the bound is the kernel's only while no thread of a strictly better
+level is RUNNING on the CPU; and for a stealable thread `ahead`
+counts all of the CPU's pinned queue, lower levels included. NOT in
+any join: the requeue's stretch, from the lender's store of the
+loan to the holder's thread standing on the FIFO of the level lent
+(sched_requeue_lent, runqueue3.lean: requeue_moves,
+requeue_section_bounded); closing it takes runqueue3's program as a
+third side of the joint run with a second joined step. Nor is
 this "Preemption is bounded" below: it bounds the pop of a queued
 thread, not when the thread a CPU runs gives way to it.
 Of the kernel since 2026-12-02 (PEB-1137) the bound is given to a
@@ -1108,14 +1102,16 @@ finds it changed and writes nothing, runqueue3_zero.lean,
 requeue_zero); and that the mark is this CPU's alone, written in a
 pass or masked. LEND_BACK_MAX is 1 since 2026-12-09, the owner's
 figure, per wait for a CPU: a second loan taken back from a thread
-in one stay is a panic. WHAT STANDS BEHIND THE 1. Of the hand-off
-lock, a theorem: others take a loan back from a thread at most once
-while it takes no step (concurrency/gatelock2_waive.lean,
-backs_once), and a queued thread takes none. OF THE LOCK THE KERNEL
-RUNS, the lending lock without hand-off, NOTHING IS PROVED of the
-count: there 1 is a measurement with a margin of one and the
-kernel's statement that it will not run past it, until the hand-off
-lock is switched in. Measured, the reporter's line (boot word
+in one stay is a panic. WHAT STANDS BEHIND THE 1. Of the lock the
+kernel runs since the hand-off switch (PEB-1144, 2026-12-09), a
+theorem of the model it is printed from: others take a loan back
+from a thread at most once while it takes no step
+(concurrency/gatelock2_waive.lean, backs_once), and a queued thread
+takes none; under sequential consistency, on at most 8 CPUs and 3
+locks, as every theorem of that lock (concurrency/INVARIANTS.md,
+"The adaptive lock's contract"). Before the switch, of the lending
+lock without hand-off, 1 was a measurement with a margin of one.
+Measured on that lock, the reporter's line (boot word
 "lendback"), a figure of stays that have ENDED (a thread still
 queued when the line is printed is not in it): on the adaptive
 locks' own loans, 0 in 22 boots of 22 when the count was built (20
@@ -1128,7 +1124,8 @@ lend_back_panic; the word sched_loans_by_hand, set by the boot word
 as not the locks'. The boot test's "lendback" cases
 (test/boot/run.sh) boot the locks' own loans under the live limit:
 a second loan taken back fails them by the panic, and the
-reporter's figure is checked to be at most 1.
+reporter's figure is checked to be at most 1 (a run of the
+kernel; the theorem is of the model).
 A releaser reschedules. A running thread is on no list, so
 lend_changed has nothing to requeue when a thread gives back a
 level it was lent; its level may have fallen below a thread's that
@@ -1180,9 +1177,9 @@ are inside that hold, once for each requeue of the walk that
 answers 0, in no masked stretch: INTR_OFF_MAX does not move. No
 bound of a chain lock's hold is restated for it here, and none
 covers it. The walk's section bound (concurrency/
-lendlock2_bound.lean, tenure_bounded: LEND_SECTION_MAX) counts
-lend_changed as ONE step, a primitive of lendlock2.lean's listing
-at its six sites; the body the kernel runs there, sched_relevel
+gatelock2_bound.lean, tenure_bounded: LEND_SECTION_MAX) counts
+lend_changed as ONE step, a primitive of gatelock2.lean's listing
+at its nine sites (gatelock2_ws.lean, call_pcs); the body the kernel runs there, sched_relevel
 with sched_requeue_lent's wait and section and this look, is in no
 count. That bound is owed (Linear PEB-1187). Against this listing
 it must count, at each lend_changed, the requeue's call (for the
@@ -1279,7 +1276,7 @@ sched_mark_runner, "A runner the requeue cannot reach" above,
 trusted and best effort; the tick remains the rule);
 and an IDLE CPU, whose tick asks for nothing whatever is queued
 (the case above). THE KNOWN WAY THE STATE ARISES in the lock itself
-(concurrency/lendlock2.c, read; not made on purpose by any test):
+(concurrency/gatelock2.c, read; not made on purpose by any test):
 a borrower B, lent through a lock it holds, releases; between its
 exchange of the owner word and its taking of the chain lock to give
 the loan back, a barger takes the lock and a third thread blocks on
@@ -1290,8 +1287,8 @@ nothing, so the arm that would have marked B's own CPU never runs.
 (A waive of a WOKEN thread's loan changes no level: the woken
 thread is the best waiter, lent the next best's level, no better
 than its own.) Three threads in a window of a few instructions of
-a release. How often: in the lock's simulator
-(concurrency/lendlock2_sim.py, waive_rel) 109 of 120 waives in 40
+a release. How often: in the lending lock's simulator (deleted
+with that lock at the hand-off switch; waive_rel) 109 of 120 waives in 40
 runs fell on a thread inside its own release, 19 008 acquisitions:
 a rate of that simulator's schedule, which says the window is
 entered and not how often a machine enters it. Since PEB-1099's S6

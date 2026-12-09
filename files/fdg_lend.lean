@@ -1,18 +1,18 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import concurrency.adaptive_lending
+import concurrency.adaptive_gate2
 import files.fdg_vinv
 
 /-!
 # files/fdg_lend.lean
 
 files/fdg_vinv.lean's theorems of the growing descriptor table, of the
-program with the LENDING acquire and release inlined (`progLend`;
-PEB-1099, S4b), carried from the program over the lock's specification
-by the lending bodies' contract (concurrency/adaptive_lending.lean,
-`lending_frame`), as files/fdg_cinv.lean carries them to the previous
+program with the HAND-OFF acquire and release inlined (`progLend`;
+PEB-1099, S4b; at the hand-off bodies since PEB-1144), carried from the program over the lock's specification
+by the hand-off bodies' contract (concurrency/adaptive_gate2.lean,
+`gate2_frame`), as files/fdg_cinv.lean carries them to the previous
 bodies. One pass over the abstract program (`respects_lend`: it reads
-nothing that is the lock's own, the lending bodies' names among them);
-no instruction of the program with the lending bodies is examined, and
+nothing that is the lock's own, the hand-off bodies' names among them);
+no instruction of the program with the hand-off bodies is examined, and
 no pc of it is named by its number: a site is said through the
 contract's map (`lmap`).
 
@@ -20,18 +20,19 @@ One statement differs in form from files/fdg_cinv.lean's. `c_view_lend`
 says the words that are the same in the logical program's state are
 the kept ones that are neither a table's logical word (`isL`) nor a
 storage's (`isP`); fdg_cinv.lean's `c_view` has no `isL` clause
-because its map does not keep the three logical words. The lending
+because its map does not keep the three logical words. The hand-off
 contract's map keeps every word but the lock's own, so the clause is
 written here; what is claimed of the other words is the same.
 
-`test_inline_lend`: `progLend` is the test written with the lending
-bodies as they enter the contract (`lendAcquire`, `lendRelease`:
-concurrency/lendlock2.lean's with their names made the lock's own,
-which concurrency/lendlock2_equiv.lean ties step for step to the
-program concurrency/lendlock2.c, the kernel's lock since the switch
-of PEB-1099, is printed from).
+`test_inline_lend`: `progLend` is the test written with the hand-off
+bodies as they enter the contract (`gate2Acquire`, `gate2Release`:
+concurrency/gatelock2.lean's with their names made the lock's own
+(concurrency/adaptive_gate2.lean): the hand-off lock, which
+concurrency/gatelock2.c, the kernel's lock since the switch of
+PEB-1144, is printed from; the renaming is read, not tied step for
+step to that program as lendlock2's was).
 
-This module imports the lending leaf and the abstract program only:
+This module imports the hand-off leaf and the abstract program only:
 it reaches nothing of the previous bodies (tools/sealcheck.py) and
 changes no statement of files/fdg_cinv.lean, which is the theorem
 of the previous lock. Sequential consistency only:
@@ -44,29 +45,29 @@ namespace Files.Fdg
 open Model Concurrency.Adaptive.Spec
 variable {n : Nat}
 
-/-- The program with the lending lock's bodies inlined. -/
-def progLend : List Instr := compile (lendContract.inline (test true absAcquire absRelease)) 0
+/-- The program with the hand-off lock's bodies inlined. -/
+def progLend : List Instr := compile (gate2Contract.inline (test true absAcquire absRelease)) 0
 
 set_option maxRecDepth 100000 in
-/-- The program with the lending bodies is the abstract one with
-each call of the lock made the call of its lending body. -/
-theorem test_inline_lend : lendContract.inline (test true absAcquire absRelease) = test true lendAcquire lendRelease := by
+/-- The program with the hand-off bodies is the abstract one with
+each call of the lock made the call of its hand-off body. -/
+theorem test_inline_lend : gate2Contract.inline (test true absAcquire absRelease) = test true gate2Acquire gate2Release := by
   decide +kernel
 
-/-- The lending contract's map for this program: every word and local
+/-- The hand-off contract's map for this program: every word and local
 but the lock's own kept, the pc map constructed from the statement. -/
-abbrev lmap : RMap := lendContract.rmap (test true absAcquire absRelease)
+abbrev lmap : RMap := gate2Contract.rmap (test true absAcquire absRelease)
 
 set_option maxRecDepth 100000 in
 /-- The program's instructions read nothing that is the lock's own,
-the lending bodies' names among them: the one pass the lending
-contract asks (concurrency/adaptive_lending.lean, `lending_client`). -/
-theorem respects_lend : respects lendKeep progP = true := by decide +kernel
+the hand-off bodies' names among them: the one pass the hand-off
+contract asks (concurrency/adaptive_gate2.lean, `gate2_client`). -/
+theorem respects_lend : respects gate2Keep progP = true := by decide +kernel
 
-/-- The program with the lending bodies refines_lend the one over the
+/-- The program with the hand-off bodies refines_lend the one over the
 specification, by the contract. -/
 theorem sim_lend : simOK lmap progLend progP = true :=
-  lending_client (test true absAcquire absRelease) respects_lend
+  gate2_client (test true absAcquire absRelease) respects_lend
 
 
 /-! ## The theorems, read off the concrete program -/
@@ -76,7 +77,7 @@ the program over the lock's specification reaches. -/
 theorem refines_lend {s : Sys n} (h : Reach progLend (init n) s) :
     ∃ sP, Reach progP (init n) sP ∧ (∀ w i, lmap.keepW w = true → s.g w i = sP.g w i) ∧
       ∀ c, lmap.abs (s.cpu c) = lmap.proj (sP.cpu c) := by
-  obtain ⟨s', hr, he⟩ := lending_frame (test true absAcquire absRelease) respects_lend h
+  obtain ⟨s', hr, he⟩ := gate2_frame (test true absAcquire absRelease) respects_lend h
   exact ⟨s', hr, fun w i hw => refines_word lmap he hw i, fun c => congrArg (fun t => t.cpu c) he⟩
 
 /-- **The concrete program through its tables.** Every state it

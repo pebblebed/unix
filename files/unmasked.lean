@@ -48,9 +48,9 @@ proved of (`prog`: every operation the module emits, the lock
 through its specification) and, where the module has it, of the
 listing with the previous lock's real bodies inlined (`progC`;
 files/unmasked_lend.lean has the two listings with the kernel's,
-the lending ones). A lock's own two bodies have it on the lock's
-side (concurrency/adaptive_lending.lean, `lending_acquire_unmasked`
-and `lending_release_unmasked`, of the kernel's;
+the hand-off ones). A lock's own two bodies have it on the lock's
+side (concurrency/adaptive_gate2.lean, `gate2_acquire_unmasked`
+and `gate2_release_unmasked`, of the kernel's;
 concurrency/adaptive_present.lean, `adaptive_acquire_unmasked` and
 `adaptive_release_unmasked`, of the previous ones), where it is a
 clause of what any bodies owe to stand behind the lock's contract
@@ -74,8 +74,8 @@ namespace as it was:
                    above through their filesystems' operations
                    (files/vnode.c)
     adaptive       the lock itself: the kernel's bodies
-                   (concurrency/lendlock2.c) in
-                   concurrency/adaptive_lending.lean, the previous
+                   (concurrency/gatelock2.c) in
+                   concurrency/adaptive_gate2.lean, the previous
                    ones in concurrency/adaptive_present.lean
 
 **What runs in interrupt context takes no lock and calls nothing of

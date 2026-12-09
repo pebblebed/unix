@@ -6,12 +6,12 @@ import files.fdg_foot
 # files/fdg_thm_lend.lean
 
 What Guarantees.lean cites of the descriptor table, of the growing
-table's program with the LENDING acquire and release inlined
-(files/fdg_lend.lean's `progLend`; PEB-1099, S4b): the theorems of
+table's program with the HAND-OFF acquire and release inlined
+(files/fdg_lend.lean's `progLend`; PEB-1099, S4b; at the hand-off bodies since PEB-1144): the theorems of
 files/fdg_thm.lean and the two counts of files/fdg_tso.lean that are
 stated under sequential consistency, which are of the previous
-bodies' program, stated of the lending one in the same statements,
-with the lending contract's map (`lmap`) for the previous one.
+bodies' program, stated of the hand-off one in the same statements,
+with the hand-off contract's map (`lmap`) for the previous one.
 
 * from files/fdg_tso.lean: `ci_lend` (every state `progLend` reaches
   stands beside a state of the logical program, fdg_foot.lean's
@@ -29,7 +29,7 @@ files/fdg_vinv.lean's `sim`, as there through fdg_cinv.lean's
 same in the logical state are the kept ones that are neither a
 table's logical word (`isL`) nor a storage's (`isP`); fdg_thm.lean's
 `c_beside` has no `isL` clause because its map does not keep the
-three logical words, and the lending contract's keeps every word
+three logical words, and the hand-off contract's keeps every word
 but the lock's own.
 
 Not carried: `access_out` (files/fdg_tso.lean; no storage is read or
@@ -55,12 +55,12 @@ variable {n : Nat}
 theorem heldT_proj_lend (c : Cpu) : heldT (lmap.proj c) = heldT c := rfl
 theorem heldF_proj_lend (c : Cpu) : heldF (lmap.proj c) = heldF c := rfl
 
-/-- The locals fdg_foot.lean's argument reads, the lending map keeps. -/
+/-- The locals fdg_foot.lean's argument reads, the hand-off map keeps. -/
 theorem klocs_kept_lend {x : String} (h : Foot.klocs x = true) : lmap.keepL x = true := by
   simp only [Foot.klocs, Bool.or_eq_true, beq_iff_eq, or_assoc] at h
   rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
-/-- Every state the program with the lending lock reaches stands
+/-- Every state the program with the hand-off lock reaches stands
 beside a state of the logical program. -/
 theorem ci_lend {s : Sys n} (h : Reach progLend (init n) s) : ∃ a : Sys n, Foot.CI lmap s a := by
   obtain ⟨sP, hr, hw, hc⟩ := refines_lend h
@@ -87,7 +87,7 @@ theorem ci_lend {s : Sys n} (h : Reach progLend (init n) s) : ∃ a : Sys n, Foo
     unfold viewAt
     rw [hw "stor" _ (by decide), hw "cap" _ (by decide), hw pw _ e1]
 
-/-- The share count, of the program with the lending lock: a table's
+/-- The share count, of the program with the hand-off lock: a table's
 count is the shares held and the one in the box. -/
 theorem c_table_count_lend {s : Sys n} (h : Reach progLend (init n) s) (t : Nat) (ht : 1 ≤ t) :
     s.g "refs" t = (if s.g "box" 0 = t then 1 else 0) +
@@ -97,7 +97,7 @@ theorem c_table_count_lend {s : Sys n} (h : Reach progLend (init n) s) (t : Nat)
     Foot.cpuSum_abs (f := fun c => (heldT c).count t) (cpu' := a.cpu) lmap.abs
       (fun c => by rw [ci.held c])]
 
-/-- The open-file count, of the program with the lending lock, over
+/-- The open-file count, of the program with the hand-off lock, over
 the logical state it stands beside: a file's count is the slots
 naming it there (each a storage's word here, through its table) plus
 the references the CPUs hold. -/
