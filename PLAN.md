@@ -850,14 +850,14 @@ Linear and `doc/plan-board.html`):
    (`[PEB-1099]`). C1 with C3 bound a stay's moves, for
    `[PEB-1190]`'s whole wait (a call of `lend_changed`
    with no add moves nothing: `sched_requeue_lent`).
-   C2 is per acquire, which the kernel does not count:
-   wanted only if the owner's limit is per wait on a
-   lock. So C1, then C3; C2 on the owner's word.
-   EVERY AGREED STATEMENT BUT C2 IS A THEOREM,
-   2026-12-08: a little over 7 days used, the
-   checkpoint's upper figure (C3 took hours where three
-   to four days were sized). C2 is sized two days and
-   is the OWNER'S CALL, as is the switch-in; the
+   C2 is per acquire, which the kernel does not count.
+   C2 IS NOT WANTED (owner, 2026-12-09): the limit is
+   per wait for a CPU, which is C1, and its figure is
+   1; `BacksAcquire` stays a statement with no proof.
+   SO EVERY STATEMENT WANTED IS A THEOREM, 2026-12-08:
+   a little over 7 days used, the checkpoint's upper
+   figure (C3 took hours where three to four days were
+   sized). The switch-in is the OWNER'S CALL; the
    proving session is stopped until then.
    CHECKPOINT reached 2026-12-05: 4 to 7 days left by its
    figure, one new argument a layer where the losing
@@ -940,10 +940,12 @@ Linear and `doc/plan-board.html`):
    flag (`tools/lendersites.py` pins its one caller). Since
    `8991f3e` the requeue counts the loans taken back from a
    thread in one stay on a run queue and panics past
-   `LEND_BACK_MAX` (shipped as none; the figure is the
-   owner's open choice). Measured on the locks' own loans: 0
-   in 24 boots; the boot gate fails above 16, a margin and no
-   bound. The count's clear and the worst-count word are
+   `LEND_BACK_MAX` (shipped as none; the figure is 1 by
+   the owner's choice of 2026-12-09 and is not set yet:
+   the boot's hand-made loans must first be set apart,
+   and of today's lock 1 is measured, not proved). Measured
+   on the locks' own loans: 0 in 24 boots; the boot gate
+   fails above 16, a margin and no bound. The count's clear and the worst-count word are
    trusted C, read and not proved (the clear's axiom line
    cited a theorem for a fact only read; said since
    `4876f05`, a theorem with `[PEB-1171]`). Done after it:
@@ -1047,7 +1049,8 @@ Standing decisions
 - **A loan taken back re-links at the back** (2026-12-03): a
   queued thread whose lent priority is taken back rejoins the
   back of its own level's line; the count per wait is proved and
-  the kernel panics past it (`[PEB-1099]`).
+  the kernel panics past it (`[PEB-1099]`). Per wait for a CPU,
+  and the figure is 1 (2026-12-09).
 - **Lending is switched in ahead of the hand-off lock**
   (2026-12-04): `lendlock2` as proved replaces `adaptive.c`
   first, to mend `[PEB-1157]`; the gate word follows behind the
