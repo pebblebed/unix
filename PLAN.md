@@ -62,7 +62,7 @@ gate from the root:
 1. `make` — zero warnings, 90 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
    `bodycheck`, `diffcheck`, and `Guarantees.lean`.
-2. `test/boot/run.sh build/kernel.bin` — 267 boot checks across SMP
+2. `test/boot/run.sh build/kernel.bin` — 270 boot checks across SMP
    QEMU boots.
 3. `test/diff/run.sh build/kernel.bin` — 51 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
@@ -617,7 +617,30 @@ carry) when used.
 - **A test fault on the reference side (`[PEB-1159]`)**:
   `t_thread`'s same-word requeue case hung on the reference
   kernel once; a restarted wait goes back to the test's staging
-  word.
+  word. That is a reading of the reference's source, the hang not
+  reproduced. The case now waits on the target word itself, and a
+  settled cross-word case keeps the strict count the staging word
+  gave (pull request 6).
+- **The gate under KVM (`[PEB-1134]`–`[PEB-1136]`, pull requests 5
+  and 6)**: clean on an AMD host, where one run on `2138875`
+  failed 8 of 267 boot checks and 3 of 51 programs. A signal frame
+  whose MXCSR has a reserved bit is refused with SIGSEGV, as the
+  reference does on hardware by the restore's fault; TCG never
+  faults there, so a boot case holds it (`[PEB-1135]`). The text
+  console read the screen back to scroll and moved the cursor at
+  every character, each a guest exit, under the console lock with
+  preemption off: more than two ticks a scrolling line, measured,
+  which made sleepers and callouts late and two self-tests miss
+  their windows. It keeps a copy of the screen in memory now and
+  moves the cursor once a write (`[PEB-1136]`). `CONSOLE_MAX` was
+  listed as a core bound and is none: the UART is polled and a
+  message has any length; `arch/x86_64/INVARIANTS.md` and
+  `concurrency/LOCKORDER` say so, and the hold is shorter, not
+  bounded. `selftest=inversion`'s holder spun a fixed count, over
+  before the waiter was made on a fast CPU; it holds until the
+  waiter asks. The blocked-signal check's failure (`[PEB-1134]`)
+  was not reproduced and its cause is not known; its two sleeps
+  are a pipe each way and a failure prints the child's status.
 
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):
@@ -631,11 +654,13 @@ Linear and `doc/plan-board.html`):
    Owed: the limited pick in the proved program, both theorems
    restated once, `sched_tick`'s rule then a theorem's and not a
    reading's.
-2. **KVM/AMD failures (`[PEB-1134]`–`[PEB-1136]`)**: the owner
-   works these from a local machine (2026-12-02; the cloud containers
-   have no `/dev/kvm`). Each is probably a hardware assumption TCG
-   forgave; the named list of hardware assumptions should say where
-   each was exercised: TCG, KVM/AMD, KVM/Intel.
+2. **After the KVM/AMD failures (`[PEB-1134]`–`[PEB-1136]`,
+   mended)**: the gate runs under KVM only on a local machine (the
+   cloud containers have no `/dev/kvm`) and has not run on Intel.
+   The named list of hardware assumptions should say where each was
+   exercised: TCG, KVM/AMD, KVM/Intel. The console lock's hold has
+   no bound (`CONSOLE_MAX`); the serial port is still a guest exit
+   a byte.
 3. **Audit hand-counted `INTR_OFF_MAX` terms (`[PEB-1128]`)**:
    return-to-ring-3 was off by 3x (40 -> 122); re-derive the remaining
    5–6 hand-counted terms.
@@ -989,9 +1014,9 @@ Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
 under QEMU TCG, 4 CPUs, its gate clean at `67300dc`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
-on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
-runs, but the gate is not clean: 228 of 237 boot checks and 42 of 47
-differential programs in the one run made (`[PEB-1134]`–`[PEB-1136]`).
+on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
+clean too (2026-12-10): 270 boot checks in 3 runs of 3 and 51 of 51
+differential programs (`[PEB-1134]`–`[PEB-1136]`).
 Placement at creation (`[PEB-724]`) and a `t_touch` that no longer
 judges placement ended, in the boots measured since, the TCG flakes
 of `t_epoll` and `t_touch` (`[PEB-1132]`, `[PEB-1133]`). The slice-end
