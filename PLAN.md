@@ -962,6 +962,10 @@ Linear and `doc/plan-board.html`):
    and by `bodycheck`, not by a lockstep proof as
    `lendlock2_equiv` tied it. `tools/adaptiveinit.py`
    checks all 20 locks' construction.
+   GATED 2026-12-10 at `9f1ee70` on QEMU 9.2.4, TCG: boot
+   tests pass, the 51 differential programs agree, and 60
+   storm boots (`lendback init=/bin/t_storm`) ended with no
+   panic and 0 loans taken back in each.
    The lender's requeue is taken masked since `d4aaca7`, by a
    trusted wrapper around the emitted requeue that sets a
    per-CPU word the lock-order checker reads in place of the
@@ -1020,7 +1024,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `67300dc`; no
+under QEMU TCG, 4 CPUs, its gate clean at `9f1ee70`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) it boots and
