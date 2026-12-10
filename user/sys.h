@@ -29,7 +29,10 @@ static inline long sys7(long n, long a, long b, long c, long d, long e, long f)
     return r;
 }
 
+#define SYS_read 0
 #define SYS_write 1
+#define SYS_close 3
+#define SYS_pipe 22
 #define SYS_getpid 39
 #define SYS_clone 56
 #define SYS_fork 57
@@ -71,7 +74,10 @@ static inline long sys7(long n, long a, long b, long c, long d, long e, long f)
 #define CLONE_THREAD 0x10000
 #define SIGKILL 9
 
+static inline long read(int fd, void *p, ulong n) { return sys3(SYS_read, fd, (long)p, (long)n); }
 static inline long write(int fd, const void *p, ulong n) { return sys3(SYS_write, fd, (long)p, (long)n); }
+static inline long close(int fd) { return sys3(SYS_close, fd, 0, 0); }
+static inline long pipe(int fds[2]) { return sys3(SYS_pipe, (long)fds, 0, 0); }
 static inline long getpid(void) { return sys3(SYS_getpid, 0, 0, 0); }
 static inline long gettid(void) { return sys3(SYS_gettid, 0, 0, 0); }
 static inline long fork(void) { return sys3(SYS_fork, 0, 0, 0); }
@@ -103,6 +109,7 @@ struct utsname { char f[6][65]; };
 #define SIG_BLOCK 0
 #define SIG_SETMASK 2
 #define SIGUSR1 10
+#define SIGPIPE 13
 #define SIGTERM 15
 #define PROT_NONE 0
 #define PROT_READ 1

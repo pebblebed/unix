@@ -158,22 +158,69 @@ static void item12(void)
     r |= kill(getpid(), SIGTERM);
     check("an ignored signal does nothing", r == 0);
 
+    /* The check tests only the mask: each side waits for the other
+     * over a pipe, in place of two sleeps that could race (PEB-1134;
+     * a late timer could let the child's 30 ms lapse before the
+     * parent's 10 ms ended, and the check then failed with the
+     * kernel innocent; whether the one failure seen under KVM was
+     * that race is not known, the old check printed no status). The
+     * child blocks SIGUSR1 and tells
+     * the parent ('b'); the parent sends the signal and answers
+     * ('g'); the child, still alive and still blocked after the
+     * send, says so ('s'), and lifts the mask. A signal may take
+     * effect only at the lift, so the check is: the handshake whole
+     * and the child killed by SIGUSR1. Delivered early, the child
+     * dies before 's' and the handshake fails; never delivered, the
+     * child exits 3 and the status fails. The detail line below says
+     * which, with the child's wait status. */
+    int p2c[2], c2p[2];
+    pipe(p2c);                               /* parent writes, child reads: the go-ahead */
+    pipe(c2p);                               /* child writes, parent reads: 'b', then 's' */
+    struct ksigaction pipe_ign = { SIG_IGN, 0, 0, 0 };
+    rt_sigaction(SIGPIPE, &pipe_ign, 0);     /* a write into a dead child's pipe must not kill init */
     pid = fork();
     if (pid == 0) {
+        char b = 'b', s = 's', g;
         ulong blk = 1ul << (SIGUSR1 - 1);
         rt_sigprocmask(SIG_BLOCK, &blk, 0);
         struct ksigaction dfl = { SIG_DFL, 0, 0, 0 };
         rt_sigaction(SIGUSR1, &dfl, 0);
-        struct timespec w = { 0, 30000000 };
-        nanosleep(&w, 0);                            /* the parent's signal arrives meanwhile */
-        rt_sigprocmask(SIG_SETMASK, &none, 0);       /* unblocked: it takes effect now */
-        exit_group(3);                               /* never reached */
+        close(p2c[1]);
+        close(c2p[0]);
+        write(c2p[1], &b, 1);                /* blocked: the signal may be sent now */
+        if (read(p2c[0], &g, 1) != 1)
+            exit_group(4);                   /* the go-ahead never came */
+        write(c2p[1], &s, 1);                /* alive after the send, still blocked */
+        rt_sigprocmask(SIG_SETMASK, &none, 0);       /* unblocked: a pending signal takes effect now */
+        exit_group(3);                               /* never reached if the signal was sent */
     }
-    req.nsec = 10000000;
-    nanosleep(&req, 0);
-    kill(pid, SIGUSR1);
+    close(p2c[0]);
+    close(c2p[1]);
+    char got_b = 0, got_s = 0;
+    int blocked = read(c2p[0], &got_b, 1) == 1 && got_b == 'b';
+    int sent = kill(pid, SIGUSR1) == 0;
+    int go = write(p2c[1], "g", 1) == 1;
+    int said = read(c2p[0], &got_s, 1) == 1 && got_s == 's';
+    int hand = blocked && sent && go && said;
     wait4(pid, &status, 0);
-    check("a blocked signal waits for the mask", status == SIGUSR1);
+    close(p2c[1]);
+    close(c2p[0]);
+    struct ksigaction pipe_dfl = { SIG_DFL, 0, 0, 0 };
+    rt_sigaction(SIGPIPE, &pipe_dfl, 0);     /* the default is back once the handshake is done */
+    if (!hand || status != SIGUSR1) {
+        puts_("init: blocked-signal detail: handshake ");
+        putnum(hand);
+        puts_(", child ");
+        if ((status & 0x7f) == 0) {
+            puts_("exited with status ");
+            putnum((status >> 8) & 0xff);
+        } else {
+            puts_("killed by signal ");
+            putnum(status & 0x7f);
+        }
+        puts_("\n");
+    }
+    check("a blocked signal waits for the mask", hand && status == SIGUSR1);
 
     ulong lim[2] = { 0, 0 };
     r = prlimit64(0, RLIMIT_STACK, 0, lim);
