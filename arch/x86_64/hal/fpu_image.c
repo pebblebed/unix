@@ -67,8 +67,6 @@ void fpu_image_copy(void *dst, const void *src)
  * ring-0 fault; nothing else in the image can fault. */
 uint64_t copy_in_fpu(uint64_t w)
 {
-    if (!reset_recorded)
-        panic("fpu: no reset image yet");
     _Alignas(FPU_AREA_ALIGN) uint8_t img[FPU_AREA_SIZE];
     _Static_assert(FPU_AREA_SIZE == FPSTATE_LEN, "the image fpu_image_in copies");
     uint64_t left = fpu_image_in(img, w);            /* emitted: syscall/ucopy.c, handed w unchanged */

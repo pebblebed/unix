@@ -9,9 +9,10 @@
  * console write by vga_flush() (called from console_flush() at the
  * end of vprintk() and console_write(), under console_lock on normal
  * paths and unlocked on panic) instead of once per character in
- * vga_putc(). Under KVM every MMIO/port access exits the guest;
- * avoiding 1,920 VGA reads per scroll and 320 CRTC outbs per 80-char
- * line cuts a scrolling 80-character line from ~22 ms to ~0.6 ms.
+ * vga_putc(). Under KVM every MMIO/port access exits the guest: a
+ * scrolling 80-character line was 1,920 VGA reads, 2,080 VGA writes
+ * and 320 CRTC outbs, and is now 580 VGA writes and four CRTC outbs
+ * (the measurements are in PLAN.md, PEB-1136).
  *
  * Panic safety: panic() stops the other CPUs with smp_stop_others()
  * and calls printk_nolock() / vprintk() without taking console_lock,
