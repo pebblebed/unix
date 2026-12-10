@@ -1077,6 +1077,208 @@ func TestBindPort0(t *testing.T) {
 	}
 }
 
+// A socket settled on its network by its first successful connect or
+// sendto stays on it (PEB-1113's review): a later send or connect
+// whose destination would route to the other network is answered by
+// the endpoint as it stands, as the endpoint of an explicit bind
+// always was, and nothing queued on it is lost to a move.
+func TestEphemeralSettlesUDP(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	a := k.dgram()
+	if e, _ := k.call(opBind, a, connectArg([4]byte{}, 0)); e != 0 {
+		t.Fatalf("BIND any:0: %d", e)
+	}
+	_, pa := k.sockname(a, opSockname)
+	b := k.dgram()
+	if e, _ := k.call(opBind, b, connectArg([4]byte{192, 168, 100, 2}, 0)); e != 0 {
+		t.Fatalf("BIND overlay: %d", e)
+	}
+	_, pb := k.sockname(b, opSockname)
+	// a sends over the overlay; b's reply is queued at a, unread.
+	if e, _ := k.call(opSendto, a, sendtoArg([4]byte{192, 168, 100, 2}, pb.Port(), []byte("first"), true)); e != 0 {
+		t.Fatalf("SENDTO the overlay peer: %d", e)
+	}
+	k.waitFor(b, has(evIn))
+	if e, res := k.call(opRecvfrom, b, u32s(100, 0)); e != 0 || string(res[24:]) != "first" {
+		t.Fatalf("the peer's first: %d %x", e, res)
+	}
+	if e, _ := k.call(opSendto, b, sendtoArg([4]byte{192, 168, 100, 2}, pa.Port(), []byte("reply"), true)); e != 0 {
+		t.Fatalf("the peer's reply: %d", e)
+	}
+	// a is settled on the overlay now. A sendto to an underlay
+	// address goes out on the endpoint as it stands — the overlay has
+	// no route to 127.0.0.1 — and the queued reply is untouched: the
+	// endpoint of the first send keeps the socket, and a second send
+	// never made a new one.
+	c := k.dgram()
+	if e, _ := k.call(opBind, c, connectArg(lo, 0)); e != 0 {
+		t.Fatalf("BIND loopback: %d", e)
+	}
+	_, pc := k.sockname(c, opSockname)
+	if e, _ := k.call(opSendto, a, sendtoArg(lo, pc.Port(), []byte("elsewhere"), true)); e == 0 {
+		t.Errorf("the settled socket moved to the underlay for a second send")
+	}
+	k.waitFor(a, has(evIn))
+	if e, res := k.call(opRecvfrom, a, u32s(100, 0)); e != 0 || string(res[24:]) != "reply" ||
+		name(t, res, 8).Port() != pb.Port() {
+		t.Fatalf("the queued reply: %d %x", e, res)
+	}
+	// A connected datagram socket: connect, then a sendto with an
+	// address on the other network, then a second connect to it. The
+	// old code answered all three from the endpoint as it stood (ep
+	// set: no network chosen again), and so must this: the peer is
+	// kept, and the endpoint stays on the overlay.
+	if e, _ := k.call(opConnect, a, connectArg([4]byte{192, 168, 100, 2}, pb.Port())); e != 0 {
+		t.Fatalf("CONNECT the peer: %d", e)
+	}
+	if e, _ := k.call(opSendto, a, sendtoArg(lo, pc.Port(), []byte("x"), true)); e == 0 {
+		t.Errorf("the connected socket moved for a sendto's address")
+	}
+	if e, _ := k.call(opConnect, a, connectArg(lo, pc.Port())); e == 0 {
+		t.Errorf("the connected socket moved for a second connect")
+	}
+	if e, _ := k.call(opSendto, a, sendtoArg([4]byte{}, 0, []byte("peer"), false)); e != 0 {
+		t.Fatalf("SENDTO the peer: %d", e)
+	}
+	k.waitFor(b, has(evIn))
+	if e, res := k.call(opRecvfrom, b, u32s(100, 0)); e != 0 || string(res[24:]) != "peer" ||
+		name(t, res, 8).Port() != pa.Port() {
+		t.Fatalf("the peer's datagram: %d %x", e, res)
+	}
+	for _, id := range []uint64{a, b, c} {
+		k.send(opClose, id, nil)
+	}
+}
+
+// The same for a stream socket: a connected socket's second connect,
+// to an address on the other network, is refused EISCONN and leaves
+// the live connection alone (PEB-1113's review). AF_INET has no
+// listen yet (syscall/ABI.md, listen: EOPNOTSUPP until n2e), so
+// there is no listening socket to test.
+func TestEphemeralSettlesTCP(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	got := make(chan string, 1)
+	listen(t, r.over, 1, [4]byte{192, 168, 100, 2}, 7101, func(c net.Conn) {
+		c.SetReadDeadline(time.Now().Add(10 * time.Second))
+		b := make([]byte, 32)
+		n, _ := c.Read(b)
+		got <- string(b[:n])
+	})
+	s := k.socket()
+	if e, _ := k.call(opBind, s, connectArg([4]byte{}, 0)); e != 0 {
+		t.Fatalf("BIND any:0: %d", e)
+	}
+	if _, ps := k.sockname(s, opSockname); ps.Port() == 0 {
+		t.Fatalf("GETSOCKNAME after any:0: %v", ps)
+	}
+	switch e, _ := k.call(opConnect, s, connectArg([4]byte{192, 168, 100, 2}, 7101)); e {
+	case 0:
+	case -int32(syscall.EINPROGRESS):
+		k.waitFor(s, has(evOut|evErr|evHup))
+	default:
+		t.Fatalf("CONNECT the overlay: %d", e)
+	}
+	if e, b := k.call(opGetsockopt, s, u32s(solSocket, soError, 4, 0)); e != 0 || binary.LittleEndian.Uint32(b) != 0 {
+		t.Fatalf("SO_ERROR: %d %x", e, b)
+	}
+	if e, _ := k.call(opConnect, s, connectArg(lo, 7102)); e != -int32(syscall.EISCONN) {
+		t.Errorf("the second connect: %d, want -EISCONN", e)
+	}
+	k.sendAll(s, []byte("still here"))
+	select {
+	case g := <-got:
+		if g != "still here" {
+			t.Errorf("the listener read %q", g)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the listener read nothing: the connection was dropped")
+	}
+	k.send(opClose, s, nil)
+}
+
+// A bind to INADDR_ANY port 0 whose overlay endpoint the policy
+// refuses falls back to drawing the port with no endpoint, and the
+// bind succeeds: a refusal recorded for a call that succeeded would
+// mislead the policy's reader (the serve log) (PEB-1113's review).
+// The old any:0 bind consulted no policy at all.
+func TestBindRefusalUnrecorded(t *testing.T) {
+	r := newRigPolicy(t, func(c cred, op uint32, k netKind, chosen bool) syscall.Errno {
+		if op == opBind && chosen && k == netOver {
+			return syscall.EACCES
+		}
+		return 0
+	})
+	k := r.k
+	a := k.dgram()
+	if e, _ := k.call(opBind, a, connectArg([4]byte{}, 0)); e != 0 {
+		t.Fatalf("BIND any:0 with the overlay refused: %d", e)
+	}
+	if e, n := k.sockname(a, opSockname); e != 0 || n.Port() == 0 {
+		t.Fatalf("GETSOCKNAME after the fallback: %d %v", e, n)
+	}
+	if e, _ := k.call(opRecvfrom, a, u32s(100, 0)); e != -int32(syscall.EAGAIN) {
+		t.Errorf("RECVFROM before the first send: %d, want -EAGAIN", e)
+	}
+	k.log.mu.Lock()
+	logged := k.log.b.String()
+	k.log.mu.Unlock()
+	if strings.Contains(logged, fmt.Sprintf("refused opcode %d", opBind)) {
+		t.Errorf("a refusal logged for a bind that succeeded: %q", logged)
+	}
+	k.send(opClose, a, nil)
+}
+
+// The move's bind meeting a socket that got to the port first answers
+// EADDRINUSE to the caller, and every failure of the move leaves the
+// drawn port covered: the socket still reports it and the stacks
+// still hold it (PEB-1113's review).
+func TestMoveBindRefused(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	a := k.dgram()
+	if e, _ := k.call(opBind, a, connectArg([4]byte{}, 0)); e != 0 {
+		t.Fatalf("BIND any:0: %d", e)
+	}
+	_, pa := k.sockname(a, opSockname)
+	res := ports.Reservation{
+		Networks:  []tcpip.NetworkProtocolNumber{ipv4.ProtocolNumber},
+		Transport: udp.ProtocolNumber,
+		Port:      pa.Port(),
+	}
+	// The race the pass-through covers, staged: the port is taken on
+	// the underlay between the draw and the move. Netd's hold is
+	// lifted for the staging (the test stands in for the taker).
+	r.under.ReleasePort(res)
+	x := k.dgram()
+	if e, _ := k.call(opBind, x, connectArg(lo, pa.Port())); e != 0 {
+		t.Fatalf("BIND the taken port: %d", e)
+	}
+	c := k.dgram()
+	if e, _ := k.call(opBind, c, connectArg(lo, 0)); e != 0 {
+		t.Fatalf("BIND loopback: %d", e)
+	}
+	_, pc := k.sockname(c, opSockname)
+	// a's first send goes to the underlay: the move's bind meets x,
+	// and EADDRINUSE is the answer.
+	if e, _ := k.call(opSendto, a, sendtoArg(lo, pc.Port(), []byte("x"), true)); e != -int32(syscall.EADDRINUSE) {
+		t.Fatalf("the move's bind: %d, want -EADDRINUSE", e)
+	}
+	// The socket still reports the port, and the overlay still holds
+	// it: the failed move left nothing uncovered.
+	if e, n := k.sockname(a, opSockname); e != 0 || n.Port() != pa.Port() {
+		t.Errorf("GETSOCKNAME after the refused move: %d %v", e, n)
+	}
+	if r.over.ReserveTuple(res) {
+		t.Error("the overlay does not hold the port after the refused move")
+		r.over.ReleasePort(res)
+	}
+	for _, id := range []uint64{a, x, c} {
+		k.send(opClose, id, nil)
+	}
+}
+
 func TestStreamNames(t *testing.T) {
 	r := newRig(t)
 	k := r.k

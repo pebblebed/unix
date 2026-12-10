@@ -212,6 +212,7 @@ type sock struct {
 	net      netKind
 	anyBind  bool       // bound to INADDR_ANY port 0 with no endpoint yet: no network chosen
 	bindPort uint16     // the port an INADDR_ANY port 0 bind drew (0: none); an endpoint made later binds to it
+	settled  bool       // the socket's first connect or sendto succeeded: its endpoint stays on its network
 	holds    []portHold // port reservations netd made on the stacks, released at close
 	device   string     // SO_BINDTODEVICE's name, "" for none
 	reuse    bool       // SO_REUSEADDR, applied to the endpoint when it is made
@@ -563,7 +564,7 @@ func (so *sock) connect(h inHeader, arg []byte) syscall.Errno {
 	port := binary.BigEndian.Uint16(sa[2:])
 	addr := netip.AddrFrom4([4]byte(sa[4:8]))
 	made := false
-	if so.ep == nil || so.bindPort != 0 {
+	if so.ep == nil || (so.bindPort != 0 && !so.settled) {
 		var errno syscall.Errno
 		made, errno = so.useEp(h, opConnect, addr)
 		if errno != 0 {
@@ -576,8 +577,10 @@ func (so *sock) connect(h inHeader, arg []byte) syscall.Errno {
 	e := so.ep.Connect(tcpip.FullAddress{Addr: tcpip.AddrFrom4(addr.As4()), Port: port})
 	switch e.(type) {
 	case nil:
+		so.settled = true
 		return 0
 	case *tcpip.ErrConnectStarted:
+		so.settled = true
 		return syscall.EINPROGRESS
 	}
 	if made && tcp.EndpointState(so.ep.State()) == tcp.StateInitial {
@@ -655,7 +658,7 @@ func (so *sock) connectDgram(h inHeader, arg []byte) syscall.Errno {
 		return syscall.EAFNOSUPPORT
 	}
 	made := false
-	if so.ep == nil || so.bindPort != 0 {
+	if so.ep == nil || (so.bindPort != 0 && !so.settled) {
 		var errno syscall.Errno
 		made, errno = so.useEp(h, opConnect, addr)
 		if errno != 0 {
@@ -669,6 +672,7 @@ func (so *sock) connectDgram(h inHeader, arg []byte) syscall.Errno {
 		return errnoOf(e)
 	}
 	so.anyBind = false
+	so.settled = true
 	return 0
 }
 
@@ -720,14 +724,19 @@ func (so *sock) bind(h inHeader, arg []byte) syscall.Errno {
 // nothing is received before the first send in that case.
 func (so *sock) drawAny(h inHeader) syscall.Errno {
 	if k, errno := chooseNetwork(so.srv.nets.view(), routeReq{listen: true, device: so.device}); errno == 0 {
-		if e := so.srv.allow(h.c, opBind, k, true); e != 0 {
-			so.srv.refused(h, e)
-		} else if errno = so.makeEp(k); errno == 0 {
-			errno = so.bindDrawn()
-		}
-		if errno == 0 {
+		if so.srv.allow(h.c, opBind, k, true) == 0 {
+			if errno := so.makeEp(k); errno != 0 {
+				return errno
+			}
+			if errno := so.bindDrawn(); errno != 0 {
+				return errno
+			}
 			return 0
 		}
+		// The policy refuses the overlay endpoint. The bind falls
+		// back to drawing the port with no endpoint and succeeds, so
+		// nothing is recorded of the refusal: the old any:0 bind
+		// consulted no policy at all.
 	}
 	p := so.drawPort()
 	if p == 0 {
@@ -812,6 +821,11 @@ func (so *sock) rehold(k netKind) {
 	if st == nil {
 		return
 	}
+	for _, hd := range so.holds {
+		if hd.st == st {
+			return // netd already holds the port on this stack
+		}
+	}
 	res := ports.Reservation{
 		Networks:  []tcpip.NetworkProtocolNumber{ipv4.ProtocolNumber},
 		Transport: so.proto(),
@@ -820,6 +834,14 @@ func (so *sock) rehold(k netKind) {
 	if st.ReserveTuple(res) {
 		so.holds = append(so.holds, portHold{st, res})
 	}
+}
+
+// reholdBoth covers the drawn port on every stack that exists: with
+// no endpoint alive, netd's holds are all that keep the port out of
+// the stacks' binds and draws.
+func (so *sock) reholdBoth() {
+	so.rehold(netUnder)
+	so.rehold(netOver)
 }
 
 // unhold releases netd's reservation of the drawn port on stack k,
@@ -852,9 +874,11 @@ func (so *sock) proto() tcpip.TransportProtocolNumber {
 // useEp makes or moves the socket's endpoint to the network a use at
 // remote reaches (route.go's rule 4): an endpoint an INADDR_ANY port
 // 0 bind drew (so.bindPort) follows the first traffic's network,
-// keeping the drawn port; an endpoint an explicit bind made stays
-// where it is. It says whether a new endpoint was made, whose first
-// use's failure then drops it.
+// keeping the drawn port, until the socket is settled (so.settled:
+// its first connect or sendto succeeded, and the endpoint stays on
+// its network as an explicit bind's always does); an endpoint an
+// explicit bind made stays where it is. It says whether a new
+// endpoint was made, whose first use's failure then drops it.
 func (so *sock) useEp(h inHeader, op uint32, remote netip.Addr) (made bool, errno syscall.Errno) {
 	k, errno := chooseNetwork(so.srv.nets.view(), routeReq{remote: remote, device: so.device})
 	if errno != 0 {
@@ -866,24 +890,22 @@ func (so *sock) useEp(h inHeader, op uint32, remote netip.Addr) (made bool, errn
 	}
 	var moved netKind
 	var hasMoved bool
-	// The endpoint about to be made registers the port for itself on
-	// k, and gVisor's own bind of an explicit port consults the
-	// PortManager: netd's hold there would refuse it. It is released
-	// now and the registration covers the port from the bind on.
-	so.unhold(k)
 	switch {
 	case so.ep == nil:
 		if errno := so.makeEp(k); errno != 0 {
 			return false, errno
 		}
 		made = true
-	case so.bindPort != 0 && so.net != k:
-		// A move: nothing has been sent on the endpoint yet, so
+	case so.bindPort != 0 && !so.settled && so.net != k:
+		// The move: the socket's first use, nothing sent yet, so
 		// nothing is lost but datagrams that had arrived on the
 		// stack it leaves (a decided window, doc/netsock.md, 9).
 		moved, hasMoved = so.net, true
 		so.dropEp()
 		if errno := so.makeEp(k); errno != 0 {
+			// The endpoint is gone and nothing covers the port:
+			// the covers are taken back over both stacks.
+			so.reholdBoth()
 			return false, errno
 		}
 		made = true
@@ -891,11 +913,14 @@ func (so *sock) useEp(h inHeader, op uint32, remote netip.Addr) (made bool, errn
 		return false, 0
 	}
 	if so.bindPort != 0 {
+		// The bind below registers the port for itself on k, and
+		// gVisor's own bind of an explicit port consults the
+		// PortManager: netd's hold there would refuse it. It is
+		// released now; every failure below takes the covers back.
+		so.unhold(k)
 		if e := so.ep.Bind(fullAddr(netip.AddrFrom4([4]byte{}), so.bindPort)); e != nil {
 			so.dropEp()
-			// The hold released above is taken back: the socket
-			// still holds the port, its endpoint gone for now.
-			so.rehold(k)
+			so.reholdBoth()
 			return false, errnoOf(e)
 		}
 	}
@@ -927,7 +952,7 @@ func (so *sock) sendto(h inHeader, arg []byte) ([]byte, syscall.Errno) {
 	switch {
 	case so.ep == nil && to == nil:
 		return nil, syscall.EDESTADDRREQ
-	case so.ep == nil || (so.bindPort != 0 && to != nil):
+	case so.ep == nil || (so.bindPort != 0 && !so.settled && to != nil):
 		if _, errno := so.useEp(h, opSendto, addr); errno != 0 {
 			return nil, errno
 		}
@@ -937,6 +962,7 @@ func (so *sock) sendto(h inHeader, arg []byte) ([]byte, syscall.Errno) {
 	if e != nil {
 		return nil, errnoOf(e)
 	}
+	so.settled = true
 	out := make([]byte, 8)
 	binary.LittleEndian.PutUint32(out, uint32(n))
 	return out, 0

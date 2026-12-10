@@ -330,8 +330,11 @@ BIND, CONNECT or SENDTO (route.go's rule); a BIND to INADDR_ANY port
 once on the overlay when it is up and the policy allows it (route.go's
 rule 3), so datagrams to the drawn port are received before the
 socket's first send, and the port is kept out of the other stack's
-draws; the socket's first CONNECT or SENDTO moves the endpoint to the
-network of its destination keeping the drawn port. With no overlay, or
+draws; the endpoint follows the network of its first CONNECT or SENDTO,
+keeping the drawn port, and stays on that network afterwards: a later
+CONNECT or SENDTO whose destination would route elsewhere is answered
+by the endpoint as it stands, as an explicit bind's endpoint always
+is. With no overlay, or
 a refusal, the port is drawn and kept and the endpoint is made by the
 next CONNECT or SENDTO bound to it: nothing is received before it.
 

@@ -28,11 +28,12 @@
 // 9), the endpoint at once on the overlay when it is up (rule 3:
 // nothing is served on the unauthenticated underlay for a bind that
 // names no address), and the port is kept out of the other stack's
-// draws; the socket's first connect or sendto goes by destination (4)
-// and moves the endpoint there keeping the port. With no overlay the
-// port is drawn and kept, and nothing is received before the first
-// connect or sendto. SO_BINDTODEVICE is kept until then and only
-// chooses the network; it binds no NIC of the stack.
+// draws; the endpoint follows the network of its first connect or
+// sendto (rule 4), keeping the port, and stays on that network
+// afterwards. With no overlay the port is drawn and kept, and nothing
+// is received before the first connect or sendto. SO_BINDTODEVICE is
+// kept until then and only chooses the network; it binds no NIC of
+// the stack.
 package main
 
 import (
