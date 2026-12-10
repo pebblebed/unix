@@ -264,10 +264,19 @@ carry) when used.
   noted among the bench's behaviours in HACKING.md,
   with the signs to look for, and left; `[PEB-1186]`,
   closed).
-  Found on the way: an external vector with no handler is
-  printed and never acknowledged, which deafens the CPU at
-  and below that class (`[PEB-1172]`, to be a panic; not
-  this fault: the caught log has no such line); the
+  Found on the way: an external vector with no handler was
+  printed with locked `printk` and never acknowledged, which
+  deafened the CPU at and below that priority class (`[PEB-1172]`,
+  mended: `arch/x86_64/hal/trap.lean` re-emitted into `trap.c` now
+  stops other CPUs, prints vector, CPU and frame via `printk_nolock`
+  and `trap_frame_print`, and panics without returning; proved
+  `stray_never_returns`, `stray_panic_held`, `stray_panic_stays`,
+  with `Guarantees.lean`'s `trap_kernel_fault` updated to pc 26 and
+  `selftest=stray` via self-IPI on unregistered vector 40 in
+  `test/boot/run.sh`; note `arch/x86_64/hal/intr_off_max.lean:157-163`
+  is left untouched while `[PEB-1165]` is active there and owes a
+  one-line comment cleanup once `[PEB-1165]` lands; not this fault:
+  the caught log has no such line); the
   timer's period was one measurement against the PIT, and
   one boot on a loaded host ran its whole life with a
   tick nineteen times T; and the emulator's PIT counts

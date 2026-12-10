@@ -940,6 +940,7 @@ static void kthread_stale(void *arg)
 }
 
 static bool stop_requested;
+static bool stray_requested;
 /* "selftest=untouched-protect" and "selftest=untouched-unmap": which of
  * the two emitted functions the exercise below runs on an untouched
  * entry; 0 for neither. */
@@ -1323,6 +1324,24 @@ static void untouched_selftest(void)
     }
 }
 
+/* "selftest=stray" (PEB-1172): deliver an unregistered external vector
+ * (40, class 2) to this CPU through the local APIC via self-IPI, with
+ * interrupts unmasked and all registered handlers installed. Must take
+ * intr_dispatch's stray-vector panic arm and never return. */
+#define STRAY_VECTOR 40
+static void stray_selftest(void)
+{
+    if (!stray_requested)
+        return;
+    printk("selftest: sending unregistered vector %u via self-IPI\n", STRAY_VECTOR);
+    preempt_disable();
+    apic_ipi_send((uint32_t)this_ccb()->apic_id, STRAY_VECTOR);
+    preempt_enable();
+    for (volatile uint64_t spin = 0; spin < 10000000; spin++)
+        pause();
+    printk("selftest: FAILED, unregistered vector %u returned\n", STRAY_VECTOR);
+}
+
 /* Ring 3 (PLAN.md, item 10): a space with the test program
  * (boot/user_test.S) in an executable page and a stack page per
  * thread, two user threads of it, one that exits and one that faults.
@@ -1571,6 +1590,7 @@ static void kthread_vmtest(void *arg)
     user_selftest();
     ring3_selftest();
     untouched_selftest();                    /* "selftest=untouched-*": ends in the emitted function's panic */
+    stray_selftest();                        /* "selftest=stray": ends in intr_dispatch's stray-vector panic */
     proc_start_init(init_image);             /* pid 1: the processes exercise (user/init.c), or the
                                                 image "init=" named (test/diff/run.sh) */
 
@@ -2362,6 +2382,8 @@ static void selftest(const char *cmdline)
         untouched_requested = UNTOUCHED_PROTECT;   /* the vmtest thread calls space_protect later */
     } else if (strncmp(p, "untouched-unmap", 15) == 0) {
         untouched_requested = UNTOUCHED_UNMAP;     /* the vmtest thread calls space_unmap_run later */
+    } else if (strncmp(p, "stray", 5) == 0) {
+        stray_requested = true;                  /* the vmtest thread sends a self-IPI later */
     } else if (strncmp(p, "kbd", 3) == 0) {
         kbd_selftest();
     } else {

@@ -723,12 +723,12 @@ it. A stretch not listed has a model and a theorem (above).
     store) and uncounts it after (three): thirteen more,
     added where the constant is used (lockorder_cost.lean,
     dispatchWrapIn, dispatchWrapBack). RE-READ 2026-11-28
-    (hal/trap.c 27 to 32): 7 stands for the handler's route.
+    (hal/trap.c 29 to 34): 7 stands for the handler's route.
     The two routes with no handler are longer and had no
     constant: a ring-3 fault's, two tests more, 9; a kernel
     fault's to a fix-up, four tests, the call of
     uaccess_fixup, the test of its answer and the return, 11
-    (trap.c 27 to 42). DISPATCH_FAULT_MAX = 11 is now used in
+    (trap.c 29 to 44). DISPATCH_FAULT_MAX = 11 is now used in
     the fault's head and the ring-3 fault alone; neither is
     the longest of its kind.          DISPATCH_MAX, DISPATCH_FAULT_MAX
   uaccess_fixup's walk (hal/uaccess_fixup.c, emitted): a trip a
@@ -775,15 +775,15 @@ it. A stretch not listed has a model and a theorem (above).
   ctx_switch, FXSAVE and FXRSTOR, wrmsr, the EOI, space_switch,
     a cross-call handler's body: one step each where a
     program has them as a prim.                   (the unit)
-  Not bounded, and outside INTR_OFF_MAX: panic, the stop stub
+  Not bounded, and outside INTR_OFF_MAX: panic (unhandled exceptions
+    and unregistered external vectors alike: hal/trap.c uses
+    printk_nolock and never unmasks), the stop stub
     and boot.S's halt never unmask; boot runs masked to a CPU's
     first unmask (the frame table, the PIT's calibration for six
     to CALIBRATE_MAX + 1 periods T; each AP to its idle loop's first
-    wait); and the
-    message for an unexpected vector (hal/trap.c) is a printk
-    made masked, behind the console lock and the UART's
-    transmit poll, a device. No vector is delivered but
-    those with a registered handler.              (hardware)
+    wait). (Until PEB-1172 an unregistered external vector called
+    locked printk and returned without EOI, leaving its class and
+    below silenced on that CPU.)             (outside scope)
   The chains. A masked stretch is one of hal/intr_off_max.lean's
     shapes: X10's table of masking sites is complete (a search
     of the sources; the compiler emits no cli); a stretch
@@ -4303,25 +4303,33 @@ establishes is taken as an axiom by everything that runs after it.
     user-access site; every other CPU exception at CPL 0 stops the
     other CPUs (smp_stop_others, so the unlocked dump is not
     interleaved), prints the frame and panics (root INVARIANTS.md,
-    "Kernel-mode faults"). Not trusted text since 2026-11-12:
+    "Kernel-mode faults"); an external vector (32 and up) with no
+    registered handler likewise stops the other CPUs, prints the
+    vector, CPU and frame (printk_nolock, trap_frame_print) and
+    panics without returning (PEB-1172: returning without apic_eoi
+    would leave its APIC priority class and below masked on that
+    CPU). Not trusted text since 2026-11-12:
     hal/trap.c, the function intr_dispatch, is emitted from
     hal/trap.lean and held to it by hal/Makefile's check. Proved of
     its program, for any answers of the calls: of the three calls
     handed the frame to write, fn(f) is made only with a handler
     registered, user_fault(f) only with none for an exception from
     ring 3, uaccess_fixup(f) only with none for a page fault
-    (VECTOR_PF) from ring 0 (writer_calls); a round made exactly one
-    of them, on its path, or none for an external vector
+    (VECTOR_PF) from ring 0 (writer_calls); a round that reaches the
+    body's end made exactly one of the three writers, on its path
     (dispatch_post); so with no handler an exception from ring 0
     returns only as a page fault uaccess_fixup landed, that call the
-    one writer of the frame (kernel_fault), and every other one is
-    at the panic, which does not return (panic_held, panic_stays).
+    one writer of the frame (kernel_fault), every other one is
+    at the exception panic, which does not return (panic_held,
+    panic_stays), and an unregistered external vector never returns
+    and is at the stray panic with no writer made
+    (stray_never_returns, stray_panic_held, stray_panic_stays).
     With hal/uaccess_fixup.lean (its one write is f->rip = land, the
     table's landing) that is the frame entry.lean's fault_lands takes
-    as `hd`. Read of it: the texts `f->cs & 3`, `f->vector` and
-    `intr_handlers[vec]`, that no call but the three is handed the
-    frame to write (trap_frame_print takes it const), and that panic
-    does not return.
+    as `hd`. Read of it: the texts `f->cs & 3`, `f->vector`,
+    `intr_handlers[vec]` and `cpu_id()`, that no call but the three
+    is handed the frame to write (trap_frame_print takes it const),
+    and that panic does not return.
   hal/trap_glue.c, the dispatch's trusted remainder
     (hal/trap_prims.h): the exception names (trap_exception_name),
     the dump (trap_frame_print, unlocked, printk_nolock), and the

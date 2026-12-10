@@ -1223,7 +1223,7 @@ open Model Arch.Trap in
 exception with no registered handler that reaches the body's end is a
 page fault that uaccess_fixup landed. -/
 theorem trap_kernel_fault {n : Nat} {s0 s : Sys n} (h0 : ∀ c, (s0.cpu c).pc = 0)
-    (h : Reach prog s0 s) (c : Fin n) (hpc : (s.cpu c).pc = 24) (hk : KX (s.cpu c)) :
+    (h : Reach prog s0 s) (c : Fin n) (hpc : (s.cpu c).pc = 26) (hk : KX (s.cpu c)) :
     (s.cpu c).l "w" = 3 ∧ (s.cpu c).l "vec" = 14 ∧ (s.cpu c).l "fixed" = 1 :=
   Arch.Trap.kernel_fault h0 h c hpc hk
 

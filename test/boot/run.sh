@@ -170,9 +170,9 @@ expect() {
 # no_fault -> 0 unless the serial log has this kernel's panic, an
 # exception report or a halt anywhere in a line (a panic's text can
 # land inside a line another CPU began); prints each such line. Every
-# case runs it but the five that provoke a panic, selftest=div0,
-# selftest=stop, selftest=overrun and the two selftest=untouched-*,
-# which check theirs by name.
+# case runs it but the six that provoke a panic, selftest=div0,
+# selftest=stop, selftest=overrun, the two selftest=untouched-* and
+# selftest=stray, which check theirs by name.
 kfault='panic:|unhandled|halt'
 no_fault() {
     if cat "$serial" "${cut:-/dev/null}" | grep -Eq "$kfault"; then
@@ -934,6 +934,35 @@ expect serial "an untouched entry made" grep -q "^selftest: page 400000 of a scr
 expect serial "space_unmap_run called on it" grep -q "^selftest: calling space_unmap_run on it$" "$serial"
 expect serial "the emitted function's panic, by kind" grep -q "panic: space_unmap_run: page is untouched, its entry names no frame" "$serial"
 expect serial "did not return"    sh -c "! grep -q 'selftest: FAILED' '$serial'"
+end_case
+
+# PEB-1172: an unregistered external vector delivered through the local
+# APIC (self-IPI on vector 40, class 2, after all eight registered
+# handlers are installed and all four CPUs are online with interrupts
+# unmasked) must stop the other CPUs, dump the vector, CPU and frame,
+# and panic without returning.
+# Does show: a real APIC-delivered external interrupt on an unregistered
+# class-2 vector takes intr_dispatch's stray-vector panic arm, stops the
+# other CPUs, prints vector, CPU and frame, halts in panic and never
+# returns (on the unmended kernel it prints "unexpected interrupt:
+# vector 40", returns without EOI and prints "selftest: FAILED").
+# Does not show: hardware ISR-silencing on the mended kernel (which
+# halts instead of returning), the other 215 unregistered vectors,
+# I/O APIC / MSI stray sources, hardware-raised spurious 0xFF, or
+# real-silicon APIC behaviour when run under TCG.
+begin_case "selftest=stray (an unregistered external vector panics)"
+fail=0
+boot "selftest=stray" "panic: unexpected interrupt\|selftest: FAILED" || boot_failed
+expect serial "banner"           grep -q "$banner" "$serial"
+expect serial "4 cpus online"    grep -q "^smp: 4 cpus online" "$serial"
+expect serial "stray vector sent" grep -q "^selftest: sending unregistered vector 40 via self-IPI$" "$serial"
+expect serial "vector and cpu reported" grep -q "panic: unexpected interrupt: vector 40 on cpu [0-3]" "$serial"
+expect serial "frame printed"    grep -q "^rip=ffffffff80[0-9a-f]* cs=0008 rflags=" "$serial"
+expect serial "all registers"    grep -q "^r13=.* r14=.* r15=" "$serial"
+expect serial "halted in panic"  grep -q "panic: unexpected interrupt$" "$serial"
+expect serial "other cpus stopped" sh -c "[ \$(sed -n '/panic: unexpected interrupt\$/,\$p' '$serial' | wc -l) -le 2 ]"
+expect serial "did not return"   sh -c "! grep -q 'selftest: FAILED' '$serial'"
+expect vga    "panic visible"    vga_has "panic: unexpected interrupt"
 end_case
 
 begin_case "selftest=kbd (the scan-code decoder)"
