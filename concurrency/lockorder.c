@@ -31,15 +31,15 @@ _Static_assert(ADAPTIVE_NCLASS <= 64, "the set is one word");
 
 /* LOCKORDER's names, in enum adaptive_class's order. */
 static const char *const class_name[ADAPTIVE_NCLASS] = {
-    [ADAPTIVE_PROC] = "proc",   [ADAPTIVE_MM] = "mm",
-    [ADAPTIVE_FD] = "fd",       [ADAPTIVE_FS] = "fs",
-    [ADAPTIVE_FILE] = "file",   [ADAPTIVE_PIPE] = "pipe",
-    [ADAPTIVE_KVA] = "kva",     [ADAPTIVE_SPACE] = "space",
-    [ADAPTIVE_SLAB] = "slab",   [ADAPTIVE_FRAME] = "frame",
-    [ADAPTIVE_TTY] = "tty",     [ADAPTIVE_DEMO] = "demo",
-    [ADAPTIVE_EPOLL] = "epoll", [ADAPTIVE_MOUNT] = "mount",
-    [ADAPTIVE_FUSE] = "fuse",
-    [ADAPTIVE_TMPFS] = "tmpfs",
+    [ADAPTIVE_PROC] = "proc",         [ADAPTIVE_MM] = "mm",
+    [ADAPTIVE_FD] = "fd",             [ADAPTIVE_FS] = "fs",
+    [ADAPTIVE_FILE] = "file",         [ADAPTIVE_PIPE] = "pipe",
+    [ADAPTIVE_UNIXNAME] = "unixname", [ADAPTIVE_EPOLL] = "epoll",
+    [ADAPTIVE_MOUNT] = "mount",       [ADAPTIVE_FUSE] = "fuse",
+    [ADAPTIVE_TMPFS] = "tmpfs",       [ADAPTIVE_TMPNODE] = "tmpnode",
+    [ADAPTIVE_KVA] = "kva",           [ADAPTIVE_SPACE] = "space",
+    [ADAPTIVE_SLAB] = "slab",         [ADAPTIVE_FRAME] = "frame",
+    [ADAPTIVE_TTY] = "tty",           [ADAPTIVE_DEMO] = "demo",
 };
 
 static const char *name_of(uint64_t c)
@@ -48,10 +48,19 @@ static const char *name_of(uint64_t c)
 }
 
 /* The classes whose being held forbids taking c: c and every later
- * class, and the other of kva and space. */
+ * class, and the other of each equal-rank pair (pipe/unixname,
+ * tmpfs/tmpnode, kva/space). */
 static uint64_t forbidding(uint64_t c)
 {
     uint64_t f = ~((UINT64_C(1) << c) - 1);
+    if (c == ADAPTIVE_PIPE)
+        f |= UINT64_C(1) << ADAPTIVE_UNIXNAME;
+    if (c == ADAPTIVE_UNIXNAME)
+        f |= UINT64_C(1) << ADAPTIVE_PIPE;
+    if (c == ADAPTIVE_TMPFS)
+        f |= UINT64_C(1) << ADAPTIVE_TMPNODE;
+    if (c == ADAPTIVE_TMPNODE)
+        f |= UINT64_C(1) << ADAPTIVE_TMPFS;
     if (c == ADAPTIVE_KVA)
         f |= UINT64_C(1) << ADAPTIVE_SPACE;
     if (c == ADAPTIVE_SPACE)
@@ -77,24 +86,26 @@ enum layer {
  * ADAPTIVE_NCLASS (PEB-1129). */
 #define FORBID_IF(cls, akey, ckey) ((uint64_t)((ckey) <= (akey)) << (cls))
 #define CORE_FORBID(ckey) ( \
-    FORBID_IF(ADAPTIVE_PROC,  KEY(L_PROC, 0),    ckey) | \
-    FORBID_IF(ADAPTIVE_MM,    KEY(L_PROC, 1),    ckey) | \
-    FORBID_IF(ADAPTIVE_FD,    KEY(L_FILES, 0),   ckey) | \
-    FORBID_IF(ADAPTIVE_FS,    KEY(L_FILES, 1),   ckey) | \
-    FORBID_IF(ADAPTIVE_FILE,  KEY(L_FILES, 2),   ckey) | \
-    FORBID_IF(ADAPTIVE_PIPE,  KEY(L_FILES, 3),   ckey) | \
-    FORBID_IF(ADAPTIVE_EPOLL, KEY(L_FILES, 4),   ckey) | \
-    FORBID_IF(ADAPTIVE_MOUNT, KEY(L_FILES, 5),   ckey) | \
-    FORBID_IF(ADAPTIVE_FUSE,  KEY(L_FILES, 6),   ckey) | \
-    FORBID_IF(ADAPTIVE_TMPFS, KEY(L_FILES, 7),   ckey) | \
-    FORBID_IF(ADAPTIVE_KVA,   KEY(L_VM, 0),      ckey) | \
-    FORBID_IF(ADAPTIVE_SPACE, KEY(L_VM, 0),      ckey) | \
-    FORBID_IF(ADAPTIVE_SLAB,  KEY(L_MM, 0),      ckey) | \
-    FORBID_IF(ADAPTIVE_FRAME, KEY(L_MM, 1),      ckey) | \
-    FORBID_IF(ADAPTIVE_TTY,   KEY(L_DEVICES, 0), ckey) | \
-    FORBID_IF(ADAPTIVE_DEMO,  KEY(L_ARCH, 0),    ckey))
+    FORBID_IF(ADAPTIVE_PROC,     KEY(L_PROC, 0),    ckey) | \
+    FORBID_IF(ADAPTIVE_MM,       KEY(L_PROC, 1),    ckey) | \
+    FORBID_IF(ADAPTIVE_FD,       KEY(L_FILES, 0),   ckey) | \
+    FORBID_IF(ADAPTIVE_FS,       KEY(L_FILES, 1),   ckey) | \
+    FORBID_IF(ADAPTIVE_FILE,     KEY(L_FILES, 2),   ckey) | \
+    FORBID_IF(ADAPTIVE_PIPE,     KEY(L_FILES, 3),   ckey) | \
+    FORBID_IF(ADAPTIVE_UNIXNAME, KEY(L_FILES, 3),   ckey) | \
+    FORBID_IF(ADAPTIVE_EPOLL,    KEY(L_FILES, 4),   ckey) | \
+    FORBID_IF(ADAPTIVE_MOUNT,    KEY(L_FILES, 5),   ckey) | \
+    FORBID_IF(ADAPTIVE_FUSE,     KEY(L_FILES, 6),   ckey) | \
+    FORBID_IF(ADAPTIVE_TMPFS,    KEY(L_FILES, 7),   ckey) | \
+    FORBID_IF(ADAPTIVE_TMPNODE,  KEY(L_FILES, 7),   ckey) | \
+    FORBID_IF(ADAPTIVE_KVA,      KEY(L_VM, 0),      ckey) | \
+    FORBID_IF(ADAPTIVE_SPACE,    KEY(L_VM, 0),      ckey) | \
+    FORBID_IF(ADAPTIVE_SLAB,     KEY(L_MM, 0),      ckey) | \
+    FORBID_IF(ADAPTIVE_FRAME,    KEY(L_MM, 1),      ckey) | \
+    FORBID_IF(ADAPTIVE_TTY,      KEY(L_DEVICES, 0), ckey) | \
+    FORBID_IF(ADAPTIVE_DEMO,     KEY(L_ARCH, 0),    ckey))
 
-_Static_assert(CORE_FORBID(0) == (UINT64_C(1) << ADAPTIVE_NCLASS) - 1,
+_Static_assert(CORE_FORBID(0) == (~UINT64_C(0) >> (64 - ADAPTIVE_NCLASS)),
                "CORE_FORBID must list every enum adaptive_class");
 
 /* Whether the CPU is masked where an adaptive lock may not be touched:

@@ -242,9 +242,9 @@ sym walk.lean ERR(ENOTDIR) 20
 sym gatelock2_gen ADAPTIVE_CHAIN_END 4
   concurrency/lendlock2.lean:134 (`NTOP`), which gatelock2.lean
   keeps: one more than the last chain, NCLASS + 1 with the model's 3
-  classes; the kernel has 16 and gatelock2.h's macro is
-  ADAPTIVE_NCLASS + 1. The hand-off family's theorems are of 3
-  classes and no bound of it is cited of the kernel
+  classes; the kernel has 18 (16 until PEB-1118) and gatelock2.h's
+  macro is ADAPTIVE_NCLASS + 1. The hand-off family's theorems are of
+  3 classes and no bound of it is cited of the kernel
   (concurrency/INVARIANTS.md, "Priority is lent"; PEB-1141). The
   walk reads the value only to tell a chain's name from a word that
   names none.

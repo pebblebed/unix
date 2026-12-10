@@ -28,7 +28,8 @@
  *
  * What panics, naming the classes, the caller and the thread:
  *   - taking a lock of class c holding a class at or after c, or the
- *     other of kva and space, which share a rank and never nest;
+ *     other of an equal-rank pair (pipe/unixname, tmpfs/tmpnode,
+ *     kva/space), which share a rank and never nest;
  *   - taking or releasing an adaptive lock with interrupts masked,
  *     a stub among those (masked inside an entry; a handler that
  *     unmasks, a fault from ring 3, is the thread's own context and

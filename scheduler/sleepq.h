@@ -41,7 +41,7 @@ struct thread;
 
 /* Locks are 1..NSLEEPQ; 0 means no lock. Instances are hashed by wait
  * channel; two are nested only by sleepq_requeue, in index order. */
-#define NSLEEPQ 16
+#define NSLEEPQ 32
 extern struct corelock sleepq_lock[NSLEEPQ + 1];
 
 static inline struct corelock *SQ_LOCK(uint64_t i) { return &sleepq_lock[i]; }

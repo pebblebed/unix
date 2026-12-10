@@ -82,10 +82,11 @@ asleep on lock B while it holds lock A took B after A, so B's class
 is later than A's and its chain above A's; along a chain of blocked
 holders the classes strictly ascend from the walker's own lock, so
 every hop's chain is above the walker's and the test passes. The
-kernel's sixteen classes make such chains at most sixteen long and
+kernel's eighteen adaptive classes (within NSLEEPQ = 32 since
+PEB-1118; sixteen before) make such chains at most eighteen long and
 none that descends or stays level: two locks of one class are never
-held together (the checker panics on the nesting; kva and space
-share a rank and never nest). What fails the test is a STALE
+held together (the checker panics on the nesting; the equal-rank
+pairs pipe/unixname, tmpfs/tmpnode and kva/space never nest). What fails the test is a STALE
 record: the thread woke and its record now names another chain, or
 none; the walk then ends, as it does when the thread's enrolment
 count has moved, and whoever that thread next sleeps behind is lent
@@ -323,7 +324,19 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             faults and the stage's frame;
                                             a wait releases it first. A
                                             pipe's file is a stream, so
-                                            no thread holds both kinds;
+                                            no thread holds both kinds.
+                                            A local socket's tx_get and
+                                            tx_shut (files/unix_glue.c:
+                                            293, 305) also take the
+                                            socket file's own pos_lock
+                                            (a stream file, skipped by
+                                            files/calls.c:101) to read
+                                            and clear s->tx and s->ctx
+                                            (calling only file_get under
+                                            it, and file_put after its
+                                            release), so it never nests
+                                            with a positioned file's
+                                            pos_lock or with pipe::call;
                                             never nested with fd or fs
   files      3     adaptive PIPE_MAX  pipe  one pipe's ring and its
                                             counts of open ends
@@ -331,14 +344,17 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             taken under it: a waiter
                                             sleeps and a waker wakes
                                             after its release; never
-                                            nested with fd, fs or file.
-                                            And the local sockets' name
+                                            nested with fd, fs, file or
+                                            unixname (equal rank,
+                                            cross-forbidden in
+                                            lockorder.c)
+  files      3     adaptive UNIXNAME_MAX unixname  the local sockets' name
                                             lock (files/unixname.c,
                                             unix_name_lock in files/
-                                            unix_glue.c; n2f.2), one
-                                            class with the pipes'
-                                            because the two never nest
-                                            (the classes are NSLEEPQ):
+                                            unix_glue.c; n2f.2; split
+                                            from pipe in PEB-1118 at
+                                            equal rank so nesting either
+                                            way still panics):
                                             the pool of name records,
                                             a record's name and its
                                             queue's cells; taken in a
@@ -352,7 +368,8 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             comparison and the copy of
                                             a name; a waiter sleeps and
                                             a waker wakes after its
-                                            release
+                                            release; never nested with
+                                            pipe
   files      4     adaptive EPOLL_MAX epoll one epoll's interest list
                                             (files/epoll.c); nothing
                                             taken under it: a scan
@@ -408,14 +425,12 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             mount by an unmount's busy
                                             answer, and by a walk
                                             holding no lock
-  files      7     adaptive TMPFS_MAX tmpfs a tmpfs's locks, of two
-                                            kinds that are one class
-                                            because they never nest
-                                            (and a class a chain: the
-                                            classes are NSLEEPQ now).
-                                            A mount's name lock
+  files      7     adaptive TMPFS_MAX tmpfs a tmpfs mount's name lock
                                             (files/tmpfs_dir.c, struct
-                                            tmpfs::lock): every
+                                            tmpfs::lock; split from
+                                            tmpnode in PEB-1118 at equal
+                                            rank so nesting either way
+                                            still panics): every
                                             directory's list of
                                             records, their words and
                                             cookies; one search of a
@@ -459,17 +474,20 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             0, so no thread can reach
                                             the mount or wait on the
                                             walk; it takes each node's
-                                            own lock around its
-                                            index's detach and frame
+                                            own lock (tmpnode) around
+                                            its index's detach and frame
                                             for each frame freed, a
                                             section each, and is
-                                            preemptible throughout. A
-                                            file's node lock (files/
-                                            tmpfs_pages.c, struct
+                                            preemptible throughout;
+                                            never nested with tmpnode
+  files      7     adaptive TMPNODE_MAX tmpnode a tmpfs file's node lock
+                                            (files/tmpfs_pages.c, struct
                                             tmpfs_node::lock; its
                                             section's bound is the
                                             call's count, TMPNODE_MAX
-                                            in doc/tmpfs-survey.md):
+                                            in doc/tmpfs-survey.md;
+                                            split from tmpfs in PEB-1118
+                                            at equal rank):
                                             the file's index of
                                             frames and its size; held
                                             across one whole read,
@@ -500,11 +518,9 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             page's frame), and space
                                             where the copy between
                                             the chunk and user memory
-                                            faults, as file does. No
-                                            two locks of the class
-                                            are held together: not
-                                            the name lock with a
-                                            node's, not two nodes'
+                                            faults, as file does. Never
+                                            nested with tmpfs or with a
+                                            second tmpnode lock
   vm         0     adaptive KVA_MAX    kva   the kernel virtual area's
                                             entries and in-flight record
                                             (vm/kva.lean, kva_lock); takes
@@ -581,12 +597,22 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             nothing taken under it; a
                                             refill takes slab and kstack
                                             before it, never under it
-  arch       0     adaptive DEMO_MAX  demo  the boot exercise's lock
-                                            (arch/x86_64/boot/start.c,
-                                            demo_lock): held across a
-                                            spin, nothing taken under
-                                            it; the first adaptive
-                                            instance
+  arch       0     adaptive DEMO_MAX  demo  the boot exercises' locks
+                                            (arch/x86_64/boot/start.c:
+                                            demo_lock at line 73 and
+                                            inv_lock at line 588, the
+                                            inversion judge of
+                                            PEB-1157): demo_lock is held
+                                            only across demo_lock_round's
+                                            spin (start.c:76-87) and
+                                            inv_lock only across
+                                            kthread_inv_low's spin
+                                            (start.c:592-602) and
+                                            kthread_inv_high's store
+                                            (start.c:630-637); nothing
+                                            is taken or called under
+                                            either, so they never nest;
+                                            the first adaptive instance
 
 Ranks say which of two locks of one layer is taken first: the lower.
 Audited against each row's own text and the callers on 2026-11-11.
@@ -595,14 +621,18 @@ under it to grow (slab_alloc/slab.c) and frame takes nothing, so
 slab is 0 and frame 1, which were 1 and 0; tty takes console under
 it for the echo (devices/tty/tty.c) and console takes nothing, so
 tty is 0 and console 1, which were 1 and 0. No pair nests both ways.
-kva and space share rank 0 and never nest: neither's code names the
-other's lock. The rows are in the order they were written, not in
-rank order.
+Three adaptive pairs share a layer and rank and never nest (each
+cross-forbids the other in lockorder.c): pipe and unixname (files 3),
+tmpfs and tmpnode (files 7), and kva and space (vm 0): neither's code
+names the other's lock. The rows are in the order they were written,
+not in rank order.
 
 The adaptive classes are numbered in this order, by layer and then
 rank, in concurrency/adaptive.h (enum adaptive_class), and a lock's
 turnstile chain, a sleepq instance, is its class's (gatelock2.c,
-adaptive_chain: the class plus one). So the chains of two
+adaptive_chain: the class plus one, within 1..NSLEEPQ; gatelock2.h
+asserts ADAPTIVE_NCLASS <= NSLEEPQ, NSLEEPQ = 32 and ADAPTIVE_NCLASS
+= 18 since PEB-1118). So the chains of two
 adaptive locks that nest ascend in index as the locks do in rank,
 which is the order sleepq instances are nested in. An adaptive class
 added here is added there, in its place.
