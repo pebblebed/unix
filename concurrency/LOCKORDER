@@ -366,8 +366,11 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             covered words and the
                                             vnodes' mounted flags after
                                             boot (files/mtabd.c,
-                                            mount_lock in files/vfs.c):
-                                            a walk's crossing of a
+                                            mount_lock in files/vfs.c),
+                                            and for a tmpfs's remount
+                                            its rdonly word (files/
+                                            tmpfs.c, trusted): a
+                                            walk's crossing of a
                                             mount (two loads and a
                                             vnode_get), a mount's
                                             publication (four tests,
@@ -375,7 +378,13 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             exchanges), an unmount's
                                             (two tests, the
                                             filesystem's busy answer
-                                            and three exchanges); the
+                                            and three exchanges), a
+                                            tmpfs's remount (the word
+                                            read under the lock, stored
+                                            and the writer open's count
+                                            read by exchange, files/
+                                            INVARIANTS.md, "A tmpfs's
+                                            remount"); the
                                             busy answer may take a
                                             lock of its filesystem's
                                             that ranks after this one

@@ -11,7 +11,10 @@
  * What files/mtabd.c, generated from files/mtabd.lean, calls and
  * does not emit: the mount lock (class mount, concurrency/LOCKORDER),
  * under which every write of a record's root and covered words and of
- * a vnode's mounted flag is made after boot; and mount_busy, the
+ * a vnode's mounted flag is made after boot, and under which a
+ * remount writes a mount's rdonly word (files/tmpfs.c's
+ * tmpfs_remount, trusted; files/INVARIANTS.md, "A tmpfs's remount");
+ * and mount_busy, the
  * filesystem's answer to an unmount (fs_ops.busy; not zero for a
  * filesystem with no such operation), asked under the lock. To the
  * model mount_busy is any answer: that it is exact is the

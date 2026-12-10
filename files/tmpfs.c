@@ -81,6 +81,7 @@
 #include "files/tmpfs.h"
 #include "files/tmpfs_prims.h"
 #include "files/tmpfs_opts.h"
+#include "files/mtab_prims.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "memory_management/page_alloc/frame.h"
 #include "vm/space.h"
@@ -807,13 +808,34 @@ static struct frame *tmpfs_truncate(struct tmpfs_node *n, uint64_t ns)
     return rt;
 }
 
-/* An open of a regular file: O_TRUNC empties it, and sets its mtime
- * and ctime though it was empty (as measured). The index is taken
- * out and the size zeroed under the node's lock, one step against
- * every read and write; its frames are freed after the release, by
- * no one else's leave (they are this thread's alone). */
+/* An open of a regular file: the writer open's unit of `wopen` first,
+ * under the protocol against a remount (files/INVARIANTS.md, "A tmpfs's
+ * remount"), then O_TRUNC's emptying. O_TRUNC empties the file and
+ * sets its mtime and ctime though it was empty (as measured). The
+ * index is taken out and the size zeroed under the node's lock, one
+ * step against every read and write; its frames are freed after the
+ * release, by no one else's leave (they are this thread's alone). */
 static uint64_t tmpfs_open(struct vnode *v, uint64_t flags)
 {
+    if ((flags & FILE_WRITE) != 0) {
+        /* The protocol, the open's side: the count is raised with a
+         * locked add (a full barrier on x86: the store buffer drains
+         * with it), and the mount's rdonly word is read after it. A
+         * remount to read-only stores the word (an exchange, a full
+         * barrier) and then reads the count, so at least one of the
+         * two sees the other: a remount that answers 0 finds the
+         * count at zero and no writer open, and an open whose add
+         * followed the remount's read finds the word set and is
+         * refused, its unit given back. The word's readers before
+         * this (file_for_vnode, files/vfs.c) are the cheap refusal;
+         * this re-read is the one the protocol keeps. */
+        struct tmpfs_node *n = node_of(v);
+        (void)__atomic_fetch_add(&n->tf->wopen, 1, __ATOMIC_SEQ_CST);
+        if (__atomic_load_n(&v->mnt->rdonly, __ATOMIC_SEQ_CST) != 0) {
+            (void)__atomic_fetch_sub(&n->tf->wopen, 1, __ATOMIC_SEQ_CST);
+            return ERR(EROFS);
+        }
+    }
     if (!(flags & O_TRUNC) || !S_ISREG(v->mode))
         return 0;
     struct tmpfs_node *n = node_of(v);
@@ -906,12 +928,39 @@ static uint64_t tmpfs_getattr(struct vnode *v, struct kstat *st)
     return 0;
 }
 
+/* The release of a regular file of the mount (tmpfs_vops's reg_fops):
+ * a writer open's unit of `wopen` given back, once, at the file's
+ * last reference — files/vnode.c's file_put calls the operations'
+ * release there (files/vnode_prims.h's file_release), however many
+ * descriptors named the file (a dup and a fork share it) — and before
+ * the file's vnode is put. The file's flags say whether the open was
+ * a writing one: file_for_vnode stores them with the derived modes
+ * (files/vfs.c), the same bits tmpfs_open's add asked. */
+static void tmpfs_file_release(struct file *f)
+{
+    if ((f->flags & FILE_WRITE) != 0) {
+        struct tmpfs_node *n = node_of(f->v);
+        (void)__atomic_fetch_sub(&n->tf->wopen, 1, __ATOMIC_SEQ_CST);
+    }
+}
+
+/* The core's operations of a regular file's open (files/vfs.c's, the
+ * exported vfs_regfile_*), with the release above: the same reads,
+ * writes and seeks over the vnode's operations at the file's
+ * position, and the writer open's unit given back at the file's end.
+ * No open of the file's own (file_ops_open finds none, as with the
+ * core's), no poll, no ioctl: as the core's table. */
+static const struct file_ops tmpfs_regfile_ops = {
+    .read = vfs_regfile_read, .write = vfs_regfile_write, .lseek = vfs_regfile_lseek,
+    .release = tmpfs_file_release,
+};
+
 static const struct vnode_ops tmpfs_vops = {
     .lookup = tmpfs_lookup, .getattr = tmpfs_getattr, .read = tmpfs_read, .readdir = tmpfs_readdir,
     .release = tmpfs_vnode_release, .create = tmpfs_create, .unlink = tmpfs_unlink, .write = tmpfs_write,
     .open = tmpfs_open, .lock = tmpfs_lock, .unlock = tmpfs_unlock, .setattr = tmpfs_setattr,
     .fsync = tmpfs_fsync, .mkdir = tmpfs_mkdir, .rmdir = tmpfs_rmdir, .link = tmpfs_link,
-    .symlink = tmpfs_symlink, .readlink = tmpfs_readlink,
+    .symlink = tmpfs_symlink, .readlink = tmpfs_readlink, .reg_fops = &tmpfs_regfile_ops,
 };
 
 /* The storage node's table: the core never sees one, so it has the
@@ -930,41 +979,53 @@ static const struct vnode_ops tmpfs_storage_ops = { .release = tmpfs_release };
  * p at most TMPFS_PCT_MAX nothing passes 64 bits. Memory's pages are
  * frame_count, the frames the allocator was given (the reference
  * kernel's totalram_pages). */
+/* The arguments from the options read (below), shared with a remount's
+ * (tmpfs_remount), which keeps a mount's limit where the data gives
+ * none and so reads the options' own given-flags beside them. */
+static void tmpfs_args_fill(const struct tmpfs_opts *o, uint64_t stflags, struct tmpfs_args *a);
+
 uint64_t tmpfs_args_of(const char *s, uint64_t len, uint64_t src0, uint64_t stflags, struct tmpfs_args *a)
 {
     struct tmpfs_opts o;
     memset(&o, 0, sizeof o);
     if (tmpfs_opts_parse(s, len, src0, &o) != 0)
         return ERR(EINVAL);
+    tmpfs_args_fill(&o, stflags, a);
+    return 0;
+}
+
+/* The arguments from the options read (tmpfs_args_of's body, shared
+ * with a remount's). */
+static void tmpfs_args_fill(const struct tmpfs_opts *o, uint64_t stflags, struct tmpfs_args *a)
+{
     a->pages = frame_count / 2;
     a->inodes = frame_count / 2;
-    if (o.bk == 1)
-        a->pages = (o.bv + FRAME_SIZE - 1) / FRAME_SIZE;
-    else if (o.bk == 2) {
-        uint64_t prod = o.bv * frame_count;          /* at most 2^20 * frame_count; 96 times
+    if (o->bk == 1)
+        a->pages = (o->bv + FRAME_SIZE - 1) / FRAME_SIZE;
+    else if (o->bk == 2) {
+        uint64_t prod = o->bv * frame_count;          /* at most 2^20 * frame_count; 96 times
                                                         that below 2^64 while frame_count is
                                                         below 2^37 */
         uint64_t bytes = 40 * prod + 96 * prod / 100;
         a->pages = (bytes + FRAME_SIZE - 1) / FRAME_SIZE;
-    } else if (o.bk == 3)
-        a->pages = o.bv;
-    if (o.ino_set)
-        a->inodes = o.ino;
-    a->mode = o.mode_set ? (uint32_t)o.mode : 01777;
-    a->uid = o.uid_set ? (uint32_t)o.uid : 0;        /* every caller is uid 0 */
-    a->gid = o.gid_set ? (uint32_t)o.gid : 0;
+    } else if (o->bk == 3)
+        a->pages = o->bv;
+    if (o->ino_set)
+        a->inodes = o->ino;
+    a->mode = o->mode_set ? (uint32_t)o->mode : 01777;
+    a->uid = o->uid_set ? (uint32_t)o->uid : 0;        /* every caller is uid 0 */
+    a->gid = o->gid_set ? (uint32_t)o->gid : 0;
     /* The data's superblock flags, the last of each pair: ro makes
      * the mount read-only, rw does not undo MS_RDONLY (the reference
      * kernel's mount flag beside its superblock's); sync and async,
      * mand and nomand set and clear the bit mount(2)'s flag set. */
-    if (o.sbro == 1)
+    if (o->sbro == 1)
         stflags |= ST_RDONLY;
-    if (o.sbsync != 0)
-        stflags = o.sbsync == 1 ? stflags | ST_SYNCHRONOUS : stflags & ~(uint64_t)ST_SYNCHRONOUS;
-    if (o.sbmand != 0)
-        stflags = o.sbmand == 1 ? stflags | ST_MANDLOCK : stflags & ~(uint64_t)ST_MANDLOCK;
+    if (o->sbsync != 0)
+        stflags = o->sbsync == 1 ? stflags | ST_SYNCHRONOUS : stflags & ~(uint64_t)ST_SYNCHRONOUS;
+    if (o->sbmand != 0)
+        stflags = o->sbmand == 1 ? stflags | ST_MANDLOCK : stflags & ~(uint64_t)ST_MANDLOCK;
     a->stflags = stflags;
-    return 0;
 }
 
 /* A mount: its arguments are a struct tmpfs_args (tmpfs_args_of's).
@@ -1156,6 +1217,83 @@ uint64_t tmpfs_expire(struct mount *m)
     if (held_beyond(tf))
         return ERR(EBUSY);
     return __atomic_exchange_n(&tf->expire, 1, __ATOMIC_ACQ_REL) != 0 ? 0 : ERR(EAGAIN);
+}
+
+/* A remount (mount(2) with MS_REMOUNT, files/mountcall.c): the data's
+ * options as at a mount's, through the same parser and the same
+ * arithmetic (tmpfs_args_fill); an option the data does not give keeps
+ * the mount's limit, as the reference kernel's remount keeps what the
+ * data does not name; uid=, gid= and mode= are parsed and not applied
+ * (measured: the root keeps its mode and owner). The read-only word is
+ * written under the mount lock, by the protocol of files/INVARIANTS.md,
+ * "A tmpfs's remount": for a mount becoming read-only, the word is
+ * stored first (an exchange, a full barrier on x86) and the count of
+ * writer opens read after it; a writing open raises the count with a
+ * locked add and reads the word after it, so at least one of the two
+ * sees the other, and a remount that answers 0 finds no file open for
+ * writing and none can be opened after it until a remount back. EBUSY
+ * with the word put back as it was, before a limit below what is used
+ * is refused (the reference kernel's order, measured); an EINVAL
+ * leaves the word and the limits as they were. The limits and the
+ * flags are plain stores under the lock, as at the mount's making. */
+uint64_t tmpfs_remount(struct mount *m, const char *s, uint64_t len, uint64_t src0, uint64_t stflags)
+{
+    struct tmpfs *tf = m->priv;
+    struct tmpfs_opts o;
+    struct tmpfs_args a;
+    memset(&o, 0, sizeof o);
+    if (tmpfs_opts_parse(s, len, src0, &o) != 0)
+        return ERR(EINVAL);
+    tmpfs_args_fill(&o, stflags, &a);
+    bool now = (a.stflags & ST_RDONLY) != 0;
+    uint64_t r = 0;
+    bool stored = false;                              /* the protocol's word, stored and to keep */
+    adaptive_acquire(&mount_lock);
+    /* The word as it is, read under the lock: remounts are serialized
+     * by it, so a remount beside one that has just sealed finds the
+     * word set and takes the other branch, and cannot put the word
+     * back as it was on an EBUSY of a mount that is read-only now. */
+    uint64_t was = __atomic_load_n(&m->rdonly, __ATOMIC_ACQUIRE);
+    if (!was && now) {
+        (void)__atomic_exchange_n(&m->rdonly, 1, __ATOMIC_SEQ_CST);   /* the word first */
+        stored = true;
+        if (__atomic_load_n(&tf->wopen, __ATOMIC_SEQ_CST) != 0) {     /* then the count */
+            (void)__atomic_exchange_n(&m->rdonly, 0, __ATOMIC_SEQ_CST);
+            stored = false;
+            r = ERR(EBUSY);
+        }
+    }
+    if (r == 0) {
+        /* A limit below what is used is refused, EINVAL, with nothing
+         * changed — the read-only word with it, whichever way the
+         * remount goes (measured: the flags and the blocks are the
+         * ones before); a limit equal to it is taken, and 0 is no
+         * limit and always taken. The counts are read once, under the
+         * lock: a write completing beside this is the PEB-1195
+         * residue's kind, said in files/INVARIANTS.md. */
+        uint64_t used = __atomic_load_n(&tf->used, __ATOMIC_ACQUIRE);
+        uint64_t charged = __atomic_load_n(&tf->charged, __ATOMIC_ACQUIRE);
+        bool bad = (o.bk != 0 && a.pages != 0 && a.pages < used)
+                   || (o.ino_set != 0 && a.inodes != 0 && a.inodes < charged);
+        if (bad) {
+            if (stored)
+                (void)__atomic_exchange_n(&m->rdonly, 0, __ATOMIC_SEQ_CST);
+            r = ERR(EINVAL);
+        }
+    }
+    if (r == 0) {
+        if (!stored)
+            (void)__atomic_exchange_n(&m->rdonly, now ? 1 : 0, __ATOMIC_SEQ_CST);
+        if (o.bk != 0) {
+            tf->limit = a.pages != 0 ? a.pages : frame_count;
+            tf->bnone = a.pages == 0;
+        }
+        if (o.ino_set != 0)
+            tf->nlimit = a.inodes;
+        tf->stflags = a.stflags;
+    }
+    adaptive_release(&mount_lock);
+    return r;
 }
 
 void tmpfs_register(void)

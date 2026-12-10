@@ -2870,6 +2870,37 @@ establishes is taken as an axiom by everything that runs after it.
     then does not call; read_only (access's W_OK) of anything but a
     character device. A tmpfs's changing operations have no other
     caller.
+    A tmpfs's remount (PLAN.md, x-tmpfs-remount; Linear PEB-1109;
+    files/INVARIANTS.md, "A tmpfs's remount"). mountcall.c: sys_mount's
+    remount arm (MS_REMOUNT, before the refused flags' and the type's
+    checks, so MS_BIND and MS_MOVE beside it are ignored as the
+    reference kernel ignores them): the target walked first, then
+    mount_rooted_at's answer — EINVAL for no mount's root and for any
+    mount but a tmpfs's (tmpfs_owns), else tmpfs_remount with the
+    data string and mount_stflags(flags); the type string unused.
+    tmpfs.c: tmpfs_remount parses the data by the emitted parser and
+    tmpfs_args_fill (tmpfs_args_of's body, split for it), reads the
+    rdonly word under the mount lock, and for a mount becoming
+    read-only stores the word with an exchange and reads the writer
+    open's count after it, EBUSY with the word put back on a count not
+    zero, before a limit below what is used is refused EINVAL with
+    nothing changed; the limits and the flags are plain stores under
+    the lock, as at the mount's making. The count is struct tmpfs's
+    `wopen`, moved by locked adds and subtracts only: raised at
+    tmpfs_open, which reads the word after the raise and answers EROFS
+    giving the unit back on it (the protocol of files/INVARIANTS.md,
+    both sides full barriers, x86's locked instructions); given back
+    at tmpfs_file_release, the release of the tmpfs's regular file's
+    table (tmpfs_vops's reg_fops), called by files/vnode.c's file_put
+    at the file's last reference. vfs.c: the core's regular file's
+    read, write and lseek exported as vfs_regfile_* for that table;
+    file_is_regfile asks those three bodies, the tmpfs's table among
+    them. What is read, not proved: that the locked add and exchange
+    are the full barriers the protocol's argument needs (x86's locked
+    instructions are), that every failure after a raise meets the
+    release or an explicit undo (files/INVARIANTS.md enumerates them),
+    and that files/tmpfs_remount_sim.py's model of the two sides is
+    the C's.
   files/memdev.c's null_ioctl, MEM_GETFRAMES (files/mem.h; PLAN.md,
     m2): /dev/null's own request, ENOTTY for any other. It writes
     MEM_FRAMES_WORDS words to the scratch area the dispatcher sized

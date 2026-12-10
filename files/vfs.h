@@ -199,7 +199,10 @@ struct vnode_ops {
      * an open and a close are requests, a read needs the open's
      * handle): the file_ops of an open of a regular file and of a
      * directory, in place of the core's two, which forward to `read`
-     * and `readdir` above. NULL: the core's. `nodev`: a device node
+     * and `readdir` above. The tmpfs fills reg_fops with the core's
+     * regular file's three bodies and a release of its own (the
+     * writer open's count, files/tmpfs.c). NULL: the core's.
+     * `nodev`: a device node
      * of this filesystem is not a device (EACCES at its open, as
      * Linux's on a mount with MS_NODEV). */
     const struct file_ops *reg_fops;
@@ -432,6 +435,15 @@ uint64_t file_open_vnode(struct vnode *v, uint64_t flags, struct file **out);
 struct vnode *file_vnode_get(struct file *f);
 /* A file over its own operations and no vnode (a pipe end); vfs.c. */
 struct file *file_new(const struct file_ops *ops, uint64_t flags, void *priv);
+/* The core's operations of a regular file's open (files/vfs.c), for a
+ * filesystem that fills reg_fops to add a release of its own (the
+ * tmpfs's, files/tmpfs.c: the writer open's count): the same read,
+ * write and lseek over the vnode's operations at the file's position
+ * (the caller's pread64 or pwrite64 offset where the calling thread
+ * has one), the bodies file_for_vnode's own table holds. */
+uint64_t vfs_regfile_read(struct file *f, void *buf, uint64_t n);
+uint64_t vfs_regfile_write(struct file *f, const void *buf, uint64_t n);
+uint64_t vfs_regfile_lseek(struct file *f, uint64_t off, uint64_t whence);
 
 /* A pipe write's stage (files/rw.lean's staged write; vfs.c, trusted,
  * and syscall/ucopy.c, emitted). file_is_pipe: nonzero for a pipe's
@@ -446,10 +458,12 @@ struct file *file_new(const struct file_ops *ops, uint64_t flags, void *priv);
  * frame's first k, k <= PIPE_BUF; the bytes not copied. */
 struct frame;
 uint64_t file_is_pipe(struct file *f);
-/* Whether f's operations are the core's for a regular file (vfs.c's
- * regfile_ops, which read and write at the position, or at the
- * calling thread's pread64 or pwrite64 offset while it has one:
- * files/calls.c); false for a filesystem's own (FUSE's reg_fops). */
+/* Whether f's reads, writes and seeks are the core's for a regular
+ * file (vfs.c's vfs_regfile_*, which read and write at the position,
+ * or at the calling thread's pread64 or pwrite64 offset while it has
+ * one: files/calls.c): the core's own table, and the tmpfs's, which
+ * is those three with a release of its own (files/tmpfs.c). False for
+ * a filesystem's own (FUSE's reg_fops). */
 bool file_is_regfile(struct file *f);
 uint64_t file_write_stage(struct file *f, struct frame *fr, uint64_t k, uint64_t *err);
 uint64_t vfs_copy_in_stage(struct frame *fr, uint64_t p, uint64_t n);
@@ -511,7 +525,9 @@ struct mount {
     uint64_t rdonly;                /* not 0: the mount refuses every change, EROFS (MS_RDONLY,
                                        the data's ro); 0 by mount_alloc, written by the
                                        filesystem's mount before the record is published,
-                                       never after while it is (files/INVARIANTS.md) */
+                                       and after that only by a remount under the mount lock
+                                       (a tmpfs's, files/tmpfs.c's tmpfs_remount, by the
+                                       protocol of files/INVARIANTS.md, "A tmpfs's remount") */
 };
 
 /* Whether v's mount refuses every change: the core asks it where it

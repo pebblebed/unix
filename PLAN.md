@@ -74,6 +74,31 @@ name of the item and its Linear ID in brackets (`[PEB-XXXX]`), not
 internal grain codes, and explain repo-specific terms (pin, seal,
 carry) when used.
 
+**This branch (`peb-1109-tmpfs-remount`, from `868a1952`)**: mount(2)
+with MS_REMOUNT on a tmpfs (`[PEB-1109]`) — a filled tmpfs made
+read-only and back. The EBUSY of a writer open is kept by a count on
+the mount (`wopen`, files/tmpfs.h) under the store-then-read protocol
+of files/INVARIANTS.md, "A tmpfs's remount": the open raises the
+count with a locked add and then reads the read-only word; the
+remount stores the word with an exchange under the mount lock and
+then reads the count — both sides full barriers, so at least one sees
+the other. files/tmpfs_remount_sim.py runs the protocol on executions
+under x86-TSO and catches four mutants (the open reading before it
+raises, the remount reading before it stores, the release that does
+not give the unit back, and the word read before the lock — the bug
+found 2026-12-10 in tmpfs_remount's first shape and mended there).
+`size=` and `nr_inodes=` are taken on the
+remount, below what is used EINVAL with nothing changed; the type
+string is ignored, as the reference kernel ignores it (measured), and
+so are MS_BIND and MS_MOVE beside MS_REMOUNT. The residue — a
+changing call by path that had read the read-only word before the
+remount's store may still complete; the reference kernel waits the
+in-flight changes out — is `[PEB-1195]`, its waiting the owner's to
+decide. The judge user/t_tmpmount.c's remount lines agree with the
+reference kernel line for line; its describe()'s count printer was
+mended on the way (two static buffers for four values in one
+printf, so some lines printed the wrong blocks on both kernels).
+
 **Recent core completions (2026-11-28 to 2026-12-01)**:
 - **Scheduler proof port (`[PEB-1095]`, `whole4*`) — DONE**: safety,
   pass bound (`SCHED_MAX_C 4 = 9,591`, `4,883` of it the scheduler's
@@ -1050,7 +1075,7 @@ What runs
   wake-list drain `DRAIN_BATCH`, APIC timers, interrupt threads),
   `clone`/`vfork`/COW `fork`/`execve`/signals, shared `mm` per address
   space (`proc/mm.c`), VFS with `initramfs`, writable `tmpfs` (files,
-  directories, hard/symlinks, `mount`/`umount`, `MS_RDONLY`,
+  directories, hard/symlinks, `mount`/`umount`, `MS_RDONLY`, remount,
   constant-time unmount busy count), read-only FUSE, pipes,
   `epoll`/`poll`/`select`, `eventfd`, `AF_UNIX` abstract sockets,
   TTY/serial/PS2 keyboard, ChaCha20 `getrandom` (`RDSEED`), and
@@ -1130,7 +1155,7 @@ Milestone summary
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |
 | Threads, processes, `mm`, exec, signals | Mostly done | `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |
 | VFS, fd tables, vnodes, pipes, `epoll`/`poll`, TTY | Mostly done | Contracts & joins: `[PEB-1123]`/`[PEB-1078]` |
-| `tmpfs`, `mount`/`umount`, read-only FUSE | Core done | Writes/rename/remount held (lanes X1/X3/X5) |
+| `tmpfs`, `mount`/`umount`, read-only FUSE | Core done | Writes/rename held (lanes X1/X3); a tmpfs's remount done (`[PEB-1109]`, this branch) |
 | Userspace (musl, busybox, Go, `netd`, `AF_UNIX`) | Working | Further net/socket work held (lanes X2/X4) |
 
 For the full lane map, module conflict tags, per-directory census,

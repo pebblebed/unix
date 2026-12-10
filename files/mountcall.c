@@ -14,7 +14,14 @@
  * filesystem types "fuse" and "tmpfs", measured (user/t_fusemount.c,
  * user/t_tmpmount.c): the target's walk first; then the flags; then
  * the type (NULL EINVAL, "fuse." with no subtype EINVAL, any type
- * but "fuse", "fuse.NAME" and "tmpfs" ENODEV). For "tmpfs" then the
+ * but "fuse", "fuse.NAME" and "tmpfs" ENODEV). A MS_REMOUNT call is
+ * an exception to all of it but the walk, measured (user/t_tmpmount.c):
+ * the remount branch runs before the flags' and the type's checks, so
+ * MS_BIND or MS_MOVE beside it is ignored, and the type string is
+ * ignored; the target must be a mount's root (EINVAL for no mount's
+ * root, ENOENT for a missing one), and only a tmpfs is remounted here
+ * (a FUSE mount's is refused, out of scope); its data is the
+ * filesystem's to parse. For "tmpfs" then the
  * data string (none is the empty one; an option refused EINVAL), a
  * target that is no directory ENOTDIR, and the mount. For "fuse" then
  * the data string (no string, an option refused, fd, rootmode, user_id
@@ -24,10 +31,10 @@
  * then a target or a root that is no directory, ENOTDIR, the
  * connection spent as that kernel spends it. Where this kernel
  * refuses what that one does (syscall/ABI.md, mount): the flags that
- * ask for a remount, bind, move or propagation change, EINVAL; a
+ * ask for a bind, move or propagation change, EINVAL; a
  * connection mounted and live, EINVAL (that kernel mounts its
  * filesystem again); a target that is a mount's root or is covered,
- * EBUSY (that kernel stacks the mounts). */
+ * EBUSY (that kernel stacks the mounts); a FUSE mount's remount. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -110,7 +117,7 @@ static uint64_t mount_stflags(uint64_t flags)
     return st;
 }
 
-#define MS_REFUSED (MS_REMOUNT | MS_BIND | MS_MOVE | MS_UNBINDABLE | MS_PRIVATE | MS_SLAVE | MS_SHARED | MS_NOUSER)
+#define MS_REFUSED (MS_BIND | MS_MOVE | MS_UNBINDABLE | MS_PRIVATE | MS_SLAVE | MS_SHARED | MS_NOUSER)
 
 uint64_t sys_mount(bool have_src, bool have_type, uint64_t flags, bool have_data)
 {
@@ -138,6 +145,24 @@ uint64_t sys_mount(bool have_src, bool have_type, uint64_t flags, bool have_data
         return r;
     if ((flags & MS_MGC_MSK) == MS_MGC_VAL)
         flags &= ~(uint64_t)MS_MGC_MSK;
+    if (flags & MS_REMOUNT) {
+        /* A remount: the target walked first (ENOENT for a missing
+         * one), then the mount it names. The type string is ignored,
+         * as the reference kernel ignores it (measured), and MS_BIND
+         * or MS_MOVE beside MS_REMOUNT (measured). Only a tmpfs is
+         * remounted here: a FUSE mount's remount is refused (out of
+         * scope, syscall/ABI.md), and so is any other mount's. The
+         * data is the filesystem's to parse. */
+        struct mount *m = mount_rooted_at(at);
+        if (m == NULL || !tmpfs_owns(m))
+            r = ERR(EINVAL);
+        else
+            r = tmpfs_remount(m, have_data ? (const char *)ucopy_scratch() : "",
+                              have_data ? strlen((const char *)ucopy_scratch()) : 0, have_src,
+                              mount_stflags(flags));
+        vnode_put(at);
+        return r;
+    }
     if (flags & MS_REFUSED)
         r = ERR(EINVAL);
     else if (kind == TYPE_NONE || kind == TYPE_FUSE_EMPTY)
