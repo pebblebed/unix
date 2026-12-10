@@ -18,13 +18,16 @@
 struct corelock console_lock = CORELOCK_INIT;
 
 static console_putc_fn consoles[MAX_CONSOLES];
+static console_flush_fn flushes[MAX_CONSOLES];
 static unsigned nconsoles;
 
-bool console_register(console_putc_fn putc)
+bool console_register(console_putc_fn putc, console_flush_fn flush)
 {
     if (nconsoles == MAX_CONSOLES)
         return false;
-    consoles[nconsoles++] = putc;
+    consoles[nconsoles] = putc;
+    flushes[nconsoles] = flush;
+    nconsoles++;
     return true;
 }
 
@@ -33,6 +36,17 @@ void console_emit(char c)
 {
     for (unsigned i = 0; i < nconsoles; i++)
         consoles[i](c);
+}
+
+/* Flush every registered console that provides a flush callback, in
+ * registration order. Called at the end of vprintk() and
+ * console_write() (under console_lock on normal paths; unlocked in
+ * panic / exception dumps). */
+void console_flush(void)
+{
+    for (unsigned i = 0; i < nconsoles; i++)
+        if (flushes[i] != NULL)
+            flushes[i]();
 }
 
 static int emit(char c)
@@ -171,5 +185,6 @@ int vprintk(const char *fmt, va_list ap)
             break;
         }
     }
+    console_flush();
     return n;
 }

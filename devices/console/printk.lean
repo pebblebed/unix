@@ -15,20 +15,21 @@ text. printk_gen.lean prints it as devices/console/console_io.c.
 console, concurrency/LOCKORDER; the core lock's own body,
 concurrency/corelock.lean's `acquire1`), each of the `n` bytes in
 turn handed to `console_emit`, which writes it to every registered
-console in registration order (devices/console/printk.c, trusted; to
-the model a step with no effect), the lock released. The loop has no
-early return. The test: every CPU, forever, is handed a count and
-calls it.
+console in registration order, then `console_flush` to flush every
+registered console that has a flush callback (both devices/console/
+printk.c, trusted; to the model each is a step with no effect), the
+lock released. The loop has no early return. The test: every CPU,
+forever, is handed a count and calls it.
 
 What is proved, of every state reached from zeroed memory, for any
 number of CPUs:
 
 * `mutex`: at most one CPU is between the acquire's return and the
-  release's serve (pcs 9 to 14: the loop over the bytes), so the bytes
-  of two writes, or of a write and a printk, which takes the same lock
-  for the whole of its message (printk.c), do not interleave;
-  `mutex_tso`, the same under x86-TSO, the program having no plain
-  store (`prog_storeFree`).
+  release's serve (pcs 9 to 15: the loop over the bytes and the flush),
+  so the bytes and flushes of two writes, or of a write and a printk,
+  which takes the same lock for the whole of its message (printk.c),
+  do not interleave; `mutex_tso`, the same under x86-TSO, the program
+  having no plain store (`prog_storeFree`).
 * `emit_index`: a CPU is at the call of `console_emit(s[i])` only with
   `i < n`: every byte handed on is inside the caller's buffer.
 
@@ -61,7 +62,8 @@ def consoleWrite : Stmt :=
   (.seq (.assign "i" (.lit 0))
   (.seq (.«while» (.lt (.var "i") (.var "n"))
           (.seq (.prim "console_emit") (.assign "i" (.add (.var "i") (.lit 1)))))
-        (.call "corelock_release(&console_lock)" release1)))
+  (.seq (.prim "console_flush")
+        (.call "corelock_release(&console_lock)" release1))))
 
 /-- Every CPU, forever: a write of `n` bytes. -/
 def clientW : Stmt := .«while» .tt (.seq (.choose "n" (.lit (2 ^ 64))) consoleWrite)
@@ -69,7 +71,7 @@ def clientW : Stmt := .«while» .tt (.seq (.choose "n" (.lit (2 ^ 64))) console
 def progW : List Instr := compile clientW 0
 
 theorem progW_eq : progW =
-    [ .br .tt 17,                                      -- 0
+    [ .br .tt 18,                                      -- 0
       .choose "n" (.lit 18446744073709551616),         -- 1
       .prim "preempt_disable",                         -- 2
       .fetchAdd "t" (Ref.scalar "next") (.lit 1),      -- 3
@@ -83,20 +85,21 @@ theorem progW_eq : progW =
       .prim "console_emit",                            -- 11
       .assign "i" (.add (.var "i") (.lit 1)),          -- 12
       .jmp 10,                                         -- 13
-      .fetchAdd "_" (Ref.scalar "owner") (.lit 1),     -- 14
-      .prim "preempt_enable",                          -- 15
-      .jmp 0 ] := by                                   -- 16
+      .prim "console_flush",                           -- 14
+      .fetchAdd "_" (Ref.scalar "owner") (.lit 1),     -- 15
+      .prim "preempt_enable",                          -- 16
+      .jmp 0 ] := by                                   -- 17
   decide +kernel
 
 /-! ## The lock: by refinement onto the core lock's own program -/
 
 /-- The pc map onto concurrency/corelock.lean's `prog`: the count's
 choice is before the acquire, the loop's first assignment is the
-critical section's label, the loop and its exit are the lock held
-before the serve. -/
+critical section's label, the loop, its exit and the flush are the lock
+held before the serve. -/
 def phi (p : Nat) : Nat :=
-  if p ≤ 1 then p else if p ≤ 8 then p - 1 else if p = 9 then 8 else if p ≤ 14 then 9
-  else if p ≤ 16 then p - 5 else 12
+  if p ≤ 1 then p else if p ≤ 8 then p - 1 else if p = 9 then 8 else if p ≤ 15 then 9
+  else if p ≤ 17 then p - 6 else 12
 
 def rmap : RMap :=
   { keepW := fun w => w == "next" || w == "owner"
@@ -106,9 +109,9 @@ def rmap : RMap :=
 theorem respects_ok : respects rmap prog = true := by decide +kernel
 theorem sim_ok : simOK rmap progW prog = true := by decide +kernel
 
-/-- Writing the bytes: from the loop's first assignment to the
-release's serve. -/
-def writing (pc : Nat) : Prop := 9 ≤ pc ∧ pc ≤ 14
+/-- Writing the bytes and flushing: from the loop's first assignment to
+the release's serve. -/
+def writing (pc : Nat) : Prop := 9 ≤ pc ∧ pc ≤ 15
 
 theorem phi_crit {p : Nat} (h : writing p) : inCrit (phi p) := by
   unfold writing at h; unfold inCrit phi
@@ -162,7 +165,7 @@ theorem loc_step (s : Sys n) (k : Fin n) (v : Nat) (h : ∀ j, Loc (s.cpu j)) :
   · subst hj
     have hk := h j
     unfold Loc at hk ⊢
-    pc_cases (s.cpu j).pc : 17 with hp
+    pc_cases (s.cpu j).pc : 18 with hp
     all_goals try (step_simp hp progW_eq; simp [upd_apply, hp]; done)
     all_goals try (step_simp hp progW_eq; simp only [upd_apply, ite_true]; split <;> simp; done)
     · -- 10: the loop's test

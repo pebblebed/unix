@@ -26,7 +26,12 @@
  *   rsp       not canonical, for code that uses no stack.
  *   mask      every signal blocked: SIGKILL and SIGSTOP are not.
  *   fp        no image; an image nothing is mapped at, in the kernel
- *             half; an image whose MXCSR has reserved bits.
+ *             half; an image whose MXCSR has reserved bits (compared
+ *             on "t: " when the CPU faults on reserved MXCSR bits, as
+ *             on hardware / KVM; printed as "note: " when the CPU
+ *             ignores them, as under QEMU TCG where Linux 6.12's
+ *             XRSTOR/FXRSTOR fixup never fires, while test/boot/run.sh
+ *             still holds Punix to SIGSEGV).
  *   frame     rt_sigreturn on a stack pointer nothing is mapped at,
  *             in the kernel half, and on a frame of zeros.
  *   nt        the nested-task flag set by popfq before a system call
@@ -186,18 +191,49 @@ static void child(int c)
     _exit(42);
 }
 
+/* Probe whether the CPU raises #GP (SIGSEGV) on a reserved MXCSR bit
+ * (LDMXCSR 0xffffffff). Real x86_64 hardware (and KVM) faults; QEMU
+ * TCG does not check reserved MXCSR bits in LDMXCSR/FXRSTOR/XRSTOR
+ * (target/i386/tcg/fpu_helper.c, cpu_set_mxcsr), so Linux 6.12's
+ * 64-bit rt_sigreturn — which relies on XRSTOR/FXRSTOR64 faulting
+ * with EX_TYPE_FAULT_MCE_SAFE in restore_fpregs_from_user rather than
+ * checking mxcsr_feature_mask — lets C_FP_MXCSR return and exit 42
+ * under TCG, while Punix checks MXCSR_MASK in copy_in_fpu and kills
+ * it with SIGSEGV everywhere. */
+static int probe_mxcsr_fault(void)
+{
+    pid_t p = fork();
+    if (p == 0) {
+        unsigned bad = 0xffffffffu;
+        __asm__ volatile ("ldmxcsr %0" : : "m"(bad));
+        _exit(0);
+    }
+    int st = 0;
+    waitpid(p, &st, 0);
+    return WIFSIGNALED(st) && WTERMSIG(st) == SIGSEGV;
+}
+
 int main(void)
 {
+    int mxcsr_enforced = probe_mxcsr_fault();
     for (int c = 0; c < NCASES; c++) {
         pid_t p = fork();
         if (p == 0)
             child(c);
         int st = 0;
         waitpid(p, &st, 0);
-        if (WIFEXITED(st))
+        if (c == C_FP_MXCSR && !mxcsr_enforced) {
+            if (WIFEXITED(st))
+                printf("note: %s exit %d (cpu does not fault on reserved mxcsr)\n",
+                       names[c], WEXITSTATUS(st));
+            else
+                printf("note: %s signal %d (cpu does not fault on reserved mxcsr)\n",
+                       names[c], WTERMSIG(st));
+        } else if (WIFEXITED(st)) {
             printf("t: %s exit %d\n", names[c], WEXITSTATUS(st));
-        else
+        } else {
             printf("t: %s signal %d\n", names[c], WTERMSIG(st));
+        }
         fflush(stdout);
     }
     printf("t: done\n");

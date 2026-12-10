@@ -389,15 +389,30 @@ chosen it is recorded here, with how it was obtained.
                  the reseed 9, and no section holds a block,
                  no_block_locked), where it was 1069 (one ChaCha20
                  block, CHACHA_BLOCK_STEPS = 1051, under the
-                 lock). KVAREGION_MAX is the
-                 largest: 107 model steps at KVA_EXTENTS
-                 = 11 since 2026-11-15 (PLAN.md, v6b: the kernel
-                 stacks and the descriptor tables (since c26b
+                 lock). Of the proved core-lock sections,
+                 KVAREGION_MAX is the largest: 107 model steps at
+                 KVA_EXTENTS = 11 since 2026-11-15 (PLAN.md, v6b: the
+                 kernel stacks and the descriptor tables (since c26b
                  their storages of FD_MAX slots) are slots of two
                  slot arenas, SLOTARENA_MAX = 10, and the region
                  allocator holds the boot's few runs), where it
                  was 14716 at 2098 (c20) and 1822 at 256;
-                 SECTION_MAX is 66. Every bound that names CORE_MAX
+                 SECTION_MAX is 66. CONSOLE_MAX (console_lock,
+                 concurrency/LOCKORDER, held across one printk or
+                 console_write(s, n) with preemption off and
+                 interrupts on) has no model bound and is larger than
+                 KVAREGION_MAX: serial_putc polls COM1's LSR until
+                 THRE (a device loop), a write can be up to
+                 SYS_WRITE_MAX = 256 bytes from userland (or an
+                 arbitrary printk), and vga_putc writes one 16-bit
+                 cell per byte plus, on scroll, 500 64-bit MMIO stores
+                 to 0xB8000 with zero VGA MMIO reads, and once per
+                 write four CRTC outbs in vga_flush (before PEB-1136's
+                 VGA fix a scroll did 1920 VGA MMIO reads + 2000
+                 16-bit writes and every character did four CRTC
+                 outbs, holding console_lock for >2 ticks per
+                 scrolling line under KVM). Every bound that names
+                 CORE_MAX
                  carries it (scheduler/INVARIANTS.md: the wake and
                  preemption bounds, INTR_OFF_MAX + CORE_MAX + S and
                  the liveness bounds built on TS + INTR_OFF_MAX +
@@ -405,8 +420,9 @@ chosen it is recorded here, with how it was obtained.
                  core lock is had within (number of CPUs) times
                  CORE_MAX), and no longer grows with THREADS_MAX
                  through the stacks and the tables. It is not a
-                 term of INTR_OFF_MAX: the kvaregion lock is taken
-                 with preemption off and interrupts on. The walk is
+                 term of INTR_OFF_MAX: the kvaregion and console
+                 locks are taken with preemption off and interrupts
+                 on. The walk is
                  seven steps an extent passed, and the extents are
                  at most the runs out and one
                  (vm/kva_region_pool.lean). In the scheduler
@@ -1315,8 +1331,26 @@ establishes is taken as an axiom by everything that runs after it.
     takes a lock a stub may not (the thread takes the virtq locks
     and a sleep-queue lock, as a thread may).
   hal/vga.c. Physical 0xB8000 is an 80x25 array of (character,
-    attribute) byte pairs that the text-mode display shows; ports
-    0x3D4/0x3D5 are the CRT controller's index and data registers.
+    attribute) byte pairs that the text-mode display shows, accepting
+    aligned 64-bit stores (four cells) as well as 16-bit cell stores;
+    ports 0x3D4/0x3D5 are the CRT controller's index and data
+    registers. vga.c mirrors 0xB8000 in a RAM shadow (8-byte aligned
+    union of 2000 uint16_t cells and 500 uint64_t qwords): each
+    printing character writes both shadow and 0xB8000; scroll() shifts
+    shadow in RAM and flushes all 500 qwords to 0xB8000 with zero VGA
+    MMIO reads, setting row = VGA_ROWS - 1 only after a compiler
+    barrier past the flush; vga_putc() does not touch the CRTC cursor.
+    move_cursor() writes all four 0x3D4/0x3D5 ports in vga_init() and
+    in vga_flush() (registered with console_register and called once
+    per write by console_flush() at the end of vprintk() and
+    console_write(), under console_lock on normal paths and unlocked
+    on panic). On panic (printk_nolock / vprintk after
+    smp_stop_others(), taking no lock), both vga_putc() and
+    vga_flush() clamp col and row on entry (wrapping col >= VGA_COLS
+    and re-scrolling/flushing if row >= VGA_ROWS), so stopping another
+    CPU at any instruction of vga_putc(), scroll() or vga_flush()
+    never indexes past shadow or 0xB8000, leaves the panic line
+    written directly to 0xB8000, and leaves the CRTC cursor consistent.
   hal/entry.S. On any interrupt or exception, the CPU pushes ss, rsp,
     rflags, cs, rip and, for the vectors of hal/entry.lean's
     `hasErr`, an error code, and starts the vector's stub (SDM vol.
@@ -2032,12 +2066,16 @@ establishes is taken as an axiom by everything that runs after it.
     what the emitted devices/console/console_io.c (printk.lean:
     console_write) calls beside the core lock. console_emit(c)
     (printk.c) hands the byte to every registered console's putc, in
-    registration order, takes no lock and touches no word of the
-    model's; console_lock is the console's core lock, printk.c's, of
-    class console, which printk takes for the whole of one message.
-    console_write is called with a buffer of at least n bytes
-    (files/consdev.c's kernel copy; tty.c's tty_out its own); printk,
-    printk_nolock and the format's walk stay trusted C.
+    registration order, and console_flush() calls every registered
+    console's non-NULL flush callback, in registration order; neither
+    takes a lock or touches any word of the model's. console_lock is
+    the console's core lock, printk.c's, of class console, which
+    printk takes for the whole of one message (vprintk calls
+    console_flush() before returning, covering printk, printk_nolock
+    and panic; console_write calls it under console_lock before
+    release). console_write is called with a buffer of at least n
+    bytes (files/consdev.c's kernel copy; tty.c's tty_out its own);
+    printk, printk_nolock and the format's walk stay trusted C.
   files/pipe_alloc.c, the trusted making and freeing of a pipe whose
     operations are the emitted files/pipe.c (files/pipe2.lean: peek,
     commit, read, write, writeFault, release, readPoll, writePoll).
@@ -4017,7 +4055,7 @@ establishes is taken as an axiom by everything that runs after it.
     over every .c and .h, 63 sections; its output read). Outside the
     scheduler's two classes a section calls leaf helpers only (the port
     reads and writes of pci.c, virtq_alloc, virtq_offer, virtq_reap and
-    virtq_free, console_emit, the kva pool's and the slot arena's report
+    virtq_free, console_emit, console_flush, the kva pool's and the slot arena's report
     of a bad free, a panic): none takes a lock, blocks, yields, makes a
     thread or copies from user memory. One function returns holding a
     core lock, sleepq_acquire, and each of its eleven callers is the
@@ -4671,7 +4709,8 @@ establishes is taken as an axiom by everything that runs after it.
     FXRSTOR64 m512: it loads that state from a, and faults (#GP in
     ring 0) only if the image's MXCSR has a bit set outside
     MXCSR_MASK; every image it is given was written by FXSAVE64 or
-    is the reset image, or had its MXCSR cut by copy_in_fpu; the
+    is the reset image, or passed copy_in_fpu's MXCSR_MASK check
+    (which refuses any image with a bit set outside the mask); the
     program's load of the area and store of reg. (Intel SDM vol. 2,
     FXSAVE and FXRSTOR; vol. 1, 10.5.) Both run masked (fpu_sync's
     own mask; the return path's), so the CPU whose registers they
@@ -4720,11 +4759,16 @@ establishes is taken as an axiom by everything that runs after it.
     copy_in_fpu(w), the dispatcher's site for rt_sigreturn's image:
     FPSTATE_LEN bytes into a kernel buffer (by the emitted
     fpu_image_in, syscall/ucopy.c, which it hands w unchanged and a
-    local buffer of that size), MXCSR cut to the mask the
-    reset image reports, then into the current thread's area through
-    fpu_area_copy, which the return loads: the program's write of a
-    thread's own area (fpu_defer.lean, pcs 32 and 33) with the image
-    for its value, by reading. The array fpu_owner is here.
+    local buffer of that size); refuses any image whose MXCSR has a
+    bit set outside the mask the reset image reports (bytes 28..31;
+    0xFFBF when it reports 0), leaving the thread's area untouched
+    and returning non-zero so the dispatcher calls sys_sigreturn_fail
+    (SIGSEGV, matching Linux x86_64's #GP fixup in
+    restore_fpregs_from_user without taking a ring-0 fault);
+    otherwise into the current thread's area through fpu_area_copy,
+    which the return loads: the program's write of a thread's own
+    area (fpu_defer.lean, pcs 32 and 33) with the image for its
+    value, by reading. The array fpu_owner is here.
   hal/signal.c. The signal frame is Linux x86_64's struct
     rt_sigframe: the return address (the handler's restorer), a
     struct ucontext of SIGFRAME_UC_LEN bytes (flags, link, the
@@ -4781,7 +4825,10 @@ establishes is taken as an axiom by everything that runs after it.
     kernel's, on whose return a selector that is no user segment and
     an address that is not canonical fault: user/t_sigret.c hands
     twenty-one hostile contexts and frames to both kernels and they
-    agree on each (the trusted text this replaced forced the
+    agree on each (for fp_mxcsr, under KVM/hardware where the CPU
+    faults on reserved MXCSR bits; QEMU TCG never faults on them, so
+    Linux does not catch it there and test/boot/run.sh holds Punix
+    to SIGSEGV under TCG; the trusted text this replaced forced the
     selectors, took ID from the image and dropped RF); NT is the
     handler's, as Linux leaves it (t_sigret's nt), the interrupt
     return that carries it being made with the kernel's NT clear

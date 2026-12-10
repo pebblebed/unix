@@ -13,9 +13,10 @@
  *                     word and whose index the test just read.
  *   fpu_fxrstor(a)    FXRSTOR64: reg of the executing CPU := area.
  *                     Faults in ring 0 only on a reserved MXCSR bit,
- *                     which no area holds (fpu_image.c cuts what
- *                     rt_sigreturn brings; every other image was
- *                     written by FXSAVE64).
+ *                     which no area holds (fpu_image.c refuses any
+ *                     rt_sigreturn image with a reserved MXCSR bit;
+ *                     every other image was written by FXSAVE64 or
+ *                     is the reset image).
  *   fpu_area_of(t)    t's area, t->fpu; never NULL for a thread that
  *                     crosses to or from ring 3 (threads/thread_alloc.c
  *                     gives every thread its frame), checked.

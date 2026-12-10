@@ -522,9 +522,10 @@ bodies):
                        ones, TF, DF, RF and AC (Linux's FIX_EFLAGS),
                        ID and NT staying the handler's; a frame that
                        cannot be read, whose rip is not a user
-                       address, or whose cs (or, with
+                       address, whose cs (or, with
                        UC_STRICT_RESTORE_SS, ss) is not the user
-                       selector, is SIGSEGV
+                       selector, or whose floating-point image has
+                       reserved MXCSR bits set, is SIGSEGV
     rt_sigprocmask 14  per thread; a blocked fatal signal waits for a
                        thread that does not block it; SIGKILL and
                        SIGSTOP cannot be blocked; sigsetsize 8

@@ -115,35 +115,89 @@ static int rq_round(int sig, long us)
     return (moved == 0 || moved == 1) && (woke == 0 || woke == 1) ? 0 : 1;
 }
 
-/* Move each new waiter from a staging word before measuring. A successful
- * move establishes that the thread is asleep, independent of CPU placement. */
-static int staging, target;
+/* Wait directly on `target` rather than tight-polling a cross-word
+ * requeue from a separate staging word. Under KVM on main, Linux 6.12
+ * once printed "2, 2, 1" instead of "3, 3, 2" and stopped before the
+ * last six lines (PEB-1159; seen once, not reproduced in 8 later KVM
+ * runs of the old binary). By reading Linux 6.12's source,
+ * futex_wait_queue() checks !plist_node_empty(&q->list) unlocked after
+ * futex_queue() while cross-bucket requeue_futex() transiently empties
+ * q->list between plist_del() and plist_add(), which could make a
+ * waiter caught in that window retry FUTEX_WAIT on its staging word.
+ * Waiting directly on `target` avoids any cross-word poll here;
+ * cross_word_requeue() below separately tests strict cross-word moves
+ * once the waiters are settled asleep. After all `n` threads reach the
+ * syscall, poll same-word requeue (capped at 1 s) until all `n` are
+ * queued; an over-counting kernel breaks out immediately with count > n
+ * and an under-counting one breaks out at the cap with count < n. */
+static int target;
+static int rq_arrived;
 
-static void *staged_wait(void *unused)
+static void *target_wait(void *unused)
 {
     (void)unused;
-    return (void *)syscall(SYS_futex, &staging, 0L /* WAIT */, 0L, 0L, 0L, 0L);
+    __atomic_fetch_add(&rq_arrived, 1, __ATOMIC_RELEASE);
+    return (void *)syscall(SYS_futex, (long)&target, 0L /* WAIT */, 0L, 0L, 0L, 0L);
 }
 
 static void same_word_requeue(int n, long wake)
 {
     pthread_t waiters[n];
+    __atomic_store_n(&rq_arrived, 0, __ATOMIC_RELEASE);
     for (int i = 0; i < n; i++) {
-        if (pthread_create(&waiters[i], NULL, staged_wait, NULL) != 0)
-            exit(1);
-        long moved;
-        do {
-            moved = syscall(SYS_futex, &staging, 3L /* REQUEUE */, 0L, 1L, &target, 0L);
-            if (moved == 0)
-                sched_yield();
-        } while (moved == 0);
-        if (moved != 1)
+        if (pthread_create(&waiters[i], NULL, target_wait, NULL) != 0)
             exit(1);
     }
-    long count = syscall(SYS_futex, &target, 3L, 0L, n + 1L, &target, 0L);
-    long with_wake = syscall(SYS_futex, &target, 3L, wake, n + 1L, &target, 0L);
-    long left = syscall(SYS_futex, &target, 1L /* WAKE */, (long)n, 0L, 0L, 0L);
+    while (__atomic_load_n(&rq_arrived, __ATOMIC_ACQUIRE) < n)
+        sched_yield();
+    long count = 0;
+    for (int tries = 0; tries < 200; tries++) {
+        count = syscall(SYS_futex, (long)&target, 3L /* REQUEUE */, 0L, (long)(n + 1), (long)&target, 0L);
+        if (count < 0 || count >= n)
+            break;
+        usleep(5000);
+    }
+    long with_wake = syscall(SYS_futex, (long)&target, 3L /* REQUEUE */, wake, (long)(n + 1), (long)&target, 0L);
+    long left = syscall(SYS_futex, (long)&target, 1L /* WAKE */, (long)n, 0L, 0L, 0L);
     printf("t: requeue to same word %ld, with wake %ld, remaining %ld\n", count, with_wake, left);
+    for (int i = 0; i < n; i++)
+        pthread_join(waiters[i], NULL);
+}
+
+/* Strict cross-word FUTEX_REQUEUE on settled waiters: three words
+ * spaced by a page so moves cross hash buckets on both kernels. Each
+ * waiter signals arrival right before FUTEX_WAIT and the main thread
+ * sleeps before issuing any requeue, establishing settled sleep without
+ * using FUTEX_REQUEUE's own return or polling cross-word requeue during
+ * waiter entry. */
+static int cw_words[3][1024];
+static int cw_arrived;
+
+static void *cw_wait(void *unused)
+{
+    (void)unused;
+    __atomic_fetch_add(&cw_arrived, 1, __ATOMIC_RELEASE);
+    return (void *)syscall(SYS_futex, (long)&cw_words[0][0], 0L /* WAIT */, 0L, 0L, 0L, 0L);
+}
+
+static void cross_word_requeue(int n, long wake)
+{
+    pthread_t waiters[n];
+    __atomic_store_n(&cw_arrived, 0, __ATOMIC_RELEASE);
+    for (int i = 0; i < n; i++) {
+        if (pthread_create(&waiters[i], NULL, cw_wait, NULL) != 0)
+            exit(1);
+    }
+    while (__atomic_load_n(&cw_arrived, __ATOMIC_ACQUIRE) < n)
+        sched_yield();
+    usleep(n > 8 ? 100000 : 50000);
+    long moved = syscall(SYS_futex, (long)&cw_words[0][0], 3L /* REQUEUE */, 0L, (long)(n + 1), (long)&cw_words[1][0], 0L);
+    long left_src = syscall(SYS_futex, (long)&cw_words[0][0], 1L /* WAKE */, (long)n, 0L, 0L, 0L);
+    long with_wake = syscall(SYS_futex, (long)&cw_words[1][0], 3L /* REQUEUE */, wake, (long)(n + 1), (long)&cw_words[2][0], 0L);
+    long left_dst = syscall(SYS_futex, (long)&cw_words[1][0], 1L /* WAKE */, (long)n, 0L, 0L, 0L);
+    long left_dst2 = syscall(SYS_futex, (long)&cw_words[2][0], 1L /* WAKE */, (long)n, 0L, 0L, 0L);
+    printf("t: cross-word requeue %ld, left src %ld, with wake %ld, left dst %ld, remaining %ld\n",
+           moved, left_src, with_wake, left_dst, left_dst2);
     for (int i = 0; i < n; i++)
         pthread_join(waiters[i], NULL);
 }
@@ -345,6 +399,8 @@ int main(void)
     same_word_requeue(3, 1);
     /* Cross the kernel's 64-waiter batch in both the move and wake shares. */
     same_word_requeue(66, 65);
+    cross_word_requeue(3, 1);
+    cross_word_requeue(66, 1);
     int rq_odd = 0;
     for (int i = 0; i < 16; i++)
         rq_odd += rq_round(0, 14000 + 800 * i);
