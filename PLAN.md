@@ -674,9 +674,27 @@ Linear and `doc/plan-board.html`):
 3. **Audit hand-counted `INTR_OFF_MAX` terms (`[PEB-1128]`)**:
    return-to-ring-3 was off by 3x (40 -> 122); re-derive the remaining
    5–6 hand-counted terms.
-4. **The lock-order checker's 16-class cap (`[PEB-1118]`)**; the
-   checker itself is constant-time (`[PEB-1129]`, done) and its mask
-   is checked against `concurrency/LOCKORDER` (`[PEB-1147]`, done).
+4. **The lock-order checker's 16-class cap (`[PEB-1118]`) — DONE**:
+   the checker itself is constant-time (`[PEB-1129]`, done) and its
+   mask is checked against `concurrency/LOCKORDER` (`[PEB-1147]`,
+   done). Premise corrected on reading `concurrency/lockorder.c:54,
+   431-434`: `forbidding(c)` already sets bit `c`, so taking a second
+   lock of a shared class already panicked (shared classes were not
+   invisible to each other). The cap itself was historical:
+   `concurrency/gatelock2.h:59` asserted `NSLEEPQ == ADAPTIVE_NCLASS`
+   at 16 where `cls + 1` needs only `ADAPTIVE_NCLASS <= NSLEEPQ` (and
+   `<= 64` for `uint64_t lock_classes`). Raised `NSLEEPQ` from 16 to
+   32 (`scheduler/sleepq.h:44`, +512 B `.bss`), changed `gatelock2.h`
+   to `ADAPTIVE_NCLASS <= NSLEEPQ`, fixed both latent 64-class traps
+   (`lockorder.c:97` shift-by-64 UB and `test/lockorder/held.py`
+   fixed-64 pool arrays), split the two cap-forced shares at equal
+   rank with cross-forbidding (`ADAPTIVE_UNIXNAME` beside
+   `ADAPTIVE_PIPE`, `ADAPTIVE_TMPNODE` beside `ADAPTIVE_TMPFS`; 18
+   classes total, preserving panic in both directions), recorded the
+   missing arguments for `ADAPTIVE_DEMO` (`inv_lock`) and socket
+   `pos_lock` in `concurrency/LOCKORDER`, and added a shared-class
+   allow-list check (`SHARED_CLASSES`) to `tools/adaptiveinit.py`.
+   Zero Lean edits, zero emitted C diffs, zero `INTR_OFF_MAX` change.
 5. **Lending follow-ups**: `lent` is joined to the scheduler's
    `prio_bounded` (`[PEB-1138]`, `lending_joined`), which is of
    the loop alone, the thread on one list for its whole wait
@@ -1050,11 +1068,11 @@ Linear and `doc/plan-board.html`):
    program (10 to 12 days; needs neither A nor B if done
    against the previous contract, so it can go first). The
    carried theorems inherit at most MAX_CPUS CPUs.
-9. **More contracts & core emission (`[PEB-1123]`, `[PEB-1111]`,
-   `[PEB-1118]`)**: contracts for `vnode_get`/`vnode_put`, thread
-   identity join, emit `mm` locking skeletons from `proc/mm_calls.lean`,
-   expand the 16-class lock-order cap, space-set shrink (`[PEB-730]`),
-   signals (`[PEB-1086]`/`[PEB-1087]`), proc wait channel (`[PEB-1091]`).
+9. **More contracts & core emission (`[PEB-1123]`, `[PEB-1111]`)**:
+   contracts for `vnode_get`/`vnode_put`, thread identity join, emit
+   `mm` locking skeletons from `proc/mm_calls.lean`, space-set shrink
+   (`[PEB-730]`), signals (`[PEB-1086]`/`[PEB-1087]`), proc wait
+   channel (`[PEB-1091]`).
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64

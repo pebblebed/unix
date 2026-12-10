@@ -920,7 +920,7 @@ uint64_t sys_socketpair(uint64_t domain, uint64_t type, uint64_t protocol)
 struct unix_name_rec unix_names[UNIX_NAMES_MAX + 1];
 uint64_t unix_q[(UNIX_NAMES_MAX + 1) * UNIX_BACKLOG_MAX];
 uint64_t unix_qs[(UNIX_NAMES_MAX + 1) * UNIX_BACKLOG_MAX];
-struct adaptive unix_name_lock = ADAPTIVE_INIT(ADAPTIVE_PIPE);
+struct adaptive unix_name_lock = ADAPTIVE_INIT(ADAPTIVE_UNIXNAME);
 static uint64_t unix_auto;              /* autobind's next name; counted up */
 
 static struct wchan name_chan(uint64_t r) { return (struct wchan){ (uint64_t)&unix_names[r], 1 }; }

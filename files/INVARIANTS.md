@@ -1492,7 +1492,9 @@ that cannot be had, or the free frames at m5's reserve
 (USER_FRAME_RESERVE, vm/space.h, the same racy read as a program's
 write's), is ENOMEM; a write that has taken bytes answers them.
 The index and the size are read and written under the node's lock
-(struct tmpfs_node::lock, class tmpfs too), which the core takes under
+(struct tmpfs_node::lock, class tmpnode, equal rank with tmpfs and
+cross-forbidden in lockorder.c; shared tmpfs until PEB-1118), which
+the core takes under
 the open file's position lock and holds across one whole read,
 write or lseek (vnode_ops.lock; files/calls.c, pos_lock). So a
 write is one step against every other read and write of the file,

@@ -39,24 +39,17 @@ uint64_t turnstile_best(struct adaptive *l, uint64_t p);
 void turnstile_change_pri(struct adaptive *l2, struct thread *o, uint64_t p);
 
 /* A lock's chain is its class's, counted from 1: lendlock2.lean's
- * `cls + 1`, which gatelock2.lean keeps. Sixteen classes, sixteen chains (the assert below), so
- * chain indexes ascend with the classes (adaptive.h, enum
- * adaptive_class), and the next class fails the assert. The two
- * ways on. Share a class between locks no thread holds two of, as
- * the tmpfs's name lock and its nodes' locks do: the checker
- * (lockorder.c) then panics on the nesting, and LOCKORDER's row
- * says both. Or raise NSLEEPQ (scheduler/sleepq.h), which touches:
- * the three tables it sizes (scheduler/sleepq_prims.h: sleepq_lock,
- * sq_head, sq_tail, each NSLEEPQ + 1 words or locks);
- * sleepq_index's modulus, so which queue a wait channel hashes to;
- * and lockorder.c's test that a core lock is a sleep queue's, by
- * the table's bounds. No proof fixes sixteen: the hand-off lock's
- * theorems are of 3 classes (concurrency/INVARIANTS.md, "Priority
- * is lent": the model's ADAPTIVE_CHAIN_END is 4, this one 17), and
- * INTR_OFF_MAX has no term in NSLEEPQ. ADAPTIVE_CHAIN_END is one
+ * `cls + 1`, which gatelock2.lean keeps. Each class takes one chain
+ * in 1..NSLEEPQ (the assert below), so chain indexes ascend with the
+ * classes (adaptive.h, enum adaptive_class), and raising NSLEEPQ
+ * (scheduler/sleepq.h) gives headroom up to lockorder.c's 64-bit set
+ * without changing any proof: the hand-off lock's theorems are of 3
+ * classes (concurrency/INVARIANTS.md, "Priority is lent": the
+ * model's ADAPTIVE_CHAIN_END is 4, this one ADAPTIVE_NCLASS + 1),
+ * and INTR_OFF_MAX has no term in NSLEEPQ. ADAPTIVE_CHAIN_END is one
  * more than the last chain: a thread's tchain word names a chain
  * only below it. */
-_Static_assert(NSLEEPQ == ADAPTIVE_NCLASS, "one chain a class: a lock's chain is its class + 1");
+_Static_assert(ADAPTIVE_NCLASS <= NSLEEPQ, "one chain a class: cls + 1 must fit in 1..NSLEEPQ");
 #define ADAPTIVE_CHAIN_END (ADAPTIVE_NCLASS + 1)
 
 /* By the current thread, enrolled nowhere, on its way to the chain

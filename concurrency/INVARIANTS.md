@@ -435,7 +435,8 @@ a theorem over the program text. For the adaptive classes it is also
 checked at run time, on every acquire from emitted and trusted C
 alike, by concurrency/lockorder.c (permanent since PEB-1129): each thread
 keeps the set of classes it holds, and taking a class at or before
-one held, or the other of kva and space, panics naming both, as does
+one held, or the other of an equal-rank pair (pipe/unixname,
+tmpfs/tmpnode, kva/space), panics naming both, as does
 an adaptive lock taken masked and a return to ring 3 or an exit with
 the set not empty. For the core classes each CPU keeps the core
 locks it holds and their count: taking one of a class LOCKORDER
@@ -542,9 +543,10 @@ x86-TSO, any number of CPUs). Of the kernel's lock since the
 lending switch (PEB-1099) the statement is the same and the bound
 is not: `lending_taken`, at most ACQ_CHAIN_MAX n S D steps,
 exponential in the classes, under sequential consistency, for at
-most 8 threads, 3 locks and 3 classes where the kernel has sixteen
-classes ("The adaptive lock's contract", WHAT THE SWITCH WEAKENS,
-(3); PEB-1141). No number is cited of the kernel. The lock barges
+most 8 threads, 3 locks and 3 classes where the kernel has eighteen
+classes (sixteen until PEB-1118; "The adaptive lock's contract",
+WHAT THE SWITCH WEAKENS, (3); PEB-1141). No number is cited of the
+kernel. The lock barges
 ("Release wakes one"), so the taker is
 whoever reaches the owner word first: a thread can be overtaken
 without bound, and there is a schedule in which every CPU runs in
@@ -796,10 +798,11 @@ the lock's own words and locals) and its one check of the bodies,
       and locks. The hand-off lock's (`acquire_bounded_from`,
       ACQ_MAX n S D) is exponential in the classes, proved for at
       most 8 threads, NLOCKS = 3 locks and NCLASS = 3 classes. THE
-      KERNEL HAS SIXTEEN CLASSES: the listing's ADAPTIVE_CHAIN_END
-      is 4 (NCLASS + 1) and the C's is 17 (gatelock2.h; the census
+      KERNEL HAS EIGHTEEN CLASSES (sixteen until PEB-1118): the
+      listing's ADAPTIVE_CHAIN_END
+      is 4 (NCLASS + 1) and the C's is 19 (gatelock2.h; the census
       names the difference, tools/census.allow). No number of the
-      model's is a bound of the sixteen-class kernel, and none is
+      model's is a bound of the eighteen-class kernel, and none is
       cited as one.
   (4) THE FIRST-IN-FIRST-OUT TURNSTILE'S THEOREMS ("Turnstile",
       above: fifos, ownership, active_named, wake_takes_one,
@@ -1555,9 +1558,9 @@ the lock's own words and locals) and its one check of the bodies,
     for it is written before its theorem.
   - The bound's size (PEB-1141): LEND_SECTION_MAX is exponential in
     the classes, and ACQ_MAX n S D carries the proof's factor n
-    over the phases with the owner word clear. The kernel has 16
-    adaptive classes, and the exponent is the number of classes
-    less one.
+    over the phases with the owner word clear. The kernel has 18
+    adaptive classes (16 until PEB-1118), and the exponent is the
+    number of classes less one.
   - The switches: lending (PEB-1099), DONE 2026-12-04; the hand-off
     (PEB-1144), DONE 2026-12-09, each on the owner's word, ahead of
     PEB-1125's second part, PEB-1140, PEB-1141, PEB-1142 and
@@ -1614,7 +1617,7 @@ the lending promise in steps, `LendingOwes.lent`, is owed of this
 lock, PEB-1192, and so is any join to the scheduler).
 So this Guarantee is kept by the kernel's code and backed in
 part: the paragraph above is the design's statement; no theorem
-has the kernel's sixteen classes, its scheduler and its lock in
+has the kernel's eighteen classes, its scheduler and its lock in
 one program. EMITTED AND LINKED (concurrency/gatelock2.c, by
 gatelock2_gen.lean, from
 gatelock2.lean's own statements and the pieces it takes from
@@ -1648,8 +1651,8 @@ owed of the hand-off lock, PEB-1192). In the kernel
 the same order is the checker's ("Rank order": a lock of an earlier
 or the same class taken while one is held panics), so a descending
 or level chain of blocked holders is a kernel that has already
-panicked, not a state lending must serve; its sixteen classes make
-a chain at most sixteen locks long where the model's three make it
+panicked, not a state lending must serve; its eighteen classes make
+a chain at most eighteen locks long where the model's three make it
 three. What does fail the test is a stale record (the thread woke;
 its record names another chain or none): the walk ends there, and
 that thread's own walk lends onward when it next enrols. NOT

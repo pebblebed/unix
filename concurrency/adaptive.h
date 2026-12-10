@@ -28,14 +28,15 @@ struct turnstile;
 
 /* The adaptive classes, in the order concurrency/LOCKORDER gives
  * them: by layer, outermost first, then by rank. A thread that holds
- * a lock of one class takes only locks of later classes (kva and
- * space, of one rank, never nest), so a thread asleep on one lock
- * while it holds another sleeps on the later class's. A lock's chain
- * index is its class's plus one (gatelock2.c, adaptive_chain;
- * gatelock2.h), which carries that order to the sleepq locks of the
- * turnstile chains: the walk that lends takes a second chain lock
- * only above its own (gatelock2.c, adaptive_chain_asleep). A new
- * class is added here and in LOCKORDER together. */
+ * a lock of one class takes only locks of later classes (equal-rank
+ * pairs — pipe/unixname, tmpfs/tmpnode, kva/space — never nest), so
+ * a thread asleep on one lock while it holds another sleeps on the
+ * later class's. A lock's chain index is its class's plus one
+ * (gatelock2.c, adaptive_chain; gatelock2.h), which carries that
+ * order to the sleepq locks of the turnstile chains: the walk that
+ * lends takes a second chain lock only above its own (gatelock2.c,
+ * adaptive_chain_asleep). A new class is added here and in LOCKORDER
+ * together. */
 enum adaptive_class {
     ADAPTIVE_PROC,      /* proc 0 */
     ADAPTIVE_MM,        /* proc 1 */
@@ -43,10 +44,12 @@ enum adaptive_class {
     ADAPTIVE_FS,        /* files 1 */
     ADAPTIVE_FILE,      /* files 2 */
     ADAPTIVE_PIPE,      /* files 3 */
+    ADAPTIVE_UNIXNAME,  /* files 3 */
     ADAPTIVE_EPOLL,     /* files 4 */
     ADAPTIVE_MOUNT,     /* files 5 */
     ADAPTIVE_FUSE,      /* files 6 */
     ADAPTIVE_TMPFS,     /* files 7 */
+    ADAPTIVE_TMPNODE,   /* files 7 */
     ADAPTIVE_KVA,       /* vm 0 */
     ADAPTIVE_SPACE,     /* vm 0 */
     ADAPTIVE_SLAB,      /* memory_management 0 */

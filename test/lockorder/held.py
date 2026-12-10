@@ -126,11 +126,12 @@ static uint64_t draw(uint64_t below)
     return rng % below;
 }
 
-static struct corelock *pool[64];
-static unsigned npool;
-static void add(struct corelock *l, unsigned count) { while (count--) pool[npool++] = l++; }
-
 #define CPUS (MAX_CPUS < 4 ? MAX_CPUS : 4)
+#define POOL_MAX ((NSLEEPQ + 1) + 3 * CPUS + VIRTQ_LOCKS + 9)
+static struct corelock *pool[POOL_MAX];
+static unsigned npool;
+static void add(struct corelock *l, unsigned count) { while (count--) { assert(npool < POOL_MAX); pool[npool++] = l++; } }
+
 static unsigned walks, acquires, refused, queue_drops, deepest, deepest_under, stubs, serves, lent_takes;
 
 static void fail(const char *what)
@@ -168,7 +169,7 @@ static bool attempt(int take, struct corelock *l)
 {
     struct core_held saved = core_held[me];
     struct ccb counts = ccb[me];
-    bool was = enabled, held[64];
+    bool was = enabled, held[POOL_MAX];
     for (unsigned i = 0; i < npool; i++)
         held[i] = pool[i]->held;
     jmp_buf here, *outer = catcher;

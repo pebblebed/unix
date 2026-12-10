@@ -28,6 +28,10 @@ What it checks.
         V->M = (struct adaptive)ADAPTIVE_INIT(CLASS);
     in a function where V is declared `struct T *V` (the nearest
     declaration of V above the statement, in that file).
+  - Every adaptive lock class is used by one declaration, unless
+    shared in `SHARED_CLASSES` with the exact declarations that share
+    it and the argument on record that they never nest (PEB-1118); a
+    stale entry there fails too.
   - Nothing else makes or writes a lock: no other use of
     ADAPTIVE_INIT, no other `(struct adaptive)` compound literal, no
     `struct adaptive` local, parameter, array or return by value,
@@ -48,7 +52,8 @@ What a passing run does NOT show.
     checker would be needed for the first, and the second is the
     kernel's "a lock dies by reading" (concurrency/INVARIANTS.md,
     "Priority is lent").
-  - That CLASS is the lock's row of concurrency/LOCKORDER.
+  - That CLASS is the lock's row of concurrency/LOCKORDER (only that
+    classes shared across declarations are allow-listed).
   - The type of V is read from the text, not from a compiler: a
     shadowing declaration or a macro that hides one would mislead
     it.
@@ -70,6 +75,25 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKIP = {"user", "test", "tools", "build", ".lake", ".git"}
 RECORD_OWNERS = {"concurrency/lend.c", "concurrency/gatelock2.c"}
 HEADER = "concurrency/adaptive.h"
+
+# Classes intentionally shared by more than one adaptive lock
+# declaration: class -> (exact set of declaration labels, argument on
+# record that they never nest; concurrency/LOCKORDER, PEB-1118). Any
+# other shared class, any change to the sharer set, or a stale entry
+# here fails the check.
+SHARED_CLASSES = {
+    "ADAPTIVE_FILE": (
+        {"struct file::pos_lock", "struct pipe::call"},
+        "concurrency/LOCKORDER (files 2): a pipe's file carries FILE_STREAM, so pos_lock "
+        "(files/calls.c:101) skips it; local sockets' tx_get/tx_shut (files/unix_glue.c:293,305) "
+        "acquire s->self->pos_lock only around pointer load/clear and file_get, never calling pipe::call.",
+    ),
+    "ADAPTIVE_DEMO": (
+        {"demo_lock", "inv_lock"},
+        "concurrency/LOCKORDER (arch 0): boot exercises (arch/x86_64/boot/start.c:73,588); "
+        "each is held only around a spin/store with no nested lock acquire.",
+    ),
+}
 
 
 def blank(text):
@@ -198,14 +222,40 @@ def main():
                 bad.append(f"{f}:{line_of(t, m.start())}: names a member `inheritor`; the lending record is written "
                            f"by concurrency/lend.c alone and read there and in gatelock2.c")
 
+    # Shared classes: any class used by more than one declaration must
+    # match SHARED_CLASSES with a non-empty argument, and every entry
+    # in SHARED_CLASSES must still be shared by that exact set.
+    by_class = {}
+    for name, (f, ln, cls) in sorted(objects.items()):
+        by_class.setdefault(cls, []).append((name, f, ln))
+    for (st, mem), got in sorted(builds.items()):
+        if len(got) == 1:
+            f, ln, cls = got[0]
+            by_class.setdefault(cls, []).append((f"struct {st}::{mem}", f, ln))
+    for cls, (allow_decls, reason) in sorted(SHARED_CLASSES.items()):
+        if not reason or not reason.strip():
+            bad.append(f"SHARED_CLASSES[{cls}] has no argument")
+        got = by_class.get(cls, [])
+        got_decls = {d for d, _, _ in got}
+        if len(got) < 2:
+            bad.append(f"SHARED_CLASSES[{cls}] is stale: used by {len(got)} declaration(s)")
+        elif got_decls != allow_decls:
+            bad.append(f"SHARED_CLASSES[{cls}] names {sorted(allow_decls)}, found {sorted(got_decls)}")
+    for cls, got in sorted(by_class.items()):
+        if len(got) > 1 and cls not in SHARED_CLASSES:
+            where = ", ".join(f"{d} ({f}:{ln})" for d, f, ln in got)
+            bad.append(f"class {cls} is shared by {len(got)} declarations without an entry in "
+                       f"SHARED_CLASSES: {where}")
+
     if bad:
         for b in bad:
             print("adaptiveinit: FAIL: " + b)
         sys.exit(1)
     structs = len({k[0] for k in members})
+    shared = len(SHARED_CLASSES)
     print(f"adaptiveinit: {len(objects) + len(members)} adaptive locks ({len(objects)} objects, {len(members)} "
-          f"members of {structs} structs), each constructed once by ADAPTIVE_INIT; no other text makes a "
-          f"lock or names its lending record")
+          f"members of {structs} structs; {len(by_class)} classes, {shared} allow-listed shared), "
+          f"each constructed once by ADAPTIVE_INIT; no other text makes a lock or names its lending record")
 
 
 if __name__ == "__main__":

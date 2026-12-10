@@ -316,7 +316,7 @@ static struct tmpfs_node *node_new(struct tmpfs *tf, uint32_t mode, uint64_t *er
     n->own.ops = &tmpfs_storage_ops;
     n->own.mnt = tf->mnt;
     n->tf = tf;
-    n->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_TMPFS);
+    n->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_TMPNODE);
     n->dir.nextc = 2;                                /* after "." and "..": a cookie is never 0 */
     now(n->atime);                                   /* made: the three times now, owner and group
                                                         root's (every caller is uid 0) */

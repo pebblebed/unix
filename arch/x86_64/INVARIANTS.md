@@ -2301,8 +2301,9 @@ establishes is taken as an axiom by everything that runs after it.
     unixname.c's text or here (listen, shutdown). No lost wakeup is
     argued so, as an eventfd's (files/eventfd_inv.lean has that
     order proved for its own words), not proved here.
-    (k) The name lock (unix_name_lock, class pipe) is taken in
-    thread context with no lock held, by unixname.c and by
+    (k) The name lock (unix_name_lock, class unixname since PEB-1118;
+    shared pipe before, equal rank and cross-forbidden with pipe) is
+    taken in thread context with no lock held, by unixname.c and by
     name_listening, and nothing is taken or slept on under it; no
     stub reaches this file.
     (l) Bounds: an address is at most 2 + UNIX_PATH_MAX bytes of a
@@ -2662,10 +2663,14 @@ establishes is taken as an axiom by everything that runs after it.
     equality), and the band of a class's chains is still one.
   concurrency/adaptive.h and lockorder.c, the class tmpfs (files 7,
     concurrency/LOCKORDER): after fuse in the enumeration and in the
-    checker's key; one class for a tmpfs's name lock and its nodes'
-    locks, which no thread holds two of (the checker panics on a
-    second lock of a class held). ADAPTIVE_NCLASS is 16, NSLEEPQ
-    exactly: the next class does not fit the static assert.
+    checker's key; originally shared by a tmpfs's name lock and its
+    nodes' locks at ADAPTIVE_NCLASS == NSLEEPQ == 16. Since PEB-1118
+    NSLEEPQ is 32 (scheduler/sleepq.h), gatelock2.h asserts
+    ADAPTIVE_NCLASS <= NSLEEPQ, and the two cap-forced shares are
+    split at equal rank with cross-forbidding in lockorder.c:
+    unixname (files 3, unix_name_lock) beside pipe, and tmpnode
+    (files 7, struct tmpfs_node::lock) beside tmpfs (ADAPTIVE_NCLASS
+    is 18). Nesting either way still panics, now naming both classes.
   files/tmpfs.c, the tmpfs's glue, and the core's paths to a
     filesystem that can be written, in files/vfs.c, files/calls.c
     and proc/exec.c (PLAN.md, w2b; files/INVARIANTS.md, "The tmpfs";
@@ -3518,7 +3523,8 @@ establishes is taken as an axiom by everything that runs after it.
     (ADAPTIVE_INIT's argument; tools/adaptiveinit.py finds them and
     does not judge the class), and that cls is below
     ADAPTIVE_NCLASS, so the chain is in 1..NSLEEPQ (gatelock2.h
-    asserts NSLEEPQ == ADAPTIVE_NCLASS).
+    asserts ADAPTIVE_NCLASS <= NSLEEPQ; NSLEEPQ is 32 and
+    ADAPTIVE_NCLASS is 18 since PEB-1118).
   The lending record's glue, around concurrency/lend.c (generated
     from lend.lean): lend_prims.h's lend_changed, which the model
     gives no effect and which calls sched_relevel (runqueue3.c,
@@ -3611,12 +3617,14 @@ establishes is taken as an axiom by everything that runs after it.
     reads the ep, on and tchain words of a thread that may since
     have exited and been recycled: the kept count is then past
     the one it read, and it ends).
-    ADAPTIVE_CHAIN_END is ADAPTIVE_NCLASS + 1 = 17 in the C and
-    NCLASS + 1 = 4 in the model, whose theorems are of 3 classes
-    (tools/census.allow has the line and why): no theorem is of
-    the kernel's sixteen.
+    ADAPTIVE_CHAIN_END is ADAPTIVE_NCLASS + 1 = 19 in the C (17 until
+    PEB-1118) and NCLASS + 1 = 4 in the model, whose theorems are of
+    3 classes (tools/census.allow has the line and why): no theorem
+    is of the kernel's eighteen.
   tools/adaptiveinit.py, a build's check of source text and no
-    proof (above, "The lending record's glue").
+    proof (above, "The lending record's glue"; since PEB-1118 also
+    asserts that any class shared by more than one declaration is
+    listed in SHARED_CLASSES with its non-nesting argument).
   memory_management/boot_map.c and boot_alloc_prims.h, the trusted
     half of the boot allocator whose regions, bump and hand-over are
     the emitted memory_management/boot_alloc.c (boot_alloc.lean: no
