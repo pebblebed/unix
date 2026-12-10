@@ -62,7 +62,7 @@ gate from the root:
 1. `make` — zero warnings, 90 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
    `bodycheck`, `diffcheck`, and `Guarantees.lean`.
-2. `test/boot/run.sh build/kernel.bin` — 270 boot checks across SMP
+2. `test/boot/run.sh build/kernel.bin` — 280 boot checks across SMP
    QEMU boots.
 3. `test/diff/run.sh build/kernel.bin` — 51 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
@@ -1091,7 +1091,7 @@ Linear and `doc/plan-board.html`):
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `9f1ee70`; no
+under QEMU TCG, 4 CPUs, its gate clean at `55991f1`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
