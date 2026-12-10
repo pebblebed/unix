@@ -622,8 +622,23 @@ carry) when used.
   the 51st differential program: 25 boots of 25 as the
   reference. Left and written down (`[PEB-1164]`): a tid
   pointer in the kernel's half answers EFAULT; a
-  few-instruction window before the thread is listed; no
-  `CLONE_CHILD_SETTID`.
+  few-instruction window before the thread is listed. The third
+  left there, `CLONE_CHILD_SETTID`, is done — see below.
+- **clone's `CLONE_CHILD_SETTID` (`[PEB-1164]`, first item)**:
+  honoured now, as the reference's `schedule_tail` stores the new
+  task's pid at its first run, before it returns to user mode. The
+  store is the thread's own first act (`user_thread_start`,
+  `scheduler/sched.c`, trusted C; the dispatcher byte-identical):
+  the id at the child's word, a store that cannot land ignored, as
+  there. Not at the return to ring 3, which runs masked and so may
+  not take the space's lock that a copy-on-write page's fault path
+  takes (`concurrency/lockorder.c`). Judge `user/t_clonetid.c`'s
+  cases — a `CLONE_VM` thread, a clone that copies memory (its word
+  on a copy-on-write page), and the three settid flags together —
+  each failed before the store (the child read 0) and all agree
+  with the reference after. Left of `[PEB-1164]`, owed a dispatcher
+  change: a tid pointer in the kernel's half answers `EFAULT`; the
+  few-instruction window before the thread is listed.
 - **A test fault on the reference side (`[PEB-1159]`)**:
   `t_thread`'s same-word requeue case hung on the reference
   kernel once; a restarted wait goes back to the test's staging

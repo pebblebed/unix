@@ -38,6 +38,7 @@
 #include "lib/panic.h"
 #include "arch/x86_64/hal/smp.h"
 #include "concurrency/corelock_prims.h"
+#include "syscall/ucopy_prims.h"
 #include "arch/x86_64/hal/user.h"
 #include "arch/x86_64/hal/fpu.h"
 #include "arch/x86_64/hal/trap.h"
@@ -227,6 +228,24 @@ static void user_thread_start(void *p)
     t->alt_sp = s->u.alt_sp;
     t->alt_size = s->u.alt_size;
     t->clear_child_tid = s->u.clear_child_tid;
+    /* CLONE_CHILD_SETTID (PEB-1164): the id at the child's word before
+     * its first instruction in ring 3, as the reference kernel's
+     * schedule_tail stores it (kernel/sched/core.c: put_user of the
+     * task's pid, its error discarded) at the new task's first run,
+     * before it returns to user mode. The thread's first act, in its
+     * own context: interrupts on and the preemption count 0
+     * (thread_start's), no lock held (the record is zeroed,
+     * thread_alloc's), so the copy's enter, its fix-up and its
+     * bounded copy-on-write retries run as in a system call: a clone
+     * that copies memory meets its word on a copy-on-write page, and
+     * the fault path may take the space's lock, which no masked
+     * context may (concurrency/lockorder.c). A store that cannot
+     * land is ignored, as there. It precedes proc_return_to_user
+     * (hal/user.c's first call at the return): a thread whose group
+     * is leaving stores too, as the reference's does before any
+     * signal is acted on. */
+    if (s->u.child_settid != 0)
+        (void)copy_out_word(s->u.child_settid, s->u.utid);
     kfree(p);
     user_return_to(&f);
 }
