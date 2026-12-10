@@ -26,6 +26,7 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/link/loopback"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
+	"gvisor.dev/gvisor/pkg/tcpip/ports"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
@@ -859,19 +860,22 @@ func TestDatagrams(t *testing.T) {
 	if e, n := k.sockname(a, opSockname); e != 0 || n.String() != "127.0.0.1:40001" {
 		t.Errorf("GETSOCKNAME bound: %d %v", e, n)
 	}
-	// An ephemeral bind to INADDR_ANY waits for a destination.
+	// An ephemeral bind to INADDR_ANY draws a port at the bind
+	// (PEB-1113): on the overlay while it is up, and the send below
+	// moves the endpoint to the underlay keeping the port.
 	if e, _ := k.call(opBind, b, connectArg([4]byte{}, 0)); e != 0 {
 		t.Fatalf("BIND any:0: %d", e)
 	}
-	if e, n := k.sockname(b, opSockname); e != 0 || n.String() != "0.0.0.0:0" {
-		t.Errorf("GETSOCKNAME after any:0: %d %v", e, n)
+	e0, bn0 := k.sockname(b, opSockname)
+	if e0 != 0 || bn0.Port() == 0 || bn0.Addr().String() != "0.0.0.0" {
+		t.Errorf("GETSOCKNAME after any:0: %d %v", e0, bn0)
 	}
 	if e, r := k.call(opSendto, b, sendtoArg(lo, 40001, []byte("ping"), true)); e != 0 || binary.LittleEndian.Uint32(r) != 4 {
 		t.Fatalf("SENDTO: %d %x", e, r)
 	}
 	_, bn := k.sockname(b, opSockname)
-	if bn.Port() == 0 {
-		t.Errorf("no port after the send: %v", bn)
+	if bn.Port() != bn0.Port() || bn.Addr().String() != "0.0.0.0" {
+		t.Errorf("the port did not survive the move to the underlay: %v then %v", bn0, bn)
 	}
 	k.waitFor(a, has(evIn))
 	e, r := k.call(opRecvfrom, a, u32s(2, 0))
@@ -952,6 +956,123 @@ func TestDatagrams(t *testing.T) {
 		t.Errorf("GETSOCKNAME on the overlay: %d %v", e, n)
 	}
 	for _, id := range []uint64{a, b, c, d, o} {
+		k.send(opClose, id, nil)
+	}
+}
+
+// A bind to INADDR_ANY port 0 draws a port at the bind (PEB-1113),
+// as Linux does. Path A (the overlay up): the endpoint is on the
+// overlay at the bind, so datagrams to the drawn port are received
+// before the socket's first send; the first send to the underlay
+// moves the endpoint keeping the port; the port is reserved on the
+// stack the endpoint is not on, so that stack's allocator does not
+// draw it for another socket; the reservations are released at close.
+func TestBindPort0(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+
+	// The draw at the bind, and getsockname says it.
+	a := k.dgram()
+	if e, _ := k.call(opBind, a, connectArg([4]byte{}, 0)); e != 0 {
+		t.Fatalf("BIND any:0: %d", e)
+	}
+	e0, pa := k.sockname(a, opSockname)
+	if e0 != 0 || pa.Port() == 0 || pa.Addr().String() != "0.0.0.0" {
+		t.Fatalf("GETSOCKNAME after any:0: %d %v", e0, pa)
+	}
+
+	// Received over the overlay before any send: a peer on the
+	// overlay sends to the drawn port, and a, having sent nothing,
+	// receives it.
+	b := k.dgram()
+	if e, _ := k.call(opBind, b, connectArg([4]byte{192, 168, 100, 2}, 0)); e != 0 {
+		t.Fatalf("BIND overlay: %d", e)
+	}
+	_, pb := k.sockname(b, opSockname)
+	if e, res := k.call(opSendto, b, sendtoArg([4]byte{192, 168, 100, 2}, pa.Port(), []byte("over"), true)); e != 0 || binary.LittleEndian.Uint32(res) != 4 {
+		t.Fatalf("SENDTO over the overlay: %d %x", e, res)
+	}
+	k.waitFor(a, has(evIn))
+	if e, res := k.call(opRecvfrom, a, u32s(100, 0)); e != 0 || string(res[24:]) != "over" ||
+		name(t, res, 8).Port() != pb.Port() {
+		t.Fatalf("RECVFROM before any send: %d %x", e, res)
+	}
+
+	// The move: a's first send goes to the underlay, the endpoint
+	// moves there keeping the port, a datagram to the drawn port
+	// arrives, and a's reply carries the port.
+	c := k.dgram()
+	if e, _ := k.call(opBind, c, connectArg(lo, 0)); e != 0 {
+		t.Fatalf("BIND loopback: %d", e)
+	}
+	_, pc := k.sockname(c, opSockname)
+	if e, _ := k.call(opSendto, a, sendtoArg(lo, pc.Port(), []byte("moved"), true)); e != 0 {
+		t.Fatalf("SENDTO the move: %d", e)
+	}
+	if e, n := k.sockname(a, opSockname); e != 0 || n.Port() != pa.Port() {
+		t.Errorf("the port did not survive the move: %v then %v", pa, n)
+	}
+	k.waitFor(c, has(evIn))
+	if e, res := k.call(opRecvfrom, c, u32s(100, 0)); e != 0 || string(res[24:]) != "moved" ||
+		name(t, res, 8).Port() != pa.Port() {
+		t.Fatalf("the move's datagram, or its source is not the drawn port: %d %x", e, res)
+	}
+	if e, _ := k.call(opSendto, c, sendtoArg(lo, pa.Port(), []byte("arrived"), true)); e != 0 {
+		t.Fatalf("SENDTO the drawn port: %d", e)
+	}
+	k.waitFor(a, has(evIn))
+	if e, res := k.call(opRecvfrom, a, u32s(100, 0)); e != 0 || string(res[24:]) != "arrived" ||
+		name(t, res, 8).Port() != pc.Port() {
+		t.Fatalf("RECVFROM after the move: %d %x", e, res)
+	}
+	if e, _ := k.call(opSendto, a, sendtoArg(lo, pc.Port(), []byte("reply"), true)); e != 0 {
+		t.Fatalf("SENDTO the reply: %d", e)
+	}
+	k.waitFor(c, has(evIn))
+	if e, res := k.call(opRecvfrom, c, u32s(100, 0)); e != 0 || string(res[24:]) != "reply" ||
+		name(t, res, 8).Port() != pa.Port() {
+		t.Fatalf("the reply's source is not the drawn port: %d %x", e, res)
+	}
+
+	// A second any:0 socket draws a different port, and the drawn
+	// port is held on both stacks: neither allocator can hand it out
+	// while a holds it.
+	d := k.dgram()
+	if e, _ := k.call(opBind, d, connectArg([4]byte{}, 0)); e != 0 {
+		t.Fatalf("BIND any:0 again: %d", e)
+	}
+	_, pd := k.sockname(d, opSockname)
+	if pd.Port() == pa.Port() {
+		t.Errorf("a second any:0 drew the same port: %v", pd)
+	}
+	res := ports.Reservation{
+		Networks:  []tcpip.NetworkProtocolNumber{ipv4.ProtocolNumber},
+		Transport: udp.ProtocolNumber,
+		Port:      pa.Port(),
+	}
+	for i, st := range []*stack.Stack{r.under, r.over} {
+		if st.ReserveTuple(res) {
+			t.Errorf("stack %d does not hold port %d while the socket does", i, pa.Port())
+			st.ReleasePort(res)
+		}
+	}
+
+	// Released at close: once a is closed, either stack may draw the
+	// port again. The CLOSE is answered without waiting, so the
+	// releases are waited for a moment.
+	k.send(opClose, a, nil)
+	deadline := time.Now().Add(5 * time.Second)
+	for i, st := range []*stack.Stack{r.under, r.over} {
+		for !st.ReserveTuple(res) {
+			if time.Now().After(deadline) {
+				t.Errorf("stack %d still holds port %d after the close", i, pa.Port())
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		st.ReleasePort(res)
+	}
+	for _, id := range []uint64{b, c, d} {
 		k.send(opClose, id, nil)
 	}
 }

@@ -1022,6 +1022,26 @@ Linear and `doc/plan-board.html`):
    expand the 16-class lock-order cap, space-set shrink (`[PEB-730]`),
    signals (`[PEB-1086]`/`[PEB-1087]`), proc wait channel (`[PEB-1091]`).
 
+Found and mended on the way (2026-12-10, `[PEB-1113]` item 3):
+a UDP socket bound to INADDR_ANY port 0 drew no port until its first
+send, so getsockname straight after such a bind said 0.0.0.0:0 where
+Linux says the port it chose. netd (user-space, judged against Linux,
+not proved) now draws the port at the bind: the endpoint at once on
+the overlay when it is up — route.go's rule 3 kept, nothing being
+served on the unauthenticated underlay for a bind that names no
+address — the port reserved on the other stack so that neither
+stack's allocator draws it (and gVisor's own bind of an explicit port
+consults the reservation), kept across the move of the endpoint to
+the network of its first connect or sendto, and released at close;
+with no overlay the port is drawn and kept and nothing is received
+before the first send, a decided difference (syscall/ABI.md's bind,
+route.go's rule 3 the reason). The differential judge (user/t_udp.c,
+which runs netd with no device and no Nebula) judges the no-overlay
+path and fails the new lines without the mend; the overlay-at-bind
+path is judged by netd's Go test (test/netd/run.sh), which is outside
+the gate. Items 1, 2, 4 and 5 of `[PEB-1113]` (datagram size,
+INADDR_ANY with a port, SO_BINDTODEVICE, MSG_PEEK) are untouched.
+
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
 under QEMU TCG, 4 CPUs, its gate clean at `9f1ee70`; no

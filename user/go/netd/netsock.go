@@ -36,6 +36,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net/netip"
 	"sync"
 	"syscall"
@@ -45,6 +46,7 @@ import (
 	"gvisor.dev/gvisor/pkg/syserr"
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
+	"gvisor.dev/gvisor/pkg/tcpip/ports"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
@@ -205,20 +207,30 @@ type sock struct {
 	srv *server
 	typ uint32 // sockStream or sockDgram
 
-	mu      sync.Mutex
-	ep      tcpip.Endpoint // nil until the first bind, connect or sendto makes it
-	net     netKind
-	anyBind bool   // bound to INADDR_ANY port 0 with no endpoint yet: no network chosen
-	device  string // SO_BINDTODEVICE's name, "" for none
-	reuse   bool   // SO_REUSEADDR, applied to the endpoint when it is made
-	bcast   bool   // SO_BROADCAST, likewise
-	wq      waiter.Queue
-	entry   waiter.Entry
-	pendErr tcpip.Error // a hard error taken from ep, not yet given to the caller
-	taken   bool        // ep's hard error has been taken (into pendErr, or by a recv)
-	seq     uint64      // the last sequence number drawn
-	mask    uint32      // the mask it was drawn with
-	closed  bool
+	mu       sync.Mutex
+	ep       tcpip.Endpoint // nil until the first bind, connect or sendto makes it
+	net      netKind
+	anyBind  bool       // bound to INADDR_ANY port 0 with no endpoint yet: no network chosen
+	bindPort uint16     // the port an INADDR_ANY port 0 bind drew (0: none); an endpoint made later binds to it
+	holds    []portHold // port reservations netd made on the stacks, released at close
+	device   string     // SO_BINDTODEVICE's name, "" for none
+	reuse    bool       // SO_REUSEADDR, applied to the endpoint when it is made
+	bcast    bool       // SO_BROADCAST, likewise
+	wq       waiter.Queue
+	entry    waiter.Entry
+	pendErr  tcpip.Error // a hard error taken from ep, not yet given to the caller
+	taken    bool        // ep's hard error has been taken (into pendErr, or by a recv)
+	seq      uint64      // the last sequence number drawn
+	mask     uint32      // the mask it was drawn with
+	closed   bool
+}
+
+// portHold is a port netd reserved on one stack, so that no socket
+// of that stack's ephemeral draws takes it while this socket holds
+// the port (PEB-1113). Released at close.
+type portHold struct {
+	st  *stack.Stack
+	res ports.Reservation
 }
 
 type server struct {
@@ -497,6 +509,10 @@ func (so *sock) releaseLocked() {
 		so.wq.EventUnregister(&so.entry)
 		so.ep.Close()
 	}
+	for _, hd := range so.holds {
+		hd.st.ReleasePort(hd.res)
+	}
+	so.holds = nil
 }
 
 // reclaimLocked releases a socket the kernel no longer holds: its
@@ -547,19 +563,12 @@ func (so *sock) connect(h inHeader, arg []byte) syscall.Errno {
 	port := binary.BigEndian.Uint16(sa[2:])
 	addr := netip.AddrFrom4([4]byte(sa[4:8]))
 	made := false
-	if so.ep == nil {
-		k, errno := chooseNetwork(so.srv.nets.view(), routeReq{remote: addr, device: so.device})
+	if so.ep == nil || so.bindPort != 0 {
+		var errno syscall.Errno
+		made, errno = so.useEp(h, opConnect, addr)
 		if errno != 0 {
 			return errno
 		}
-		if e := so.srv.allow(h.c, opConnect, k, true); e != 0 {
-			so.srv.refused(h, e)
-			return e
-		}
-		if errno := so.makeEp(k); errno != 0 {
-			return errno
-		}
-		made = true
 	}
 	if !made && connectedState(tcp.EndpointState(so.ep.State())) {
 		return syscall.EISCONN // gVisor answers 0 again; Linux does not
@@ -646,19 +655,12 @@ func (so *sock) connectDgram(h inHeader, arg []byte) syscall.Errno {
 		return syscall.EAFNOSUPPORT
 	}
 	made := false
-	if so.ep == nil {
-		k, errno := chooseNetwork(so.srv.nets.view(), routeReq{remote: addr, device: so.device})
+	if so.ep == nil || so.bindPort != 0 {
+		var errno syscall.Errno
+		made, errno = so.useEp(h, opConnect, addr)
 		if errno != 0 {
 			return errno
 		}
-		if e := so.srv.allow(h.c, opConnect, k, true); e != 0 {
-			so.srv.refused(h, e)
-			return e
-		}
-		if errno := so.makeEp(k); errno != 0 {
-			return errno
-		}
-		made = true
 	}
 	if e := so.ep.Connect(fullAddr(addr, port)); e != nil {
 		if made {
@@ -671,8 +673,8 @@ func (so *sock) connectDgram(h inHeader, arg []byte) syscall.Errno {
 }
 
 // bind names the socket's local address (doc/netsock.md, 9). A bind
-// to INADDR_ANY port 0 chooses no network (route.go): it is kept, and
-// the endpoint is made by the next connect or sendto.
+// to INADDR_ANY port 0 draws a port at the bind, as Linux does
+// (PEB-1113): drawAny.
 func (so *sock) bind(h inHeader, arg []byte) syscall.Errno {
 	if len(arg) < 8+nsAddrLen {
 		return syscall.EINVAL
@@ -685,8 +687,7 @@ func (so *sock) bind(h inHeader, arg []byte) syscall.Errno {
 		return syscall.EINVAL // bound already, as Linux
 	}
 	if addr.IsUnspecified() && port == 0 {
-		so.anyBind = true
-		return 0
+		return so.drawAny(h)
 	}
 	k, errno := chooseNetwork(so.srv.nets.view(), routeReq{listen: true, device: so.device, local: addr})
 	if errno != 0 {
@@ -706,6 +707,206 @@ func (so *sock) bind(h inHeader, arg []byte) syscall.Errno {
 	return 0
 }
 
+// drawAny is a bind to INADDR_ANY port 0, which draws a port at the
+// bind, as Linux does (PEB-1113; doc/netsock.md, 9). The endpoint is
+// made now on the overlay when it is up and the policy allows it
+// (route.go's rule 3: a bind that names no address is the overlay's,
+// so nothing is served on the unauthenticated underlay for it), and
+// gVisor draws the port: datagrams to it are received before the
+// socket's first send. The port is reserved on the other stack too,
+// so no socket of it draws the port while this socket holds it.
+// With no overlay, or a refusal, the port is drawn here and kept, and
+// the endpoint is made by the first connect or sendto bound to it:
+// nothing is received before the first send in that case.
+func (so *sock) drawAny(h inHeader) syscall.Errno {
+	if k, errno := chooseNetwork(so.srv.nets.view(), routeReq{listen: true, device: so.device}); errno == 0 {
+		if e := so.srv.allow(h.c, opBind, k, true); e != 0 {
+			so.srv.refused(h, e)
+		} else if errno = so.makeEp(k); errno == 0 {
+			errno = so.bindDrawn()
+		}
+		if errno == 0 {
+			return 0
+		}
+	}
+	p := so.drawPort()
+	if p == 0 {
+		return syscall.EADDRINUSE
+	}
+	so.anyBind = true
+	so.bindPort = p
+	return 0
+}
+
+// bindDrawn binds the endpoint just made to port 0, lets gVisor draw
+// the port, keeps it, and reserves it on the stack the endpoint is
+// not on. On any failure the endpoint is dropped and the error said,
+// for drawAny to fall back to drawing the port itself.
+func (so *sock) bindDrawn() syscall.Errno {
+	if e := so.ep.Bind(fullAddr(netip.AddrFrom4([4]byte{}), 0)); e != nil {
+		so.dropEp()
+		return errnoOf(e)
+	}
+	a, e := so.ep.GetLocalAddress()
+	if e != nil {
+		so.dropEp()
+		return errnoOf(e)
+	}
+	if a.Port == 0 {
+		so.dropEp()
+		return syscall.EIO // gVisor drew no port: never
+	}
+	so.bindPort = a.Port
+	other := netOver
+	if so.net == netOver {
+		other = netUnder
+	}
+	so.rehold(other)
+	return 0
+}
+
+// drawPort draws an ephemeral port for a socket whose endpoint is not
+// made (no overlay, or a refusal): in Linux's default range, reserved
+// on every stack that exists, so that no stack's allocator hands the
+// port to another socket. 0 when 64 tries draw a taken port.
+func (so *sock) drawPort() uint16 {
+	const lo, hi = 32768, 60999
+	for range 64 {
+		res := ports.Reservation{
+			Networks:  []tcpip.NetworkProtocolNumber{ipv4.ProtocolNumber},
+			Transport: so.proto(),
+			Port:      uint16(lo + rand.IntN(hi-lo+1)),
+		}
+		var held []portHold
+		ok := true
+		for _, k := range []netKind{netUnder, netOver} {
+			st := so.srv.nets.stack(k)
+			if st == nil {
+				continue
+			}
+			if !st.ReserveTuple(res) {
+				ok = false
+				break
+			}
+			held = append(held, portHold{st, res})
+		}
+		if !ok {
+			for _, hd := range held {
+				hd.st.ReleasePort(hd.res)
+			}
+			continue
+		}
+		so.holds = append(so.holds, held...)
+		return res.Port
+	}
+	return 0
+}
+
+// rehold reserves the drawn port on stack k, so that no socket of it
+// draws the port while this socket holds it: Linux has one port
+// space, and netd's two stacks keep the port out of each other's
+// binds and ephemeral draws. A stack that already holds the tuple is
+// left as it is.
+func (so *sock) rehold(k netKind) {
+	st := so.srv.nets.stack(k)
+	if st == nil {
+		return
+	}
+	res := ports.Reservation{
+		Networks:  []tcpip.NetworkProtocolNumber{ipv4.ProtocolNumber},
+		Transport: so.proto(),
+		Port:      so.bindPort,
+	}
+	if st.ReserveTuple(res) {
+		so.holds = append(so.holds, portHold{st, res})
+	}
+}
+
+// unhold releases netd's reservation of the drawn port on stack k,
+// for the endpoint about to be made there to register the port for
+// itself.
+func (so *sock) unhold(k netKind) {
+	st := so.srv.nets.stack(k)
+	if st == nil {
+		return
+	}
+	kept := so.holds[:0]
+	for _, hd := range so.holds {
+		if hd.st == st {
+			hd.st.ReleasePort(hd.res)
+			continue
+		}
+		kept = append(kept, hd)
+	}
+	so.holds = kept
+}
+
+// proto is the socket's transport protocol, for a port reservation.
+func (so *sock) proto() tcpip.TransportProtocolNumber {
+	if so.typ == sockDgram {
+		return udp.ProtocolNumber
+	}
+	return tcp.ProtocolNumber
+}
+
+// useEp makes or moves the socket's endpoint to the network a use at
+// remote reaches (route.go's rule 4): an endpoint an INADDR_ANY port
+// 0 bind drew (so.bindPort) follows the first traffic's network,
+// keeping the drawn port; an endpoint an explicit bind made stays
+// where it is. It says whether a new endpoint was made, whose first
+// use's failure then drops it.
+func (so *sock) useEp(h inHeader, op uint32, remote netip.Addr) (made bool, errno syscall.Errno) {
+	k, errno := chooseNetwork(so.srv.nets.view(), routeReq{remote: remote, device: so.device})
+	if errno != 0 {
+		return false, errno
+	}
+	if e := so.srv.allow(h.c, op, k, true); e != 0 {
+		so.srv.refused(h, e)
+		return false, e
+	}
+	var moved netKind
+	var hasMoved bool
+	// The endpoint about to be made registers the port for itself on
+	// k, and gVisor's own bind of an explicit port consults the
+	// PortManager: netd's hold there would refuse it. It is released
+	// now and the registration covers the port from the bind on.
+	so.unhold(k)
+	switch {
+	case so.ep == nil:
+		if errno := so.makeEp(k); errno != 0 {
+			return false, errno
+		}
+		made = true
+	case so.bindPort != 0 && so.net != k:
+		// A move: nothing has been sent on the endpoint yet, so
+		// nothing is lost but datagrams that had arrived on the
+		// stack it leaves (a decided window, doc/netsock.md, 9).
+		moved, hasMoved = so.net, true
+		so.dropEp()
+		if errno := so.makeEp(k); errno != 0 {
+			return false, errno
+		}
+		made = true
+	default:
+		return false, 0
+	}
+	if so.bindPort != 0 {
+		if e := so.ep.Bind(fullAddr(netip.AddrFrom4([4]byte{}), so.bindPort)); e != nil {
+			so.dropEp()
+			// The hold released above is taken back: the socket
+			// still holds the port, its endpoint gone for now.
+			so.rehold(k)
+			return false, errnoOf(e)
+		}
+	}
+	if hasMoved {
+		// The stack it leaves no longer holds the port through the
+		// endpoint: hold it there too, until close.
+		so.rehold(moved)
+	}
+	return made, 0
+}
+
 // sendto sends one whole datagram, to the address given or to the
 // peer.
 func (so *sock) sendto(h inHeader, arg []byte) ([]byte, syscall.Errno) {
@@ -723,19 +924,11 @@ func (so *sock) sendto(h inHeader, arg []byte) ([]byte, syscall.Errno) {
 	case alen != 0:
 		return nil, syscall.EINVAL
 	}
-	if so.ep == nil {
-		if to == nil {
-			return nil, syscall.EDESTADDRREQ
-		}
-		k, errno := chooseNetwork(so.srv.nets.view(), routeReq{remote: addr, device: so.device})
-		if errno != 0 {
-			return nil, errno
-		}
-		if e := so.srv.allow(h.c, opSendto, k, true); e != 0 {
-			so.srv.refused(h, e)
-			return nil, e
-		}
-		if errno := so.makeEp(k); errno != 0 {
+	switch {
+	case so.ep == nil && to == nil:
+		return nil, syscall.EDESTADDRREQ
+	case so.ep == nil || (so.bindPort != 0 && to != nil):
+		if _, errno := so.useEp(h, opSendto, addr); errno != 0 {
 			return nil, errno
 		}
 		so.anyBind = false
@@ -784,6 +977,8 @@ func (so *sock) name(peer bool) ([]byte, syscall.Errno) {
 	switch {
 	case so.ep == nil && peer:
 		return nil, syscall.ENOTCONN
+	case so.ep == nil && so.bindPort != 0:
+		a = tcpip.FullAddress{Port: so.bindPort}
 	case so.ep == nil:
 	case peer:
 		var e tcpip.Error

@@ -3,7 +3,8 @@
  * sockets and socket names (PLAN.md, n2c; doc/sock-survey.md): UDP on
  * the loopback, bind, sendto, recvfrom, connect, send and recv on a
  * datagram socket, sendmsg and recvmsg with msg_name, getsockname and
- * getpeername before and after bind and connect, the options
+ * getpeername before and after bind and connect, a bind to INADDR_ANY
+ * port 0's drawn port (PEB-1113), the options
  * SO_REUSEADDR and SO_BROADCAST, MSG_NOSIGNAL and MSG_DONTWAIT, and
  * every refusal the calls can be brought to: a short or long address,
  * a bad pointer for one, a family not served, an address in use or
@@ -326,6 +327,57 @@ static void binds(void)
     close(s);
 }
 
+/* An ephemeral bind: INADDR_ANY port 0 draws a port at the bind, as
+ * Linux does (PEB-1113): getsockname right after it says the drawn
+ * port, two sockets differ, and the drawn port is the socket's source
+ * port. Only comparisons are printed, never a port's number. */
+static void ephemeral(void)
+{
+    int s = (int)sk(SOCK_DGRAM, 0), t = (int)sk(SOCK_DGRAM, 0);
+    struct sockaddr_in any;
+    memset(&any, 0, sizeof any);
+    any.sin_family = AF_INET;
+    long b1 = bind_(s, &any, sizeof any), b2 = bind_(t, &any, sizeof any);
+    int ps = port_of(s), pt = port_of(t);
+    printf("t: any:0 %s %s, names %s %s, port drawn %d %d, the two differ %d\n", ans(b1), ans(b2),
+           name_of(s, 0), name_of(t, 0), ps != 0, pt != 0, ps != pt);
+    /* The drawn port is the source port, and a datagram sent to it
+     * arrives: the client binds port 0, reports the port, sends, and
+     * the server's view and the reply agree with it. */
+    int srv = (int)sk(SOCK_DGRAM, 0), c = (int)sk(SOCK_DGRAM, 0);
+    struct sockaddr_in sa = in4("127.0.0.1", P2);
+    long rs = bind_(srv, &sa, sizeof sa);
+    long rc = bind_(c, &any, sizeof any);
+    int cp = port_of(c);
+    printf("t: ephemeral echo: server %s, client %s, name %s\n", ans(rs), ans(rc), name_of(c, 0));
+    long w = sendto_(c, "who am i", 8, 0, &sa, sizeof sa);
+    await(srv);
+    char buf[256];
+    struct sockaddr_in from;
+    socklen_t fl = sizeof from;
+    memset(&from, 0, sizeof from);
+    long r = recvfrom_(srv, buf, sizeof buf, 0, &from, &fl);
+    printf("t: send %s; the server read %s \"%s\" from %s, the port it saw is the one reported %d\n", ans(w), ans(r),
+           txt(buf, r), nm(&from, fl), ntohs(from.sin_port) == cp);
+    long w2 = sendto_(srv, "hello back", 10, 0, &from, fl);
+    await(c);
+    fl = sizeof from;
+    memset(&from, 0, sizeof from);
+    long r2 = recvfrom_(c, buf, sizeof buf, 0, &from, &fl);
+    printf("t: reply %s; the client got back %s \"%s\" from %s\n", ans(w2), ans(r2), txt(buf, r2), nm(&from, fl));
+    struct sockaddr_in ca = in4("127.0.0.1", cp);
+    long w3 = sendto_(srv, "to the drawn port", 17, 0, &ca, sizeof ca);
+    await(c);
+    fl = sizeof from;
+    long r3 = recvfrom_(c, buf, sizeof buf, 0, &from, &fl);
+    printf("t: to the reported port: send %s, recv %s \"%s\", from the server %d\n", ans(w3), ans(r3), txt(buf, r3),
+           ntohs(from.sin_port) == P2);
+    close(s);
+    close(t);
+    close(c);
+    close(srv);
+}
+
 static void echo(void)
 {
     int srv = (int)sk(SOCK_DGRAM, 0), cli = (int)sk(SOCK_DGRAM, 0);
@@ -591,6 +643,7 @@ int main(void)
         lo_up();
     creation();
     binds();
+    ephemeral();
     echo();
     connected();
     messages();

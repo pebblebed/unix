@@ -326,8 +326,14 @@ Nothing of 1.0 changes for a stream socket but what is said here.
 SOCKET of SOCK_DGRAM (protocol 0 or IPPROTO_UDP) makes a UDP socket.
 Its endpoint and network are the daemon's to make at its first
 BIND, CONNECT or SENDTO (route.go's rule); a BIND to INADDR_ANY port
-0 names no network and no port, and the endpoint is made at the
-next CONNECT or SENDTO by destination.
+0 draws a port at the bind, as Linux does: the endpoint is made at
+once on the overlay when it is up and the policy allows it (route.go's
+rule 3), so datagrams to the drawn port are received before the
+socket's first send, and the port is kept out of the other stack's
+draws; the socket's first CONNECT or SENDTO moves the endpoint to the
+network of its destination keeping the drawn port. With no overlay, or
+a refusal, the port is drawn and kept and the endpoint is made by the
+next CONNECT or SENDTO bound to it: nothing is received before it.
 
 Datagram sockets' readiness. The mask is live from SOCKET: Linux's
 poll mask of the socket at every moment (OUT when a SENDTO would
