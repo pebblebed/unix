@@ -786,6 +786,15 @@ static void remounts(void)
     describe();
     printf("t: remounts: size=2m grows %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, "size=2m")));
     describe();
+    /* A decided difference (syscall/ABI.md): this kernel raises a
+     * limit or leaves it, never lowers one (the chargers charge
+     * against the limit they read; PEB-1196); the reference kernel
+     * lowers it to what is used or above. The "d:" line is not
+     * compared; the mount is put back to 2m for the lines after. */
+    printf("d: remounts: a shrink to above the used (size=1500k) %s\n",
+           res(mount(D, D, "tmpfs", MS_REMOUNT, "size=1500k")));
+    printf("t: remounts: size=2m again %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, "size=2m")));
+    describe();
     fd = open(D "/more", O_WRONLY | O_CREAT, 0644);
     printf("t: remounts: a create after the grow %s\n", res(fd));
     if (fd >= 0)
@@ -817,6 +826,12 @@ static void remounts(void)
         close(fd);
     printf("t: remounts: nr_inodes=0, none %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, "nr_inodes=0")));
     describe();
+    /* A limit added over none is refused here and by the reference
+     * kernel alike (measured: EINVAL), so this is a compared line; the
+     * mount is put back to none for the lines after. */
+    printf("t: remounts: a limit added over none (nr_inodes=16) %s\n",
+           res(mount(D, D, "tmpfs", MS_REMOUNT, "nr_inodes=16")));
+    printf("t: remounts: nr_inodes=0 again %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, "nr_inodes=0")));
 
     /* The shape of the call. */
     printf("t: remounts: no type %s\n", res(mount(NULL, D, NULL, MS_REMOUNT, 0)));

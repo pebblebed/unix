@@ -71,14 +71,18 @@ struct tmpfs_node;
 struct tmpfs {
     struct adaptive lock;           /* class tmpfs: the names of every directory of the mount */
     uint64_t used;                  /* pages charged: the frames of bytes in its files' indexes; CAS */
-    uint64_t limit;                 /* used never passes it: ENOSPC; written at mount */
+    uint64_t limit;                 /* used never passes it: ENOSPC; written at mount and only raised
+                                       by a remount under the mount lock (files/INVARIANTS.md,
+                                       "A tmpfs's remount"; PEB-1196) */
     uint64_t next_ino;              /* the next inode number, never reused; RMW */
     struct mount *mnt;
     uint64_t nodes;                 /* nodes made and not yet released, the root among them; RMW */
     uint64_t charged;               /* nr_inodes' count: the nodes, and a name more for each name of a
                                        node past its first (a hard link: Linux's shmem_reserve_inode at
                                        each link); CAS */
-    uint64_t nlimit;                /* charged never passes it: ENOSPC; 0 none (nr_inodes=0); at mount */
+    uint64_t nlimit;                /* charged never passes it: ENOSPC; 0 none (nr_inodes=0); written at
+                                       mount; a remount removes it (0) or raises it, never lowers an
+                                       in-force one, and adds none over none (PEB-1196) */
     uint64_t held;                  /* the nodes in use: those whose vnode's count is not zero, and
                                        the releases not yet ended; one more under the name lock where
                                        a vnode's count leaves zero, one fewer at a release's end; RMW
@@ -90,8 +94,10 @@ struct tmpfs {
                                        (tmpfs_file_release), at the file's last reference. A remount
                                        read-only stores the word first and then reads this under the
                                        mount lock, and answers EBUSY on a count not zero */
-    uint64_t bnone;                 /* 1: no size limit was asked (size=0), `limit` all of memory */
-    uint64_t stflags;               /* statfs's f_flags of the mount (ST_*), at mount */
+    uint64_t bnone;                 /* 1: no size limit (size=0), `limit` all of memory; written at
+                                       mount and by a remount's size=0, before the limit it goes with */
+    uint64_t stflags;               /* statfs's f_flags of the mount (ST_*); written at mount and by a
+                                       remount (tmpfs_remount, under the mount lock) */
     uint64_t expire;                /* MNT_EXPIRE's mark: exchange */
     struct tmpfs_node *rootn;       /* the root, from the mount to the unmount's teardown */
 };

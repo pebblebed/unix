@@ -1112,12 +1112,25 @@ bodies):
                        are MS_BIND and MS_MOVE beside it (measured).
                        The data is read as at a mount's: size= and
                        nr_inodes= taken, an option not given keeping
-                       the mount's limit, a limit below what is used
-                       EINVAL with nothing changed (the reference
-                       kernel's answer, measured), 0 for none; uid=,
+                       the mount's limit; uid=,
                        gid= and mode= parsed and not applied
                        (measured); MS_RDONLY beside the data's ro and
                        rw, rw in the data not undoing MS_RDONLY. A
+                       limit is raised or left, never lowered (the
+                       chargers charge against the limit they read;
+                       the sound shrink, the charger re-reading it and
+                       undoing, is PEB-1196): a new limit below the
+                       stored one is EINVAL with nothing changed, the
+                       reference kernel's own refusals answering so
+                       too (measured); a limit equal to the stored one
+                       is taken; a size of 0 raises to no limit and is
+                       taken, an nr_inodes of 0 removes a limit and is
+                       taken, and a limit added over none is refused as
+                       a lowering is (the reference kernel refuses it
+                       too, measured: EINVAL). The reference kernel
+                       lowers a limit to what is used or above; that is
+                       a decided difference (the judge's "d:" line,
+                       user/t_tmpmount.c). A
                        remount read-only answers EBUSY while a file of
                        the mount is open for writing (a reader or an
                        open directory does not), and 0 otherwise; once

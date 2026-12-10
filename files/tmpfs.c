@@ -1232,10 +1232,14 @@ uint64_t tmpfs_expire(struct mount *m)
  * locked add and reads the word after it, so at least one of the two
  * sees the other, and a remount that answers 0 finds no file open for
  * writing and none can be opened after it until a remount back. EBUSY
- * with the word put back as it was, before a limit below what is used
- * is refused (the reference kernel's order, measured); an EINVAL
- * leaves the word and the limits as they were. The limits and the
- * flags are plain stores under the lock, as at the mount's making. */
+ * with the word put back as it was, before a limit the remount would
+ * lower is refused (the reference kernel's order, measured); an EINVAL
+ * leaves the word and the limits as they were. A limit is raised or
+ * left, never lowered (the chargers charge against the limit they
+ * read; PEB-1196 files the sound shrink): the details at the refusal.
+ * The limits and the flags are plain stores under the lock, as at the
+ * mount's making, the limit before the word that says whether statfs
+ * reads it. */
 uint64_t tmpfs_remount(struct mount *m, const char *s, uint64_t len, uint64_t src0, uint64_t stflags)
 {
     struct tmpfs *tf = m->priv;
@@ -1264,17 +1268,36 @@ uint64_t tmpfs_remount(struct mount *m, const char *s, uint64_t len, uint64_t sr
         }
     }
     if (r == 0) {
-        /* A limit below what is used is refused, EINVAL, with nothing
-         * changed — the read-only word with it, whichever way the
-         * remount goes (measured: the flags and the blocks are the
-         * ones before); a limit equal to it is taken, and 0 is no
-         * limit and always taken. The counts are read once, under the
-         * lock: a write completing beside this is the PEB-1195
-         * residue's kind, said in files/INVARIANTS.md. */
-        uint64_t used = __atomic_load_n(&tf->used, __ATOMIC_ACQUIRE);
-        uint64_t charged = __atomic_load_n(&tf->charged, __ATOMIC_ACQUIRE);
-        bool bad = (o.bk != 0 && a.pages != 0 && a.pages < used)
-                   || (o.ino_set != 0 && a.inodes != 0 && a.inodes < charged);
+        /* A remount may raise a limit or leave it; it never lowers
+         * one. The chargers read the limit once and charge against
+         * that reading (files/tmpfs_pages.lean's charge, its local
+         * `lim`, and its theorem charge_le; files/tmpfs.c's
+         * name_charge), and this store does not wait for them: a
+         * lowering beside a charge can leave used above limit — which
+         * the model's theorem charge_le forbids and statfs's
+         * subtraction wraps; the same holds for charged and nlimit,
+         * whose ffree statfs subtracts the same way, though no Lean
+         * theorem covers them. The sound shrink — the
+         * charger re-reading the limit after its swap and undoing —
+         * is a change to the proved page program: PEB-1196. So a new
+         * limit below the stored one is refused, EINVAL with nothing
+         * changed, the read-only word with it (measured of the
+         * reference kernel's own refusals: the flags and the blocks
+         * are the ones before); a limit equal to the stored one is
+         * taken. A size of 0 raises to no limit (frame_count) and is
+         * taken unless that is below the stored limit — only after a
+         * limit above memory's frames, which is refused as a lowering
+         * is. An nr_inodes of 0 removes a limit and is taken; a limit
+         * added over none is refused as a lowering is, for a charger
+         * that read none would charge past it. */
+        bool bad = false;
+        if (o.bk != 0) {
+            uint64_t newlim = a.pages != 0 ? a.pages : frame_count;
+            bad = newlim < tf->limit;
+        }
+        if (!bad && o.ino_set != 0 && a.inodes != 0
+            && (tf->nlimit == 0 || a.inodes < tf->nlimit))
+            bad = true;
         if (bad) {
             if (stored)
                 (void)__atomic_exchange_n(&m->rdonly, 0, __ATOMIC_SEQ_CST);
@@ -1285,6 +1308,12 @@ uint64_t tmpfs_remount(struct mount *m, const char *s, uint64_t len, uint64_t sr
         if (!stored)
             (void)__atomic_exchange_n(&m->rdonly, now ? 1 : 0, __ATOMIC_SEQ_CST);
         if (o.bk != 0) {
+            /* The limit is stored before the word that says whether
+             * statfs reads it: a statfs between the two stores reads
+             * the old bnone (0, a limit in force) with the new limit,
+             * which the raise-only rule keeps at or above what is
+             * used, so its subtraction never wraps; or the new bnone
+             * (1), and it reads no subtraction at all. */
             tf->limit = a.pages != 0 ? a.pages : frame_count;
             tf->bnone = a.pages == 0;
         }

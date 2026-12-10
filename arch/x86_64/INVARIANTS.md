@@ -2883,9 +2883,24 @@ establishes is taken as an axiom by everything that runs after it.
     rdonly word under the mount lock, and for a mount becoming
     read-only stores the word with an exchange and reads the writer
     open's count after it, EBUSY with the word put back on a count not
-    zero, before a limit below what is used is refused EINVAL with
-    nothing changed; the limits and the flags are plain stores under
-    the lock, as at the mount's making. The count is struct tmpfs's
+    zero, before a limit the remount would lower is refused EINVAL
+    with nothing changed. A limit is raised or left, never lowered:
+    the chargers read the limit once and charge against that reading
+    (files/tmpfs_pages.lean's charge, whose theorem charge_le has the
+    model's limit fixed — no step of the program writes it — and
+    files/tmpfs.c's name_charge), so a lowering beside a charge could
+    leave used above limit, which the theorem forbids and statfs's
+    subtraction wraps; a raise preserves used ≤ limit, for a charger
+    holding a stale smaller limit charges against it and so charges
+    less than the new limit allows, and one reading the new limit
+    charges against it; the sound shrink — the charger re-reading the
+    limit after its swap and undoing — is a change to the proved page
+    program, PEB-1196. The limits and the flags are plain stores under
+    the lock, as at the mount's making, the limit before the word
+    (bnone) that says whether statfs reads it: a statfs between the
+    two stores reads the old bnone with the new limit, which the
+    raise-only rule keeps at or above what is used, or the new bnone,
+    and reads no subtraction. The count is struct tmpfs's
     `wopen`, moved by locked adds and subtracts only: raised at
     tmpfs_open, which reads the word after the raise and answers EROFS
     giving the unit back on it (the protocol of files/INVARIANTS.md,

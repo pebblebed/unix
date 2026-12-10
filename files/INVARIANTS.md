@@ -1484,9 +1484,14 @@ TMPFS_SLOTS pages): EFBIG past it. The mount's `used` counts the
 frames of bytes in its files' indexes and never passes `limit`
 (size= in pages; half of memory's frames by default, as Linux's;
 all of them for size=0, which statfs reports as no limit): ENOSPC
-there; its `nodes` counts the nodes made and not released, the root
-among them, and never passes `nlimit` (nr_inodes; the same default;
-none at 0): a create or mkdir there is ENOSPC, but for a name that
+there. `limit` is written at the mount and only raised by a remount
+under the mount lock ("A tmpfs's remount", below; the chargers
+charge against the limit they read, so a lowering could leave `used`
+above `limit` — PEB-1196 files the sound shrink). Its `nodes`
+counts the nodes made and not released, the root among them, and
+never passes `nlimit` (nr_inodes; the same default; none at 0),
+which a remount removes or raises as it raises `limit`: a create or
+mkdir there is ENOSPC, but for a name that
 is there, which is answered as the reference kernel's lookup
 answers it before its charge (files/tmpfs.c, node_charge); a frame
 that cannot be had, or the free frames at m5's reserve
@@ -1553,13 +1558,34 @@ emitted parser and the same arithmetic as a mount's
 (tmpfs_args_of's body, tmpfs_args_fill): size= and nr_inodes= taken
 — an option the data does not give keeps the mount's limit, as the
 reference kernel's remount keeps what the data does not name; a
-limit equal to what is used is taken, a limit below what is used is
-EINVAL with nothing changed, the read-only word with it (measured:
-the flags and the blocks are the ones before), and 0 is no limit;
-uid=, gid= and mode= are parsed and not applied (measured: the root
-keeps its mode and owner); the flag words as at a mount's, MS_RDONLY
-beside the data's ro and rw (rw in the data does not undo MS_RDONLY,
-as at a mount's). statfs then answers the new f_flags and limits.
+limit is raised or left, never lowered (the chargers charge against
+the limit they read — files/tmpfs_pages.lean's charge and its
+charge_le, files/tmpfs.c's name_charge — and a lowering beside a
+charge can leave used above limit, which statfs's subtraction would
+wrap; the sound shrink, the charger re-reading the limit and undoing,
+is a change to the proved page program, PEB-1196): a new limit below
+the stored one is EINVAL with nothing changed, the read-only word
+with it (measured of the reference kernel's own refusals: the flags
+and the blocks are the ones before), a limit equal to the stored one
+is taken; a size of 0 raises to no limit and is taken unless that is
+below the stored limit — only after a limit above memory's frames,
+which is refused as a lowering is; an nr_inodes of 0 removes a limit
+and is taken, and a limit added over none is refused as a lowering is
+(a charger that read none would charge past it; the reference kernel
+refuses it too, measured: EINVAL). The reference kernel lowers a limit
+to what is used or above; that is a decided difference
+(syscall/ABI.md; the judge's "d:" lines).
+uid=, gid= and mode= are parsed and not applied (measured:
+the root keeps its mode and owner); the flag words as at a mount's,
+MS_RDONLY beside the data's ro and rw (rw in the data does not undo
+MS_RDONLY, as at a mount's). statfs then answers the new f_flags and
+limits. statfs reads these words with no lock: a statfs between the
+remount's two stores reads the old bnone with the new limit — which
+the raise-only rule keeps at or above what is used, so its subtraction
+never wraps — or the new bnone, and reads no subtraction; and a
+statfs straddling an nr_inodes raise can read the old nlimit with
+charged above it, so the ffree it reports can wrap for that instant —
+the window is its two reads, and the counts themselves are not.
 
 The guarantee, and the protocol that keeps it. Once a remount to
 read-only has returned 0, no file on the mount is open for writing
@@ -1629,8 +1655,14 @@ remount reading the count before it stores the word, the release
 that does not give the unit back, and the word read before the lock
 (the bug found 2026-12-10 and mended in tmpfs_remount: a remount
 that read the word as read-write, waited for a remount that sealed,
-and re-sealed or unsealed behind it) ; `make -C files check` runs
-each and names the seed it is caught on.
+and re-sealed or unsealed behind it). It runs the chargers and the
+limits beside the protocol, checking at every instant that used never
+passes limit and charged never passes nlimit while nlimit is not 0:
+the raise-only remount breaks nothing, and the lowering remount — the
+shape of 989c20d8, a limit lowered to what is used or above — is the
+fifth named mutant, caught (seed 2: used 9 passed limit 8). Five
+mutants in all; `make -C files check` runs each and names the seed it
+is caught on.
 
 The attributes (PLAN.md, w2c; files/tmpfs.c, trusted). A node has
 three times (CLOCK_REALTIME at tick resolution T, proc/proc.h's

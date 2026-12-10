@@ -36,6 +36,20 @@ execution, and the mutants below must break it:
                     lock): a remount that read the word as read-write,
                     waited for a remount that sealed the mount, and on
                     an EBUSY put the word back, unsealing the mount
+  lowering          the limits scenario's remount that lowers a limit
+                    to what is used or above — the shape of 989c20d8,
+                    before the raise-only rule: a charger holding the
+                    stale limit charges past the new one (run_limits)
+
+Beside the protocol, the chargers and the limits are run
+(run_limits): a page charge and a node charge, each reading the limit
+once and charging against that reading (files/tmpfs_pages.lean's
+charge and its charge_le; files/tmpfs.c's name_charge), and a remount
+changing the limits. The check at every instant: used never passes
+limit, and charged never passes nlimit while nlimit is not 0. The
+raise-only remount (the fix: a limit is raised or left, never lowered;
+PEB-1196 files the sound shrink) breaks nothing; the lowering remount
+is the mutant above, caught.
 
 The spurious EROFS of the protocol — a changing call or a writing open
 refused EROFS by a remount that then answers EBUSY and puts the word
@@ -285,6 +299,102 @@ def run(seed, steps, mutant=None):
     return tot
 
 
+USED, LIMIT, CHARGED, NLIMIT = 0, 1, 2, 3
+LMAX = 24
+
+
+def run_limits(seed, steps, mode="raiseonly"):
+    """The chargers and a remount that changes the limits, at every
+    instant of the run: used never passes limit, and charged never
+    passes nlimit while nlimit is not 0 (files/INVARIANTS.md, "The
+    tmpfs"; the emitted charge of files/tmpfs_pages.lean and its
+    charge_le; name_charge of files/tmpfs.c). The charger reads the
+    limit once and its compare-and-swap runs against that reading
+    (charge's local `lim`; name_charge's loop), and the remount's
+    store does not wait for it — sequential here, the fault being
+    the stale reading, not the store buffer.
+
+    mode "raiseonly": the remount raises a limit or leaves it (the
+    fix of PEB-1109's third shape: a raise keeps every stale reading
+    below the new limit, so a charge against it cannot pass it; a
+    size of 0 raises to no limit, an nr_inodes of 0 removes a limit,
+    and a limit added over none is refused as a lowering is). No
+    violation over any run.
+    mode "lowering": the shape of 989c20d8 — a remount may lower a
+    limit to what is used or above (the below-used check and no
+    more). A charger holding the stale limit charges past the new
+    one and the check breaks; this is the fault the raise-only rule
+    closes, kept as the named mutant."""
+    rng = random.Random(seed)
+    mem = {USED: 0, LIMIT: 10, CHARGED: 0, NLIMIT: 10}
+    active = [None] * NCPU
+    ncharge = nname = nrm = 0
+
+    def start(ci):
+        nonlocal ncharge, nname, nrm
+        what = rng.choice(["charge", "charge", "name", "rm_size", "rm_nodes"])
+        if what == "charge":
+            active[ci] = [ci, what, [("load", USED), ("load", LIMIT), ("cas_used",)], 0, {}]
+            ncharge += 1
+        elif what == "name":
+            active[ci] = [ci, what, [("load", CHARGED), ("load", NLIMIT), ("cas_charged",)], 0, {}]
+            nname += 1
+        elif what == "rm_size":
+            active[ci] = [ci, what, [("load", USED), ("store_limit",)], 0, {}]
+            nrm += 1
+        else:
+            active[ci] = [ci, what, [("load", CHARGED), ("store_nlimit",)], 0, {}]
+            nrm += 1
+
+    def check():
+        if mem[USED] > mem[LIMIT]:
+            raise Violation("used %d passed limit %d" % (mem[USED], mem[LIMIT]))
+        if mem[NLIMIT] != 0 and mem[CHARGED] > mem[NLIMIT]:
+            raise Violation("charged %d passed nlimit %d" % (mem[CHARGED], mem[NLIMIT]))
+
+    for tick in range(steps):
+        for ci in range(NCPU):
+            if active[ci] is None and rng.random() < 0.4:
+                start(ci)
+        order = [ci for ci in range(NCPU) if active[ci] is not None]
+        if not order:
+            continue
+        ci = rng.choice(order)
+        op = active[ci]
+        ev = op[2][op[3]]
+        op[3] += 1
+        if ev[0] == "load":
+            op[4][ev[1]] = mem[ev[1]]
+        elif ev[0] == "cas_used":
+            u, lim = op[4][USED], op[4][LIMIT]
+            if u < lim and mem[USED] == u:                 # the charge's compare-and-swap,
+                mem[USED] = u + 1                          # against the limit it read
+        elif ev[0] == "cas_charged":
+            c, nl = op[4][CHARGED], op[4][NLIMIT]
+            if (nl == 0 or c < nl) and mem[CHARGED] == c:
+                mem[CHARGED] = c + 1
+        elif ev[0] == "store_limit":
+            s = rng.randint(1, LMAX)
+            if mode == "raiseonly":
+                ok = s >= mem[LIMIT]                       # raises or leaves; never lowers
+            else:
+                ok = s >= op[4][USED]                      # 989c20d8: not below what is used
+            if ok:
+                mem[LIMIT] = s
+        elif ev[0] == "store_nlimit":
+            s = rng.randint(0, LMAX)
+            if mode == "raiseonly":
+                ok = s == 0 or (mem[NLIMIT] != 0 and s >= mem[NLIMIT])
+            else:
+                ok = s == 0 or s >= op[4][CHARGED]
+            if ok:
+                mem[NLIMIT] = s
+        if op[3] >= len(op[2]):
+            active[ci] = None
+        check()
+    return {"charge": ncharge, "name": nname, "remount": nrm}
+
+
 def main():
     args = sys.argv[1:]
     if args and args[0] == "mutant":
@@ -302,6 +412,18 @@ def main():
             else:
                 print("mutant %s: NOT caught in 5000 runs" % mutant)
                 bad = 1
+        caught = None
+        for seed in range(1, 5000):
+            try:
+                run_limits(seed, 800, mode="lowering")
+            except Violation as v:
+                caught = (seed, v)
+                break
+        if caught:
+            print("mutant lowering: caught, seed %d: %s" % (caught[0], caught[1]))
+        else:
+            print("mutant lowering: NOT caught in 5000 runs")
+            bad = 1
         sys.exit(bad)
     runs = int(args[0]) if args else 300
     steps = int(args[1]) if len(args) > 1 else 800
@@ -314,6 +436,13 @@ def main():
     print("correct protocol: %d runs, %d steps each: no violation" % (runs, steps))
     print("  opens %d, closes %d, remounts ro %d (of them EBUSY %d), rw %d"
           % (tot["open"], tot["close"], tot["ro"], tot["ebusy"], tot["rw"]))
+    lt = {"charge": 0, "name": 0, "remount": 0}
+    for s in range(seed0, seed0 + runs):
+        r = run_limits(s, steps, mode="raiseonly")
+        for k in lt:
+            lt[k] += r[k]
+    print("limits, raise-only: %d runs, %d steps each: no violation" % (runs, steps))
+    print("  charges %d, node charges %d, remounts %d" % (lt["charge"], lt["name"], lt["remount"]))
 
 
 if __name__ == "__main__":
