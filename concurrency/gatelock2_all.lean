@@ -31,6 +31,7 @@ import concurrency.gatelock2_passed
 import concurrency.gatelock2_bounded
 import concurrency.gatelock2_lost
 import concurrency.gatelock2_waive
+import concurrency.gatelock2_wacq
 import concurrency.gatelock2_lends
 
 /-!

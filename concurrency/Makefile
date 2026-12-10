@@ -83,7 +83,7 @@ LEND_SRCS := lendlock2.lean lendlock2_apart.lean lendlock_place.lean $(ROOT)/mod
          gatelock2_bound.lean gatelock2_progress.lean \
          gatelock2_passed.lean gatelock2_bounded.lean \
          gatelock2_lost.lean gatelock2_waive.lean \
-         gatelock2_lends.lean \
+         gatelock2_wacq.lean gatelock2_lends.lean \
          gatelock2_all.lean \
          gatelock2_regen.py \
          adaptive.lean adaptive_words.lean adaptive_spec.lean adaptive_outlive.lean adaptive_contract.lean \

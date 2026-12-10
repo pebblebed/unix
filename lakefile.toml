@@ -273,7 +273,7 @@ roots = [
   "concurrency.gatelock2_level", "concurrency.gatelock2_whole",
   "concurrency.gatelock2_rank", "concurrency.gatelock2_bound",
   "concurrency.gatelock2_progress",
-  "concurrency.gatelock2_passed", "concurrency.gatelock2_bounded", "concurrency.gatelock2_lost", "concurrency.gatelock2_waive", "concurrency.gatelock2_lends", "concurrency.gatelock2_all",
+  "concurrency.gatelock2_passed", "concurrency.gatelock2_bounded", "concurrency.gatelock2_lost", "concurrency.gatelock2_waive", "concurrency.gatelock2_wacq", "concurrency.gatelock2_lends", "concurrency.gatelock2_all",
   "concurrency.gatelock2_gen",
   "concurrency.turnstile",
   "concurrency.turnstile2",

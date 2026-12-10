@@ -18,7 +18,8 @@ read. The proofs come in this family's later files, each ending
 (gatelock2_passed.lean: `waiter_passed`), `WaiterBounded` and
 `LostBounded` at the one instance below (gatelock2_bounded.lean:
 `waiter_bounded`; gatelock2_lost.lean: `lost_bounded`),
-`BacksOnce` (gatelock2_waive.lean: `backs_once`), `LendsBounded`
+`BacksOnce` (gatelock2_waive.lean: `backs_once`), `BacksAcquire`
+(gatelock2_wacq.lean: `backs_acquire`), `LendsBounded`
 (gatelock2_lends.lean: `lends_bounded`). `pushing`, read by
 `GoodOp`, is concurrency/gatelock2_inv.lean's.
 

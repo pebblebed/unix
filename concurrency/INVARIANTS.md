@@ -1471,12 +1471,25 @@ the lock's own words and locals) and its one check of the bodies,
   proof was written while the last modes ran and landed after.
   gatelock2_all.lean imports the whole family, so that two of its
   files declaring one name fail to build.
-  NOT PROVED of it: one of the counts of loans (`BacksAcquire`,
-  C2, per acquire; not wanted, the owner, 2026-12-09: the
-  kernel's limit is per wait for a CPU, which is C1).
-  STATED (concurrency/gatelock2_ws.lean), the first four,
-  `WaiterBounded`, `LostBounded`, `BacksOnce` and `LendsBounded`
-  proved as above and `BacksAcquire` NOT PROVED: a sleeper that
+  C2, PROVED of it (gatelock2_wacq.lean: `backs_acquire`), a new
+  proof: while a thread stays in one acquire of a lock, its own
+  steps among the run's, the walk's waive of its loan is made at
+  most once, by any CPU. In the acquire's first pass (`lo` still
+  0) no loan of the thread can be taken back (`AInv`): at its head
+  it is in no candidate window, and its own steps to the block
+  write no record. So a waive finds it past that pass: it has lost,
+  or is a sleeper popped without the gate. After the waive every
+  pop of it hands it the gate, since a linked thread's `lost` word
+  is its `lo` (`LInv`), and the pop's loan is made under the
+  lock's chain, held to the hand, so no walk can waive it there
+  (`Post`, `post_step`). NOT SAID: two acquires; a release.
+  Run before the proof on a copy of gatelock2_sim.py and kept
+  there (`c2inv`, A:; `c2invlit` fails on `sched=backsacq`).
+  Piece seven above is of the first
+  gate lock's listing (deleted) and says nothing of this one.
+  STATED (concurrency/gatelock2_ws.lean), all proved,
+  `WaiterBounded`, `LostBounded`, `BacksOnce`, `BacksAcquire` and
+  `LendsBounded` proved as above: a sleeper that
   has lost leaves
   the queue and its sleep only holding the gate (`WaiterHanded`,
   `WaiterWakes`, `WaiterExit`); while it waits others take the
