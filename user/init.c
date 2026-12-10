@@ -159,10 +159,12 @@ static void item12(void)
     check("an ignored signal does nothing", r == 0);
 
     /* The check tests only the mask: each side waits for the other
-     * over a pipe, in place of the two sleeps that raced under KVM
-     * (PEB-1134; a late timer could let the child's 30 ms lapse
-     * before the parent's 10 ms ended, and the check then failed
-     * with the kernel innocent). The child blocks SIGUSR1 and tells
+     * over a pipe, in place of two sleeps that could race (PEB-1134;
+     * a late timer could let the child's 30 ms lapse before the
+     * parent's 10 ms ended, and the check then failed with the
+     * kernel innocent; whether the one failure seen under KVM was
+     * that race is not known, the old check printed no status). The
+     * child blocks SIGUSR1 and tells
      * the parent ('b'); the parent sends the signal and answers
      * ('g'); the child, still alive and still blocked after the
      * send, says so ('s'), and lifts the mask. A signal may take
