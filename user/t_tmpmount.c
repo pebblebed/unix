@@ -18,11 +18,21 @@
  *
  * A read-only mount (PLAN.md, x-tmpfs-rdonly), by MS_RDONLY and by
  * the data's ro: every writing call on its root and on a name that is
- * not in it (a fresh mount holds nothing else, and only a remount,
- * which this kernel refuses, fills one first), so that EROFS's place
- * among EEXIST, ENOENT, EISDIR and EINVAL is on the lines; the reads
- * that still work; statfs's f_flags, with the data's ro, sync and
+ * not in it (a fresh mount holds nothing else; the remounts below
+ * fill one read-only), so that EROFS's place among EEXIST, ENOENT,
+ * EISDIR and EINVAL is on the lines; the reads that still work;
+ * statfs's f_flags, with the data's ro, sync and
  * mand and their opposites against mount(2)'s flags.
+ *
+ * The remounts (PLAN.md, x-tmpfs-remount; Linear PEB-1109): a tmpfs
+ * remounted read-only and back, the writer open that answers EBUSY
+ * (a reader or a directory open does not; a dup's and a forked
+ * child's with it, until the last closes), the writing calls after it
+ * through ro_calls, the limits a remount changes (grown, removed,
+ * refused below what is used), the count of writer opens given back
+ * at an open that fails after the filesystem was asked, and the shape
+ * of the call: the type ignored, MS_BIND and MS_MOVE beside it
+ * ignored, MS_RDONLY beside the data's ro and rw.
  *
  * The remounts (PLAN.md, x-tmpfs-remount): a tmpfs remounted
  * read-only and back, the writer open that answers EBUSY (a reader
@@ -700,8 +710,65 @@ static void remounts(void)
     describe();
     fd = open(D "/f", O_WRONLY | O_APPEND);
     printf("t: remounts: an append open after it %s\n", res(fd));
-    if (fd >= 0)
-        close(fd);
+    printf("t: remounts: ro with the append open %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    close(fd);
+    printf("t: remounts: ro after the append close %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    printf("t: remounts: back rw %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, 0)));
+    fd = open(D "/f", O_RDWR | O_TRUNC);
+    printf("t: remounts: a truncating open %s\n", res(fd));
+    printf("t: remounts: ro with the truncating open %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    close(fd);
+    printf("t: remounts: ro after the truncating close %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    printf("t: remounts: back rw %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, 0)));
+    fd = open(D "/f", O_RDONLY);
+    printf("t: remounts: ro then rw with a reader open %s %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)),
+           res(mount(D, D, "tmpfs", MS_REMOUNT, 0)));
+    close(fd);
+
+    /* The count of writer opens: a dup and a forked child's descriptor
+     * each hold it, and one an open that fails after the filesystem
+     * was asked gives it back. */
+    fd = open(D "/g", O_WRONLY | O_CREAT, 0644);
+    int d2 = dup(fd);
+    printf("t: remounts: ro with a writer and its dup %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    close(fd);
+    printf("t: remounts: ro with only the dup %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    int go2[2], back2[2];
+    char c2 = 0;
+    pipe(go2);
+    pipe(back2);
+    pid_t pid2 = fork();
+    if (pid2 == 0) {
+        write(back2[1], &c2, 1);
+        read(go2[0], &c2, 1);
+        _exit(0);
+    }
+    read(back2[0], &c2, 1);
+    close(d2);
+    printf("t: remounts: ro with a forked child's %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    write(go2[1], &c2, 1);
+    waitpid(pid2, NULL, 0);
+    printf("t: remounts: ro with the child gone %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    printf("t: remounts: back rw %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, 0)));
+
+    /* A writer open that fails after the filesystem was asked: a full
+     * descriptor table is found after the open here (syscall/ABI.md),
+     * so the count is raised and given back before the call answers;
+     * the open's own answer is a "d:" line (the reference finds the
+     * full table before it opens, and makes no file). */
+    int many[1100], nmany = 0;
+    for (int i = 0; i < 1100; i++) {
+        many[i] = open("/dev/null", O_RDONLY);
+        if (many[i] < 0)
+            break;
+        nmany++;
+    }
+    int wfd = open(D "/w", O_WRONLY | O_CREAT, 0644);
+    printf("d: remounts: a writer open with the table full %s\n", res(wfd));
+    for (int i = 0; i < nmany; i++)
+        close(many[i]);
+    printf("t: remounts: ro after the failed writer open %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    printf("t: remounts: back rw %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, 0)));
 
     /* The limits a remount changes. */
     umount2(D, 0);
