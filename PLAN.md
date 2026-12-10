@@ -843,18 +843,23 @@ Linear and `doc/plan-board.html`):
    NCLASS LOCKS IN A KERNEL WITH MORE LOCKS THAN CLASSES
    IS NOT PROVED (it needs the lock order; owed with
    `[PEB-1190]`). NOT SAID: two stretches; calls that
-   add nothing; that 12 is not reached (7 seen). Not
-   yet: C2. WHAT EACH IS FOR: C1 is
+   add nothing; that 12 is not reached (7 seen). C2
+   PROVED (2026-12-09): `backs_acquire : BacksAcquire
+   n` (`gatelock2_wacq`): at most one loan taken back
+   from a thread in one acquire, its own steps among
+   the run's; the acquire's first pass is clean, and
+   after the waive every pop of it hands it the gate.
+   WHAT EACH IS FOR: C1 is
    per stretch with no step, so per stay on a run
    queue: the figure 1 for `LEND_BACK_MAX`
    (`[PEB-1099]`). C1 with C3 bound a stay's moves, for
    `[PEB-1190]`'s whole wait (a call of `lend_changed`
    with no add moves nothing: `sched_requeue_lent`).
-   C2 is per acquire, which the kernel does not count.
-   C2 IS NOT WANTED (owner, 2026-12-09): the limit is
-   per wait for a CPU, which is C1, and its figure is
-   1; `BacksAcquire` stays a statement with no proof.
-   SO EVERY STATEMENT WANTED IS A THEOREM, 2026-12-08:
+   C2 is per acquire, which the kernel does not count;
+   the limit is per wait for a CPU, which is C1, and
+   its figure is 1 (owner, 2026-12-09). C2 was first
+   ruled not wanted, then asked for the same day, if
+   true. SO EVERY STATEMENT WANTED IS A THEOREM, 2026-12-08:
    a little over 7 days used, the checkpoint's upper
    figure (C3 took hours where three to four days were
    sized). The switch-in is the OWNER'S CALL; the

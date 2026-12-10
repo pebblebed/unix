@@ -62,8 +62,8 @@ clean state no waive of `w` follows. So one at most.
 
 Of others' waives only: the thread's own returns of its loan (66,
 304) are other instructions and not counted. Of a stretch in which
-the thread takes NO step; across two such stretches nothing (C2 is
-the count for one acquire, NOT PROVED here). Nothing of adds to the
+the thread takes NO step; across two such stretches nothing (C2, the
+count for one acquire, is gatelock2_wacq.lean's). Nothing of adds to the
 `lent` counts (C3: gatelock2_lends.lean). That a release loses at
 most one loan over its whole length is not said by any statement.
 

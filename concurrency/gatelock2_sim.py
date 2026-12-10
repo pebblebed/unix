@@ -46,7 +46,8 @@
 #       [lose] [thin] [cover] [covlit] [owelit] [hplit]
 #       [w4pot] [w4potlit] [moveup] [moveuplit] [w5p] [w5plit]
 #       [counts] [c1lit] [c2lit] [c3lit] [c1pot] [c1potlit=g|h]
-#       [c1inv] [c1invlit=r1|wv] [c3pot] [c3potlit=pin] [freeze=N]
+#       [c1inv] [c1invlit=r1|wv] [c2inv] [c2invlit] [c3pot]
+#       [c3potlit=pin] [freeze=N]
 #       [VARIANT] [sched=NAME]
 #   python3 concurrency/gatelock2_sim.py starve [steps=N] [VARIANT]
 #   python3 concurrency/gatelock2_sim.py selftest
@@ -204,6 +205,16 @@
 #             MUST FAIL.
 #   c1invlit=wv  the refusal's clause asked wherever the walk
 #             stands at 131 or 146, refused or not. MUST FAIL.
+#   c2inv     what C2's proof stands on (gatelock2_wacq.lean), at
+#             every state (A:): a CPU's `lost` word from 55 to 251
+#             is its `lo` (`LInv`); a record that names a thread at
+#             a lock whose gate is not its own, and a walk refused
+#             or waiving that names it, find the thread, where it
+#             is in its acquire, past its first pass: `lo` set, or
+#             a sleeper popped and not yet at 252 (`AInv`).
+#             Printed: `a_judged`, the namings judged.
+#   c2invlit  the same without the popped sleeper. MUST FAIL on
+#             `sched=backsacq`: the waive C2 allows is of one.
 #   ws        W1, W2 and W3 of gatelock2_ws.lean at every state
 #             and step, word for word (`LostAsleep`, `Handed`,
 #             `inHand`, `WaitsLost` by their pcs; `Handed` asked of
@@ -1436,6 +1447,41 @@ def c1_inv(s, stats):
                 if d is not c and (dp == 275 or (dp == 274 and d['l'].get('w', 0) == 0)) and d['l'].get('l', 0) == x:
                     raise Bad(f'I1: NF: thread {me} at {pc} waiving at lock {x}; thread {d["id"] + 1} at {dp} is bound for its fast free')
 
+C2INVLIT = 'c2invlit' in OPTS
+C2INV = 'c2inv' in OPTS or C2INVLIT
+def c2_inv(s, stats):
+    """What C2's proof needs (A:; gatelock2_wacq.lean's `LInv` and
+    `AInv`, read as their consequence at a naming). L3: from the store
+    of `lost[self]` to the wake (55 to 251) the word is the CPU's `lo`.
+    L1: a record that names a thread at a lock whose gate is not that
+    thread's finds it, if in its acquire (15 to 254), past its first
+    pass: `lo` set, or at 246 to 252 (a sleeper popped). L2: the same
+    of a walk refused (the record's thread) or waiving (its `i`)."""
+    g = s['g']; cpus = s['cpu']
+    def past(t):
+        c = cpus[t - 1]; pc = c['pc']
+        if not 15 <= pc <= 254: return True
+        return c['l'].get('lo', 0) != 0 or (not C2INVLIT and 246 <= pc <= 252)
+    for c in cpus:
+        pc = c['pc']; me = c['id'] + 1
+        if 55 <= pc <= 251 and g.get(('lost', me), 0) != c['l'].get('lo', 0):
+            raise Bad(f'A: L3: thread {me} at {pc}: lost {g.get(("lost", me), 0)}, lo {c["l"].get("lo", 0)}')
+    for y in range(0, NLOCKS + 2):
+        t = g.get(('inh', y), 0)
+        if 1 <= t <= len(cpus) and g.get(('gate', y), 0) != t:
+            stats['a_judged'] = stats.get('a_judged', 0) + 1
+            if not past(t):
+                raise Bad(f'A: L1: lock {y} names thread {t} at {cpus[t - 1]["pc"]} in its first pass; the gate is {g.get(("gate", y), 0)}')
+    for c in cpus:
+        pc = c['pc']; l = c['l']
+        q = pc - 219 if 349 <= pc <= 374 else pc
+        rf = q == 130 or (q in (131, 146) and l.get('ok', 1) == 0) or 147 <= q <= 152
+        t = g.get(('inh', l.get('x', 0)), 0) if rf else (l.get('i', 0) if 153 <= q <= 155 else 0)
+        if 1 <= t <= len(cpus):
+            stats['a_judged'] = stats.get('a_judged', 0) + 1
+            if not past(t):
+                raise Bad(f'A: L2: thread {c["id"] + 1} at {pc} is to waive thread {t}, at {cpus[t - 1]["pc"]} in its first pass')
+
 C3POTLIT = next((o[9:] for o in OPTS if o.startswith('c3potlit=')), '')
 C3POT = 'c3pot' in OPTS or bool(C3POTLIT) or SCHED in ('lends', 'lends2')
 FLIGHT = ((135, 136), (141, 142), (164, 165), (354, 355), (360, 361), (383, 384), (528, 529), (534, 535))
@@ -1727,6 +1773,7 @@ def run(seed, stats):
             exec1(s, k, v, stats)
             check(s, n, stats)
             if C1INV: c1_inv(s, stats)
+            if C2INV: c2_inv(s, stats)
             ret_count(s, k, bpc, stats)
             if LOSE and 'ph' not in P and c['pc'] == 275 and bpc == 274:
                 plot_start(s, n, P, k, step, stats)
@@ -1764,6 +1811,7 @@ def sched_run(name):
         exec1(s, k, v, stats); check(s, n, stats); st[0] += 1
         if C3POT: c3_post(s, k, bpc, c3p, stats)
         if C1INV: c1_inv(s, stats)
+        if C2INV: c2_inv(s, stats)
         ret_count(s, k, bpc, stats)
         if W4: w4_post(s, k, pre, stats)
         if C1POT: c1_post(s, k, bpc, c1p, stats)
@@ -2436,6 +2484,14 @@ def selftest():
         r = subprocess.run(me + ['40', var, 'waive', 'n=8'], capture_output=True, text=True)
         good = r.returncode == 1 and 'I1: ' in r.stdout
         print(('ok   ' if good else 'BAD  ') + f'{var}: ' + r.stdout.strip().splitlines()[0][:150])
+        ok = ok and good
+    # C2's invariants on the schedule built for C2 and on runs biased
+    # to the waive; without the popped sleeper they fail.
+    for args, want in ((['sched=backsacq', 'c2inv'], 0), (['sched=backsacq', 'c2invlit'], 1),
+                       (['4', 'c2inv', 'waive', 'n=8'], 0)):
+        r = subprocess.run(me + args, capture_output=True, text=True)
+        good = r.returncode == want and (want == 0 or 'A: ' in r.stdout)
+        print(('ok   ' if good else 'BAD  ') + ' '.join(args) + ': ' + (r.stdout.strip().splitlines() or [''])[-1][:100])
         ok = ok and good
     for name in ('backs', 'backsacq'):
         r = subprocess.run(me + [f'sched={name}', 'c1inv'], capture_output=True, text=True)
