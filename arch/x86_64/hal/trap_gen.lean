@@ -28,9 +28,10 @@ def header : String :=
  * Do not edit. The Lean file holds the dispatch, the proof that with
  * no handler a CPU exception from ring 0 is written to only by
  * uaccess_fixup(f), at a page fault, and returns only when it landed,
- * every other one reaching the panic (kernel_fault, writer_calls,
- * panic_held), and the printer that produced this text. The trusted
- * remainder (the names, the dump, the handler table) is
+ * every other one and every unregistered external vector reaching a
+ * panic (kernel_fault, writer_calls, panic_held, stray_never_returns,
+ * stray_panic_held), and the printer that produced this text. The
+ * trusted remainder (the names, the dump, the handler table) is
  * hal/trap_glue.c, declared in hal/trap_prims.h.
  */
 #include <stdint.h>
@@ -38,6 +39,7 @@ def header : String :=
 #include \"arch/x86_64/hal/trap_prims.h\"
 #include \"arch/x86_64/hal/user.h\"
 #include \"arch/x86_64/hal/smp.h\"
+#include \"threads/thread_prims.h\"
 #include \"devices/console/console.h\"
 #include \"lib/panic.h\"
 "
