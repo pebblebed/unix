@@ -121,8 +121,13 @@ def gateOf (l : Expr) : Ref := Ref.at "gate" l
 read by the releaser that pops it, both under the lock's chain. -/
 def lostOf (t : Expr) : Ref := Ref.at "lost" t
 /-- How often a thread that has not lost may find the gate's holder
-RUNNING and try again before it enrols. -/
-def SPIN_MAX : Nat := 3
+RUNNING and try again before it enrols. 1000 since the hand-off
+switch's gate (2026-12-10): at 3 a contended acquire spun out at
+once, slept as a thread that has lost and was handed the gate
+asleep, a convoy of wakes; the boot's mount selftest took 10 to
+21 s under TCG against 2.7 to 4.3 s for the lending lock, and at
+1000 2.7 to 3.3 s (100000: the same). No proof names the value. -/
+def SPIN_MAX : Nat := 1000
 def cSPIN : Expr := .sym "ADAPTIVE_SPIN_MAX" SPIN_MAX
 
 /-! ## The walk and the block (the holder read from the gate) -/
@@ -390,11 +395,11 @@ theorem prog_eq : prog =
       .assign "go" (.lit 1),   -- 24
       .jmp 253,   -- 25
       .load "st" (Ref.at "state" (.var "gt")),   -- 26
-      .br (.and (.eq (.var "st") (.sym "THREAD_RUNNING" 1)) (.and (.eq (.var "lo") (.lit 0)) (.lt (.var "sp") (.sym "ADAPTIVE_SPIN_MAX" 3)))) 31,   -- 27
+      .br (.and (.eq (.var "st") (.sym "THREAD_RUNNING" 1)) (.and (.eq (.var "lo") (.lit 0)) (.lt (.var "sp") (.sym "ADAPTIVE_SPIN_MAX" 1000)))) 31,   -- 27
       .prim "pause",   -- 28
       .assign "sp" (.add (.var "sp") (.lit 1)),   -- 29
       .jmp 253,   -- 30
-      .br (.lt (.var "sp") (.sym "ADAPTIVE_SPIN_MAX" 3)) 33,   -- 31
+      .br (.lt (.var "sp") (.sym "ADAPTIVE_SPIN_MAX" 1000)) 33,   -- 31
       .jmp 34,   -- 32
       .assign "lo" (.lit 1),   -- 33
       .load "cs" (Ref.at "current" .cpu),   -- 34

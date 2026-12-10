@@ -25,8 +25,9 @@ _Static_assert(LEND_LEVELS == NPRIO, "a list for each priority level");
 #define ADAPTIVE_NONE ((struct adaptive *)0)
 
 /* How often a thread that has not lost may find the gate's holder
- * running and pause before it enrols: gatelock2.lean's SPIN_MAX. */
-#define ADAPTIVE_SPIN_MAX 3
+ * running and pause before it enrols: gatelock2.lean's SPIN_MAX (its
+ * page says why 1000 and not 3). */
+#define ADAPTIVE_SPIN_MAX 1000
 
 /* Chain lock of l held; p <= NPRIO. The best waiting level of l if
  * it is better than p (a lower number), else p: a scan of the level

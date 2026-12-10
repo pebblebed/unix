@@ -937,7 +937,9 @@ Linear and `doc/plan-board.html`):
    instructions), which imports `gatelock2_all` so the C is
    printed only from a model whose family builds. New in the
    C: the lock's `gate` word (`ADAPTIVE_INIT` gives it
-   free), the thread's `lost` word, `ADAPTIVE_SPIN_MAX` 3,
+   free), the thread's `lost` word, `ADAPTIVE_SPIN_MAX` 1000
+   (at 3 the boot's mount selftest ran 4 to 6 times slower,
+   a convoy of hand-offs to sleepers; at 1000 as before),
    and `turnstile_wakeone(l, hg)`. HARVESTED with it: the
    lending lock's proof family (`lendlock2_*`, `lendlock2.c`
    and `.h`, `adaptive_lending.lean`, the join

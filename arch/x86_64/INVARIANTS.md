@@ -3548,7 +3548,7 @@ establishes is taken as an axiom by everything that runs after it.
     the turnstile); the lock's ts for the model's `lts`. That
     LEND_LEVELS is NPRIO is gatelock2.h's assertion, and
     ADAPTIVE_SPIN_MAX is gatelock2.h's macro, the model's SPIN_MAX
-    (3; the census compares them). turnstile_wakeone takes the
+    (1000; the census compares them). turnstile_wakeone takes the
     release's `hg` as its parameter (the model's one frame reads the
     release's local; the release reads only `more` after the
     call). turnstile_block
