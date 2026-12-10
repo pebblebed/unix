@@ -651,8 +651,11 @@ bodies):
                        then answers ESRCH, where Linux delivers;
                        CLONE_CHILD_CLEARTID makes ctid the
                        word zeroed and futex-woken at the child's
-                       exit; CLONE_CHILD_SETTID is not honoured (musl
-                       does not ask); the other flags are accepted
+                       exit; CLONE_CHILD_SETTID stores the child's id
+                       at ctid at the child's first run, before its
+                       first instruction in ring 3, as Linux does, a
+                       store that cannot land ignored (musl does not
+                       ask; PEB-1164); the other flags are accepted
                        and mean nothing yet; EAGAIN when
                        thread_cap threads are alive (a number
                        fixed at boot from memory, at most 1024,

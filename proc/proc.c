@@ -571,6 +571,7 @@ static uint64_t clone_make(const struct clone_pending *cp)
         /* the alternate stack goes with a copy of the memory it is in, not with a thread sharing it */
         .alt_sp = share_vm ? 0 : t->alt_sp, .alt_size = share_vm ? 0 : t->alt_size,
         .clear_child_tid = (flags & CLONE_CHILD_CLEARTID) ? ctid : 0,   /* checked by the dispatcher */
+        .child_settid = (flags & CLONE_CHILD_SETTID) ? ctid : 0,        /* checked by the dispatcher */
     };
     /* Made and listed in one section: the thread is runnable from its
      * creation, on any CPU, and must not reach its exit, which takes
@@ -624,8 +625,11 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
  * word and then wakes the new task. A store that cannot land is
  * ignored, as there: the clone is made and answers its id.
  * Without the flag, or with no word, the thread is made here.
- * CLONE_CHILD_SETTID is not honoured (musl does not ask;
- * syscall/ABI.md). */
+ * CLONE_CHILD_SETTID's word is the child's alone to have written:
+ * the thread stores it with its id at its first act, before its
+ * first instruction in ring 3 (user_thread_start, scheduler/sched.c;
+ * proc/INVARIANTS.md, "The tid word before the child"), a store that
+ * cannot land ignored, as the reference kernel's is. */
 uint64_t sys_clone(uint64_t flags, uint64_t stack, uint64_t ptid, uint64_t ctid, uint64_t tls)
 {
     if ((flags & CLONE_SETTLS) && tls >= USER_TOP)

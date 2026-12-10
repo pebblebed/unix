@@ -3750,6 +3750,30 @@ establishes is taken as an axiom by everything that runs after it.
     that the choice is placement only, which no proof reads. Nothing
     emitted, nothing proved anew. What it does not give is in
     scheduler/INVARIANTS.md, "A thread's home".
+  scheduler/sched.c's user_thread_start, CLONE_CHILD_SETTID's store
+    (PEB-1164): a new thread's first act stores the thread's id at
+    the child's word (copy_out_word, syscall/ucopy.c's emitted
+    four-byte store, whose fault path is hal's) when the clone asked
+    for it, before the thread's first instruction in ring 3, as the
+    reference kernel's schedule_tail stores task_pid_vnr at the new
+    task's first run (kernel/sched/core.c), its error discarded: a
+    store that cannot land is ignored. Trusted, by reading: the
+    first act runs in the thread's own context, interrupts on and
+    the preemption count 0 (thread_start, after sched_finish),
+    holding no lock (the record is zeroed, thread_alloc's), so the
+    copy's enter, its fix-up and its bounded copy-on-write retries
+    (hal/uaccess_wrap.lean) run as in a system call, and the space's
+    lock the COW path takes is no adaptive lock taken masked
+    (concurrency/lockorder.c, arch/x86_64/INVARIANTS.md's guarantee
+    that adaptive_acquire and adaptive_release are never masked);
+    the word and the id are the start block's own, made by the
+    parent's clone_prepare and never another thread's; and the store
+    precedes proc_return_to_user, so a thread whose group is leaving
+    stores too, as the reference's does before any signal is acted
+    on. The store is not at the return to ring 3 (hal/user.c,
+    user_return_prepare), which runs masked. Nothing emitted,
+    nothing proved anew. The judge is user/t_clonetid.c's new cases
+    (proc/INVARIANTS.md, "The tid word before the child").
   scheduler/sched.c's sched_enqueue_home (PLAN.md, G8p): the home
     queue's choice (pinned or stealable, of this CPU) and one call,
     sched_enqueue_lent(home_queue(t), t) (runqueue3.c, emitted),

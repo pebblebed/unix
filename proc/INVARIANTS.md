@@ -716,6 +716,23 @@ so tkill and tgkill find it by clone's answer at once. Until this
 the thread wrote its id itself as its first act, and a tkill before
 that answered ESRCH.
 Trusted C, read; arch/x86_64/INVARIANTS.md has clone_settid's line.
+And the child's own store, CLONE_CHILD_SETTID (PEB-1164): the word
+is the child's alone to have written. The thread stores it with its
+id at its first act, user_thread_start (scheduler/sched.c), before
+its first instruction in ring 3, as the reference kernel's
+schedule_tail does (kernel/sched/core.c, put_user of the task's pid,
+its error discarded), at the new task's first run before it returns
+to user mode; a store that cannot land is ignored, as there. The
+first act runs in the thread's own context, interrupts on and the
+preemption count 0 (thread_start's) and holding no lock (the record
+is zeroed, thread_alloc's), so the copy runs as in a system call:
+a clone that copies memory meets its word on a copy-on-write page,
+and the fault path may take the space's lock, which no masked
+context may (concurrency/lockorder.c) — the store cannot be at the
+return to ring 3, which runs masked. It precedes
+proc_return_to_user, so a thread whose group is leaving stores too,
+as the reference's does before any signal is acted on. Trusted C,
+read; arch/x86_64/INVARIANTS.md has the line.
 On executions: user/t_clonetid.c, a program of the differential
 test. A thread made by the bare call loads the word as its first
 instruction, 256 rounds with the word on a page in use and 256 on
@@ -727,6 +744,22 @@ rounds of 256 in every boot, the used page's in 0 to 4; the maker's
 probe found the thread in 6 to 10 of 512; the two unwritable words
 answered EFAULT with one child to collect. The reference kernel:
 256, 256, 512 of 512, and a pid with one child.
+And of the child's store: a CLONE_VM thread with
+CLONE_CHILD_SETTID and no maker's word reads its id at its first
+instruction, 256 rounds; a clone that copies memory leaves the
+tid in the child's copy and the caller's word untouched, 32 rounds,
+and the same on a page fresh from mmap; and the three settid flags
+together, the maker's word and the child's word apart, read the id
+at once, hold it in the maker's word and clear the child's at the
+exit, 256 rounds. Before the store, over the differential runs, the
+child read 0 where it must read its id: the CLONE_VM thread in 0 of
+256, the copying clone's child copy in 0 of 32 (and the caller's
+word untouched in 32 of 32, as it must be), the same on the fresh
+page in 0 of 32, and the three flags together in 0 of 256 (while
+the maker's word held the id in 256 of 256 and the child's word
+cleared in 256 of 256, as CLONE_PARENT_SETTID and CLONE_CHILD_CLEARTID
+already did). After, and on the reference kernel: 256 of 256, 32 of
+32, 32 of 32, and 256 of 256, every sub-check of every case.
 What it does not say (PEB-1164). Between the store and the making, a
 few instructions in which the maker does not block, the id is in
 user memory and the thread is not yet on its group's list: another
@@ -734,8 +767,7 @@ thread of the caller that reads the word and signals that id there
 is answered ESRCH, where the reference delivers. A word in the
 kernel's half, ptid's or ctid's, is refused by the dispatcher with
 EFAULT and nothing made, where the reference makes the clone and
-leaves the word alone (syscall/ABI.md, clone). CLONE_CHILD_SETTID is
-not honoured.
+leaves the word alone (syscall/ABI.md, clone).
 What it does not say. A child's getppid answers init from its
 parent's first section, before that parent's drops (the reference
 kernel reparents after them). The mm's put is of the group's reference:

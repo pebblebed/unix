@@ -73,7 +73,9 @@ struct thread *thread_create_user(const char *name, struct space *S, uint64_t ri
 struct proc;
 struct trap_frame;
 struct user_init {
-    uint64_t utid, fs_base, sigmask, alt_sp, alt_size, clear_child_tid;
+    uint64_t utid, fs_base, sigmask, alt_sp, alt_size, clear_child_tid,
+             child_settid;                   /* clone's CLONE_CHILD_SETTID: the child's word, stored with
+                                                the thread's id at its first act (user_thread_start) */
 };
 struct thread *thread_create_user_frame(const char *name, struct proc *P, struct space *S,
                                         const struct trap_frame *f, const void *fpu,
