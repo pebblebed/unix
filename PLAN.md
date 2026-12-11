@@ -83,19 +83,23 @@ count with a locked add and then reads the read-only word; the
 remount stores the word with an exchange under the mount lock and
 then reads the count — both sides full barriers, so at least one sees
 the other. files/tmpfs_remount_sim.py runs the protocol on executions
-under x86-TSO, and the chargers and the limits beside it, and catches
-five mutants (the open reading before it raises, the remount reading
-before it stores, the release that does not give the unit back, the
-word read before the lock — the bug found 2026-12-10 in
-tmpfs_remount's first shape and mended there — and the lowering
-remount, the fault of the first shape's limits: a charger holding the
-stale limit charged past the new one, used 9 over limit 8 on seed 2).
+under x86-TSO, and the chargers, the limits and a statfs reader beside
+it, and catches six mutants (the open reading before it raises, the
+remount reading before it stores, the release that does not give the
+unit back, the word read before the lock — the bug found 2026-12-10 in
+tmpfs_remount's first shape and mended there — the lowering remount,
+the fault of the first shape's limits: a charger holding the stale
+limit charged past the new one, charged 24 over nlimit 23 on seed 7,
+and the statfs that reads nlimit three times, a removal between its
+test and its ffree reporting 0 - nodes, seed 8). tmpfs_statfs reads
+each limit word once, the counts first, so no subtraction wraps. 
 `size=` and `nr_inodes=` are taken on the remount, raised or left,
 never lowered — the chargers charge against the limit they read, and
 the sound shrink is `[PEB-1196]`; a lowering is EINVAL with nothing
 changed, the reference kernel's own refusals answering so too, and a
-shrink to what is used or above and a limit added over none are
-decided differences (the judge's "d:" lines); the type
+shrink to what is used or above is a decided difference (the judge's
+"d:" line); a limit added over none the reference kernel refuses too
+(measured: EINVAL). The type
 string is ignored, as the reference kernel ignores it (measured), and
 so are MS_BIND and MS_MOVE beside MS_REMOUNT. The residue — a
 changing call by path that had read the read-only word before the

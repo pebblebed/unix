@@ -1086,17 +1086,31 @@ static uint64_t tmpfs_mount(struct mount *m, const void *source, uint64_t source
 static uint64_t tmpfs_statfs(struct vnode *v, struct kstatfs *st)
 {
     struct tmpfs *tf = node_of(v)->tf;
+    /* The counts are read first and each limit word once, after them:
+     * a remount raises a limit or leaves it, and removes an nr_inodes
+     * limit to none, so a count read before the limit is at or below
+     * every later reading of it, and the subtraction never goes below
+     * zero. Reading nlimit twice (the test, then ffree) would let a
+     * removal between the two report 0 - nodes; reading limit twice
+     * could pair blocks with one limit and bfree with another. A
+     * statfs beside a remount may pair a count with either limit —
+     * the older or the newer — and reports a number from one instant
+     * of the two; no subtraction wraps (files/INVARIANTS.md,
+     * "A tmpfs's remount"). */
     uint64_t used = __atomic_load_n(&tf->used, __ATOMIC_ACQUIRE);
     uint64_t nodes = __atomic_load_n(&tf->charged, __ATOMIC_ACQUIRE);
+    uint64_t bnone = __atomic_load_n(&tf->bnone, __ATOMIC_ACQUIRE);
+    uint64_t limit = __atomic_load_n(&tf->limit, __ATOMIC_ACQUIRE);
+    uint64_t nlimit = __atomic_load_n(&tf->nlimit, __ATOMIC_ACQUIRE);
     st->type = TMPFS_MAGIC;
     st->bsize = FRAME_SIZE;
-    if (!tf->bnone) {
-        st->blocks = tf->limit;
-        st->bfree = st->bavail = tf->limit - used;
+    if (!bnone) {
+        st->blocks = limit;
+        st->bfree = st->bavail = limit - used;
     }
-    if (tf->nlimit != 0) {
-        st->files = tf->nlimit;
-        st->ffree = tf->nlimit - nodes;
+    if (nlimit != 0) {
+        st->files = nlimit;
+        st->ffree = nlimit - nodes;
     }
     st->namelen = NAME_MAX;
     st->fsid[0] = (uint32_t)v->mnt->dev;

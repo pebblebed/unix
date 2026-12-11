@@ -2897,10 +2897,13 @@ establishes is taken as an axiom by everything that runs after it.
     limit after its swap and undoing — is a change to the proved page
     program, PEB-1196. The limits and the flags are plain stores under
     the lock, as at the mount's making, the limit before the word
-    (bnone) that says whether statfs reads it: a statfs between the
-    two stores reads the old bnone with the new limit, which the
-    raise-only rule keeps at or above what is used, or the new bnone,
-    and reads no subtraction. The count is struct tmpfs's
+    (bnone) that says whether statfs reads it. statfs reads the counts
+    first and each limit word once after them (tmpfs_statfs): a
+    remount raises a limit or leaves it and removes an nr_inodes limit
+    to none, so a count read before the limit is at or below every
+    later reading of it and no subtraction wraps; a statfs beside a
+    remount may pair a count with either limit, the older or the
+    newer, but never a wrapped one. The count is struct tmpfs's
     `wopen`, moved by locked adds and subtracts only: raised at
     tmpfs_open, which reads the word after the raise and answers EROFS
     giving the unit back on it (the protocol of files/INVARIANTS.md,

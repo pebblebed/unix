@@ -1579,13 +1579,16 @@ uid=, gid= and mode= are parsed and not applied (measured:
 the root keeps its mode and owner); the flag words as at a mount's,
 MS_RDONLY beside the data's ro and rw (rw in the data does not undo
 MS_RDONLY, as at a mount's). statfs then answers the new f_flags and
-limits. statfs reads these words with no lock: a statfs between the
-remount's two stores reads the old bnone with the new limit — which
-the raise-only rule keeps at or above what is used, so its subtraction
-never wraps — or the new bnone, and reads no subtraction; and a
-statfs straddling an nr_inodes raise can read the old nlimit with
-charged above it, so the ffree it reports can wrap for that instant —
-the window is its two reads, and the counts themselves are not.
+limits. statfs reads these words with no lock, the counts first and
+each limit word once after them (files/tmpfs.c's tmpfs_statfs): a
+remount raises a limit or leaves it and removes an nr_inodes limit to
+none, so a count read before the limit is at or below every later
+reading of it and no subtraction wraps; a statfs beside a remount may
+pair a count with either limit — the older or the newer — and reports
+a number from one instant of the two, but never a wrapped one. (The
+shape that did wrap was reading nlimit twice, the test and then ffree:
+a removal between the two reported 0 - nodes; the single reading
+closes it.)
 
 The guarantee, and the protocol that keeps it. Once a remount to
 read-only has returned 0, no file on the mount is open for writing
@@ -1655,14 +1658,18 @@ remount reading the count before it stores the word, the release
 that does not give the unit back, and the word read before the lock
 (the bug found 2026-12-10 and mended in tmpfs_remount: a remount
 that read the word as read-write, waited for a remount that sealed,
-and re-sealed or unsealed behind it). It runs the chargers and the
-limits beside the protocol, checking at every instant that used never
-passes limit and charged never passes nlimit while nlimit is not 0:
-the raise-only remount breaks nothing, and the lowering remount — the
-shape of 989c20d8, a limit lowered to what is used or above — is the
-fifth named mutant, caught (seed 2: used 9 passed limit 8). Five
-mutants in all; `make -C files check` runs each and names the seed it
-is caught on.
+and re-sealed or unsealed behind it). It runs the chargers, the
+limits and a statfs reader beside the protocol, checking at every
+instant that used never passes limit, that charged never passes
+nlimit while nlimit is not 0, and that no statfs subtraction goes
+below zero: the raise-only remount and the statfs that reads each
+limit word once break nothing; the lowering remount — the shape of
+989c20d8, a limit lowered to what is used or above — is the fifth
+named mutant (seed 7: charged 24 passed nlimit 23), and the statfs
+that reads nlimit three times, the test and then the ffree, a removal
+between the two reporting 0 - nodes, is the sixth (seed 8: statfs
+ffree below zero, nlimit 0 - nodes 7). Six mutants in all;
+`make -C files check` runs each and names the seed it is caught on.
 
 The attributes (PLAN.md, w2c; files/tmpfs.c, trusted). A node has
 three times (CLOCK_REALTIME at tick resolution T, proc/proc.h's
