@@ -1,0 +1,7 @@
+60
+Copyright 2026 Pebblebed Management Company, LLC.
+t_execimg's settle of its own (test/diff/run.sh; Linear PEB-1121).
+The wait4-then-umount race loop runs 200 rounds of mounting a tmpfs,
+copying /bin/hello, fork+exec, wait4, and umount2; past the default
+12 s settle the harness stops at "t: done" or 60 s, whichever comes
+first.

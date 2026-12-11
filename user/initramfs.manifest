@@ -61,6 +61,7 @@ file bin/t_tmplink 755 user/bin/t_tmplink.elf
 file bin/t_getcwd 755 user/bin/t_getcwd.elf
 file bin/t_vmshare 755 user/bin/t_vmshare.elf
 file bin/t_execrace 755 user/bin/t_execrace.elf
+file bin/t_execimg 755 user/bin/t_execimg.elf
 file bin/t_udp 755 user/bin/t_udp.elf
 file bin/t_spread_c 755 user/bin/t_spread_c.elf
 file bin/t_slice_c 755 user/bin/t_slice_c.elf

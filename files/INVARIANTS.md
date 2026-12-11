@@ -266,9 +266,11 @@ masked", has the lock's half and all that is read):
 
 References. A vnode's count is the number of open files over it,
 filesystem contexts naming it as root or cwd, mounts naming it as
-root or covered, and path walks holding it, each taken by vnode_get
-and dropped by vnode_put; the filesystem's release runs at zero, by
-whoever dropped the last reference, with no lock held. An open
+root or covered, address spaces naming it as their running program's
+executable image (struct mm::exe; proc/INVARIANTS.md, "The mm's
+count", `[PEB-1121]`), and path walks holding it, each taken by
+vnode_get and dropped by vnode_put; the filesystem's release runs at
+zero, by whoever dropped the last reference, with no lock held. An open
 file's count is the number of descriptor slots naming it across all
 tables plus the callers inside an operation on it (fd_lookup takes
 one, file_put drops it); the file is freed at zero, after its

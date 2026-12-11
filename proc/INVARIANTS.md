@@ -333,6 +333,19 @@ and, the program having no plain store, under x86-TSO, `inv_tso`):
   space   a group's mm has a space and the space has its reference
           (`group_mm_live`); at most one mm names a space, and then
           no hand has it (`one_mm_a_space`);
+  exe     an mm holds an optional counted reference to its running
+          executable's vnode (`struct mm::exe`, NULL for init's
+          bootstrap mm; `[PEB-1121]`): a vnode's count is the mms
+          whose `exe` word names it, the references in a hand, and
+          external holders' references (`exe_count`, assuming only
+          that other holders never take the count below what they
+          hold); `mm_fork`'s `vnode_get(ex)` is of a non-NULL vnode
+          whose count is at least 1 (`exe_get_live`); `mm_put`'s
+          `vnode_put(ex)` is of a non-NULL vnode whose count is at
+          least 1 (`exe_put_live`), with `mm->exe` already NULL and
+          the caller alone tearing down `mm` (`exe_put_once`, at most
+          once per mm freed); an mm not allocated names no executable
+          vnode (`exe_freed_clean`);
   exec    a group's mark is its threads between an exec's taking
           of it and its clearing, one at most (`exec_marked`,
           `one_exec`: "One exec a group", below); at exec's switch
@@ -358,7 +371,8 @@ from them, and what it takes from them is the list below. On
 executions: proc/mm_ref_sim.py runs the program's listing as
 proc/mm.lean has it and the roles and per-CPU clauses as
 proc/mm_inv.lean has them, every clause after every step, and
-fourteen mutants of the listing each fail.
+nineteen mutants of the listing each fail (including `noexefork`,
+`noexeput`, `noexeearly`, `doubleexeput` and `keepexe`).
 Relies on, of the trusted callers, each read against the C
 (2026-11-25) and not proved:
   proc/proc.c, do_clone. With CLONE_THREAD the new thread is
@@ -375,21 +389,30 @@ Relies on, of the trusted callers, each read against the C
     in the same section (p->mm = NULL) and puts it once after the
     section. A thread that has left makes no memory call and no
     clone.
-  proc/exec.c, exec_into. mm_new over a space whose one reference
-    is the caller's, which the caller puts itself if mm_new
-    answers NULL; p->mm is stored only after proc_exec_sole_thread
-    has returned true (p->nthreads read as 1 under proc_lock) and
-    by that thread; the old value is put once. A caller it answers
-    false puts the mm it made, once, changes nothing of the group
-    and leaves by proc_thread_exit, as any thread does.
+  proc/exec.c, exec_into. mm_new(L.S, img) over a space and the
+    image's vnode, each with one reference of the caller's; every
+    early return before mm_new (space_create failure, EINVAL before
+    proc_exec_sole_thread/proc_fault_exit, any other elf_load or
+    build_stack error) and mm_new returning NULL puts img (and L.S
+    once created) once; once mm_new succeeds, the mm owns both.
+    p->mm is stored only after proc_exec_sole_thread has returned
+    true (p->nthreads read as 1 under proc_lock) and by that thread;
+    the old value is put once. A caller it answers false puts the mm
+    it made, once (releasing L.S and img), changes nothing of the
+    group and leaves by proc_thread_exit, as any thread does.
   proc/proc.c, proc_exec_sole_thread. p->exec_pending is written
     here and nowhere else, under proc_lock: set by a caller that
     finds it clear, cleared by that caller in the section that
     reads p->nthreads as 1, and only a caller that set it waits.
     The model's compare-and-swap and exchange of the mark are
     those two sections.
-  proc/proc.c, proc_start_init. mm_new over a fresh space; the mm
-    given to the first group.
+  proc/proc.c, proc_start_init. mm_new(S, NULL) over a fresh space
+    with no executable vnode yet; the mm given to the first group.
+  Every mm_put call site (proc/exec.c, proc/proc.c) runs in thread
+    context with interrupts on, preemption on, and no lock held, so
+    the last put's vnode_put may reach a filesystem's release
+    (e.g. tmpfs_vnode_release under tf->lock) without violating
+    concurrency/LOCKORDER.
   proc/sys.c, mm_lock, mm_unlock and proc_mm_noaccess; signal.c's
     one call of the last. The mm whose lock is taken is p->mm read
     by a thread of p in the same call, and the lock is released
