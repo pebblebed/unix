@@ -59,7 +59,7 @@ line (`[PEB-1151]`, seen twice, mended); `t_thread` hung on
 the reference kernel (`[PEB-1159]`, once); `t_netsock`'s
 frame count in the boot checks (`[PEB-1146]`, once)). The
 gate from the root:
-1. `make` — zero warnings, 90 emitted-file match checks, census,
+1. `make` — zero warnings, 87 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
    `bodycheck`, `diffcheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 280 boot checks across SMP
@@ -714,7 +714,8 @@ Linear and `doc/plan-board.html`):
    `claim_bounded` and `prio_bounded` still state the old behaviour.
    Owed: the limited pick in the proved program, both theorems
    restated once, `sched_tick`'s rule then a theorem's and not a
-   reading's.
+   reading's. In progress (2026-12-11), the limited pick first, on
+   `claude/pick-by-level-peb-726`; pull by level after.
 2. **After the KVM/AMD failures (`[PEB-1134]`–`[PEB-1136]`,
    mended)**: the gate runs under KVM only on a local machine (the
    cloud containers have no `/dev/kvm`) and has not run on Intel.
@@ -1147,7 +1148,7 @@ INADDR_ANY with a port, SO_BINDTODEVICE, MSG_PEEK) are untouched.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `55991f1`; no
+under QEMU TCG, 4 CPUs, its gate clean at `ae12022c`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is

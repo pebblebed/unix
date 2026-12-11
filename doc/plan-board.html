@@ -176,7 +176,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-12-10, 22:21 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-12-11, 22:28 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>34</b><span>items built, 9 with open parts</span></div>
     <div class="stat"><b>2</b><span>rows in flight, of 37 open (81 pieces of work)</span></div>
@@ -384,7 +384,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 </ol></div>
 <div class="row wide" id="row-S2"><span class="code">S2</span><ol class="chain">
 <li class="card landed"><h4>Placement at creation (PEB-724)</h4><p>LANDED 1 December. A new thread that is not pinned is made runnable on the CPU after its creator&#x27;s, in turn, so the threads one creator makes in a row spread over the CPUs. Trusted C; nothing of it is proved. A judge program for it is in the differential tests, and two tests that failed now and then under emulation have not failed in the boots measured since.</p><div class="tags"><span class="kind k-feature">Feature</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="fly">landed</span></div></li>
-<li class="card ready"><h4>Pull by level (PEB-726)</h4><p>An idle or a busy CPU takes a better head from another queue. Since 2 December it also carries the complete form of the slice-end fix (S4): the scheduler&#x27;s pick limited to the running thread&#x27;s priority or better, inside the proved program, with the liveness and priority theorems restated once. That is five to eight working days by the measure taken: 72 proof modules read those programs.</p><div class="tags"><span class="kind k-feature">Feature</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="start">can start</span></div></li>
+<li class="card ready"><h4>Pull by level (PEB-726)</h4><p>IN PROGRESS since 11 December, its first half: the limited pick, in a proving session on its own branch. The design is settled: the pass reads the outgoing thread&#x27;s level once and takes nothing worse; a thread that yields gives way only to its own level or better; an idle CPU still takes anything. A thread pinned to a CPU must sit at the top level, or the kernel panics when it is made, save in three exercise boots that say so. Pulling from another CPU&#x27;s queue by level is the second half and comes after. As first written: an idle or a busy CPU takes a better head from another queue. Since 2 December it also carries the complete form of the slice-end fix (S4): the scheduler&#x27;s pick limited to the running thread&#x27;s priority or better, inside the proved program, with the liveness and priority theorems restated once. That is five to eight working days by the measure taken: 72 proof modules read those programs.</p><div class="tags"><span class="kind k-feature">Feature</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="start">can start</span></div></li>
 </ol></div>
 <div class="row" id="row-S3"><span class="code">S3</span><ol class="chain">
 <li class="card ready"><h4>A thread made, or ended, waits a tick before the other side runs</h4><p>A round of the exec race&#x27;s judge costs about 85 ms here against 20 ms on the reference kernel. Measured on 25 November and not looked into. Noted on PEB-724.</p><div class="tags"><span class="kind k-measure">Measure</span><span class="start">can start</span></div></li>
@@ -550,14 +550,14 @@ code { font-family: var(--mono); font-size: 0.92em }
 <tr><th scope="row"><code>time</code></th><td class="n">410</td><td class="n">291</td><td class="n">58%</td><td class="n">10,913</td><td>callout.c, epoch.c, handoff.c, tick.c</td><td>callout_glue.c and headers; callout.c and tick.c are emitted</td><td>I2 (the timer lock under the checker)</td></tr>
 <tr><th scope="row"><code>memory_management</code></th><td class="n">474</td><td class="n">460</td><td class="n">51%</td><td class="n">13,993</td><td>boot_alloc.c, frame.c, share.c, slab.c</td><td>boot_map.c, the tables, headers; the slab and the boot allocator are emitted</td><td>No open row.</td></tr>
 <tr><th scope="row"><code>vm</code></th><td class="n">547</td><td class="n">1,971</td><td class="n">22%</td><td class="n">28,923</td><td>kva.c, kva_region.c, slot_arena.c, space_switch.c, space_vm.c</td><td>space.c, kstack.c; the region allocator is emitted</td><td>A1 to A3</td></tr>
-<tr><th scope="row"><code>syscall</code></th><td class="n">2,916</td><td class="n">964</td><td class="n">75%</td><td class="n">9,030</td><td>dispatch.c, ucopy.c</td><td>syscall.h, dispatch_prims.h</td><td>No open row.</td></tr>
-<tr><th scope="row"><code>files</code></th><td class="n">6,876</td><td class="n">13,889</td><td class="n">33%</td><td class="n">151,120</td><td>cwdcall.c, epoll.c, eventfd.c, fcntl.c, fd.c, fdcall.c, fdtab.c, flight.c, fscontext.c, fuse.c, fuse_node.c, fuse_opts.c, fuse_reply.c, ifs.c, mem.c, mtab.c, mtabd.c, netdev.c, opencall.c, pack.c, path.c, pipe.c, pipe2call.c, pollscan.c, resolve.c, rw.c, sock.c, tmpfs_dir.c, tmpfs_held.c, tmpfs_opts.c, tmpfs_pages.c, unixname.c, vncall.c, vnode.c</td><td>vfs.c (the path&#x27;s text, the mount table), calls.c, tmpfs.c, fuse.c, sock.c, epoll.c; the pipe, the counts and the name pools are emitted</td><td>F1, F2 and F4; the call layer is PEB-1083 in Linear</td></tr>
+<tr><th scope="row"><code>syscall</code></th><td class="n">2,916</td><td class="n">965</td><td class="n">75%</td><td class="n">9,030</td><td>dispatch.c, ucopy.c</td><td>syscall.h, dispatch_prims.h</td><td>No open row.</td></tr>
+<tr><th scope="row"><code>files</code></th><td class="n">6,881</td><td class="n">14,145</td><td class="n">33%</td><td class="n">151,237</td><td>cwdcall.c, epoll.c, eventfd.c, fcntl.c, fd.c, fdcall.c, fdtab.c, flight.c, fscontext.c, fuse.c, fuse_node.c, fuse_opts.c, fuse_reply.c, ifs.c, mem.c, mtab.c, mtabd.c, netdev.c, opencall.c, pack.c, path.c, pipe.c, pipe2call.c, pollscan.c, resolve.c, rw.c, sock.c, tmpfs_dir.c, tmpfs_held.c, tmpfs_opts.c, tmpfs_pages.c, unixname.c, vncall.c, vnode.c</td><td>vfs.c (the path&#x27;s text, the mount table), calls.c, tmpfs.c, fuse.c, sock.c, epoll.c; the pipe, the counts and the name pools are emitted</td><td>F1, F2 and F4; the call layer is PEB-1083 in Linear</td></tr>
 <tr><th scope="row"><code>proc</code></th><td class="n">977</td><td class="n">4,243</td><td class="n">19%</td><td class="n">19,432</td><td>exec_load.c, exec_stack.c, exitmark.c, mm.c, proc_table.c, proc_tree.c, sigfatal.c, sigmask.c, sigtake.c</td><td>proc.c, sys.c, exec.c, signal.c; the mm&#x27;s count is emitted</td><td>A2, T1, T3, G1</td></tr>
 <tr><th scope="row"><code>devices</code></th><td class="n">870</td><td class="n">2,370</td><td class="n">27%</td><td class="n">15,459</td><td>console_io.c, ldisc.c, pci_cfg.c, tty_io.c, virtq.c</td><td>tty.c, printk.c; tty_write and console_write are emitted</td><td>F3 for the console; the terminal is PEB-714 in Linear</td></tr>
 <tr><th scope="row"><code>lib</code></th><td class="n">122</td><td class="n">61</td><td class="n">67%</td><td class="n">893</td><td>string.c</td><td>strstr.c, panic.c; string.c&#x27;s five functions are emitted</td><td>No row.</td></tr>
     </tbody>
-    <tfoot><tr><th scope="row">All</th><td class="n">16,855</td><td class="n">34,363</td>
-      <td class="n">33%</td><td class="n">486,808</td>
+    <tfoot><tr><th scope="row">All</th><td class="n">16,860</td><td class="n">34,620</td>
+      <td class="n">33%</td><td class="n">486,925</td>
       <td colspan="3">Lines count less than what they guard: the emitted share is the locks, the scheduler, the queues, the shootdown, the cross-call, the allocators of frames and regions, the reference counts of files and vnodes, and every user pointer the dispatcher takes.</td></tr></tfoot>
   </table>
   </div>
@@ -566,7 +566,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (1064 lines)</summary>
+  <details class="archive"><summary>Show the handoff (1121 lines)</summary>
   <pre class="handoff">HANDOFF, 2026-12-02
 -------------------
 
@@ -602,7 +602,7 @@ line (`[PEB-1151]`, seen twice, mended); `t_thread` hung on
 the reference kernel (`[PEB-1159]`, once); `t_netsock`&#x27;s
 frame count in the boot checks (`[PEB-1146]`, once)). The
 gate from the root:
-1. `make` — zero warnings, 90 emitted-file match checks, census,
+1. `make` — zero warnings, 87 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
    `bodycheck`, `diffcheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 280 boot checks across SMP
@@ -616,6 +616,42 @@ parallel&quot;). When communicating with the owner, lead with the plain
 name of the item and its Linear ID in brackets (`[PEB-XXXX]`), not
 internal grain codes, and explain repo-specific terms (pin, seal,
 carry) when used.
+
+**This branch (`peb-1109-tmpfs-remount`, from `868a1952`)**: mount(2)
+with MS_REMOUNT on a tmpfs (`[PEB-1109]`) — a filled tmpfs made
+read-only and back. The EBUSY of a writer open is kept by a count on
+the mount (`wopen`, files/tmpfs.h) under the store-then-read protocol
+of files/INVARIANTS.md, &quot;A tmpfs&#x27;s remount&quot;: the open raises the
+count with a locked add and then reads the read-only word; the
+remount stores the word with an exchange under the mount lock and
+then reads the count — both sides full barriers, so at least one sees
+the other. files/tmpfs_remount_sim.py runs the protocol on executions
+under x86-TSO, and the chargers, the limits and a statfs reader beside
+it, and catches six mutants (the open reading before it raises, the
+remount reading before it stores, the release that does not give the
+unit back, the word read before the lock — the bug found 2026-12-10 in
+tmpfs_remount&#x27;s first shape and mended there — the lowering remount,
+the fault of the first shape&#x27;s limits: a charger holding the stale
+limit charged past the new one, charged 24 over nlimit 23 on seed 7,
+and the statfs that reads nlimit three times, a removal between its
+test and its ffree reporting 0 - nodes, seed 8). tmpfs_statfs reads
+each limit word once, the counts first, so no subtraction wraps. 
+`size=` and `nr_inodes=` are taken on the remount, raised or left,
+never lowered — the chargers charge against the limit they read, and
+the sound shrink is `[PEB-1196]`; a lowering is EINVAL with nothing
+changed, the reference kernel&#x27;s own refusals answering so too, and a
+shrink to what is used or above is a decided difference (the judge&#x27;s
+&quot;d:&quot; line); a limit added over none the reference kernel refuses too
+(measured: EINVAL). The type
+string is ignored, as the reference kernel ignores it (measured), and
+so are MS_BIND and MS_MOVE beside MS_REMOUNT. The residue — a
+changing call by path that had read the read-only word before the
+remount&#x27;s store may still complete; the reference kernel waits the
+in-flight changes out — is `[PEB-1195]`, its waiting the owner&#x27;s to
+decide. The judge user/t_tmpmount.c&#x27;s remount lines agree with the
+reference kernel line for line; its describe()&#x27;s count printer was
+mended on the way (two static buffers for four values in one
+printf, so some lines printed the wrong blocks on both kernels).
 
 **Recent core completions (2026-11-28 to 2026-12-01)**:
 - **Scheduler proof port (`[PEB-1095]`, `whole4*`) — DONE**: safety,
@@ -1221,7 +1257,8 @@ Linear and `doc/plan-board.html`):
    `claim_bounded` and `prio_bounded` still state the old behaviour.
    Owed: the limited pick in the proved program, both theorems
    restated once, `sched_tick`&#x27;s rule then a theorem&#x27;s and not a
-   reading&#x27;s.
+   reading&#x27;s. In progress (2026-12-11), the limited pick first, on
+   `claude/pick-by-level-peb-726`; pull by level after.
 2. **After the KVM/AMD failures (`[PEB-1134]`–`[PEB-1136]`,
    mended)**: the gate runs under KVM only on a local machine (the
    cloud containers have no `/dev/kvm`) and has not run on Intel.
@@ -1630,7 +1667,27 @@ Linear and `doc/plan-board.html`):
    contracts for `vnode_get`/`vnode_put`, thread identity join, emit
    `mm` locking skeletons from `proc/mm_calls.lean`, space-set shrink
    (`[PEB-730]`), signals (`[PEB-1086]`/`[PEB-1087]`), proc wait
-   channel (`[PEB-1091]`).</pre>
+   channel (`[PEB-1091]`).
+
+Found and mended on the way (2026-12-10, `[PEB-1113]` item 3):
+a UDP socket bound to INADDR_ANY port 0 drew no port until its first
+send, so getsockname straight after such a bind said 0.0.0.0:0 where
+Linux says the port it chose. netd (user-space, judged against Linux,
+not proved) now draws the port at the bind: the endpoint at once on
+the overlay when it is up — route.go&#x27;s rule 3 kept, nothing being
+served on the unauthenticated underlay for a bind that names no
+address — the port reserved on the other stack so that neither
+stack&#x27;s allocator draws it (and gVisor&#x27;s own bind of an explicit port
+consults the reservation), kept across the move of the endpoint to
+the network of its first connect or sendto, and released at close;
+with no overlay the port is drawn and kept and nothing is received
+before the first send, a decided difference (syscall/ABI.md&#x27;s bind,
+route.go&#x27;s rule 3 the reason). The differential judge (user/t_udp.c,
+which runs netd with no device and no Nebula) judges the no-overlay
+path and fails the new lines without the mend; the overlay-at-bind
+path is judged by netd&#x27;s Go test (test/netd/run.sh), which is outside
+the gate. Items 1, 2, 4 and 5 of `[PEB-1113]` (datagram size,
+INADDR_ANY with a port, SO_BINDTODEVICE, MSG_PEEK) are untouched.</pre>
   </details>
 </section>
 

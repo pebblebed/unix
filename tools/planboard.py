@@ -110,7 +110,7 @@ LANES = [
         [("Feature", "Placement at creation (PEB-724)",
           "LANDED 1 December. A new thread that is not pinned is made runnable on the CPU after its creator's, in turn, so the threads one creator makes in a row spread over the CPUs. Trusted C; nothing of it is proved. A judge program for it is in the differential tests, and two tests that failed now and then under emulation have not failed in the boots measured since.", "sched", None),
          ("Feature", "Pull by level (PEB-726)",
-          "An idle or a busy CPU takes a better head from another queue. Since 2 December it also carries the complete form of the slice-end fix (S4): the scheduler's pick limited to the running thread's priority or better, inside the proved program, with the liveness and priority theorems restated once. That is five to eight working days by the measure taken: 72 proof modules read those programs.", "sched", None)],
+          "IN PROGRESS since 11 December, its first half: the limited pick, in a proving session on its own branch. The design is settled: the pass reads the outgoing thread's level once and takes nothing worse; a thread that yields gives way only to its own level or better; an idle CPU still takes anything. A thread pinned to a CPU must sit at the top level, or the kernel panics when it is made, save in three exercise boots that say so. Pulling from another CPU's queue by level is the second half and comes after. As first written: an idle or a busy CPU takes a better head from another queue. Since 2 December it also carries the complete form of the slice-end fix (S4): the scheduler's pick limited to the running thread's priority or better, inside the proved program, with the liveness and priority theorems restated once. That is five to eight working days by the measure taken: 72 proof modules read those programs.", "sched", None)],
         [("Measure", "A thread made, or ended, waits a tick before the other side runs",
           "A round of the exec race's judge costs about 85 ms here against 20 ms on the reference kernel. Measured on 25 November and not looked into. Noted on PEB-724.", None, None)],
         [("Finding", "At the end of its time slice a thread gave its CPU to a worse priority (PEB-1137)",
@@ -751,7 +751,7 @@ code {{ font-family: var(--mono); font-size: 0.92em }}
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-12-10, 22:21 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-12-11, 22:28 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>{len(ROAD)}</b><span>items built, {sum(1 for r in ROAD if r[3] == "part")} with open parts</span></div>
     <div class="stat"><b>{len(FLYING)}</b><span>rows in flight, of {rows_total} open ({cards_total} pieces of work)</span></div>
