@@ -110,7 +110,40 @@ reference kernel line for line; its describe()'s count printer was
 mended on the way (two static buffers for four values in one
 printf, so some lines printed the wrong blocks on both kernels).
 
-**Recent core completions (2026-11-28 to 2026-12-01)**:
+**Recent core completions (2026-11-28 to 2026-12-11)**:
+- **Unmasked-lock leftovers (`[PEB-1122]`) — DONE**: closed the four
+  items left after `[PEB-1102]`. (1) Added `model/FlagStmt.lean`
+  (`stmtFlagFree`, closing the `.call ... .skip` hole that
+  `writesFlag` on compiled instructions missed — verified on
+  `fpu_defer.lean`'s `sync`, keeping `model/Flag.lean` and
+  `concurrency/adaptive_contract.pin` untouched),
+  `concurrency/unmasked_rest.lean`, and
+  `concurrency/unmasked_lend.lean`: `Unmasked` + `stmtFlagFree` for
+  `proc/mm` (by name only, no pcs), all allocators (`frame`, `slab`,
+  `kva`, `boot_alloc`, `share`, `kva_region`, `slot_arena`,
+  `thread_alloc`), `vm/space`, remaining emitted adaptive-lock
+  clients (`tmpfs_held`, `tty`/`ldisc`, `proc_*`, `vcount`,
+  `calls_fdg`, `walk`), and `syscall/dispatch`, on both abstract and
+  hand-off (`progLend`) listings where present; shootdown-only
+  `unmasked_outside` for `vm/kva` (pc 67) and `vm/space` (pcs 69,
+  180, 217), lifted to `progLend` through `lmap.φ` by
+  `contract_unmasked_outside`; and `MaskReach` windowed proofs for
+  `concurrency/xcall2` (pcs 21–24 `Alone.push`, 34–48 `Alone.poll`)
+  and `vm/space_switch` (pcs 28–36, 66–74 `Alone.switch`), citing
+  `arch/x86_64/hal/intr_off_max.lean` read-only. Restated in
+  `Guarantees.lean`. (2) Recorded in `concurrency/INVARIANTS.md` what
+  would make "entered unmasked" a theorem (emitted vs trusted callers
+  and entry postconditions). (3) Confirmed `LOCKORDER_CHECK=0` and
+  `Build.plain` are gone (`[PEB-1129]`), recorded in
+  `concurrency/INVARIANTS.md`. (4) Pinned the bring-up exemption
+  (7 normal-boot sites plus 1 OOM unwind site `kva_unmap_run`, all in
+  `frame`/`slab`/`kva`) with a fail-closed ELF build check
+  (`tools/bringupcheck.py` + `tools/bringupcheck.allow`, with 8
+  built-in doctored-input self-tests run on every `make`) and
+  narrowed `concurrency/lockorder.c`'s `masked_wrongly` to exempt
+  only `ADAPTIVE_FRAME`, `ADAPTIVE_SLAB`, and `ADAPTIVE_KVA` before
+  `boot_cpu_unmasked` (unmasked path unchanged; `lockorder_cost.lean`
+  untouched).
 - **Scheduler proof port (`[PEB-1095]`, `whole4*`) — DONE**: safety,
   pass bound (`SCHED_MAX_C 4 = 9,591`, `4,883` of it the scheduler's
   own steps), `INTR_OFF_MAX` (`11,113` at 4 CPUs), liveness,

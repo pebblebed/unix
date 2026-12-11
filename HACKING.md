@@ -92,6 +92,11 @@ builds and post-link audits:
      instruction and symbol bindings).
    - `tools/stubcheck.py` against `tools/stubcheck.allow` (no interrupt
      stub or scheduler pass reaches an adaptive lock, block, or `files/`).
+   - `tools/bringupcheck.py` against `tools/bringupcheck.allow` (every
+     adaptive-lock site and intermediate path reachable from
+     `start_kernel` before `boot_cpu_unmasked = true` is pinned with
+     acquire counts and classes in `{frame, slab, kva}`, plus 8
+     doctored-input self-tests).
    - `tools/corelocksites.py` against `tools/corelocksites.allow`
      (every masked core-lock call site is accounted for in `INTR_OFF_MAX`).
    - `tools/adaptiveinit.py` (every `struct adaptive` object and member

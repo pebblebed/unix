@@ -188,6 +188,7 @@ roots = [
   "model.DRFStep",
   "model.Erase",
   "model.Flag",
+  "model.FlagStmt",
   "model.Havoc",
   "model.Join",
   "model.Call",
@@ -319,6 +320,8 @@ roots = [
   "concurrency.xcall_irq",
   "concurrency.xcall_tso",
   "concurrency.xcall_tso_irq",
+  "concurrency.unmasked_rest",
+  "concurrency.unmasked_lend",
 ]
 
 [[lean_lib]]

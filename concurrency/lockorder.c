@@ -108,13 +108,20 @@ enum layer {
 _Static_assert(CORE_FORBID(0) == (~UINT64_C(0) >> (64 - ADAPTIVE_NCLASS)),
                "CORE_FORBID must list every enum adaptive_class");
 
-/* Whether the CPU is masked where an adaptive lock may not be touched:
- * masked at all, but for the boot CPU's bring-up before its first
- * unmask (boot_cpu_unmasked, lockorder.h), which is never inside an
- * entry. A stub is masked inside an entry, so it is among these. */
-static bool masked_wrongly(const struct thread *t)
+/* Whether the CPU is masked where an adaptive lock of class c may not
+ * be touched: masked at all, but for the boot CPU's bring-up before
+ * its first unmask (boot_cpu_unmasked, lockorder.h), which is never
+ * inside an entry and uses only the frame, slab and kva locks
+ * (pinned statically by tools/bringupcheck.py). A stub is masked
+ * inside an entry, so it is among these. On the unmasked path
+ * intr_enabled() short-circuits first. */
+static bool masked_wrongly(const struct thread *t, uint64_t c)
 {
-    return !intr_enabled() && (t->lock_entries != 0 || boot_cpu_unmasked);
+    if (intr_enabled())
+        return false;
+    if (t->lock_entries != 0 || boot_cpu_unmasked)
+        return true;
+    return c != ADAPTIVE_FRAME && c != ADAPTIVE_SLAB && c != ADAPTIVE_KVA;
 }
 
 static struct thread *checked_self(uint64_t c, void *caller)
@@ -124,7 +131,7 @@ static struct thread *checked_self(uint64_t c, void *caller)
     struct thread *t = thread_self();
     if (t == THREAD_NONE)
         panic("lock order: %s taken with no current thread, caller %p", name_of(c), caller);
-    if (masked_wrongly(t)) {
+    if (masked_wrongly(t, c)) {
         if (t->lock_entries != 0)
             panic("lock order: %s taken in an interrupt stub, caller %p, thread %lu", name_of(c),
                   caller, thread_tid(t));
@@ -454,7 +461,7 @@ void __wrap_adaptive_release(struct adaptive *l)
     struct thread *t = thread_self();
     if (c >= ADAPTIVE_NCLASS || t == THREAD_NONE || (t->lock_classes & (UINT64_C(1) << c)) == 0)
         panic("lock order: %s released and not held, caller %p", name_of(c), caller);
-    if (masked_wrongly(t))
+    if (masked_wrongly(t, c))
         panic("lock order: %s released with interrupts masked, caller %p, thread %lu", name_of(c),
               caller, thread_tid(t));
     __real_adaptive_release(l);

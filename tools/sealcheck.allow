@@ -18,6 +18,7 @@
 
 [kernel]
 
+carry concurrency.unmasked_lend the rest of the emitted adaptive-lock clients' listings with the hand-off bodies never mask (stmtFlagFree, Unmasked, and kva/space shootdown-only through lmap.φ; no pc of progLend named); also in [previous] solely via memory_management.slab_alloc.slab_lend
 carry devices.tty.ldisc_lend the terminal's section at the hand-off bodies: the section through the hand-off contract's map, its ends by the forward map (entL, exitL); no pc named by number
 carry files.calls_fdg_lend the joined program with the hand-off bodies and its refinement of the one over the lock's specification, by gate2_client; test_inline_lend says it is the test written with those bodies
 carry files.calls_fdg_inv_lend the joined program's nine theorems at the hand-off bodies, composed with calls_fdg_ci's of the program over the lock's specification; also in [previous], for calls_fdg_ci
@@ -48,6 +49,7 @@ family concurrency.adaptive_progress the lock's own: a wanted lock is taken with
 family concurrency.adaptive_step the lock's own: the step theorem over its program
 family concurrency.adaptive_tso the lock's own: its bounds over x86-TSO runs
 
+carry concurrency.unmasked_lend the rest of the emitted adaptive-lock clients at the HAND-OFF bodies (progLend); reaches the previous bodies only through memory_management.slab_alloc.slab_lend (which imports slab_thm) and names nothing of them
 carry devices.tty.ldisc_real the terminal's section at the real bodies: the section through the map, its ends by the forward map (entC, exitC), recipe 13's region between them; no pc named by number
 carry devices.tty.ldisc_tso x86-TSO of the terminal's lock: its section through the map, its check an evaluation of the listing
 carry files.calls_fdg_inv_tab the joined program at the real bodies, by the contract; its listing and trie written out are calls_fdg_ctab's

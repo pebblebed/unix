@@ -4085,9 +4085,12 @@ establishes is taken as an axiom by everything that runs after it.
     boot_cpu_unmasked (boot/start.c's word, false until the
     instruction before the boot CPU's first unmask and true for
     good after it: the one exemption of the masked test of an
-    adaptive acquire and release, concurrency/INVARIANTS.md, "No
-    lock above the core is touched masked"; trusted, that start.c
-    stores it there and nowhere else), read and write
+    adaptive acquire and release, restricted to classes
+    ADAPTIVE_FRAME, ADAPTIVE_SLAB and ADAPTIVE_KVA since PEB-1122,
+    concurrency/INVARIANTS.md, "No lock above the core is touched
+    masked"; tools/bringupcheck.py verifies start.c is the sole
+    writer of boot_cpu_unmasked and pins every pre-unmask adaptive
+    site and path in build/kernel.elf), read and write
     the current thread's lock_classes and lock_entries
     (threads/thread.h, the record's last two words, written only by
     that thread or by a stub on its CPU while it is current), read

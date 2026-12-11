@@ -1,0 +1,44 @@
+# tools/bringupcheck.py's allow-list (Linear PEB-1122): every adaptive-lock
+# site and intermediate path reachable from start_kernel before its store
+# of boot_cpu_unmasked = true (arch/x86_64/boot/start.c:2483).
+#
+#   site     FUNCTION ACQ_COUNT CLASS reason   direct caller of adaptive_acquire/release
+#   path     FUNCTION reason                   intermediate function on a path to a site
+#   cut      FUNCTION reason                   not walked through (never returns)
+#   indirect FUNCTION reason                   unresolved indirect call allowed
+#
+# Every entry must be needed by the walk; any unlisted site/path or stale
+# entry fails the check. Classes are restricted to {frame, slab, kva},
+# matching concurrency/lockorder.c's masked_wrongly exemption.
+
+# The 7 normal-boot adaptive_acquire sites (2 frame, 2 slab, 3 kva)
+# plus 1 OOM-only unwind site (kva_unmap_run, also kva):
+site frame_alloc   1 frame memory_management/page_alloc/frame.c:25 (mem_selftest, mmu_kpte, stack_make, thread_unit_new, slab_alloc)
+site frame_free    1 frame memory_management/page_alloc/frame.c:47 (boot_mem_release, mem_selftest, slab_free; OOM unwind in stack_make/kstack_free/thread_unit_new)
+site slab_alloc    1 slab  memory_management/slab_alloc/slab.c:52 (mem_selftest, thread_unit_new)
+site slab_free     1 slab  memory_management/slab_alloc/slab.c:114 (mem_selftest; OOM unwind in thread_unit_new)
+site fdtable_init  1 kva   files/fd_alloc.c:100 (pre-populates KVA page tables for fdtable slot arena)
+site kstack_init   1 kva   vm/kstack.c:140 (pre-populates KVA page tables for kstack slot arena)
+site kva_map       1 kva   vm/kva.c:30 (stack_make mapping boot stacks)
+site kva_unmap_run 1 kva   vm/kva.c:55 (OOM-only unwind in stack_make / kstack_free before boot panic; never taken on a healthy boot)
+
+# Intermediate functions on paths from start_kernel (pre-unmask) to a site above:
+path boot_mem_release     memory_management/boot_alloc.c:173 (releases usable pages via frame_free)
+path mmu_kva_tables       arch/x86_64/hal/mmu.c:432 (called by fdtable_init and kstack_init -> mmu_kpte)
+path mmu_kpte             arch/x86_64/hal/mmu.c:423 (allocates KVA page tables via table_below -> frame_alloc)
+path stack_make           vm/kstack.c:109 (called by kstack_init -> frame_alloc, kva_map; OOM -> kva_unmap_run, frame_free)
+path thread_cache_init    threads/thread_alloc_unit.c:140 (fills THREAD_CACHE_BOOT units via thread_unit_new)
+path thread_unit_new      threads/thread_alloc_unit.c:100 (allocates thread/turnstile/exec/fpu via slab_alloc, frame_alloc, kstack_alloc; OOM unwind -> slab_free, kstack_free, frame_free)
+path kstack_alloc         vm/kstack.c:152 (called by thread_unit_new; pops from kstack_init's boot cache, stack_make branch guarded by thread_may_block() == false while masked)
+path kstack_free          vm/kstack.c:172 (OOM-only unwind in thread_unit_new -> kva_unmap_run, frame_free)
+path callout_init_cpu     time/callout_glue.c:68 (creates boot CPU timer thread via thread_create_pinned; pops from thread_cache_init's boot cache)
+path thread_create_pinned scheduler/sched.c (static edge to thread_alloc; boot cache populated first)
+path thread_alloc         threads/thread_alloc.c:79 (static edge to thread_unit_new; guarded by thread_may_block() == false while masked/idle)
+
+# Never returns:
+cut panic never returns (lib/panic.c: stops other CPUs and halts)
+
+# Indirect calls in console output reached by pre-unmask printk calls
+# (console_register's callbacks are verified separately to reach no adaptive lock):
+indirect vprintk       devices/console/printk.c (calls registered console putc/flush sinks; switch jump table also resolved)
+indirect emit_unsigned devices/console/printk.c (calls registered console putc sink)
