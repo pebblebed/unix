@@ -18,11 +18,29 @@
  *
  * A read-only mount (PLAN.md, x-tmpfs-rdonly), by MS_RDONLY and by
  * the data's ro: every writing call on its root and on a name that is
- * not in it (a fresh mount holds nothing else, and only a remount,
- * which this kernel refuses, fills one first), so that EROFS's place
- * among EEXIST, ENOENT, EISDIR and EINVAL is on the lines; the reads
- * that still work; statfs's f_flags, with the data's ro, sync and
+ * not in it (a fresh mount holds nothing else; the remounts below
+ * fill one read-only), so that EROFS's place among EEXIST, ENOENT,
+ * EISDIR and EINVAL is on the lines; the reads that still work;
+ * statfs's f_flags, with the data's ro, sync and
  * mand and their opposites against mount(2)'s flags.
+ *
+ * The remounts (PLAN.md, x-tmpfs-remount; Linear PEB-1109): a tmpfs
+ * remounted read-only and back, the writer open that answers EBUSY
+ * (a reader or a directory open does not; a dup's and a forked
+ * child's with it, until the last closes), the writing calls after it
+ * through ro_calls, the limits a remount changes (grown, removed,
+ * refused below what is used), the count of writer opens given back
+ * at an open that fails after the filesystem was asked, and the shape
+ * of the call: the type ignored, MS_BIND and MS_MOVE beside it
+ * ignored, MS_RDONLY beside the data's ro and rw.
+ *
+ * The remounts (PLAN.md, x-tmpfs-remount): a tmpfs remounted
+ * read-only and back, the writer open that answers EBUSY (a reader
+ * does not), the writing calls after it through ro_calls, and the
+ * limits a remount changes: size= and nr_inodes= grown, removed (0)
+ * and refused below what is used (EINVAL, as measured), the type
+ * string ignored, uid=, gid= and mode= parsed and not applied, and
+ * MS_RDONLY beside the data's ro and rw.
  *
  * A line's calls are made in the order its arguments are written:
  * the tree's compiler (clang) evaluates them left to right, and both
@@ -73,12 +91,16 @@ static const char *res(long r) { return r < 0 ? en(errno) : "0"; }
 
 static long half_blocks, half_files;
 
-/* A count: "half" where it is the default's. */
+/* A count: "half" where it is the default's. Four buffers, one per
+ * field of a describe()'s line: describe() calls this four times in
+ * one printf, and two buffers let the last two answers overwrite the
+ * first two's (found 2026-12-10 with the remount lines, where blocks
+ * and bavail differ; the lines before it always had them equal). */
 static const char *cnt(long x, long half)
 {
-    static char b[2][32];
+    static char b[4][32];
     static int k;
-    k ^= 1;
+    k = (k + 1) & 3;
     if (x == half)
         return "half";
     snprintf(b[k], sizeof b[k], "%ld", x);
@@ -647,6 +669,195 @@ static void rdonly(void)
     }
 }
 
+/* The remounts (PLAN.md, x-tmpfs-remount; syscall/ABI.md, mount), as
+ * the reference kernel answers them, measured 2026-12-10:
+ * EBUSY for a remount read-only while a file is open for writing
+ * (a reader or a directory open does not), 0 otherwise; after it,
+ * every writing call EROFS as at a mount's ro; back to read-write 0;
+ * size= and nr_inodes= taken, below what is used EINVAL; the type
+ * string (NULL, "proc", "fuse") ignored; uid=, gid=, mode= parsed and
+ * not applied; MS_BIND or MS_MOVE beside MS_REMOUNT ignored. */
+static void remounts(void)
+{
+    /* An explicit size, as the lines before this one use: the default's
+     * pages are half of one machine's memory, and a used page makes
+     * bfree a raw number the two machines do not share. */
+    long r = mount("tmpfs", D, "tmpfs", 0, "size=1m");
+    printf("t: remounts: mount %s\n", res(r));
+    if (r != 0)
+        return;
+    int fd = open(D "/f", O_WRONLY | O_CREAT, 0644);
+    printf("t: remounts: create %s\n", res(fd));
+    write(fd, "hello", 5);
+    printf("t: remounts: ro with a writer open %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    close(fd);
+    fd = open(D "/f", O_RDWR);
+    printf("t: remounts: the refused remount left it writable %s\n", res(write(fd, "!", 1)));
+    close(fd);
+    fd = open(D "/f", O_RDWR);
+    printf("t: remounts: ro with a writer open RDWR %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    close(fd);
+    fd = open(D "/f", O_RDONLY);
+    int d = open(D, O_RDONLY | O_DIRECTORY);
+    printf("t: remounts: ro with a reader and a directory open %s\n",
+           res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    close(fd);
+    close(d);
+    printf("t: remounts: ro with nothing open %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    describe();
+    ro_calls("remount-ro", D);
+    printf("t: remounts: back rw %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, 0)));
+    describe();
+    fd = open(D "/f", O_WRONLY | O_APPEND);
+    printf("t: remounts: an append open after it %s\n", res(fd));
+    printf("t: remounts: ro with the append open %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    close(fd);
+    printf("t: remounts: ro after the append close %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    printf("t: remounts: back rw %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, 0)));
+    fd = open(D "/f", O_RDWR | O_TRUNC);
+    printf("t: remounts: a truncating open %s\n", res(fd));
+    printf("t: remounts: ro with the truncating open %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    close(fd);
+    printf("t: remounts: ro after the truncating close %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    printf("t: remounts: back rw %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, 0)));
+    fd = open(D "/f", O_RDONLY);
+    printf("t: remounts: ro then rw with a reader open %s %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)),
+           res(mount(D, D, "tmpfs", MS_REMOUNT, 0)));
+    close(fd);
+
+    /* The count of writer opens: a dup and a forked child's descriptor
+     * each hold it, and one an open that fails after the filesystem
+     * was asked gives it back. */
+    fd = open(D "/g", O_WRONLY | O_CREAT, 0644);
+    int d2 = dup(fd);
+    printf("t: remounts: ro with a writer and its dup %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    close(fd);
+    printf("t: remounts: ro with only the dup %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    int go2[2], back2[2];
+    char c2 = 0;
+    pipe(go2);
+    pipe(back2);
+    pid_t pid2 = fork();
+    if (pid2 == 0) {
+        write(back2[1], &c2, 1);
+        read(go2[0], &c2, 1);
+        _exit(0);
+    }
+    read(back2[0], &c2, 1);
+    close(d2);
+    printf("t: remounts: ro with a forked child's %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    write(go2[1], &c2, 1);
+    waitpid(pid2, NULL, 0);
+    printf("t: remounts: ro with the child gone %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    printf("t: remounts: back rw %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, 0)));
+
+    /* A writer open that fails after the filesystem was asked: a full
+     * descriptor table is found after the open here (syscall/ABI.md),
+     * so the count is raised and given back before the call answers;
+     * the open's own answer is a "d:" line (the reference finds the
+     * full table before it opens, and makes no file). */
+    int many[1100], nmany = 0;
+    for (int i = 0; i < 1100; i++) {
+        many[i] = open("/dev/null", O_RDONLY);
+        if (many[i] < 0)
+            break;
+        nmany++;
+    }
+    int wfd = open(D "/w", O_WRONLY | O_CREAT, 0644);
+    printf("d: remounts: a writer open with the table full %s\n", res(wfd));
+    for (int i = 0; i < nmany; i++)
+        close(many[i]);
+    printf("t: remounts: ro after the failed writer open %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    printf("t: remounts: back rw %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, 0)));
+
+    /* The limits a remount changes. */
+    umount2(D, 0);
+    mount("tmpfs", D, "tmpfs", 0, "size=1m");
+    fd = open(D "/big", O_WRONLY | O_CREAT, 0644);
+    static char page[4096];
+    memset(page, 'b', sizeof page);
+    long total = 0, w;
+    while ((w = write(fd, page, sizeof page)) > 0)
+        total += w;
+    close(fd);
+    printf("t: remounts: size=1m, %ld bytes written\n", total);
+    describe();
+    printf("t: remounts: size=64k below the used %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, "size=64k")));
+    describe();
+    printf("t: remounts: size=2m grows %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, "size=2m")));
+    describe();
+    /* A decided difference (syscall/ABI.md): this kernel raises a
+     * limit or leaves it, never lowers one (the chargers charge
+     * against the limit they read; PEB-1196); the reference kernel
+     * lowers it to what is used or above. The "d:" line is not
+     * compared; the mount is put back to 2m for the lines after. */
+    printf("d: remounts: a shrink to above the used (size=1500k) %s\n",
+           res(mount(D, D, "tmpfs", MS_REMOUNT, "size=1500k")));
+    printf("t: remounts: size=2m again %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, "size=2m")));
+    describe();
+    fd = open(D "/more", O_WRONLY | O_CREAT, 0644);
+    printf("t: remounts: a create after the grow %s\n", res(fd));
+    if (fd >= 0)
+        close(fd);
+    printf("t: remounts: size=0, no limit %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, "size=0")));
+    describe();
+
+    umount2(D, 0);
+    mount("tmpfs", D, "tmpfs", 0, "nr_inodes=8");
+    describe();
+    for (int i = 0; i < 4; i++) {
+        char p[32];
+        snprintf(p, sizeof p, D "/n%d", i);
+        fd = open(p, O_WRONLY | O_CREAT, 0644);
+        if (fd >= 0)
+            close(fd);
+    }
+    printf("t: remounts: nr_inodes=2 below the used %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, "nr_inodes=2")));
+    describe();
+    fd = open(D "/n9", O_WRONLY | O_CREAT, 0644);
+    printf("t: remounts: a create past the refused %s\n", res(fd));
+    if (fd >= 0)
+        close(fd);
+    printf("t: remounts: nr_inodes=16 grows %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, "nr_inodes=16")));
+    describe();
+    fd = open(D "/n9", O_WRONLY | O_CREAT, 0644);
+    printf("t: remounts: a create after the grow %s\n", res(fd));
+    if (fd >= 0)
+        close(fd);
+    printf("t: remounts: nr_inodes=0, none %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, "nr_inodes=0")));
+    describe();
+    /* A limit added over none is refused here and by the reference
+     * kernel alike (measured: EINVAL), so this is a compared line; the
+     * mount is put back to none for the lines after. */
+    printf("t: remounts: a limit added over none (nr_inodes=16) %s\n",
+           res(mount(D, D, "tmpfs", MS_REMOUNT, "nr_inodes=16")));
+    printf("t: remounts: nr_inodes=0 again %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, "nr_inodes=0")));
+
+    /* The shape of the call. */
+    printf("t: remounts: no type %s\n", res(mount(NULL, D, NULL, MS_REMOUNT, 0)));
+    printf("t: remounts: a type the mount is not %s\n", res(mount(D, D, "proc", MS_REMOUNT, 0)));
+    printf("t: remounts: the type fuse %s\n", res(mount(D, D, "fuse", MS_REMOUNT, 0)));
+    printf("t: remounts: with MS_BIND too %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_BIND, 0)));
+    printf("t: remounts: with MS_MOVE too %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_MOVE, 0)));
+    printf("t: remounts: a missing target %s\n", res(mount("/mnt/nope", "/mnt/nope", "tmpfs", MS_REMOUNT, 0)));
+    printf("t: remounts: a directory that is no mount %s\n", res(mount("/mnt", "/mnt", "tmpfs", MS_REMOUNT, 0)));
+    printf("t: remounts: MS_RDONLY with rw in the data %s\n",
+           res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, "rw")));
+    describe();
+    printf("t: remounts: ro in the data %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, "ro")));
+    describe();
+    printf("t: remounts: ro of an ro mount %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    printf("t: remounts: rw in the data of it %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, "rw")));
+    describe();
+    printf("t: remounts: MS_NOSUID %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_NOSUID, 0)));
+    describe();
+    printf("t: remounts: uid=, gid= and mode= %s\n",
+           res(mount(D, D, "tmpfs", MS_REMOUNT, "uid=1,gid=2,mode=0700")));
+    describe();
+    printf("t: remounts: an option refused %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, "bogus=1")));
+    printf("t: remounts: umount %s\n", res(umount2(D, 0)));
+}
+
 static void percents(void)
 {
     long b100 = blocks_of("size=100%"), b50 = blocks_of("size=50%"), b10 = blocks_of("size=10%");
@@ -687,6 +898,7 @@ int main(void)
     holds();
     targets();
     rdonly();
+    remounts();
     printf("t: done\n");
     fflush(stdout);
     for (;;)

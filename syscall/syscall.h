@@ -135,13 +135,14 @@
 #define SYS_utimensat       280
 
 /* mount(2)'s flags (files/mountcall.c): MS_MGC_VAL, the old magic in
- * the top 16 bits, is taken off; these are the ones that ask for
- * something other than a new mount (a remount, a bind, a move, a
- * change of propagation), refused here (EINVAL), and MS_NOUSER,
- * which the reference kernel refuses too. The rest are taken; those
- * below them are kept as statfs's f_flags of the mount (files/
- * mountcall.c, mount_stflags), the others ignored. umount2(2)'s
- * flags: any other bit is EINVAL. */
+ * the top 16 bits, is taken off. MS_REMOUNT asks for a remount: taken
+ * for a tmpfs's (files/tmpfs.c's tmpfs_remount, PEB-1109), EINVAL for
+ * any other mount's; a bind, a move, a change of propagation and
+ * MS_NOUSER, with no remount beside them, are refused here (EINVAL)
+ * (files/mountcall.c). The rest are taken; those below them are kept
+ * as statfs's f_flags of the mount (files/mountcall.c,
+ * mount_stflags), the others ignored. umount2(2)'s flags: any other
+ * bit is EINVAL. */
 #define MS_RDONLY        1
 #define MS_NOSUID        2
 #define MS_NODEV         4

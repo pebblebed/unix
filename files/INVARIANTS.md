@@ -69,15 +69,16 @@ Mount (struct mount): a filesystem instance: its type, its root
 vnode (one reference), the vnode it covers (one reference; none for
 the root mount), its device number, and whether it is read-only
 (rdonly: 0 from mount_alloc, written by the filesystem's mount
-before the record is published and never while it is; a tmpfs's by
-MS_RDONLY or the data's ro). The records are a pool of
-MOUNT_MAX, linked into one list at boot for good; a record is free,
-claimed, or published (its root set). The root mount's two words are
-written once, at boot, and never again: it is never unmounted. A
-mount made after boot has its words written and taken out again
-under the mount lock ("The mount table after boot", below). The
-mount table is the list of records; the root mount is the
-namespace's root.
+before the record is published, and after that only by a remount
+under the mount lock — a tmpfs's by MS_RDONLY or the data's ro, and
+by its remount, "A tmpfs's remount", below). The records are a pool
+of MOUNT_MAX, linked into one list at boot for good; a record is
+free, claimed, or published (its root set). The root mount's two
+words are written once, at boot, and never again: it is never
+unmounted. A mount made after boot has its words written and taken
+out again under the mount lock ("The mount table after boot",
+below). The mount table is the list of records; the root mount is
+the namespace's root.
 
 Path walk: the resolution of a path to a vnode by the core:
 absolute paths from the context's root, relative ones from its
@@ -1483,9 +1484,14 @@ TMPFS_SLOTS pages): EFBIG past it. The mount's `used` counts the
 frames of bytes in its files' indexes and never passes `limit`
 (size= in pages; half of memory's frames by default, as Linux's;
 all of them for size=0, which statfs reports as no limit): ENOSPC
-there; its `nodes` counts the nodes made and not released, the root
-among them, and never passes `nlimit` (nr_inodes; the same default;
-none at 0): a create or mkdir there is ENOSPC, but for a name that
+there. `limit` is written at the mount and only raised by a remount
+under the mount lock ("A tmpfs's remount", below; the chargers
+charge against the limit they read, so a lowering could leave `used`
+above `limit` — PEB-1196 files the sound shrink). Its `nodes`
+counts the nodes made and not released, the root among them, and
+never passes `nlimit` (nr_inodes; the same default; none at 0),
+which a remount removes or raises as it raises `limit`: a create or
+mkdir there is ENOSPC, but for a name that
 is there, which is answered as the reference kernel's lookup
 answers it before its charge (files/tmpfs.c, node_charge); a frame
 that cannot be had, or the free frames at m5's reserve
@@ -1528,16 +1534,144 @@ before it (after the path's dots), chmod, chown, utimensat and
 truncate after the path's walk and truncate's EISDIR, a writing
 open after the directory's EISDIR, access's W_OK. Reads, lookups,
 readdir, stat and statfs are as on any tmpfs. A fresh mount holds
-its root alone, and no remount here makes a filled one read-only
-(MS_REMOUNT is EINVAL). Relies on: every call into a tmpfs's
+its root alone; a filled one is made read-only by its remount
+("A tmpfs's remount", below). Relies on: every call into a tmpfs's
 changing operations is the core's, at the places above, each of
 which asks vnode_rdonly first (read: calls.c's open_resolve and
 create_through, remove_at, sys_mkdirat, new_name's can_link and
 can_symlink, setattr and read_only, opencall's
 open_truncates, vfs.c's file_for_vnode); the word is written by
 tmpfs_mount before mount_add publishes the root (files/mtabd.c's
-exchange: on x86-TSO every earlier store is seen before it), and a
-vnode of the mount is reached only through that root.
+exchange: on x86-TSO every earlier store is seen before it), and
+after publication only by a remount under the mount lock (below),
+and a vnode of the mount is reached only through that root.
+
+A tmpfs's remount (PLAN.md, x-tmpfs-remount; Linear PEB-1109;
+files/mountcall.c's remount arm and files/tmpfs.c's
+tmpfs_remount, trusted; judged by user/t_tmpmount.c's remount
+lines). mount(2) with MS_REMOUNT on a tmpfs: the target walked
+first (ENOENT for a missing one), then the mount it names — EINVAL
+for no mount's root and for any mount but a tmpfs's (a FUSE
+mount's remount is refused, out of scope); the type string is
+ignored, as the reference kernel ignores it (measured: NULL, "proc"
+and "fuse" all answer 0 over a tmpfs), and MS_BIND or MS_MOVE
+beside MS_REMOUNT with it (measured). The data is read by the same
+emitted parser and the same arithmetic as a mount's
+(tmpfs_args_of's body, tmpfs_args_fill): size= and nr_inodes= taken
+— an option the data does not give keeps the mount's limit, as the
+reference kernel's remount keeps what the data does not name; a
+limit is raised or left, never lowered (the chargers charge against
+the limit they read — files/tmpfs_pages.lean's charge and its
+charge_le, files/tmpfs.c's name_charge — and a lowering beside a
+charge can leave used above limit, which statfs's subtraction would
+wrap; the sound shrink, the charger re-reading the limit and undoing,
+is a change to the proved page program, PEB-1196): a new limit below
+the stored one is EINVAL with nothing changed, the read-only word
+with it (measured of the reference kernel's own refusals: the flags
+and the blocks are the ones before), a limit equal to the stored one
+is taken; a size of 0 raises to no limit and is taken unless that is
+below the stored limit — only after a limit above memory's frames,
+which is refused as a lowering is; an nr_inodes of 0 removes a limit
+and is taken, and a limit added over none is refused as a lowering is
+(a charger that read none would charge past it; the reference kernel
+refuses it too, measured: EINVAL). The reference kernel lowers a limit
+to what is used or above; that is a decided difference
+(syscall/ABI.md; the judge's "d:" lines).
+uid=, gid= and mode= are parsed and not applied (measured:
+the root keeps its mode and owner); the flag words as at a mount's,
+MS_RDONLY beside the data's ro and rw (rw in the data does not undo
+MS_RDONLY, as at a mount's). statfs then answers the new f_flags and
+limits. statfs reads these words with no lock, the counts first and
+each limit word once after them (files/tmpfs.c's tmpfs_statfs): a
+remount raises a limit or leaves it and removes an nr_inodes limit to
+none, so a count read before the limit is at or below every later
+reading of it and no subtraction wraps; a statfs beside a remount may
+pair a count with either limit — the older or the newer — and reports
+a number from one instant of the two, but never a wrapped one. (The
+shape that did wrap was reading nlimit twice, the test and then ffree:
+a removal between the two reported 0 - nodes; the single reading
+closes it.)
+
+The guarantee, and the protocol that keeps it. Once a remount to
+read-only has returned 0, no file on the mount is open for writing
+and none can be opened until a remount back; no changing call that
+starts after the return succeeds; a changing call by path that had
+already read the word may still complete (Linear PEB-1195: the
+reference kernel waits the in-flight changes out, mnt_want_write
+and sb_wait_write; here a changing call asks vnode_rdonly with a
+plain read and one that read the word before the remount's store
+may still change the mount — the seal covers the opens for
+writing, and the calls that start after the return).
+
+The count: struct tmpfs's wopen, the files open for writing on the
+mount, moved only by locked adds and subtracts. The protocol, both
+sides writing their own word and then reading the other's, so at
+least one of them sees the other (x86's locked instructions are the
+full barriers the argument needs; a plain store would sit in a
+store buffer and both sides could miss each other):
+  a writing open (tmpfs_open, after file_for_vnode's plain check of
+    the word, the cheap refusal): the count is raised with a locked
+    add, then the mount's rdonly word is read; on the word the unit
+    is given back with a locked subtract and the open is refused
+    EROFS. The spurious EROFS of an open racing a remount that then
+    answers EBUSY, and of a remount answering EBUSY over opens that
+    then end in EROFS, are the honest residue of the protocol;
+  a remount read-only (tmpfs_remount, under the mount lock, which
+    serialises remounts): the word as it is, read under the lock (a
+    remount beside one that has just sealed finds it set and takes
+    the other branch, and cannot put the word back as it was on an
+    EBUSY of a mount read-only already); for a mount becoming
+    read-only the word is stored with an exchange, then the count
+    read; on a count not zero the word is stored back and EBUSY,
+    before a limit below what is used is refused (the reference
+    kernel's order, measured). A remount of a mount read-only
+    already has no protocol and no EBUSY.
+
+Where the count lives. Raised only at tmpfs_open, called for every
+non-O_PATH open of a regular file (file_for_vnode's `asks`,
+files/vfs.c), which file_open_vnode (files/vnode.c) calls and
+nothing else does; given back only at the file's release,
+tmpfs_file_release — the release of the tmpfs's regular file's table
+(tmpfs_vops's reg_fops: the core's three bodies, exported as
+vfs_regfile_*, and the release), which files/vnode.c's file_put
+calls at the file's last reference (file_release,
+files/vnode_prims.h), however many descriptors named it (a dup and
+a fork share the file), and before the file's vnode is put. Every
+failure after the raise meets the release or an explicit undo: the
+protocol's own EROFS undoes it in tmpfs_open; file_open_vnode's
+file_ops_open finds no open of the file's own (the table has
+none); a full descriptor table is found after the open
+(syscall/ABI.md) and the file is put, its release giving the unit
+back; every close, exit and exec drops the last reference through
+file_put. A leaked unit would make every later remount EBUSY; the
+judge tries the paths it can (a writer open with the table full,
+then a remount read-only answering 0; a dup'd and a forked
+child's writer, EBUSY until the last closes).
+
+files/tmpfs_remount_sim.py runs the protocol on executions under
+x86-TSO (a store buffer per CPU, the locked instructions draining
+it) and checks the guarantee at every answer: a remount's 0 with no
+writer open; no open answered 0 after a remount's 0 and before a
+remount back; a remount's read of a count not zero with a writer or
+an open in flight behind it. The spurious EROFS the protocol allows
+is not hidden: no check counts an EROFS answer. Four mutants must
+break it — the open reading the word before it raises the count, the
+remount reading the count before it stores the word, the release
+that does not give the unit back, and the word read before the lock
+(the bug found 2026-12-10 and mended in tmpfs_remount: a remount
+that read the word as read-write, waited for a remount that sealed,
+and re-sealed or unsealed behind it). It runs the chargers, the
+limits and a statfs reader beside the protocol, checking at every
+instant that used never passes limit, that charged never passes
+nlimit while nlimit is not 0, and that no statfs subtraction goes
+below zero: the raise-only remount and the statfs that reads each
+limit word once break nothing; the lowering remount — the shape of
+989c20d8, a limit lowered to what is used or above — is the fifth
+named mutant (seed 7: charged 24 passed nlimit 23), and the statfs
+that reads nlimit three times, the test and then the ffree, a removal
+between the two reporting 0 - nodes, is the sixth (seed 8: statfs
+ffree below zero, nlimit 0 - nodes 7). Six mutants in all;
+`make -C files check` runs each and names the seed it is caught on.
 
 The attributes (PLAN.md, w2c; files/tmpfs.c, trusted). A node has
 three times (CLOCK_REALTIME at tick resolution T, proc/proc.h's
@@ -2647,6 +2781,19 @@ Implementations:
     SEEK_SET, SEEK_CUR and SEEK_END against the size, EINVAL on a
     negative result. Under the position lock the core holds the
     vnode's data lock where its filesystem has one (the tmpfs's).
+    The three bodies are exported (vfs_regfile_read,
+    vfs_regfile_write, vfs_regfile_lseek, files/vfs.h) for a
+    filesystem that fills reg_fops to add a release of its own (the
+    tmpfs's, "A tmpfs's remount", above), which is those three and
+    the release. file_is_regfile (files/vfs.c) asks those three
+    bodies, not the table's identity, and has one caller: calls.c's
+    pio, pread64 and pwrite64 (files/calls.c:863-864, the test at
+    :845), which answers ESPIPE for a file that is not one. A
+    filesystem's own reg_fops table must keep the three bodies the
+    core's to be one; FUSE's does not (fuse_vnops.c's
+    fusefs_file_ops: ff_read, ff_lseek, no write), and pio answers
+    ESPIPE for it before and after (the recorded difference,
+    files/calls.c; files/fuse_vnops.c).
   directory (vfs.c, dir_ops): read EISDIR; readdir packing the
     vnode's entries; lseek SEEK_SET and SEEK_CUR on the entry index.
   O_PATH (vfs.c, path_ops): nothing; a handle on the vnode for

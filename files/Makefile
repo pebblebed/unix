@@ -288,6 +288,16 @@ mtabd.c: $(MDGEN)
 # tmpfs_held_sim.py reads the listing and the invariant's clauses
 # from the Lean text; `check` runs its mutants and its two schedules
 # by hand (two seconds), its random runs are by hand.
+# The remount's protocol (PEB-1109; files/tmpfs.c's tmpfs_open, the
+# file's release and tmpfs_remount) is trusted C, so its protocol is
+# run on executions by tmpfs_remount_sim.py: the guarantee under
+# x86-TSO, the chargers, the limits and a statfs reader beside it
+# (used never passes limit, charged never passes nlimit, no statfs
+# subtraction below zero), and the six mutants (the open reading
+# before it raises, the remount reading before it stores, the release
+# that does not give the unit back, the word read before the lock, the
+# lowering remount, the statfs that reads nlimit three times), each
+# caught; `check` runs both (a second).
 TMPDEPS := $(MODEL) $(ROOT)/model/Cut.lean $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean \
            $(ROOT)/model/Chain.lean $(ROOT)/concurrency/adaptive_spec.lean
 $(TDGEN): tmpfs_dir.lean tmpfs_dir_inv.lean tmpfs_dir_w1.lean tmpfs_dir_w2.lean tmpfs_dir_w3.lean tmpfs_dir_w4.lean \
@@ -610,6 +620,8 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	@echo "tmpfs_held.c matches tmpfs_held.lean"
 	python3 -I -B tmpfs_held_sim.py mutant
 	python3 -I -B tmpfs_held_sim.py directed
+	python3 -I -B tmpfs_remount_sim.py
+	python3 -I -B tmpfs_remount_sim.py mutant
 	$(TPGEN) | diff -u tmpfs_pages.c -
 	@echo "tmpfs_pages.c matches tmpfs_pages.lean"
 	$(IGEN) | diff -u ifs.c -

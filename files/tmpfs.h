@@ -71,20 +71,33 @@ struct tmpfs_node;
 struct tmpfs {
     struct adaptive lock;           /* class tmpfs: the names of every directory of the mount */
     uint64_t used;                  /* pages charged: the frames of bytes in its files' indexes; CAS */
-    uint64_t limit;                 /* used never passes it: ENOSPC; written at mount */
+    uint64_t limit;                 /* used never passes it: ENOSPC; written at mount and only raised
+                                       by a remount under the mount lock (files/INVARIANTS.md,
+                                       "A tmpfs's remount"; PEB-1196) */
     uint64_t next_ino;              /* the next inode number, never reused; RMW */
     struct mount *mnt;
     uint64_t nodes;                 /* nodes made and not yet released, the root among them; RMW */
     uint64_t charged;               /* nr_inodes' count: the nodes, and a name more for each name of a
                                        node past its first (a hard link: Linux's shmem_reserve_inode at
                                        each link); CAS */
-    uint64_t nlimit;                /* charged never passes it: ENOSPC; 0 none (nr_inodes=0); at mount */
+    uint64_t nlimit;                /* charged never passes it: ENOSPC; 0 none (nr_inodes=0); written at
+                                       mount; a remount removes it (0) or raises it, never lowers an
+                                       in-force one, and adds none over none (PEB-1196) */
     uint64_t held;                  /* the nodes in use: those whose vnode's count is not zero, and
                                        the releases not yet ended; one more under the name lock where
                                        a vnode's count leaves zero, one fewer at a release's end; RMW
                                        (files/tmpfs_held.c). Busy reads it under the name lock */
-    uint64_t bnone;                 /* 1: no size limit was asked (size=0), `limit` all of memory */
-    uint64_t stflags;               /* statfs's f_flags of the mount (ST_*), at mount */
+    uint64_t wopen;                 /* the files open for writing on the mount: one more at a writing
+                                       open's tmpfs_open (a locked add, then the mount's rdonly word
+                                       read under the protocol of files/INVARIANTS.md, "A tmpfs's
+                                       remount"), one fewer at the file's release
+                                       (tmpfs_file_release), at the file's last reference. A remount
+                                       read-only stores the word first and then reads this under the
+                                       mount lock, and answers EBUSY on a count not zero */
+    uint64_t bnone;                 /* 1: no size limit (size=0), `limit` all of memory; written at
+                                       mount and by a remount's size=0, before the limit it goes with */
+    uint64_t stflags;               /* statfs's f_flags of the mount (ST_*); written at mount and by a
+                                       remount (tmpfs_remount, under the mount lock) */
     uint64_t expire;                /* MNT_EXPIRE's mark: exchange */
     struct tmpfs_node *rootn;       /* the root, from the mount to the unmount's teardown */
 };
@@ -117,6 +130,15 @@ uint64_t tmpfs_args_of(const char *s, uint64_t len, uint64_t src0, uint64_t stfl
  * the next. */
 bool tmpfs_owns(struct mount *m);
 uint64_t tmpfs_expire(struct mount *m);
+/* A remount of m (mount(2) with MS_REMOUNT, files/mountcall.c): the
+ * data string's len bytes at s read as at a mount's (files/tmpfs_opts.c;
+ * an option not given keeps the mount's limit; uid=, gid= and mode=
+ * parsed and not applied), stflags mount(2)'s flags as for a mount's.
+ * Under the mount lock; the read-only word is written by the protocol
+ * of files/INVARIANTS.md, "A tmpfs's remount". 0, or EINVAL for a
+ * string refused, or EBUSY for a read-only remount with a file open
+ * for writing. */
+uint64_t tmpfs_remount(struct mount *m, const char *s, uint64_t len, uint64_t src0, uint64_t stflags);
 
 /* A directory's names: a list of records, newest first, and the
  * cookie the next record gets (from 2, never reused). Both under the

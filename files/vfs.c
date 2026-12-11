@@ -114,7 +114,11 @@ static uint64_t *pos_word(struct file *f)
     return e != NULL && e->pio_on ? &e->pio_off : &f->pos;
 }
 
-static uint64_t regfile_read(struct file *f, void *buf, uint64_t n)
+/* The three are exported (files/vfs.h) for a filesystem that fills
+ * reg_fops to add a release of its own (the tmpfs's, files/tmpfs.c:
+ * the writer open's count): the same bodies, over the vnode's
+ * operations at the file's position. */
+uint64_t vfs_regfile_read(struct file *f, void *buf, uint64_t n)
 {
     struct vnode *v = f->v;
     if (v->ops->read == NULL)
@@ -137,7 +141,7 @@ static uint64_t regfile_read(struct file *f, void *buf, uint64_t n)
  * and an O_APPEND write's first chunk finds the end and its later
  * ones the end it made. A pwrite64 holds the data lock alone and
  * writes at its own offset (pos_word). */
-static uint64_t regfile_write(struct file *f, const void *buf, uint64_t n)
+uint64_t vfs_regfile_write(struct file *f, const void *buf, uint64_t n)
 {
     struct vnode *v = f->v;
     if (v->ops->write == NULL)
@@ -154,7 +158,7 @@ static uint64_t regfile_write(struct file *f, const void *buf, uint64_t n)
     return got;
 }
 
-static uint64_t regfile_lseek(struct file *f, uint64_t off, uint64_t whence)
+uint64_t vfs_regfile_lseek(struct file *f, uint64_t off, uint64_t whence)
 {
     uint64_t base;
     switch (whence) {
@@ -171,7 +175,7 @@ static uint64_t regfile_lseek(struct file *f, uint64_t off, uint64_t whence)
 }
 
 static const struct file_ops regfile_ops = {
-    .read = regfile_read, .write = regfile_write, .lseek = regfile_lseek,
+    .read = vfs_regfile_read, .write = vfs_regfile_write, .lseek = vfs_regfile_lseek,
 };
 
 /* A directory's readdir: pack whole linux_dirent64 records from the
@@ -911,9 +915,16 @@ uint64_t file_write_chunk(struct file *f, uint64_t k, uint64_t *err)
 
 _Static_assert(PIPE_BUF <= FRAME_SIZE, "a stage frame holds a piece of PIPE_BUF");
 
+/* A regular file whose reads, writes and seeks are the core's
+ * forwarding bodies (vfs_regfile_*): the core's own table, and the
+ * tmpfs's, which is the same three with a release of its own (the
+ * writer open's count, files/tmpfs.c). A filesystem whose open files
+ * are its own (FUSE's) has its own bodies and is not one (pio answers
+ * them ESPIPE, files/calls.c). */
 bool file_is_regfile(struct file *f)
 {
-    return f->ops == &regfile_ops;
+    return f->ops->read == vfs_regfile_read && f->ops->write == vfs_regfile_write
+           && f->ops->lseek == vfs_regfile_lseek;
 }
 
 uint64_t file_is_pipe(struct file *f)

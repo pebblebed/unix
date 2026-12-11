@@ -1106,12 +1106,58 @@ bodies):
                        chown, utimensat, truncate, a writing or
                        truncating open, access W_OK); reads, stat,
                        readdir and statfs as before. A fresh mount holds
-                       only its root, and the remount that fills one
-                       first is refused (EINVAL, below). Differences,
-                       each a refusal or an omission: a size, nr_blocks
+                       only its root; a filled one is made read-only
+                       by a remount. mount(2) with MS_REMOUNT (PEB-
+                       1109): the target walked first (ENOENT for a
+                       missing one), then the mount it names — EINVAL
+                       for no mount's root and for any mount but a
+                       tmpfs's; the type string is ignored, as the
+                       reference kernel ignores it (measured), and so
+                       are MS_BIND and MS_MOVE beside it (measured).
+                       The data is read as at a mount's: size= and
+                       nr_inodes= taken, an option not given keeping
+                       the mount's limit; uid=,
+                       gid= and mode= parsed and not applied
+                       (measured); MS_RDONLY beside the data's ro and
+                       rw, rw in the data not undoing MS_RDONLY. A
+                       limit is raised or left, never lowered (the
+                       chargers charge against the limit they read;
+                       the sound shrink, the charger re-reading it and
+                       undoing, is PEB-1196): a new limit below the
+                       stored one is EINVAL with nothing changed, the
+                       reference kernel's own refusals answering so
+                       too (measured); a limit equal to the stored one
+                       is taken; a size of 0 raises to no limit and is
+                       taken, an nr_inodes of 0 removes a limit and is
+                       taken, and a limit added over none is refused as
+                       a lowering is (the reference kernel refuses it
+                       too, measured: EINVAL). The reference kernel
+                       lowers a limit to what is used or above; that is
+                       a decided difference (the judge's "d:" line,
+                       user/t_tmpmount.c). A
+                       remount read-only answers EBUSY while a file of
+                       the mount is open for writing (a reader or an
+                       open directory does not), and 0 otherwise; once
+                       it has answered 0, no file of the mount is open
+                       for writing and none can be opened until a
+                       remount back, and no changing call that starts
+                       after the return succeeds — a changing call by
+                       path that had already read the read-only word
+                       may still complete (the reference kernel waits
+                       the in-flight changes out; files/INVARIANTS.md,
+                       "A tmpfs's remount", PEB-1195). Back to
+                       read-write: 0. Between a read-only remount's storing the
+                       read-only word and, on an EBUSY, putting it back, a
+                       changing call or a writing open racing it may be refused
+                       EROFS the mount's final state does not warrant — the
+                       protocol's honest residue (files/INVARIANTS.md, "A tmpfs's
+                       remount"). Differences, each a refusal or
+                       an omission: a size, nr_blocks
                        or nr_inodes past 2^52, or a percentage past
                        2^20, EINVAL (the reference kernel keeps it
-                       modulo 2^64); and as for "fuse", MS_REMOUNT
+                       modulo 2^64); a FUSE mount's remount EINVAL (the
+                       reference kernel reconfigures it); and as for
+                       "fuse", MS_REMOUNT
                        EINVAL, a data string over SCRATCH_LEN - 1 bytes
                        EINVAL and a target that is a mount's root or
                        covered EBUSY
