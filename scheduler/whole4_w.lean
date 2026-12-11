@@ -25,7 +25,7 @@ definition (`wreg` 77, 78, 79, 84..138; `droot`; `WC`'s seven
 clauses; `JW`'s twelve; `FreshW`; `Lrel`; `Lstep`) and every step
 lemma: `destStep` 76, `pendStep` 77, `xchgPushStep` 78, `linkStep`
 79, `takeRestStep` 83, `xchgDrainStep` 85, `advanceStep` 132,
-`leaveStep` 138, `outStep`, `switchStep` 216, `ctxinitStep` 28.
+`leaveStep` 138, `outStep`, `switchStep` 231, `ctxinitStep` 28.
 
 FINISHED BY HAND:
   - the mark's value 65, which the map took for whole3's pc 65 at
@@ -39,8 +39,8 @@ FINISHED BY HAND:
     whole4's 100 to 131 are the kernel's enqueue, 35 instructions
     for whole3's 30;
   - `Woutpcs`, the pcs outside the push and the drain: every pc
-    below 284 but 28, 216, 76 to 79 and 83 to 138. whole3's 33, 58,
-    208 and 233 have no twin.
+    below 299 but 28, 231, 76 to 79 and 83 to 138. whole3's 33, 58,
+    223 and 248 have no twin.
 
 A mismatch between the two listings could not hide in this: every
 step lemma is proved against whole4's own instruction at its pc
@@ -86,7 +86,7 @@ filed as Linear PEB-1174.
 set_option warningAsError true
 set_option linter.unusedSimpArgs false
 set_option autoImplicit false
--- The listing is 284 instructions: a simp that walks it to a pc needs more than the default depth.
+-- The listing is 299 instructions: a simp that walks it to a pc needs more than the default depth.
 set_option maxRecDepth 2000
 
 namespace Scheduler.Whole4W
@@ -1084,14 +1084,15 @@ def Woutpcs : List Nat :=
   [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
    26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
    50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72,
-   73, 74, 75, 80, 81, 82, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152,
-   153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171,
-   172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190,
-   191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209,
-   210, 211, 212, 213, 214, 215, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229,
-   230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248,
-   249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267,
-   268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283]
+   73, 74, 75, 80, 81, 82, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153,
+   154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167,
+   168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186,
+   187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205,
+   206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224,
+   225, 226, 227, 228, 229, 230, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244,
+   245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263,
+   264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282,
+   283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298]
 
 set_option maxRecDepth 100000 in
 theorem tblW : allAt chkWout Woutpcs = true := by decide +kernel
@@ -1103,8 +1104,8 @@ theorem Woutpcs_ne' : ∀ p ∈ Woutpcs, p ≠ 78 ∧ p ≠ 83 ∧ p ≠ 85 ∧ 
   decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem coverW : ∀ p, p < 284 →
-    p ∈ Woutpcs ∨ p = 28 ∨ p = 216 ∨ p = 76 ∨ p = 77 ∨ p = 78 ∨ p = 79 ∨ p = 83 ∨
+theorem coverW : ∀ p, p < 299 →
+    p ∈ Woutpcs ∨ p = 28 ∨ p = 231 ∨ p = 76 ∨ p = 77 ∨ p = 78 ∨ p = 79 ∨ p = 83 ∨
       (84 ≤ p ∧ p ≤ 138) := by
   decide +kernel
 
@@ -1143,9 +1144,9 @@ theorem JW.outStep {L : Lists n} (h : JW s L) (k : Fin n) (v : Nat) {ins : Instr
 /-- The switch: the saved context resumes after it, outside the push
 and the drain, and so does the one switched to. -/
 theorem JW.switchStep {L : Lists n} (h : JW s L) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 216) : JW (step prog s k v) L := by
+    (hp : (s.cpu k).pc = 231) : JW (step prog s k v) L := by
   step_simp hp prog_eq with [progL]
-  have hc' : ∀ t, ¬ wreg (upd s.ctx ((s.cpu k).l "cur") { pc := 216 + 1, l := (s.cpu k).l } t).pc := by
+  have hc' : ∀ t, ¬ wreg (upd s.ctx ((s.cpu k).l "cur") { pc := 231 + 1, l := (s.cpu k).l } t).pc := by
     intro t
     by_cases e : t = (s.cpu k).l "cur"
     · rw [e]; simp [wreg]
@@ -1156,7 +1157,7 @@ theorem JW.switchStep {L : Lists n} (h : JW s L) (k : Fin n) (v : Nat)
 theorem JW.ctxinitStep {L : Lists n} (h : JW s L) (k : Fin n) (v : Nat)
     (hp : (s.cpu k).pc = 28) : JW (step prog s k v) L := by
   step_simp hp prog_eq with [progL]
-  have hc' : ∀ t, ¬ wreg (upd s.ctx ((s.cpu k).l "t") { pc := 217, l := (s.cpu k).l } t).pc := by
+  have hc' : ∀ t, ¬ wreg (upd s.ctx ((s.cpu k).l "t") { pc := 232, l := (s.cpu k).l } t).pc := by
     intro t
     by_cases e : t = (s.cpu k).l "t"
     · rw [e]; simp [wreg]
@@ -1168,7 +1169,7 @@ only what is on no list; `Lrel` says what the step did to the
 witness's members, and the witness is `Lstep`'s. -/
 theorem JW_stepL {L : Lists n} (h : JW s L) (hf : FreshW s L) (k : Fin n) (v : Nat) :
     ∃ L', JW (step prog s k v) L' ∧ Lrel s k L L' ∧ L' = Lstep s k L := by
-  by_cases hlt : (s.cpu k).pc < 284
+  by_cases hlt : (s.cpu k).pc < 299
   · rcases coverW _ hlt with hm | hp | hp | hp | hp | hp | hp | hp | hr
     · obtain ⟨ins, hins, hchk⟩ := allAt_mem tblW hm
       exact ⟨L, h.outStep k v hins hchk, Lrel.same (Woutpcs_ne _ hm),

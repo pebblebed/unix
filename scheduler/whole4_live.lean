@@ -20,7 +20,7 @@ does not cross a refinement whose stutters are a lock holder's steps.
 ## What is counted
 
 A CPU `d` in `schedule`, from the remainder's exchange (83) to the
-return (283), waits on others in two places, as in whole3_live.lean:
+return (298), waits on others in two places, as in whole3_live.lean:
 behind the tickets taken before its own at a queue's lock, and on a
 link that reads PENDING until its pusher stores it. So the count is
 of the steps of the CPU awaited (`Aw`): `d`; or the holder of the
@@ -30,15 +30,15 @@ Each awaited step costs 1 and what the build attaches to it
 (`charge`, by the step's pc alone):
 
 * `adm`, at `d`'s own entry to an acquire (the `preempt_disable` at
-  100, 153, 237): the wrapper's class lookup and order check before
+  100, 168, 252): the wrapper's class lookup and order check before
   the ticket;
 * `rec`, at the successful poll's edge into the section (the branch
-  at 43, 103, 156, 240 that finds the ticket served): the wrapper's
+  at 43, 103, 171, 255 that finds the ticket served): the wrapper's
   record of the held lock, made by whoever holds the ticket served;
-* `drop`, at a release (73, 133, 182, 270): the wrapper's search of
+* `drop`, at a release (73, 133, 197, 285): the wrapper's search of
   its record and removal, before the real release;
 * `serve`, at the finish's `corelock_serve` of a sleep-queue lock
-  (279, one `prim` step of this program): that wrapper's removal.
+  (294, one `prim` step of this program): that wrapper's removal.
 
 `Costs` holds the four and `core`, what a served tenure costs those
 behind it. The theorem is of every `Costs` with `core` at least the
@@ -51,7 +51,7 @@ build's (scheduler/whole4_pass.lean).
 
 ## The bound
 
-    SCHED_MAX_OF K n = DRAIN_BATCH * TB K n + 11 + B142 K n
+    SCHED_MAX_OF K n = DRAIN_BATCH * TB K n + 11 + LIMIT_MAX + B157 K n
 
 with, for `W = (n - 1) * (core + rec + drop)` the tenures ahead at
 one lock,
@@ -60,7 +60,7 @@ one lock,
     LKP = 53 + rec + drop + W        a pick's
     TB  = 19 + adm + LKE             a drained thread
     RB  = 11 + adm + LKP             a round of the pick
-    B142 = 125 + 6 adm + LKE + 5 LKP the pick's five rounds, the
+    B157 = 125 + 6 adm + LKE + 5 LKP the pick's five rounds, the
                                      switch and the finish
 
 that is DRAIN_BATCH + 6 queue operations, each at most `adm + n *
@@ -126,11 +126,18 @@ def LKP (K : Costs) (n : Nat) : Nat := 53 + K.record + K.drop + WAIT K n
 /-- `sched_finish`, from ENTRY. -/
 def FIN0 (K : Costs) (n : Nat) : Nat := 35 + K.adm + LKE K n
 /-- From the pick's end through the switch and the finish. -/
-def B192 (K : Costs) (n : Nat) : Nat := 25 + FIN0 K n
+def B207 (K : Costs) (n : Nat) : Nat := 25 + FIN0 K n
 /-- One round of the pick. -/
 def RB (K : Costs) (n : Nat) : Nat := 11 + K.adm + LKP K n
 /-- From the drain's end. -/
-def B142 (K : Costs) (n : Nat) : Nat := B192 K n + 5 * RB K n + 10
+def B157 (K : Costs) (n : Nat) : Nat := B207 K n + 5 * RB K n + 10
+/-- The pick's limit (Linear PEB-726; scheduler/runqueue3.lean,
+`limit`), 142 to 156: seven instructions around a scan of the
+lending counts at the levels better than the base, six a level,
+`NPRIO - 1` levels at most. Outside every lock. -/
+def LIMIT_MAX : Nat := 7 + 6 * (RunQueue3.NPRIO - 1)
+/-- From the drain's end: the limit, then the pick. -/
+def B142 (K : Costs) (n : Nat) : Nat := LIMIT_MAX + B157 K n
 /-- One drained thread. -/
 def TB (K : Costs) (n : Nat) : Nat := 19 + K.adm + LKE K n
 
@@ -168,11 +175,11 @@ theorem lockPart_out {K : Costs} {c : Cpu} (h : ¬ inTenure c.pc) : lockPart K s
 
 /-- The checker's steps attached to this CPU's next step. -/
 def charge (K : Costs) (c : Cpu) : Nat :=
-  if c.pc = 40 ∨ c.pc = 100 ∨ c.pc = 153 ∨ c.pc = 237 then K.adm
-  else if c.pc = 73 ∨ c.pc = 133 ∨ c.pc = 182 ∨ c.pc = 270 then K.drop
-  else if c.pc = 279 then K.serve
-  else if (c.pc = 43 ∨ c.pc = 103 ∨ c.pc = 240) ∧ c.l "es" = c.l "ek" then K.record
-  else if c.pc = 156 ∧ c.l "ps" = c.l "pk" then K.record
+  if c.pc = 40 ∨ c.pc = 100 ∨ c.pc = 168 ∨ c.pc = 252 then K.adm
+  else if c.pc = 73 ∨ c.pc = 133 ∨ c.pc = 197 ∨ c.pc = 285 then K.drop
+  else if c.pc = 294 then K.serve
+  else if (c.pc = 43 ∨ c.pc = 103 ∨ c.pc = 255) ∧ c.l "es" = c.l "ek" then K.record
+  else if c.pc = 171 ∧ c.l "ps" = c.l "pk" then K.record
   else 0
 
 theorem sum_map_drop {α : Type} (f f' : α → Nat) (δ : Nat) :
@@ -250,27 +257,27 @@ theorem wait_le (hK : K.OK) (hr : Reach prog (init n) s) (d : Fin n) :
 
 /-- A step of `k` that is not a release, from a tenure being served:
 the tenure's cost falls by the step and its charge. -/
-private def secStays : List Nat := [73, 133, 182, 270]
+private def secStays : List Nat := [73, 133, 197, 285]
 
-private theorem sec_tbl : allPcs prog 284 (fun p => !decide (inSec p) || secStays.contains p)
+private theorem sec_tbl : allPcs prog 299 (fun p => !decide (inSec p) || secStays.contains p)
     (fun p i => i.plain && (i.succs p).all (fun q => decide (inSec q))) = true := by
   decide +kernel
 
 theorem charge_poll {c : Cpu} (ht : inTenure c.pc) (hs : ¬ inSec c.pc) :
-    charge K c = if ((c.pc = 43 ∨ c.pc = 103 ∨ c.pc = 240) ∧ c.l "es" = c.l "ek") ∨
-      (c.pc = 156 ∧ c.l "ps" = c.l "pk") then K.record else 0 := by
+    charge K c = if ((c.pc = 43 ∨ c.pc = 103 ∨ c.pc = 255) ∧ c.l "es" = c.l "ek") ∨
+      (c.pc = 171 ∧ c.l "ps" = c.l "pk") then K.record else 0 := by
   unfold inTenure at ht; unfold inSec at hs
   unfold charge
   rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
-  by_cases h1 : (c.pc = 43 ∨ c.pc = 103 ∨ c.pc = 240) ∧ c.l "es" = c.l "ek"
+  by_cases h1 : (c.pc = 43 ∨ c.pc = 103 ∨ c.pc = 255) ∧ c.l "es" = c.l "ek"
   · simp [h1]
-  · by_cases h2 : c.pc = 156 ∧ c.l "ps" = c.l "pk"
-    · have : ¬ (c.pc = 43 ∨ c.pc = 103 ∨ c.pc = 240) := by omega
+  · by_cases h2 : c.pc = 171 ∧ c.l "ps" = c.l "pk"
+    · have : ¬ (c.pc = 43 ∨ c.pc = 103 ∨ c.pc = 255) := by omega
       simp [h2, this]
     · simp [h1, h2]
 
 theorem charge_sec {c : Cpu} (hs : inSec c.pc)
-    (hnr : c.pc ≠ 73 ∧ c.pc ≠ 133 ∧ c.pc ≠ 182 ∧ c.pc ≠ 270) : charge K c = 0 := by
+    (hnr : c.pc ≠ 73 ∧ c.pc ≠ 133 ∧ c.pc ≠ 197 ∧ c.pc ≠ 285) : charge K c = 0 := by
   unfold inSec at hs
   unfold charge
   rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
@@ -278,7 +285,7 @@ theorem charge_sec {c : Cpu} (hs : inSec c.pc)
 
 theorem served_step (hr : Reach prog (init n) s) (k : Fin n) (v : Nat) {q : Nat}
     (held : HoldsTicket (s.cpu k) q (s.g "lk_owner" q))
-    (hnr : (s.cpu k).pc ≠ 73 ∧ (s.cpu k).pc ≠ 133 ∧ (s.cpu k).pc ≠ 182 ∧ (s.cpu k).pc ≠ 270) :
+    (hnr : (s.cpu k).pc ≠ 73 ∧ (s.cpu k).pc ≠ 133 ∧ (s.cpu k).pc ≠ 197 ∧ (s.cpu k).pc ≠ 285) :
     HoldsTicket ((step prog s k v).cpu k) q ((step prog s k v).g "lk_owner" q) ∧
     ownerCost K ((step prog s k v).cpu k) + 1 + charge K (s.cpu k) ≤ ownerCost K (s.cpu k) := by
   have hown := owner_keep (s := s) k v q hnr
@@ -288,7 +295,7 @@ theorem served_step (hr : Reach prog (init n) s) (k : Fin n) (v : Nat) {q : Nat}
   refine ⟨by rw [hown]; exact hkeep, ?_⟩
   unfold ownerCost
   by_cases hs : inSec (s.cpu k).pc
-  · have hlt : (s.cpu k).pc < 284 := by unfold inSec at hs; omega
+  · have hlt : (s.cpu k).pc < 299 := by unfold inSec at hs; omega
     obtain ⟨i, hi, chk⟩ := allPcs_get sec_tbl hlt (by
       simp [hs, secStays]; omega)
     simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
@@ -297,8 +304,8 @@ theorem served_step (hr : Reach prog (init n) s) (k : Fin n) (v : Nat) {q : Nat}
     simp only [hs, hs', ite_true]
     omega
   · rw [charge_poll ht hs]
-    by_cases hc : ((s.cpu k).pc = 43 ∨ (s.cpu k).pc = 103 ∨ (s.cpu k).pc = 240) ∧
-        (s.cpu k).l "es" = (s.cpu k).l "ek" ∨ ((s.cpu k).pc = 156 ∧
+    by_cases hc : ((s.cpu k).pc = 43 ∨ (s.cpu k).pc = 103 ∨ (s.cpu k).pc = 255) ∧
+        (s.cpu k).l "es" = (s.cpu k).l "ek" ∨ ((s.cpu k).pc = 171 ∧
         (s.cpu k).l "ps" = (s.cpu k).l "pk")
     · have hs' : inSec ((step prog s k v).cpu k).pc := by
         rcases hc with ⟨hp | hp | hp, he⟩ | ⟨hp, he⟩
@@ -347,21 +354,21 @@ structure LinkFacts (c : Sys n) : Prop where
   linker : ∀ d, 90 ≤ (c.cpu d).pc → (c.cpu d).pc ≤ 93 →
     c.g "wnext" ((c.cpu d).l "wc") = PENDING → ∃ k, linking (c.cpu k) ((c.cpu d).l "wc")
   /-- The thread switched to resumes at ENTRY. -/
-  land : ∀ k v, (c.cpu k).pc = 216 → ((step prog c k v).cpu k).pc = 217
+  land : ∀ k v, (c.cpu k).pc = 231 → ((step prog c k v).cpu k).pc = 232
 
 private def PhiAt (p : Nat) : Prop :=
     (90 ≤ p ∧ p ≤ 93 → 77 ≤ phi p ∧ phi p ≤ 80 ∧ phi p = p - 13) ∧
     (p = 77 → phi p = 64) ∧ (p = 79 → phi p = 66) ∧
-    (phi p = 66 → p = 79) ∧ (phi p = 193 → p = 217)
+    (phi p = 66 → p = 79) ∧ (phi p = 193 → p = 232)
 
 private instance (p : Nat) : Decidable (PhiAt p) := by unfold PhiAt; infer_instance
 
-private theorem phi_at_tbl : ∀ p : Fin 284, PhiAt p.val := by decide +kernel
+private theorem phi_at_tbl : ∀ p : Fin 299, PhiAt p.val := by decide +kernel
 
 private theorem phi_at (p : Nat) : PhiAt p := by
-  by_cases h : p < 284
+  by_cases h : p < 299
   · exact phi_at_tbl ⟨p, h⟩
-  · have e : phi p = p - 35 := phi_big (by omega)
+  · have e : phi p = p - 50 := phi_big (by omega)
     unfold PhiAt; rw [e]; omega
 
 theorem link_reach {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) c) :
@@ -410,7 +417,7 @@ theorem link_reach {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog
 /-- The link word: written by the push only. -/
 private def writesLink : List Nat := [77, 79]
 
-private theorem link_tbl : allPcs prog 284 writesLink.contains
+private theorem link_tbl : allPcs prog 299 writesLink.contains
     (fun _ i => i.keepsW "wnext") = true := by decide +kernel
 
 theorem wnext_step (k : Fin n) (v : Nat) (x : Nat) :
@@ -418,7 +425,7 @@ theorem wnext_step (k : Fin n) (v : Nat) (x : Nat) :
       if (s.cpu k).pc = 77 ∧ x = (s.cpu k).l "t" then PENDING
       else if (s.cpu k).pc = 79 ∧ x = (s.cpu k).l "t" then (s.cpu k).l "wp"
       else s.g "wnext" x := by
-  by_cases hlt : (s.cpu k).pc < 284
+  by_cases hlt : (s.cpu k).pc < 299
   · by_cases h77 : (s.cpu k).pc = 77
     · step_simp h77 prog_eq with [progL]
       simp only [h77, Store.set_def, true_and]
@@ -474,40 +481,53 @@ def rest (K : Costs) (n : Nat) (c : Cpu) : Nat :=
   else if c.pc ≤ 136 then (BATCH - c.l "wi" - 1) * TB K n + (143 - c.pc) + B142 K n
   else if c.pc = 137 then (BATCH - c.l "wi") * TB K n + 6 + B142 K n
   else if c.pc ≤ 141 then (142 - c.pc) + B142 K n
-  else if c.pc ≤ 150 then B192 K n + 5 * RB K n + 1 + (151 - c.pc)
-  else if c.pc = 151 then B192 K n + (c.l "lim" - c.l "rnd") * RB K n + 1
-  else if c.pc = 152 then B192 K n + (c.l "lim" - c.l "rnd" - 1) * RB K n + RB K n
-  else if c.pc = 153 then
-    B192 K n + (c.l "lim" - c.l "rnd" - 1) * RB K n + (10 + K.adm + LKP K n)
-  else if c.pc = 154 then B192 K n + (c.l "lim" - c.l "rnd" - 1) * RB K n + (9 + LKP K n)
-  else if c.pc ≤ 183 then B192 K n + (c.l "lim" - c.l "rnd" - 1) * RB K n + 8
-  else if c.pc ≤ 185 then B192 K n + (c.l "lim" - c.l "rnd" - 1) * RB K n + (191 - c.pc)
-  else if c.pc = 186 then B192 K n + (c.l "lim" - c.l "rnd") * RB K n + 5
-  else if c.pc = 187 then B192 K n + (c.l "lim" - c.l "rnd") * RB K n + 4
-  else if c.pc = 188 then B192 K n + (c.l "lim" - c.l "rnd") * RB K n + 3
-  else if c.pc = 189 then B192 K n + (c.l "lim" - c.l "rnd") * RB K n + 4
-  else if c.pc = 190 then B192 K n + (c.l "lim" - c.l "rnd") * RB K n + 3
-  else if c.pc = 191 then B192 K n + (c.l "lim" - c.l "rnd") * RB K n + 2
-  else if c.pc ≤ 216 then (217 - c.pc) + FIN0 K n
-  else if c.pc ≤ 237 then (237 - c.pc) + (15 + K.adm + LKE K n)
-  else if c.pc = 238 then 14 + LKE K n
-  else if c.pc ≤ 271 then 13
-  else if 273 ≤ c.pc ∧ c.pc ≤ 279 then (284 - c.pc) + K.serve
-  else 284 - c.pc
+  else if c.pc ≤ 145 then (150 - c.pc) + 17 + B157 K n
+  else if c.pc = 146 then 6 * (3 - c.l "lsq") + 3 + B157 K n
+  else if c.pc = 147 then 6 * (3 - c.l "lsq") + 2 + B157 K n
+  else if c.pc = 148 then 6 * (3 - c.l "lsq") + 1 + B157 K n
+  else if c.pc = 149 then 6 * (3 - c.l "lsq") + B157 K n
+  else if c.pc = 150 then 3 + B157 K n
+  else if c.pc = 151 then 2 + B157 K n
+  else if c.pc = 152 then 6 * (3 - (c.l "lsq" + 1)) + 6 + B157 K n
+  else if c.pc = 153 then 6 * (3 - (c.l "lsq" + 1)) + 5 + B157 K n
+  else if c.pc = 154 then 6 * (3 - c.l "lsq") + 4 + B157 K n
+  else if c.pc = 155 then 2 + B157 K n
+  else if c.pc = 156 then 1 + B157 K n
+  else if c.pc ≤ 165 then B207 K n + 5 * RB K n + 1 + (166 - c.pc)
+  else if c.pc = 166 then B207 K n + (c.l "lim" - c.l "rnd") * RB K n + 1
+  else if c.pc = 167 then B207 K n + (c.l "lim" - c.l "rnd" - 1) * RB K n + RB K n
+  else if c.pc = 168 then
+    B207 K n + (c.l "lim" - c.l "rnd" - 1) * RB K n + (10 + K.adm + LKP K n)
+  else if c.pc = 169 then B207 K n + (c.l "lim" - c.l "rnd" - 1) * RB K n + (9 + LKP K n)
+  else if c.pc ≤ 198 then B207 K n + (c.l "lim" - c.l "rnd" - 1) * RB K n + 8
+  else if c.pc ≤ 200 then B207 K n + (c.l "lim" - c.l "rnd" - 1) * RB K n + (206 - c.pc)
+  else if c.pc = 201 then B207 K n + (c.l "lim" - c.l "rnd") * RB K n + 5
+  else if c.pc = 202 then B207 K n + (c.l "lim" - c.l "rnd") * RB K n + 4
+  else if c.pc = 203 then B207 K n + (c.l "lim" - c.l "rnd") * RB K n + 3
+  else if c.pc = 204 then B207 K n + (c.l "lim" - c.l "rnd") * RB K n + 4
+  else if c.pc = 205 then B207 K n + (c.l "lim" - c.l "rnd") * RB K n + 3
+  else if c.pc = 206 then B207 K n + (c.l "lim" - c.l "rnd") * RB K n + 2
+  else if c.pc ≤ 231 then (232 - c.pc) + FIN0 K n
+  else if c.pc ≤ 252 then (252 - c.pc) + (15 + K.adm + LKE K n)
+  else if c.pc = 253 then 14 + LKE K n
+  else if c.pc ≤ 286 then 13
+  else if 288 ≤ c.pc ∧ c.pc ≤ 294 then (299 - c.pc) + K.serve
+  else 299 - c.pc
 
 /-- The ranking of `d`'s pass through `schedule`. -/
 def mu (K : Costs) (s : Sys n) (d : Fin n) : Nat :=
   rest K n (s.cpu d) + pn s.g (s.cpu d) + lockPart K s (s.cpu d)
 
 /-- In `schedule`, past the test's arrivals. -/
-def inSched (p : Nat) : Prop := 83 ≤ p ∧ p ≤ 283
+def inSched (p : Nat) : Prop := 83 ≤ p ∧ p ≤ 298
 
 /-- The pick's round count is at most five, and inside a trip the
 batch is not spent: what the locals hold. -/
 def LocalInv (c : Cpu) : Prop :=
-  ((143 ≤ c.pc ∧ c.pc ≤ 145) → c.l "nc" ≤ 4) ∧
-  ((c.pc = 144 ∨ (146 ≤ c.pc ∧ c.pc ≤ 191)) → c.l "lim" ≤ 5) ∧
-  ((90 ≤ c.pc ∧ c.pc ≤ 136) → c.l "wi" < BATCH)
+  ((158 ≤ c.pc ∧ c.pc ≤ 160) → c.l "nc" ≤ 4) ∧
+  ((c.pc = 159 ∨ (161 ≤ c.pc ∧ c.pc ≤ 206)) → c.l "lim" ≤ 5) ∧
+  ((90 ≤ c.pc ∧ c.pc ≤ 136) → c.l "wi" < BATCH) ∧
+  ((147 ≤ c.pc ∧ c.pc ≤ 149) → c.l "lsq" < c.l "lbs")
 
 /-- The CPU `d` is waiting on: the holder of the ticket being served
 while `d`'s is not; the pusher of the thread whose link `d` reads as
@@ -547,8 +567,8 @@ theorem lockPart_other (hK : K.OK) (hr : Reach prog (init n) s) (d k : Fin n) (h
     simp only [lockPart, ht, hs, hown, ite_true, ite_false]
     exact ⟨Nat.le_refl _, fun _ h => absurd rfl h⟩
   · have hb := held_bounds hr hd
-    by_cases hrel : (s.cpu k).pc = 73 ∨ (s.cpu k).pc = 133 ∨ (s.cpu k).pc = 182 ∨
-        (s.cpu k).pc = 270
+    by_cases hrel : (s.cpu k).pc = 73 ∨ (s.cpu k).pc = 133 ∨ (s.cpu k).pc = 197 ∨
+        (s.cpu k).pc = 285
     · -- a release
       have hsk : inSec (s.cpu k).pc := by unfold inSec; omega
       have htk : inTenure (s.cpu k).pc := by unfold inTenure; omega
@@ -644,8 +664,8 @@ theorem lockPart_other (hK : K.OK) (hr : Reach prog (init n) s) (d k : Fin n) (h
         refine ⟨by omega, fun _ _ h => ?_⟩
         exact absurd ((holds_tenure.1 h).2.1) (fun e' => hq e'.symm)
     · -- no release: the owner word stands
-      have hnr : (s.cpu k).pc ≠ 73 ∧ (s.cpu k).pc ≠ 133 ∧ (s.cpu k).pc ≠ 182 ∧
-          (s.cpu k).pc ≠ 270 := by omega
+      have hnr : (s.cpu k).pc ≠ 73 ∧ (s.cpu k).pc ≠ 133 ∧ (s.cpu k).pc ≠ 197 ∧
+          (s.cpu k).pc ≠ 285 := by omega
       have hown := owner_keep (s := s) k v (lq (s.cpu d)) hnr
       have e : (step prog s k v).g "lk_owner" (lq (s.cpu d)) ≠ ltk (s.cpu d) := by
         rw [hown]; exact hs
@@ -889,15 +909,20 @@ theorem own_N1 (hL : LinkFacts s) (d : Fin n) (v : Nat) (hloc : LocalInv (s.cpu 
 
 /-- From the drained thread's release to the pick's acquire. -/
 theorem own_N2 (d : Fin n) (v : Nat) (hloc : LocalInv (s.cpu d))
-    (hr : 134 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 153) : NStep K s d v := by
+    (hbs : (s.cpu d).l "lbs" < RunQueue3.NPRIO)
+    (hr : 134 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 168) : NStep K s d v := by
   unfold NStep
+  simp only [RunQueue3.NPRIO] at hbs
+  have hLM : LIMIT_MAX = 25 := by decide
+  have hBl : B142 K n ≤ LIMIT_MAX + B157 K n := Nat.le_of_eq rfl
+  have hBl' : LIMIT_MAX + B157 K n ≤ B142 K n := Nat.le_of_eq rfl
   have hTB : TB K n ≤ 19 + K.adm + LKE K n := Nat.le_of_eq rfl
   have hTB' : 19 + K.adm + LKE K n ≤ TB K n := Nat.le_of_eq rfl
   have hRB : RB K n ≤ 11 + K.adm + LKP K n := Nat.le_of_eq rfl
   have hRB' : 11 + K.adm + LKP K n ≤ RB K n := Nat.le_of_eq rfl
-  have hB : B142 K n ≤ B192 K n + 5 * RB K n + 10 := Nat.le_of_eq rfl
-  have hB' : B192 K n + 5 * RB K n + 10 ≤ B142 K n := Nat.le_of_eq rfl
-  pc_cases (s.cpu d).pc : 134 .. 154 with hp
+  have hB : B157 K n ≤ B207 K n + 5 * RB K n + 10 := Nat.le_of_eq rfl
+  have hB' : B207 K n + 5 * RB K n + 10 ≤ B157 K n := Nat.le_of_eq rfl
+  pc_cases (s.cpu d).pc : 134 .. 169 with hp
   · omega
   · n4_k hp   -- 134
   · n4_k hp   -- 135
@@ -918,118 +943,107 @@ theorem own_N2 (d : Fin n) (v : Nat) (hloc : LocalInv (s.cpu d))
       · n4_k hp
   · n4_k hp   -- 140
   · n4_k hp   -- 141
-  · by_cases hv : v < 5   -- 142
-    · n4_k hp
-    · n4_k hp
-  · n4_k hp   -- 143
-  · by_cases hc : (s.cpu d).l "cur" = (s.cpu d).l "idl"   -- 144
-    · n4_k hp
-    · n4_k hp
+  -- the pick's limit (Linear PEB-726)
+  · n4_k hp   -- 142
+  · by_cases hc : (s.cpu d).l "cur" ≠ (s.cpu d).l "idl" ∧ (s.cpu d).l "st" = 1   -- 143
+    · obtain ⟨hc1, hc2⟩ := hc
+      n4_k hp
+    · have hc' : (s.cpu d).l "cur" = (s.cpu d).l "idl" ∨ (s.cpu d).l "st" ≠ 1 := by
+        by_cases h1 : (s.cpu d).l "cur" = (s.cpu d).l "idl"
+        · exact Or.inl h1
+        · exact Or.inr (fun h2 => hc ⟨h1, h2⟩)
+      rcases hc' with hc1 | hc1 <;> n4_k hp
+  · n4_k hp   -- 144
   · n4_k hp   -- 145
-  · n4_k hp   -- 146
+  · by_cases hc : (s.cpu d).l "lsq" < (s.cpu d).l "lbs"   -- 146
+    · n4_k hp
+    · n4_k hp
   · n4_k hp   -- 147
   · n4_k hp   -- 148
-  · n4_k hp   -- 149
-  · have hl5 := hloc   -- 150
+  · by_cases hc : (s.cpu d).l "lbk" = (s.cpu d).l "lln"   -- 149
+    · n4_k hp
+    · n4_k hp
+  · n4_k hp   -- 150
+  · n4_k hp   -- 151
+  · n4_k hp   -- 152
+  · n4_k hp   -- 153
+  · n4_k hp   -- 154
+  · n4_k hp   -- 155
+  · n4_k hp   -- 156
+  · by_cases hv : v < 5   -- 157
+    · n4_k hp
+    · n4_k hp
+  · n4_k hp   -- 158
+  · by_cases hc : (s.cpu d).l "cur" = (s.cpu d).l "idl"   -- 159
+    · n4_k hp
+    · n4_k hp
+  · n4_k hp   -- 160
+  · n4_k hp   -- 161
+  · n4_k hp   -- 162
+  · n4_k hp   -- 163
+  · n4_k hp   -- 164
+  · have hl5 := hloc   -- 165
     simp [LocalInv, hp] at hl5
     have := Nat.mul_le_mul_right (RB K n) hl5
     n4_k hp
-  · by_cases hc : (s.cpu d).l "rnd" < (s.cpu d).l "lim"   -- 151
+  · by_cases hc : (s.cpu d).l "rnd" < (s.cpu d).l "lim"   -- 166
     · n4_s hp
       have e := mul_pred ((s.cpu d).l "lim" - (s.cpu d).l "rnd") (RB K n) (by omega)
-      have hF : B192 K n ≤ 25 + FIN0 K n := Nat.le_of_eq rfl
-      have hF' : 25 + FIN0 K n ≤ B192 K n := Nat.le_of_eq rfl
+      have hF : B207 K n ≤ 25 + FIN0 K n := Nat.le_of_eq rfl
+      have hF' : 25 + FIN0 K n ≤ B207 K n := Nat.le_of_eq rfl
       omega
     · n4_s hp
-      have hF : B192 K n ≤ 25 + FIN0 K n := Nat.le_of_eq rfl
-      have hF' : 25 + FIN0 K n ≤ B192 K n := Nat.le_of_eq rfl
+      have hF : B207 K n ≤ 25 + FIN0 K n := Nat.le_of_eq rfl
+      have hF' : 25 + FIN0 K n ≤ B207 K n := Nat.le_of_eq rfl
       omega
-  · by_cases hc : (s.cpu d).l "next" = 0   -- 152
+  · by_cases hc : (s.cpu d).l "next" = 0   -- 167
     · n4_k hp
     · n4_k hp
-  · n4_k hp   -- 153
+  · n4_k hp   -- 168
   · omega
 
 /-- From a round's release to the switch. -/
 theorem own_N3 (d : Fin n) (v : Nat) (hloc : LocalInv (s.cpu d))
-    (hr : 183 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 215) : NStep K s d v := by
+    (hr : 198 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 230) : NStep K s d v := by
   unfold NStep
   have hRB : RB K n ≤ 11 + K.adm + LKP K n := Nat.le_of_eq rfl
   have hRB' : 11 + K.adm + LKP K n ≤ RB K n := Nat.le_of_eq rfl
-  have hF : B192 K n ≤ 25 + FIN0 K n := Nat.le_of_eq rfl
-  have hF' : 25 + FIN0 K n ≤ B192 K n := Nat.le_of_eq rfl
-  pc_cases (s.cpu d).pc : 183 .. 216 with hp
+  have hF : B207 K n ≤ 25 + FIN0 K n := Nat.le_of_eq rfl
+  have hF' : 25 + FIN0 K n ≤ B207 K n := Nat.le_of_eq rfl
+  pc_cases (s.cpu d).pc : 198 .. 231 with hp
   · omega
-  · n4_k hp   -- 183
-  · n4_k hp   -- 184
-  · have e : ((s.cpu d).l "lim" - ((s.cpu d).l "rnd" + 1)) * RB K n =   -- 185
-        ((s.cpu d).l "lim" - (s.cpu d).l "rnd" - 1) * RB K n := by rw [Nat.sub_add_eq]
-    n4_k hp
-  · by_cases hc : (s.cpu d).l "rnd" = 1   -- 186
-    · n4_k hp
-    · n4_k hp
-  · n4_k hp   -- 187
-  · n4_k hp   -- 188
-  · n4_k hp   -- 189
-  · n4_k hp   -- 190
-  · n4_k hp   -- 191
-  · by_cases hc : (s.cpu d).l "next" = 0   -- 192
-    · n4_k hp
-    · n4_k hp
-  · n4_k hp   -- 193
-  · by_cases hc : (s.cpu d).l "cur" = (s.cpu d).l "idl"   -- 194
-    · n4_k hp
-    · n4_k hp
-  · n4_k hp   -- 195
-  · n4_k hp   -- 196
-  · by_cases hc : (s.cpu d).l "st" = 1   -- 197
-    · n4_k hp
-    · n4_k hp
   · n4_k hp   -- 198
   · n4_k hp   -- 199
-  · by_cases hc : (s.cpu d).l "keep" = 1   -- 200
+  · have e : ((s.cpu d).l "lim" - ((s.cpu d).l "rnd" + 1)) * RB K n =   -- 200
+        ((s.cpu d).l "lim" - (s.cpu d).l "rnd" - 1) * RB K n := by rw [Nat.sub_add_eq]
+    n4_k hp
+  · by_cases hc : (s.cpu d).l "rnd" = 1   -- 201
     · n4_k hp
     · n4_k hp
-  · n4_k hp   -- 201
   · n4_k hp   -- 202
   · n4_k hp   -- 203
   · n4_k hp   -- 204
   · n4_k hp   -- 205
   · n4_k hp   -- 206
-  · n4_k hp   -- 207
+  · by_cases hc : (s.cpu d).l "next" = 0   -- 207
+    · n4_k hp
+    · n4_k hp
   · n4_k hp   -- 208
-  · n4_k hp   -- 209
-  · by_cases hc : (s.cpu d).l "dosw" = 1   -- 210
+  · by_cases hc : (s.cpu d).l "cur" = (s.cpu d).l "idl"   -- 209
     · n4_k hp
     · n4_k hp
+  · n4_k hp   -- 210
   · n4_k hp   -- 211
-  · n4_k hp   -- 212
+  · by_cases hc : (s.cpu d).l "st" = 1   -- 212
+    · n4_k hp
+    · n4_k hp
   · n4_k hp   -- 213
   · n4_k hp   -- 214
-  · n4_k hp   -- 215
-  · omega
-
-/-- The switch: the thread switched to resumes at ENTRY. -/
-theorem own_216 (hL : LinkFacts s) (d : Fin n) (v : Nat) (hp : (s.cpu d).pc = 216) :
-    NStep K s d v := by
-  unfold NStep
-  have h217 := hL.land d v hp
-  intro _
-  refine ⟨by simp [LocalInv, h217], by simp [inTenure, h217], Or.inl ?_⟩
-  simp [rest, pn, charge, hp, h217, FIN0]
-  omega
-
-/-- The finish, to its enqueue's acquire. -/
-theorem own_N4 (hK : K.OK) (d : Fin n) (v : Nat) (hloc : LocalInv (s.cpu d))
-    (hr : 217 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 237) : NStep K s d v := by
-  unfold NStep
-  have hsv := hK.serve
-  have hLK : 40 ≤ LKE K n := by unfold LKE; omega
-  pc_cases (s.cpu d).pc : 217 .. 238 with hp
-  · omega
-  · by_cases hc : (s.cpu d).l "fresh" = 1   -- 217
+  · by_cases hc : (s.cpu d).l "keep" = 1   -- 215
     · n4_k hp
     · n4_k hp
+  · n4_k hp   -- 216
+  · n4_k hp   -- 217
   · n4_k hp   -- 218
   · n4_k hp   -- 219
   · n4_k hp   -- 220
@@ -1037,48 +1051,86 @@ theorem own_N4 (hK : K.OK) (d : Fin n) (v : Nat) (hloc : LocalInv (s.cpu d))
   · n4_k hp   -- 222
   · n4_k hp   -- 223
   · n4_k hp   -- 224
-  · n4_k hp   -- 225
-  · by_cases hc : (s.cpu d).l "p" = (s.cpu d).l "idl"   -- 226
+  · by_cases hc : (s.cpu d).l "dosw" = 1   -- 225
     · n4_k hp
     · n4_k hp
+  · n4_k hp   -- 226
   · n4_k hp   -- 227
   · n4_k hp   -- 228
-  · by_cases hc : (s.cpu d).l "pst" = 1   -- 229
-    · n4_k hp
-    · n4_k hp
+  · n4_k hp   -- 229
   · n4_k hp   -- 230
-  · n4_k hp   -- 231
-  · n4_k hp   -- 232
-  · by_cases hc : (s.cpu d).l "pin" = 1   -- 233
+  · omega
+
+/-- The switch: the thread switched to resumes at ENTRY. -/
+theorem own_231 (hL : LinkFacts s) (d : Fin n) (v : Nat) (hp : (s.cpu d).pc = 231) :
+    NStep K s d v := by
+  unfold NStep
+  have h232 := hL.land d v hp
+  intro _
+  refine ⟨by simp [LocalInv, h232], by simp [inTenure, h232], Or.inl ?_⟩
+  simp [rest, pn, charge, hp, h232, FIN0]
+  omega
+
+/-- The finish, to its enqueue's acquire. -/
+theorem own_N4 (hK : K.OK) (d : Fin n) (v : Nat) (hloc : LocalInv (s.cpu d))
+    (hr : 232 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 252) : NStep K s d v := by
+  unfold NStep
+  have hsv := hK.serve
+  have hLK : 40 ≤ LKE K n := by unfold LKE; omega
+  pc_cases (s.cpu d).pc : 232 .. 253 with hp
+  · omega
+  · by_cases hc : (s.cpu d).l "fresh" = 1   -- 232
     · n4_k hp
     · n4_k hp
+  · n4_k hp   -- 233
   · n4_k hp   -- 234
   · n4_k hp   -- 235
   · n4_k hp   -- 236
   · n4_k hp   -- 237
+  · n4_k hp   -- 238
+  · n4_k hp   -- 239
+  · n4_k hp   -- 240
+  · by_cases hc : (s.cpu d).l "p" = (s.cpu d).l "idl"   -- 241
+    · n4_k hp
+    · n4_k hp
+  · n4_k hp   -- 242
+  · n4_k hp   -- 243
+  · by_cases hc : (s.cpu d).l "pst" = 1   -- 244
+    · n4_k hp
+    · n4_k hp
+  · n4_k hp   -- 245
+  · n4_k hp   -- 246
+  · n4_k hp   -- 247
+  · by_cases hc : (s.cpu d).l "pin" = 1   -- 248
+    · n4_k hp
+    · n4_k hp
+  · n4_k hp   -- 249
+  · n4_k hp   -- 250
+  · n4_k hp   -- 251
+  · n4_k hp   -- 252
   · omega
 
 /-- After the finish's lock, to the return. -/
 theorem own_N5 (d : Fin n) (v : Nat) (hloc : LocalInv (s.cpu d))
-    (hr : 271 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 283) : NStep K s d v := by
+    (hr : 286 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 298) : NStep K s d v := by
   unfold NStep
-  pc_cases (s.cpu d).pc : 271 .. 284 with hp
+  pc_cases (s.cpu d).pc : 286 .. 299 with hp
   · omega
-  · n4_k hp   -- 271
-  · n4_k hp   -- 272
-  · n4_k hp   -- 273
-  · n4_k hp   -- 274
-  · n4_k hp   -- 275
-  · n4_k hp   -- 276
-  · by_cases hc : (s.cpu d).l "lk" = 0   -- 277
+  · n4_k hp   -- 286
+  · n4_k hp   -- 287
+  · n4_k hp   -- 288
+  · n4_k hp   -- 289
+  · n4_k hp   -- 290
+  · n4_k hp   -- 291
+  · by_cases hc : (s.cpu d).l "lk" = 0   -- 292
     · n4_k hp
     · n4_k hp
-  · n4_k hp   -- 278
-  · n4_k hp   -- 279
-  · n4_k hp   -- 280
-  · n4_k hp   -- 281
-  · n4_k hp   -- 282
-  · step_simp hp prog_eq with [progL]   -- 283
+  · n4_k hp   -- 293
+  · n4_k hp   -- 294
+  · n4_k hp   -- 295
+  · n4_k hp   -- 296
+  · n4_k hp   -- 297
+  · step_simp hp prog_eq with [progL]   -- 298
     intro h
     simp [inSched, upd_same] at h
   · omega
@@ -1087,7 +1139,7 @@ theorem own_N5 (d : Fin n) (v : Nat) (hloc : LocalInv (s.cpu d))
 
 /-- Taking a ticket: the wait budgeted in `rest` becomes the wait. -/
 theorem own_take (d : Fin n) (v : Nat) (hloc : LocalInv (s.cpu d))
-    (hp : (s.cpu d).pc = 101 ∨ (s.cpu d).pc = 154 ∨ (s.cpu d).pc = 238) :
+    (hp : (s.cpu d).pc = 101 ∨ (s.cpu d).pc = 169 ∨ (s.cpu d).pc = 253) :
     LocalInv ((step prog s d v).cpu d) ∧ inTenure ((step prog s d v).cpu d).pc ∧
     ¬ inSec ((step prog s d v).cpu d).pc ∧
     pn s.g (s.cpu d) = 0 ∧ pn (step prog s d v).g ((step prog s d v).cpu d) = 0 ∧
@@ -1113,18 +1165,18 @@ theorem own_take (d : Fin n) (v : Nat) (hloc : LocalInv (s.cpu d))
 
 /-- What a tenure's instructions leave alone. -/
 private def tenureB (p : Nat) : Bool :=
-  (decide (102 ≤ p) && decide (p ≤ 133)) || (decide (155 ≤ p) && decide (p ≤ 182)) ||
-  (decide (239 ≤ p) && decide (p ≤ 270))
+  (decide (102 ≤ p) && decide (p ≤ 133)) || (decide (170 ≤ p) && decide (p ≤ 197)) ||
+  (decide (254 ≤ p) && decide (p ≤ 285))
 
 private def tenureKeeps (p : Nat) (i : Instr) : Bool :=
   i.plain && i.def? != some "wi" && i.def? != some "lim" && i.def? != some "rnd" &&
   i.def? != some "nc" && i.keepsW "wnext" &&
   (i.succs p).all (fun q =>
     (decide (102 ≤ p) && decide (p ≤ 133) && decide (102 ≤ q) && decide (q ≤ 134)) ||
-    (decide (155 ≤ p) && decide (p ≤ 182) && decide (155 ≤ q) && decide (q ≤ 183)) ||
-    (decide (239 ≤ p) && decide (p ≤ 270) && decide (239 ≤ q) && decide (q ≤ 271)))
+    (decide (170 ≤ p) && decide (p ≤ 197) && decide (170 ≤ q) && decide (q ≤ 198)) ||
+    (decide (254 ≤ p) && decide (p ≤ 285) && decide (254 ≤ q) && decide (q ≤ 286)))
 
-private theorem tenure_tbl : allPcs prog 284 (fun p => !tenureB p) tenureKeeps = true := by
+private theorem tenure_tbl : allPcs prog 299 (fun p => !tenureB p) tenureKeeps = true := by
   decide +kernel
 
 theorem rest_D {c : Cpu} (h1 : 102 ≤ c.pc) (h2 : c.pc ≤ 134) :
@@ -1134,32 +1186,44 @@ theorem rest_D {c : Cpu} (h1 : 102 ≤ c.pc) (h2 : c.pc ≤ 134) :
     show ¬ c.pc ≤ 93 from by omega, show ¬ c.pc ≤ 100 from by omega,
     show ¬ c.pc = 101 from by omega, h2, ite_true, ite_false]
 
-theorem rest_P {c : Cpu} (h1 : 155 ≤ c.pc) (h2 : c.pc ≤ 183) :
-    rest K n c = B192 K n + (c.l "lim" - c.l "rnd" - 1) * RB K n + 8 := by
+theorem rest_P {c : Cpu} (h1 : 170 ≤ c.pc) (h2 : c.pc ≤ 198) :
+    rest K n c = B207 K n + (c.l "lim" - c.l "rnd" - 1) * RB K n + 8 := by
   unfold rest
   simp only [show ¬ c.pc ≤ 88 from by omega, show ¬ c.pc = 89 from by omega,
     show ¬ c.pc ≤ 93 from by omega, show ¬ c.pc ≤ 100 from by omega,
     show ¬ c.pc = 101 from by omega, show ¬ c.pc ≤ 134 from by omega,
     show ¬ c.pc ≤ 136 from by omega, show ¬ c.pc = 137 from by omega,
-    show ¬ c.pc ≤ 141 from by omega, show ¬ c.pc ≤ 150 from by omega,
-    show ¬ c.pc = 151 from by omega, show ¬ c.pc = 152 from by omega,
-    show ¬ c.pc = 153 from by omega, show ¬ c.pc = 154 from by omega, h2, ite_true, ite_false]
+    show ¬ c.pc ≤ 141 from by omega, show ¬ c.pc ≤ 145 from by omega,
+    show ¬ c.pc = 146 from by omega, show ¬ c.pc = 147 from by omega,
+    show ¬ c.pc = 148 from by omega, show ¬ c.pc = 149 from by omega,
+    show ¬ c.pc = 150 from by omega, show ¬ c.pc = 151 from by omega,
+    show ¬ c.pc = 152 from by omega, show ¬ c.pc = 153 from by omega,
+    show ¬ c.pc = 154 from by omega, show ¬ c.pc = 155 from by omega,
+    show ¬ c.pc = 156 from by omega, show ¬ c.pc ≤ 165 from by omega,
+    show ¬ c.pc = 166 from by omega, show ¬ c.pc = 167 from by omega,
+    show ¬ c.pc = 168 from by omega, show ¬ c.pc = 169 from by omega, h2, ite_true, ite_false]
 
-theorem rest_F {c : Cpu} (h1 : 239 ≤ c.pc) (h2 : c.pc ≤ 271) : rest K n c = 13 := by
+theorem rest_F {c : Cpu} (h1 : 254 ≤ c.pc) (h2 : c.pc ≤ 286) : rest K n c = 13 := by
   unfold rest
   simp only [show ¬ c.pc ≤ 88 from by omega, show ¬ c.pc = 89 from by omega,
     show ¬ c.pc ≤ 93 from by omega, show ¬ c.pc ≤ 100 from by omega,
     show ¬ c.pc = 101 from by omega, show ¬ c.pc ≤ 134 from by omega,
     show ¬ c.pc ≤ 136 from by omega, show ¬ c.pc = 137 from by omega,
-    show ¬ c.pc ≤ 141 from by omega, show ¬ c.pc ≤ 150 from by omega,
-    show ¬ c.pc = 151 from by omega, show ¬ c.pc = 152 from by omega,
-    show ¬ c.pc = 153 from by omega, show ¬ c.pc = 154 from by omega,
-    show ¬ c.pc ≤ 183 from by omega, show ¬ c.pc ≤ 185 from by omega,
-    show ¬ c.pc = 186 from by omega, show ¬ c.pc = 187 from by omega,
-    show ¬ c.pc = 188 from by omega, show ¬ c.pc = 189 from by omega,
-    show ¬ c.pc = 190 from by omega, show ¬ c.pc = 191 from by omega,
-    show ¬ c.pc ≤ 216 from by omega, show ¬ c.pc ≤ 237 from by omega,
-    show ¬ c.pc = 238 from by omega, h2, ite_true, ite_false]
+    show ¬ c.pc ≤ 141 from by omega, show ¬ c.pc ≤ 145 from by omega,
+    show ¬ c.pc = 146 from by omega, show ¬ c.pc = 147 from by omega,
+    show ¬ c.pc = 148 from by omega, show ¬ c.pc = 149 from by omega,
+    show ¬ c.pc = 150 from by omega, show ¬ c.pc = 151 from by omega,
+    show ¬ c.pc = 152 from by omega, show ¬ c.pc = 153 from by omega,
+    show ¬ c.pc = 154 from by omega, show ¬ c.pc = 155 from by omega,
+    show ¬ c.pc = 156 from by omega, show ¬ c.pc ≤ 165 from by omega,
+    show ¬ c.pc = 166 from by omega, show ¬ c.pc = 167 from by omega,
+    show ¬ c.pc = 168 from by omega, show ¬ c.pc = 169 from by omega,
+    show ¬ c.pc ≤ 198 from by omega, show ¬ c.pc ≤ 200 from by omega,
+    show ¬ c.pc = 201 from by omega, show ¬ c.pc = 202 from by omega,
+    show ¬ c.pc = 203 from by omega, show ¬ c.pc = 204 from by omega,
+    show ¬ c.pc = 205 from by omega, show ¬ c.pc = 206 from by omega,
+    show ¬ c.pc ≤ 231 from by omega, show ¬ c.pc ≤ 252 from by omega,
+    show ¬ c.pc = 253 from by omega, h2, ite_true, ite_false]
 
 /-- A step of `d` inside a tenure of the pass, the release included:
 what it has left after the tenure is as it was, no link is waited on,
@@ -1171,7 +1235,7 @@ theorem rest_same (d : Fin n) (v : Nat) (hloc : LocalInv (s.cpu d))
     LocalInv ((step prog s d v).cpu d) := by
   unfold inSched at hin
   unfold inTenure at ht
-  have hlt : (s.cpu d).pc < 284 := by omega
+  have hlt : (s.cpu d).pc < 299 := by omega
   have hb : tenureB (s.cpu d).pc = true := by simp [tenureB]; omega
   obtain ⟨i, hi, chk⟩ := allPcs_get tenure_tbl hlt (by simp [hb])
   simp only [tenureKeeps, Bool.and_eq_true, bne_iff_ne, ne_eq, List.all_eq_true, Bool.or_eq_true,
@@ -1189,22 +1253,23 @@ theorem rest_same (d : Fin n) (v : Nat) (hloc : LocalInv (s.cpu d))
     rw [hc]; exact Wait.exec_keeps _ _ _ hnc
   have hp0 : pn s.g (s.cpu d) = 0 := pn_out (by omega)
   have hp1 : pn (step prog s d v).g ((step prog s d v).cpu d) = 0 := pn_out (by omega)
-  obtain ⟨l1, l2, l3⟩ := hloc
+  obtain ⟨l1, l2, l3, _⟩ := hloc
   refine ⟨?_, hp0, hp1, ?_⟩
   · have hpc' : (102 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 133 ∧ 102 ≤ ((step prog s d v).cpu d).pc ∧
           ((step prog s d v).cpu d).pc ≤ 134) ∨
-        (155 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 182 ∧ 155 ≤ ((step prog s d v).cpu d).pc ∧
-          ((step prog s d v).cpu d).pc ≤ 183) ∨
-        (239 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 270 ∧ 239 ≤ ((step prog s d v).cpu d).pc ∧
-          ((step prog s d v).cpu d).pc ≤ 271) := by omega
+        (170 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 197 ∧ 170 ≤ ((step prog s d v).cpu d).pc ∧
+          ((step prog s d v).cpu d).pc ≤ 198) ∨
+        (254 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 285 ∧ 254 ≤ ((step prog s d v).cpu d).pc ∧
+          ((step prog s d v).cpu d).pc ≤ 286) := by omega
     rcases hpc' with ⟨a1, a2, a3, a4⟩ | ⟨a1, a2, a3, a4⟩ | ⟨a1, a2, a3, a4⟩
     · rw [rest_D a3 a4, rest_D a1 (by omega), ewi]
     · rw [rest_P a3 a4, rest_P a1 (by omega), elim, ernd]
     · rw [rest_F a3 a4, rest_F a1 (by omega)]
-  · refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
+  · refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
     · rw [enc]; exact l1 (by omega)
     · rw [elim]; exact l2 (by omega)
     · rw [ewi]; exact l3 (by omega)
+    · omega
 
 /-- No step of `d` raises its ranking, and every step it takes while
 it is not waiting on another CPU lowers it by the step and its
@@ -1228,8 +1293,8 @@ theorem mu_own (hK : K.OK) (hr : Reach prog (init n) s) (hL : LinkFacts s) (d : 
     · -- served
       have hsv : HoldsTicket (s.cpu d) (lq (s.cpu d)) (s.g "lk_owner" (lq (s.cpu d))) := by
         rw [hs]; exact hd
-      by_cases hrel : (s.cpu d).pc = 73 ∨ (s.cpu d).pc = 133 ∨ (s.cpu d).pc = 182 ∨
-          (s.cpu d).pc = 270
+      by_cases hrel : (s.cpu d).pc = 73 ∨ (s.cpu d).pc = 133 ∨ (s.cpu d).pc = 197 ∨
+          (s.cpu d).pc = 285
       · have ht' : ¬ inTenure ((step prog s d v).cpu d).pc := by
           rcases hrel with hp | hp | hp | hp
           all_goals
@@ -1244,8 +1309,8 @@ theorem mu_own (hK : K.OK) (hr : Reach prog (init n) s) (hL : LinkFacts s) (d : 
         rw [hrs, hp0, hp1, lockPart_out ht', hch]
         simp only [lockPart, ht, hs, ite_true, ownerCost, hsk, ite_false]
         exact ⟨hl', by omega, fun _ => by omega⟩
-      · have hnr : (s.cpu d).pc ≠ 73 ∧ (s.cpu d).pc ≠ 133 ∧ (s.cpu d).pc ≠ 182 ∧
-            (s.cpu d).pc ≠ 270 := by omega
+      · have hnr : (s.cpu d).pc ≠ 73 ∧ (s.cpu d).pc ≠ 133 ∧ (s.cpu d).pc ≠ 197 ∧
+            (s.cpu d).pc ≠ 285 := by omega
         obtain ⟨hsv', hdec⟩ := served_step (K := K) hr d v hsv hnr
         obtain ⟨ht', hq', htk'⟩ := holds_tenure.1 hsv'
         have hlp' : lockPart K (step prog s d v) ((step prog s d v).cpu d) =
@@ -1258,8 +1323,8 @@ theorem mu_own (hK : K.OK) (hr : Reach prog (init n) s) (hL : LinkFacts s) (d : 
     · -- behind others: its own steps go round the poll
       have hb := held_bounds hr hd
       have hnsd : ¬ inSec (s.cpu d).pc := fun h => hs (section_served hr d h).symm
-      have hnr : (s.cpu d).pc ≠ 73 ∧ (s.cpu d).pc ≠ 133 ∧ (s.cpu d).pc ≠ 182 ∧
-          (s.cpu d).pc ≠ 270 := by unfold inSec at hnsd; omega
+      have hnr : (s.cpu d).pc ≠ 73 ∧ (s.cpu d).pc ≠ 133 ∧ (s.cpu d).pc ≠ 197 ∧
+          (s.cpu d).pc ≠ 285 := by unfold inSec at hnsd; omega
       have hown := owner_keep (s := s) d v (lq (s.cpu d)) hnr
       have hd' := keep_issued d d v _ _ (tickets_safe hr) hd (by rw [hown]; exact hb.1)
       obtain ⟨ht', hq', htk'⟩ := holds_tenure.1 hd'
@@ -1271,13 +1336,13 @@ theorem mu_own (hK : K.OK) (hr : Reach prog (init n) s) (hL : LinkFacts s) (d : 
         unfold SECM
         unfold inTenure at ht ht'
         unfold inSec at hnsd hns'
-        have hlt : (s.cpu d).pc < 284 := by omega
+        have hlt : (s.cpu d).pc < 299 := by omega
         have hbt : tenureB (s.cpu d).pc = true := by simp [tenureB]; omega
         obtain ⟨i, hi, chk⟩ := allPcs_get tenure_tbl hlt (by simp [hbt])
         simp only [tenureKeeps, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true,
           decide_eq_true_eq] at chk
         have hpc := chk.2 _ (step_pc_succs (v := v) hi chk.1.1.1.1.1.1)
-        by_cases hpk : 155 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 182
+        by_cases hpk : 170 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 197
         · rw [ite_eq_left hpk, ite_eq_left (by omega)]
         · rw [ite_eq_right hpk, ite_eq_right (by omega)]
       have hw : wait K (step prog s d v) ((step prog s d v).cpu d) = wait K s (s.cpu d) := by
@@ -1300,7 +1365,7 @@ theorem mu_own (hK : K.OK) (hr : Reach prog (init n) s) (hL : LinkFacts s) (d : 
       rw [ite_eq_left ⟨ht, hs⟩] at ha
       exact hs ((holds_tenure.1 ha).2.2).symm
   · -- outside a tenure
-    by_cases htake : (s.cpu d).pc = 101 ∨ (s.cpu d).pc = 154 ∨ (s.cpu d).pc = 238
+    by_cases htake : (s.cpu d).pc = 101 ∨ (s.cpu d).pc = 169 ∨ (s.cpu d).pc = 253
     · obtain ⟨hl', ht', hns', hp0, hp1, hch, hlt⟩ := own_take (K := K) (s := s) d v hloc htake
       have hd' := holds_self ht'
       have hw := wait_le hK hr' d
@@ -1322,13 +1387,13 @@ theorem mu_own (hK : K.OK) (hr : Reach prog (init n) s) (hL : LinkFacts s) (d : 
         unfold inTenure at ht
         by_cases a1 : (s.cpu d).pc ≤ 100
         · exact own_N1 hL d v hloc (by omega)
-        · by_cases a2 : (s.cpu d).pc ≤ 153
-          · exact own_N2 d v hloc (by omega)
-          · by_cases a3 : (s.cpu d).pc ≤ 215
+        · by_cases a2 : (s.cpu d).pc ≤ 168
+          · exact own_N2 d v hloc (limit_base_lt hr d) (by omega)
+          · by_cases a3 : (s.cpu d).pc ≤ 230
             · exact own_N3 d v hloc (by omega)
-            · by_cases a4 : (s.cpu d).pc = 216
-              · exact own_216 hL d v a4
-              · by_cases a5 : (s.cpu d).pc ≤ 237
+            · by_cases a4 : (s.cpu d).pc = 231
+              · exact own_231 hL d v a4
+              · by_cases a5 : (s.cpu d).pc ≤ 252
                 · exact own_N4 hK d v hloc (by omega)
                 · exact own_N5 d v hloc (by omega)
       obtain ⟨hl', ht', hcase⟩ := hN hP'
@@ -1404,24 +1469,24 @@ def InSched (d : Fin n) (s : Sys n) : Prop := inSched (s.cpu d).pc
 
 /-- The pass is left by its last instruction only. -/
 private def leaves (p : Nat) (i : Instr) : Bool :=
-  i.plain && (i.succs p).all (fun q => decide (83 ≤ q) && decide (q ≤ 283))
+  i.plain && (i.succs p).all (fun q => decide (83 ≤ q) && decide (q ≤ 298))
 
-private theorem leave_tbl : allPcs prog 284
-    (fun p => !(decide (83 ≤ p) && decide (p ≤ 282)) || p == 216) leaves = true := by
+private theorem leave_tbl : allPcs prog 299
+    (fun p => !(decide (83 ≤ p) && decide (p ≤ 297)) || p == 231) leaves = true := by
   decide +kernel
 
 theorem exit_at (hL : LinkFacts s) (d k : Fin n) (v : Nat) (hP : InSched d s)
-    (hP' : ¬ InSched d (step prog s k v)) : k = d ∧ (s.cpu d).pc = 283 := by
+    (hP' : ¬ InSched d (step prog s k v)) : k = d ∧ (s.cpu d).pc = 298 := by
   unfold InSched inSched at hP hP'
   by_cases hk : k = d
   · subst hk
     refine ⟨rfl, ?_⟩
     apply Classical.byContradiction
-    intro h283
-    by_cases h216 : (s.cpu k).pc = 216
-    · rw [hL.land k v h216] at hP'; omega
-    · obtain ⟨i, hi, chk⟩ := allPcs_get leave_tbl (show (s.cpu k).pc < 284 by omega) (by
-        simp [h216]; omega)
+    intro h298
+    by_cases h231 : (s.cpu k).pc = 231
+    · rw [hL.land k v h231] at hP'; omega
+    · obtain ⟨i, hi, chk⟩ := allPcs_get leave_tbl (show (s.cpu k).pc < 299 by omega) (by
+        simp [h231]; omega)
       simp only [leaves, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
       exact hP' (chk.2 _ (step_pc_succs (v := v) hi chk.1))
   · rw [step_cpu_other prog s k d v (Ne.symm hk)] at hP'; exact absurd hP hP'
@@ -1469,7 +1534,7 @@ theorem pass_bounded (hK : K.OK) (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
     (ha : Charged K (InSched d) (Aw d) s σ c) : c ≤ SCHED_MAX_OF K n := by
   rw [← mu_entry (K := K) d hp]
   exact charged_le_mu hK hn d hr
-    ⟨fun h => by omega, fun h => by omega, fun h => by omega⟩ ha
+    ⟨fun h => by omega, fun h => by omega, fun h => by omega, fun h => by omega⟩ ha
 
 /-! ## The model's own steps
 
@@ -1505,18 +1570,21 @@ theorem schedule_bounded (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
   pass_bounded plain_ok hn d hr hp (charged_of_awaited ha)
 
 /-- The plain bound, written out: DRAIN_BATCH trips of 6 + 53 n, and
-123 + 318 n. -/
+148 + 318 n (123 + 318 n before the pick limited by level, Linear
+PEB-726: the limit's LIMIT_MAX, 25, is the difference). -/
 theorem sched_max_eq (n : Nat) (hn : 0 < n) :
-    SCHED_MAX n = DB * (6 + 53 * n) + 123 + 318 * n := by
+    SCHED_MAX n = DB * (6 + 53 * n) + 148 + 318 * n := by
   have e : (n - 1) * 53 + 53 = n * 53 := by
     have : n = (n - 1) + 1 := by omega
     rw [this, Nat.succ_mul]; simp
   have hTB : TB PLAIN n = 6 + 53 * n := by
     simp only [TB, LKE, WAIT, Costs.tenure, PLAIN, Whole3.CORE]; omega
-  have hB : B142 PLAIN n = 112 + 318 * n := by
-    simp only [B142, B192, RB, FIN0, LKE, LKP, WAIT, Costs.tenure, PLAIN, Whole3.CORE]; omega
-  unfold SCHED_MAX SCHED_MAX_OF
-  rw [hTB, hB]; omega
+  have hB : B157 PLAIN n = 112 + 318 * n := by
+    simp only [B157, B207, RB, FIN0, LKE, LKP, WAIT, Costs.tenure, PLAIN, Whole3.CORE]; omega
+  unfold SCHED_MAX SCHED_MAX_OF B142
+  rw [hTB, hB]
+  have hL : LIMIT_MAX = 25 := by decide
+  omega
 
 /-! ## One enqueue outside a pass
 
@@ -1554,7 +1622,7 @@ def WORK_OF (K : Costs) (n : Nat) : Nat := 9 + K.adm + LKE K n
 private def workKeeps (p : Nat) (i : Instr) : Bool :=
   i.plain && (i.succs p).all (fun q => decide (42 ≤ q) && decide (q ≤ 74))
 
-private theorem work_tbl : allPcs prog 284
+private theorem work_tbl : allPcs prog 299
     (fun p => !(decide (42 ≤ p) && decide (p ≤ 73))) workKeeps = true := by decide +kernel
 
 theorem muW_own (hK : K.OK) (hr : Reach prog (init n) s) (d : Fin n) (v : Nat)
@@ -1569,7 +1637,7 @@ theorem muW_own (hK : K.OK) (hr : Reach prog (init n) s) (d : Fin n) (v : Nat)
   by_cases ht : inTenure (s.cpu d).pc
   · have hd := holds_self ht
     have hlo : 42 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 73 := by unfold inTenure at ht; omega
-    obtain ⟨i, hi, chk⟩ := allPcs_get work_tbl (show (s.cpu d).pc < 284 by omega) (by
+    obtain ⟨i, hi, chk⟩ := allPcs_get work_tbl (show (s.cpu d).pc < 299 by omega) (by
       simp; omega)
     simp only [workKeeps, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
     have hpc := chk.2 _ (step_pc_succs (v := v) hi chk.1)
@@ -1597,8 +1665,8 @@ theorem muW_own (hK : K.OK) (hr : Reach prog (init n) s) (d : Fin n) (v : Nat)
         rw [hr1, hr2, lockPart_out ht', hch]
         simp only [lockPart, ht, hs, ite_true, ownerCost, hsk, ite_false]
         exact ⟨by omega, fun _ => by omega⟩
-      · have hnr : (s.cpu d).pc ≠ 73 ∧ (s.cpu d).pc ≠ 133 ∧ (s.cpu d).pc ≠ 182 ∧
-            (s.cpu d).pc ≠ 270 := by omega
+      · have hnr : (s.cpu d).pc ≠ 73 ∧ (s.cpu d).pc ≠ 133 ∧ (s.cpu d).pc ≠ 197 ∧
+            (s.cpu d).pc ≠ 285 := by omega
         obtain ⟨hsv', hdec⟩ := served_step (K := K) hr d v hsv hnr
         obtain ⟨ht', hq', htk'⟩ := holds_tenure.1 hsv'
         have hlp' : lockPart K (step prog s d v) ((step prog s d v).cpu d) =
@@ -1610,8 +1678,8 @@ theorem muW_own (hK : K.OK) (hr : Reach prog (init n) s) (d : Fin n) (v : Nat)
         exact ⟨by omega, fun _ => by omega⟩
     · have hb := held_bounds hr hd
       have hnsd : ¬ inSec (s.cpu d).pc := fun h => hs (section_served hr d h).symm
-      have hnr : (s.cpu d).pc ≠ 73 ∧ (s.cpu d).pc ≠ 133 ∧ (s.cpu d).pc ≠ 182 ∧
-          (s.cpu d).pc ≠ 270 := by unfold inSec at hnsd; omega
+      have hnr : (s.cpu d).pc ≠ 73 ∧ (s.cpu d).pc ≠ 133 ∧ (s.cpu d).pc ≠ 197 ∧
+          (s.cpu d).pc ≠ 285 := by unfold inSec at hnsd; omega
       have hown := owner_keep (s := s) d v (lq (s.cpu d)) hnr
       have hd' := keep_issued d d v _ _ (tickets_safe hr) hd (by rw [hown]; exact hb.1)
       obtain ⟨ht', hq', htk'⟩ := holds_tenure.1 hd'

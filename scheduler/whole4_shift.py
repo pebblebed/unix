@@ -50,6 +50,7 @@ KEEP = {
 SPANS_ALL = [
     r'Whole3\.prog\[[^\]]*\]', r'PEB-\d+', r'whole3[_a-z]*', r'Whole3', r'RunQueue[23]', r'runqueue[23][_a-z]*',
     r'20\d\d-\d\d-\d\d',
+    r'\d+ ≤ phi p', r'phi p (?:=|≤|<) \d+', r"whole3's [0-9, and]+",
 ]
 SPANS = {
 }
