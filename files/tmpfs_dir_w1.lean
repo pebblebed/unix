@@ -199,10 +199,10 @@ theorem step_80 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 80 ≤ (s.c
   · mloc hp      -- 91
   · mloc hp      -- 92
   · mloc hp      -- 93
-  · mbr hp      -- 94
-  · macq hp      -- 95
-  · mbr hp      -- 96
-  · mloc hp      -- 97
+  · mloc hp      -- 94
+  · mbr hp      -- 95
+  · macq hp      -- 96
+  · mbr hp      -- 97
   · mloc hp      -- 98
   · mloc hp      -- 99
   · omega

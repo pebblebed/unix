@@ -1604,7 +1604,10 @@ make it a dead one in the same section; under the lock's
 specification, and a test that does each with any name and any
 node). Beside the statements below, of directories:
 dead_empty, lookup_dead and create_dead (a removed directory lists
-nothing, answers no lookup and takes no name), rmdir_empty (the
+nothing, answers no lookup and takes no name), link_unnamed (PEB-1105:
+a non-new insert, nw 0, of a node whose link count is zero makes
+nothing and answers the error, unless the name already existed;
+link_unnamed_tso under x86-TSO), rmdir_empty (the
 directory an rmdir took listed nothing in the section that made it
 dead), parent_live (a parent word names a node that is not
 released, the word being a reference), parent_tree (the parent
@@ -1632,10 +1635,12 @@ vnode_count, a vnode's count is the references kept elsewhere, the
 records naming it and what the CPUs hold, so named_live, a vnode a
 record names is not released; get_live, the three vnode_gets of the
 emitted functions are of a vnode whose count is not zero;
-lookup_sees, insert_sees, remove_sees, above; next_listed, the
-record a listing reports is listed; link_count and link_names, a
-node's nlink is the records naming it (and, inside a section, the
-two windows between a record's word and the count's store);
+lookup_sees, insert_sees, link_unnamed, remove_sees, above;
+next_listed, the record a listing reports is listed; link_count,
+link_names and link_names_at_release, a node's nlink is the records
+naming it (and, inside a section, the windows between a record's word
+and the count's store; at insert's release no CPU is in a window
+unconditionally);
 record_once, a record in a CPU's hand is in no other's, not listed
 and not free; freed_unnamed, at count zero nothing is kept
 elsewhere, no record names the vnode and no CPU holds it.
@@ -1704,7 +1709,11 @@ readdir (0 is ".", 1 is "..", then the names below a bound set when
 answered, the rest once, newest first); the model's node is the
 C's storage node of a tmpfs_node (tmpfs_node::own, which tmpfs_nd
 finds the node from: every vnode tmpfs.c hands these programs is
-one, "A tmpfs's busy answer is a count" below).
+one, "A tmpfs's busy answer is a count" below); and tmpfs_dir_insert's
+`nw` flag (PEB-1105): tmpfs_make passes nw 1 only for a freshly
+allocated node of node_new that no other thread can reach until the
+insert publishes it (files/tmpfs.c:299-327, 507-543), and tmpfs_link
+passes nw 0 (files/tmpfs.c:622; arch/x86_64/INVARIANTS.md).
 Not proved: the two modules' and files/vnode.lean's counts as one
 equation (each is of its own words, joined by the count they share,
 as the mount table's is); the order of cookies and that a listing
@@ -1719,26 +1728,32 @@ count, its invariant run on executions and judged, not proved);
 the frames of bytes as a bound on memory beyond `limit` (index
 frames are not charged: at most one for each TMPFS_SLOTS pages and
 one root a file).
-Links (PLAN.md, w2f; files/tmpfs.c and files/calls.c, trusted; the
-proved part files/tmpfs_path.lean's link_names). A hard link is one
-more record naming a node, made by the insert that names a new file,
-handed the node the old path names: files/tmpfs_dir.lean's program
-was always of any node, one with names among them ("w2f's hard links
-are in the model"), so every statement above holds of links as of
-files, and link_names joins the new path's walk (create_names) to
-the count: at the insert's release, with no CPU between a link's
-count and its word, a node's nlink is the records naming it. A
-symbolic link is a node of its own (S_IFLNK, mode 0777) whose text
+Links (PLAN.md, w2f; PEB-1105; files/tmpfs.c and files/calls.c,
+trusted; the proved part files/tmpfs_dir_thm.lean's link_unnamed and
+files/tmpfs_path.lean's link_names). A hard link is one more record
+naming a node, made by tmpfs_dir_insert handed the node the old path
+names with nw 0: files/tmpfs_dir.lean's test chooses nw freely, so
+every statement above holds for arbitrary callers, and link_names
+joins the new path's walk to insert_sees with nw 0 and
+link_names_at_release (no quiescence hypothesis needed at release): a
+published link leaves nlink at least two (a node whose last name was
+removed is never given a name again), a refusal is either a removed
+directory or nlink 0 with the caller's record in no list, and nlink
+equals the records naming it. create_names takes nw ≠ 0 (tmpfs_make)
+and keeps its dead-directory-only refusal. A symbolic link is a node
+of its own (S_IFLNK, mode 0777) whose text
 is copied into kernel memory, with its size, before the insert
 publishes its name, never written after, and freed at its release:
 files/vfs.h's rule for vnode.link, so the walk (files/vfs.c, the
 trusted walk_push) follows a tmpfs link as an initramfs one, with no
 lock. The core refuses a directory (EPERM) and a node of another
 mount (EXDEV) before the filesystem is asked, which refuses both
-again; a node whose nlink has reached 0 is ENOENT, read before the
-insert with no lock (a link racing the last unlink can name the node
-again: syscall/ABI.md). nr_inodes is charged a node each and, as the
-reference kernel's shmem_link, a name more for each name of a node
+again; a node whose nlink has reached 0 is refused ENOENT inside
+tmpfs_dir_insert under the name lock (nw 0), so a link racing the
+last unlink cannot name the node again (at a full nr_inodes limit,
+name_charge runs first and answers ENOSPC for a free name where Linux
+answers ENOENT: syscall/ABI.md). nr_inodes is charged a node each and,
+as the reference kernel's shmem_link, a name more for each name of a
 past its first (struct tmpfs::charged, the node's xnames: charged
 before the name is published, given back by an unlink of a name or
 at the release, each once, so the count is exact whatever the order
@@ -1753,8 +1768,11 @@ refusals, judged by user/t_tmplink.c), the charge's arithmetic
 (judged by t_tmplink's counts and by t_tmpstress's links phase: the
 free nodes back exactly), that busy is exact with links (t_tmplink's
 unmount). The simulator (files/tmpfs_dir_sim.py) counts a file's
-second name and the removal of one of two, and the change of the
-insert's count to a first name's fails it.
+second name, the removal of one of two, and unnamed-node refusals;
+`make -C files check` runs its directed two-CPU link-after-last-unlink
+schedule and verifies that main's pre-fix behaviour ("link of an
+unnamed node") fails it, and the change of the insert's count to a
+first name's fails `mutants`.
 A tmpfs's busy answer is a count (PLAN.md, x-tmpfs-busy and
 x-tmpfs-held-emit; the owner, 2026-11-25: "make it constant time by
 counting references from outside the filesystem"). Until then an

@@ -54,8 +54,8 @@ def lookupFn : Fn :=
     retType := "struct vnode *", retVal := some (.var "x"), extraLocals := ["ok"] }
 def insertFn : Fn :=
   { name := "tmpfs_dir_insert",
-    params := "struct tmpfs *tf, struct vnode *d, struct tmpfs_ent *e, struct vnode *x, uint64_t kd, const char *name, uint64_t len, uint64_t *err",
-    paramNames := ["tf", "d", "e", "x", "kd", "name", "len", "err"],
+    params := "struct tmpfs *tf, struct vnode *d, struct tmpfs_ent *e, struct vnode *x, uint64_t kd, uint64_t nw, const char *name, uint64_t len, uint64_t *err",
+    paramNames := ["tf", "d", "e", "x", "kd", "nw", "name", "len", "err"],
     body := insertS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "struct vnode *", retVal := some (.var "x2"), extraLocals := ["ok"] }
 def removeFn : Fn :=
@@ -101,8 +101,8 @@ def header : String :=
  * the record of the greatest cookie below a position; the root,
  * parent and orphan; the proofs (tmpfs_dir_inv, tmpfs_dir_step,
  * tmpfs_dir_thm: name_mutex, dir_list, vnode_count, named_live,
- * get_live, lookup_sees, insert_sees, remove_sees, link_count,
- * record_once, freed_unnamed, and tmpfs_dir_tso, the same under
+ * get_live, lookup_sees, insert_sees, link_unnamed, remove_sees,
+ * link_count, record_once, freed_unnamed, and tmpfs_dir_tso, the same under
  * x86-TSO: the program has no plain store) and the printer that
  * produced this text. The lock is the adaptive lock through its
  * specification (concurrency/adaptive_spec.lean); a name's bytes,

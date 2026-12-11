@@ -60,21 +60,21 @@ variable {n : Nat}
 
 /-- The test of an acquire's exchange. -/
 abbrev testP (p : Nat) : Prop :=
-  p = 58 ∨ p = 96 ∨ p = 172 ∨ p = 249 ∨ p = 298 ∨ p = 323 ∨ p = 352
+  p = 58 ∨ p = 97 ∨ p = 176 ∨ p = 253 ∨ p = 302 ∨ p = 327 ∨ p = 356
 /-- Inside a section of the name lock, past the exchange's test. -/
 abbrev heldP (p : Nat) : Prop :=
-  p = 59 ∨ (62 ≤ p ∧ p ≤ 76) ∨ p = 97 ∨ (100 ≤ p ∧ p ≤ 143) ∨ p = 173 ∨ (176 ≤ p ∧ p ≤ 224) ∨
-    p = 250 ∨ (253 ≤ p ∧ p ≤ 267) ∨ p = 299 ∨ (302 ≤ p ∧ p ≤ 312) ∨ p = 324 ∨ (327 ≤ p ∧ p ≤ 331) ∨
-    p = 353 ∨ (356 ≤ p ∧ p ≤ 363)
+  p = 59 ∨ (62 ≤ p ∧ p ≤ 76) ∨ p = 98 ∨ (101 ≤ p ∧ p ≤ 147) ∨ p = 177 ∨ (180 ≤ p ∧ p ≤ 228) ∨
+    p = 254 ∨ (257 ≤ p ∧ p ≤ 271) ∨ p = 303 ∨ (306 ≤ p ∧ p ≤ 316) ∨ p = 328 ∨ (331 ≤ p ∧ p ≤ 335) ∨
+    p = 357 ∨ (360 ≤ p ∧ p ≤ 367)
 abbrev meP (p : Nat) : Prop :=
-  (55 ≤ p ∧ p ≤ 61) ∨ (93 ≤ p ∧ p ≤ 99) ∨ (169 ≤ p ∧ p ≤ 175) ∨ (246 ≤ p ∧ p ≤ 252) ∨
-    (295 ≤ p ∧ p ≤ 301) ∨ (320 ≤ p ∧ p ≤ 326) ∨ (349 ≤ p ∧ p ≤ 355)
+  (55 ≤ p ∧ p ≤ 61) ∨ (94 ≤ p ∧ p ≤ 100) ∨ (173 ≤ p ∧ p ≤ 179) ∨ (250 ≤ p ∧ p ≤ 256) ∨
+    (299 ≤ p ∧ p ≤ 305) ∨ (324 ≤ p ∧ p ≤ 330) ∨ (353 ≤ p ∧ p ≤ 359)
 abbrev selfP (p : Nat) : Prop :=
-  (56 ≤ p ∧ p ≤ 61) ∨ (94 ≤ p ∧ p ≤ 99) ∨ (170 ≤ p ∧ p ≤ 175) ∨ (247 ≤ p ∧ p ≤ 252) ∨
-    (296 ≤ p ∧ p ≤ 301) ∨ (321 ≤ p ∧ p ≤ 326) ∨ (350 ≤ p ∧ p ≤ 355)
+  (56 ≤ p ∧ p ≤ 61) ∨ (95 ≤ p ∧ p ≤ 100) ∨ (174 ≤ p ∧ p ≤ 179) ∨ (251 ≤ p ∧ p ≤ 256) ∨
+    (300 ≤ p ∧ p ≤ 305) ∨ (325 ≤ p ∧ p ≤ 330) ∨ (354 ≤ p ∧ p ≤ 359)
 abbrev lpP (p : Nat) : Prop :=
-  (54 ≤ p ∧ p ≤ 61) ∨ (92 ≤ p ∧ p ≤ 99) ∨ (168 ≤ p ∧ p ≤ 175) ∨ (245 ≤ p ∧ p ≤ 252) ∨
-    (294 ≤ p ∧ p ≤ 301) ∨ (319 ≤ p ∧ p ≤ 326) ∨ (348 ≤ p ∧ p ≤ 355)
+  (54 ≤ p ∧ p ≤ 61) ∨ (93 ≤ p ∧ p ≤ 100) ∨ (172 ≤ p ∧ p ≤ 179) ∨ (249 ≤ p ∧ p ≤ 256) ∨
+    (298 ≤ p ∧ p ≤ 305) ∨ (323 ≤ p ∧ p ≤ 330) ∨ (352 ≤ p ∧ p ≤ 359)
 
 /-- This CPU's thread owns the name lock. -/
 def holding (c : Cpu) : Prop := heldP c.pc ∨ (testP c.pc ∧ c.l "old" = 0)
@@ -82,14 +82,14 @@ def holding (c : Cpu) : Prop := heldP c.pc ∨ (testP c.pc ∧ c.l "old" = 0)
 /-- The record `e` is this CPU's: claimed, not yet in a list; or
 refused by the insert. -/
 def hasE (c : Cpu) : Prop :=
-  (c.pc = 85 ∧ c.l "ok" = 0) ∨ (86 ≤ c.pc ∧ c.pc ≤ 127) ∨ c.pc = 141 ∨
-    ((c.pc = 142 ∨ c.pc = 143 ∨ c.pc = 144) ∧ (c.l "x2" ≠ 0 ∨ c.l "er" ≠ 0)) ∨ c.pc = 145 ∨
-    (c.pc = 156 ∧ c.l "er" ≠ 0) ∨ c.pc = 157
+  (c.pc = 85 ∧ c.l "ok" = 0) ∨ (86 ≤ c.pc ∧ c.pc ≤ 129) ∨ c.pc = 143 ∨ c.pc = 145 ∨
+    ((c.pc = 144 ∨ c.pc = 146 ∨ c.pc = 147 ∨ c.pc = 148) ∧ (c.l "x2" ≠ 0 ∨ c.l "er" ≠ 0)) ∨ c.pc = 149 ∨
+    (c.pc = 160 ∧ c.l "er" ≠ 0) ∨ c.pc = 161
 /-- The record `cur` is this CPU's: out of its list, not yet freed. -/
 def hasC (c : Cpu) : Prop :=
-  c.pc = 204 ∨ (206 ≤ c.pc ∧ c.pc ≤ 219) ∨
-    ((c.pc = 220 ∨ c.pc = 223 ∨ c.pc = 179 ∨ (224 ≤ c.pc ∧ c.pc ≤ 235) ∨ c.pc = 237) ∧ c.l "nd" ≠ 0) ∨
-    c.pc = 238
+  c.pc = 208 ∨ (210 ≤ c.pc ∧ c.pc ≤ 223) ∨
+    ((c.pc = 224 ∨ c.pc = 227 ∨ c.pc = 183 ∨ (228 ≤ c.pc ∧ c.pc ≤ 239) ∨ c.pc = 241) ∧ c.l "nd" ≠ 0) ∨
+    c.pc = 242
 
 instance (c : Cpu) : Decidable (hasE c) := by unfold hasE; infer_instance
 instance (c : Cpu) : Decidable (hasC c) := by unfold hasC; infer_instance
@@ -101,7 +101,7 @@ def has (c : Cpu) : Nat := if hasE c then c.l "e" else if hasC c then c.l "cur" 
 an insert's store of the word and its link, and between a remove's
 unlink and its clearing of the word. -/
 def blank (c : Cpu) : Prop :=
-  has c ≠ 0 ∧ ¬ (125 ≤ c.pc ∧ c.pc ≤ 127) ∧ c.pc ≠ 204 ∧ c.pc ≠ 206
+  has c ≠ 0 ∧ ¬ (127 ≤ c.pc ∧ c.pc ≤ 129) ∧ c.pc ≠ 208 ∧ c.pc ≠ 210
 
 /-- A vnode_put's hold, from its load at `a` to the exchange that
 takes the count down. -/
@@ -119,26 +119,26 @@ from its get, or from an orphan's exchange of the word, until it is
 put. A value 0 names no vnode. -/
 def heldV (c : Cpu) : List Nat :=
   [c.l "hv"] ++
-  (if c.pc = 272 then [] else [c.l "hd"]) ++
+  (if c.pc = 276 then [] else [c.l "hd"]) ++
   (if (c.pc = 9 ∧ c.l "ok" = 0) ∨ c.pc = 10 then [c.l "x"] else []) ++
   (if c.pc = 19 then [c.l "x"] else []) ++
   (if (c.pc = 28 ∧ c.l "ok" = c.l "k") ∨ c.pc = 29 then [c.l "x"] else []) ++
-  (if putP c 38 ∨ putP c 279 then [c.l "x"] else []) ++
+  (if putP c 38 ∨ putP c 283 then [c.l "x"] else []) ++
   (if c.pc = 64 ∨ c.pc = 73 ∨ c.pc = 75 ∨ c.pc = 76 ∨ c.pc = 77 then [c.l "x"] else []) ++
-  (if (101 ≤ c.pc ∧ c.pc ≤ 145 ∧ c.pc ≠ 110) ∨ putP c 146 then [c.l "x2"] else []) ++
-  (if (122 ≤ c.pc ∧ c.pc ≤ 124) ∨ (308 ≤ c.pc ∧ c.pc ≤ 310) then [c.l "x"] else []) ++
-  (if 135 ≤ c.pc ∧ c.pc ≤ 137 then [c.l "d"] else []) ++
-  (if (177 ≤ c.pc ∧ c.pc ≤ 225) ∨ putP c 226 then [c.l "nd"] else []) ++
-  (if (330 ≤ c.pc ∧ c.pc ≤ 332) ∨ putP c 333 ∨ (361 ≤ c.pc ∧ c.pc ≤ 364) ∨ putP c 365 then [c.l "p"] else [])
+  (if (102 ≤ c.pc ∧ c.pc ≤ 149 ∧ c.pc ≠ 111) ∨ putP c 150 then [c.l "x2"] else []) ++
+  (if (125 ≤ c.pc ∧ c.pc ≤ 126) ∨ (312 ≤ c.pc ∧ c.pc ≤ 314) then [c.l "x"] else []) ++
+  (if 137 ≤ c.pc ∧ c.pc ≤ 139 then [c.l "d"] else []) ++
+  (if (181 ≤ c.pc ∧ c.pc ≤ 229) ∨ putP c 230 then [c.l "nd"] else []) ++
+  (if (334 ≤ c.pc ∧ c.pc ≤ 336) ∨ putP c 337 ∨ (365 ≤ c.pc ∧ c.pc ≤ 368) ∨ putP c 369 then [c.l "p"] else [])
 
 /-- A link counted whose word is not yet stored (a record's node, a
 directory's state, a parent word), or a word cleared whose link is
 not yet counted down. -/
 def heldN (c : Cpu) : List Nat :=
-  (if c.pc = 124 ∨ c.pc = 133 ∨ c.pc = 306 ∨ c.pc = 310 then [c.l "x"] else []) ++
-  (if c.pc = 137 then [c.l "d"] else []) ++
-  (if c.pc = 207 ∨ c.pc = 208 ∨ c.pc = 212 ∨ c.pc = 213 then [c.l "nd"] else []) ++
-  (if 212 ≤ c.pc ∧ c.pc ≤ 216 then [c.l "p"] else [])
+  (if c.pc = 126 ∨ c.pc = 135 ∨ c.pc = 310 ∨ c.pc = 314 then [c.l "x"] else []) ++
+  (if c.pc = 139 then [c.l "d"] else []) ++
+  (if c.pc = 211 ∨ c.pc = 212 ∨ c.pc = 216 ∨ c.pc = 217 then [c.l "nd"] else []) ++
+  (if 216 ≤ c.pc ∧ c.pc ≤ 220 then [c.l "p"] else [])
 
 /-- One while the node is a live directory: its own "." -/
 def live (g : Store) (x : Nat) : Nat := if g "dstate" x = 1 then 1 else 0
@@ -211,106 +211,112 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   lp     : lpP c.pc ∨ heldP c.pc → c.l "l" = 0
   holdsH : heldP c.pc → g "owner" (c.l "l") = c.id + 1
   holdsT : testP c.pc → c.l "old" = 0 → g "owner" (c.l "l") = c.id + 1
-  dh     : 88 ≤ c.pc ∧ c.pc ≤ 143 → c.l "d" = c.l "hd"
+  dh     : 88 ≤ c.pc ∧ c.pc ≤ 147 → c.l "d" = c.l "hd"
   h0     : (6 ≤ c.pc ∧ c.pc ≤ 10) ∨ (24 ≤ c.pc ∧ c.pc ≤ 29) ∨ (51 ≤ c.pc ∧ c.pc ≤ 77) → c.l "hv" = 0
-  hvnz   : c.pc = 36 ∨ (82 ≤ c.pc ∧ c.pc ≤ 143) ∨ c.pc = 292 ∨ c.pc = 317 → c.l "hv" ≠ 0
-  hvb    : (82 ≤ c.pc ∧ c.pc ≤ 88) ∨ c.pc = 292 ∨ c.pc = 317 → c.l "hv" < 4
+  hvnz   : c.pc = 36 ∨ (82 ≤ c.pc ∧ c.pc ≤ 147) ∨ c.pc = 296 ∨ c.pc = 321 → c.l "hv" ≠ 0
+  hvb    : (82 ≤ c.pc ∧ c.pc ≤ 88) ∨ c.pc = 296 ∨ c.pc = 321 → c.l "hv" < 4
   k2     : c.pc = 27 → c.l "k" ≠ 0
   x3     : c.pc = 37 → c.l "x" = c.l "hv"
-  x9     : c.pc = 278 → c.l "x" = c.l "hd"
-  xnz    : (37 ≤ c.pc ∧ c.pc ≤ 43) ∨ (278 ≤ c.pc ∧ c.pc ≤ 284) → c.l "x" ≠ 0
-  hd8    : c.pc = 271 → c.l "hd" = 0
-  hd7    : c.pc = 277 → c.l "hd" ≠ 0
-  hd9    : c.pc = 272 → c.l "hd" = c.l "hv"
-  xv     : (89 ≤ c.pc ∧ c.pc ≤ 143) ∨ (293 ≤ c.pc ∧ c.pc ≤ 312) ∨ (318 ≤ c.pc ∧ c.pc ≤ 332) →
+  x9     : c.pc = 282 → c.l "x" = c.l "hd"
+  xnz    : (37 ≤ c.pc ∧ c.pc ≤ 43) ∨ (282 ≤ c.pc ∧ c.pc ≤ 288) → c.l "x" ≠ 0
+  hd8    : c.pc = 275 → c.l "hd" = 0
+  hd7    : c.pc = 281 → c.l "hd" ≠ 0
+  hd9    : c.pc = 276 → c.l "hd" = c.l "hv"
+  xv     : (89 ≤ c.pc ∧ c.pc ≤ 147) ∨ (297 ≤ c.pc ∧ c.pc ≤ 316) ∨ (322 ≤ c.pc ∧ c.pc ≤ 336) →
              c.l "x" = c.l "hv"
-  xb     : (89 ≤ c.pc ∧ c.pc ≤ 143) ∨ (293 ≤ c.pc ∧ c.pc ≤ 312) ∨ (318 ≤ c.pc ∧ c.pc ≤ 332) ∨
-             (347 ≤ c.pc ∧ c.pc ≤ 363) → 1 ≤ c.l "x" ∧ c.l "x" ≤ 3
-  xc     : c.pc = 346 → c.l "x" < 4
+  xb     : (89 ≤ c.pc ∧ c.pc ≤ 147) ∨ (297 ≤ c.pc ∧ c.pc ≤ 316) ∨ (322 ≤ c.pc ∧ c.pc ≤ 336) ∨
+             (351 ≤ c.pc ∧ c.pc ≤ 367) → 1 ≤ c.l "x" ∧ c.l "x" ≤ 3
+  xc     : c.pc = 350 → c.l "x" < 4
   e83    : c.pc = 83 → c.l "e" < 3
-  eb     : 84 ≤ c.pc ∧ c.pc ≤ 157 → 1 ≤ c.l "e" ∧ c.l "e" ≤ 3
+  eb     : 84 ≤ c.pc ∧ c.pc ≤ 161 → 1 ≤ c.l "e" ∧ c.l "e" ≤ 3
   hasS   : has c ≠ 0 → g "estate" (has c) ≠ 0 ∧ has c ≤ 3
   blankW : blank c → g "enode" (has c) = 0
-  er0    : 91 ≤ c.pc ∧ c.pc ≤ 141 → c.l "er" = 0
+  er0    : (92 ≤ c.pc ∧ c.pc ≤ 143) ∨ c.pc = 145 → c.l "er" = 0
   lk0    : c.pc = 63 → c.l "x" = 0
   lkK    : c.pc = 66 → c.l "k" = g "ename" (c.l "cur")
   lkY    : c.pc = 67 ∨ c.pc = 68 ∨ c.pc = 71 → g "ename" (c.l "cur") = c.l "nm"
   lkN    : c.pc = 69 ∨ c.pc = 74 → g "ename" (c.l "cur") ≠ c.l "nm"
   lkO    : c.pc = 68 ∨ c.pc = 70 → (c.l "ok" ≠ 0 ∧ g "ename" (c.l "cur") = c.l "nm") ∨
              (c.l "ok" = 0 ∧ g "ename" (c.l "cur") ≠ c.l "nm")
-  in0    : c.pc = 101 → c.l "x2" = 0
-  inK    : c.pc = 104 → c.l "k" = g "ename" (c.l "cur")
-  inY    : c.pc = 105 ∨ c.pc = 106 ∨ c.pc = 109 → g "ename" (c.l "cur") = c.l "nm"
-  inN    : c.pc = 107 ∨ c.pc = 112 → g "ename" (c.l "cur") ≠ c.l "nm"
-  inO    : c.pc = 106 ∨ c.pc = 108 → (c.l "ok" ≠ 0 ∧ g "ename" (c.l "cur") = c.l "nm") ∨
+  in0    : c.pc = 102 → c.l "x2" = 0
+  inK    : c.pc = 105 → c.l "k" = g "ename" (c.l "cur")
+  inY    : c.pc = 106 ∨ c.pc = 107 ∨ c.pc = 110 → g "ename" (c.l "cur") = c.l "nm"
+  inN    : c.pc = 108 ∨ c.pc = 113 → g "ename" (c.l "cur") ≠ c.l "nm"
+  inO    : c.pc = 107 ∨ c.pc = 109 → (c.l "ok" ≠ 0 ∧ g "ename" (c.l "cur") = c.l "nm") ∨
              (c.l "ok" = 0 ∧ g "ename" (c.l "cur") ≠ c.l "nm")
-  inDs   : c.pc = 116 → c.l "ds" = g "dstate" (c.l "d")
-  inLv   : 117 ≤ c.pc ∧ c.pc ≤ 137 → g "dstate" (c.l "d") = 1
-  inDd   : c.pc = 141 → g "dstate" (c.l "d") ≠ 1
-  inRf   : c.pc = 142 ∨ c.pc = 143 → c.l "x2" = 0 → c.l "er" ≠ 0 → g "dstate" (c.l "d") ≠ 1
-  inM    : 118 ≤ c.pc ∧ c.pc ≤ 127 → g "ename" (c.l "e") = c.l "nm"
-  cx     : c.pc = 123 ∨ c.pc = 132 ∨ c.pc = 305 ∨ c.pc = 309 → c.l "c" = g "nlink" (c.l "x")
-  inE    : 125 ≤ c.pc ∧ c.pc ≤ 127 → g "enode" (c.l "e") = c.l "x"
-  inH    : c.pc = 126 → c.l "nx" = g "dhead" (c.l "d")
-  inL    : c.pc = 127 → g "enext" (c.l "e") = g "dhead" (c.l "d")
-  dsx    : c.pc = 130 ∨ c.pc = 303 ∨ c.pc = 358 ∨ c.pc = 359 → c.l "ds" = g "dstate" (c.l "x")
-  fr     : (131 ≤ c.pc ∧ c.pc ≤ 137) ∨ (304 ≤ c.pc ∧ c.pc ≤ 310) →
+  inDs   : c.pc = 117 → c.l "ds" = g "dstate" (c.l "d")
+  inLv   : 118 ≤ c.pc ∧ c.pc ≤ 139 → g "dstate" (c.l "d") = 1
+  inNl   : 119 ≤ c.pc ∧ c.pc ≤ 125 → c.l "nl" = g "nlink" (c.l "x")
+  inOk   : 120 ≤ c.pc ∧ c.pc ≤ 125 → c.l "nw" = 0 → 1 ≤ g "nlink" (c.l "x")
+  inGe2  : (126 ≤ c.pc ∧ c.pc ≤ 142) ∨ ((c.pc = 144 ∨ c.pc = 146 ∨ c.pc = 147) ∧ c.l "x2" = 0 ∧ c.l "er" = 0) →
+             c.l "nw" = 0 → 2 ≤ g "nlink" (c.l "x")
+  inUn   : c.pc = 143 → c.l "nw" = 0 ∧ g "nlink" (c.l "x") = 0
+  inDd   : c.pc = 145 → g "dstate" (c.l "d") ≠ 1
+  inRf   : c.pc = 144 ∨ c.pc = 146 ∨ c.pc = 147 → c.l "x2" = 0 → c.l "er" ≠ 0 →
+             g "dstate" (c.l "d") ≠ 1 ∨ (c.l "nw" = 0 ∧ g "nlink" (c.l "x") = 0)
+  inM    : 121 ≤ c.pc ∧ c.pc ≤ 129 → g "ename" (c.l "e") = c.l "nm"
+  cx     : c.pc = 134 ∨ c.pc = 309 ∨ c.pc = 313 → c.l "c" = g "nlink" (c.l "x")
+  inE    : 127 ≤ c.pc ∧ c.pc ≤ 129 → g "enode" (c.l "e") = c.l "x"
+  inH    : c.pc = 128 → c.l "nx" = g "dhead" (c.l "d")
+  inL    : c.pc = 129 → g "enext" (c.l "e") = g "dhead" (c.l "d")
+  dsx    : c.pc = 132 ∨ c.pc = 307 ∨ c.pc = 362 ∨ c.pc = 363 → c.l "ds" = g "dstate" (c.l "x")
+  fr     : (133 ≤ c.pc ∧ c.pc ≤ 139) ∨ (308 ≤ c.pc ∧ c.pc ≤ 314) →
              g "parent" (c.l "x") = 0 ∧ ∀ y, y < 4 → g "parent" y ≠ c.l "x"
-  s0     : (131 ≤ c.pc ∧ c.pc ≤ 133) ∨ (304 ≤ c.pc ∧ c.pc ≤ 306) → g "dstate" (c.l "x") = 0
-  s1     : (134 ≤ c.pc ∧ c.pc ≤ 137) ∨ (307 ≤ c.pc ∧ c.pc ≤ 310) → g "dstate" (c.l "x") = 1
-  inC3   : c.pc = 136 → c.l "c" = g "nlink" (c.l "d")
-  rm0    : c.pc = 177 ∨ c.pc = 178 ∨ (180 ≤ c.pc ∧ c.pc ≤ 206) ∨ c.pc = 221 ∨ c.pc = 222 ∨ c.pc = 236 →
+  s0     : (133 ≤ c.pc ∧ c.pc ≤ 135) ∨ (308 ≤ c.pc ∧ c.pc ≤ 310) → g "dstate" (c.l "x") = 0
+  s1     : (136 ≤ c.pc ∧ c.pc ≤ 139) ∨ (311 ≤ c.pc ∧ c.pc ≤ 314) → g "dstate" (c.l "x") = 1
+  inC3   : c.pc = 138 → c.l "c" = g "nlink" (c.l "d")
+  rm0    : c.pc = 181 ∨ c.pc = 182 ∨ (184 ≤ c.pc ∧ c.pc ≤ 210) ∨ c.pc = 225 ∨ c.pc = 226 ∨ c.pc = 240 →
              c.l "nd" = 0
-  rmP    : c.pc = 178 → c.l "prev" = 0
-  rmK    : c.pc = 181 → c.l "k" = g "ename" (c.l "cur")
-  rmY    : c.pc = 182 ∨ c.pc = 183 ∨ (186 ≤ c.pc ∧ c.pc ≤ 203) ∨ c.pc = 205 → g "ename" (c.l "cur") = c.l "nm"
-  rmN    : c.pc = 184 ∨ c.pc = 221 ∨ c.pc = 222 → g "ename" (c.l "cur") ≠ c.l "nm"
-  rmO    : c.pc = 183 ∨ c.pc = 185 → (c.l "ok" ≠ 0 ∧ g "ename" (c.l "cur") = c.l "nm") ∨
+  rmP    : c.pc = 182 → c.l "prev" = 0
+  rmK    : c.pc = 185 → c.l "k" = g "ename" (c.l "cur")
+  rmY    : c.pc = 186 ∨ c.pc = 187 ∨ (190 ≤ c.pc ∧ c.pc ≤ 207) ∨ c.pc = 209 → g "ename" (c.l "cur") = c.l "nm"
+  rmN    : c.pc = 188 ∨ c.pc = 225 ∨ c.pc = 226 → g "ename" (c.l "cur") ≠ c.l "nm"
+  rmO    : c.pc = 187 ∨ c.pc = 189 → (c.l "ok" ≠ 0 ∧ g "ename" (c.l "cur") = c.l "nm") ∨
              (c.l "ok" = 0 ∧ g "ename" (c.l "cur") ≠ c.l "nm")
-  rmVx   : 187 ≤ c.pc ∧ c.pc ≤ 206 → c.l "vx" = g "enode" (c.l "cur")
-  rmDs   : 188 ≤ c.pc ∧ c.pc ≤ 193 → c.l "ds" = g "dstate" (c.l "vx")
-  rmA    : 189 ≤ c.pc ∧ c.pc ≤ 192 → c.l "wd" = 0
-  rmB    : (193 ≤ c.pc ∧ c.pc ≤ 199) ∨ (210 ≤ c.pc ∧ c.pc ≤ 218) → c.l "wd" ≠ 0
-  rmF    : c.pc = 191 → c.l "er" ≠ 0
-  rmLv   : 196 ≤ c.pc ∧ c.pc ≤ 198 → g "dstate" (c.l "vx") = 1
-  rmNx   : c.pc = 197 → c.l "nx" = g "dhead" (c.l "vx")
-  rmChk  : c.pc = 192 ∨ c.pc = 195 ∨ c.pc = 199 ∨ c.pc = 200 → c.l "er" = 0 →
+  rmVx   : 191 ≤ c.pc ∧ c.pc ≤ 210 → c.l "vx" = g "enode" (c.l "cur")
+  rmDs   : 192 ≤ c.pc ∧ c.pc ≤ 197 → c.l "ds" = g "dstate" (c.l "vx")
+  rmA    : 193 ≤ c.pc ∧ c.pc ≤ 196 → c.l "wd" = 0
+  rmB    : (197 ≤ c.pc ∧ c.pc ≤ 203) ∨ (214 ≤ c.pc ∧ c.pc ≤ 222) → c.l "wd" ≠ 0
+  rmF    : c.pc = 195 → c.l "er" ≠ 0
+  rmLv   : 200 ≤ c.pc ∧ c.pc ≤ 202 → g "dstate" (c.l "vx") = 1
+  rmNx   : c.pc = 201 → c.l "nx" = g "dhead" (c.l "vx")
+  rmChk  : c.pc = 196 ∨ c.pc = 199 ∨ c.pc = 203 ∨ c.pc = 204 → c.l "er" = 0 →
              (c.l "wd" = 0 → g "dstate" (c.l "vx") = 0) ∧
              (c.l "wd" ≠ 0 → g "dstate" (c.l "vx") = 1 ∧ g "dhead" (c.l "vx") = 0)
-  rmOk   : 201 ≤ c.pc ∧ c.pc ≤ 206 →
+  rmOk   : 205 ≤ c.pc ∧ c.pc ≤ 210 →
              (c.l "wd" = 0 → g "dstate" (c.l "vx") = 0) ∧
              (c.l "wd" ≠ 0 → g "dstate" (c.l "vx") = 1 ∧ g "dhead" (c.l "vx") = 0)
-  rmX    : c.pc = 202 ∨ c.pc = 203 ∨ c.pc = 205 → c.l "nx" = g "enext" (c.l "cur")
-  rmV    : c.pc = 203 → c.l "prev" = 0
-  rmW    : c.pc = 205 → c.l "prev" ≠ 0
-  rmU    : c.pc = 204 ∨ c.pc = 206 → g "enode" (c.l "cur") ≠ 0
-  rmL    : c.pc = 208 ∨ c.pc = 213 → c.l "c" = g "nlink" (c.l "nd")
-  rmL3   : c.pc = 216 → c.l "c" = g "nlink" (c.l "p")
-  ndnz   : 207 ≤ c.pc ∧ c.pc ≤ 219 → c.l "nd" ≠ 0
-  ndb    : 207 ≤ c.pc ∧ c.pc ≤ 216 → c.l "nd" ≤ 3
-  rmNd   : 207 ≤ c.pc ∧ c.pc ≤ 211 → c.l "wd" ≠ 0 → g "dstate" (c.l "nd") = 1 ∧ g "dhead" (c.l "nd") = 0
-  rmQ    : (207 ≤ c.pc ∧ c.pc ≤ 209) ∨ c.pc = 219 ∨ c.pc = 220 ∨ c.pc = 223 ∨ c.pc = 179 ∨ c.pc = 224 →
+  rmX    : c.pc = 206 ∨ c.pc = 207 ∨ c.pc = 209 → c.l "nx" = g "enext" (c.l "cur")
+  rmV    : c.pc = 207 → c.l "prev" = 0
+  rmW    : c.pc = 209 → c.l "prev" ≠ 0
+  rmU    : c.pc = 208 ∨ c.pc = 210 → g "enode" (c.l "cur") ≠ 0
+  rmL    : c.pc = 212 ∨ c.pc = 217 → c.l "c" = g "nlink" (c.l "nd")
+  rmL3   : c.pc = 220 → c.l "c" = g "nlink" (c.l "p")
+  ndnz   : 211 ≤ c.pc ∧ c.pc ≤ 223 → c.l "nd" ≠ 0
+  ndb    : 211 ≤ c.pc ∧ c.pc ≤ 220 → c.l "nd" ≤ 3
+  rmNd   : 211 ≤ c.pc ∧ c.pc ≤ 215 → c.l "wd" ≠ 0 → g "dstate" (c.l "nd") = 1 ∧ g "dhead" (c.l "nd") = 0
+  rmQ    : (211 ≤ c.pc ∧ c.pc ≤ 213) ∨ c.pc = 223 ∨ c.pc = 224 ∨ c.pc = 227 ∨ c.pc = 183 ∨ c.pc = 228 →
              c.l "nd" ≠ 0 → c.l "wd" = 0 → g "dstate" (c.l "nd") = 0
-  rmR    : (212 ≤ c.pc ∧ c.pc ≤ 220) ∨ c.pc = 223 ∨ c.pc = 179 ∨ c.pc = 224 →
+  rmR    : (216 ≤ c.pc ∧ c.pc ≤ 224) ∨ c.pc = 227 ∨ c.pc = 183 ∨ c.pc = 228 →
              c.l "nd" ≠ 0 → c.l "wd" ≠ 0 → g "dstate" (c.l "nd") = 2
-  rmPp   : c.pc = 211 → c.l "p" = g "parent" (c.l "nd")
-  pnz    : c.pc = 215 ∨ c.pc = 216 → c.l "p" ≠ 0
-  rmEn   : c.pc = 220 → c.l "nd" = 0 → c.l "er" ≠ 0
-  rmZ    : c.pc = 237 → c.l "nd" = 0 → c.l "cur" = 0
-  nxN    : 257 ≤ c.pc ∧ c.pc ≤ 262 → c.l "cur" ≠ 0
+  rmPp   : c.pc = 215 → c.l "p" = g "parent" (c.l "nd")
+  pnz    : c.pc = 219 ∨ c.pc = 220 → c.l "p" ≠ 0
+  rmEn   : c.pc = 224 → c.l "nd" = 0 → c.l "er" ≠ 0
+  rmZ    : c.pc = 241 → c.l "nd" = 0 → c.l "cur" = 0
+  nxN    : 261 ≤ c.pc ∧ c.pc ≤ 266 → c.l "cur" ≠ 0
   lkZ    : (65 ≤ c.pc ∧ c.pc ≤ 71) ∨ c.pc = 74 → c.l "x" = 0
-  inZ    : (103 ≤ c.pc ∧ c.pc ≤ 109) ∨ c.pc = 112 ∨ (115 ≤ c.pc ∧ c.pc ≤ 142) ∨ c.pc = 156 ∨ c.pc = 157 →
+  inZ    : (104 ≤ c.pc ∧ c.pc ≤ 110) ∨ c.pc = 113 ∨ (116 ≤ c.pc ∧ c.pc ≤ 146) ∨ c.pc = 160 ∨ c.pc = 161 →
              c.l "x2" = 0
-  nx0    : c.pc = 254 → c.l "best" = 0
-  cnz    : (180 ≤ c.pc ∧ c.pc ≤ 222) ∨ c.pc = 238 → c.l "cur" ≠ 0
-  x2nz   : 145 ≤ c.pc ∧ c.pc ≤ 151 → c.l "x2" ≠ 0
-  ndp    : 226 ≤ c.pc ∧ c.pc ≤ 235 → c.l "nd" ≠ 0
-  paP    : c.pc = 328 ∨ c.pc = 329 → c.l "p" = g "parent" (c.l "x")
-  ppz    : c.pc = 329 ∨ (333 ≤ c.pc ∧ c.pc ≤ 338) ∨ (365 ≤ c.pc ∧ c.pc ≤ 370) → c.l "p" ≠ 0
-  orZ    : 357 ≤ c.pc ∧ c.pc ≤ 360 → c.l "p" = 0
-  orK    : c.pc = 359 → c.l "k" = 0 → ∀ y, y < 4 → g "parent" y ≠ c.l "x"
-  orA    : c.pc = 360 ∨ c.pc = 361 → g "dstate" (c.l "x") = 2 ∧ ∀ y, y < 4 → g "parent" y ≠ c.l "x"
-  orB    : c.pc = 361 → g "parent" (c.l "x") = 0
+  nx0    : c.pc = 258 → c.l "best" = 0
+  cnz    : (184 ≤ c.pc ∧ c.pc ≤ 226) ∨ c.pc = 242 → c.l "cur" ≠ 0
+  x2nz   : 149 ≤ c.pc ∧ c.pc ≤ 155 → c.l "x2" ≠ 0
+  ndp    : 230 ≤ c.pc ∧ c.pc ≤ 239 → c.l "nd" ≠ 0
+  paP    : c.pc = 332 ∨ c.pc = 333 → c.l "p" = g "parent" (c.l "x")
+  ppz    : c.pc = 333 ∨ (337 ≤ c.pc ∧ c.pc ≤ 342) ∨ (369 ≤ c.pc ∧ c.pc ≤ 374) → c.l "p" ≠ 0
+  orZ    : 361 ≤ c.pc ∧ c.pc ≤ 364 → c.l "p" = 0
+  orK    : c.pc = 363 → c.l "k" = 0 → ∀ y, y < 4 → g "parent" y ≠ c.l "x"
+  orA    : c.pc = 364 ∨ c.pc = 365 → g "dstate" (c.l "x") = 2 ∧ ∀ y, y < 4 → g "parent" y ≠ c.l "x"
+  orB    : c.pc = 365 → g "parent" (c.l "x") = 0
 
 /-- The successor relation of a directory's list. -/
 abbrev Nx (g : Store) (a b : Nat) : Prop := g "enext" a = b
@@ -360,31 +366,31 @@ structure CurOK (g : Store) (L : Nat → List Nat) (c : Cpu) : Prop where
   lkF  : c.pc = 72 ∨ c.pc = 73 → Found g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "x")
   lkR  : c.pc = 76 → Found g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "x") ∨
            (c.l "x" = 0 ∧ Free g (L (c.l "d")) (c.l "nm"))
-  inS  : c.pc = 102 ∨ c.pc = 113 →
+  inS  : c.pc = 103 ∨ c.pc = 114 →
            (c.l "x2" = 0 ∧ Scan g (L (c.l "d")) (c.l "cur") (c.l "nm")) ∨
              Found g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "x2")
-  inC  : (103 ≤ c.pc ∧ c.pc ≤ 108) ∨ c.pc = 112 →
+  inC  : (104 ≤ c.pc ∧ c.pc ≤ 109) ∨ c.pc = 113 →
            c.l "x2" = 0 ∧ Scan g (L (c.l "d")) (c.l "cur") (c.l "nm") ∧ c.l "cur" ≠ 0
-  inX  : c.pc = 109 → c.l "x2" = 0 ∧ c.l "cur" ∈ L (c.l "d")
-  inF  : c.pc = 110 ∨ c.pc = 111 → Found g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "x2")
-  inR  : c.pc = 114 → Found g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "x2") ∨
+  inX  : c.pc = 110 → c.l "x2" = 0 ∧ c.l "cur" ∈ L (c.l "d")
+  inF  : c.pc = 111 ∨ c.pc = 112 → Found g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "x2")
+  inR  : c.pc = 115 → Found g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "x2") ∨
            (c.l "x2" = 0 ∧ Free g (L (c.l "d")) (c.l "nm"))
-  inA  : (115 ≤ c.pc ∧ c.pc ≤ 127) ∨ c.pc = 141 → c.l "x2" = 0 ∧ Free g (L (c.l "d")) (c.l "nm")
-  inD  : (128 ≤ c.pc ∧ c.pc ≤ 140) ∨ c.pc = 142 ∨ c.pc = 143 → c.l "x2" = 0 → c.l "er" = 0 →
+  inA  : (116 ≤ c.pc ∧ c.pc ≤ 129) ∨ c.pc = 143 ∨ c.pc = 145 → c.l "x2" = 0 ∧ Free g (L (c.l "d")) (c.l "nm")
+  inD  : (130 ≤ c.pc ∧ c.pc ≤ 142) ∨ c.pc = 144 ∨ c.pc = 146 ∨ c.pc = 147 → c.l "x2" = 0 → c.l "er" = 0 →
            c.l "e" ∈ L (c.l "d") ∧ g "ename" (c.l "e") = c.l "nm" ∧ g "enode" (c.l "e") = c.l "x"
-  inB  : c.pc = 143 → c.l "x2" ≠ 0 → Found g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "x2")
-  inG  : c.pc = 142 ∨ c.pc = 143 → c.l "x2" = 0 → c.l "er" ≠ 0 → Free g (L (c.l "d")) (c.l "nm")
-  rmS  : c.pc = 179 ∨ c.pc = 223 → c.l "nd" = 0 ∧ c.l "er" = 0 →
+  inB  : c.pc = 147 → c.l "x2" ≠ 0 → Found g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "x2")
+  inG  : c.pc = 144 ∨ c.pc = 146 ∨ c.pc = 147 → c.l "x2" = 0 → c.l "er" ≠ 0 → Free g (L (c.l "d")) (c.l "nm")
+  rmS  : c.pc = 183 ∨ c.pc = 227 → c.l "nd" = 0 ∧ c.l "er" = 0 →
            ScanP g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "prev")
-  rmC  : (180 ≤ c.pc ∧ c.pc ≤ 203) ∨ c.pc = 205 ∨ c.pc = 221 →
+  rmC  : (184 ≤ c.pc ∧ c.pc ≤ 207) ∨ c.pc = 209 ∨ c.pc = 225 →
            ScanP g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "prev") ∧ c.l "cur" ≠ 0
-  rmT  : c.pc = 222 → Scan g (L (c.l "d")) (c.l "cur") (c.l "nm") ∧ c.l "cur" ≠ 0 ∧ c.l "prev" = c.l "cur"
-  rmG  : c.pc = 204 ∨ (206 ≤ c.pc ∧ c.pc ≤ 219) ∨
-           ((c.pc = 220 ∨ c.pc = 223 ∨ c.pc = 179 ∨ c.pc = 224) ∧ c.l "nd" ≠ 0) ∨
-           (c.pc = 224 ∧ c.l "er" = 0) → Free g (L (c.l "d")) (c.l "nm")
-  nxC  : 256 ≤ c.pc ∧ c.pc ≤ 263 → c.l "cur" = 0 ∨ c.l "cur" ∈ L (c.l "d")
-  nxB  : 255 ≤ c.pc ∧ c.pc ≤ 267 → c.l "best" = 0 ∨ c.l "best" ∈ L (c.l "d")
-  nxU  : c.pc = 265 → c.l "best" ∈ L (c.l "d")
+  rmT  : c.pc = 226 → Scan g (L (c.l "d")) (c.l "cur") (c.l "nm") ∧ c.l "cur" ≠ 0 ∧ c.l "prev" = c.l "cur"
+  rmG  : c.pc = 208 ∨ (210 ≤ c.pc ∧ c.pc ≤ 223) ∨
+           ((c.pc = 224 ∨ c.pc = 227 ∨ c.pc = 183 ∨ c.pc = 228) ∧ c.l "nd" ≠ 0) ∨
+           (c.pc = 228 ∧ c.l "er" = 0) → Free g (L (c.l "d")) (c.l "nm")
+  nxC  : 260 ≤ c.pc ∧ c.pc ≤ 267 → c.l "cur" = 0 ∨ c.l "cur" ∈ L (c.l "d")
+  nxB  : 259 ≤ c.pc ∧ c.pc ≤ 271 → c.l "best" = 0 ∨ c.l "best" ∈ L (c.l "d")
+  nxU  : c.pc = 269 → c.l "best" ∈ L (c.l "d")
 
 /-- A node that is no directory has no parent word and is no node's
 parent. -/
@@ -507,6 +513,18 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
   inLv := fun hp => by
     obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
     simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inLv hp
+  inNl := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inNl hp
+  inOk := fun hp a1 => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inOk hp a1
+  inGe2 := fun hp a1 => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inGe2 hp a1
+  inUn := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inUn hp
   inDd := fun hp => by
     obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
     simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inDd hp
@@ -1088,7 +1106,7 @@ set_option hygiene false in
 macro "kfacts" : tactic =>
   `(tactic| (have hk := h.cpu k
              have hidk := h.ids k
-             obtain ⟨c_cur, c_me, c_self, c_lp, c_holdsH, c_holdsT, c_dh, c_h0, c_hvnz, c_hvb, c_k2, c_x3, c_x9, c_xnz, c_hd8, c_hd7, c_hd9, c_xv, c_xb, c_xc, c_e83, c_eb, c_hasS, c_blankW, c_er0, c_lk0, c_lkK, c_lkY, c_lkN, c_lkO, c_in0, c_inK, c_inY, c_inN, c_inO, c_inDs, c_inLv, c_inDd, c_inRf, c_inM, c_cx, c_inE, c_inH, c_inL, c_dsx, c_fr, c_s0, c_s1, c_inC3, c_rm0, c_rmP, c_rmK, c_rmY, c_rmN, c_rmO, c_rmVx, c_rmDs, c_rmA, c_rmB, c_rmF, c_rmLv, c_rmNx, c_rmChk, c_rmOk, c_rmX, c_rmV, c_rmW, c_rmU, c_rmL, c_rmL3, c_ndnz, c_ndb, c_rmNd, c_rmQ, c_rmR, c_rmPp, c_pnz, c_rmEn, c_rmZ, c_nxN, c_lkZ, c_inZ, c_nx0, c_cnz, c_x2nz, c_ndp, c_paP, c_ppz, c_orZ, c_orK, c_orA, c_orB⟩ := hk))
+             obtain ⟨c_cur, c_me, c_self, c_lp, c_holdsH, c_holdsT, c_dh, c_h0, c_hvnz, c_hvb, c_k2, c_x3, c_x9, c_xnz, c_hd8, c_hd7, c_hd9, c_xv, c_xb, c_xc, c_e83, c_eb, c_hasS, c_blankW, c_er0, c_lk0, c_lkK, c_lkY, c_lkN, c_lkO, c_in0, c_inK, c_inY, c_inN, c_inO, c_inDs, c_inLv, c_inNl, c_inOk, c_inGe2, c_inUn, c_inDd, c_inRf, c_inM, c_cx, c_inE, c_inH, c_inL, c_dsx, c_fr, c_s0, c_s1, c_inC3, c_rm0, c_rmP, c_rmK, c_rmY, c_rmN, c_rmO, c_rmVx, c_rmDs, c_rmA, c_rmB, c_rmF, c_rmLv, c_rmNx, c_rmChk, c_rmOk, c_rmX, c_rmV, c_rmW, c_rmU, c_rmL, c_rmL3, c_ndnz, c_ndb, c_rmNd, c_rmQ, c_rmR, c_rmPp, c_pnz, c_rmEn, c_rmZ, c_nxN, c_lkZ, c_inZ, c_nx0, c_cnz, c_x2nz, c_ndp, c_paP, c_ppz, c_orZ, c_orK, c_orA, c_orB⟩ := hk))
 
 set_option hygiene false in
 /-- The stepping CPU's clauses at the new pc, from those at the old. -/
@@ -1332,7 +1350,7 @@ macro "mboot " hp:ident : tactic =>
 /-! ## The stores of a section -/
 
 /-- A CPU's place after the insert's push. -/
-theorem CurOK.at128 {g : Store} {L : Nat → List Nat} {c : Cpu} (hp : c.pc = 128)
+theorem CurOK.at130 {g : Store} {L : Nat → List Nat} {c : Cpu} (hp : c.pc = 130)
     (h : c.l "e" ∈ L (c.l "d") ∧ g "ename" (c.l "e") = c.l "nm" ∧ g "enode" (c.l "e") = c.l "x") :
     CurOK g L c := by
   constructor
@@ -1341,7 +1359,7 @@ theorem CurOK.at128 {g : Store} {L : Nat → List Nat} {c : Cpu} (hp : c.pc = 12
   all_goals (intro hh; exfalso; omega)
 
 /-- A CPU's place after the remove's unlink. -/
-theorem CurOK.atU {g : Store} {L : Nat → List Nat} {c : Cpu} (hp : c.pc = 204 ∨ c.pc = 206)
+theorem CurOK.atU {g : Store} {L : Nat → List Nat} {c : Cpu} (hp : c.pc = 208 ∨ c.pc = 210)
     (h1 : ∀ d, c.l "cur" ∉ L d) (h2 : Free g (L (c.l "d")) (c.l "nm")) : CurOK g L c := by
   have hh : has c = c.l "cur" := by rcases hp with hp | hp <;> simp [has, hasE, hasC, hp]
   constructor

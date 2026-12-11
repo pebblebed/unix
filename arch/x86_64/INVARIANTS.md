@@ -2853,13 +2853,23 @@ establishes is taken as an axiom by everything that runs after it.
     publishes its name and never after; release and the unmount free
     the text with the node; readlink copies at most n bytes of it and
     sets the atime under the node's lock; getattr answers 8 blocks
-    for a text of TMPFS_SHORT_LINK bytes or more. link refuses a
-    directory (EPERM), a node of another tmpfs or filesystem (EXDEV)
-    and a node whose nlink reads 0 (ENOENT, one load before the
-    insert), charges one name to `charged` below `nlimit` (at the
-    limit a name that is there is EEXIST, else ENOSPC), counts it in
-    the node's `xnames` before the insert, and hands the insert the
-    node, kd 0; where no name was made one of xnames is given back.
+    for a text of TMPFS_SHORT_LINK bytes or more. tmpfs_dir_insert's
+    `nw` obligation (PEB-1105): tmpfs_make passes nw 1
+    (files/tmpfs.c:540) only for a node returned by node_new
+    (files/tmpfs.c:507; node_new's kmalloc and field initialization at
+    :299-327 store no pointer to the node outside its return value,
+    :508-539 between node_new and the insert never publish n, and
+    hand_out(n) runs only at :543 after a successful insert), so no
+    other thread can reach n until the insert publishes it; tmpfs_link
+    passes nw 0 (files/tmpfs.c:622). link refuses a directory (EPERM)
+    and a node of another tmpfs or filesystem (EXDEV), charges one name
+    to `charged` below `nlimit` (at the limit a name that is there is
+    EEXIST, else ENOSPC), counts it in the node's `xnames` before the
+    insert, and hands the insert the node with kd 0 and nw 0 (no
+    unlocked nlink read: tmpfs_dir_insert refuses a node whose nlink is
+    0 under tf->lock with ERR(ENOENT)); where no name was made,
+    :632-635 free e and give back one of xnames via xname_giveback on
+    the same undo path as a removed directory.
     tmpfs_unlinked gives one of the removed node's xnames back, if it
     has one, before putting the name's reference; release gives back
     what is left of them. So every link's charge is taken out of

@@ -10,8 +10,8 @@
  * the record of the greatest cookie below a position; the root,
  * parent and orphan; the proofs (tmpfs_dir_inv, tmpfs_dir_step,
  * tmpfs_dir_thm: name_mutex, dir_list, vnode_count, named_live,
- * get_live, lookup_sees, insert_sees, remove_sees, link_count,
- * record_once, freed_unnamed, and tmpfs_dir_tso, the same under
+ * get_live, lookup_sees, insert_sees, link_unnamed, remove_sees,
+ * link_count, record_once, freed_unnamed, and tmpfs_dir_tso, the same under
  * x86-TSO: the program has no plain store) and the printer that
  * produced this text. The lock is the adaptive lock through its
  * specification (concurrency/adaptive_spec.lean); a name's bytes,
@@ -25,7 +25,7 @@
 #include "files/tmpfs_prims.h"
 
 struct vnode * tmpfs_dir_lookup(struct tmpfs *tf, struct vnode *d, const char *name, uint64_t len);
-struct vnode * tmpfs_dir_insert(struct tmpfs *tf, struct vnode *d, struct tmpfs_ent *e, struct vnode *x, uint64_t kd, const char *name, uint64_t len, uint64_t *err);
+struct vnode * tmpfs_dir_insert(struct tmpfs *tf, struct vnode *d, struct tmpfs_ent *e, struct vnode *x, uint64_t kd, uint64_t nw, const char *name, uint64_t len, uint64_t *err);
 struct tmpfs_ent * tmpfs_dir_remove(struct tmpfs *tf, struct vnode *d, uint64_t wd, const char *name, uint64_t len, uint64_t *err);
 uint64_t tmpfs_dir_next(struct tmpfs *tf, struct vnode *d, uint64_t pos, struct kdirent *out);
 void tmpfs_dir_root(struct tmpfs *tf, struct vnode *x);
@@ -53,13 +53,14 @@ struct vnode * tmpfs_dir_lookup(struct tmpfs *tf, struct vnode *d, const char *n
     return x;
 }
 
-struct vnode * tmpfs_dir_insert(struct tmpfs *tf, struct vnode *d, struct tmpfs_ent *e, struct vnode *x, uint64_t kd, const char *name, uint64_t len, uint64_t *err)
+struct vnode * tmpfs_dir_insert(struct tmpfs *tf, struct vnode *d, struct tmpfs_ent *e, struct vnode *x, uint64_t kd, uint64_t nw, const char *name, uint64_t len, uint64_t *err)
 {
     uint64_t ok;
     uint64_t er;
     struct vnode *x2;
     struct tmpfs_ent *cur;
     uint64_t ds;
+    uint64_t nl;
     uint64_t c;
     struct tmpfs_ent *nx;
     er = 0;
@@ -78,28 +79,32 @@ struct vnode * tmpfs_dir_insert(struct tmpfs *tf, struct vnode *d, struct tmpfs_
     if (x2 == NULL) {
         ds = __atomic_load_n(&tmpfs_nd(d)->state, __ATOMIC_ACQUIRE);
         if (ds == TMPFS_LIVE) {
-            tmpfs_ent_name(e, name, len);
-            c = __atomic_load_n(&tmpfs_nd(d)->dir.nextc, __ATOMIC_ACQUIRE);
-            (void)__atomic_exchange_n(&tmpfs_nd(d)->dir.nextc, c + 1, __ATOMIC_ACQ_REL);
-            (void)__atomic_exchange_n(&e->cookie, c, __ATOMIC_ACQ_REL);
-            vnode_get(x);
-            c = __atomic_load_n(&x->nlink, __ATOMIC_ACQUIRE);
-            (void)__atomic_exchange_n(&x->nlink, c + 1, __ATOMIC_ACQ_REL);
-            (void)__atomic_exchange_n(&e->node, x, __ATOMIC_ACQ_REL);
-            nx = __atomic_load_n(&tmpfs_nd(d)->dir.head, __ATOMIC_ACQUIRE);
-            (void)__atomic_exchange_n(&e->next, nx, __ATOMIC_ACQ_REL);
-            (void)__atomic_exchange_n(&tmpfs_nd(d)->dir.head, e, __ATOMIC_ACQ_REL);
-            if (kd != 0) {
-                ds = __atomic_load_n(&tmpfs_nd(x)->state, __ATOMIC_ACQUIRE);
-                if (ds == 0) {
-                    c = __atomic_load_n(&x->nlink, __ATOMIC_ACQUIRE);
-                    (void)__atomic_exchange_n(&x->nlink, c + 1, __ATOMIC_ACQ_REL);
-                    (void)__atomic_exchange_n(&tmpfs_nd(x)->state, TMPFS_LIVE, __ATOMIC_ACQ_REL);
-                    vnode_get(d);
-                    c = __atomic_load_n(&d->nlink, __ATOMIC_ACQUIRE);
-                    (void)__atomic_exchange_n(&d->nlink, c + 1, __ATOMIC_ACQ_REL);
-                    (void)__atomic_exchange_n(&tmpfs_nd(x)->parent, d, __ATOMIC_ACQ_REL);
+            nl = __atomic_load_n(&x->nlink, __ATOMIC_ACQUIRE);
+            if (nw != 0 || nl != 0) {
+                tmpfs_ent_name(e, name, len);
+                c = __atomic_load_n(&tmpfs_nd(d)->dir.nextc, __ATOMIC_ACQUIRE);
+                (void)__atomic_exchange_n(&tmpfs_nd(d)->dir.nextc, c + 1, __ATOMIC_ACQ_REL);
+                (void)__atomic_exchange_n(&e->cookie, c, __ATOMIC_ACQ_REL);
+                vnode_get(x);
+                (void)__atomic_exchange_n(&x->nlink, nl + 1, __ATOMIC_ACQ_REL);
+                (void)__atomic_exchange_n(&e->node, x, __ATOMIC_ACQ_REL);
+                nx = __atomic_load_n(&tmpfs_nd(d)->dir.head, __ATOMIC_ACQUIRE);
+                (void)__atomic_exchange_n(&e->next, nx, __ATOMIC_ACQ_REL);
+                (void)__atomic_exchange_n(&tmpfs_nd(d)->dir.head, e, __ATOMIC_ACQ_REL);
+                if (kd != 0) {
+                    ds = __atomic_load_n(&tmpfs_nd(x)->state, __ATOMIC_ACQUIRE);
+                    if (ds == 0) {
+                        c = __atomic_load_n(&x->nlink, __ATOMIC_ACQUIRE);
+                        (void)__atomic_exchange_n(&x->nlink, c + 1, __ATOMIC_ACQ_REL);
+                        (void)__atomic_exchange_n(&tmpfs_nd(x)->state, TMPFS_LIVE, __ATOMIC_ACQ_REL);
+                        vnode_get(d);
+                        c = __atomic_load_n(&d->nlink, __ATOMIC_ACQUIRE);
+                        (void)__atomic_exchange_n(&d->nlink, c + 1, __ATOMIC_ACQ_REL);
+                        (void)__atomic_exchange_n(&tmpfs_nd(x)->parent, d, __ATOMIC_ACQ_REL);
+                    }
                 }
+            } else {
+                er = ERR(ENOENT);
             }
         } else {
             er = ERR(ENOENT);

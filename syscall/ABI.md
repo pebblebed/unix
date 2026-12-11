@@ -1216,10 +1216,13 @@ bodies):
                        new pointer is EFAULT where Linux answers
                        the old path's walk first; a path of 256
                        bytes or more ENAMETOOLONG (PATH_MAX_KERNEL;
-                       Linux's is 4096); the count of names is read
-                       before the insert with no lock, so a link
-                       racing a node's last unlink can name it
-                       again where Linux answers ENOENT
+                       Linux's is 4096); at a full nr_inodes limit
+                       the name charge runs before the insert, so
+                       linking an unlinked node (nlink 0, via
+                       AT_EMPTY_PATH) to a free name answers ENOSPC
+                       where Linux answers ENOENT (EEXIST for an
+                       existing name still precedes ENOSPC; pinned
+                       as a "d: " line in user/t_tmplink.c)
     symlink       88   see symlinkat, with AT_FDCWD
     symlinkat    266   a new symbolic link (w2f): its text, the
                        target's bytes, never read as a path here
