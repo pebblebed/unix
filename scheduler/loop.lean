@@ -192,6 +192,17 @@ def pick : Stmt :=
                   .skip))
           .skip)))))
 
+/-- `lw = sched_pick_limit(cur, idl, st)`: the worst level this pass
+may pick at (Linear PEB-726). A thread that stays runnable and is
+not idle gives its CPU up only to a thread of its own level or a
+better one; a thread that blocks, and the idle thread, to any. Here
+the call has NO instruction: the pick below is "any thread, or
+none", which every limit refines, so this program and its proofs
+are as they were. The real body (scheduler/runqueue3.lean, `limit`)
+stands in the call in scheduler/whole4.lean, the loop the kernel
+runs, where the pick's scan reads the limit. -/
+def limit : Stmt := .call "lw = sched_pick_limit(cur, idl, st)" .skip
+
 /-- The selection: round 0 is this CPU's pinned queue, round 1 its
 stealable queue, and, only when idle, rounds 2.. the other CPUs'
 stealable queues from the neighbour on. One pick per round until one
@@ -205,7 +216,7 @@ def select : Stmt :=
   (.seq (.assign "off" (.lit 1))
   (.seq (.assign "rnd" (.lit 0))
         (.«while» (.lt (.var "rnd") (.var "lim"))
-          (.seq (.ite (.eq (.var "next") cNONE) (.call "next = sched_pick(q)" pick) .skip)
+          (.seq (.ite (.eq (.var "next") cNONE) (.call "next = sched_pick(q, lw)" pick) .skip)
           (.seq (.assign "rnd" (.add (.var "rnd") (.lit 1)))
                 (.ite (.eq (.var "rnd") (.lit 1))
                   (.assign "q" (.var "me"))
@@ -242,6 +253,7 @@ def schedule (entry : Nat) : Stmt :=
   (.seq (.load "cur" (curOf (.var "me")))
   (.seq (.load "idl" (idleOf (.var "me")))
   (.seq (.call "wakelist_drain()" (drain entry))
+  (.seq limit
   (.seq select
   (.seq (.ite (.eq (.var "next") cNONE)
           (.seq (.assign "keep" (.lit 0))
@@ -261,7 +273,7 @@ def schedule (entry : Nat) : Stmt :=
           (.seq (.store (sliceOf (.var "me")) cSLICE)
           (.seq (.switch (.var "cur") (.var "next"))
                 (.call "sched_finish()" finish)))))))
-          .skip)))))))
+          .skip))))))))
 
 /-- The body of the forever loop: pick yield or block (idle never
 blocks; a blocker may record a sleep-queue lock), then schedule. -/

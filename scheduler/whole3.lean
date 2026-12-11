@@ -91,7 +91,51 @@ open Scheduler.Whole (Stmt.ren Stmt.recall renE renP pushR wheadOf wnextOf)
 /-! ## The bodies -/
 
 def enqueueR : Stmt := Stmt.ren renE id Scheduler.RunQueue2.enqueue
-def pickR : Stmt := Stmt.ren renP id Scheduler.RunQueue2.pick
+
+/-- The pop of this loop: scheduler/runqueue2.lean's `take` made
+able to stop at a limit, as the kernel's does since Linear PEB-726
+(scheduler/runqueue3.lean, `take`: levels 0 to `lw`). This loop has
+no levels of its own to compute a limit from (an enqueue's level is
+chosen), so the limit is chosen too, any of the four, in the place
+of the second family's `t = THREAD_NONE` before the scan: no pc of
+this program moved. That store is dead here: the scan always looks
+at level 0 and loads `t`. With every choice the last level this is
+the second family's pop; with any other it is what a pass of the
+loop the kernel runs does when the thread it would take the CPU
+from stays runnable, and that loop refines this one
+(scheduler/whole4_r.lean). -/
+def takeL : Stmt := Scheduler.RunQueue2.seqs [
+  .assign "p" (.lit 0),
+  .choose "lw" (.lit Scheduler.RunQueue2.NPRIO),
+  .«while» (.and (.lt (.var "p") (.lit Scheduler.RunQueue2.NPRIO))
+                 (.lt (.var "p") (.add (.var "lw") (.lit 1))))
+    (Scheduler.RunQueue2.seqs [
+      .assign "i" (Scheduler.RunQueue2.idx (.var "q") (.var "p")),
+      .load "t" (Scheduler.RunQueue2.qheadAt (.var "i")),
+      .ite (.ne (.var "t") Scheduler.RunQueue2.cNONE)
+        (.seq (.assign "lvl" (.var "p")) (.assign "p" (.lit Scheduler.RunQueue2.NPRIO)))
+        (.assign "p" (.add (.var "p") (.lit 1)))]),
+  .ite (.ne (.var "t") Scheduler.RunQueue2.cNONE)
+    (Scheduler.RunQueue2.seqs [
+      .load "nx" (Scheduler.RunQueue2.qnextOf (.var "t")),
+      .store (Scheduler.RunQueue2.qheadAt (.var "i")) (.var "nx"),
+      .ite (.ne (.var "nx") Scheduler.RunQueue2.cNONE)
+        (.store (Scheduler.RunQueue2.qprevOf (.var "nx")) Scheduler.RunQueue2.cNONE) .skip,
+      .store (Scheduler.RunQueue2.qofOf (.var "t")) (.lit 0)])
+    .skip]
+
+/-- The pick with that pop: the second family's, word for word,
+around it. -/
+def pickL : Stmt := Scheduler.RunQueue2.seqs [
+  .call "corelock_acquire(RQ_LOCK(q))" Scheduler.RunQueue2.acquire,
+  .call "t = runqueue_take(q, lw)" takeL,
+  .ite (.ne (.var "t") Scheduler.RunQueue2.cNONE)
+    (.cas "old" (Scheduler.RunQueue2.stateOf (.var "t"))
+      (.lit Scheduler.RunQueue2.RUNNABLE) (.lit Scheduler.RunQueue2.RUNNING))
+    .skip,
+  .call "corelock_release(RQ_LOCK(q))" Scheduler.RunQueue2.release]
+
+def pickR : Stmt := Stmt.ren renP id pickL
 
 /-- `sched_enqueue_home(x)`: the trusted glue's choice of queue and
 level (scheduler/sched.c), then the real enqueue. -/
@@ -150,7 +194,7 @@ def arrive : Stmt :=
 /-- The real bodies, by the call's text (scheduler/whole.lean,
 `bodies`). -/
 def bodies (txt : String) (b : Stmt) : Stmt :=
-  if txt = "next = sched_pick(q)" then pickR
+  if txt = "next = sched_pick(q, lw)" then pickR
   else if txt = "sched_enqueue_home(t)" then arrive
   else if txt = "sched_enqueue_home(p)" then enqueueHome "p"
   else if txt = "wakelist_drain()" then .seq b drainR
@@ -308,8 +352,8 @@ def progL : List Instr :=
     .load "ps" (Ref.at "lk_owner" (.var "q")),   -- 134
     .jmp 132,   -- 135
     .assign "pp" (.lit 0),   -- 136
-    .assign "next" (.sym "THREAD_NONE" 0),   -- 137
-    .br (.lt (.var "pp") (.lit 4)) 147,   -- 138
+    .choose "lw" (.lit 4),   -- 137
+    .br (.and (.lt (.var "pp") (.lit 4)) (.lt (.var "pp") (.add (.var "lw") (.lit 1)))) 147,   -- 138
     .assign "pi" (.add (.mul (.var "q") (.lit 4)) (.var "pp")),   -- 139
     .load "next" (Ref.at "qhead" (.var "pi")),   -- 140
     .br (.ne (.var "next") (.sym "THREAD_NONE" 0)) 145,   -- 141

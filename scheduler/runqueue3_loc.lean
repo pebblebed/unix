@@ -1126,6 +1126,13 @@ theorem inv_pc188 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
 theorem inv_pc189 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 189) : Inv (step prog s k v) := by
   have e : step prog s k v =
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 190, l := upd (s.cpu k).l "lw" (if v < 4 then v else 0) } } := by
+    step_simp hp <;> rfl
+  rw [e]; local_step k h hp
+
+theorem inv_pc190 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 190) : Inv (step prog s k v) := by
+  have e : step prog s k v =
       { s with cpu := upd s.cpu k { s.cpu k with pc := 0 } } := by
     step_simp hp
   rw [e]; local_step k h hp
@@ -1163,18 +1170,27 @@ theorem inv_pc27 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
 
 theorem inv_pc28 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hp : (s.cpu k).pc = 28) : Inv (step prog s k v) := by
-  by_cases hc : (s.cpu k).l "p" < 4
-  · have e : step prog s k v =
+  -- The scan goes on while the level is one of the queue's four and
+  -- no worse than the limit `lw`; what the invariant keeps of it is
+  -- the first alone (the limit only ends the scan sooner).
+  by_cases hc : (s.cpu k).l "p" < 4 ∧ (s.cpu k).l "p" < (s.cpu k).l "lw" + 1
+  · have hc4 := hc.1
+    have e : step prog s k v =
         { s with cpu := upd s.cpu k { s.cpu k with pc := 29 } } := by
-      step_simp hp <;> simp [hc]
-    rw [e]; local_step1' k h hp hc
+      step_simp hp <;> simp [hc.1, hc.2]
+    rw [e]; local_step1' k h hp hc4
     rename_i hf
     rcases hf with a | a
     · exact a
     · omega
   · have e : step prog s k v =
         { s with cpu := upd s.cpu k { s.cpu k with pc := 37 } } := by
-      step_simp hp <;> simp [hc]
+      have hc' : ¬ ((s.cpu k).l "p" < 4) ∨ ¬ ((s.cpu k).l "p" < (s.cpu k).l "lw" + 1) := by
+        by_cases h4 : (s.cpu k).l "p" < 4
+        · exact Or.inr (fun h' => hc ⟨h4, h'⟩)
+        · exact Or.inl h4
+      rcases hc' with h' | h' <;>
+        simp [step, prog_eq, hp, execInstr, Expr.eval, Cond.eval, Ref.at, h']
     rw [e]; local_step1' k h hp hc
     rename_i hf
     rcases hf with a | a

@@ -80,7 +80,7 @@ theorem list_frame {s s' : Sys n} {Q Q' : Nat → List Nat} (hQ : QOK s Q) (hQ' 
 /-- The instructions that write no head word and no link word. -/
 private def listPcs : List Nat := [39, 118, 120, 126, 130, 134, 174, 178, 182]
 
-private theorem quiet_tbl : allPcs prog 190 listPcs.contains
+private theorem quiet_tbl : allPcs prog 191 listPcs.contains
     (fun _ i => i.keepsW "qhead" && i.keepsW "qnext") = true := by decide +kernel
 
 /-- **What a step does to the lists.** `Q'` is the lists of the
@@ -309,7 +309,7 @@ theorem q_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) {Q Q' : Nat → Lis
   · have hm' := hm
     simp only [listPcs, List.mem_cons, List.not_mem_nil, or_false, not_or] at hm'
     have all : ∀ j, Q' j = Q j := by
-      by_cases bound : (s.cpu k).pc < 190
+      by_cases bound : (s.cpu k).pc < 191
       · obtain ⟨i, hi, chk⟩ := allPcs_get quiet_tbl bound (by simpa using hm)
         simp only [Bool.and_eq_true] at chk
         exact fun j => list_frame hQ hQ' j
