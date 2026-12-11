@@ -1117,8 +1117,9 @@ What runs
   wake-list drain `DRAIN_BATCH`, APIC timers, interrupt threads),
   `clone`/`vfork`/COW `fork`/`execve`/signals, shared `mm` per address
   space (`proc/mm.c`), VFS with `initramfs`, writable `tmpfs` (files,
-  directories, hard/symlinks, `mount`/`umount`, `MS_RDONLY`,
-  constant-time unmount busy count), read-only FUSE, pipes,
+  directories, hard/symlinks with `linkat`'s `nlink == 0` refusal
+  proved under the name lock (`[PEB-1105]`), `mount`/`umount`,
+  `MS_RDONLY`, constant-time unmount busy count), read-only FUSE, pipes,
   `epoll`/`poll`/`select`, `eventfd`, `AF_UNIX` abstract sockets,
   TTY/serial/PS2 keyboard, ChaCha20 `getrandom` (`RDSEED`), and
   permanent runtime lock-order checking (`concurrency/lockorder.c`).

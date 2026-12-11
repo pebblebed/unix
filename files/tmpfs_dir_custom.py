@@ -4,24 +4,25 @@
 # @P is the pc).
 
 
-for _p in (76, 143, 224, 267, 312, 331, 363):
+for _p in (76, 147, 228, 271, 316, 335, 367):
     custom(_p)("mrel hp skip")
 
 # A section's store to a word the lists do not read, or to the
 # record in the holder's hand, which is in none.
-def off(pc, w, idx, val, rec=True, pre=""):
+def off(pc, w, idx, val, rec=True, pre="", ecl_tail=""):
     hd = '''
 have hhas : has (s.cpu k) = (s.cpu k).l "e" := by simp [has, hasE, hp]
 have he1 := (h.cpu k).eb (by omega)
 have heL : ∀ d, (s.cpu k).l "e" ∉ L d := by rw [← hhas]; exact (hC k).hasL (by rw [hhas]; omega)''' if rec else ""
     offp = "(fun _ => heL)" if rec else "(fun hw => absurd hw (by decide))"
+    ecl_line = f"(ecl hp) <;> ({ecl_tail})" if ecl_tail else "ecl hp"
     custom(pc)(f'''
 step_simp hp prog_eq
 obtain ⟨L, hT, hC⟩ := h.lst{hd}
 obtain ⟨hT', hfr⟩ := hT.off "{w}" {idx} {val} {offp} (by decide) (by decide)
 refine Inv.dirw h k _ "{w}" _ _ (by simp) rfl (by simp [heldP, hp]) (fun e => absurd e (by decide)) ?_ ?_ ?_
   (h.ox_mono k _ (by ehas hp)) ⟨L, hT', ?_, fun c _ => (hC c).hasL⟩
-· ecl hp
+· {ecl_line}
 · intro x hx
   rw [countBelow_set_other _ _ _ (by decide)]
   hvq hp
@@ -38,13 +39,15 @@ ND_ = '((s.cpu k).l "nd")'
 P_ = '((s.cpu k).l "p")'
 C1 = '((s.cpu k).l "c" + 1)'
 CM = '((s.cpu k).l "c" - 1)'
-off(117, "ename", E_, '((s.cpu k).l "nm")')
-off(119, "dnextc", D_, C1, rec=False)
-off(120, "ecookie", E_, '((s.cpu k).l "c")', rec=False)
-for _p in (123, 132, 305, 309):
+off(120, "ename", E_, '((s.cpu k).l "nm")')
+off(122, "dnextc", D_, C1, rec=False)
+off(123, "ecookie", E_, '((s.cpu k).l "c")', rec=False)
+off(125, "nlink", X_, '((s.cpu k).l "nl" + 1)', rec=False, pre="\n  have c1 := (h.cpu k).inNl (by omega)")
+for _p in (134, 309, 313):
     off(_p, "nlink", X_, C1, rec=False, pre="\n  have c1 := (h.cpu k).cx (by omega)")
-off(136, "nlink", D_, C1, rec=False, pre="\n  have c1 := (h.cpu k).inC3 hp")
-off(126, "enext", E_, '((s.cpu k).l "nx")')
+off(138, "nlink", D_, C1, rec=False, pre="\n  have c1 := (h.cpu k).inC3 hp",
+    ecl_tail="split <;> simp_all <;> omega")
+off(128, "enext", E_, '((s.cpu k).l "nx")')
 
 
 custom(0)("mboot hp")
@@ -64,11 +67,11 @@ by_cases hc : s.g "vcnt" ((s.cpu k).l "{x}") = (s.cpu k).l "ov"
   mq hp''')
 
 put((39, 42), "x", "xnz")
-put((147, 150), "x2", "x2nz")
-put((227, 230), "nd", "ndp")
-put((280, 283), "x", "xnz")
-put((334, 337), "p", "ppz")
-put((366, 369), "p", "ppz")
+put((151, 154), "x2", "x2nz")
+put((231, 234), "nd", "ndp")
+put((284, 287), "x", "xnz")
+put((338, 341), "p", "ppz")
+put((370, 373), "p", "ppz")
 
 
 # A scan for a name (the lookup's, the insert's): the cursor from the
@@ -90,10 +93,10 @@ def scan(o, f, x):
     custom(74 + o)(f'''mlocw hp (exact Or.inl ⟨q_{C}.1, q_{C}.2.1.next q_{C}.2.2 c_{N}⟩)''')
 
 scan(0, "lk", "x")
-scan(38, "in", "x2")
+scan(39, "in", "x2")
 
 # The insert's test of what its scan found.
-custom(114)('''mbrw hp (first
+custom(115)('''mbrw hp (first
   | (rcases q_inR with hf | hfr
      · exact absurd hc hf.2.2.2
      · exact hfr)
@@ -102,12 +105,12 @@ custom(114)('''mbrw hp (first
      · exact absurd hfr.1 hne))''')
 
 # A node found to be no directory: it has no parent word and no child.
-for _p in (130, 303):
+for _p in (132, 307):
     custom(_p)('''mbrc hp (exact h.k0 _ c_xb.1 (by omega)); skip''')
 
 # The remove's scan.
-custom(178)('''mlocw hp (rw [c_rmP]; exact ScanP.start hL _)''')
-custom(179)('''mbrw hp (first
+custom(182)('''mlocw hp (rw [c_rmP]; exact ScanP.start hL _)''')
+custom(183)('''mbrw hp (first
   | exact ⟨q_rmS ⟨hc.1.2, hc.2⟩, hc.1.1⟩
   | (intro hm
      by_cases hz : (s.cpu k).l "nd" = 0
@@ -118,13 +121,13 @@ custom(179)('''mbrw hp (first
          exact hs.done _ hm
        · simp_all
      · exact q_rmG hz _ hm))''')
-custom(221)('''mlocw hp (exact ⟨q_rmC.1.scan, q_rmC.2⟩)''')
-custom(222)('''mlocw hp (rw [q_rmT.2.2]; exact q_rmT.1.nextP q_rmT.2.1 c_rmN)''')
+custom(225)('''mlocw hp (exact ⟨q_rmC.1.scan, q_rmC.2⟩)''')
+custom(226)('''mlocw hp (rw [q_rmT.2.2]; exact q_rmT.1.nextP q_rmT.2.1 c_rmN)''')
 
 # The next's scan.
-custom(254)('''mlocw hp (exact Or.inl c_nx0)''')
-custom(255)('''mlocw hp (exact hL.ch.head_cases)''')
-custom(262)('''mlocw hp (exact hL.next_cases (q_nxC.resolve_left c_nxN))''')
+custom(258)('''mlocw hp (exact Or.inl c_nx0)''')
+custom(259)('''mlocw hp (exact hL.ch.head_cases)''')
+custom(266)('''mlocw hp (exact hL.next_cases (q_nxC.resolve_left c_nxN))''')
 
 # A link counted down: it was counted.
 def down(pc, loc, nz, cl):
@@ -137,16 +140,16 @@ def down(pc, loc, nz, cl):
     have e3 : 1 ≤ (heldN (s.cpu k)).count ((s.cpu k).l "{loc}") := count_pos_of_mem (by simp [heldN, hp])
     omega''')
 
-down(208, "nd", "ndnz", "rmL")
-down(213, "nd", "ndnz", "rmL")
-down(216, "p", "pnz", "rmL3")
+down(212, "nd", "ndnz", "rmL")
+down(217, "nd", "ndnz", "rmL")
+down(220, "p", "pnz", "rmL3")
 
 # The orphan's read of the count: at zero no parent word names the node.
-custom(358)('''mlocc hp (first
+custom(362)('''mlocc hp (first
   | (intro hy; exact h.zero_childless c_xb.1 (by assumption) _ hy)
   | (intro y hy; exact h.zero_childless c_xb.1 (by assumption) y hy)
   | exact h.zero_childless c_xb.1 (by assumption)); skip''')
-custom(359)('''mbrc hp (exact ⟨by omega, c_orK hc.2⟩); skip''')
+custom(363)('''mbrc hp (exact ⟨by omega, c_orK hc.2⟩); skip''')
 
 # The claim of a record (kmalloc in the C).
 custom(84)('''
@@ -187,13 +190,13 @@ refine Inv.esw h k _ _ _ rfl (Or.inr ⟨hhas.symm, hnz⟩) ?_ (fun _ => he0) ?_ 
   hcore hp
 · ecur0 hp''')
 
-free(145, "e", "eb")
-free(157, "e", "eb")
-free(238, "cur", "cnz")
+free(149, "e", "eb")
+free(161, "e", "eb")
+free(242, "cur", "cnz")
 
 # The record's node word: the name's reference into it (insert), and
 # out of it (remove).
-custom(124)('''
+custom(126)('''
 step_simp hp prog_eq
 obtain ⟨L, hT, hC⟩ := h.lst
 have hhas : has (s.cpu k) = (s.cpu k).l "e" := by simp [has, hasE, hp]
@@ -221,7 +224,7 @@ refine Inv.dirw h k _ "enode" _ _ (by simp) rfl (by simp [heldP, hp])
 · have hCk := hfr _ (hC k)
   ecurg hp''')
 
-custom(206)('''
+custom(210)('''
 step_simp hp prog_eq
 obtain ⟨L, hT, hC⟩ := h.lst
 have hhas : has (s.cpu k) = (s.cpu k).l "cur" := by simp [has, hasE, hasC, hp]
@@ -253,7 +256,7 @@ refine Inv.dirw h k _ "enode" _ _ (by simp) rfl (by simp [heldP, hp])
   ecurg hp''')
 
 # The insert's push: the record at its directory's head.
-custom(127)('''
+custom(129)('''
 step_simp hp prog_eq
 obtain ⟨L, hT, hC⟩ := h.lst
 have hhas : has (s.cpu k) = (s.cpu k).l "e" := by simp [has, hasE, hp]
@@ -279,7 +282,7 @@ refine Inv.dirw h k _ "dhead" _ _ (by simp) rfl (by simp [heldP, hp]) (fun e => 
 · intro x hx
   rw [countBelow_set_other _ _ _ (by decide)]
   hcore hp
-· exact CurOK.at128 rfl ⟨by simp [upd_apply], by simpa [Store.set_def, upd_apply] using hinM,
+· exact CurOK.at130 rfl ⟨by simp [upd_apply], by simpa [Store.set_def, upd_apply] using hinM,
     by simpa [Store.set_def, upd_apply] using hinE⟩
 · simp only [upd_apply] at hm
   split at hm
@@ -321,8 +324,8 @@ refine Inv.dirw h k _ "{w}" _ _ (by simp) rfl (by simp [heldP, hp]) (fun e => ab
   rw [countBelow_set_other _ _ _ (by decide)]
   hcore hp''')
 
-unlink(203, "dhead", D_, "Or.inl", "rmV")
-unlink(205, "enext", '((s.cpu k).l "prev")', "Or.inr", "rmW")
+unlink(207, "dhead", D_, "Or.inl", "rmV")
+unlink(209, "enext", '((s.cpu k).l "prev")', "Or.inr", "rmW")
 
 # A directory's state and a parent word.
 def dst(pc, w, body):
@@ -334,7 +337,7 @@ refine Inv.dstw h k _ "{w}" _ _ (by simp) rfl (by simp [heldP, hp]) ?_ ?_ ?_ (by
 · ecur0 hp''')
 
 # A node made a live directory.
-for _p in (133, 306):
+for _p in (135, 310):
     dst(_p, "dstate", '''
 · ecl hp
 · intro x hx
@@ -379,11 +382,11 @@ def par(pc, val, valx):
 · exact h.rk.set_parent _ _ ((h.cpu k).fr (by omega)).2
 · exact fun e => absurd e (by decide)''')
 
-par(137, D_, 'rw [(h.cpu k).inLv (by omega)]; decide')
-par(310, X_, 'rw [hs1]; decide')
+par(139, D_, 'rw [(h.cpu k).inLv (by omega)]; decide')
+par(314, X_, 'rw [hs1]; decide')
 
 # The rmdir's store: the directory dead, its list empty.
-custom(211)('''
+custom(215)('''
 step_simp hp prog_eq
 have hwd := (h.cpu k).rmB (by omega)
 have hnd := (h.cpu k).rmNd (by omega) hwd
@@ -411,7 +414,7 @@ refine Inv.dstw h k _ "dstate" _ _ (by simp) rfl (by simp [heldP, hp]) ?_ ?_ ?_ 
 · ecur0 hp''')
 
 # The orphan's two stores: the parent word out, the node no directory.
-custom(360)('''
+custom(364)('''
 step_simp hp prog_eq
 have hx3 := (h.cpu k).xb (by omega)
 have hA := (h.cpu k).orA (by omega)
@@ -438,7 +441,7 @@ refine Inv.dstw h k _ "parent" _ _ (by simp) rfl (by simp [heldP, hp]) ?_ ?_ ?_ 
 · exact fun e => absurd e (by decide)
 · ecur0 hp''')
 
-custom(361)('''
+custom(365)('''
 step_simp hp prog_eq
 have hx3 := (h.cpu k).xb (by omega)
 have hA := (h.cpu k).orA (by omega)

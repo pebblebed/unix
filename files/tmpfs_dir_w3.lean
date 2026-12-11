@@ -29,9 +29,13 @@ theorem step_200 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 200 ≤ (s
     (hhi : (s.cpu k).pc < 220) : Inv (step prog s k v) := by
   pc_cases (s.cpu k).pc : 200 .. 220 with hp
   · omega
-  · mbr hp      -- 200
-  · mloc hp      -- 201
-  · mbr hp      -- 202
+  · mloc hp      -- 200
+  · mbr hp      -- 201
+  · mloc hp      -- 202
+  · mloc hp      -- 203
+  · mbr hp      -- 204
+  · mloc hp      -- 205
+  · mbr hp      -- 206
   · step_simp hp prog_eq
     obtain ⟨L, hT, hC⟩ := h.lst
     have hS := (hC k).rmC (by omega)
@@ -60,8 +64,8 @@ theorem step_200 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 200 ≤ (s
       hvq hp
     · intro x hx
       rw [countBelow_set_other _ _ _ (by decide)]
-      hcore hp      -- 203
-  · mloc hp      -- 204
+      hcore hp      -- 207
+  · mloc hp      -- 208
   · step_simp hp prog_eq
     obtain ⟨L, hT, hC⟩ := h.lst
     have hS := (hC k).rmC (by omega)
@@ -90,7 +94,7 @@ theorem step_200 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 200 ≤ (s
       hvq hp
     · intro x hx
       rw [countBelow_set_other _ _ _ (by decide)]
-      hcore hp      -- 205
+      hcore hp      -- 209
   · step_simp hp prog_eq
     obtain ⟨L, hT, hC⟩ := h.lst
     have hhas : has (s.cpu k) = (s.cpu k).l "cur" := by simp [has, hasE, hasC, hp]
@@ -119,8 +123,8 @@ theorem step_200 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 200 ≤ (s
       by_cases hX : s.g "enode" ((s.cpu k).l "cur") = x <;>
         simp only [hX, hx0, ite_true, ite_false, Nat.add_zero] at cs <;> hcore hp
     · have hCk := hfr _ (hC k)
-      ecurg hp      -- 206
-  · mloc hp      -- 207
+      ecurg hp      -- 210
+  · mloc hp      -- 211
   · step_simp hp prog_eq
     obtain ⟨L, hT, hC⟩ := h.lst
     obtain ⟨hT', hfr⟩ := hT.off "nlink" ((s.cpu k).l "nd") ((s.cpu k).l "c" - 1) (fun hw => absurd hw (by decide)) (by decide) (by decide)
@@ -141,9 +145,9 @@ theorem step_200 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 200 ≤ (s
       rw [countBelow_set_other _ _ _ (by decide)]
       hcore hp
     · have hCk := hfr _ (hC k)
-      ecurg hp      -- 208
-  · mbr hp      -- 209
-  · mloc hp      -- 210
+      ecurg hp      -- 212
+  · mbr hp      -- 213
+  · mloc hp      -- 214
   · step_simp hp prog_eq
     have hwd := (h.cpu k).rmB (by omega)
     have hnd := (h.cpu k).rmNd (by omega) hwd
@@ -168,8 +172,8 @@ theorem step_200 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 200 ≤ (s
     · exact h.k0.set_dstate _ _ (fun e => absurd e (by decide))
     · exact h.rk.congr (fun i => by simp [Store.set_def])
     · exact fun _ _ L hT => (hT.lok _).empty hnd.2
-    · ecur0 hp      -- 211
-  · mloc hp      -- 212
+    · ecur0 hp      -- 215
+  · mloc hp      -- 216
   · step_simp hp prog_eq
     obtain ⟨L, hT, hC⟩ := h.lst
     obtain ⟨hT', hfr⟩ := hT.off "nlink" ((s.cpu k).l "nd") ((s.cpu k).l "c" - 1) (fun hw => absurd hw (by decide)) (by decide) (by decide)
@@ -190,9 +194,17 @@ theorem step_200 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 200 ≤ (s
       rw [countBelow_set_other _ _ _ (by decide)]
       hcore hp
     · have hCk := hfr _ (hC k)
-      ecurg hp      -- 213
-  · mbr hp      -- 214
-  · mloc hp      -- 215
+      ecurg hp      -- 217
+  · mbr hp      -- 218
+  · mloc hp      -- 219
+  · omega
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 4000000 in
+theorem step_220 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 220 ≤ (s.cpu k).pc)
+    (hhi : (s.cpu k).pc < 240) : Inv (step prog s k v) := by
+  pc_cases (s.cpu k).pc : 220 .. 240 with hp
+  · omega
   · step_simp hp prog_eq
     obtain ⟨L, hT, hC⟩ := h.lst
     obtain ⟨hT', hfr⟩ := hT.off "nlink" ((s.cpu k).l "p") ((s.cpu k).l "c" - 1) (fun hw => absurd hw (by decide)) (by decide) (by decide)
@@ -213,54 +225,54 @@ theorem step_200 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 200 ≤ (s
       rw [countBelow_set_other _ _ _ (by decide)]
       hcore hp
     · have hCk := hfr _ (hC k)
-      ecurg hp      -- 216
-  · mloc hp      -- 217
-  · mloc hp      -- 218
-  · mloc hp      -- 219
+      ecurg hp      -- 220
+  · mloc hp      -- 221
+  · mloc hp      -- 222
+  · mloc hp      -- 223
+  · mloc hp      -- 224
+  · mlocw hp (exact ⟨q_rmC.1.scan, q_rmC.2⟩)      -- 225
+  · mlocw hp (rw [q_rmT.2.2]; exact q_rmT.1.nextP q_rmT.2.1 c_rmN)      -- 226
+  · mloc hp      -- 227
+  · mrel hp skip      -- 228
+  · mbr hp      -- 229
+  · mloc hp      -- 230
+  · step_simp hp prog_eq
+    have hpos : 1 ≤ s.g "vcnt" ((s.cpu k).l "nd") :=
+      h.held_pos k (by have := (h.cpu k).ndp (by simp [hp]); omega)
+        (count_pos_of_mem (by simp [heldV, putP, hp]))
+    by_cases hc : s.g "vcnt" ((s.cpu k).l "nd") = (s.cpu k).l "ov"
+    · simp only [hc, ite_true]
+      rw [hc] at hpos
+      mq hp
+    · simp only [hc, ite_false]
+      mq hp      -- 231
+  · mbr hp      -- 232
+  · mloc hp      -- 233
+  · step_simp hp prog_eq
+    have hpos : 1 ≤ s.g "vcnt" ((s.cpu k).l "nd") :=
+      h.held_pos k (by have := (h.cpu k).ndp (by simp [hp]); omega)
+        (count_pos_of_mem (by simp [heldV, putP, hp]))
+    by_cases hc : s.g "vcnt" ((s.cpu k).l "nd") = (s.cpu k).l "ov"
+    · simp only [hc, ite_true]
+      rw [hc] at hpos
+      mq hp
+    · simp only [hc, ite_false]
+      mq hp      -- 234
+  · mloc hp      -- 235
+  · mbr hp      -- 236
+  · mloc hp      -- 237
+  · mloc hp      -- 238
+  · mloc hp      -- 239
   · omega
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 4000000 in
-theorem step_220 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 220 ≤ (s.cpu k).pc)
-    (hhi : (s.cpu k).pc < 240) : Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 220 .. 240 with hp
+theorem step_240 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 240 ≤ (s.cpu k).pc)
+    (hhi : (s.cpu k).pc < 260) : Inv (step prog s k v) := by
+  pc_cases (s.cpu k).pc : 240 .. 260 with hp
   · omega
-  · mloc hp      -- 220
-  · mlocw hp (exact ⟨q_rmC.1.scan, q_rmC.2⟩)      -- 221
-  · mlocw hp (rw [q_rmT.2.2]; exact q_rmT.1.nextP q_rmT.2.1 c_rmN)      -- 222
-  · mloc hp      -- 223
-  · mrel hp skip      -- 224
-  · mbr hp      -- 225
-  · mloc hp      -- 226
-  · step_simp hp prog_eq
-    have hpos : 1 ≤ s.g "vcnt" ((s.cpu k).l "nd") :=
-      h.held_pos k (by have := (h.cpu k).ndp (by simp [hp]); omega)
-        (count_pos_of_mem (by simp [heldV, putP, hp]))
-    by_cases hc : s.g "vcnt" ((s.cpu k).l "nd") = (s.cpu k).l "ov"
-    · simp only [hc, ite_true]
-      rw [hc] at hpos
-      mq hp
-    · simp only [hc, ite_false]
-      mq hp      -- 227
-  · mbr hp      -- 228
-  · mloc hp      -- 229
-  · step_simp hp prog_eq
-    have hpos : 1 ≤ s.g "vcnt" ((s.cpu k).l "nd") :=
-      h.held_pos k (by have := (h.cpu k).ndp (by simp [hp]); omega)
-        (count_pos_of_mem (by simp [heldV, putP, hp]))
-    by_cases hc : s.g "vcnt" ((s.cpu k).l "nd") = (s.cpu k).l "ov"
-    · simp only [hc, ite_true]
-      rw [hc] at hpos
-      mq hp
-    · simp only [hc, ite_false]
-      mq hp      -- 230
-  · mloc hp      -- 231
-  · mbr hp      -- 232
-  · mloc hp      -- 233
-  · mloc hp      -- 234
-  · mloc hp      -- 235
-  · mloc hp      -- 236
-  · mbr hp      -- 237
+  · mloc hp      -- 240
+  · mbr hp      -- 241
   · step_simp hp prog_eq
     have hhas : has (s.cpu k) = (s.cpu k).l "cur" := by simp [has, hasE, hasC, hp]
     have hnz : has (s.cpu k) ≠ 0 := by rw [hhas]; have := (h.cpu k).cnz (by omega); omega
@@ -273,36 +285,24 @@ theorem step_220 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 220 ≤ (s
       hvq hp
     · intro x hx
       hcore hp
-    · ecur0 hp      -- 238
-  · mloc hp      -- 239
-  · omega
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 4000000 in
-theorem step_240 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 240 ≤ (s.cpu k).pc)
-    (hhi : (s.cpu k).pc < 260) : Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 240 .. 260 with hp
-  · omega
-  · mloc hp      -- 240
-  · mbr hp      -- 241
-  · mloc hp      -- 242
+    · ecur0 hp      -- 242
   · mloc hp      -- 243
   · mloc hp      -- 244
-  · mloc hp      -- 245
+  · mbr hp      -- 245
   · mloc hp      -- 246
-  · mbr hp      -- 247
-  · macq hp      -- 248
-  · mbr hp      -- 249
+  · mloc hp      -- 247
+  · mloc hp      -- 248
+  · mloc hp      -- 249
   · mloc hp      -- 250
-  · mloc hp      -- 251
-  · mloc hp      -- 252
-  · mloc hp      -- 253
-  · mlocw hp (exact Or.inl c_nx0)      -- 254
-  · mlocw hp (exact hL.ch.head_cases)      -- 255
-  · mbr hp      -- 256
+  · mbr hp      -- 251
+  · macq hp      -- 252
+  · mbr hp      -- 253
+  · mloc hp      -- 254
+  · mloc hp      -- 255
+  · mloc hp      -- 256
   · mloc hp      -- 257
-  · mbr hp      -- 258
-  · mloc hp      -- 259
+  · mlocw hp (exact Or.inl c_nx0)      -- 258
+  · mlocw hp (exact hL.ch.head_cases)      -- 259
   · omega
 
 set_option maxRecDepth 100000 in
@@ -311,26 +311,26 @@ theorem step_260 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 260 ≤ (s
     (hhi : (s.cpu k).pc < 280) : Inv (step prog s k v) := by
   pc_cases (s.cpu k).pc : 260 .. 280 with hp
   · omega
-  · mloc hp      -- 260
+  · mbr hp      -- 260
   · mloc hp      -- 261
-  · mlocw hp (exact hL.next_cases (q_nxC.resolve_left c_nxN))      -- 262
+  · mbr hp      -- 262
   · mloc hp      -- 263
-  · mbr hp      -- 264
+  · mloc hp      -- 264
   · mloc hp      -- 265
-  · mloc hp      -- 266
-  · mrel hp skip      -- 267
-  · mloc hp      -- 268
-  · mbr hp      -- 269
-  · mbr hp      -- 270
-  · mloc hp      -- 271
+  · mlocw hp (exact hL.next_cases (q_nxC.resolve_left c_nxN))      -- 266
+  · mloc hp      -- 267
+  · mbr hp      -- 268
+  · mloc hp      -- 269
+  · mloc hp      -- 270
+  · mrel hp skip      -- 271
   · mloc hp      -- 272
-  · mloc hp      -- 273
-  · mloc hp      -- 274
-  · mbr hp      -- 275
-  · mbr hp      -- 276
+  · mbr hp      -- 273
+  · mbr hp      -- 274
+  · mloc hp      -- 275
+  · mloc hp      -- 276
   · mloc hp      -- 277
   · mloc hp      -- 278
-  · mloc hp      -- 279
+  · mbr hp      -- 279
   · omega
 
 set_option maxRecDepth 100000 in
@@ -339,18 +339,10 @@ theorem step_280 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 280 ≤ (s
     (hhi : (s.cpu k).pc < 300) : Inv (step prog s k v) := by
   pc_cases (s.cpu k).pc : 280 .. 300 with hp
   · omega
-  · step_simp hp prog_eq
-    have hpos : 1 ≤ s.g "vcnt" ((s.cpu k).l "x") :=
-      h.held_pos k (by have := (h.cpu k).xnz (by simp [hp]); omega)
-        (count_pos_of_mem (by simp [heldV, putP, hp]))
-    by_cases hc : s.g "vcnt" ((s.cpu k).l "x") = (s.cpu k).l "ov"
-    · simp only [hc, ite_true]
-      rw [hc] at hpos
-      mq hp
-    · simp only [hc, ite_false]
-      mq hp      -- 280
-  · mbr hp      -- 281
+  · mbr hp      -- 280
+  · mloc hp      -- 281
   · mloc hp      -- 282
+  · mloc hp      -- 283
   · step_simp hp prog_eq
     have hpos : 1 ≤ s.g "vcnt" ((s.cpu k).l "x") :=
       h.held_pos k (by have := (h.cpu k).xnz (by simp [hp]); omega)
@@ -360,22 +352,30 @@ theorem step_280 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 280 ≤ (s
       rw [hc] at hpos
       mq hp
     · simp only [hc, ite_false]
-      mq hp      -- 283
-  · mloc hp      -- 284
+      mq hp      -- 284
   · mbr hp      -- 285
   · mloc hp      -- 286
-  · mloc hp      -- 287
+  · step_simp hp prog_eq
+    have hpos : 1 ≤ s.g "vcnt" ((s.cpu k).l "x") :=
+      h.held_pos k (by have := (h.cpu k).xnz (by simp [hp]); omega)
+        (count_pos_of_mem (by simp [heldV, putP, hp]))
+    by_cases hc : s.g "vcnt" ((s.cpu k).l "x") = (s.cpu k).l "ov"
+    · simp only [hc, ite_true]
+      rw [hc] at hpos
+      mq hp
+    · simp only [hc, ite_false]
+      mq hp      -- 287
   · mloc hp      -- 288
-  · mloc hp      -- 289
-  · mbr hp      -- 290
-  · mbr hp      -- 291
+  · mbr hp      -- 289
+  · mloc hp      -- 290
+  · mloc hp      -- 291
   · mloc hp      -- 292
   · mloc hp      -- 293
-  · mloc hp      -- 294
-  · mloc hp      -- 295
-  · mbr hp      -- 296
-  · macq hp      -- 297
-  · mbr hp      -- 298
+  · mbr hp      -- 294
+  · mbr hp      -- 295
+  · mloc hp      -- 296
+  · mloc hp      -- 297
+  · mloc hp      -- 298
   · mloc hp      -- 299
   · omega
 

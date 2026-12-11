@@ -25,7 +25,7 @@ variable {n : Nat}
 set_option maxRecDepth 100000 in
 /-- Every instruction keeps the invariant. -/
 theorem Inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog s k v) := by
-  by_cases hend : 377 ≤ (s.cpu k).pc
+  by_cases hend : 381 ≤ (s.cpu k).pc
   · step_halted prog prog_eq h (s.cpu k).pc
   by_cases h20 : (s.cpu k).pc < 20
   · exact step_0 s k v h (by omega) h20
@@ -63,8 +63,10 @@ theorem Inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
   · exact step_320 s k v h (by omega) h340
   by_cases h360 : (s.cpu k).pc < 360
   · exact step_340 s k v h (by omega) h360
-  by_cases h377 : (s.cpu k).pc < 377
-  · exact step_360 s k v h (by omega) h377
+  by_cases h380 : (s.cpu k).pc < 380
+  · exact step_360 s k v h (by omega) h380
+  by_cases h381 : (s.cpu k).pc < 381
+  · exact step_380 s k v h (by omega) h381
   omega
 
 end Files.TmpfsDir

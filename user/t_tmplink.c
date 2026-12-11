@@ -358,8 +358,9 @@ static void hard_links(void)
         unlink("/tmp/e6");
         int u = open("/tmp/u", O_RDWR | O_CREAT, 0644);
         unlink("/tmp/u");
-        printf("t: AT_EMPTY_PATH of an unlinked open file: %s\n",
-               res(sys_linkat(u, "", AT_FDCWD, "/tmp/e8", AT_EMPTY_PATH)));
+        printf("t: AT_EMPTY_PATH of an unlinked open file: %s; onto an existing name: %s\n",
+               res(sys_linkat(u, "", AT_FDCWD, "/tmp/e8", AT_EMPTY_PATH)),
+               res(sys_linkat(u, "", AT_FDCWD, "/tmp/b", AT_EMPTY_PATH)));
         close(u);
         close(o);
         close(q);
@@ -547,8 +548,22 @@ static void small_mount(void)
     printf("t: link a a2: %s; free nodes %ld; a symlink: %s; unlink a: %s; free nodes %ld; a2 %s\n",
            res(sys_link("/tmp/m/a", "/tmp/m/a2")), ffree("/tmp/m"), res(sys_symlink("x", "/tmp/m/s")),
            res(unlink("/tmp/m/a")), ffree("/tmp/m"), st("/tmp/m/a2"));
-    printf("t: unlink a2: %s; free nodes %ld; umount %s\n", res(unlink("/tmp/m/a2")), ffree("/tmp/m"),
-           res(umount("/tmp/m")));
+    printf("t: unlink a2: %s; free nodes %ld\n", res(unlink("/tmp/m/a2")), ffree("/tmp/m"));
+    {
+        int u = open("/tmp/m/u", O_RDWR | O_CREAT, 0644);
+        unlink("/tmp/m/u");
+        put("/tmp/m/f", "f");
+        printf("t: full nr_inodes, unlinked open file onto existing name: %s (ffree %ld)\n",
+               res(sys_linkat(u, "", AT_FDCWD, "/tmp/m/f", AT_EMPTY_PATH)), ffree("/tmp/m"));
+        /* Known difference (syscall/ABI.md, linkat): name_charge runs before
+         * tmpfs_dir_insert, so at a full nr_inodes limit linking an unlinked
+         * node to a free name answers ENOSPC here where Linux answers ENOENT. */
+        printf("d: full nr_inodes, unlinked open file onto free name: %s\n",
+               res(sys_linkat(u, "", AT_FDCWD, "/tmp/m/g", AT_EMPTY_PATH)));
+        unlink("/tmp/m/f");
+        close(u);
+    }
+    printf("t: free nodes %ld; umount %s\n", ffree("/tmp/m"), res(umount("/tmp/m")));
     unlink("/tmp/q");
     rmdir("/tmp/m");
 }

@@ -71,16 +71,17 @@ lookups on other CPUs go on.
 `x = tmpfs_dir_lookup(tf, d, name, len)`: the node the name names in
 `d`, with a reference for the caller, or NULL.
 
-`x2 = tmpfs_dir_insert(tf, d, e, x, kd, name, len, err)`: with no
-record of that name in the live directory `d`, the caller's blank
-record `e` becomes the name's, naming `x`, the answer is NULL and
-`*err` 0; with `kd` not 0 and `x` no directory yet, `x` is made a
+`x2 = tmpfs_dir_insert(tf, d, e, x, kd, nw, name, len, err)`: with no
+record of that name in the live directory `d` and either `nw` not 0
+(the caller's node is new) or `x`'s link count not 0, the caller's
+blank record `e` becomes the name's, naming `x`, the answer is NULL
+and `*err` 0; with `kd` not 0 and `x` no directory yet, `x` is made a
 live directory whose parent is `d` in the same section. With a record
 of the name, nothing changes, `e` is still the caller's and the
 answer is the node that record names, with a reference for the
-caller. With none and `d` not a live directory, nothing changes, the
-answer is NULL and `*err` is ERR(ENOENT). The caller holds `d` and
-`x`.
+caller. With none and either `d` not a live directory or `nw` 0 and
+`x`'s link count 0, nothing changes, the answer is NULL and `*err` is
+ERR(ENOENT). The caller holds `d` and `x`.
 
 `cur = tmpfs_dir_remove(tf, d, wd, name, len, err)`: the record of
 that name taken out of `d`'s list, its reference to its node put; the
@@ -233,7 +234,7 @@ def dirLink (d x : String) : Stmt := seqs [
   .xchg "_" (nlinkOf (v d)) (.add (v "c") (.lit 1)),
   .xchg "_" (parentOf (v x)) (v d)]
 
-/-- `x2 = tmpfs_dir_insert(tf, d, e, x, kd, name, len, err)`. -/
+/-- `x2 = tmpfs_dir_insert(tf, d, e, x, kd, nw, name, len, err)`. -/
 def insertS (acq rel : Stmt) : Stmt := seqs [
   .assign "er" (.lit 0),
   lockT acq,
@@ -249,21 +250,24 @@ def insertS (acq rel : Stmt) : Stmt := seqs [
       .load "ds" (dstateOf (v "d")),
       .ite (.eq (v "ds") LIVE)
         (seqs [
-          nameSet,
-          .load "c" (dnextcOf (v "d")),
-          .xchg "_" (dnextcOf (v "d")) (.add (v "c") (.lit 1)),
-          .xchg "_" (ecookieOf (v "e")) (v "c"),
-          vnodeGet "x",
-          .load "c" (nlinkOf (v "x")),
-          .xchg "_" (nlinkOf (v "x")) (.add (v "c") (.lit 1)),
-          .xchg "_" (enodeOf (v "e")) (v "x"),
-          .load "nx" (dheadOf (v "d")),
-          .xchg "_" (enextOf (v "e")) (v "nx"),
-          .xchg "_" (dheadOf (v "d")) (v "e"),
-          .ite (.ne (v "kd") (.lit 0))
-            (seqs [.load "ds" (dstateOf (v "x")),
-                   .ite (.eq (v "ds") (.lit 0)) (dirLink "d" "x") .skip])
-            .skip])
+          .load "nl" (nlinkOf (v "x")),
+          .ite (.or (.ne (v "nw") (.lit 0)) (.ne (v "nl") (.lit 0)))
+            (seqs [
+              nameSet,
+              .load "c" (dnextcOf (v "d")),
+              .xchg "_" (dnextcOf (v "d")) (.add (v "c") (.lit 1)),
+              .xchg "_" (ecookieOf (v "e")) (v "c"),
+              vnodeGet "x",
+              .xchg "_" (nlinkOf (v "x")) (.add (v "nl") (.lit 1)),
+              .xchg "_" (enodeOf (v "e")) (v "x"),
+              .load "nx" (dheadOf (v "d")),
+              .xchg "_" (enextOf (v "e")) (v "nx"),
+              .xchg "_" (dheadOf (v "d")) (v "e"),
+              .ite (.ne (v "kd") (.lit 0))
+                (seqs [.load "ds" (dstateOf (v "x")),
+                       .ite (.eq (v "ds") (.lit 0)) (dirLink "d" "x") .skip])
+                .skip])
+            (.assign "er" (.sym "ERR(ENOENT)" 1))])
         (.assign "er" (.sym "ERR(ENOENT)" 1))])
     .skip,
   unlockT rel,
@@ -407,7 +411,8 @@ def ops (acq rel : Stmt) : List Stmt := [
                     .assign "d" (v "hd"),
                     .assign "x" (v "hv"),
                     .choose "kd" (.lit 2),
-                    .call "x2 = tmpfs_dir_insert(tf, d, e, x, kd, name, len, err)" (insertS acq rel),
+                    .choose "nw" (.lit 2),
+                    .call "x2 = tmpfs_dir_insert(tf, d, e, x, kd, nw, name, len, err)" (insertS acq rel),
                     .ite (.ne (v "x2") NONE) (seqs [entFree "e", vnodePut "x2"])
                       (.ite (.ne (v "er") (.lit 0)) (entFree "e") .skip)])
              .skip])
@@ -463,7 +468,7 @@ theorem prog_eq : prog =
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 377,   -- 2
+      .br .tt 381,   -- 2
       .choose "op" (.lit 13),   -- 3
       .br (.eq (.var "op") (.lit 0)) 15,   -- 4
       .br (.eq (.var "hv") (.lit 0)) 14,   -- 5
@@ -475,14 +480,14 @@ theorem prog_eq : prog =
       .jmp 12,   -- 11
       .jmp 13,   -- 12
       .jmp 14,   -- 13
-      .jmp 376,   -- 14
+      .jmp 380,   -- 14
       .br (.eq (.var "op") (.lit 1)) 22,   -- 15
       .br (.ne (.var "hv") (.lit 0)) 21,   -- 16
       .assign "x" (.var "hv"),   -- 17
       .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 18
       .fetchAdd "_" (Ref.at "ext" (.var "x")) (.lit 1),   -- 19
       .jmp 21,   -- 20
-      .jmp 376,   -- 21
+      .jmp 380,   -- 21
       .br (.eq (.var "op") (.lit 2)) 34,   -- 22
       .br (.eq (.var "hv") (.lit 0)) 33,   -- 23
       .choose "x" (.lit 4),   -- 24
@@ -494,7 +499,7 @@ theorem prog_eq : prog =
       .jmp 31,   -- 30
       .jmp 32,   -- 31
       .jmp 33,   -- 32
-      .jmp 376,   -- 33
+      .jmp 380,   -- 33
       .br (.eq (.var "op") (.lit 3)) 49,   -- 34
       .br (.ne (.var "hv") (.lit 0)) 48,   -- 35
       .assign "x" (.var "hv"),   -- 36
@@ -509,7 +514,7 @@ theorem prog_eq : prog =
       .prim "vnode_release(x)",   -- 45
       .jmp 47,   -- 46
       .jmp 48,   -- 47
-      .jmp 376,   -- 48
+      .jmp 380,   -- 48
       .br (.eq (.var "op") (.lit 4)) 80,   -- 49
       .br (.eq (.var "hv") (.lit 0)) 79,   -- 50
       .choose "nm" (.lit 2),   -- 51
@@ -540,304 +545,308 @@ theorem prog_eq : prog =
       .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 76
       .assign "hv" (.var "x"),   -- 77
       .jmp 79,   -- 78
-      .jmp 376,   -- 79
-      .br (.eq (.var "op") (.lit 5)) 162,   -- 80
-      .br (.and (.ne (.var "hv") (.lit 0)) (.lt (.var "hv") (.lit 4))) 161,   -- 81
+      .jmp 380,   -- 79
+      .br (.eq (.var "op") (.lit 5)) 166,   -- 80
+      .br (.and (.ne (.var "hv") (.lit 0)) (.lt (.var "hv") (.lit 4))) 165,   -- 81
       .choose "e" (.lit 3),   -- 82
       .assign "e" (.add (.var "e") (.lit 1)),   -- 83
       .cas "ok" (Ref.at "estate" (.var "e")) (.lit 0) (.lit 1),   -- 84
-      .br (.eq (.var "ok") (.lit 0)) 160,   -- 85
+      .br (.eq (.var "ok") (.lit 0)) 164,   -- 85
       .choose "nm" (.lit 2),   -- 86
       .assign "d" (.var "hd"),   -- 87
       .assign "x" (.var "hv"),   -- 88
       .choose "kd" (.lit 2),   -- 89
-      .assign "er" (.lit 0),   -- 90
-      .assign "l" (.lit 0),   -- 91
-      .assign "me" .cpu,   -- 92
-      .load "self" (Ref.at "current" (.var "me")),   -- 93
-      .br .tt 100,   -- 94
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 95
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 99,   -- 96
-      .jmp 100,   -- 97
-      .jmp 99,   -- 98
-      .jmp 94,   -- 99
-      .assign "x2" (.sym "NULL" 0),   -- 100
-      .load "cur" (Ref.at "dhead" (.var "d")),   -- 101
-      .br (.and (.ne (.var "cur") (.sym "NULL" 0)) (.eq (.var "x2") (.sym "NULL" 0))) 114,   -- 102
-      .load "k" (Ref.at "ename" (.var "cur")),   -- 103
-      .br (.eq (.var "k") (.var "nm")) 107,   -- 104
-      .assign "ok" (.lit 1),   -- 105
-      .jmp 108,   -- 106
-      .assign "ok" (.lit 0),   -- 107
-      .br (.ne (.var "ok") (.lit 0)) 112,   -- 108
-      .load "x2" (Ref.at "enode" (.var "cur")),   -- 109
-      .fetchAdd "_" (Ref.at "vcnt" (.var "x2")) (.lit 1),   -- 110
-      .jmp 113,   -- 111
-      .load "cur" (Ref.at "enext" (.var "cur")),   -- 112
-      .jmp 102,   -- 113
-      .br (.eq (.var "x2") (.sym "NULL" 0)) 143,   -- 114
-      .load "ds" (Ref.at "dstate" (.var "d")),   -- 115
-      .br (.eq (.var "ds") (.sym "TMPFS_LIVE" 1)) 141,   -- 116
-      .xchg "_" (Ref.at "ename" (.var "e")) (.var "nm"),   -- 117
-      .load "c" (Ref.at "dnextc" (.var "d")),   -- 118
-      .xchg "_" (Ref.at "dnextc" (.var "d")) (.add (.var "c") (.lit 1)),   -- 119
-      .xchg "_" (Ref.at "ecookie" (.var "e")) (.var "c"),   -- 120
-      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 121
-      .load "c" (Ref.at "nlink" (.var "x")),   -- 122
-      .xchg "_" (Ref.at "nlink" (.var "x")) (.add (.var "c") (.lit 1)),   -- 123
-      .xchg "_" (Ref.at "enode" (.var "e")) (.var "x"),   -- 124
-      .load "nx" (Ref.at "dhead" (.var "d")),   -- 125
-      .xchg "_" (Ref.at "enext" (.var "e")) (.var "nx"),   -- 126
-      .xchg "_" (Ref.at "dhead" (.var "d")) (.var "e"),   -- 127
-      .br (.ne (.var "kd") (.lit 0)) 140,   -- 128
-      .load "ds" (Ref.at "dstate" (.var "x")),   -- 129
-      .br (.eq (.var "ds") (.lit 0)) 139,   -- 130
-      .load "c" (Ref.at "nlink" (.var "x")),   -- 131
-      .xchg "_" (Ref.at "nlink" (.var "x")) (.add (.var "c") (.lit 1)),   -- 132
-      .xchg "_" (Ref.at "dstate" (.var "x")) (.sym "TMPFS_LIVE" 1),   -- 133
-      .fetchAdd "_" (Ref.at "vcnt" (.var "d")) (.lit 1),   -- 134
-      .load "c" (Ref.at "nlink" (.var "d")),   -- 135
-      .xchg "_" (Ref.at "nlink" (.var "d")) (.add (.var "c") (.lit 1)),   -- 136
-      .xchg "_" (Ref.at "parent" (.var "x")) (.var "d"),   -- 137
-      .jmp 139,   -- 138
-      .jmp 140,   -- 139
-      .jmp 142,   -- 140
-      .assign "er" (.sym "ERR(ENOENT)" 1),   -- 141
-      .jmp 143,   -- 142
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 143
-      .br (.ne (.var "x2") (.sym "NULL" 0)) 156,   -- 144
-      .xchg "_" (Ref.at "estate" (.var "e")) (.lit 0),   -- 145
-      .load "ov" (Ref.at "vcnt" (.var "x2")),   -- 146
-      .cas "sn" (Ref.at "vcnt" (.var "x2")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 147
-      .br (.ne (.var "sn") (.var "ov")) 152,   -- 148
-      .assign "ov" (.var "sn"),   -- 149
-      .cas "sn" (Ref.at "vcnt" (.var "x2")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 150
-      .jmp 148,   -- 151
-      .br (.eq (.var "ov") (.lit 1)) 155,   -- 152
-      .prim "vnode_release(x2)",   -- 153
-      .jmp 155,   -- 154
-      .jmp 159,   -- 155
-      .br (.ne (.var "er") (.lit 0)) 159,   -- 156
-      .xchg "_" (Ref.at "estate" (.var "e")) (.lit 0),   -- 157
+      .choose "nw" (.lit 2),   -- 90
+      .assign "er" (.lit 0),   -- 91
+      .assign "l" (.lit 0),   -- 92
+      .assign "me" .cpu,   -- 93
+      .load "self" (Ref.at "current" (.var "me")),   -- 94
+      .br .tt 101,   -- 95
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 96
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 100,   -- 97
+      .jmp 101,   -- 98
+      .jmp 100,   -- 99
+      .jmp 95,   -- 100
+      .assign "x2" (.sym "NULL" 0),   -- 101
+      .load "cur" (Ref.at "dhead" (.var "d")),   -- 102
+      .br (.and (.ne (.var "cur") (.sym "NULL" 0)) (.eq (.var "x2") (.sym "NULL" 0))) 115,   -- 103
+      .load "k" (Ref.at "ename" (.var "cur")),   -- 104
+      .br (.eq (.var "k") (.var "nm")) 108,   -- 105
+      .assign "ok" (.lit 1),   -- 106
+      .jmp 109,   -- 107
+      .assign "ok" (.lit 0),   -- 108
+      .br (.ne (.var "ok") (.lit 0)) 113,   -- 109
+      .load "x2" (Ref.at "enode" (.var "cur")),   -- 110
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x2")) (.lit 1),   -- 111
+      .jmp 114,   -- 112
+      .load "cur" (Ref.at "enext" (.var "cur")),   -- 113
+      .jmp 103,   -- 114
+      .br (.eq (.var "x2") (.sym "NULL" 0)) 147,   -- 115
+      .load "ds" (Ref.at "dstate" (.var "d")),   -- 116
+      .br (.eq (.var "ds") (.sym "TMPFS_LIVE" 1)) 145,   -- 117
+      .load "nl" (Ref.at "nlink" (.var "x")),   -- 118
+      .br (.or (.ne (.var "nw") (.lit 0)) (.ne (.var "nl") (.lit 0))) 143,   -- 119
+      .xchg "_" (Ref.at "ename" (.var "e")) (.var "nm"),   -- 120
+      .load "c" (Ref.at "dnextc" (.var "d")),   -- 121
+      .xchg "_" (Ref.at "dnextc" (.var "d")) (.add (.var "c") (.lit 1)),   -- 122
+      .xchg "_" (Ref.at "ecookie" (.var "e")) (.var "c"),   -- 123
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 124
+      .xchg "_" (Ref.at "nlink" (.var "x")) (.add (.var "nl") (.lit 1)),   -- 125
+      .xchg "_" (Ref.at "enode" (.var "e")) (.var "x"),   -- 126
+      .load "nx" (Ref.at "dhead" (.var "d")),   -- 127
+      .xchg "_" (Ref.at "enext" (.var "e")) (.var "nx"),   -- 128
+      .xchg "_" (Ref.at "dhead" (.var "d")) (.var "e"),   -- 129
+      .br (.ne (.var "kd") (.lit 0)) 142,   -- 130
+      .load "ds" (Ref.at "dstate" (.var "x")),   -- 131
+      .br (.eq (.var "ds") (.lit 0)) 141,   -- 132
+      .load "c" (Ref.at "nlink" (.var "x")),   -- 133
+      .xchg "_" (Ref.at "nlink" (.var "x")) (.add (.var "c") (.lit 1)),   -- 134
+      .xchg "_" (Ref.at "dstate" (.var "x")) (.sym "TMPFS_LIVE" 1),   -- 135
+      .fetchAdd "_" (Ref.at "vcnt" (.var "d")) (.lit 1),   -- 136
+      .load "c" (Ref.at "nlink" (.var "d")),   -- 137
+      .xchg "_" (Ref.at "nlink" (.var "d")) (.add (.var "c") (.lit 1)),   -- 138
+      .xchg "_" (Ref.at "parent" (.var "x")) (.var "d"),   -- 139
+      .jmp 141,   -- 140
+      .jmp 142,   -- 141
+      .jmp 144,   -- 142
+      .assign "er" (.sym "ERR(ENOENT)" 1),   -- 143
+      .jmp 146,   -- 144
+      .assign "er" (.sym "ERR(ENOENT)" 1),   -- 145
+      .jmp 147,   -- 146
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 147
+      .br (.ne (.var "x2") (.sym "NULL" 0)) 160,   -- 148
+      .xchg "_" (Ref.at "estate" (.var "e")) (.lit 0),   -- 149
+      .load "ov" (Ref.at "vcnt" (.var "x2")),   -- 150
+      .cas "sn" (Ref.at "vcnt" (.var "x2")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 151
+      .br (.ne (.var "sn") (.var "ov")) 156,   -- 152
+      .assign "ov" (.var "sn"),   -- 153
+      .cas "sn" (Ref.at "vcnt" (.var "x2")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 154
+      .jmp 152,   -- 155
+      .br (.eq (.var "ov") (.lit 1)) 159,   -- 156
+      .prim "vnode_release(x2)",   -- 157
       .jmp 159,   -- 158
-      .jmp 160,   -- 159
-      .jmp 161,   -- 160
-      .jmp 376,   -- 161
-      .br (.eq (.var "op") (.lit 6)) 241,   -- 162
-      .choose "nm" (.lit 2),   -- 163
-      .assign "d" (.var "hd"),   -- 164
-      .choose "wd" (.lit 2),   -- 165
-      .assign "er" (.lit 0),   -- 166
-      .assign "l" (.lit 0),   -- 167
-      .assign "me" .cpu,   -- 168
-      .load "self" (Ref.at "current" (.var "me")),   -- 169
-      .br .tt 176,   -- 170
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 171
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 175,   -- 172
-      .jmp 176,   -- 173
-      .jmp 175,   -- 174
-      .jmp 170,   -- 175
-      .assign "nd" (.sym "NULL" 0),   -- 176
-      .assign "prev" (.sym "NULL" 0),   -- 177
-      .load "cur" (Ref.at "dhead" (.var "d")),   -- 178
-      .br (.and (.and (.ne (.var "cur") (.sym "NULL" 0)) (.eq (.var "nd") (.sym "NULL" 0))) (.eq (.var "er") (.lit 0))) 224,   -- 179
-      .load "k" (Ref.at "ename" (.var "cur")),   -- 180
-      .br (.eq (.var "k") (.var "nm")) 184,   -- 181
-      .assign "ok" (.lit 1),   -- 182
-      .jmp 185,   -- 183
-      .assign "ok" (.lit 0),   -- 184
-      .br (.ne (.var "ok") (.lit 0)) 221,   -- 185
-      .load "vx" (Ref.at "enode" (.var "cur")),   -- 186
-      .load "ds" (Ref.at "dstate" (.var "vx")),   -- 187
-      .br (.eq (.var "wd") (.lit 0)) 193,   -- 188
-      .br (.ne (.var "ds") (.lit 0)) 192,   -- 189
-      .assign "er" (.sym "ERR(EISDIR)" 1),   -- 190
-      .jmp 192,   -- 191
-      .jmp 200,   -- 192
-      .br (.ne (.var "ds") (.sym "TMPFS_LIVE" 1)) 196,   -- 193
-      .assign "er" (.sym "ERR(ENOTDIR)" 2),   -- 194
-      .jmp 200,   -- 195
-      .load "nx" (Ref.at "dhead" (.var "vx")),   -- 196
-      .br (.ne (.var "nx") (.sym "NULL" 0)) 200,   -- 197
-      .assign "er" (.sym "ERR(ENOTEMPTY)" 3),   -- 198
-      .jmp 200,   -- 199
-      .br (.eq (.var "er") (.lit 0)) 220,   -- 200
-      .load "nx" (Ref.at "enext" (.var "cur")),   -- 201
-      .br (.eq (.var "prev") (.sym "NULL" 0)) 205,   -- 202
-      .xchg "_" (Ref.at "dhead" (.var "d")) (.var "nx"),   -- 203
-      .jmp 206,   -- 204
-      .xchg "_" (Ref.at "enext" (.var "prev")) (.var "nx"),   -- 205
-      .xchg "nd" (Ref.at "enode" (.var "cur")) (.sym "NULL" 0),   -- 206
-      .load "c" (Ref.at "nlink" (.var "nd")),   -- 207
-      .xchg "_" (Ref.at "nlink" (.var "nd")) (.sub (.var "c") (.lit 1)),   -- 208
-      .br (.ne (.var "wd") (.lit 0)) 219,   -- 209
-      .load "p" (Ref.at "parent" (.var "nd")),   -- 210
-      .xchg "_" (Ref.at "dstate" (.var "nd")) (.sym "TMPFS_DEAD" 2),   -- 211
-      .load "c" (Ref.at "nlink" (.var "nd")),   -- 212
-      .xchg "_" (Ref.at "nlink" (.var "nd")) (.sub (.var "c") (.lit 1)),   -- 213
-      .br (.ne (.var "p") (.sym "NULL" 0)) 218,   -- 214
-      .load "c" (Ref.at "nlink" (.var "p")),   -- 215
-      .xchg "_" (Ref.at "nlink" (.var "p")) (.sub (.var "c") (.lit 1)),   -- 216
-      .jmp 218,   -- 217
-      .jmp 219,   -- 218
-      .jmp 220,   -- 219
-      .jmp 223,   -- 220
-      .assign "prev" (.var "cur"),   -- 221
-      .load "cur" (Ref.at "enext" (.var "cur")),   -- 222
-      .jmp 179,   -- 223
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 224
-      .br (.ne (.var "nd") (.sym "NULL" 0)) 236,   -- 225
-      .load "ov" (Ref.at "vcnt" (.var "nd")),   -- 226
-      .cas "sn" (Ref.at "vcnt" (.var "nd")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 227
-      .br (.ne (.var "sn") (.var "ov")) 232,   -- 228
-      .assign "ov" (.var "sn"),   -- 229
-      .cas "sn" (Ref.at "vcnt" (.var "nd")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 230
-      .jmp 228,   -- 231
-      .br (.eq (.var "ov") (.lit 1)) 235,   -- 232
-      .prim "vnode_release(nd)",   -- 233
-      .jmp 235,   -- 234
-      .jmp 237,   -- 235
-      .assign "cur" (.sym "NULL" 0),   -- 236
-      .br (.ne (.var "cur") (.sym "NULL" 0)) 240,   -- 237
-      .xchg "_" (Ref.at "estate" (.var "cur")) (.lit 0),   -- 238
-      .jmp 240,   -- 239
-      .jmp 376,   -- 240
-      .br (.eq (.var "op") (.lit 7)) 269,   -- 241
-      .choose "pos" (.lit 8),   -- 242
-      .assign "d" (.var "hd"),   -- 243
-      .assign "l" (.lit 0),   -- 244
-      .assign "me" .cpu,   -- 245
-      .load "self" (Ref.at "current" (.var "me")),   -- 246
-      .br .tt 253,   -- 247
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 248
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 252,   -- 249
-      .jmp 253,   -- 250
-      .jmp 252,   -- 251
-      .jmp 247,   -- 252
-      .assign "best" (.sym "NULL" 0),   -- 253
-      .assign "bc" (.lit 0),   -- 254
-      .load "cur" (Ref.at "dhead" (.var "d")),   -- 255
-      .br (.ne (.var "cur") (.sym "NULL" 0)) 264,   -- 256
-      .load "c" (Ref.at "ecookie" (.var "cur")),   -- 257
-      .br (.and (.lt (.var "c") (.var "pos")) (.lt (.var "bc") (.var "c"))) 262,   -- 258
-      .assign "best" (.var "cur"),   -- 259
-      .assign "bc" (.var "c"),   -- 260
-      .jmp 262,   -- 261
-      .load "cur" (Ref.at "enext" (.var "cur")),   -- 262
-      .jmp 256,   -- 263
-      .br (.ne (.var "best") (.sym "NULL" 0)) 267,   -- 264
-      .prim "tmpfs_ent_out",   -- 265
-      .jmp 267,   -- 266
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 267
-      .jmp 376,   -- 268
-      .br (.eq (.var "op") (.lit 8)) 275,   -- 269
-      .br (.and (.ne (.var "hv") (.lit 0)) (.eq (.var "hd") (.lit 0))) 274,   -- 270
-      .assign "hd" (.var "hv"),   -- 271
-      .assign "hv" (.lit 0),   -- 272
-      .jmp 274,   -- 273
-      .jmp 376,   -- 274
-      .br (.eq (.var "op") (.lit 9)) 290,   -- 275
-      .br (.ne (.var "hd") (.lit 0)) 289,   -- 276
-      .assign "x" (.var "hd"),   -- 277
-      .assign "hd" (.lit 0),   -- 278
-      .load "ov" (Ref.at "vcnt" (.var "x")),   -- 279
-      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 280
-      .br (.ne (.var "sn") (.var "ov")) 285,   -- 281
-      .assign "ov" (.var "sn"),   -- 282
-      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 283
-      .jmp 281,   -- 284
-      .br (.eq (.var "ov") (.lit 1)) 288,   -- 285
-      .prim "vnode_release(x)",   -- 286
-      .jmp 288,   -- 287
-      .jmp 289,   -- 288
-      .jmp 376,   -- 289
-      .br (.eq (.var "op") (.lit 10)) 315,   -- 290
-      .br (.and (.ne (.var "hv") (.lit 0)) (.lt (.var "hv") (.lit 4))) 314,   -- 291
-      .assign "x" (.var "hv"),   -- 292
-      .assign "l" (.lit 0),   -- 293
-      .assign "me" .cpu,   -- 294
-      .load "self" (Ref.at "current" (.var "me")),   -- 295
-      .br .tt 302,   -- 296
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 297
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 301,   -- 298
-      .jmp 302,   -- 299
-      .jmp 301,   -- 300
-      .jmp 296,   -- 301
-      .load "ds" (Ref.at "dstate" (.var "x")),   -- 302
-      .br (.eq (.var "ds") (.lit 0)) 312,   -- 303
-      .load "c" (Ref.at "nlink" (.var "x")),   -- 304
-      .xchg "_" (Ref.at "nlink" (.var "x")) (.add (.var "c") (.lit 1)),   -- 305
-      .xchg "_" (Ref.at "dstate" (.var "x")) (.sym "TMPFS_LIVE" 1),   -- 306
-      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 307
+      .jmp 163,   -- 159
+      .br (.ne (.var "er") (.lit 0)) 163,   -- 160
+      .xchg "_" (Ref.at "estate" (.var "e")) (.lit 0),   -- 161
+      .jmp 163,   -- 162
+      .jmp 164,   -- 163
+      .jmp 165,   -- 164
+      .jmp 380,   -- 165
+      .br (.eq (.var "op") (.lit 6)) 245,   -- 166
+      .choose "nm" (.lit 2),   -- 167
+      .assign "d" (.var "hd"),   -- 168
+      .choose "wd" (.lit 2),   -- 169
+      .assign "er" (.lit 0),   -- 170
+      .assign "l" (.lit 0),   -- 171
+      .assign "me" .cpu,   -- 172
+      .load "self" (Ref.at "current" (.var "me")),   -- 173
+      .br .tt 180,   -- 174
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 175
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 179,   -- 176
+      .jmp 180,   -- 177
+      .jmp 179,   -- 178
+      .jmp 174,   -- 179
+      .assign "nd" (.sym "NULL" 0),   -- 180
+      .assign "prev" (.sym "NULL" 0),   -- 181
+      .load "cur" (Ref.at "dhead" (.var "d")),   -- 182
+      .br (.and (.and (.ne (.var "cur") (.sym "NULL" 0)) (.eq (.var "nd") (.sym "NULL" 0))) (.eq (.var "er") (.lit 0))) 228,   -- 183
+      .load "k" (Ref.at "ename" (.var "cur")),   -- 184
+      .br (.eq (.var "k") (.var "nm")) 188,   -- 185
+      .assign "ok" (.lit 1),   -- 186
+      .jmp 189,   -- 187
+      .assign "ok" (.lit 0),   -- 188
+      .br (.ne (.var "ok") (.lit 0)) 225,   -- 189
+      .load "vx" (Ref.at "enode" (.var "cur")),   -- 190
+      .load "ds" (Ref.at "dstate" (.var "vx")),   -- 191
+      .br (.eq (.var "wd") (.lit 0)) 197,   -- 192
+      .br (.ne (.var "ds") (.lit 0)) 196,   -- 193
+      .assign "er" (.sym "ERR(EISDIR)" 1),   -- 194
+      .jmp 196,   -- 195
+      .jmp 204,   -- 196
+      .br (.ne (.var "ds") (.sym "TMPFS_LIVE" 1)) 200,   -- 197
+      .assign "er" (.sym "ERR(ENOTDIR)" 2),   -- 198
+      .jmp 204,   -- 199
+      .load "nx" (Ref.at "dhead" (.var "vx")),   -- 200
+      .br (.ne (.var "nx") (.sym "NULL" 0)) 204,   -- 201
+      .assign "er" (.sym "ERR(ENOTEMPTY)" 3),   -- 202
+      .jmp 204,   -- 203
+      .br (.eq (.var "er") (.lit 0)) 224,   -- 204
+      .load "nx" (Ref.at "enext" (.var "cur")),   -- 205
+      .br (.eq (.var "prev") (.sym "NULL" 0)) 209,   -- 206
+      .xchg "_" (Ref.at "dhead" (.var "d")) (.var "nx"),   -- 207
+      .jmp 210,   -- 208
+      .xchg "_" (Ref.at "enext" (.var "prev")) (.var "nx"),   -- 209
+      .xchg "nd" (Ref.at "enode" (.var "cur")) (.sym "NULL" 0),   -- 210
+      .load "c" (Ref.at "nlink" (.var "nd")),   -- 211
+      .xchg "_" (Ref.at "nlink" (.var "nd")) (.sub (.var "c") (.lit 1)),   -- 212
+      .br (.ne (.var "wd") (.lit 0)) 223,   -- 213
+      .load "p" (Ref.at "parent" (.var "nd")),   -- 214
+      .xchg "_" (Ref.at "dstate" (.var "nd")) (.sym "TMPFS_DEAD" 2),   -- 215
+      .load "c" (Ref.at "nlink" (.var "nd")),   -- 216
+      .xchg "_" (Ref.at "nlink" (.var "nd")) (.sub (.var "c") (.lit 1)),   -- 217
+      .br (.ne (.var "p") (.sym "NULL" 0)) 222,   -- 218
+      .load "c" (Ref.at "nlink" (.var "p")),   -- 219
+      .xchg "_" (Ref.at "nlink" (.var "p")) (.sub (.var "c") (.lit 1)),   -- 220
+      .jmp 222,   -- 221
+      .jmp 223,   -- 222
+      .jmp 224,   -- 223
+      .jmp 227,   -- 224
+      .assign "prev" (.var "cur"),   -- 225
+      .load "cur" (Ref.at "enext" (.var "cur")),   -- 226
+      .jmp 183,   -- 227
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 228
+      .br (.ne (.var "nd") (.sym "NULL" 0)) 240,   -- 229
+      .load "ov" (Ref.at "vcnt" (.var "nd")),   -- 230
+      .cas "sn" (Ref.at "vcnt" (.var "nd")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 231
+      .br (.ne (.var "sn") (.var "ov")) 236,   -- 232
+      .assign "ov" (.var "sn"),   -- 233
+      .cas "sn" (Ref.at "vcnt" (.var "nd")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 234
+      .jmp 232,   -- 235
+      .br (.eq (.var "ov") (.lit 1)) 239,   -- 236
+      .prim "vnode_release(nd)",   -- 237
+      .jmp 239,   -- 238
+      .jmp 241,   -- 239
+      .assign "cur" (.sym "NULL" 0),   -- 240
+      .br (.ne (.var "cur") (.sym "NULL" 0)) 244,   -- 241
+      .xchg "_" (Ref.at "estate" (.var "cur")) (.lit 0),   -- 242
+      .jmp 244,   -- 243
+      .jmp 380,   -- 244
+      .br (.eq (.var "op") (.lit 7)) 273,   -- 245
+      .choose "pos" (.lit 8),   -- 246
+      .assign "d" (.var "hd"),   -- 247
+      .assign "l" (.lit 0),   -- 248
+      .assign "me" .cpu,   -- 249
+      .load "self" (Ref.at "current" (.var "me")),   -- 250
+      .br .tt 257,   -- 251
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 252
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 256,   -- 253
+      .jmp 257,   -- 254
+      .jmp 256,   -- 255
+      .jmp 251,   -- 256
+      .assign "best" (.sym "NULL" 0),   -- 257
+      .assign "bc" (.lit 0),   -- 258
+      .load "cur" (Ref.at "dhead" (.var "d")),   -- 259
+      .br (.ne (.var "cur") (.sym "NULL" 0)) 268,   -- 260
+      .load "c" (Ref.at "ecookie" (.var "cur")),   -- 261
+      .br (.and (.lt (.var "c") (.var "pos")) (.lt (.var "bc") (.var "c"))) 266,   -- 262
+      .assign "best" (.var "cur"),   -- 263
+      .assign "bc" (.var "c"),   -- 264
+      .jmp 266,   -- 265
+      .load "cur" (Ref.at "enext" (.var "cur")),   -- 266
+      .jmp 260,   -- 267
+      .br (.ne (.var "best") (.sym "NULL" 0)) 271,   -- 268
+      .prim "tmpfs_ent_out",   -- 269
+      .jmp 271,   -- 270
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 271
+      .jmp 380,   -- 272
+      .br (.eq (.var "op") (.lit 8)) 279,   -- 273
+      .br (.and (.ne (.var "hv") (.lit 0)) (.eq (.var "hd") (.lit 0))) 278,   -- 274
+      .assign "hd" (.var "hv"),   -- 275
+      .assign "hv" (.lit 0),   -- 276
+      .jmp 278,   -- 277
+      .jmp 380,   -- 278
+      .br (.eq (.var "op") (.lit 9)) 294,   -- 279
+      .br (.ne (.var "hd") (.lit 0)) 293,   -- 280
+      .assign "x" (.var "hd"),   -- 281
+      .assign "hd" (.lit 0),   -- 282
+      .load "ov" (Ref.at "vcnt" (.var "x")),   -- 283
+      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 284
+      .br (.ne (.var "sn") (.var "ov")) 289,   -- 285
+      .assign "ov" (.var "sn"),   -- 286
+      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 287
+      .jmp 285,   -- 288
+      .br (.eq (.var "ov") (.lit 1)) 292,   -- 289
+      .prim "vnode_release(x)",   -- 290
+      .jmp 292,   -- 291
+      .jmp 293,   -- 292
+      .jmp 380,   -- 293
+      .br (.eq (.var "op") (.lit 10)) 319,   -- 294
+      .br (.and (.ne (.var "hv") (.lit 0)) (.lt (.var "hv") (.lit 4))) 318,   -- 295
+      .assign "x" (.var "hv"),   -- 296
+      .assign "l" (.lit 0),   -- 297
+      .assign "me" .cpu,   -- 298
+      .load "self" (Ref.at "current" (.var "me")),   -- 299
+      .br .tt 306,   -- 300
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 301
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 305,   -- 302
+      .jmp 306,   -- 303
+      .jmp 305,   -- 304
+      .jmp 300,   -- 305
+      .load "ds" (Ref.at "dstate" (.var "x")),   -- 306
+      .br (.eq (.var "ds") (.lit 0)) 316,   -- 307
       .load "c" (Ref.at "nlink" (.var "x")),   -- 308
       .xchg "_" (Ref.at "nlink" (.var "x")) (.add (.var "c") (.lit 1)),   -- 309
-      .xchg "_" (Ref.at "parent" (.var "x")) (.var "x"),   -- 310
-      .jmp 312,   -- 311
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 312
-      .jmp 314,   -- 313
-      .jmp 376,   -- 314
-      .br (.eq (.var "op") (.lit 11)) 345,   -- 315
-      .br (.and (.ne (.var "hv") (.lit 0)) (.lt (.var "hv") (.lit 4))) 344,   -- 316
-      .assign "x" (.var "hv"),   -- 317
-      .assign "l" (.lit 0),   -- 318
-      .assign "me" .cpu,   -- 319
-      .load "self" (Ref.at "current" (.var "me")),   -- 320
-      .br .tt 327,   -- 321
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 322
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 326,   -- 323
-      .jmp 327,   -- 324
-      .jmp 326,   -- 325
-      .jmp 321,   -- 326
-      .load "p" (Ref.at "parent" (.var "x")),   -- 327
-      .br (.ne (.var "p") (.sym "NULL" 0)) 331,   -- 328
-      .fetchAdd "_" (Ref.at "vcnt" (.var "p")) (.lit 1),   -- 329
-      .jmp 331,   -- 330
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 331
-      .br (.ne (.var "p") (.sym "NULL" 0)) 343,   -- 332
-      .load "ov" (Ref.at "vcnt" (.var "p")),   -- 333
-      .cas "sn" (Ref.at "vcnt" (.var "p")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 334
-      .br (.ne (.var "sn") (.var "ov")) 339,   -- 335
-      .assign "ov" (.var "sn"),   -- 336
-      .cas "sn" (Ref.at "vcnt" (.var "p")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 337
-      .jmp 335,   -- 338
-      .br (.eq (.var "ov") (.lit 1)) 342,   -- 339
-      .prim "vnode_release(p)",   -- 340
-      .jmp 342,   -- 341
-      .jmp 343,   -- 342
-      .jmp 344,   -- 343
-      .jmp 376,   -- 344
-      .choose "x" (.lit 4),   -- 345
-      .br (.ne (.var "x") (.lit 0)) 376,   -- 346
-      .assign "l" (.lit 0),   -- 347
-      .assign "me" .cpu,   -- 348
-      .load "self" (Ref.at "current" (.var "me")),   -- 349
-      .br .tt 356,   -- 350
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 351
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 355,   -- 352
-      .jmp 356,   -- 353
-      .jmp 355,   -- 354
-      .jmp 350,   -- 355
-      .assign "p" (.sym "NULL" 0),   -- 356
-      .load "ds" (Ref.at "dstate" (.var "x")),   -- 357
-      .load "k" (Ref.at "vcnt" (.var "x")),   -- 358
-      .br (.and (.eq (.var "ds") (.sym "TMPFS_DEAD" 2)) (.eq (.var "k") (.lit 0))) 363,   -- 359
-      .xchg "p" (Ref.at "parent" (.var "x")) (.sym "NULL" 0),   -- 360
-      .xchg "_" (Ref.at "dstate" (.var "x")) (.lit 0),   -- 361
-      .jmp 363,   -- 362
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 363
-      .br (.ne (.var "p") (.sym "NULL" 0)) 375,   -- 364
-      .load "ov" (Ref.at "vcnt" (.var "p")),   -- 365
-      .cas "sn" (Ref.at "vcnt" (.var "p")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 366
-      .br (.ne (.var "sn") (.var "ov")) 371,   -- 367
-      .assign "ov" (.var "sn"),   -- 368
-      .cas "sn" (Ref.at "vcnt" (.var "p")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 369
-      .jmp 367,   -- 370
-      .br (.eq (.var "ov") (.lit 1)) 374,   -- 371
-      .prim "vnode_release(p)",   -- 372
-      .jmp 374,   -- 373
-      .jmp 375,   -- 374
-      .jmp 376,   -- 375
-      .jmp 2   -- 376
+      .xchg "_" (Ref.at "dstate" (.var "x")) (.sym "TMPFS_LIVE" 1),   -- 310
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 311
+      .load "c" (Ref.at "nlink" (.var "x")),   -- 312
+      .xchg "_" (Ref.at "nlink" (.var "x")) (.add (.var "c") (.lit 1)),   -- 313
+      .xchg "_" (Ref.at "parent" (.var "x")) (.var "x"),   -- 314
+      .jmp 316,   -- 315
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 316
+      .jmp 318,   -- 317
+      .jmp 380,   -- 318
+      .br (.eq (.var "op") (.lit 11)) 349,   -- 319
+      .br (.and (.ne (.var "hv") (.lit 0)) (.lt (.var "hv") (.lit 4))) 348,   -- 320
+      .assign "x" (.var "hv"),   -- 321
+      .assign "l" (.lit 0),   -- 322
+      .assign "me" .cpu,   -- 323
+      .load "self" (Ref.at "current" (.var "me")),   -- 324
+      .br .tt 331,   -- 325
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 326
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 330,   -- 327
+      .jmp 331,   -- 328
+      .jmp 330,   -- 329
+      .jmp 325,   -- 330
+      .load "p" (Ref.at "parent" (.var "x")),   -- 331
+      .br (.ne (.var "p") (.sym "NULL" 0)) 335,   -- 332
+      .fetchAdd "_" (Ref.at "vcnt" (.var "p")) (.lit 1),   -- 333
+      .jmp 335,   -- 334
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 335
+      .br (.ne (.var "p") (.sym "NULL" 0)) 347,   -- 336
+      .load "ov" (Ref.at "vcnt" (.var "p")),   -- 337
+      .cas "sn" (Ref.at "vcnt" (.var "p")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 338
+      .br (.ne (.var "sn") (.var "ov")) 343,   -- 339
+      .assign "ov" (.var "sn"),   -- 340
+      .cas "sn" (Ref.at "vcnt" (.var "p")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 341
+      .jmp 339,   -- 342
+      .br (.eq (.var "ov") (.lit 1)) 346,   -- 343
+      .prim "vnode_release(p)",   -- 344
+      .jmp 346,   -- 345
+      .jmp 347,   -- 346
+      .jmp 348,   -- 347
+      .jmp 380,   -- 348
+      .choose "x" (.lit 4),   -- 349
+      .br (.ne (.var "x") (.lit 0)) 380,   -- 350
+      .assign "l" (.lit 0),   -- 351
+      .assign "me" .cpu,   -- 352
+      .load "self" (Ref.at "current" (.var "me")),   -- 353
+      .br .tt 360,   -- 354
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 355
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 359,   -- 356
+      .jmp 360,   -- 357
+      .jmp 359,   -- 358
+      .jmp 354,   -- 359
+      .assign "p" (.sym "NULL" 0),   -- 360
+      .load "ds" (Ref.at "dstate" (.var "x")),   -- 361
+      .load "k" (Ref.at "vcnt" (.var "x")),   -- 362
+      .br (.and (.eq (.var "ds") (.sym "TMPFS_DEAD" 2)) (.eq (.var "k") (.lit 0))) 367,   -- 363
+      .xchg "p" (Ref.at "parent" (.var "x")) (.sym "NULL" 0),   -- 364
+      .xchg "_" (Ref.at "dstate" (.var "x")) (.lit 0),   -- 365
+      .jmp 367,   -- 366
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 367
+      .br (.ne (.var "p") (.sym "NULL" 0)) 379,   -- 368
+      .load "ov" (Ref.at "vcnt" (.var "p")),   -- 369
+      .cas "sn" (Ref.at "vcnt" (.var "p")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 370
+      .br (.ne (.var "sn") (.var "ov")) 375,   -- 371
+      .assign "ov" (.var "sn"),   -- 372
+      .cas "sn" (Ref.at "vcnt" (.var "p")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 373
+      .jmp 371,   -- 374
+      .br (.eq (.var "ov") (.lit 1)) 378,   -- 375
+      .prim "vnode_release(p)",   -- 376
+      .jmp 378,   -- 377
+      .jmp 379,   -- 378
+      .jmp 380,   -- 379
+      .jmp 2   -- 380
     ] := by
   decide
 

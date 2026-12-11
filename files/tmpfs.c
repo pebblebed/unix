@@ -537,7 +537,7 @@ static uint64_t tmpfs_make(struct vnode *dir, const char *name, uint64_t len, ui
         n->v.link = t;                               /* the release frees it */
         n->v.size = tlen;
     }
-    struct vnode *was = tmpfs_dir_insert(d->tf, own_of(d), e, own_of(n), directory, name, len, &err);
+    struct vnode *was = tmpfs_dir_insert(d->tf, own_of(d), e, own_of(n), directory, 1, name, len, &err);
     if (was == NULL && err == 0) {                   /* made: the record is the list's, the node named */
         dir_changed(d);
         *out = hand_out(n);                          /* the maker's reference becomes the caller's */
@@ -576,16 +576,15 @@ static uint64_t tmpfs_symlink(struct vnode *dir, const char *name, uint64_t len,
 }
 
 /* A hard link (PLAN.md, w2f): one more record naming v, by the insert
- * that names a new file, handed v (files/tmpfs_dir.lean's test inserts
- * any node, one with names among them; link_count: nlink is the
- * records naming it). The core has refused a directory (EPERM) and a
- * node of another mount (EXDEV); refused again here, as the contract
- * has them. The name is charged to nr_inodes as the reference kernel
- * charges it, before it is published (xnames), and given back where
- * none was made. A node with no name left is ENOENT, read before the
- * insert with no lock: a link racing the node's last unlink can name
- * it again where Linux, which reads the count under the node's lock,
- * answers ENOENT (syscall/ABI.md). */
+ * that names a new file, handed v with nw 0 (files/tmpfs_dir.lean's
+ * test inserts any node, one with names among them; link_count: nlink
+ * is the records naming it). The core has refused a directory (EPERM)
+ * and a node of another mount (EXDEV); refused again here, as the
+ * contract has them. The name is charged to nr_inodes as the reference
+ * kernel charges it, before it is published (xnames), and given back
+ * where none was made. A node with no name left is refused ENOENT
+ * inside tmpfs_dir_insert under the name lock (nw 0; PEB-1105), so a
+ * link racing the node's last unlink cannot name it again. */
 static uint64_t tmpfs_link(struct vnode *v, struct vnode *dir, const char *name, uint64_t len)
 {
     if (!S_ISDIR(dir->mode))
@@ -599,8 +598,6 @@ static uint64_t tmpfs_link(struct vnode *v, struct vnode *dir, const char *name,
         return ERR(EXDEV);
     if (S_ISDIR(v->mode))
         return ERR(EPERM);
-    if (__atomic_load_n(&n->own.nlink, __ATOMIC_ACQUIRE) == 0)
-        return ERR(ENOENT);
     if (at_reserve())
         return ERR(ENOMEM);
     if (!name_charge(d->tf)) {                       /* at the node limit: a name that is there is EEXIST,
@@ -619,7 +616,7 @@ static uint64_t tmpfs_link(struct vnode *v, struct vnode *dir, const char *name,
     }
     memset(e, 0, sizeof *e);
     uint64_t err = 0;
-    struct vnode *was = tmpfs_dir_insert(d->tf, own_of(d), e, own_of(n), 0, name, len, &err);
+    struct vnode *was = tmpfs_dir_insert(d->tf, own_of(d), e, own_of(n), 0, 0, name, len, &err);
     if (was == NULL && err == 0) {                   /* named: the node's ctime, the directory's times */
         adaptive_acquire(&n->lock);
         uint64_t t[2];
@@ -632,7 +629,7 @@ static uint64_t tmpfs_link(struct vnode *v, struct vnode *dir, const char *name,
     kfree(e);
     xname_giveback(n);
     if (was == NULL)
-        return err;                                  /* the directory was removed: ENOENT */
+        return err;                                  /* the directory was removed, or nlink was 0: ENOENT */
     vnode_put(was);
     return ERR(EEXIST);
 }

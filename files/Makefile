@@ -604,6 +604,7 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	@echo "mtabd.c matches mtabd.lean"
 	$(TDGEN) | diff -u tmpfs_dir.c -
 	@echo "tmpfs_dir.c matches tmpfs_dir.lean"
+	python3 -I -B tmpfs_dir_sim.py directed
 	python3 -I $(ROOT)/test/tmpfs_unlink/run.py
 	$(THGEN) | diff -u tmpfs_held.c -
 	@echo "tmpfs_held.c matches tmpfs_held.lean"

@@ -206,17 +206,18 @@ uint64_t tmpfs_held_busy(struct tmpfs *tf);
  * tmpfs_dir_lookup: the node `name` names in d with a reference for
  *   the caller, taken inside the section; NULL when no record has
  *   the name (so always in a directory that was removed).
- * tmpfs_dir_insert: where no record of d has the name and d is a
- *   live directory, the caller's record e, with the name, the next
- *   cookie and x as its node, at the list's head, x's nlink one more
- *   and one more reference to x, the name's: NULL and *err 0; with
- *   kd not 0 and x no directory yet, x is made a live directory in
- *   the same section, its parent word d with a reference to d, its
+ * tmpfs_dir_insert: where no record of d has the name, d is a live
+ *   directory, and either nw is not 0 (x is a newly made private node)
+ *   or x's nlink is not 0, the caller's record e, with the name, the
+ *   next cookie and x as its node, at the list's head, x's nlink one
+ *   more and one more reference to x, the name's: NULL and *err 0;
+ *   with kd not 0 and x no directory yet, x is made a live directory
+ *   in the same section, its parent word d with a reference to d, its
  *   nlink and d's one more each. Where a record has the name: its
  *   node with a reference for the caller, *err 0, and nothing
- *   changed. Where none has and d is not a live directory (it was
- *   removed): NULL and *err ERR(ENOENT), nothing changed. e is still
- *   the caller's in both.
+ *   changed. Where none has and either d is not a live directory (it
+ *   was removed) or nw is 0 and x's nlink is 0: NULL and *err
+ *   ERR(ENOENT), nothing changed. e is still the caller's in both.
  * tmpfs_dir_remove: the record of d with the name, out of the list,
  *   its node's nlink one fewer and, after the release, the name's
  *   reference put: the record, the caller's to free, and *err 0.
@@ -241,7 +242,7 @@ uint64_t tmpfs_held_busy(struct tmpfs *tf);
  *   is now the caller's to put. NULL otherwise, nothing changed. */
 struct vnode *tmpfs_dir_lookup(struct tmpfs *tf, struct vnode *d, const char *name, uint64_t len);
 struct vnode *tmpfs_dir_insert(struct tmpfs *tf, struct vnode *d, struct tmpfs_ent *e, struct vnode *x, uint64_t kd,
-                               const char *name, uint64_t len, uint64_t *err);
+                               uint64_t nw, const char *name, uint64_t len, uint64_t *err);
 struct tmpfs_ent *tmpfs_dir_remove(struct tmpfs *tf, struct vnode *d, uint64_t wd, const char *name, uint64_t len,
                                    uint64_t *err);
 uint64_t tmpfs_dir_next(struct tmpfs *tf, struct vnode *d, uint64_t pos, struct kdirent *out);
