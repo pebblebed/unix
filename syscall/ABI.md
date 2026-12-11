@@ -1416,9 +1416,25 @@ bodies):
                        netd.md): a bind to INADDR_ANY with a port is
                        the overlay's, so with no overlay it is
                        EADDRNOTAVAIL where Linux binds; one to
-                       INADDR_ANY port 0 binds nothing until the
-                       first connect or send, so getsockname says
-                       0.0.0.0:0 where Linux has drawn a port.
+                       INADDR_ANY port 0 draws a port at the bind,
+                       as Linux does (PEB-1113): getsockname says
+                       the drawn port at once, two sockets bound so
+                       draw different ports, and the drawn port is
+                       the socket's source port. Differences: the
+                       endpoint is the overlay's while Nebula is up,
+                       so a datagram to the drawn port arrives
+                       before the socket's first send only over the
+                       overlay; with no overlay the port is drawn
+                       and kept but nothing is received until the
+                       socket's first connect or send, where Linux
+                       receives at any time (decided: route.go's
+                       rule 3 serves nothing on the unauthenticated
+                       underlay for a bind that names no address;
+                       doc/netsock.md, 9). The overlay-at-bind path
+                       is judged by netd's Go test (test/netd/run.sh,
+                       outside the gate); the differential judge
+                       (user/t_udp.c) runs netd with no device and no
+                       Nebula, so it judges the no-overlay path.
                        AF_UNIX (n2f.2), as measured: an address of
                        two bytes or fewer, of more than 110 or of
                        another family EINVAL; a socket that has a

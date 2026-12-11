@@ -24,9 +24,16 @@
 // first bind, connect or (a datagram's) sendto of a socket, which is
 // when the socket's endpoint is made on the chosen stack (n2c). A
 // bind to INADDR_ANY with port 0 is a client's ephemeral bind, not a
-// listener's: it chooses nothing, and the socket's first connect or
-// sendto goes by destination (4). SO_BINDTODEVICE is kept until
-// then and only chooses the network; it binds no NIC of the stack.
+// listener's: it draws a port at the bind (PEB-1113; doc/netsock.md,
+// 9), the endpoint at once on the overlay when it is up (rule 3:
+// nothing is served on the unauthenticated underlay for a bind that
+// names no address), and the port is kept out of the other stack's
+// draws; the endpoint follows the network of its first connect or
+// sendto (rule 4), keeping the port, and stays on that network
+// afterwards. With no overlay the port is drawn and kept, and nothing
+// is received before the first connect or sendto. SO_BINDTODEVICE is
+// kept until then and only chooses the network; it binds no NIC of
+// the stack.
 package main
 
 import (

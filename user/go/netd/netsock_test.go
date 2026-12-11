@@ -26,6 +26,7 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/link/loopback"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
+	"gvisor.dev/gvisor/pkg/tcpip/ports"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
@@ -859,19 +860,22 @@ func TestDatagrams(t *testing.T) {
 	if e, n := k.sockname(a, opSockname); e != 0 || n.String() != "127.0.0.1:40001" {
 		t.Errorf("GETSOCKNAME bound: %d %v", e, n)
 	}
-	// An ephemeral bind to INADDR_ANY waits for a destination.
+	// An ephemeral bind to INADDR_ANY draws a port at the bind
+	// (PEB-1113): on the overlay while it is up, and the send below
+	// moves the endpoint to the underlay keeping the port.
 	if e, _ := k.call(opBind, b, connectArg([4]byte{}, 0)); e != 0 {
 		t.Fatalf("BIND any:0: %d", e)
 	}
-	if e, n := k.sockname(b, opSockname); e != 0 || n.String() != "0.0.0.0:0" {
-		t.Errorf("GETSOCKNAME after any:0: %d %v", e, n)
+	e0, bn0 := k.sockname(b, opSockname)
+	if e0 != 0 || bn0.Port() == 0 || bn0.Addr().String() != "0.0.0.0" {
+		t.Errorf("GETSOCKNAME after any:0: %d %v", e0, bn0)
 	}
 	if e, r := k.call(opSendto, b, sendtoArg(lo, 40001, []byte("ping"), true)); e != 0 || binary.LittleEndian.Uint32(r) != 4 {
 		t.Fatalf("SENDTO: %d %x", e, r)
 	}
 	_, bn := k.sockname(b, opSockname)
-	if bn.Port() == 0 {
-		t.Errorf("no port after the send: %v", bn)
+	if bn.Port() != bn0.Port() || bn.Addr().String() != "0.0.0.0" {
+		t.Errorf("the port did not survive the move to the underlay: %v then %v", bn0, bn)
 	}
 	k.waitFor(a, has(evIn))
 	e, r := k.call(opRecvfrom, a, u32s(2, 0))
@@ -952,6 +956,325 @@ func TestDatagrams(t *testing.T) {
 		t.Errorf("GETSOCKNAME on the overlay: %d %v", e, n)
 	}
 	for _, id := range []uint64{a, b, c, d, o} {
+		k.send(opClose, id, nil)
+	}
+}
+
+// A bind to INADDR_ANY port 0 draws a port at the bind (PEB-1113),
+// as Linux does. Path A (the overlay up): the endpoint is on the
+// overlay at the bind, so datagrams to the drawn port are received
+// before the socket's first send; the first send to the underlay
+// moves the endpoint keeping the port; the port is reserved on the
+// stack the endpoint is not on, so that stack's allocator does not
+// draw it for another socket; the reservations are released at close.
+func TestBindPort0(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+
+	// The draw at the bind, and getsockname says it.
+	a := k.dgram()
+	if e, _ := k.call(opBind, a, connectArg([4]byte{}, 0)); e != 0 {
+		t.Fatalf("BIND any:0: %d", e)
+	}
+	e0, pa := k.sockname(a, opSockname)
+	if e0 != 0 || pa.Port() == 0 || pa.Addr().String() != "0.0.0.0" {
+		t.Fatalf("GETSOCKNAME after any:0: %d %v", e0, pa)
+	}
+
+	// Received over the overlay before any send: a peer on the
+	// overlay sends to the drawn port, and a, having sent nothing,
+	// receives it.
+	b := k.dgram()
+	if e, _ := k.call(opBind, b, connectArg([4]byte{192, 168, 100, 2}, 0)); e != 0 {
+		t.Fatalf("BIND overlay: %d", e)
+	}
+	_, pb := k.sockname(b, opSockname)
+	if e, res := k.call(opSendto, b, sendtoArg([4]byte{192, 168, 100, 2}, pa.Port(), []byte("over"), true)); e != 0 || binary.LittleEndian.Uint32(res) != 4 {
+		t.Fatalf("SENDTO over the overlay: %d %x", e, res)
+	}
+	k.waitFor(a, has(evIn))
+	if e, res := k.call(opRecvfrom, a, u32s(100, 0)); e != 0 || string(res[24:]) != "over" ||
+		name(t, res, 8).Port() != pb.Port() {
+		t.Fatalf("RECVFROM before any send: %d %x", e, res)
+	}
+
+	// The move: a's first send goes to the underlay, the endpoint
+	// moves there keeping the port, a datagram to the drawn port
+	// arrives, and a's reply carries the port.
+	c := k.dgram()
+	if e, _ := k.call(opBind, c, connectArg(lo, 0)); e != 0 {
+		t.Fatalf("BIND loopback: %d", e)
+	}
+	_, pc := k.sockname(c, opSockname)
+	if e, _ := k.call(opSendto, a, sendtoArg(lo, pc.Port(), []byte("moved"), true)); e != 0 {
+		t.Fatalf("SENDTO the move: %d", e)
+	}
+	if e, n := k.sockname(a, opSockname); e != 0 || n.Port() != pa.Port() {
+		t.Errorf("the port did not survive the move: %v then %v", pa, n)
+	}
+	k.waitFor(c, has(evIn))
+	if e, res := k.call(opRecvfrom, c, u32s(100, 0)); e != 0 || string(res[24:]) != "moved" ||
+		name(t, res, 8).Port() != pa.Port() {
+		t.Fatalf("the move's datagram, or its source is not the drawn port: %d %x", e, res)
+	}
+	if e, _ := k.call(opSendto, c, sendtoArg(lo, pa.Port(), []byte("arrived"), true)); e != 0 {
+		t.Fatalf("SENDTO the drawn port: %d", e)
+	}
+	k.waitFor(a, has(evIn))
+	if e, res := k.call(opRecvfrom, a, u32s(100, 0)); e != 0 || string(res[24:]) != "arrived" ||
+		name(t, res, 8).Port() != pc.Port() {
+		t.Fatalf("RECVFROM after the move: %d %x", e, res)
+	}
+	if e, _ := k.call(opSendto, a, sendtoArg(lo, pc.Port(), []byte("reply"), true)); e != 0 {
+		t.Fatalf("SENDTO the reply: %d", e)
+	}
+	k.waitFor(c, has(evIn))
+	if e, res := k.call(opRecvfrom, c, u32s(100, 0)); e != 0 || string(res[24:]) != "reply" ||
+		name(t, res, 8).Port() != pa.Port() {
+		t.Fatalf("the reply's source is not the drawn port: %d %x", e, res)
+	}
+
+	// A second any:0 socket draws a different port, and the drawn
+	// port is held on both stacks: neither allocator can hand it out
+	// while a holds it.
+	d := k.dgram()
+	if e, _ := k.call(opBind, d, connectArg([4]byte{}, 0)); e != 0 {
+		t.Fatalf("BIND any:0 again: %d", e)
+	}
+	_, pd := k.sockname(d, opSockname)
+	if pd.Port() == pa.Port() {
+		t.Errorf("a second any:0 drew the same port: %v", pd)
+	}
+	res := ports.Reservation{
+		Networks:  []tcpip.NetworkProtocolNumber{ipv4.ProtocolNumber},
+		Transport: udp.ProtocolNumber,
+		Port:      pa.Port(),
+	}
+	for i, st := range []*stack.Stack{r.under, r.over} {
+		if st.ReserveTuple(res) {
+			t.Errorf("stack %d does not hold port %d while the socket does", i, pa.Port())
+			st.ReleasePort(res)
+		}
+	}
+
+	// Released at close: once a is closed, either stack may draw the
+	// port again. The CLOSE is answered without waiting, so the
+	// releases are waited for a moment.
+	k.send(opClose, a, nil)
+	deadline := time.Now().Add(5 * time.Second)
+	for i, st := range []*stack.Stack{r.under, r.over} {
+		for !st.ReserveTuple(res) {
+			if time.Now().After(deadline) {
+				t.Errorf("stack %d still holds port %d after the close", i, pa.Port())
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		st.ReleasePort(res)
+	}
+	for _, id := range []uint64{b, c, d} {
+		k.send(opClose, id, nil)
+	}
+}
+
+// A socket settled on its network by its first successful connect or
+// sendto stays on it (PEB-1113's review): a later send or connect
+// whose destination would route to the other network is answered by
+// the endpoint as it stands, as the endpoint of an explicit bind
+// always was, and nothing queued on it is lost to a move.
+func TestEphemeralSettlesUDP(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	a := k.dgram()
+	if e, _ := k.call(opBind, a, connectArg([4]byte{}, 0)); e != 0 {
+		t.Fatalf("BIND any:0: %d", e)
+	}
+	_, pa := k.sockname(a, opSockname)
+	b := k.dgram()
+	if e, _ := k.call(opBind, b, connectArg([4]byte{192, 168, 100, 2}, 0)); e != 0 {
+		t.Fatalf("BIND overlay: %d", e)
+	}
+	_, pb := k.sockname(b, opSockname)
+	// a sends over the overlay; b's reply is queued at a, unread.
+	if e, _ := k.call(opSendto, a, sendtoArg([4]byte{192, 168, 100, 2}, pb.Port(), []byte("first"), true)); e != 0 {
+		t.Fatalf("SENDTO the overlay peer: %d", e)
+	}
+	k.waitFor(b, has(evIn))
+	if e, res := k.call(opRecvfrom, b, u32s(100, 0)); e != 0 || string(res[24:]) != "first" {
+		t.Fatalf("the peer's first: %d %x", e, res)
+	}
+	if e, _ := k.call(opSendto, b, sendtoArg([4]byte{192, 168, 100, 2}, pa.Port(), []byte("reply"), true)); e != 0 {
+		t.Fatalf("the peer's reply: %d", e)
+	}
+	// a is settled on the overlay now. A sendto to an underlay
+	// address goes out on the endpoint as it stands — the overlay has
+	// no route to 127.0.0.1 — and the queued reply is untouched: the
+	// endpoint of the first send keeps the socket, and a second send
+	// never made a new one.
+	c := k.dgram()
+	if e, _ := k.call(opBind, c, connectArg(lo, 0)); e != 0 {
+		t.Fatalf("BIND loopback: %d", e)
+	}
+	_, pc := k.sockname(c, opSockname)
+	if e, _ := k.call(opSendto, a, sendtoArg(lo, pc.Port(), []byte("elsewhere"), true)); e == 0 {
+		t.Errorf("the settled socket moved to the underlay for a second send")
+	}
+	k.waitFor(a, has(evIn))
+	if e, res := k.call(opRecvfrom, a, u32s(100, 0)); e != 0 || string(res[24:]) != "reply" ||
+		name(t, res, 8).Port() != pb.Port() {
+		t.Fatalf("the queued reply: %d %x", e, res)
+	}
+	// A connected datagram socket: connect, then a sendto with an
+	// address on the other network, then a second connect to it. The
+	// old code answered all three from the endpoint as it stood (ep
+	// set: no network chosen again), and so must this: the peer is
+	// kept, and the endpoint stays on the overlay.
+	if e, _ := k.call(opConnect, a, connectArg([4]byte{192, 168, 100, 2}, pb.Port())); e != 0 {
+		t.Fatalf("CONNECT the peer: %d", e)
+	}
+	if e, _ := k.call(opSendto, a, sendtoArg(lo, pc.Port(), []byte("x"), true)); e == 0 {
+		t.Errorf("the connected socket moved for a sendto's address")
+	}
+	if e, _ := k.call(opConnect, a, connectArg(lo, pc.Port())); e == 0 {
+		t.Errorf("the connected socket moved for a second connect")
+	}
+	if e, _ := k.call(opSendto, a, sendtoArg([4]byte{}, 0, []byte("peer"), false)); e != 0 {
+		t.Fatalf("SENDTO the peer: %d", e)
+	}
+	k.waitFor(b, has(evIn))
+	if e, res := k.call(opRecvfrom, b, u32s(100, 0)); e != 0 || string(res[24:]) != "peer" ||
+		name(t, res, 8).Port() != pa.Port() {
+		t.Fatalf("the peer's datagram: %d %x", e, res)
+	}
+	for _, id := range []uint64{a, b, c} {
+		k.send(opClose, id, nil)
+	}
+}
+
+// The same for a stream socket: a connected socket's second connect,
+// to an address on the other network, is refused EISCONN and leaves
+// the live connection alone (PEB-1113's review). AF_INET has no
+// listen yet (syscall/ABI.md, listen: EOPNOTSUPP until n2e), so
+// there is no listening socket to test.
+func TestEphemeralSettlesTCP(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	got := make(chan string, 1)
+	listen(t, r.over, 1, [4]byte{192, 168, 100, 2}, 7101, func(c net.Conn) {
+		c.SetReadDeadline(time.Now().Add(10 * time.Second))
+		b := make([]byte, 32)
+		n, _ := c.Read(b)
+		got <- string(b[:n])
+	})
+	s := k.socket()
+	if e, _ := k.call(opBind, s, connectArg([4]byte{}, 0)); e != 0 {
+		t.Fatalf("BIND any:0: %d", e)
+	}
+	if _, ps := k.sockname(s, opSockname); ps.Port() == 0 {
+		t.Fatalf("GETSOCKNAME after any:0: %v", ps)
+	}
+	switch e, _ := k.call(opConnect, s, connectArg([4]byte{192, 168, 100, 2}, 7101)); e {
+	case 0:
+	case -int32(syscall.EINPROGRESS):
+		k.waitFor(s, has(evOut|evErr|evHup))
+	default:
+		t.Fatalf("CONNECT the overlay: %d", e)
+	}
+	if e, b := k.call(opGetsockopt, s, u32s(solSocket, soError, 4, 0)); e != 0 || binary.LittleEndian.Uint32(b) != 0 {
+		t.Fatalf("SO_ERROR: %d %x", e, b)
+	}
+	if e, _ := k.call(opConnect, s, connectArg(lo, 7102)); e != -int32(syscall.EISCONN) {
+		t.Errorf("the second connect: %d, want -EISCONN", e)
+	}
+	k.sendAll(s, []byte("still here"))
+	select {
+	case g := <-got:
+		if g != "still here" {
+			t.Errorf("the listener read %q", g)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the listener read nothing: the connection was dropped")
+	}
+	k.send(opClose, s, nil)
+}
+
+// A bind to INADDR_ANY port 0 whose overlay endpoint the policy
+// refuses falls back to drawing the port with no endpoint, and the
+// bind succeeds: a refusal recorded for a call that succeeded would
+// mislead the policy's reader (the serve log) (PEB-1113's review).
+// The old any:0 bind consulted no policy at all.
+func TestBindRefusalUnrecorded(t *testing.T) {
+	r := newRigPolicy(t, func(c cred, op uint32, k netKind, chosen bool) syscall.Errno {
+		if op == opBind && chosen && k == netOver {
+			return syscall.EACCES
+		}
+		return 0
+	})
+	k := r.k
+	a := k.dgram()
+	if e, _ := k.call(opBind, a, connectArg([4]byte{}, 0)); e != 0 {
+		t.Fatalf("BIND any:0 with the overlay refused: %d", e)
+	}
+	if e, n := k.sockname(a, opSockname); e != 0 || n.Port() == 0 {
+		t.Fatalf("GETSOCKNAME after the fallback: %d %v", e, n)
+	}
+	if e, _ := k.call(opRecvfrom, a, u32s(100, 0)); e != -int32(syscall.EAGAIN) {
+		t.Errorf("RECVFROM before the first send: %d, want -EAGAIN", e)
+	}
+	k.log.mu.Lock()
+	logged := k.log.b.String()
+	k.log.mu.Unlock()
+	if strings.Contains(logged, fmt.Sprintf("refused opcode %d", opBind)) {
+		t.Errorf("a refusal logged for a bind that succeeded: %q", logged)
+	}
+	k.send(opClose, a, nil)
+}
+
+// The move's bind meeting a socket that got to the port first answers
+// EADDRINUSE to the caller, and every failure of the move leaves the
+// drawn port covered: the socket still reports it and the stacks
+// still hold it (PEB-1113's review).
+func TestMoveBindRefused(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	a := k.dgram()
+	if e, _ := k.call(opBind, a, connectArg([4]byte{}, 0)); e != 0 {
+		t.Fatalf("BIND any:0: %d", e)
+	}
+	_, pa := k.sockname(a, opSockname)
+	res := ports.Reservation{
+		Networks:  []tcpip.NetworkProtocolNumber{ipv4.ProtocolNumber},
+		Transport: udp.ProtocolNumber,
+		Port:      pa.Port(),
+	}
+	// The race the pass-through covers, staged: the port is taken on
+	// the underlay between the draw and the move. Netd's hold is
+	// lifted for the staging (the test stands in for the taker).
+	r.under.ReleasePort(res)
+	x := k.dgram()
+	if e, _ := k.call(opBind, x, connectArg(lo, pa.Port())); e != 0 {
+		t.Fatalf("BIND the taken port: %d", e)
+	}
+	c := k.dgram()
+	if e, _ := k.call(opBind, c, connectArg(lo, 0)); e != 0 {
+		t.Fatalf("BIND loopback: %d", e)
+	}
+	_, pc := k.sockname(c, opSockname)
+	// a's first send goes to the underlay: the move's bind meets x,
+	// and EADDRINUSE is the answer.
+	if e, _ := k.call(opSendto, a, sendtoArg(lo, pc.Port(), []byte("x"), true)); e != -int32(syscall.EADDRINUSE) {
+		t.Fatalf("the move's bind: %d, want -EADDRINUSE", e)
+	}
+	// The socket still reports the port, and the overlay still holds
+	// it: the failed move left nothing uncovered.
+	if e, n := k.sockname(a, opSockname); e != 0 || n.Port() != pa.Port() {
+		t.Errorf("GETSOCKNAME after the refused move: %d %v", e, n)
+	}
+	if r.over.ReserveTuple(res) {
+		t.Error("the overlay does not hold the port after the refused move")
+		r.over.ReleasePort(res)
+	}
+	for _, id := range []uint64{a, x, c} {
 		k.send(opClose, id, nil)
 	}
 }
