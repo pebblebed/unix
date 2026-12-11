@@ -2994,8 +2994,10 @@ establishes is taken as an axiom by everything that runs after it.
     MEM_SCHED_WORDS words, ticks_read and the sums over the CPUs
     of ccb.below_ticks and ccb.kept_ticks (scheduler/sched.c,
     sched_below_ticks, sched_kept_ticks: relaxed loads of words
-    each CPU's tick stub alone writes); no lock, no kernel word
-    written; its reader is user/t_slice_c.c.
+    each CPU's tick stub alone writes) and, since 2026-12-11
+    (PEB-726), of ccb.worse_picks (sched_worse_picks: a word each
+    CPU's sched_enqueue_home alone writes, in a pass); no lock, no
+    kernel word written; its reader is user/t_slice_c.c.
   arch/x86_64/hal/user.c's syscall_glue counts thread.sys_serial up
     before each dispatch, the thread's own word: a call in progress
     is named by it, and a restarted call is a new one.
@@ -3896,7 +3898,16 @@ establishes is taken as an axiom by everything that runs after it.
     Since PEB-1099's S6 it also ends the thread's last stay's count
     of loans taken back: a load of t->qback, a compare with and
     perhaps a store to this CPU's ccb.qback_hw, a store of 0 to
-    t->qback, then the call. ASSUMED: t's qof is 0 at the clear, so
+    t->qback, then the call. Since 2026-12-11 (PEB-726) it also
+    counts for a judge: a load of t->state before the call and, of
+    a thread that was RUNNING (the pass's outgoing one, the pass
+    having stored its pick in ccb.current), two loads of qlv after
+    it, the picked thread's and t's, a compare and perhaps an
+    increment of this CPU's ccb.worse_picks. No theorem reads the
+    count; the picked thread is this CPU's and on no list, t may by
+    then be another CPU's, so the count can be off by such a race.
+    These are masked steps of a pass that no term of INTR_OFF_MAX
+    counts (owed with the pass's term, PEB-726). ASSUMED: t's qof is 0 at the clear, so
     no requeue is writing the word. OF THE MODEL THIS IS A THEOREM
     since 2026-12-05 (Linear PEB-1171): scheduler/whole4_lh.lean,
     queues_sound, fourth statement (EnqueueFresh), of every state
@@ -3952,6 +3963,20 @@ establishes is taken as an axiom by everything that runs after it.
     tools/lendersites.py).
     Checked of the source by every build: one caller each
     (tools/lendersites.py).
+  boot/start.c's wakepass case (kthread_wakepass and the
+    kthread_wp_ threads; Linear PEB-726), started only by
+    "selftest=wakepass" on the command line (the boot test's case
+    of that name): test code. On another CPU than the judge's, all
+    pinned, a level-1 thread that computes, a level-2 thread that
+    computes behind it and twelve level-2 threads parked by
+    schedule(SCHED_BLOCK) with interrupts off, as the storm's are;
+    the judge wakes them with sched_stub_wake under
+    preempt_disable, the storm waker's call. It reads thread state
+    words, ccb.current, ccb.resched_ipis and ccb.worse_picks of
+    another CPU with no lock, for its line alone, and a parked
+    record's state after the thread may have ended (a count's
+    control, never a pointer followed). It writes no word of the
+    scheduler's.
   boot/start.c's requeue exercise (kthread_rqx, kthread_rqx_mover,
     kthread_rqx_yielder, kthread_rqx_pin; PLAN.md, G8p), started
     only by "requeue" on the command line (the boot test's case of

@@ -570,12 +570,15 @@ bodies):
                        given the zero frame by a first read, and
                        the flush cross-calls run for user memory
                        (PLAN.md, m5b); and MEM_GETSCHED 0x89fa,
-                       three words: the ticks since boot, every
+                       four words: the ticks since boot, every
                        CPU's together, those that found a thread
                        of a better level queued on the CPU than
-                       the one running, and those at which a
-                       thread ran on past its slice over a worse
-                       level (PEB-1137)
+                       the one running, those at which a thread
+                       ran on past its slice over a worse level
+                       (PEB-1137), and the scheduler's passes
+                       that took a CPU from a thread that stays
+                       runnable for one of a worse level
+                       (PEB-726)
     writev        20   descriptors as write; at most WRITEV_IOV_MAX
                        iovecs, else EINVAL; a vector outside the
                        user half is EFAULT;

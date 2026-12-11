@@ -156,6 +156,10 @@ uint64_t sched_below_ticks(void);
 /* Those that found the running thread's slice spent and only a worse
  * level queued there: the thread ran on. */
 uint64_t sched_kept_ticks(void);
+/* The passes, every CPU's together, that switched from a thread
+ * that stays runnable to a thread popped from a worse level's list
+ * (ccb.h, worse_picks; Linear PEB-726). */
+uint64_t sched_worse_picks(void);
 uint64_t sched_qback_hw(void);
 /* The look at a runner the requeue cannot reach (lender_prims.h,
  * sched_mark_runner): how many reschedule interrupts it has sent,
