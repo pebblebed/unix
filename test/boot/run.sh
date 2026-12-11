@@ -443,8 +443,11 @@ rm -rf "$out"
 # answer no race allows, or a page read back that is no one writer's,
 # is a FAIL line. At the end every name is unlinked: the directory
 # has no name left, no frame is a tmpfs's (the census of owners 14
-# and 15: exactly none), and the free frames are back within the
-# program's tolerance of where they started. Since w2f four threads
+# and 15: exactly none), and the accounted frames (free + test +
+# thread units + stack cache, read quietly in m2's sense) hold every
+# non-slab, non-unit tag exact and stay within the symbolic slab
+# bound (SLAB_SLACK = SLAB_CLASSES empty-frame slack + BUSY_SLAB_FRAMES
+# for kthread_busy, plus new thread units' slab share; PEB-1119). Since w2f four threads
 # race hard and symbolic links on six names and one file too, and
 # the free nodes statfs reports (nr_inodes' count, a name more for
 # each hard link) are back exactly. TMPSTRESS_ONLY=1 stops the run
