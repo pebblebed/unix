@@ -55,6 +55,7 @@ SPANS_ALL = [
     r'\d+ ≤ \(a3?\.cpu \w+\)\.pc', r'\(a3?\.cpu \w+\)\.pc (?:=|≤|<) \d+',
 ]
 SPANS = {
+    'whole4_prio.lean': [r'hpc149'],
 }
 
 TOKEN = re.compile(r'(?<![\w.])\d+(?![\w.]|\s*\*\s*n\b)|(?<=[A-Za-z_])\d+\b')

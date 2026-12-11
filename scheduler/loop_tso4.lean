@@ -12,15 +12,15 @@ scheduler/loop_tso3.lean's statements over scheduler/whole4.lean's
 program, the loop whose enqueue reads the thread's level under the
 queue's lock, at that program's pcs (scheduler/whole4_renum.py is the
 map). loop_tso.lean's header has the argument; it is the same here:
-the switch is 216 and the loop's entry 217.
+the switch is 231 and the loop's entry 217.
 
 The first half is of the program's text alone: the windows `Wb`, the
 insert's and the pre-switch ranges, where `me` is the CPU's index, and
 the per-instruction facts, checked by `decide +kernel` on this
 listing, and `windows`. What the enqueue's new instructions change:
 nothing in kind. Its exchange of the thread's queue word (47, 107,
-244) is a locked instruction and empties the buffer; the scan after it
-(to 59, 119, 256) loads the thread's base and its lending counts and
+259) is a locked instruction and empties the buffer; the scan after it
+(to 59, 119, 271) loads the thread's base and its lending counts and
 stores nothing, so it is in no window, and the windows begin, as they
 did, at the link's store. The base's store at 31 is inside the window
 that the arrival's fetch-and-add ends.
@@ -51,21 +51,21 @@ variable {n : Nat}
 pc off the program's end, which the loop's test names). -/
 def Wb (pc : Nat) : Bool :=
   decide ((3 ≤ pc ∧ pc ≤ 25) ∨ (28 ≤ pc ∧ pc ≤ 41) ∨ (61 ≤ pc ∧ pc ≤ 73) ∨ (76 ≤ pc ∧ pc ≤ 83) ∨
-          (121 ≤ pc ∧ pc ≤ 133) ∨ (173 ≤ pc ∧ pc ≤ 180) ∨ pc = 182 ∨ (201 ≤ pc ∧ pc ≤ 205) ∨
-          pc = 208 ∨ (210 ≤ pc ∧ pc ≤ 238) ∨ (258 ≤ pc ∧ pc ≤ 270) ∨ 273 ≤ pc)
+          (121 ≤ pc ∧ pc ≤ 133) ∨ (188 ≤ pc ∧ pc ≤ 195) ∨ pc = 197 ∨ (216 ≤ pc ∧ pc ≤ 220) ∨
+          pc = 223 ∨ (225 ≤ pc ∧ pc ≤ 253) ∨ (273 ≤ pc ∧ pc ≤ 285) ∨ 288 ≤ pc)
 
 /-- Inside an enqueue's stores: from its link store to its release. -/
 def insB (pc : Nat) : Bool :=
-  decide ((61 ≤ pc ∧ pc ≤ 73) ∨ (121 ≤ pc ∧ pc ≤ 133) ∨ (258 ≤ pc ∧ pc ≤ 270))
+  decide ((61 ≤ pc ∧ pc ≤ 73) ∨ (121 ≤ pc ∧ pc ≤ 133) ∨ (273 ≤ pc ∧ pc ≤ 285))
 
 /-- In a window, with the switch ahead and nothing that drains before
 it. -/
 def csB (pc : Nat) : Bool :=
-  decide ((201 ≤ pc ∧ pc ≤ 205) ∨ pc = 208 ∨ (210 ≤ pc ∧ pc ≤ 216))
+  decide ((216 ≤ pc ∧ pc ≤ 220) ∨ pc = 223 ∨ (225 ≤ pc ∧ pc ≤ 231))
 
 /-- Where `me` is the CPU's index: everywhere but the five
 instructions from the switch's resumption to its reload. -/
-def meB (pc : Nat) : Bool := decide ((1 ≤ pc ∧ pc ≤ 216) ∨ 222 ≤ pc)
+def meB (pc : Nat) : Bool := decide ((1 ≤ pc ∧ pc ≤ 231) ∨ 237 ≤ pc)
 
 /-- The words of a CPU's control block. -/
 def percpu (w : String) : Bool :=
@@ -99,7 +99,7 @@ def chkPercpu (pc : Nat) (ins : Instr) : Bool :=
 def chkQueue (pc : Nat) (ins : Instr) : Bool :=
   match ins.wref? with
   | some r => !(r.name == "qhead" || r.name == "qtail") ||
-      (insB pc && r.idx == some (.var "ei")) || (pc == 173 && r.idx == some (.var "pi"))
+      (insB pc && r.idx == some (.var "ei")) || (pc == 188 && r.idx == some (.var "pi"))
   | none => true
 
 /-- A non-draining instruction of a window that can step into an
@@ -118,10 +118,10 @@ def chkCs (pc : Nat) (ins : Instr) : Bool :=
 def chk28 (pc : Nat) (ins : Instr) : Bool :=
   !Wb pc || ins.drains || isSw ins || !((ins.nextPcs pc).any (· == 28))
 
-/-- The one switch is at 216, from `cur` to `next`, and the one
+/-- The one switch is at 231, from `cur` to `next`, and the one
 prepared context at 28, of `t`. -/
 def chkCtx (pc : Nat) : Instr → Bool
-  | .switch a b => pc == 216 && a == .var "cur" && b == .var "next"
+  | .switch a b => pc == 231 && a == .var "cur" && b == .var "next"
   | .ctxinit t _ => pc == 28 && t == .var "t"
   | _ => true
 
@@ -157,9 +157,9 @@ theorem key (pc : Nat) (ins : Instr) (hins : prog[pc]? = some ins) :
 theorem isSw_false {ins : Instr} (hns : ∀ a b, ins ≠ Instr.switch a b) : isSw ins = false := by
   cases ins <;> first | exact absurd rfl (hns _ _) | rfl
 
-/-- The one switch: at 216, from `cur` to `next`. -/
+/-- The one switch: at 231, from `cur` to `next`. -/
 theorem switch_where {pc : Nat} {a b : Expr} (hins : prog[pc]? = some (Instr.switch a b)) :
-    pc = 216 ∧ a = .var "cur" ∧ b = .var "next" := by
+    pc = 231 ∧ a = .var "cur" ∧ b = .var "next" := by
   have h := (key pc _ hins).2
   simp only [chkCtx, Bool.and_eq_true, beq_iff_eq] at h
   exact ⟨h.1.1, h.1.2, h.2⟩
@@ -195,7 +195,7 @@ theorem write_percpu {pc : Nat} {ins : Instr} {r : Ref} (hins : prog[pc]? = some
 `pi`. -/
 theorem write_queue {pc : Nat} {ins : Instr} {r : Ref} (hins : prog[pc]? = some ins)
     (hrf : ins.wref? = some r) (hn : r.name = "qhead" ∨ r.name = "qtail") :
-    (insB pc = true ∧ r.idx = some (.var "ei")) ∨ (pc = 173 ∧ r.idx = some (.var "pi")) := by
+    (insB pc = true ∧ r.idx = some (.var "ei")) ∨ (pc = 188 ∧ r.idx = some (.var "pi")) := by
   have h := (key pc ins hins).1.1.1.1.2
   have hq : (r.name == "qhead" || r.name == "qtail") = true := by
     rcases hn with hn | hn <;> simp [hn]
@@ -244,20 +244,20 @@ across scheduler/whole4_r.lean's refinement: each is of `me`, `cur`,
 keeps. -/
 
 private def PhiT (p : Nat) : Prop :=
-  (((1 ≤ p ∧ p ≤ 216) ∨ 222 ≤ p) → (1 ≤ phi p ∧ phi p ≤ 192) ∨ 198 ≤ phi p) ∧
-  (((201 ≤ p ∧ p ≤ 205) ∨ p = 208 ∨ (210 ≤ p ∧ p ≤ 216)) →
+  (((1 ≤ p ∧ p ≤ 231) ∨ 237 ≤ p) → (1 ≤ phi p ∧ phi p ≤ 192) ∨ 198 ≤ phi p) ∧
+  (((216 ≤ p ∧ p ≤ 220) ∨ p = 223 ∨ (225 ≤ p ∧ p ≤ 231)) →
     (177 ≤ phi p ∧ phi p ≤ 181) ∨ phi p = 184 ∨ (186 ≤ phi p ∧ phi p ≤ 192)) ∧
-  (p = 28 → phi p = 28) ∧ (p = 216 → phi p = 192) ∧ (phi p = 193 → p = 217)
+  (p = 28 → phi p = 28) ∧ (p = 231 → phi p = 192) ∧ (phi p = 193 → p = 232)
 
 private instance (p : Nat) : Decidable (PhiT p) := by unfold PhiT; infer_instance
 
-private theorem phi_t_tbl : ∀ p : Fin 284, PhiT p.val := by decide +kernel
+private theorem phi_t_tbl : ∀ p : Fin 299, PhiT p.val := by decide +kernel
 
 /-- The map at the pcs this module names. -/
 private theorem phi_t (p : Nat) : PhiT p := by
-  by_cases h : p < 284
+  by_cases h : p < 299
   · exact phi_t_tbl ⟨p, h⟩
-  · have e : phi p = p - 35 := phi_big (by omega)
+  · have e : phi p = p - 50 := phi_big (by omega)
     unfold PhiT; rw [e]; omega
 
 section sc
@@ -291,7 +291,7 @@ theorem ownRef_eval (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c)
 
 /-- Every context a switch resumes is at the loop's entry. -/
 theorem resume_pc (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (k : Fin n)
-    (hp : (c.cpu k).pc = 216) : (c.ctx ((c.cpu k).l "next")).pc = 217 := by
+    (hp : (c.cpu k).pc = 231) : (c.ctx ((c.cpu k).l "next")).pc = 232 := by
   obtain ⟨a, ha, he⟩ := refines h
   have hpa : (a.cpu k).pc = 192 := by rw [pc_eq he k]; exact (phi_t _).2.2.2.1 hp
   have h3 := Whole3.resume_pc hn ha k hpa
@@ -303,7 +303,7 @@ theorem resume_pc (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (
 /-- Where a switch lands. -/
 theorem switch_pc (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (k : Fin n)
     (v : Nat) {sa ld : Expr} (hins : prog[(c.cpu k).pc]? = some (Instr.switch sa ld)) :
-    ((step prog c k v).cpu k).pc = 217 := by
+    ((step prog c k v).cpu k).pc = 232 := by
   obtain ⟨hp, rfl, rfl⟩ := switch_where hins
   rw [step_switch c k v hins]
   simp only [upd_same, swTo, upd_apply, Expr.eval]
@@ -473,7 +473,7 @@ theorem loop_mem_tso (hn : n ≤ Scheduler.Loop.NCPU) (h : ReachF prog (initF n)
 /-- A CPU at the switch is not about to resume a thread whose save is
 still in another CPU's buffer. -/
 theorem resume_saved (hn : n ≤ Scheduler.Loop.NCPU) (h : ReachF prog (initF n) F) (i j : Fin n)
-    (hij : i ≠ j) (hp : (F.cpu j).pc = 216) (cx : Ctxt) :
+    (hij : i ≠ j) (hp : (F.cpu j).pc = 231) (cx : Ctxt) :
     Ent.sv ((F.cpu j).l "next") cx ∉ F.buf i := by
   have hins : prog[(F.cpu j).pc]? = some (Instr.switch (.var "cur") (.var "next")) := by
     rw [hp]; exact entry_is.1
@@ -487,7 +487,7 @@ def saving (τ : Nat) (s : Sys n) (k : Fin n) : Prop :=
 /-- The block across the switch. While a thread's save is in a store
 buffer, memory itself, with the buffers as they are, holds RUNNING for
 it (a switch's save) or WAKING (a prepared context's). So the store
-that publishes a blocker, BLOCKED at pc 274, is behind its save in the
+that publishes a blocker, BLOCKED at pc 289, is behind its save in the
 buffer, and a waker's compare-and-swap, which needs BLOCKED in memory,
 succeeds only once the context it makes runnable is in the table. -/
 theorem pending_running (hn : n ≤ Scheduler.Loop.NCPU) (h : ReachF prog (initF n) F) (i : Fin n)
@@ -579,7 +579,7 @@ theorem current_running_tso (hn : n ≤ Scheduler.Loop.NCPU) (h : ReachF prog (i
 
 /-- Preemption is off (count exactly 1) at the switch. -/
 theorem preempt_one_at_switch_tso (hn : n ≤ Scheduler.Loop.NCPU) (h : ReachF prog (initF n) F)
-    (k : Fin n) (hpc : (F.cpu k).pc = 216) : F.view.g "pcount" k.val = 1 :=
+    (k : Fin n) (hpc : (F.cpu k).pc = 231) : F.view.g "pcount" k.val = 1 :=
   preempt_one_at_switch hn (loop_tso hn h) k hpc
 
 /-- A CPU's idle thread is RUNNING, on no FIFO and on no wake list. -/
