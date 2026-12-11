@@ -751,7 +751,7 @@ code {{ font-family: var(--mono); font-size: 0.92em }}
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-12-11, 22:28 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-12-11, 22:29 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>{len(ROAD)}</b><span>items built, {sum(1 for r in ROAD if r[3] == "part")} with open parts</span></div>
     <div class="stat"><b>{len(FLYING)}</b><span>rows in flight, of {rows_total} open ({cards_total} pieces of work)</span></div>

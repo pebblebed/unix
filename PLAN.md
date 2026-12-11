@@ -117,10 +117,12 @@ printf, so some lines printed the wrong blocks on both kernels).
   tick/IPI, TSO, and doc restatements (`L1`–`L4`) all landed.
   Since the lending switch (`f9e9edf`) the two bounds are
   numbers of the kernel before it: a masked pass can wait
-  behind a lender's requeue, and the lemma that the lender's
-  steps keep the pass's ranking is owed (`[PEB-1165]`), as
-  was the proof that the lists stay well formed with a lender
-  and the loop together (`[PEB-1171]`, proved `c575159`).
+  behind a lender's requeue. The lemma that the lender's
+  steps keep the pass's ranking is proved (`[PEB-1165]`,
+  `joint_pass_bounded`), as is the proof that the lists stay
+  well formed with a lender and the loop together
+  (`[PEB-1171]`, `c575159`); the kernel's figures by it are
+  not committed, held for the owner (see below).
 - **The lock-order checker made constant-time (`[PEB-1129]`)**: a
   lock's class comes from its address and the mixed check is one
   precomputed mask (`concurrency/lockorder.c`, trusted C, counted
@@ -1105,9 +1107,12 @@ Linear and `doc/plan-board.html`):
    (`[PEB-1142]`); a waiter's bound came with the hand-off
    switch (`[PEB-1144]`, W1 to W5');
    `INTR_OFF_MAX` and the scheduler pass's bound are numbers
-   of the kernel before the switch until the lemma that a
-   lender's requeue keeps the pass's ranking is proved
-   (`[PEB-1165]`). `[PEB-1141]` before its bounds are cited.
+   of the kernel before the switch until the figures by the
+   lemma that a lender's requeue keeps the pass's ranking
+   are committed (`[PEB-1165]`: the lemma is proved, the
+   figures held for the owner, and to be taken on the loop
+   the limited pick leaves). `[PEB-1141]` before its bounds
+   are cited.
 8. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
    proofs from the abstract lock contract rather than inlined listings.
    The eleven are of the previous lock's bodies, which never
