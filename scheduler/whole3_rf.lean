@@ -608,29 +608,15 @@ theorem ansF_stateC (he : E c a) (hO : O c a) (hJ : JQF c Q F) (hS : S c a L) (h
       (step_word_frame hA (fun r hr => by simp [Instr.wref?] at hr; subst hr; decide)) hpop hL
   · exact hLQ.frame hpop hlb hL
 
-/-- The pick's `next = THREAD_NONE` is the abstract pick's, and the
-scan begins: from here the real `next` is the cursor. -/
+/-- The abstract pick's `next = THREAD_NONE`, and the scan begins:
+from here the real `next` is the cursor (scheduler/whole3_r.lean,
+`E_limit`: the real instruction chooses the pick's limit). -/
 theorem ansF_129 (he : E c a) (hO : O c a) (hS : S c a L) (h2 : J2F c a Q L F) (hLQ : LQ c Q L)
     (hq : Qrel c k Q Q') (hl : Lrel c k L L') (hp : (c.cpu k).pc = 137) : AnsF c a k v Q' L' F := by
-  have hpa : (a.cpu k).pc = 46 := by rw [he.pc k, hp]; rfl
-  have hins : prog[(c.cpu k).pc]? = some (.assign "next" (.sym "THREAD_NONE" 0)) := by
-    rw [hp, prog_eq]; rfl
-  have hm : matchOK rm Scheduler.Loop.prog (c.cpu k).pc (.assign "next" (.sym "THREAD_NONE" 0)) =
-      true := by rw [hp]; decide +kernel
-  have hA : Scheduler.Loop.prog[(a.cpu k).pc]? =
-      some (.assign "next" (.sym "THREAD_NONE" 0)) := by
-    rw [hpa, Scheduler.Loop.prog_eq]; rfl
+  obtain ⟨hins, hA, hE⟩ := E_limit (v := v) he hp
   have hpc' : ((step prog c k v).cpu k).pc = 138 := by
     step_simp hp prog_eq with [progL]
     simp
-  have hcomm : mask (step prog c k v) = step prog (mask c) k v := by
-    refine step_mapCpu maskC prog c k v (maskC_out (by unfold inScan; omega)) ?_
-    step_simp hp prog_eq with [progL]
-    simp [maskC, inScan, upd_twice]
-  have hE : E (step prog c k v) (step Scheduler.Loop.prog a k v) := by
-    unfold E
-    rw [hcomm]
-    exact match_rel rm he (by rw [mask_pc]; exact hins) (by rw [mask_pc]; exact hm) hA (by decide)
   exact ansF_frame (vs := [v]) hO hS h2 hLQ hq hl (by omega) hE (by omega)
     (fun τ => by constructor <;> intro h <;> unfold popped at h <;> omega)
     (linkedB_out_iff (by unfold lbP; omega) (by unfold lbP; omega))

@@ -107,7 +107,7 @@ inductive EnqueueSite where
   deriving DecidableEq
 
 def EnqueueSite.first : EnqueueSite → Nat
-  | .arrival => 47 | .drain => 107 | .finish => 244
+  | .arrival => 47 | .drain => 107 | .finish => 259
 
 /-- The queue exchange through the ticket release. The only operands
 that vary across copies are the targets of local jumps. -/
@@ -235,7 +235,7 @@ theorem enqueue_section_bounded (site : EnqueueSite) (k : Fin n) {s : Sys n}
 
 /-- The first load of the owner word after the fetch of our ticket. -/
 def EnqueueSite.poll : EnqueueSite → Nat
-  | .arrival => 42 | .drain => 102 | .finish => 239
+  | .arrival => 42 | .drain => 102 | .finish => 254
 
 private def pollCode (p : Nat) : List Instr := [
   .load "es" (Ref.at "lk_owner" (.var "eq")),

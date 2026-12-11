@@ -353,8 +353,8 @@ def progL : List Instr :=
     .load "ps" (Ref.at "lk_owner" (.var "q")),   -- 164
     .jmp 162,   -- 165
     .assign "pp" (.lit 0),   -- 166
-    .assign "next" (.sym "THREAD_NONE" 0),   -- 167
-    .br (.lt (.var "pp") (.lit 4)) 177,   -- 168
+    .choose "lw" (.lit 4),   -- 167
+    .br (.and (.lt (.var "pp") (.lit 4)) (.lt (.var "pp") (.add (.var "lw") (.lit 1)))) 177,   -- 168
     .assign "pi" (.add (.mul (.var "q") (.lit 4)) (.var "pp")),   -- 169
     .load "next" (Ref.at "qhead" (.var "pi")),   -- 170
     .br (.ne (.var "next") (.sym "THREAD_NONE" 0)) 175,   -- 171
