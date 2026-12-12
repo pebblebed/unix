@@ -84,8 +84,11 @@ def whole4 : String :=
 
 open Model Scheduler.Whole4 in
 /-- root_live4.lean, `claim_bounded`: while CPU `d`'s queue `qOf d pin`
-is starved, the steps of the CPUs `d` awaits are at most LIVE_MAX n TS,
-on the tick's schedules (`sched TS`, with the online-count clause). -/
+is starved (it holds a thread of a level the thread `d` runs yields
+to: its own level or a better one, any level if `d` runs its idle
+thread; and `d` has claimed none), the steps of the CPUs `d` awaits
+are at most LIVE_MAX n TS, on the tick's schedules (`sched TS`, with
+the online-count clause). -/
 theorem liveness_claim_bounded {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
     (pin : Bool) {TS : Nat} {m0 m : Clock n} (hr : PReach prog (sched TS) m0 (init n) m s)
     {σ : Trace n} {c : Nat} (hd : Paced prog (sched TS) m s σ)
@@ -106,7 +109,7 @@ open Model Scheduler.Whole4 in
 of the best level's list that is not empty, the lists read under the
 queue's lock. -/
 theorem liveness_pick_best {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
-    (h : Reach prog (init n) s) (d : Fin n) (hp : (s.cpu d).pc = 173) :
+    (h : Reach prog (init n) s) (d : Fin n) (hp : (s.cpu d).pc = 188) :
     (s.cpu d).l "next" ≠ 0 ∧ (s.cpu d).l "lvl" < 4 ∧
     s.g "qhead" ((s.cpu d).l "q" * 4 + (s.cpu d).l "lvl") = (s.cpu d).l "next" ∧
     ∀ j, j < (s.cpu d).l "lvl" → s.g "qhead" ((s.cpu d).l "q" * 4 + j) = 0 :=
@@ -184,12 +187,36 @@ open Scheduler.Whole4 in
 TS + WORK_L (n + m) + 1. -/
 theorem tick_joint_arrival_bounded {n m : Nat} : JointArrivalBounded n m := joint_arrival_bounded
 
+open Model Scheduler.Whole4 in
+/-- whole4_limit.lean, `limit_is`: from the limit's end to the
+selection's, a pass's limit `lw` is the last level if the CPU runs
+its idle thread or the pass was not entered with SCHED_YIELD, and
+else the level of the thread the CPU runs, by its base and its
+lending counts. Of the loop ALONE. -/
+theorem liveness_limit_is {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach prog (init n) s) (d : Fin n)
+    (hp : 157 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 206) :
+    ((runQ (s.cpu d) = d.val + 1 ∨ (s.cpu d).l "st" ≠ 1) → (s.cpu d).l "lw" = 3) ∧
+    ((runQ (s.cpu d) ≠ d.val + 1 ∧ (s.cpu d).l "st" = 1) →
+      Scheduler.RunQueue3.Lvl s.g (runQ (s.cpu d)) ((s.cpu d).l "lw")) :=
+  Scheduler.Whole4.limit_is hn h d hp
+
+open Model Scheduler.Whole4 in
+/-- root_live4.lean, `pick_within`: the list a pick pops is of a level
+within its pass's limit. -/
+theorem liveness_pick_within {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach prog (init n) s) (d : Fin n) (hp : (s.cpu d).pc = 188) :
+    (s.cpu d).l "lvl" ≤ (s.cpu d).l "lw" :=
+  Scheduler.Whole4.pick_within hn h d hp
+
 def liveness : Row where
   guarantee := "Liveness"
   status := .backedInPart
   theorems := [``Scheduler.Whole4.claim_bounded, ``Scheduler.Whole4.claim_in_pass,
-    ``Scheduler.Whole4.pick_best, ``Scheduler.Whole4.joint_claim_bounded,
+    ``Scheduler.Whole4.pick_best, ``Scheduler.Whole4.limit_is, ``Scheduler.Whole4.pick_within,
+    ``Scheduler.Whole4.pick_none, ``Scheduler.Whole4.joint_claim_bounded,
     ``Scheduler.Whole4.joint_claim_in_pass, ``Scheduler.Whole4.joint_pick_best,
+    ``Scheduler.Whole4.joint_pick_within, ``Scheduler.Whole4.joint_pick_none,
     ``Scheduler.Whole4.joint_claimed_running, ``Scheduler.Whole4.joint_lent_queued,
     ``Scheduler.Whole4.joint_lent_on_list]
   «instance» := [whole4, whole4L,
@@ -565,7 +592,7 @@ open Model Model.Switch Scheduler.Whole4 in
 buffered, a CPU of the loop the kernel runs at its switch is not about
 to resume a thread whose save is still in another CPU's buffer. -/
 theorem switch_resume_saved_tso {n : Nat} {F : SysF n} (hn : n ≤ Scheduler.Loop.NCPU)
-    (h : ReachF prog (initF n) F) (i j : Fin n) (hij : i ≠ j) (hp : (F.cpu j).pc = 216)
+    (h : ReachF prog (initF n) F) (i j : Fin n) (hij : i ≠ j) (hp : (F.cpu j).pc = 231)
     (cx : Ctxt) : Ent.sv ((F.cpu j).l "next") cx ∉ F.buf i :=
   Scheduler.Whole4.resume_saved hn h i j hij hp cx
 
@@ -1023,6 +1050,12 @@ def count (st : Status) : Nat := (index.filter (·.status == st)).length
 #guard_msgs in #print axioms liveness_claim_in_pass
 /-- info: 'Scheduler.Guarantees.liveness_pick_best' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms liveness_pick_best
+
+/-- info: 'Scheduler.Guarantees.liveness_limit_is' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms liveness_limit_is
+
+/-- info: 'Scheduler.Guarantees.liveness_pick_within' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms liveness_pick_within
 /-- info: 'Scheduler.Guarantees.peers_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms peers_bounded
 /-- info: 'Scheduler.Guarantees.peers_leaves_by_pop' depends on axioms: [propext, Classical.choice, Quot.sound] -/
