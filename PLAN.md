@@ -59,7 +59,7 @@ line (`[PEB-1151]`, seen twice, mended); `t_thread` hung on
 the reference kernel (`[PEB-1159]`, once); `t_netsock`'s
 frame count in the boot checks (`[PEB-1146]`, once)). The
 gate from the root:
-1. `make` — zero warnings, 90 emitted-file match checks, census,
+1. `make` — zero warnings, 87 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
    `bodycheck`, `diffcheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 280 boot checks across SMP
@@ -117,10 +117,12 @@ printf, so some lines printed the wrong blocks on both kernels).
   tick/IPI, TSO, and doc restatements (`L1`–`L4`) all landed.
   Since the lending switch (`f9e9edf`) the two bounds are
   numbers of the kernel before it: a masked pass can wait
-  behind a lender's requeue, and the lemma that the lender's
-  steps keep the pass's ranking is owed (`[PEB-1165]`), as
-  was the proof that the lists stay well formed with a lender
-  and the loop together (`[PEB-1171]`, proved `c575159`).
+  behind a lender's requeue. The lemma that the lender's
+  steps keep the pass's ranking is proved (`[PEB-1165]`,
+  `joint_pass_bounded`), as is the proof that the lists stay
+  well formed with a lender and the loop together
+  (`[PEB-1171]`, `c575159`); the kernel's figures by it are
+  not committed, held for the owner (see below).
 - **The lock-order checker made constant-time (`[PEB-1129]`)**: a
   lock's class comes from its address and the mixed check is one
   precomputed mask (`concurrency/lockorder.c`, trusted C, counted
@@ -714,7 +716,8 @@ Linear and `doc/plan-board.html`):
    `claim_bounded` and `prio_bounded` still state the old behaviour.
    Owed: the limited pick in the proved program, both theorems
    restated once, `sched_tick`'s rule then a theorem's and not a
-   reading's.
+   reading's. In progress (2026-12-11), the limited pick first, on
+   `claude/pick-by-level-peb-726`; pull by level after.
 2. **After the KVM/AMD failures (`[PEB-1134]`–`[PEB-1136]`,
    mended)**: the gate runs under KVM only on a local machine (the
    cloud containers have no `/dev/kvm`) and has not run on Intel.
@@ -1104,9 +1107,12 @@ Linear and `doc/plan-board.html`):
    (`[PEB-1142]`); a waiter's bound came with the hand-off
    switch (`[PEB-1144]`, W1 to W5');
    `INTR_OFF_MAX` and the scheduler pass's bound are numbers
-   of the kernel before the switch until the lemma that a
-   lender's requeue keeps the pass's ranking is proved
-   (`[PEB-1165]`). `[PEB-1141]` before its bounds are cited.
+   of the kernel before the switch until the figures by the
+   lemma that a lender's requeue keeps the pass's ranking
+   are committed (`[PEB-1165]`: the lemma is proved, the
+   figures held for the owner, and to be taken on the loop
+   the limited pick leaves). `[PEB-1141]` before its bounds
+   are cited.
 8. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
    proofs from the abstract lock contract rather than inlined listings.
    The eleven are of the previous lock's bodies, which never
@@ -1147,7 +1153,7 @@ INADDR_ANY with a port, SO_BINDTODEVICE, MSG_PEEK) are untouched.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `55991f1`; no
+under QEMU TCG, 4 CPUs, its gate clean at `ae12022c`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
