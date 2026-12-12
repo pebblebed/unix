@@ -19,6 +19,7 @@
 #include "concurrency/adaptive.h"
 
 struct space;
+struct vnode;
 
 /* A reservation: the pages [start, end), end exclusive. */
 struct reserve {
@@ -31,6 +32,9 @@ struct mm {
     uint64_t refs;                  /* the groups that share it. Atomic; 1 from mm_new and mm_fork */
     struct space *space;            /* its space, and its reference to it: set at the making and
                                        taken out by the last put, each by an atomic exchange */
+    struct vnode *exe;              /* the executable image's vnode, and its counted reference to it
+                                       (NULL for init's bootstrap mm): set at the making and taken
+                                       out by the last put, each by an atomic exchange */
     /* The user half's bookkeeping beyond the image (proc/sys.c),
      * under lock (class mm, concurrency/LOCKORDER; the space's lock
      * is taken under it): the heap [brk_start, brk) and the mmap
@@ -53,25 +57,29 @@ struct mm {
                                        together pass the slab's largest class */
 };
 
-/* A new mm over S, with no heap, no mapping given and no
- * reservation; S's reference, which was the caller's, is the mm's.
- * NULL when memory is short, and then S is still the caller's.
- * Thread context. */
-struct mm *mm_new(struct space *S);
+/* A new mm over S and optional executable image vnode E (NULL for
+ * init's bootstrap mm), with no heap, no mapping given and no
+ * reservation; S's and E's references, which were the caller's, are
+ * the mm's. NULL when memory is short, and then S and E are still
+ * the caller's. Thread context. */
+struct mm *mm_new(struct space *S, struct vnode *E);
 
 /* A copy of mm for a fork: a new space that shares mm's pages
- * copy-on-write (vm/space.h, space_fork) and the bookkeeping as it
- * stands, both taken in one section of mm's lock, so no memory call
- * of any group on mm's space runs between the two or inside the
- * fork's walk. NULL when memory is short, with nothing kept. Thread
- * context. The caller is a thread of a group whose mm is mm. */
+ * copy-on-write (vm/space.h, space_fork), a reference to mm's
+ * executable image vnode (files/vfs.h, vnode_get) if non-NULL, and
+ * the bookkeeping as it stands, all taken in one section of mm's
+ * lock, so no memory call of any group on mm's space runs between
+ * the two or inside the fork's walk. NULL when memory is short, with
+ * nothing kept. Thread context. The caller is a thread of a group
+ * whose mm is mm. */
 struct mm *mm_fork(struct mm *mm);
 
 /* Counted references: mm_get takes one and returns mm; mm_put drops
- * one, and the last gives up the space (space_put: the eviction and
- * the destroy) and frees the record. Thread context for a put that
- * may be the last. mm_get's caller is a thread of a group whose mm
- * is mm, or holds a reference; mm_put's holds the reference it
- * puts, and puts it once. */
+ * one, and the last gives up the executable vnode (vnode_put, if
+ * non-NULL), gives up the space (space_put: the eviction and the
+ * destroy) and frees the record. Thread context with no lock at or
+ * below the file layer's ranks for a put that may be the last.
+ * mm_get's caller is a thread of a group whose mm is mm, or holds a
+ * reference; mm_put's holds the reference it puts, and puts it once. */
 struct mm *mm_get(struct mm *mm);
 void mm_put(struct mm *mm);

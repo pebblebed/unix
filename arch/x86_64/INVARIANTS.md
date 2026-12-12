@@ -3298,9 +3298,11 @@ establishes is taken as an axiom by everything that runs after it.
     model; it is at least one when counted out, the caller being a
     thread of the group.
   proc/mm.c's primitives and callers: proc/mm_alloc.c and
-    proc/mm_prims.h (NEW 2026-11-25, PLAN.md, p7), trusted C with no
+    proc/mm_prims.h (NEW 2026-11-25, PLAN.md, p7; extended for
+    struct mm::exe, `[PEB-1121]`), trusted C with no
     hardware in it. The mm (proc/mm.h; PLAN.md, m6) is a counted
-    record of a space, one adaptive lock (class mm) and the user
+    record of a space, its optional executable image vnode (`exe`),
+    one adaptive lock (class mm) and the user
     half's bookkeeping (the break, the mmap area's next address and
     count, the table of reservations, a kmalloc of its own). Its
     four functions, mm_new, mm_fork, mm_get and mm_put, are
@@ -3310,24 +3312,29 @@ establishes is taken as an axiom by everything that runs after it.
     that model: mm_alloc (kmalloc of the record and of its table,
     zeroed, the lock's initialiser, then the count 1 by a
     sequentially consistent store, the model's exchange: a record
-    nobody names, with no space, one reference; NULL with nothing
-    kept); mm_free (kfree of the two: called by the emitted mm_put
-    at the count's zero after the space is put, and by the emitted
-    mm_fork on a copy nobody else was shown; the model also clears
-    the count there, a dead record reading zero where the C's
-    memory is not read); mm_account_copy (six plain stores and a
+    nobody names, with no space and no exe, one reference; NULL with
+    nothing kept); mm_free (kfree of the two: called by the emitted
+    mm_put at the count's zero after the exe and space are put, and
+    by the emitted mm_fork on a copy nobody else was shown; the model
+    also clears the count there, a dead record reading zero where the
+    C's memory is not read); mm_account_copy (six plain stores and a
     memcpy into the copy, under the source's lock, which the
     emitted mm_fork holds: `fork_excludes_call`); and, called from
     the emitted text, vm/'s space_fork (trusted, "vm/space.c"
-    above) and space_put (emitted, vm/space_switch.c). The callers
+    above), space_put (emitted, vm/space_switch.c), and files/'s
+    vnode_get and vnode_put (emitted, files/vnode.c; vnode_get is
+    lock-free and called under mm->lock in mm_fork; vnode_put is
+    called in mm_put with no lock held, at all five mm_put call
+    sites with interrupts and preemption on). The callers
     stay trusted as they were: proc/proc.c's do_clone (mm_get with
     CLONE_VM, mm_fork without, for a new group; a thread of the
     caller's group takes nothing), proc_start_init (mm_new over
-    init's space), the last thread out's mm_put; proc/exec.c's
-    exec_into (mm_new over the image's space before the point of
-    no return, ENOMEM with nothing changed when it fails; then the
-    group's old mm put, or, the group's mark another thread's, the
-    new one: "proc/proc.c's proc_exec_sole_thread", below);
+    init's space and NULL exe), the last thread out's mm_put;
+    proc/exec.c's exec_into (mm_new over the image's space and
+    executable vnode before the point of no return, putting both on
+    every early return and on mm_new failure; then the group's old mm
+    put, or, the group's mark another thread's, the new one:
+    "proc/proc.c's proc_exec_sole_thread", below);
     proc/sys.c's mm_lock. The model's test is
     read from them, and what it takes from them is
     proc/INVARIANTS.md's Relies-on list under "The mm's count",

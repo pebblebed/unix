@@ -387,7 +387,6 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
         return ERR(ENOMEM);
     }
     r = elf_load(&L, img);
-    vnode_put(img);
     if (r == ERR(EINVAL)) {
         /* An executable that cannot be placed. Linux finds this out
          * past its point of no return and the caller dies of SIGSEGV;
@@ -395,6 +394,7 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
          * takes the signal. Nothing of the old image is observed
          * after. */
         space_put(L.S);
+        vnode_put(img);
         if (!proc_exec_sole_thread(p))
             proc_thread_exit(0);                     /* the group is leaving already: not this thread's signal */
         proc_fault_exit(SIGSEGV);
@@ -404,14 +404,17 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
         r = build_stack(&L, b, argc, envc, &rsp);
     if (r != 0) {
         space_put(L.S);
+        vnode_put(img);
         return r;
     }
     /* The image's mm, before anything of the old one goes: a fresh
      * account of the new space (no mapping given, no reservation),
-     * the heap from the page above the image. */
-    struct mm *m = mm_new(L.S);
+     * holding the image vnode's reference until the address space is
+     * freed, the heap from the page above the image. */
+    struct mm *m = mm_new(L.S, img);
     if (m == NULL) {
         space_put(L.S);
+        vnode_put(img);
         return ERR(ENOMEM);
     }
     m->brk_start = m->brk = (L.end + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1);
