@@ -96,7 +96,7 @@ def load_prog(name, length):
     assert len(prog) == length, len(prog)
     return prog
 
-NEW = load_prog('runqueue3.lean', 190)
+NEW = load_prog('runqueue3.lean', 191)
 OLD = load_prog('runqueue2.lean', 143)
 
 NPRIO, NQ, NT = 4, 3, 6
@@ -122,6 +122,7 @@ def evc(c, k):
     if h == '.eq': return ev(c, k[1]) == ev(c, k[2])
     if h == '.ne': return ev(c, k[1]) != ev(c, k[2])
     if h == '.lt': return ev(c, k[1]) < ev(c, k[2])
+    if h == '.and': return evc(c, k[1]) and evc(c, k[2])
     raise ValueError(k)
 
 def ref(c, r):
@@ -648,7 +649,7 @@ class Drive:
             c = self.s['cpu'][k]; pc = c['pc']
             if pc in stop: return
             ins = self.prog[pc]; v = 0
-            if ins[0] == '.choose': v = ch.get(ins[1], 0)
+            if ins[0] == '.choose': v = ch.get(ins[1], NPRIO - 1 if ins[1] == 'lw' else 0)
             if self.old:
                 bump = (ch['w'], ch['pl']) if pc == 5 else None
                 old_step(self.s, k, v, bump); check_old(self.s)

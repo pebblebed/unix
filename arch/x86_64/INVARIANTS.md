@@ -44,8 +44,9 @@ chosen it is recorded here, with how it was obtained.
                  scheduler is bounded", has the expression and its
                  terms): on n <= NCPU CPUs, in steps of the CPUs awaited
                  plus the checker's source steps charged to them,
-                 SCHED_MAX_C n = DRAIN_BATCH * (60 + 93 n) + 447 + 558
-                 n, 9 591 at n = 4 (4 883 in model steps alone). Nothing
+                 SCHED_MAX_C n = DRAIN_BATCH * (60 + 93 n) + 472 + 558
+                 n, 9 616 at n = 4 (4 908 in model steps alone; 25
+                 more since the pick's limit, Linear PEB-726). Nothing
                  is assumed of what the pass's CPU holds: the checker
                  panics where a run-queue-class lock is taken over more
                  than RQ_UNDER = 1 core lock by a masked caller, as
@@ -277,13 +278,14 @@ chosen it is recorded here, with how it was obtained.
                  dispatch pair and the checker's counts) are as
                  counted before, a callee one step where their lines
                  say so, and are to be re-derived: PEB-1128.
-                 At n = 4 the expression is 11 113 steps
+                 At n = 4 the expression is 11 138 steps
                  (intr_off_max_4): the head 1 293 (sleep_ticks and a
                  callout segment of 1 270: the wrapper's admission, 94,
                  four tenures of the callout lock, each at most 293, and
-                 the four steps to the ticket), the pass 9 597 (sixteen
-                 trips of the drain at 432, and 2 685), the tail 223
-                 (pass_max_4, head_max_4, tail_max_is). Before PEB-1129
+                 the four steps to the ticket), the pass 9 622 (sixteen
+                 trips of the drain at 432, and 2 710), the tail 223
+                 (pass_max_4, head_max_4, tail_max_is). Before the
+                 pick's limit (PEB-726) it was 11 113; before PEB-1129
                  it was 12 012. Until L2 (2026-11-28) the figure here
                  was 6 924, of the enqueue before 2026-11-16 and of no
                  checker.
@@ -3972,8 +3974,11 @@ establishes is taken as an axiom by everything that runs after it.
     schedule(SCHED_BLOCK) with interrupts off, as the storm's are;
     the judge wakes them with sched_stub_wake under
     preempt_disable, the storm waker's call. It reads thread state
-    words, ccb.current, ccb.resched_ipis and ccb.worse_picks of
-    another CPU with no lock, for its line alone, and a parked
+    words, ccb.current, ccb.idle, ccb.resched_ipis and
+    ccb.worse_picks of another CPU, and qlv of the thread it finds
+    current there (a look classed by level: a worse level or the
+    idle thread fails, a peer or a better thread does not), with
+    no lock, for its line alone, and a parked
     record's state after the thread may have ended (a count's
     control, never a pointer followed). It writes no word of the
     scheduler's.
@@ -4159,7 +4164,8 @@ establishes is taken as an axiom by everything that runs after it.
     locks: RQ_UNDER_LENT, below; and by the boot's own test) and
     the test's own thread (start.c 1444). runqueue2.lean's enqueue and
     requeue, which nothing called since G8p, are no longer printed
-    (runqueue.c is the pop and the pick). A WAKE TAKES NONE:
+    (and since PEB-726 the second family prints nothing: the pop
+    and the pick are runqueue3.c's). A WAKE TAKES NONE:
     sched_wake and sched_stub_wake (sched.c 320 to 338) win the state by
     a CAS, push the thread on a wake list (lock-free) and set need-
     resched or send the reschedule interrupt; the enqueue is the drain

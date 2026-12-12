@@ -397,7 +397,7 @@ keeps is the thread. adaptive_acquire takes `self` from thread_self()
 CPU's block nowhere else: `me` is assigned for the model's sake and
 read by no emitted line. turnstile_block reads `current` and stores
 `block_lock` with the chain's core lock held, so preemption is off.
-lend.c and scheduler/runqueue.c read nothing through the CPU: the
+lend.c and scheduler/runqueue3.c read nothing through the CPU: the
 queue and the thread are arguments. preempt_disable and
 preempt_enable (corelock_prims.h, trusted) change the CPU's count
 under a mask of their own. preempt_disable's is two loads and a store

@@ -68,6 +68,7 @@ SPANS_ALL = [
 # with-lenders family: lines of runqueue3's pcs, a lender's or its
 # enqueue's, which did not move).
 KEEP_AT = {
+    'whole4_sim.py': [34, 35, 45, 202, 204, 206, 325, 326, 328, 329, 337],
     'whole4_jn.lean': [31],
     'whole4_jp.lean': [341, 348, 349],
     'whole4_jw.lean': [452, 453, 454, 455, 456, 534, 539, 542, 581],

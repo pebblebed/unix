@@ -527,12 +527,19 @@ static void kthread_busy(void *arg)
  * ticks. One line is printed either way, then the yielders are told
  * to stop, so the boot goes on.
  *
- * Three yielders a CPU, not one: the pass picks before it queues the
- * yielding thread again, so a lone yielder alternates with the worse
- * level (PEB-726) and the waiter would have the lock by that, with
- * no lending. Not pinned: the pick takes the pinned queue first
- * whatever its level, so pinned yielders would keep the holder off
- * the CPU with lending too, and the case could never pass.
+ * Three yielders a CPU, not one. That was needed until the pick was
+ * limited by level (PEB-726, 2026-12-12): the pass picked before it
+ * queued the yielding thread again, so a lone yielder alternated
+ * with the worse level and the waiter would have had the lock by
+ * that, with no lending. Since then a yielder's pass picks at its
+ * own level or better and one yielder a CPU would starve the holder
+ * as well; three are kept, and the VOID below for a CPU with fewer
+ * than two, so that the case judges lending the same on a kernel
+ * with the old pick. Not pinned: the pick takes the pinned queue
+ * first among the levels within its limit, so pinned yielders would
+ * keep the holder off the CPU with lending too (the holder, lent
+ * level 1, stands on a stealable queue behind them), and the case
+ * could never pass.
  *
  * Gated by inv_go rather than a fixed iteration count: a fixed spin
  * finished before the yielders were set up on real hardware (KVM),
@@ -2179,7 +2186,7 @@ static void kthread_rqx_pin(void *arg)
  * read under that queue's lock, and none of the queue's lists holds
  * the thread (unlisted). qof is written under the lock of the queue
  * it names and nowhere else (the enqueue's exchange, the pop's
- * clear: runqueue.c, runqueue3.c), and inside one tenure of the lock
+ * clear: both runqueue3.c), and inside one tenure of the lock
  * a thread whose qof names the queue is linked before the release
  * (the enqueue; the requeue's unlink and link), so a holder of the
  * lock never sees the two apart in a kernel that keeps the property.

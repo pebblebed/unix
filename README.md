@@ -1050,7 +1050,7 @@ Map of the source tree:
                          (schedule_bounded); one enqueue outside
                          a pass (work_bounded)
       whole4_pass.lean   the whole checked pass: SCHED_MAX of the
-                         running text (checked_pass_bounded), 9 591
+                         running text (checked_pass_bounded), 9 616
                          at four CPUs; what it needs of the locks held
                          the checker asserts
       whole4_fair.lean   the pass's ranking as a Ranked; the
@@ -1066,13 +1066,22 @@ Map of the source tree:
       loop_irq4.lean     the tick brings a CPU of this loop to its
                          drain (enter_bounded); loop_mark4.lean, a
                          marked CPU within one arrival
-      root_live4.lean    the root liveness guarantee of this loop
-                         (claim_bounded, pick_best)
+      whole4_limit.lean  the pick's limit (Linear PEB-726): what a
+                         pass may pick at is its running thread's
+                         level, or any level for an idle or a
+                         blocking thread (limit_is, limit_yields)
+      root_live4.lean    the root liveness guarantee of this loop,
+                         by the level the running thread yields to
+                         (claim_bounded, pick_best, pick_within,
+                         pick_none)
       loop_ipi4.lean     the reschedule interrupt brings a CPU with
                          a listed thread to its pass
       loop_tso4.lean     this loop under x86-TSO with a switch's
                          save buffered; whole4_live_tso.lean, the
                          pass's bounds on that machine
+      whole4_shift.py    the map of this loop's pcs across the
+                         limit's fifteen instructions, and the
+                         port of a module by it
       whole4_renum.py    the map from whole3's pcs to this
                          program's, and a first draft of a twin
       whole4_sim.py      the two listings side by side, and the
@@ -1209,8 +1218,8 @@ Map of the source tree:
                          time/callout_thm.lean's cancel_sync gives by
                          reading; the two programs are not joined);
                          sleepq_kick_sim.py checks the ranking
-      wakebatch.lean, runqueue2.lean  proved; emit wakelist.c,
-                         runqueue.c
+      wakebatch.lean, runqueue3.lean  proved; emit wakelist.c,
+                         runqueue3.c
       wakebatch.lean     per-CPU wake list (X12b): exchange push, the
                          drain in batches of DRAIN_BATCH, the rest
                          kept as the CPU's remainder and another
@@ -1238,18 +1247,18 @@ Map of the source tree:
       wakelist.c         generated (wakebatch_gen.lean); wakelist.h
                          (DRAIN_BATCH), wakelist_prims.h
                          (wakelist_rearm)
-      runqueue.c         generated (runqueue_gen.lean); runqueue.h,
-                         runqueue_prims.h
+      runqueue.h, runqueue_prims.h  the run queue's interface;
+                         its C is runqueue3.c's alone
       runqueue2.lean     per-CPU lists per priority under the core
                          lock, inlined by `call`: the levels doubly
                          linked (qprev), membership words (qof, qlv),
                          insert, take, remove, sched_enqueue,
                          sched_pick and sched_requeue; the program,
-                         with runqueue2_sim.py; the source of
-                         runqueue.c (printer: runqueue_gen.lean),
-                         which has runqueue_take and sched_pick
-                         alone: the other four had no caller and
-                         are not printed
+                         with runqueue2_sim.py; no C is printed
+                         from it since the pick limited by level
+                         (PEB-726: the pop and the pick the kernel
+                         calls are runqueue3.c's); the loop before
+                         (whole3.lean) has its requeue beside it
       runqueue2_inv.lean its invariant; _lem, _fr, _q.lean the frame
                          lemmas; _loc, _lock, _w, _st, _qs.lean a
                          theorem a pc; runqueue2_thm.lean inv_reach,
@@ -2678,10 +2687,11 @@ in the build the kernel is: the pass is the loop's whose enqueue
 reads a thread's level under the queue's lock
 (scheduler/whole4_pass.lean), and the default build's lock-order
 checker is counted in every link where its wrappers run masked. The
-figure at four CPUs is 11 113 steps (`intr_off_max_4`, down from
+figure at four CPUs is 11 138 steps (`intr_off_max_4`; 11 113 before
+the pick's limit, Linear PEB-726, and down from
 12 012 after PEB-1129 made the lock-order checker's class lookup and
 mixed check constant-time and removed `LOCKORDER_CHECK=0`), its largest
-term the pass (9 597, `pass_max_4`), whose drain is a batch of
+term the pass (9 622, `pass_max_4`), whose drain is a batch of
 DRAIN_BATCH = 16: no term has THREADS_MAX or ADAPTIVE_NCLASS. The 6 924 this
 note carried was of the enqueue before 2026-11-16 and of no checker.
 The scheduler's liveness family is of the same loop since that day

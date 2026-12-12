@@ -359,23 +359,27 @@ Bounds, by their symbolic names.
   INTR_OFF_MAX n   the longest masked stretch, the pass its largest
           term (arch/x86_64/hal/intr_off_max.lean, chain_bounded;
           which terms are by reading: INVARIANTS.md).
-Liveness. While a CPU's queue has a runnable thread, that CPU claims
-a thread that was runnable within LIVE_MAX n TS, or the queue is
-emptied by other CPUs' picks; the thread claimed is the head of
+Liveness. While a CPU's queue has a thread its running thread yields
+to (the running thread's own level or a better one; any level if
+the CPU runs its idle thread), that CPU claims a thread that was
+runnable within LIVE_MAX n TS, or the queue is emptied of such
+threads by other CPUs' picks; the thread claimed is the head of
 the best level's list that is not empty, the lists read under the
-queue's lock (root_live4.lean: claim_bounded, pick_best,
-claimed_running). Those three are of the loop alone; with lenders
-beside it their twins are proved, with LIVE_MAX_L (n + m) TS
-(whole4_jv.lean, whole4_ju.lean: joint_claim_bounded,
-joint_pick_best, joint_claimed_running; PEB-1179), and the head is
+queue's lock, and its level is within the pass's limit
+(root_live4.lean: claim_bounded, pick_best, pick_within, pick_none,
+claimed_running; whole4_limit.lean: limit_is, what the limit is).
+Those are of the loop alone; with lenders beside it their twins are
+proved, with LIVE_MAX_L (n + m) TS and the goal by the limit a pass
+READ (whole4_jv.lean, whole4_ju.lean: joint_claim_bounded,
+joint_pick_best, joint_pick_within, joint_pick_none,
+joint_claimed_running; PEB-1179, PEB-726), and the head is
 then neither the oldest thread nor always the best by lent level
 (PEB-1176). On
-the tick's schedules, which the kernel's are read to be, not proved;
-and since 2026-12-02 the kernel's are those schedules only where a
-thread of the running thread's level or better is queued on the CPU
-(PEB-1137): a queued thread of a worse level than its CPU's running
-thread waits for it, by design, and this bound and the next are not
-given it ("Preemption is bounded", the slice's end).
+the tick's schedules, which the kernel's are read to be, not proved.
+A queued thread of a worse level than its CPU's running thread
+waits for it, by design (strict priority), and since the pick
+limited by level (PEB-726) that is the proved program's own rule:
+this bound and the next are not given it.
 By level, of this loop (whole4_prio.lean, since 2026-11-30): a
 thread queued at a level of one CPU's queue, R threads ahead of it
 at that level or better, is popped by a pick within
@@ -495,9 +499,11 @@ Of it, since G8p's second part (2026-11-28):
   switch's save buffered (loop_tso4.lean: `loop_tso`,
   `resume_saved`, `pending_running` and the twelve twins;
   whole4_live_tso.lean: the three bounds and `schedule_fair_tso`).
-  At n = 4: SCHED_MAX 4 = 4 883, DRAIN_MAX 4 = 3 499, a tenure 212,
-  WORK 4 = 226, ENTER_MAX 4 TS = 5 110 + TS, LIVE_MAX 4 TS = 9 993 +
-  TS (the loop before's were 5 748, 4 059, 265, 259, 6 008 + TS and
+  At n = 4: SCHED_MAX 4 = 4 908, DRAIN_MAX 4 = 3 499, a tenure 212,
+  WORK 4 = 226, ENTER_MAX 4 TS = 5 135 + TS, LIVE_MAX 4 TS = 10 043 +
+  TS (25 more in SCHED_MAX since the pick's limit, LIMIT_MAX =
+  7 + 6 * (NPRIO - 1), PEB-726; the loop before's were 5 748,
+  4 059, 265, 259, 6 008 + TS and
   11 756 + TS: this ranking is the tighter). The facts of the loop
   before that these proofs need (the ghost's invariants at a state)
   are read across the refinement; the rankings are proved again on
@@ -526,7 +532,8 @@ Of it, since G8p's second part (2026-11-28):
   at 8 to 11 hours with whole3_j's and whole3_w's invariants
   untouched beneath; not done. Also whole3_q's family, which is of
   runqueue2.lean's sched_requeue, a function the kernel does not
-  have (runqueue.c is the pop and the pick alone).
+  have (the second family prints no C since PEB-726: the pop and
+  the pick are runqueue3.c's, limited by level).
   INTR_OFF_MAX's chain is restated since L2 (2026-11-28): its pass
   is (3), its enqueue outside a pass is (4), and the heads that
   take the callout lock have the checker's terms
@@ -608,18 +615,42 @@ queue is empty, each thread that was on it claimed by another CPU's
 pick. From the CPU's thread's own code the bound is TS + INTR_OFF_MAX
 + CORE_MAX + S; the second S is the pass a CPU may be finishing,
 having picked already, when the count begins. The thread claimed is
-the oldest of the best level of the queue it is taken from. Of the
-program, on the tick's schedules, this holds regardless of level:
-that is the theorem. Of the kernel since 2026-12-02 (PEB-1137;
-"Preemption is bounded" below, the slice's end) it holds with a
-proviso, by design: the tick enters the pass at a slice's end only
-when a thread of the running thread's level or better is queued on
-its CPU, so a queued thread of a worse level than the thread its CPU
-is running waits for that thread to block, yield or be outranked
-(strict priority: the starvation "Starvation freedom among peers"
-below permits). claim_bounded gives the kernel its bound for a queue
-only while the CPU's running thread is not of a strictly better
-level than every thread on it. Proved (scheduler/root_live4.lean, of
+the oldest of the best level of the queue it is taken from. It
+holds with a proviso, by design, and since the pick limited by
+level (Linear PEB-726, 2026-12-12) the proviso is the theorem's own:
+a pass a thread enters while it stays runnable (SCHED_YIELD: a
+preemption or a yield), the thread not the idle thread, picks at
+that thread's level or a better one and at no other, so a queued
+thread of a worse level than the thread its CPU is running waits
+for that thread to block or be outranked (strict priority: the
+starvation "Starvation freedom among peers" below permits); a
+thread of the running thread's OWN level is picked, the round among
+equals. A thread that blocks, and the idle thread, pick at any
+level. THE LIMIT is computed once a pass, after the drain and
+before the selection, with no lock (sched_pick_limit, runqueue3.c):
+the last level for an idle or a blocking thread, else the level of
+the thread the CPU runs NOW, by its base and its lending counts
+(lend_epri; not qlv, the level it was last queued at: Linear
+PEB-1169). Of the loop alone that read is exact and stays so for
+the pass: nothing there writes a lending count, and a base is
+written only of a thread an arrival has just made WAKING, never of
+a running one (whole4_limit.lean, limit_is, limit_yields). Beside
+lenders it is not exact: a lender adds to the running thread's
+counts under a chain lock the pass does not hold, and the scan
+returns the base or a level lent at some instant of it
+(concurrency/lend_scan.lean; no theorem ties that module's scan to
+the loop's fifteen instructions yet). A limit read too strict costs
+the pass (it takes nothing and its thread runs on to the next
+tick); one read too lax lets one pass pick a level the thread no
+longer yields to; neither is a state of the lists. So the theorems
+with lenders are stated of the limit the pass read (whole4_jt.lean,
+JStarved; "What these do not say" there). claim_bounded's goal is a
+queue that holds a thread the running thread yields to (Starved:
+Due and not Claimed). Until PEB-726 the program picked at any level
+and the theorem said so; from 2026-12-02 (PEB-1137) the tick alone
+kept a worse level off the CPU, and a pass a wake's drain entered
+did not ("Preemption is bounded" below). Proved
+(scheduler/root_live4.lean, of
 the loop the kernel runs since 2026-11-28; root_live3.lean of the
 loop before:
 claim_bounded, claim_from_work, claim_in_pass, claim_fair;
@@ -749,12 +780,14 @@ from an interface ASSUMED (JoinAssumes, H1 to H4: the return is the
 pop; the holder's thread queued at the level lent; that level as
 good as its effective priority; paced, with the budget remaining at
 most A and `ahead` at most R). The hand-off lock has no `lent` in
-steps yet and no join (PEB-1192, PEB-1142). What the kernel needs
-since PEB-1137's fix, beyond the model: the tick asks for a pass
-only for a strictly better queued level, or at a slice's end, so
-the bound is the kernel's only while no thread of a strictly better
-level is RUNNING on the CPU; and for a stealable thread `ahead`
-counts all of the CPU's pinned queue, lower levels included. NOT in
+steps yet and no join (PEB-1192, PEB-1142). What the join's prose
+asked of the kernel since PEB-1137's fix is in the model since
+PEB-726: the bound is of a queued thread only while no thread of a
+strictly better level is RUNNING on the CPU and staying runnable
+(PrioDue, below; still prose in lending_joined, PEB-1138: its
+assumptions do not carry it as a field yet); and for a stealable
+thread `ahead` counts all of the CPU's pinned queue, lower levels
+included. NOT in
 any join: the requeue's stretch, from the lender's store of the
 loan to the holder's thread standing on the FIFO of the level lent
 (sched_requeue_lent, runqueue3.lean: requeue_moves,
@@ -762,14 +795,14 @@ requeue_section_bounded); closing it takes runqueue3's program as a
 third side of the joint run with a second joined step. Nor is
 this "Preemption is bounded" below: it bounds the pop of a queued
 thread, not when the thread a CPU runs gives way to it.
-Of the kernel since 2026-12-02 (PEB-1137) the bound is given to a
-queued thread only while the thread d is running is not of a
-strictly better level than it: the theorem is of the tick's
-schedules, sched TS, on which a running thread of a better level
-costs one slice, and the kernel's tick no longer ends the slice of
-a thread that nothing of its level or better waits behind
-("Preemption is bounded", the slice's end). A better thread that
-runs is as long as it runs; R and A count the queued and the
+Since the pick limited by level (PEB-726) the bound is stated of a
+queued thread only while the thread d is running yields to its
+level: the goal pending is PrioDue (whole4_prio.lean), the thread
+queued at lvl AND d's running thread the idle thread or of level
+lvl or worse; with lenders JPrioDue (whole4_jp.lean), the stay and
+no selection of d under way whose limit excludes lvl. A better
+thread that runs and stays runnable is as long as it runs, and no
+bound is claimed across it; R and A count the queued and the
 arriving, as before.
 
 Fairness. Among peers that are continuously runnable or running on one
@@ -819,15 +852,14 @@ under TCG): four spinners made in a row were all on a CPU at once in
 78 makings of 80 (threads 40 of 40, forked processes 38 of 40), and
 in none of 80 before; in the two, one had been stolen and a later one
 placed beside it.
-Owed to pull by level (sp4, PEB-726), which rewrites the pass's
-selection, beside moving threads between CPUs: the pick limited to
-the running thread's level or better when the running thread
-yields (the comparison the tick makes today from outside the pass:
-"Preemption is bounded", the slice's end), with claim_bounded and
-prio_bounded restated once, as "claims, or its running thread is of
-a level at least as good as every queued one". Only then is the
-pass a wake enters closed: until then it may pick a worse level
-over the thread it takes the CPU from, mended within T.
+Owed to pull by level (sp4): moving a better thread from another
+CPU's queue to a busy CPU. Its primitive is in place since PEB-726:
+the pick takes a limit (sched_pick(q, lw), runqueue_take(q, lw):
+the levels 0 to lw of any queue), and a pass computes its own from
+the thread it would take the CPU from (sched_pick_limit), with
+claim_bounded and prio_bounded restated once ("Liveness" above).
+The pass a wake enters is closed by it: it no longer picks a worse
+level over the thread it takes the CPU from.
 
 Idle is honest. A CPU runs its idle loop only if its run queue and
 wake list are empty, and it halts only with interrupts unmasked. The
@@ -1216,17 +1248,27 @@ on, its slice spent, and each tick looks again. And a thread of a
 worse level than one queued on its CPU does not keep the CPU past
 the next tick: the tick that finds a better level queued asks for a
 pass at once, whatever is left of the slice, so the bound there is T
-+ INTR_OFF_MAX + CORE_MAX + S. Why both are needed: a pass picks
++ INTR_OFF_MAX + CORE_MAX + S. Why the tick has both: a pass picks
 before the thread it takes the CPU from is queued again (loop.c,
 proved code; "Switches publish late" is why the enqueue is after
-the switch), so a pass entered while nothing of the running
-thread's level or better is queued hands the CPU to a worse level,
-and nothing asked for a pass once the better thread was queued.
-Until this the kernel entered such a pass at every slice's end.
-What is left (owed to pull by level, PEB-726; "A thread's home"
-above): a pass entered for another reason, a wake's drain, still
-picks so, a waker displaced by the worse-level thread it woke among
-them; the first rule mends each within T.
+the switch), and until the pick limited by level (PEB-726,
+2026-12-12) a pass entered while nothing of the running thread's
+level or better was queued handed the CPU to a worse level; the
+tick's first rule kept the slice's end from entering such a pass,
+and a pass entered for another reason, a wake's drain, still picked
+so (45 passes in 1 225 ticks of user/t_slice_c.c's boot; a waker
+displaced by the worse-level thread it woke among them), each
+mended within T. SINCE PEB-726 THE PASS ITSELF KEEPS THE LEVEL, by
+theorem: whatever enters it, a pass of a thread that stays runnable
+picks at that thread's level or better ("Liveness" above;
+root_live4.lean, pick_within; whole4_limit.lean, limit_is). The
+tick's first rule is now a consequence and an economy: a pass it
+would have asked for with only worse levels queued takes nothing
+and returns to the thread (schedule's keep arm), and the test
+stays as the cheap way not to enter that pass, about S steps
+masked, at every tick. The second rule (a better level queued: a
+pass at once) is still the tick's alone and still trusted C: no
+theorem says a better thread's arrival enters a pass.
 The cases, as the tick has them (scheduler/sched.c, sched_tick):
 the running thread is idle: nothing is asked here, the idle loop
 enters the scheduler after every interrupt, as before; a better
@@ -1237,10 +1279,20 @@ test. The pick's order is the pinned queue first, whatever its
 level, and the two differ where a pinned thread waits at a level no
 better than a stealable one's: the tick asks for no pass on behalf
 of a pinned thread of the running thread's level before the slice's
-end, or of a worse level at all; a pass entered otherwise picks it,
-and the next tick finds the better level queued and asks again.
+end, or of a worse level at all; a pass entered otherwise picks it
+if its level is within the pass's limit, the running thread's level
+or better (before PEB-726: whatever its level, the next tick
+finding the better level queued and asking again). So the two
+orders now differ only among levels the running thread yields to:
+a pinned thread of the running thread's own level is taken before
+a better stealable one, by a pass entered for another reason.
 Policy keeps only interrupt threads, of the best level, pinned,
-where the two orders agree. The running thread's level is ITS LEVEL
+where the two orders agree. That policy is NOT a checked fact:
+nothing panics if a pinned thread is at a worse level (the boot's
+exercises pin threads at levels 1 and 2 on purpose: selftest=stale,
+the storm, the requeue's case, selftest=wakepass); a check with an
+exemption for those boots was proposed and is not decided (PEB-726,
+the final report). The running thread's level is ITS LEVEL
 NOW, by its base and its lending counts (lend_epri(cur, cur->prio);
 since Linear PEB-1169, 2026-12-04). Until then the tick judged it by
 qlv, the level it was last queued at, and that was a fault of the
@@ -1297,15 +1349,16 @@ sched_relevel looks at the CPU of a thread it finds on no queue
 source as well as at the next tick. The heads are read with no lock, one
 aligned load each, on the CPU that alone adds to those queues, so a
 read is stale only by a stealer's pop: one pass that finds nothing
-better, which keeps the thread or picks a worse level that the next
-tick mends. With lending on (it is, since PEB-1099's switch), a
+better, which keeps the thread (since PEB-726 it picks no worse
+level). With lending on (it is, since PEB-1099's switch), a
 requeue from another CPU can raise a queued thread after the look:
 one more tick.
 Backing: trusted C, read (arch/x86_64/INVARIANTS.md, STUB_MAX's
 line); the stub with these lines in it is bounded by a theorem
 (arch/x86_64/hal/timer_stub.lean, timer_stub_bounded: STUB_TICK_MAX);
-NOT a theorem of the loop, whose theorems are of the tick's
-discipline as it was ("The tick brings a CPU to the scheduler").
+the tick's two rules are NOT theorems of the loop, whose theorems
+are of the tick's discipline as it was ("The tick brings a CPU to
+the scheduler"); that a pass keeps the level IS one, since PEB-726.
 Measured (user/t_slice_c.c, the boot test's case; the kernel's own
 counts of ticks, /dev/null's MEM_GETSCHED, four user spinners beside
 the boot exercise's busy threads of a worse level, four CPUs under
@@ -1314,6 +1367,16 @@ better level was waiting at 17 to 32 of every hundred ticks before
 (23 at the median) and at 2.5 to 3.3 after (3.0); after, a thread
 ran on past its slice over a worse level at 33 to 65 of every
 hundred. The case passed in 40 of 40 after and in none before.
+Since PEB-726 the case also counts the passes that gave a CPU to a
+worse level than the thread they took it from (the kernel's count
+in sched_enqueue_home, trusted) and requires none: 45 in 1 225
+ticks on the kernel of 2026-12-11, a better level waiting at 36 of
+those ticks; 0 and 0 in 1 221 after (one boot each quoted; three
+boots after, all 0). The boot's case selftest=wakepass judges the
+window alone: a level-1 runner, a level-2 thread queued behind it
+and twelve level-2 threads woken onto its CPU from another, each
+wake entering a pass by its drain; a worse-level thread ran in 4
+boots of 4 before (14 to 18 such passes) and in none of 4 after.
 
 Conservation. The scheduler never duplicates or drops a thread: a
 thread is on at most one run queue, is running on at most one CPU, and
@@ -1397,15 +1460,16 @@ served tenure's cost to those behind it), is within
       LKE  = 40 + record + drop + W     an enqueue's wait and tenure
       LKP  = 53 + record + drop + W     a pick's
       TB   = 19 + adm + LKE             a drained thread
-      B142 = 125 + 6 * adm + LKE + 5 * LKP
+      B142 = 150 + 6 * adm + LKE + 5 * LKP    (25 of it the pick's
+                                              limit, LIMIT_MAX)
 
 (`pass_bounded`, for every K with CORE <= core and serve <= adm +
 51; n at most NCPU): DRAIN_BATCH + 6 queue operations, each at most
 adm + n * (core + record + drop) with its own tenure among the n,
 and the pass's own steps between them. Its instances:
   with nothing charged (the model's own steps, for comparison),
-  SCHED_MAX n = DRAIN_BATCH * (6 + 53 * n) + 123
-  + 318 * n (`schedule_bounded`, `sched_max_eq`): 4 883 at n = 4.
+  SCHED_MAX n = DRAIN_BATCH * (6 + 53 * n) + 148
+  + 318 * n (`schedule_bounded`, `sched_max_eq`): 4 908 at n = 4.
   It is below whole3_live's expression although the section is 19
   longer, because that ranking budgeted n tenures ahead of a ticket
   and this one the n - 1 there can be (`wait_le`);
@@ -1415,8 +1479,8 @@ and the pass's own steps between them. Its instances:
   ccb[] offset lookup, 9, independent of MAX_CPUS; the way in and to
   the ticket, 30; the test below, 3; one trip of the order check, 12;
   PEB-1129),
-  SCHED_MAX_C n = DRAIN_BATCH * (60 + 93 * n) + 447 +
-  558 * n (`checked_pass_bounded`, `sched_max_c_eq`), 9 591 at
+  SCHED_MAX_C n = DRAIN_BATCH * (60 + 93 * n) + 472 +
+  558 * n (`checked_pass_bounded`, `sched_max_c_eq`), 9 616 at
   n = 4 (`sched_max_c_four`; 10 383 before PEB-1129). The order check
   makes a trip a core lock the CPU holds, and nothing is assumed of
   how many those are:
@@ -1429,7 +1493,7 @@ and the pass's own steps between them. Its instances:
   serve. So the bound is of a kernel that has not panicked, and
   the witness of a returning admission carries the test passed
   (whole4_checked.lean, `Admission.gate`). Were a trip charged for
-  every entry of the record, 16, the same pass would be 13 551
+  every entry of the record, 16, the same pass would be 13 576
   (`sched_max_unasserted_four`).
 The finish's corelock_serve is the wrapper's and then the real serve,
 one `prim` step of the program. The wrapper panics unless the lock is
