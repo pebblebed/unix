@@ -58,7 +58,7 @@ enters its move only from its test (B5); through the move it
 leaves `t`, `p` and, past the second read, `lv`, and writes no
 `qlv` (two decided tables over its listing); and a store of `qlv`
 of the same thread by anyone else, a lender at 136 or a CPU of the
-loop at 71, 131 or 268, would have that party's seat inside the
+loop at 71, 131 or 283, would have that party's seat inside the
 section of the queue the thread names, beside the lender's own,
 which runqueue3's lock invariant refuses (`qlv_owner`). B7 is B6
 with runqueue3's invariant for the lender's `i` at its unlink and
@@ -70,10 +70,10 @@ at its link.
 that party's own pcs and locals, the lists (`JQAt`) are the lists
 before, but that
 
-    a CPU at 173             pops the head of list `pi`, its `next`
+    a CPU at 188             pops the head of list `pi`, its `next`
     a CPU at an enqueue's    links its `et` at the tail of list
     link (65, 69, 125,       `ei`; `et` was on no list
-    129, 262, 266)
+    129, 277, 281)
     a lender at 118, 120     unlinks its `t` from list `i`, from
                              anywhere in it
     a lender at 130, 134     links its `t` at the tail of list `i`;
@@ -87,7 +87,7 @@ seat, in step with the CPU at a fixed offset and under a renaming
 of locals (scheduler/whole4_lc.lean's `R_pick`, `R_arrive`,
 `R_drain`, `R_yield`), and scheduler/runqueue3_qstep.lean's
 `q_step` says what such a step does. Every other step of a CPU
-writes no head word and no link word (decided over the 284).
+writes no head word and no link word (decided over the 299).
 -/
 
 set_option warningAsError true
@@ -109,13 +109,13 @@ theorem JQAt.unique {x : Joint n m} {i : Nat} {L L' : List Nat} (h : JQAt x i L)
 locals. -/
 def JQStep (x : Joint n m) (Q Q' : Nat → List Nat) : Fin n ⊕ Fin m → Prop
   | .inl k =>
-    ((x.p.cpu k).pc = 173 →
+    ((x.p.cpu k).pc = 188 →
       Q ((x.p.cpu k).l "pi") = (x.p.cpu k).l "next" :: Q' ((x.p.cpu k).l "pi") ∧
       ∀ i, i ≠ (x.p.cpu k).l "pi" → Q' i = Q i) ∧
     (enqLinkP (x.p.cpu k).pc →
       Q' ((x.p.cpu k).l "ei") = Q ((x.p.cpu k).l "ei") ++ [(x.p.cpu k).l "et"] ∧
       (∀ i, (x.p.cpu k).l "et" ∉ Q i) ∧ ∀ i, i ≠ (x.p.cpu k).l "ei" → Q' i = Q i) ∧
-    ((x.p.cpu k).pc ≠ 173 → ¬ enqLinkP (x.p.cpu k).pc → ∀ i, Q' i = Q i)
+    ((x.p.cpu k).pc ≠ 188 → ¬ enqLinkP (x.p.cpu k).pc → ∀ i, Q' i = Q i)
   | .inr j =>
     (((x.ag j).pc = 118 ∨ (x.ag j).pc = 120) →
       (∃ l1 l2, Q ((x.ag j).l "i") = l1 ++ (x.ag j).l "t" :: l2 ∧
@@ -127,9 +127,9 @@ def JQStep (x : Joint n m) (Q Q' : Nat → List Nat) : Fin n ⊕ Fin m → Prop
     ((x.ag j).pc ≠ 118 → (x.ag j).pc ≠ 120 → ¬ lenderLinkP (x.ag j).pc → ∀ i, Q' i = Q i)
 
 /-- The loop's instructions that write a head word or a link word. -/
-private def jlistPcs : List Nat := [61, 65, 69, 121, 125, 129, 173, 258, 262, 266]
+private def jlistPcs : List Nat := [61, 65, 69, 121, 125, 129, 188, 273, 277, 281]
 
-private theorem jquiet_tbl : allPcs prog 284 jlistPcs.contains
+private theorem jquiet_tbl : allPcs prog 299 jlistPcs.contains
     (fun _ i => i.keepsW "qhead" && i.keepsW "qnext") = true := by decide +kernel
 
 /-- The related state's lists are the joined system's. -/
@@ -191,7 +191,7 @@ theorem jq_step (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x)
     unfold enqLinkP
     by_cases hm : (x.p.cpu k).pc ∈ jlistPcs
     · simp only [jlistPcs, List.mem_cons, List.not_mem_nil, or_false] at hm
-      by_cases hpk : 153 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 181
+      by_cases hpk : 168 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 196
       · obtain ⟨c, hpc, hcorr, _, hR'⟩ := R_pick hn hr inv hR k v hpk
         obtain ⟨o, h39, hun, hln, hno⟩ := seat_qstep inv hR c v hR' hQ hQ''
         have et : (S.cpu c).l "t" = (x.p.cpu k).l "next" := (corrP hcorr).1
@@ -201,10 +201,10 @@ theorem jq_step (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x)
         refine ⟨fun h => ⟨h39 (by omega), o⟩, fun h => by omega, fun a _ => by omega⟩
       · have enq : ∃ c : Fin (Seats n m), ((((S.cpu c).pc = 178 ∨ (S.cpu c).pc = 182) ∧
               ((x.p.cpu k).pc = 65 ∨ (x.p.cpu k).pc = 69 ∨ (x.p.cpu k).pc = 125 ∨
-                (x.p.cpu k).pc = 129 ∨ (x.p.cpu k).pc = 262 ∨ (x.p.cpu k).pc = 266)) ∨
+                (x.p.cpu k).pc = 129 ∨ (x.p.cpu k).pc = 277 ∨ (x.p.cpu k).pc = 281)) ∨
             ((S.cpu c).pc ≠ 39 ∧ (S.cpu c).pc ≠ 118 ∧ (S.cpu c).pc ≠ 120 ∧ (S.cpu c).pc ≠ 130 ∧
               (S.cpu c).pc ≠ 134 ∧ (S.cpu c).pc ≠ 178 ∧ (S.cpu c).pc ≠ 182 ∧
-              ((x.p.cpu k).pc = 61 ∨ (x.p.cpu k).pc = 121 ∨ (x.p.cpu k).pc = 258))) ∧
+              ((x.p.cpu k).pc = 61 ∨ (x.p.cpu k).pc = 121 ∨ (x.p.cpu k).pc = 273))) ∧
             Corr enqueueLocal EV (x.p.cpu k) (S.cpu c) ∧
             R (WkOf x L) ({ x with p := step prog x.p k v } : Joint n m)
               (step RunQueue3.prog S c v) := by
@@ -229,7 +229,7 @@ theorem jq_step (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x)
           · exact o i e
     · have same : ∀ i, Q' i = Q i := fun i => by
         refine (hQ'' i).unique ?_
-        by_cases bound : (x.p.cpu k).pc < 284
+        by_cases bound : (x.p.cpu k).pc < 299
         · obtain ⟨ins, hi, chk⟩ := allPcs_get jquiet_tbl bound (by simpa using hm)
           simp only [Bool.and_eq_true] at chk
           have eh : (step prog x.p k v).g "qhead" i = x.p.g "qhead" i :=
@@ -393,7 +393,7 @@ theorem jahead_step (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReac
     (b : Fin n ⊕ Fin m) (v : Nat) {Q Q' : Nat → List Nat} (hQ : ∀ i, JQAt x i (Q i))
     (hQ' : ∀ i, JQAt (jact x b v) i (Q' i)) (d : Fin n) (pin : Bool) (lvl τ : Nat)
     (hlvl : lvl < 4) (hτ : τ ∈ Q (qOf d pin * 4 + lvl)) (hτ' : τ ∈ Q' (qOf d pin * 4 + lvl)) :
-    (∀ k, b = .inl k → (x.p.cpu k).pc = 173 →
+    (∀ k, b = .inl k → (x.p.cpu k).pc = 188 →
       ((x.p.cpu k).l "pi" = qOf d pin * 4 + lvl ∨ higherIdx d pin lvl ((x.p.cpu k).l "pi")) →
       ahead Q' d pin lvl τ + 1 ≤ ahead Q d pin lvl τ) ∧
     (¬ jHigherLink d pin lvl x b → ahead Q' d pin lvl τ ≤ ahead Q d pin lvl τ) ∧
@@ -406,8 +406,8 @@ theorem jahead_step (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReac
   cases b with
   | inl k =>
     obtain ⟨hpop, hlink, hsame⟩ := hs
-    by_cases h173 : (x.p.cpu k).pc = 173
-    · obtain ⟨hp, ho⟩ := hpop h173
+    by_cases h188 : (x.p.cpu k).pc = 188
+    · obtain ⟨hp, ho⟩ := hpop h188
       have hlen : ∀ i, (Q' i).length ≤ (Q i).length := fun i => by
         by_cases e : i = (x.p.cpu k).l "pi"
         · rw [e, hp]; simp
@@ -446,14 +446,14 @@ theorem jahead_step (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReac
           fun i e => by rw [ho i e]; exact Nat.le_refl _
         refine ⟨fun k' hk' hp _ => ?_, fun hno => ?_,
           ahead_le_succ_of hlvl hpos _ h0 (fun i _ e => hoth i e)⟩
-        · cases hk'; exact absurd hp h173
+        · cases hk'; exact absurd hp h188
         · refine ahead_le_of hpos (fun i hi => ?_)
           by_cases e : i = (x.p.cpu k).l "ei"
           · exact absurd ⟨hl, e ▸ hi⟩ hno
           · exact hoth i e
-      · have e : Q' = Q := funext (hsame h173 hl)
+      · have e : Q' = Q := funext (hsame h188 hl)
         rw [e]
-        exact ⟨fun k' hk' hp _ => by cases hk'; exact absurd hp h173, fun _ => Nat.le_refl _,
+        exact ⟨fun k' hk' hp _ => by cases hk'; exact absurd hp h188, fun _ => Nat.le_refl _,
           Nat.le_succ _⟩
   | inr j =>
     obtain ⟨hun, hlink, hsame⟩ := hs
@@ -517,7 +517,7 @@ pop is from that list or from a strictly better one. -/
 theorem jprio_pop (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x)
     {Q : Nat → List Nat} (hQ : ∀ i, JQAt x i (Q i)) (d : Fin n) (pin : Bool) (lvl τ : Nat)
     (hpk : PickOK (x.p.cpu d)) (hτ : τ ∈ Q (qOf d pin * 4 + lvl))
-    (hp : (x.p.cpu d).pc = 173) (hA : willClaim pin (x.p.cpu d)) :
+    (hp : (x.p.cpu d).pc = 188) (hA : willClaim pin (x.p.cpu d)) :
     (x.p.cpu d).l "pi" = qOf d pin * 4 + lvl ∨ higherIdx d pin lvl ((x.p.cpu d).l "pi") := by
   have hid := jid_reach hr d
   obtain ⟨hnz, hl4, hhd, hemp⟩ := joint_pick_best hn d x hr hp
@@ -564,24 +564,24 @@ allows. -/
 theorem jprio_ranked (hn : n ≤ Scheduler.Loop.NCPU) (TS : Nat) (c0 : Clock n × Nat)
     (d : Fin n) (pin : Bool) (lvl τ : Nat) (hlvl : lvl < 4) :
     Actors.PRanked jact (jschedPrio TS d pin lvl) c0 (jinit n m)
-      (JPrioQueued d pin lvl τ) (JAw d) (JPMeas TS d pin lvl τ) where
+      (JPrioDue d pin lvl τ) (JAw d) (JPMeas TS d pin lvl τ) where
   pos := fun _ _ ⟨_, r0, _, hm, _, e⟩ => by
     have := jlmeas_pos hm; omega
   step := by
     intro c c' x r a v hr hP hm hok hnx hP'
     obtain ⟨Q, r0, hQ, hlm, hle, e⟩ := hm
-    obtain ⟨Q1, hQ1, hτ1⟩ := hP
-    obtain ⟨Q', hQ', hτ'⟩ := hP'
+    obtain ⟨⟨Q1, hQ1, hτ1⟩, hlw⟩ := hP
+    obtain ⟨⟨Q', hQ', hτ'⟩, -⟩ := hP'
     have hτ : τ ∈ Q (qOf d pin * 4 + lvl) := by
       rw [(hQ _).unique (hQ1 _)]; exact hτ1
     have hR : JReach x := hlm.1
     have hR' : JReach (jact x a v) := jact_reach hR a v
-    have hB : Busy (qOf d pin) x.p := ⟨lvl, hlvl, (hQ _).head_ne_zero hτ⟩
+    have hB : DueL d (qOf d pin) x.p := ⟨lvl, hlvl, (hQ _).head_ne_zero hτ, hlw⟩
     have hrS := jschedPrio_preach hr
     have hpk := jpick_reach hn hrS d
     obtain ⟨hA1, hA2, hA3⟩ := jahead_step hn hR a v hQ hQ' d pin lvl τ hlvl hτ hτ'
     have hbud : ahead Q' d pin lvl τ + c'.2 ≤ ahead Q d pin lvl τ + c.2 ∧
-        (a = .inl d → (x.p.cpu d).pc = 173 → willClaim pin (x.p.cpu d) →
+        (a = .inl d → (x.p.cpu d).pc = 188 → willClaim pin (x.p.cpu d) →
           ahead Q' d pin lvl τ + c'.2 + 1 ≤ ahead Q d pin lvl τ + c.2) := by
       by_cases hh : jHigherLink d pin lvl x a
       · have h1 := hnx.2.1 hh
@@ -594,16 +594,16 @@ theorem jprio_ranked (hn : n ≤ Scheduler.Loop.NCPU) (TS : Nat) (c0 : Clock n �
         refine ⟨by omega, fun had hp hA => ?_⟩
         have := hA1 d had hp (jprio_pop hn hR hQ d pin lvl τ hpk hτ hp hA)
         omega
-    rcases jlmeas_step hn hrS a v hok.1 hnx.1 hB hlm with ⟨had, h180, hA, hc⟩ | ⟨r1, hlm1, hr1, hrlt⟩
+    rcases jlmeas_step hn hrS a v hok.1 hnx.1 hB hlm with ⟨had, h195, hA, hc⟩ | ⟨r1, hlm1, hr1, hrlt⟩
     · -- `d` claims: the flag falls and the claim's ranking starts again
       subst had
-      have hc' : ((step prog x.p d v).cpu d).pc = 181 ∧ ((step prog x.p d v).cpu d).l "next" ≠ 0 :=
+      have hc' : ((step prog x.p d v).cpu d).pc = 196 ∧ ((step prog x.p d v).cpu d).l "next" ≠ 0 :=
         hc
       have hnz : (x.p.cpu d).l "next" ≠ 0 := by
         have : ((step prog x.p d v).cpu d).l "next" = (x.p.cpu d).l "next" := by
-          step_simp h180 prog_eq with [progL]; simp [upd_same]
+          step_simp h195 prog_eq with [progL]; simp [upd_same]
         rw [← this]; exact hc'.2
-      have hf1 : popFlag pin (x.p.cpu d) = 1 := by simp [popFlag, h180, hnz, hA]
+      have hf1 : popFlag pin (x.p.cpu d) = 1 := by simp [popFlag, h195, hnz, hA]
       have hf0 : popFlag pin ((jact x (.inl d) v).p.cpu d) = 0 := by
         show popFlag pin ((step prog x.p d v).cpu d) = 0
         simp [popFlag, hc'.1]
@@ -711,7 +711,7 @@ theorem joint_prio_bounded_top : JointPrioBoundedTop n m := by
 
 /-- **B3, UNDER A SCHEDULER.** The same numbers. -/
 theorem joint_prio_fair : JointPrioFair n m := by
-  intro hn d pin lvl τ hlvl TS A0 A F c0 c x hr Q hQ hτ σ hd hF hlen
+  intro hn d pin lvl τ hlvl TS A0 A F c0 c x hr Q hQ hτ hlw σ hd hF hlen
   have hR : JReach x := jreach_of_actors .init hr.reach
   obtain ⟨r0, hlm, hle, -⟩ := jlmeas_reach hn d pin TS c hR
   have hpm : JPMeas TS d pin lvl τ (c, A) x
@@ -727,7 +727,7 @@ theorem joint_prio_fair : JointPrioFair n m := by
       exact Nat.mul_le_mul_right _ (by omega)
     unfold PRIO_MAX_L; omega
   exact (jprio_ranked hn TS (c0, A0) d pin lvl τ hlvl).fair_exit (jwaits hn .init d _) _ (c, A) x σ
-    hr ⟨Q, hQ, hτ⟩ hpm hd hF (Nat.le_trans (Nat.mul_le_mul_left F hrle) hlen)
+    hr ⟨⟨Q, hQ, hτ⟩, hlw⟩ hpm hd hF (Nat.le_trans (Nat.mul_le_mul_left F hrle) hlen)
 
 /-- info: 'Scheduler.Whole4.joint_prio_fair' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -742,15 +742,15 @@ theorem joint_leaves : JointLeaves n m := by
   | inl k =>
     obtain ⟨hpop, hlink, hsame⟩ := hs
     left
-    by_cases h173 : (x.p.cpu k).pc = 173
-    · obtain ⟨hp, ho⟩ := hpop h173
+    by_cases h188 : (x.p.cpu k).pc = 188
+    · obtain ⟨hp, ho⟩ := hpop h188
       have ei : (x.p.cpu k).l "pi" = i := by
         refine Classical.byContradiction fun hne => hτ' ?_
         rw [ho i (Ne.symm hne)]; exact hτ
       rw [← ei, hp] at hτ
       rw [← ei] at hτ'
       rcases List.mem_cons.1 hτ with e | h
-      · exact ⟨k, rfl, h173, ei, e.symm⟩
+      · exact ⟨k, rfl, h188, ei, e.symm⟩
       · exact absurd h hτ'
     · exfalso
       by_cases hl : enqLinkP (x.p.cpu k).pc
@@ -759,7 +759,7 @@ theorem joint_leaves : JointLeaves n m := by
         · rw [ei, happ] at hτ'; rw [ei] at hτ
           exact hτ' (List.mem_append_left _ hτ)
         · rw [ho i ei] at hτ'; exact hτ' hτ
-      · rw [hsame h173 hl i] at hτ'; exact hτ' hτ
+      · rw [hsame h188 hl i] at hτ'; exact hτ' hτ
   | inr j =>
     obtain ⟨hun, hlink, hsame⟩ := hs
     right
@@ -871,10 +871,10 @@ private theorem qlv_owner {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n 
   exact hc (inv.lock.mutex c (seatL j) (by unfold RunQueue3.inCrit; omega)
     (by unfold RunQueue3.inCrit; omega) (by omega))
 
-private theorem loop_qlv_tbl : allPcs prog 284 (fun p => p == 71 || p == 131 || p == 268)
+private theorem loop_qlv_tbl : allPcs prog 299 (fun p => p == 71 || p == 131 || p == 283)
     (fun _ i => i.keepsW "qlv") = true := by decide +kernel
 
-private theorem loop_qlv_at : ∀ p, (p = 71 ∨ p = 131 ∨ p = 268) →
+private theorem loop_qlv_at : ∀ p, (p = 71 ∨ p = 131 ∨ p = 283) →
     prog[p]? = some (.store { name := "qlv", idx := some (.var "et") } (.var "ep")) := by
   intro p h; rcases h with rfl | rfl | rfl <;> (rw [prog_eq]; rfl)
 
@@ -914,7 +914,7 @@ theorem move_stable (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReac
       have keep : ∀ j, 113 ≤ (x0.ag j).pc → (x0.ag j).pc ≤ 135 →
           (step prog x0.p k v).g "qlv" ((x0.ag j).l "t") = x0.p.g "qlv" ((x0.ag j).l "t") := by
         intro j h1 h2
-        by_cases hw : (x0.p.cpu k).pc = 71 ∨ (x0.p.cpu k).pc = 131 ∨ (x0.p.cpu k).pc = 268
+        by_cases hw : (x0.p.cpu k).pc = 71 ∨ (x0.p.cpu k).pc = 131 ∨ (x0.p.cpu k).pc = 283
         · have hi := loop_qlv_at _ hw
           refine step_g_frame prog x0.p k v hi (fun r hr' he => ?_)
           cases hr'
@@ -932,7 +932,7 @@ theorem move_stable (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReac
               exact ⟨by omega, (corrE a2).1⟩
           exact qlv_owner inv hR j ⟨h1, h2⟩ (oSeat b k) (oSeat_ne_L b k j) (Or.inr hO.1)
             (hO.2.trans e.symm)
-        · by_cases bound : (x0.p.cpu k).pc < 284
+        · by_cases bound : (x0.p.cpu k).pc < 299
           · obtain ⟨i, hi, chk⟩ := allPcs_get loop_qlv_tbl bound (by
               simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq]; omega)
             exact step_keepsW (fun ins h' => by rw [hi] at h'; cases h'; exact chk) _

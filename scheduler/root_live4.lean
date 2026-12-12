@@ -825,6 +825,28 @@ theorem Due.busy {d : Fin n} {q : Nat} (h : Due d q s) : Busy q s := by
 to and `d` has claimed none. -/
 def Starved (d : Fin n) (q : Nat) (s : Sys n) : Prop := Due d q s ∧ ¬ Claimed d s
 
+/-- The same by the limit a pass READ, and not by what the running
+thread's level is: run queue `q` has a list that is not empty at a
+level that, if CPU `d` is between its pass's limit and its
+selection's end (157 to 206), is within that pass's limit `lw`. This
+is the form the ranking uses, and the form that stands with lenders
+beside the loop (scheduler/whole4_jt.lean), where a lender may move
+the running thread's lending counts between the limit's read and
+the selection and `Yields` then says nothing of `lw`. -/
+def DueL (d : Fin n) (q : Nat) (s : Sys n) : Prop :=
+  ∃ j, j < 4 ∧ s.g "qhead" (q * 4 + j) ≠ 0 ∧
+    ((157 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 206) → j ≤ (s.cpu d).l "lw")
+
+/-- Of the loop alone the first form gives the second: the limit is
+the running thread's level (`limit_yields`). -/
+theorem Due.dueL (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) s) {d : Fin n}
+    {q : Nat} (h : Due d q s) : DueL d q s := by
+  obtain ⟨j, hj, hne, hy⟩ := h
+  exact ⟨j, hj, hne, fun hp => limit_yields hn hr d hp hj hy⟩
+
+/-- The goal pending, by the limit a pass read. -/
+def StarvedL (d : Fin n) (q : Nat) (s : Sys n) : Prop := DueL d q s ∧ ¬ Claimed d s
+
 /-- A CPU's two run queues: its pinned one and its stealable one. -/
 def qOf (d : Fin n) (pin : Bool) : Nat := if pin then d.val + 8 else d.val
 
@@ -868,17 +890,14 @@ macro "wl2_k " hp:ident : tactic =>
              cases pin <;> simp [willClaim, $hp:ident, upd_apply] at hA ⊢ <;> simp_all <;> omega))
 
 /-- **A pass that has the queue's round ahead claims.** While the queue
-has a thread the running thread yields to, a step of `d` from such a
-state leads to another, or to the claim: the round is not skipped
-(two rounds at least), and its scan, under the queue's lock, does not
-come back empty-handed, since the levels it scans, 0 to the pass's
-limit, include every level the running thread yields to (`hlim`:
-scheduler/whole4_limit.lean's `limit_yields`). -/
+has a thread at a level within the pass's limit (`DueL`), a step of
+`d` from such a state leads to another, or to the claim: the round
+is not skipped (two rounds at least), and its scan, under the
+queue's lock, does not come back empty-handed, since the levels it
+scans are 0 to the pass's limit. -/
 theorem will_step (hQ : QFacts s) (d : Fin n) (v : Nat) (pin : Bool)
     (hid : (s.cpu d).id = d.val) (hpk : PickOK (s.cpu d)) (hsc : ScanOK s.g (s.cpu d))
-    (hlim : (157 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 206) → ∀ j, j < 4 → Yields s d j →
-      j ≤ (s.cpu d).l "lw")
-    (hB : Due d (qOf d pin) s) (hA : willClaim pin (s.cpu d)) :
+    (hB : DueL d (qOf d pin) s) (hA : willClaim pin (s.cpu d)) :
     ((s.cpu d).pc = 195 ∧ Claimed d (step prog s d v)) ∨
       willClaim pin ((step prog s d v).cpu d) := by
   have hr : 83 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 206 := by unfold willClaim at hA; omega
@@ -932,7 +951,7 @@ theorem will_step (hQ : QFacts s) (d : Fin n) (v : Nat) (pin : Bool)
         have hlow : low (s.cpu d) = min 4 ((s.cpu d).l "lw" + 1) := by simp [low, hp, hc]
         have hnq : (s.cpu d).l "q" ≠ qOf d pin := fun e => by
           obtain ⟨j, hj, hne, hy⟩ := hB
-          have hlw := hlim (by omega) j hj hy
+          have hlw := hy (by omega)
           rw [← e] at hne
           exact hne (hsc.emp j hj (by rw [hlow]; exact Nat.lt_min.2 ⟨hj, by omega⟩))
         have hq0 := hpk.q0 (by omega)
@@ -1097,7 +1116,7 @@ theorem lmeas_step (hn : n ≤ Scheduler.Loop.NCPU) {TS : Nat} {m0 m m' : Clock 
     {pin : Bool} {r : Nat} (hr : PReach prog (sched TS) m0 (init n) m s) (k : Fin n) (v : Nat)
     (hok : (sched TS : Pace n (Clock n)).ok m s k v)
     (hnx : (sched TS : Pace n (Clock n)).next m s k v m')
-    (hB : Due d (qOf d pin) s) (hm : LMeas TS d pin m s r) :
+    (hB : DueL d (qOf d pin) s) (hm : LMeas TS d pin m s r) :
     (k = d ∧ (s.cpu d).pc = 195 ∧ willClaim pin (s.cpu d) ∧ Claimed d (step prog s k v)) ∨
     ∃ r', LMeas TS d pin m' (step prog s k v) r' ∧ r' ≤ r ∧ (Aw d s k → r' < r) := by
   have hR := hr.reach
@@ -1118,8 +1137,7 @@ theorem lmeas_step (hn : n ≤ Scheduler.Loop.NCPU) {TS : Nat} {m0 m m' : Clock 
         by_cases hkd : k = d
         · subst hkd
           rcases will_step hQ k v pin (id_reach hR k)
-              (pick_reach hn hr k) (pick_scan_reach hn hR k)
-              (fun hp j hj hy => limit_yields hn hR k hp hj hy) hB hA with ⟨h183, hc⟩ | hw
+              (pick_reach hn hr k) (pick_scan_reach hn hR k) hB hA with ⟨h183, hc⟩ | hw
           · exact Or.inl ⟨rfl, h183, hc⟩
           · exact Or.inr hw
         · rw [step_cpu_other prog s k d v (Ne.symm hkd)]; exact Or.inr hA
@@ -1213,7 +1231,7 @@ theorem live_ranked (hn : n ≤ Scheduler.Loop.NCPU) (TS : Nat) (m0 : Clock n) (
   pos := fun hr _ hm => lmeas_pos hn hr.reach hm
   step := by
     intro m m' s r k v hr hP hm hok hnx hP'
-    rcases lmeas_step hn hr k v hok hnx hP.1 hm with ⟨-, -, -, hc⟩ | h
+    rcases lmeas_step hn hr k v hok hnx (hP.1.dueL hn hr.reach) hm with ⟨-, -, -, hc⟩ | h
     · exact absurd hc hP'.2
     · exact h
 

@@ -27,7 +27,7 @@ list `τ` stands on need not be its level's:
   store of `qlv` after the relink (runqueue3's `inside`: pcs 68,
   70, 71 in the lender's mode, then 74 to 136);
 * an enqueue of the loop, from its exchange of `qof` to its store
-  of `qlv`, at its three sites (48 to 71, 108 to 131, 245 to 268:
+  of `qlv`, at its three sites (48 to 71, 108 to 131, 260 to 283:
   runqueue3's 161 to 184 through the seats of
   scheduler/whole4_lr.lean).
 
@@ -94,7 +94,7 @@ variable {n m : Nat}
 /-- An enqueue of the loop has `τ` between its exchange of `qof` and
 its store of `qlv`. -/
 def enqWindow (c : Cpu) (τ : Nat) : Prop :=
-  c.l "et" = τ ∧ ((48 ≤ c.pc ∧ c.pc ≤ 71) ∨ (108 ≤ c.pc ∧ c.pc ≤ 131) ∨ (245 ≤ c.pc ∧ c.pc ≤ 268))
+  c.l "et" = τ ∧ ((48 ≤ c.pc ∧ c.pc ≤ 71) ∨ (108 ≤ c.pc ∧ c.pc ≤ 131) ∨ (260 ≤ c.pc ∧ c.pc ≤ 283))
 
 /-- Some party has `τ` in hand in a window. -/
 def jinside (x : Joint n m) (τ : Nat) : Prop :=

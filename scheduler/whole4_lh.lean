@@ -169,8 +169,8 @@ theorem tseat_pc {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)} (h : 
 
 /-- A seat in a stretch with a CPU of the loop. -/
 def InStretch (lc c : Cpu) : Prop :=
-  (153 ≤ lc.pc ∧ lc.pc ≤ 182 ∧ c.pc + 149 = lc.pc ∧ Corr renP PV lc c) ∨
-  (237 ≤ lc.pc ∧ lc.pc ≤ 270 ∧ c.pc + 99 = lc.pc ∧ Corr enqueueLocal EV lc c) ∨
+  (168 ≤ lc.pc ∧ lc.pc ≤ 197 ∧ c.pc + 149 = lc.pc ∧ Corr renP PV lc c) ∨
+  (252 ≤ lc.pc ∧ lc.pc ≤ 285 ∧ c.pc + 99 = lc.pc ∧ Corr enqueueLocal EV lc c) ∨
   (40 ≤ lc.pc ∧ lc.pc ≤ 73 ∧ c.pc = lc.pc + 113 ∧ Corr enqueueLocal EV lc c) ∨
   (100 ≤ lc.pc ∧ lc.pc ≤ 133 ∧ c.pc = lc.pc + 53 ∧ Corr enqueueLocal EV lc c)
 
@@ -187,24 +187,24 @@ theorem seat_kind {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)} (h :
       ((S.cpu (oSeat b k)).pc = 0 ∨ (S.cpu (oSeat b k)).pc = 51 ∨
         InStretch (x.p.cpu k) (S.cpu (oSeat b k))) := fun k b hb => by
     constructor
-    · rcases (by omega : ((x.p.cpu k).pc ≤ 216 ∨ (x.p.cpu k).pc = 228 ∨
-          (231 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 272) ∨ 276 ≤ (x.p.cpu k).pc) ∨
-          ((217 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 227) ∨ (x.p.cpu k).pc = 229 ∨
-            (x.p.cpu k).pc = 230 ∨ (x.p.cpu k).pc = 273 ∨ (x.p.cpu k).pc = 274) ∨
-          (x.p.cpu k).pc = 275) with q | q | q
+    · rcases (by omega : ((x.p.cpu k).pc ≤ 231 ∨ (x.p.cpu k).pc = 243 ∨
+          (246 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 287) ∨ 291 ≤ (x.p.cpu k).pc) ∨
+          ((232 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 242) ∨ (x.p.cpu k).pc = 244 ∨
+            (x.p.cpu k).pc = 245 ∨ (x.p.cpu k).pc = 288 ∨ (x.p.cpu k).pc = 289) ∨
+          (x.p.cpu k).pc = 290) with q | q | q
       · exact holds_pc (hb.nCur q)
       · exact holds_pc (hb.nPrev q)
       · exact Or.inl (hb.nDone q)
     · rcases (by omega : ((x.p.cpu k).pc ≤ 39 ∨ (74 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 99) ∨
-          (134 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 147) ∨ (x.p.cpu k).pc = 228 ∨
-          (x.p.cpu k).pc = 271 ∨ (x.p.cpu k).pc = 272 ∨ 276 ≤ (x.p.cpu k).pc) ∨
-          ((148 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 152) ∨
-            (183 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 216)) ∨
-          (153 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 182) ∨
-          ((217 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 227) ∨ (x.p.cpu k).pc = 229 ∨
-            (x.p.cpu k).pc = 230 ∨ (273 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 275)) ∨
-          (231 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 236) ∨
-          (237 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 270) ∨
+          (134 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 162) ∨ (x.p.cpu k).pc = 243 ∨
+          (x.p.cpu k).pc = 286 ∨ (x.p.cpu k).pc = 287 ∨ 291 ≤ (x.p.cpu k).pc) ∨
+          ((163 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 167) ∨
+            (198 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 231)) ∨
+          (168 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 197) ∨
+          ((232 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 242) ∨ (x.p.cpu k).pc = 244 ∨
+            (x.p.cpu k).pc = 245 ∨ (288 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 290)) ∨
+          (246 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 251) ∨
+          (252 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 285) ∨
           (40 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 73) ∨
           (100 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 133)) with q | q | q | q | q | q | q | q
       · exact Or.inl (hb.oRest q)
@@ -382,7 +382,7 @@ theorem lender_state :
 
 /-- Nor does the loop off its seven pcs. -/
 theorem loop_state :
-    allPcs prog 284 statePcs.contains (fun _ i => i.keepsW "state") = true := by decide +kernel
+    allPcs prog 299 statePcs.contains (fun _ i => i.keepsW "state") = true := by decide +kernel
 
 /-- **An idle thread's state word is BLOCKED or RUNNING**, of every
 state the loop reaches with lenders beside it. The loop writes it
@@ -462,7 +462,7 @@ theorem idle_state (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JReach 
             have e : τ = (x0.p.cpu k).l "p" := he.2
             exact hpp k ⟨by omega, by omega⟩ (e ▸ hτ))]
           exact ih τ hτ
-      · by_cases bound : (x0.p.cpu k).pc < 284
+      · by_cases bound : (x0.p.cpu k).pc < 299
         · obtain ⟨i, hi, chk⟩ := allPcs_get loop_state bound (by simpa using hm)
           rw [step_keepsW (fun ins h' => by rw [hi] at h'; cases h'; exact chk)]
           exact ih τ hτ
@@ -494,7 +494,7 @@ theorem enq_owner (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} {L : Lists n}
       (((∃ w, c = seatT w ∧ workerOf w = τ ∧ inWakeHand (x.p.cpu k) τ) ∧
           (S.cpu c).pc = 151) ∨
        ((∃ b, c = oSeat b k) ∧
-         (((S.cpu c).pc = 51 ∧ 232 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 236) ∨
+         (((S.cpu c).pc = 51 ∧ 247 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 251) ∨
           (153 ≤ (S.cpu c).pc ∧ (S.cpu c).pc ≤ 185 ∧
             ((S.cpu c).pc = (x.p.cpu k).pc + 113 ∨ (S.cpu c).pc = (x.p.cpu k).pc + 53 ∨
               (S.cpu c).pc + 99 = (x.p.cpu k).pc))))) := by
@@ -510,8 +510,8 @@ theorem enq_owner (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} {L : Lists n}
       (40 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 72) ∨
       (95 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 99) ∨
       (100 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 132) ∨
-      (232 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 236) ∨
-      (237 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 269)) with q | q | q | q | q | q
+      (247 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 251) ∨
+      (252 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 284)) with q | q | q | q | q | q
   · have e5 := ((more_jreach hn hr) k).etA (by
       simp only [rEtA, Bool.and_eq_true, decide_eq_true_eq]; omega)
     have ett := (ent_jreach hr k).et (by simp only [eT, Bool.and_eq_true, decide_eq_true_eq]; omega)

@@ -21,7 +21,7 @@ relation to runqueue3's own program (scheduler/whole4_lj.lean,
                from `iIns` and `pIns`.
 
 One clause is NOT read off the relation: `QFacts.cr_ei` at an
-enqueue's release (pcs 73, 133, 270), where the seat stands at
+enqueue's release (pcs 73, 133, 285), where the seat stands at
 runqueue3's 186 and that program's invariant has no clause. The
 index there is the local it was one instruction earlier
 (`idx_rel_reach`: by induction over the joined system's steps; the
@@ -68,13 +68,13 @@ theorem found_of_seat {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)} 
 /-- At an enqueue's release the index local names a list of the
 enqueue's queue. -/
 def IdxRel (c : Cpu) : Prop :=
-  (c.pc = 73 ∨ c.pc = 133 ∨ c.pc = 270) → ∃ j, j < 4 ∧ c.l "ei" = c.l "eq" * 4 + j
+  (c.pc = 73 ∨ c.pc = 133 ∨ c.pc = 285) → ∃ j, j < 4 ∧ c.l "ei" = c.l "eq" * 4 + j
 
 /-- The same before the release, read off the enqueue's seat. -/
 theorem idx_seat (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x) (k : Fin n)
     (hp : (61 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 72) ∨
       (121 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 132) ∨
-      (258 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 269)) :
+      (273 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 284)) :
     ∃ j, j < 4 ∧ (x.p.cpu k).l "ei" = (x.p.cpu k).l "eq" * 4 + j := by
   obtain ⟨L, S, _, _, inv, hR⟩ := rel_jreach hn hr
   obtain ⟨Q, hQ⟩ := inv.q
@@ -96,12 +96,12 @@ theorem idx_seat (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x
   · obtain ⟨opc, cr⟩ := hb.oEnq ⟨by omega, by omega⟩
     exact key _ (hQ.cpus _) cr (by omega) (by omega)
 
-private def relPred (p : Nat) : Bool := p == 72 || p == 132 || p == 269 || p == 28 || p == 216
+private def relPred (p : Nat) : Bool := p == 72 || p == 132 || p == 284 || p == 28 || p == 231
 
 private def relAvoid (p : Nat) (i : Instr) : Bool :=
-  i.plain && (i.succs p).all (fun q => q != 73 && q != 133 && q != 270)
+  i.plain && (i.succs p).all (fun q => q != 73 && q != 133 && q != 285)
 
-private theorem rel_tbl : allPcs prog 284 relPred relAvoid = true := by decide +kernel
+private theorem rel_tbl : allPcs prog 299 relPred relAvoid = true := by decide +kernel
 
 /-- **The index at the release, of every reachable state.** -/
 theorem idx_rel_reach (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x) (k : Fin n) :
@@ -115,13 +115,13 @@ theorem idx_rel_reach (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JRe
       · subst hjk
         intro hp'
         have hp1 : ((step prog x.p k v).cpu k).pc = 73 ∨ ((step prog x.p k v).cpu k).pc = 133 ∨
-            ((step prog x.p k v).cpu k).pc = 270 := hp'
+            ((step prog x.p k v).cpu k).pc = 285 := hp'
         show ∃ j, j < 4 ∧ ((step prog x.p k v).cpu k).l "ei" =
           ((step prog x.p k v).cpu k).l "eq" * 4 + j
         have hlt := jpc_lt hn hr k
         by_cases hpr : relPred (x.p.cpu k).pc = true
         · simp only [relPred, Bool.or_eq_true, beq_iff_eq] at hpr
-          rcases hpr with (((h72 | h132) | h269) | h28) | h216
+          rcases hpr with (((h72 | h132) | h284) | h28) | h231
           · obtain ⟨j, hj, e⟩ := idx_seat hn hr k (Or.inl ⟨by omega, by omega⟩)
             refine ⟨j, hj, ?_⟩
             step_simp h72 prog_eq with [progL]
@@ -132,14 +132,14 @@ theorem idx_rel_reach (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JRe
             simpa [upd_apply] using e
           · obtain ⟨j, hj, e⟩ := idx_seat hn hr k (Or.inr (Or.inr ⟨by omega, by omega⟩))
             refine ⟨j, hj, ?_⟩
-            step_simp h269 prog_eq with [progL]
+            step_simp h284 prog_eq with [progL]
             simpa [upd_apply] using e
           · exfalso
             have : ((step prog x.p k v).cpu k).pc = 29 := by
               step_simp h28 prog_eq with [progL]; simp [upd_apply]
             omega
           · exfalso
-            have := (jlink hn hr).land k v h216
+            have := (jlink hn hr).land k v h231
             omega
         · obtain ⟨i, hi, chk⟩ := allPcs_get rel_tbl hlt (by simpa using hpr)
           simp only [relAvoid, Bool.and_eq_true, List.all_eq_true, bne_iff_ne, ne_eq] at chk
@@ -159,7 +159,7 @@ theorem jqfacts (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x)
   obtain ⟨Q, hQ⟩ := inv.q
   have hN : RunQueue3.NPRIO = 4 := rfl
   -- the pick's seat
-  have pk : ∀ k, 153 ≤ (x.p.cpu k).pc → (x.p.cpu k).pc ≤ 182 →
+  have pk : ∀ k, 168 ≤ (x.p.cpu k).pc → (x.p.cpu k).pc ≤ 197 →
       ∃ O : Cpu, RunQueue3.CpuOK S.g Q O ∧ O.pc + 149 = (x.p.cpu k).pc ∧
         Corr renP PV (x.p.cpu k) O := fun k h1 h2 => by
     obtain ⟨b, hb⟩ := hR.loop k
@@ -173,7 +173,7 @@ theorem jqfacts (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x)
       unfold lq; rw [ite_eq_right (by omega)]
     refine ⟨hsec, ?_⟩
     rw [hlq]
-    by_cases hrel : (x.p.cpu k).pc = 73 ∨ (x.p.cpu k).pc = 133 ∨ (x.p.cpu k).pc = 270
+    by_cases hrel : (x.p.cpu k).pc = 73 ∨ (x.p.cpu k).pc = 133 ∨ (x.p.cpu k).pc = 285
     · exact idx_rel_reach hn hr k hrel
     · exact idx_seat hn hr k (by omega)
   · -- scan
@@ -181,14 +181,14 @@ theorem jqfacts (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x)
     have et : (x.p.cpu k).l "next" = O.l "t" := cr "t" (by decide)
     rcases hp with hp | hp | hp
     · rcases ok.s21 (Or.inl (by omega)) with hnf | hf
-      · exact Or.inl (by rw [et]; exact hnf.1)
-      · exact Or.inr (found_of_seat hR cr hf)
+      · exact Or.inl (Or.inl (by rw [et]; exact hnf.1))
+      · exact Or.inl (Or.inr (found_of_seat hR cr hf))
     · rcases ok.s21 (Or.inr (by omega)) with hnf | hf
-      · exact Or.inl (by rw [et]; exact hnf.1)
-      · exact Or.inr (found_of_seat hR cr hf)
+      · exact Or.inl (Or.inl (by rw [et]; exact hnf.1))
+      · exact Or.inl (Or.inr (found_of_seat hR cr hf))
     · rcases ok.s30 (by omega) with h0 | hf
-      · exact Or.inl (by rw [et]; exact h0)
-      · exact Or.inr (found_of_seat hR cr hf)
+      · exact Or.inl (Or.inl (by rw [et]; exact h0))
+      · exact Or.inl (Or.inr (found_of_seat hR cr hf))
   · -- piEq
     obtain ⟨O, ok, opc, cr⟩ := pk k (by omega) (by omega)
     have ep : (x.p.cpu k).l "pp" = O.l "p" := cr "p" (by decide)
@@ -228,9 +228,7 @@ theorem jqfacts (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x)
     obtain ⟨O, ok, opc, cr⟩ := pk k (by omega) (by omega)
     have et : (x.p.cpu k).l "next" = O.l "t" := cr "t" (by decide)
     rw [et]
-    rcases hp with hp | hp
-    · exact (ok.s22 (by omega)).1.1
-    · exact (ok.s28 (by omega)).1
+    exact (ok.s28 (by omega)).1
   · -- lv
     obtain ⟨O, ok, opc, cr⟩ := pk k (by omega) (by omega)
     have ep : (x.p.cpu k).l "pp" = O.l "p" := cr "p" (by decide)
@@ -268,7 +266,7 @@ theorem jcr_ne (hr : JReach x) {c k : Fin n} (hck : c ≠ k) {i i' : Nat}
 theorem jscan_other (hn : n ≤ Scheduler.Loop.NCPU) (hr : JReach x) (c k : Fin n) (hck : c ≠ k)
     (v : Nat) (h : ScanOK x.p.g (x.p.cpu c)) : ScanOK (step prog x.p k v).g (x.p.cpu c) := by
   refine ⟨fun j hj4 hjl => ?_, h.p0⟩
-  have hpc : 162 ≤ (x.p.cpu c).pc ∧ (x.p.cpu c).pc ≤ 179 := by
+  have hpc : 177 ≤ (x.p.cpu c).pc ∧ (x.p.cpu c).pc ≤ 194 := by
     apply Classical.byContradiction
     intro hno
     rw [low_out hno] at hjl
@@ -327,7 +325,7 @@ queue would hold the same ticket. -/
 theorem jscan_lender (hn : n ≤ Scheduler.Loop.NCPU) (hr : JReach x) (c : Fin n) (j : Fin m)
     (v : Nat) (h : ScanOK x.p.g (x.p.cpu c)) : ScanOK (lstep x j v).p.g (x.p.cpu c) := by
   refine ⟨fun a ha4 hal => ?_, h.p0⟩
-  have hpc : 162 ≤ (x.p.cpu c).pc ∧ (x.p.cpu c).pc ≤ 179 := by
+  have hpc : 177 ≤ (x.p.cpu c).pc ∧ (x.p.cpu c).pc ≤ 194 := by
     apply Classical.byContradiction
     intro hno
     rw [low_out hno] at hal
@@ -364,6 +362,25 @@ theorem jscan_reach (hn : n ≤ Scheduler.Loop.NCPU) (hr : JReach x) (c : Fin n)
       · rw [step_cpu_other prog x.p k c v hkc]
         exact jscan_other hn hr c k hkc v ih
     | lender j v _ => exact jscan_lender hn hr c j v ih
+    | call j _ => exact ih
+
+/-- **The level a pick finds a thread at is within its pass's limit**,
+in every state the joined system reaches: root_live4's `LvOK`, a
+fact of the CPU's own locals, which no lender writes. -/
+theorem jlv_reach (hn : n ≤ Scheduler.Loop.NCPU) (hr : JReach x) (c : Fin n) :
+    LvOK (x.p.cpu c) := by
+  induction hr with
+  | init => exact LvOK.out (by simp [jinit, init])
+  | @step x y hr hs ih =>
+    cases hs with
+    | prog k v =>
+      show LvOK ((step prog x.p k v).cpu c)
+      by_cases hkc : c = k
+      · subst hkc
+        exact lv_own (jlink hn hr) (jqfacts hn hr) c v (jpc_lt hn hr c) ih
+      · rw [step_cpu_other prog x.p k c v hkc]
+        exact ih
+    | lender j v _ => exact ih
     | call j _ => exact ih
 
 end scan
@@ -429,6 +446,19 @@ theorem joint_pick_best : JointPickBest n m := by
   exact ⟨hf.1, hf.2.2.1, by rw [← hf.2.2.2.1]; exact hf.2.2.2.2,
     fun j hj => hs j (by have := hf.2.2.1; omega) hj⟩
 
+/-- **L7, THE PICK TAKES WITHIN ITS PASS'S LIMIT, WITH LENDERS BESIDE
+THE LOOP** (`JointPickWithin`). -/
+theorem joint_pick_within : JointPickWithin n m := by
+  intro hn d x hr hp
+  exact (jlv_reach hn hr d).lv (Or.inl (Or.inr (Or.inr (Or.inr hp))))
+
+/-- **L8, A PICK THAT TAKES NOTHING FOUND EVERY LEVEL WITHIN THE LIMIT
+EMPTY, WITH LENDERS BESIDE THE LOOP** (`JointPickNone`). -/
+theorem joint_pick_none : JointPickNone n m := by
+  intro hn d x hr hp h0 j hj hjl
+  have hlow : low (x.p.cpu d) = min 4 ((x.p.cpu d).l "lw" + 1) := by simp [low, hp, h0]
+  exact (jscan_reach hn hr d).emp j hj (by rw [hlow]; exact Nat.lt_min.2 ⟨hj, by omega⟩)
+
 /-- **L5, A THREAD JUST CLAIMED IS RUNNING, WITH LENDERS BESIDE THE
 LOOP** (`JointClaimedRunning`): the pick's seat is past runqueue3's
 claim, where that program's invariant has the thread RUNNING, and
@@ -456,5 +486,13 @@ theorem joint_claimed_running : JointClaimedRunning n m := by
 /-- info: 'Scheduler.Whole4.joint_claimed_running' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms joint_claimed_running
+
+/-- info: 'Scheduler.Whole4.joint_pick_within' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms joint_pick_within
+
+/-- info: 'Scheduler.Whole4.joint_pick_none' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms joint_pick_none
 
 end Scheduler.Whole4

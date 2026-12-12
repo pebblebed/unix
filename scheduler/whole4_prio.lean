@@ -805,7 +805,8 @@ theorem prio_ranked (hn : n ≤ Scheduler.Loop.NCPU) (TS : Nat) (m0 : Clock n ×
     obtain ⟨⟨Q', hQ', hτ'⟩, -⟩ := hP'
     have hQQ1 : ∀ i, Q i = Q1 i := fun i => (hQ i).unique (hQ1 i)
     have hτ : τ ∈ Q (qOf d pin * 4 + lvl) := by rw [hQQ1]; exact hτ1
-    have hB : Due d (qOf d pin) s := ⟨lvl, hlvl, (hQ _).head_ne_zero hτ, hy⟩
+    have hB : DueL d (qOf d pin) s :=
+      Due.dueL hn hr.reach ⟨lvl, hlvl, (hQ _).head_ne_zero hτ, hy⟩
     have hrS := schedPrio_preach hr
     have hrS' : PReach prog (sched TS) m0.1 (init n) m'.1 (step prog s k v) :=
       hrS.next k v hok.1 hnx.1

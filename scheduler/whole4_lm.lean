@@ -163,7 +163,7 @@ theorem slot_seat (hR : R (WkOf x L) x S) (k : Fin n) (τ : Nat)
   obtain ⟨b, hb⟩ := hR.loop k
   rcases hc with ⟨e, hp⟩ | ⟨e, hp⟩ | ⟨e, hp⟩ | ⟨e, hp⟩
   · exact ⟨nSeat b k, ⟨b, Or.inl rfl⟩, e ▸ hb.nCur hp⟩
-  · by_cases c1 : 231 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 236
+  · by_cases c1 : 246 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 251
     · exact ⟨oSeat b k, ⟨b, Or.inr rfl⟩, e ▸ hb.oYield c1⟩
     · exact ⟨nSeat b k, ⟨b, Or.inl rfl⟩, e ▸ hb.nPrev (by omega)⟩
   · exact ⟨oSeat b k, ⟨b, Or.inr rfl⟩, e ▸ hb.oNew hp⟩
@@ -356,9 +356,9 @@ theorem holds_own {i σ τ : Nat} {c : Cpu} (hH : Holds i σ c) (ho : RunQueue3.
 it, in `current` or `prev`. -/
 theorem nseat_place {g : Store} {lc N O : Cpu} {τ : Nat} (hb : LoopSeats g lc N O)
     (ho : RunQueue3.own N τ) : cpuHolds g lc τ ∧ N.pc = 51 := by
-  rcases (by omega : (lc.pc ≤ 216 ∨ lc.pc = 228 ∨ (231 ≤ lc.pc ∧ lc.pc ≤ 272) ∨ 276 ≤ lc.pc) ∨
-      ((217 ≤ lc.pc ∧ lc.pc ≤ 227) ∨ lc.pc = 229 ∨ lc.pc = 230 ∨ lc.pc = 273 ∨ lc.pc = 274) ∨
-      lc.pc = 275) with q | q | q
+  rcases (by omega : (lc.pc ≤ 231 ∨ lc.pc = 243 ∨ (246 ≤ lc.pc ∧ lc.pc ≤ 287) ∨ 291 ≤ lc.pc) ∨
+      ((232 ≤ lc.pc ∧ lc.pc ≤ 242) ∨ lc.pc = 244 ∨ lc.pc = 245 ∨ lc.pc = 288 ∨ lc.pc = 289) ∨
+      lc.pc = 290) with q | q | q
   · obtain ⟨h0, h1, e, hpc⟩ := holds_own (hb.nCur q) ho
     exact ⟨⟨by rw [← e]; exact h0, by rw [← e]; exact h1, Or.inl ⟨e, q⟩⟩, hpc⟩
   · obtain ⟨h0, h1, e, hpc⟩ := holds_own (hb.nPrev q) ho
@@ -371,27 +371,27 @@ has it in hand. -/
 theorem oseat_place {g : Store} {lc N O : Cpu} {τ : Nat} (hb : LoopSeats g lc N O)
     (ho : RunQueue3.own O τ) :
     (cpuHolds g lc τ ∧ O.pc = 51) ∨
-    (popHand lc τ ∧ (O.pc ≤ 46 ∨ 181 ≤ lc.pc) ∧ 40 ≤ O.pc ∧ O.pc ≤ 48) ∨
+    (popHand lc τ ∧ (O.pc ≤ 46 ∨ 196 ≤ lc.pc) ∧ 40 ≤ O.pc ∧ O.pc ≤ 48) ∨
     (enqHand lc τ ∧ 153 ≤ O.pc) := by
   have et := own_t ho
   have enqCase : ∀ (hpc : 153 ≤ O.pc) (cr : Corr enqueueLocal EV lc O)
       (hin : O.pc ≤ 185 → (35 ≤ lc.pc ∧ lc.pc ≤ 72) ∨ (95 ≤ lc.pc ∧ lc.pc ≤ 132) ∨
-        (232 ≤ lc.pc ∧ lc.pc ≤ 269)),
+        (247 ≤ lc.pc ∧ lc.pc ≤ 284)),
       (cpuHolds g lc τ ∧ O.pc = 51) ∨
-      (popHand lc τ ∧ (O.pc ≤ 46 ∨ 181 ≤ lc.pc) ∧ 40 ≤ O.pc ∧ O.pc ≤ 48) ∨
+      (popHand lc τ ∧ (O.pc ≤ 46 ∨ 196 ≤ lc.pc) ∧ 40 ≤ O.pc ∧ O.pc ≤ 48) ∨
       (enqHand lc τ ∧ 153 ≤ O.pc) := fun hpc cr hin => by
     have h185 : O.pc ≤ 185 := by
       unfold RunQueue3.own RunQueue3.arr RunQueue3.popped RunQueue3.run RunQueue3.pre
         RunQueue3.enq at ho
       omega
     exact Or.inr (Or.inr ⟨⟨(corrE cr).1.symm.trans et, hin h185⟩, hpc⟩)
-  rcases (by omega : (lc.pc ≤ 39 ∨ (74 ≤ lc.pc ∧ lc.pc ≤ 99) ∨ (134 ≤ lc.pc ∧ lc.pc ≤ 147) ∨
-        lc.pc = 228 ∨ lc.pc = 271 ∨ lc.pc = 272 ∨ 276 ≤ lc.pc) ∨
-      ((148 ≤ lc.pc ∧ lc.pc ≤ 152) ∨ (183 ≤ lc.pc ∧ lc.pc ≤ 216)) ∨
-      (153 ≤ lc.pc ∧ lc.pc ≤ 182) ∨
-      ((217 ≤ lc.pc ∧ lc.pc ≤ 227) ∨ lc.pc = 229 ∨ lc.pc = 230 ∨
-        (273 ≤ lc.pc ∧ lc.pc ≤ 275)) ∨
-      (231 ≤ lc.pc ∧ lc.pc ≤ 236) ∨ (237 ≤ lc.pc ∧ lc.pc ≤ 270) ∨
+  rcases (by omega : (lc.pc ≤ 39 ∨ (74 ≤ lc.pc ∧ lc.pc ≤ 99) ∨ (134 ≤ lc.pc ∧ lc.pc ≤ 162) ∨
+        lc.pc = 243 ∨ lc.pc = 286 ∨ lc.pc = 287 ∨ 291 ≤ lc.pc) ∨
+      ((163 ≤ lc.pc ∧ lc.pc ≤ 167) ∨ (198 ≤ lc.pc ∧ lc.pc ≤ 231)) ∨
+      (168 ≤ lc.pc ∧ lc.pc ≤ 197) ∨
+      ((232 ≤ lc.pc ∧ lc.pc ≤ 242) ∨ lc.pc = 244 ∨ lc.pc = 245 ∨
+        (288 ≤ lc.pc ∧ lc.pc ≤ 290)) ∨
+      (246 ≤ lc.pc ∧ lc.pc ≤ 251) ∨ (252 ≤ lc.pc ∧ lc.pc ≤ 285) ∨
       (40 ≤ lc.pc ∧ lc.pc ≤ 73) ∨ (100 ≤ lc.pc ∧ lc.pc ≤ 133)) with q | q | q | q | q | q | q | q
   · exact absurd (hb.oRest q) (own_pc ho)
   · obtain ⟨h0, h1, e, hpc⟩ := holds_own (hb.oNext q) ho
@@ -426,7 +426,7 @@ thread. There is no pc at which a seat owns and no place is named. -/
 theorem owner_place (hr : JReach x) (hR : R (WkOf x L) x S) (c : Fin (Seats n m)) (τ : Nat)
     (ho : RunQueue3.own (S.cpu c) τ) :
     (∃ k, cpuHolds x.p.g (x.p.cpu k) τ ∧ (S.cpu c).pc = 51) ∨
-    (∃ k, popHand (x.p.cpu k) τ ∧ ((S.cpu c).pc ≤ 46 ∨ 181 ≤ (x.p.cpu k).pc) ∧
+    (∃ k, popHand (x.p.cpu k) τ ∧ ((S.cpu c).pc ≤ 46 ∨ 196 ≤ (x.p.cpu k).pc) ∧
       40 ≤ (S.cpu c).pc ∧ (S.cpu c).pc ≤ 48) ∨
     (∃ k, enqHand (x.p.cpu k) τ ∧ 153 ≤ (S.cpu c).pc) ∨
     (∃ k, wakeHand (x.p.cpu k) τ ∧ (((S.cpu c).pc = 12 ∨ (S.cpu c).pc = 13) ∨
@@ -436,7 +436,7 @@ theorem owner_place (hr : JReach x) (hR : R (WkOf x L) x S) (c : Fin (Seats n m)
       (RunQueue3.own N τ → ∃ k, cpuHolds x.p.g (x.p.cpu k) τ ∧ N.pc = 51) ∧
       (RunQueue3.own O τ →
         (∃ k, cpuHolds x.p.g (x.p.cpu k) τ ∧ O.pc = 51) ∨
-        (∃ k, popHand (x.p.cpu k) τ ∧ (O.pc ≤ 46 ∨ 181 ≤ (x.p.cpu k).pc) ∧
+        (∃ k, popHand (x.p.cpu k) τ ∧ (O.pc ≤ 46 ∨ 196 ≤ (x.p.cpu k).pc) ∧
           40 ≤ O.pc ∧ O.pc ≤ 48) ∨
         (∃ k, enqHand (x.p.cpu k) τ ∧ 153 ≤ O.pc)) := fun k N O hb =>
     ⟨fun h => ⟨k, nseat_place hb h⟩, fun h => by
@@ -445,11 +445,11 @@ theorem owner_place (hr : JReach x) (hR : R (WkOf x L) x S) (c : Fin (Seats n m)
       · exact Or.inr (Or.inl ⟨k, q⟩)
       · exact Or.inr (Or.inr ⟨k, q⟩)⟩
   have widen : ∀ {P : Prop}, ((∃ k, cpuHolds x.p.g (x.p.cpu k) τ ∧ (S.cpu c).pc = 51) ∨
-      (∃ k, popHand (x.p.cpu k) τ ∧ ((S.cpu c).pc ≤ 46 ∨ 181 ≤ (x.p.cpu k).pc) ∧
+      (∃ k, popHand (x.p.cpu k) τ ∧ ((S.cpu c).pc ≤ 46 ∨ 196 ≤ (x.p.cpu k).pc) ∧
         40 ≤ (S.cpu c).pc ∧ (S.cpu c).pc ≤ 48) ∨
       (∃ k, enqHand (x.p.cpu k) τ ∧ 153 ≤ (S.cpu c).pc)) →
       (∃ k, cpuHolds x.p.g (x.p.cpu k) τ ∧ (S.cpu c).pc = 51) ∨
-      (∃ k, popHand (x.p.cpu k) τ ∧ ((S.cpu c).pc ≤ 46 ∨ 181 ≤ (x.p.cpu k).pc) ∧
+      (∃ k, popHand (x.p.cpu k) τ ∧ ((S.cpu c).pc ≤ 46 ∨ 196 ≤ (x.p.cpu k).pc) ∧
         40 ≤ (S.cpu c).pc ∧ (S.cpu c).pc ≤ 48) ∨
       (∃ k, enqHand (x.p.cpu k) τ ∧ 153 ≤ (S.cpu c).pc) ∨ P := fun h => by
     rcases h with q | q | q

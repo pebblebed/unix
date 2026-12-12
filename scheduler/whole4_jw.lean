@@ -113,8 +113,8 @@ theorem waitQ_cpu (hK : K.OK) (hL : LENDER_TENURE_MAX ≤ K.core) (hn : n ≤ Sc
       cpuSum y.ag (lcostAhead K (y.p.g "lk_owner" q) q tk) := fun _ => rfl
   rw [eW, eW]
   dsimp only
-  by_cases hrel : (x.p.cpu k).pc = 73 ∨ (x.p.cpu k).pc = 133 ∨ (x.p.cpu k).pc = 182 ∨
-      (x.p.cpu k).pc = 270
+  by_cases hrel : (x.p.cpu k).pc = 73 ∨ (x.p.cpu k).pc = 133 ∨ (x.p.cpu k).pc = 197 ∨
+      (x.p.cpu k).pc = 285
   · have hsk : inSec (x.p.cpu k).pc := by unfold inSec; omega
     have htk : inTenure (x.p.cpu k).pc := by unfold inTenure; omega
     have hk := holds_self htk
@@ -199,8 +199,8 @@ theorem waitQ_cpu (hK : K.OK) (hL : LENDER_TENURE_MAX ≤ K.core) (hn : n ≤ Sc
           rw [ite_eq_right (fun h => hk' h.1)]; exact Nat.zero_le _
         · rw [hother j hj]; exact Nat.le_refl _
       omega
-  · have hnr : (x.p.cpu k).pc ≠ 73 ∧ (x.p.cpu k).pc ≠ 133 ∧ (x.p.cpu k).pc ≠ 182 ∧
-        (x.p.cpu k).pc ≠ 270 := by omega
+  · have hnr : (x.p.cpu k).pc ≠ 73 ∧ (x.p.cpu k).pc ≠ 133 ∧ (x.p.cpu k).pc ≠ 197 ∧
+        (x.p.cpu k).pc ≠ 285 := by omega
     have hown := owner_keep (s := x.p) k v q hnr
     rw [hown]
     refine ⟨fun _ => ?_, fun e => absurd e hs⟩
@@ -750,8 +750,8 @@ theorem owner_stable_cpu (hr : JReach x) (j : Fin m) {q : Nat}
     (held : lholds (x.ag j) q (x.p.g "lk_owner" q)) (k : Fin n) (v : Nat) :
     (step prog x.p k v).g "lk_owner" q = x.p.g "lk_owner" q := by
   have F := pfacts hr
-  by_cases hrel : (x.p.cpu k).pc = 73 ∨ (x.p.cpu k).pc = 133 ∨ (x.p.cpu k).pc = 182 ∨
-      (x.p.cpu k).pc = 270
+  by_cases hrel : (x.p.cpu k).pc = 73 ∨ (x.p.cpu k).pc = 133 ∨ (x.p.cpu k).pc = 197 ∨
+      (x.p.cpu k).pc = 285
   · have hown := owner_release (s := x.p) k v q hrel
     by_cases hq : q = lq (x.p.cpu k)
     · exfalso

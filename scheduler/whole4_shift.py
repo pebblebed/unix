@@ -55,13 +55,27 @@ SPANS_ALL = [
     r'\d+ ≤ \(a3?\.cpu \w+\)\.pc', r'\(a3?\.cpu \w+\)\.pc (?:=|≤|<) \d+',
     # the pick's distance from runqueue3's (19 is 168)
     r'\+ 149\b',
+    # a seat: a CPU of runqueue3's program in the related state `S`,
+    # or `O`, a loop CPU's other seat
+    r'\d+ ≤ \(S\.cpu (?:[^()]|\([^()]*\))*\)\.pc',
+    r'\(S\.cpu (?:[^()]|\([^()]*\))*\)\.pc (?:=|≤|<|≠) \d+',
+    r'\d+ ≤ O\.pc', r'(?<!\w)O\.pc (?:=|≤|<) \d+',
+    r'RunQueue3\.prog \d+',
     # a lender, which runs runqueue3's listing
-    r'\d+ ≤ \(\w+\.ag \w+\)\.pc', r'\(\w+\.ag \w+\)\.pc (?:=|≤|<|≠) \d+',
+    r"\d+ ≤ \([\w']+\.ag [\w']+\)\.pc", r"\([\w']+\.ag [\w']+\)\.pc (?:=|≤|<|≠) \d+",
 ]
 # Lines left alone by number, as the file stood before its port (the
 # with-lenders family: lines of runqueue3's pcs, a lender's or its
 # enqueue's, which did not move).
 KEEP_AT = {
+    'whole4_jn.lean': [31],
+    'whole4_jp.lean': [341, 348, 349],
+    'whole4_jw.lean': [452, 453, 454, 455, 456, 534, 539, 542, 581],
+    'whole4_jl.lean': [248, 282, 327, 590],
+    'whole4_jy.lean': [402],
+    'whole4_ju.lean': [25, 286],
+    'whole4_lj.lean': [82],
+    'whole4_lh.lean': [54, 179, 380, 506],
     'whole4_le.lean': [33, 34, 39, 44, 104] + list(range(136, 229)) + [454, 522, 588, 631],
     'whole4_lk.lean': [98] + list(range(130, 230)),
     'whole4_lc.lean': [54, 57, 337, 338] + list(range(382, 428)) + [553, 554, 557, 798, 901],

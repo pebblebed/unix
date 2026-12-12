@@ -47,9 +47,9 @@ copy's store of RUNNABLE, the store's own pc included:
     35 ..  72   an arrival's: the thread a wake has just made
                 WAKING (the wake that does not push)
     95 .. 132   a drain's: a thread taken from the wake lists
-   232 .. 269   a yield's: the thread the CPU was running
+   247 .. 284   a yield's: the thread the CPU was running
 
-At 72, 132 and 269 the store has not yet run; past it the CPU is
+At 72, 132 and 284 the store has not yet run; past it the CPU is
 at no pc of `enqHand`. So no pc of `enqHand` has the thread
 RUNNABLE and still in the hand, and `enqWoken` (the first two) and
 `enqYield` (the third) between them are all of `enqHand`'s pcs
@@ -72,7 +72,7 @@ RUNNABLE and still in the hand, and `enqWoken` (the first two) and
 P10 is of a CPU past its boot's store of its idle thread's state
 word (pc 3): `4 ≤ pc`. Before that store the word reads BLOCKED,
 as every word of the initial store does, and P10 says nothing. A
-switch lands at the entry (217), so a CPU past 3 stays past it;
+switch lands at the entry (232), so a CPU past 3 stays past it;
 that is not proved here and P10 does not need it.
 
 P10 says the word is RUNNING while the CPU runs a worker too. That
@@ -100,9 +100,9 @@ variable {n m : Nat}
 or a drain's (95 to 132), up to and at its store of RUNNABLE. -/
 def enqWoken (c : Cpu) : Prop := (35 ≤ c.pc ∧ c.pc ≤ 72) ∨ (95 ≤ c.pc ∧ c.pc ≤ 132)
 
-/-- The CPU is in a yielded thread's enqueue (232 to 269), up to and
+/-- The CPU is in a yielded thread's enqueue (247 to 284), up to and
 at its store of RUNNABLE. -/
-def enqYield (c : Cpu) : Prop := 232 ≤ c.pc ∧ c.pc ≤ 269
+def enqYield (c : Cpu) : Prop := 247 ≤ c.pc ∧ c.pc ≤ 284
 
 /-- An enqueue's hand is a woken thread's or a yielded thread's, and
 nothing else. -/
@@ -138,11 +138,11 @@ def EnqState (x : Joint n m) : Prop :=
     (enqYield (x.p.cpu k) → x.p.g "state" τ = Threads.RUNNING)
 
 /-- P11. A THREAD IN A PICK'S HAND PAST ITS CLAIM IS RUNNING: at
-both of `popHand`'s pcs past the pick's compare-and-swap (181 and
-182) the popped thread's state word is RUNNING. At 181 this is
+both of `popHand`'s pcs past the pick's compare-and-swap (196 and
+197) the popped thread's state word is RUNNING. At 196 this is
 scheduler/whole4_jt.lean's L5. -/
 def PopRunning (x : Joint n m) : Prop :=
-  ∀ k τ, popHand (x.p.cpu k) τ → 181 ≤ (x.p.cpu k).pc →
+  ∀ k τ, popHand (x.p.cpu k) τ → 196 ≤ (x.p.cpu k).pc →
     x.p.g "state" τ = Threads.RUNNING
 
 /-- P5 WITH NO SLACK. A thread that is not an idle thread and is
@@ -157,7 +157,7 @@ def SomewhereTight (x : Joint n m) (L : Lists n) : Prop :=
       ∃ k, enqHand (x.p.cpu k) τ ∧ enqWoken (x.p.cpu k)) ∧
     (x.p.g "state" τ = Threads.RUNNING →
       (∃ k, cpuHolds x.p.g (x.p.cpu k) τ) ∨
-      (∃ k, popHand (x.p.cpu k) τ ∧ 181 ≤ (x.p.cpu k).pc) ∨
+      (∃ k, popHand (x.p.cpu k) τ ∧ 196 ≤ (x.p.cpu k).pc) ∨
       ∃ k, enqHand (x.p.cpu k) τ ∧ enqYield (x.p.cpu k))
 
 /-- whole4_lu.lean's P5 is the tight one with places added. -/
