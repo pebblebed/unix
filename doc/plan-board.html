@@ -176,7 +176,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-12-12, 02:34 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-12-12, 03:30 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>34</b><span>items built, 9 with open parts</span></div>
     <div class="stat"><b>2</b><span>rows in flight, of 37 open (81 pieces of work)</span></div>
@@ -417,7 +417,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <li class="card ready"><h4>The bound&#x27;s hand-counted terms: one was wrong by a factor of three (PEB-1128)</h4><p>The work on the way back to user mode was stated as at most 40 steps and is 122: the old count took each called C function as one step. Corrected. Five or six other terms were counted the same way and have not been read again. To do: re-derive each, and say whether it can become a theorem or a count taken from the built kernel that the build checks. Starts when the port&#x27;s chain work is in; ready, not started.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="start">can start</span></div></li>
 </ol></div>
 <div class="row" id="row-I4"><span class="code">I4</span><ol class="chain">
-<li class="card ready"><h4>No lock above the core is touched with interrupts off: what is left (PEB-1122)</h4><p>Proved and asserted on 25 November, with a build check that nothing in interrupt context resolves a file. Left: the theorems do not carry &quot;from the boot CPU&#x27;s first unmask&quot; as a hypothesis, and nothing pins the seven bring-up sites, so a new masked acquire before the first unmask would pass unseen.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="start">can start</span></div></li>
+<li class="card landed"><h4>No lock above the core is touched with interrupts off: what is left (PEB-1122)</h4><p>LANDED 12 December, by merging pull request 14 on the owner&#x27;s word. Proved and asserted on 25 November for the file layer; this closes what that left, and a hole in the check itself. The hole: the old check looked at compiled instructions and could not see an interrupt-flag write made through a call, so a program that masks could pass as one that never does. A check on the program&#x27;s own statements replaces it, proved to imply the old one. The same theorem now stands for every emitted program that takes a sleeping lock, the allocators and the system-call dispatcher; the four programs that mask on purpose are proved unmasked outside named windows, each window a term of the interrupts-off bound. Before the boot CPU&#x27;s first unmask only the frame, slab and kva locks may now be touched masked, and a build check pins the eight places that do it, so a new one fails the build. Still read and asserted at run time, not proved: that these programs are entered with interrupts on; the page says what would make it a theorem.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="fly">landed</span></div></li>
 </ol></div>
 <div class="row" id="row-I5"><span class="code">I5</span><ol class="chain">
 <li class="card landed"><h4>The lock-order checker made constant-time, and the unchecked build removed (PEB-1129)</h4><p>LANDED 3 December, by merging pull request 1 on the owner&#x27;s word. The checker found a run-queue lock&#x27;s kind by scanning every CPU, and checked a core lock against the held sleeping locks one at a time. Both are now one step: the kind from the lock&#x27;s address, the check from one precomputed mask. The interrupts-off bound at four CPUs fell from 12,012 model steps to 11,113, and no term of it has the number of lock kinds any more. The build without the checker, which nothing used, is gone, as the owner decided on 28 November. Reviewed before the merge: the mask is the old loop exactly (all sixteen keys compared), and the whole test set passed on the merged tree. DONE SINCE (PEB-1147): a test, test/lockorder/mask.py, ties the class orders, keys, masks and the check itself to the registry of lock kinds in every build. It came as pull request 2 from another agent and was merged on 8 December on the owner&#x27;s word, with one case added at the merge: a thread that has turned interrupts off in its own context, which the test had not tried (a checker changed to go quiet there passed it; it is caught now).</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="fly">landed</span></div></li>
@@ -522,7 +522,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <li class="card waits"><h4>Local sockets at paths, and named datagram sockets (PEB-1117)</h4><div class="tags"><span class="kind k-feature">Feature</span><span class="after">after the core</span></div></li>
 </ol></div>
 <div class="row" id="row-X3"><span class="code">X3</span><ol class="chain">
-<li class="card waits"><h4>What the tmpfs left (PEB-1103 to PEB-1107, PEB-1109, PEB-1119)</h4><p>Remount; a link racing a node&#x27;s last unlink; four small differences from Linux; the option parser&#x27;s answer as a theorem; the mount-expiry mark; getcwd under a mount made above the cwd; a stress test that once reported frames lost.</p><div class="tags"><span class="kind k-feature">Feature</span><span class="after">after the core</span></div></li>
+<li class="card waits"><h4>What the tmpfs left (PEB-1103 to PEB-1107, PEB-1109, PEB-1119)</h4><p>Remount; a link racing a node&#x27;s last unlink; four small differences from Linux; the option parser&#x27;s answer as a theorem; the mount-expiry mark; getcwd under a mount made above the cwd; a stress test that once reported frames lost. The stress test&#x27;s report is settled (PEB-1119, landed 12 December, pull request 15): it was the test&#x27;s check, not a leak. A thread&#x27;s record is kept for reuse when the thread ends and never given back, so threads made while ended ones wait for the reaper cost up to 6 frames each, and the check counted those as lost. The check now accounts for them, holds every other owner of frames exactly, and names the owner that moved when it fails. That records are never given back is its own issue (PEB-1199).</p><div class="tags"><span class="kind k-feature">Feature</span><span class="after">after the core</span></div></li>
 </ol></div>
 <div class="row" id="row-X4"><span class="code">X4</span><ol class="chain">
 <li class="card waits"><h4>The network through the daemon (PEB-1113, PEB-1064, PEB-1065)</h4><p>What UDP left; Go&#x27;s net/http client; servers: listen and accept.</p><div class="tags"><span class="kind k-feature">Feature</span><span class="after">after the core</span></div></li>
@@ -544,8 +544,8 @@ code { font-family: var(--mono); font-size: 0.92em }
       <th scope="col">Emitted files</th><th scope="col">Largest trusted</th><th scope="col">Row that retires it</th></tr></thead>
     <tbody>
 <tr><th scope="row"><code>arch/x86_64</code></th><td class="n">2,065</td><td class="n">6,831</td><td class="n">23%</td><td class="n">19,661</td><td>entry.S, fpu.c, intr.c, sigframe.c, sigreturn.c, trap.c, uaccess_fixup.c, uaccess_site.S, uaccess_wrap.c</td><td>start.c (the boot exercise), mmu.c, user.c, entry.S</td><td>Hardware facts stay axioms.</td></tr>
-<tr><th scope="row"><code>concurrency</code></th><td class="n">669</td><td class="n">1,191</td><td class="n">36%</td><td class="n">104,135</td><td>corelock.c, gatelock2.c, lend.c, xcall.c</td><td>headers, the lock and cross-call primitives, xcall_handlers.c, lockorder.c (the run-time order check)</td><td>I2: the lock-order checker&#x27;s cost in the bounds. The rest is emitted but for primitives and the handlers.</td></tr>
-<tr><th scope="row"><code>threads</code></th><td class="n">233</td><td class="n">673</td><td class="n">26%</td><td class="n">17,693</td><td>thread.c, thread_alloc.c, thread_life.c</td><td>thread_alloc.c (the cache); exit and the reaper are emitted</td><td>No open row.</td></tr>
+<tr><th scope="row"><code>concurrency</code></th><td class="n">669</td><td class="n">1,200</td><td class="n">36%</td><td class="n">104,800</td><td>corelock.c, gatelock2.c, lend.c, xcall.c</td><td>headers, the lock and cross-call primitives, xcall_handlers.c, lockorder.c (the run-time order check)</td><td>I2: the lock-order checker&#x27;s cost in the bounds. The rest is emitted but for primitives and the handlers.</td></tr>
+<tr><th scope="row"><code>threads</code></th><td class="n">233</td><td class="n">677</td><td class="n">26%</td><td class="n">17,693</td><td>thread.c, thread_alloc.c, thread_life.c</td><td>thread_alloc.c (the cache); exit and the reaper are emitted</td><td>No open row.</td></tr>
 <tr><th scope="row"><code>scheduler</code></th><td class="n">696</td><td class="n">1,419</td><td class="n">33%</td><td class="n">95,556</td><td>loop.c, runqueue.c, runqueue3.c, sleepq.c, wakelist.c</td><td>sched.c (glue around the loop), pollwait.c</td><td>S1 for the proofs. No row for sched.c.</td></tr>
 <tr><th scope="row"><code>time</code></th><td class="n">410</td><td class="n">291</td><td class="n">58%</td><td class="n">10,913</td><td>callout.c, epoch.c, handoff.c, tick.c</td><td>callout_glue.c and headers; callout.c and tick.c are emitted</td><td>I2 (the timer lock under the checker)</td></tr>
 <tr><th scope="row"><code>memory_management</code></th><td class="n">474</td><td class="n">460</td><td class="n">51%</td><td class="n">13,993</td><td>boot_alloc.c, frame.c, share.c, slab.c</td><td>boot_map.c, the tables, headers; the slab and the boot allocator are emitted</td><td>No open row.</td></tr>
@@ -556,8 +556,8 @@ code { font-family: var(--mono); font-size: 0.92em }
 <tr><th scope="row"><code>devices</code></th><td class="n">870</td><td class="n">2,370</td><td class="n">27%</td><td class="n">15,459</td><td>console_io.c, ldisc.c, pci_cfg.c, tty_io.c, virtq.c</td><td>tty.c, printk.c; tty_write and console_write are emitted</td><td>F3 for the console; the terminal is PEB-714 in Linear</td></tr>
 <tr><th scope="row"><code>lib</code></th><td class="n">122</td><td class="n">61</td><td class="n">67%</td><td class="n">893</td><td>string.c</td><td>strstr.c, panic.c; string.c&#x27;s five functions are emitted</td><td>No row.</td></tr>
     </tbody>
-    <tfoot><tr><th scope="row">All</th><td class="n">16,875</td><td class="n">34,631</td>
-      <td class="n">33%</td><td class="n">487,989</td>
+    <tfoot><tr><th scope="row">All</th><td class="n">16,875</td><td class="n">34,644</td>
+      <td class="n">33%</td><td class="n">488,654</td>
       <td colspan="3">Lines count less than what they guard: the emitted share is the locks, the scheduler, the queues, the shootdown, the cross-call, the allocators of frames and regions, the reference counts of files and vnodes, and every user pointer the dispatcher takes.</td></tr></tfoot>
   </table>
   </div>
@@ -566,7 +566,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (1153 lines)</summary>
+  <details class="archive"><summary>Show the handoff (1248 lines)</summary>
   <pre class="handoff">HANDOFF, 2026-12-02
 -------------------
 
@@ -680,7 +680,102 @@ reference kernel line for line; its describe()&#x27;s count printer was
 mended on the way (two static buffers for four values in one
 printf, so some lines printed the wrong blocks on both kernels).
 
-**Recent core completions (2026-11-28 to 2026-12-01)**:
+**Landed `57acfaf8` (pull request 15, `[PEB-1119]`&#x27;s branch)**:
+`t_tmpstress`&#x27;s `t: stress frames lost 43` (`[PEB-1119]`, 2026-11-25
+gate run under a proof build) is **thread-unit growth under a lagging
+reaper, not a frame leak**. When exited threads wait for `reaper_main`
+(`REAP_TICKS = 20`) while `four()` and `kthread_spawner`
+(`SPAWN_PER_ROUND = 8` every 30 ticks) draw from `thread_cache_head`,
+`thread_unit_new()` allocates permanent units (`THREAD_UNIT_FRAMES = 6`:
+4 `kstack` + 1 `exec` + 1 `fpu`, plus a 1024-B `struct thread` and a
+128-B `struct turnstile` from the slab), which `thread_free`
+(`threads/thread_alloc.c`) recycles into the cache and never returns to
+the frame allocator (`threads/INVARIANTS.md`). Measured across 80 boots
+(20 boots × 3 rounds each, `test/boot/tmpstress_rate.sh`, 32-core
+host): TCG alone `0/20` &gt;32 raw loss (3-round raw loss 0..22, p50=5,
+p90=21, max=22; `dfpu &gt; 0` in 14/20, max 6 units); KVM alone `0/20` &gt;32
+raw loss (3-round raw loss 14..15, 14:12 / 15:8; exact 3 units in
+20/20); TCG `--load 32` `0/20` &gt;32 raw loss (0..6, p50=0, p90=4, max=6;
+`dfpu &gt; 0` in 6/20, max 2 units); KVM `--load 32` `0/20` &gt;32 raw loss
+(0..27, p50=15, p90=26, max=27; `dfpu &gt; 0` in 15/20, max 8 units).
+Across all 80 boots (240 rounds): `0/80` non-quiet, `0/80` drift on
+`tmpfs`, `tmpfs_index`, `user`, `pt` or other non-slab/non-unit tags,
+`0/80` residue, and `accounted(before) - accounted(after)` equaled
+`dslab` identically (`[-1, +2]` per round, `[0, +3]` over 3 rounds). The
+original `43` was not reproduced (max 3-round raw loss was `27`, 8 units
+with `kstack_nfree` draining 6→0 so the first 6 units cost only 2
+frames each); producing `43` takes 11 new units from `w[16] = 6` (`6*2 +
+5*6 + 1 slab = 43`) or 7 new units from `w[16] = 0` (`7*6 + 1 slab =
+43`) under heavier host oversubscription than 32 busy loops on 32 cores
+(such as a parallel proof build). **Mend**: `user/t_tmpstress.c` takes
+an m2-style quiet read (`user/t_frames.c`, failing loudly with `t:
+stress frames not quiet` if never quiet), compares `accounted = w[0] +
+w[3] + THREAD_UNIT_FRAMES * w[8] + KSTACK_PAGES * w[16]`, requires every
+non-slab, non-unit tag unchanged and checks the unit invariants (`w[8]`
+non-decreasing, `w[7] == w[8]`, `w[5] == KSTACK_PAGES * (w[8] + w[16])`,
+read from `threads/INVARIANTS.md` and `vm/INVARIANTS.md` and observed
+240/240, not proved), and bounds `lost` to `[-SLAB_SLACK, SLAB_SLACK +
+unit_slab]` where `SLAB_SLACK = SLAB_CLASSES + BUSY_SLAB_FRAMES = 9` and
+`unit_slab = ceil(k/4) + ceil(k/32)` for `k = b.w[8] - a.w[8]`, printing
+an uncompared `m:` diagnostic naming the failing tag or bound beside `t:
+stress frames lost N`. **Slab-bound premise (argued, not proved)**:
+`[PEB-1160]` showed the slab&#x27;s frame count is not a function of its live
+objects in general (a frame stays while one old object sits in it), so
+&quot;at most one empty frame per class&quot; bounds the delta only when the live
+objects after are the live objects before plus the `k` new thread
+records and turnstiles; that holds here because `t_tmpstress` frees
+every slab object it makes before `after` without migrating preexisting
+live objects, and the only background slab churn is `RQX_BUSY = 6`
+`kthread_busy` threads (`arch/x86_64/boot/start.c`, `frame_round`), each
+holding at most one transient 200-byte (256-B class, 16/frame) object in
+a class `t_tmpstress` does not allocate from (`BUSY_SLAB_FRAMES = ceil(6
+/ 16) = 1`). Copied constants are checked at build time by
+`tools/stressconst.py` (`make` target `stressconst`) against kernel
+headers/sources and `_Static_assert`s in `threads/thread_alloc_unit.c`.
+`test/boot/tmpstress_rate.sh` and the multi-round option stay in the
+tree. **Leftover (for a follow-up issue)**: Nothing bounds how many
+permanent thread units a loaded boot creates short of `thread_cap` when
+`kthread_spawner` and user threads outpace `reaper_main`. Because
+`thread_free` (`threads/thread_alloc.c`) never returns a thread unit&#x27;s 6
+frames or its slab record and turnstile to the allocators
+(`threads/INVARIANTS.md`), transient load spikes permanently shrink free
+memory up to the cap.
+
+**Recent core completions (2026-11-28 to 2026-12-11)**:
+- **Unmasked-lock leftovers (`[PEB-1122]`) — DONE (`ebeca74d`,
+  pull request 14)**: closed the four
+  items left after `[PEB-1102]`. (1) Added `model/FlagStmt.lean`
+  (`stmtFlagFree`, closing the `.call ... .skip` hole that
+  `writesFlag` on compiled instructions missed — verified on
+  `fpu_defer.lean`&#x27;s `sync`, keeping `model/Flag.lean` and
+  `concurrency/adaptive_contract.pin` untouched),
+  `concurrency/unmasked_rest.lean`, and
+  `concurrency/unmasked_lend.lean`: `Unmasked` + `stmtFlagFree` for
+  `proc/mm` (by name only, no pcs), all allocators (`frame`, `slab`,
+  `kva`, `boot_alloc`, `share`, `kva_region`, `slot_arena`,
+  `thread_alloc`), `vm/space`, remaining emitted adaptive-lock
+  clients (`tmpfs_held`, `tty`/`ldisc`, `proc_*`, `vcount`,
+  `calls_fdg`, `walk`), and `syscall/dispatch`, on both abstract and
+  hand-off (`progLend`) listings where present; shootdown-only
+  `unmasked_outside` for `vm/kva` (pc 67) and `vm/space` (pcs 69,
+  180, 217), lifted to `progLend` through `lmap.φ` by
+  `contract_unmasked_outside`; and `MaskReach` windowed proofs for
+  `concurrency/xcall2` (pcs 21–24 `Alone.push`, 34–48 `Alone.poll`)
+  and `vm/space_switch` (pcs 28–36, 66–74 `Alone.switch`), citing
+  `arch/x86_64/hal/intr_off_max.lean` read-only. Restated in
+  `Guarantees.lean`. (2) Recorded in `concurrency/INVARIANTS.md` what
+  would make &quot;entered unmasked&quot; a theorem (emitted vs trusted callers
+  and entry postconditions). (3) Confirmed `LOCKORDER_CHECK=0` and
+  `Build.plain` are gone (`[PEB-1129]`), recorded in
+  `concurrency/INVARIANTS.md`. (4) Pinned the bring-up exemption
+  (7 normal-boot sites plus 1 OOM unwind site `kva_unmap_run`, all in
+  `frame`/`slab`/`kva`) with a fail-closed ELF build check
+  (`tools/bringupcheck.py` + `tools/bringupcheck.allow`, with 8
+  built-in doctored-input self-tests run on every `make`) and
+  narrowed `concurrency/lockorder.c`&#x27;s `masked_wrongly` to exempt
+  only `ADAPTIVE_FRAME`, `ADAPTIVE_SLAB`, and `ADAPTIVE_KVA` before
+  `boot_cpu_unmasked` (unmasked path unchanged; `lockorder_cost.lean`
+  untouched).
 - **Scheduler proof port (`[PEB-1095]`, `whole4*`) — DONE**: safety,
   pass bound (`SCHED_MAX_C 4 = 9,591`, `4,883` of it the scheduler&#x27;s
   own steps), `INTR_OFF_MAX` (`11,113` at 4 CPUs), liveness,

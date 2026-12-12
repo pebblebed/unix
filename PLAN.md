@@ -137,7 +137,7 @@ reference kernel line for line; its describe()'s count printer was
 mended on the way (two static buffers for four values in one
 printf, so some lines printed the wrong blocks on both kernels).
 
-**This branch (`peb-1119-tmpstress-frames`, from `ae12022c`)**:
+**Landed `57acfaf8` (pull request 15, `[PEB-1119]`'s branch)**:
 `t_tmpstress`'s `t: stress frames lost 43` (`[PEB-1119]`, 2026-11-25
 gate run under a proof build) is **thread-unit growth under a lagging
 reaper, not a frame leak**. When exited threads wait for `reaper_main`
@@ -199,7 +199,8 @@ frames or its slab record and turnstile to the allocators
 memory up to the cap.
 
 **Recent core completions (2026-11-28 to 2026-12-11)**:
-- **Unmasked-lock leftovers (`[PEB-1122]`) — DONE**: closed the four
+- **Unmasked-lock leftovers (`[PEB-1122]`) — DONE (`ebeca74d`,
+  pull request 14)**: closed the four
   items left after `[PEB-1102]`. (1) Added `model/FlagStmt.lean`
   (`stmtFlagFree`, closing the `.call ... .skip` hole that
   `writesFlag` on compiled instructions missed — verified on
@@ -1274,7 +1275,7 @@ INADDR_ANY with a port, SO_BINDTODEVICE, MSG_PEEK) are untouched.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `eba52467`; no
+under QEMU TCG, 4 CPUs, its gate clean at `57acfaf8`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
