@@ -59,10 +59,10 @@ line (`[PEB-1151]`, seen twice, mended); `t_thread` hung on
 the reference kernel (`[PEB-1159]`, once); `t_netsock`'s
 frame count in the boot checks (`[PEB-1146]`, once)). The
 gate from the root:
-1. `make` — zero warnings, 87 emitted-file match checks, census,
+1. `make` — zero warnings, 86 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
    `bodycheck`, `diffcheck`, and `Guarantees.lean`.
-2. `test/boot/run.sh build/kernel.bin` — 280 boot checks across SMP
+2. `test/boot/run.sh build/kernel.bin` — 285 boot checks across SMP
    QEMU boots.
 3. `test/diff/run.sh build/kernel.bin` — 52 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
@@ -234,8 +234,8 @@ memory up to the cap.
   `boot_cpu_unmasked` (unmasked path unchanged; `lockorder_cost.lean`
   untouched).
 - **Scheduler proof port (`[PEB-1095]`, `whole4*`) — DONE**: safety,
-  pass bound (`SCHED_MAX_C 4 = 9,591`, `4,883` of it the scheduler's
-  own steps), `INTR_OFF_MAX` (`11,113` at 4 CPUs), liveness,
+  pass bound (`SCHED_MAX_C 4 = 9,616`, `4,908` of it the scheduler's
+  own steps), `INTR_OFF_MAX` (`11,138` at 4 CPUs), liveness,
   tick/IPI, TSO, and doc restatements (`L1`–`L4`) all landed.
   Since the lending switch (`f9e9edf`) the two bounds are
   numbers of the kernel before it: a masked pass can wait
@@ -605,7 +605,8 @@ memory up to the cap.
   (`04840ca`): under a fair schedule of the n + m
   parties a pass ends. The model lender's idle call is
   accounted by a reading, said to be one (`c4c8334`).
-  THE NUMBERS ARE WITH THE OWNER, uncommitted: at
+  THE NUMBERS ARE WITH THE OWNER, uncommitted, and are
+  of the loop before the limited pick (to be retaken): at
   n = 4, m = 4 the checked pass 9,591 to 20,239 and
   INTR_OFF_MAX 11,113 to 21,761 model steps; the lend
   stretch enters INTR_OFF_MAX as a new stretch with no
@@ -830,16 +831,22 @@ memory up to the cap.
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):
 1. **The pick limited by level (`[PEB-726]`, with pull by level)**:
-   the slice-end priority inversion (`[PEB-1137]`) is mended at the
-   tick, in trusted C; the proved pass (`scheduler/loop.lean`) still
-   picks before the outgoing thread is queued again, so a pass a
-   wake enters can run a worse level (about 3 ticks in a hundred,
-   measured; the next tick mends each, within `T`), and
-   `claim_bounded` and `prio_bounded` still state the old behaviour.
-   Owed: the limited pick in the proved program, both theorems
-   restated once, `sched_tick`'s rule then a theorem's and not a
-   reading's. In progress (2026-12-11), the limited pick first, on
-   `claude/pick-by-level-peb-726`; pull by level after.
+   the limited pick is in the proved program (2026-12-12,
+   `f1727403`): a pass of a thread that stays runnable picks at
+   its level or better (`whole4_limit.lean`, `limit_is`;
+   `root_live4.lean`, `pick_within`), `claim_bounded` and
+   `prio_bounded` restated once, with lenders by the limit the
+   pass read. The limit is 25 steps outside every lock:
+   `SCHED_MAX_C 4` 9,591 to 9,616, `INTR_OFF_MAX 4` 11,113 to
+   11,138. `sched_tick`'s first rule is now a consequence of the
+   pass; its second (a pass at once for a better level queued) is
+   still trusted C. A pinned thread below the top level panics at
+   creation, save in the exercise boots that say so. Left: pull
+   by level; a level-ordered pick across a CPU's two queues; the
+   stale read of the limit beside lenders (`[PEB-1201]`, within
+   `T`, by reading); the bound by level's `ahead` still counts
+   every pinned thread; the worse-picks counter's masked steps
+   are in no term of `INTR_OFF_MAX`.
 2. **After the KVM/AMD failures (`[PEB-1134]`–`[PEB-1136]`,
    mended)**: the gate runs under KVM only on a local machine (the
    cloud containers have no `/dev/kvm`) and has not run on Intel.
@@ -1275,7 +1282,7 @@ INADDR_ANY with a port, SO_BINDTODEVICE, MSG_PEEK) are untouched.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `57acfaf8`; no
+under QEMU TCG, 4 CPUs, its gate clean at `f1727403`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
