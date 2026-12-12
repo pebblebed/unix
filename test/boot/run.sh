@@ -862,7 +862,7 @@ boot "selftest=wakepass" "^wakepass: \|panic:" || boot_failed
 settle_max=12; deadline=20
 expect serial "banner"           grep -q "$banner" "$serial"
 expect serial "the judge's line is a verdict, not VOID" sh -c "grep -q '^wakepass: ' '$serial' && ! grep -q '^wakepass: .*VOID' '$serial'"
-expect serial "twelve wakes entered passes and no worse-level thread ran" grep -q "^wakepass: a level-1 runner pinned on cpu [0-3], .*: no worse-level thread ran (12 parked, 12 pushed, [0-9]* reschedule interrupts taken there, 12 drained; the level-2 thread's turns 0 more, 0 woken threads ran; 0 of 36 looks found another thread than the runner current; the cpu's passes to a worse level 0 more; " "$serial"
+expect serial "twelve wakes entered passes and no worse-level thread ran" grep -q "^wakepass: a level-1 runner pinned on cpu [0-3], .*: no worse-level thread ran (12 parked, 12 pushed, [0-9]* reschedule interrupts taken there, 12 drained; the level-2 thread's turns 0 more, 0 woken threads ran; 0 of 36 looks found a thread of a worse level or the idle thread current, [0-9]* another thread of the runner's level or a better one; the cpu's passes to a worse level 0 more; " "$serial"
 expect serial "no panic, exception or halt" no_fault
 end_case
 [ -n "${WAKEPASS_ONLY:-}" ] && finish

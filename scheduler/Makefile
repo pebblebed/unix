@@ -5,7 +5,10 @@
 # is built by the root Makefile. The run queue's proofs are modules
 # beside its program (runqueue2.lean: the invariant, a theorem a pc,
 # the theorems, the section bound, the x86-TSO form) and are named in
-# the run queue's lake build line through runqueue_gen's imports.
+# the run queue's lake build line. The C is the third family's alone
+# (runqueue3.lean -> runqueue3.c) since the pick is limited by level
+# (Linear PEB-726); the second family prints nothing and its proofs
+# are built on the third's line.
 # The wake list is wakebatch.lean's, the drain in batches (PLAN.md,
 # X12b; wakebatch_gen prints wakelist.c), and its proof modules are
 # on the wake list's lake build line: wakebatch_tso.lean (under
@@ -39,7 +42,6 @@ include $(ROOT)/mk/flags.mk
 .NOTPARALLEL:
 
 WAKE_GEN := $(ROOT)/.lake/build/bin/wakebatch_gen
-RQ_GEN   := $(ROOT)/.lake/build/bin/runqueue_gen
 RQ3_GEN  := $(ROOT)/.lake/build/bin/runqueue3_gen
 LOOP_GEN := $(ROOT)/.lake/build/bin/loop_gen
 SQ_GEN   := $(ROOT)/.lake/build/bin/sleepq_gen
@@ -49,7 +51,7 @@ SQ_LEAN  := sleepq.lean sleepq_frame.lean sleepq_list.lean sleepq_data.lean slee
 MODEL    := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Cut.lean $(ROOT)/model/Frame.lean \
             $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: wakelist.o runqueue.o runqueue3.o loop.o sleepq.o
+all: wakelist.o runqueue3.o loop.o sleepq.o
 
 $(WAKE_GEN): $(ROOT)/threads/threads_max.lean \
              wakebatch.lean wakebatch_cap.lean wakebatch_irq.lean wakebatch_gen.lean \
@@ -57,14 +59,6 @@ $(WAKE_GEN): $(ROOT)/threads/threads_max.lean \
              $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean \
              $(ROOT)/model/Wait.lean $(ROOT)/model/TSOIrq.lean $(ROOT)/model/Tactics.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build wakebatch_gen scheduler.wakebatch_cap scheduler.wakebatch_tso_irq
-
-$(RQ_GEN): runqueue_gen.lean runqueue2.lean runqueue2_inv.lean runqueue2_lem.lean runqueue2_loc.lean \
-           runqueue2_lock.lean runqueue2_fr.lean runqueue2_w.lean runqueue2_st.lean runqueue2_q.lean \
-           runqueue2_qs.lean runqueue2_thm.lean runqueue2_bound.lean runqueue2_h.lean runqueue2_tso.lean \
-           runqueue2_zero.lean dlist.lean $(ROOT)/model/Progress.lean $(ROOT)/model/Sim.lean \
-           $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Havoc.lean \
-           $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build runqueue_gen scheduler.runqueue2_bound scheduler.runqueue2_tso scheduler.runqueue2_zero scheduler.dlist
 
 # The run queue's third family (PLAN.md, G8o): the enqueue and the
 # requeue that read a thread's level under the queue's lock, beside
@@ -75,11 +69,16 @@ $(RQ3_GEN): runqueue3_gen.lean runqueue3.lean runqueue3_inv.lean runqueue3_lem.l
             runqueue3_lock.lean runqueue3_fr.lean runqueue3_w.lean runqueue3_st.lean runqueue3_q.lean \
             runqueue3_qs.lean runqueue3_qstep.lean runqueue3_thm.lean runqueue3_lent.lean runqueue3_lent_step.lean \
             runqueue3_bound.lean runqueue3_tso.lean runqueue3_zero.lean runqueue3_mark.lean \
-            loop_mark3.lean runqueue2.lean $(ROOT)/model/Progress.lean $(ROOT)/model/Sim.lean \
+            loop_mark3.lean runqueue2.lean runqueue2_inv.lean runqueue2_lem.lean runqueue2_loc.lean \
+            runqueue2_lock.lean runqueue2_fr.lean runqueue2_w.lean runqueue2_st.lean runqueue2_q.lean \
+            runqueue2_qs.lean runqueue2_thm.lean runqueue2_bound.lean runqueue2_h.lean runqueue2_tso.lean \
+            runqueue2_zero.lean dlist.lean $(ROOT)/model/Havoc.lean \
+            $(ROOT)/model/Progress.lean $(ROOT)/model/Sim.lean \
             $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/TSORun.lean \
             $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build runqueue3_gen scheduler.runqueue3_bound scheduler.runqueue3_tso \
-	  scheduler.runqueue3_zero scheduler.runqueue3_mark scheduler.loop_mark3
+	  scheduler.runqueue3_zero scheduler.runqueue3_mark scheduler.loop_mark3 \
+	  scheduler.runqueue2_bound scheduler.runqueue2_tso scheduler.runqueue2_zero scheduler.dlist
 
 LOOP_LEAN := loop.lean loop_tac.lean loop_w1.lean loop_w2.lean loop_w3.lean loop_w4.lean loop_w5.lean \
              loop_w6.lean loop_w7.lean loop_w8.lean loop_w9.lean loop_w10.lean loop_w11.lean loop_w12.lean \
@@ -87,7 +86,7 @@ LOOP_LEAN := loop.lean loop_tac.lean loop_w1.lean loop_w2.lean loop_w3.lean loop
 SIM_LEAN := loop_bound.lean fifo.lean whole_defs.lean \
             $(ROOT)/threads/threads_max.lean dlist.lean \
             whole4.lean whole4_bound.lean whole4_tickets.lean whole4_la.lean whole4_lt.lean whole4_lq.lean whole4_ln.lean whole4_ls.lean whole4_li.lean whole4_lw.lean whole4_lr.lean whole4_lo.lean whole4_lp.lean whole4_ly.lean whole4_lz.lean whole4_lv.lean whole4_lf.lean whole4_ll.lean whole4_lc.lean whole4_lx.lean whole4_le.lean whole4_lb.lean whole4_lk.lean whole4_w.lean whole4_lg.lean whole4_lj.lean whole4_lh.lean whole4_lu.lean whole4_lm.lean whole4_jf.lean whole4_jq.lean whole4_jg.lean whole4_jl.lean whole4_jw.lean whole4_jy.lean whole4_jr.lean whole4_js.lean whole4_jt.lean whole4_ju.lean whole4_jv.lean whole4_jx.lean whole4_jz.lean whole4_jn.lean whole4_jo.lean whole4_jc.lean whole4_jd.lean whole4_je.lean whole4_jp.lean whole4_jk.lean whole4_wait.lean whole4_checked.lean \
-            whole4_r.lean whole4_thm.lean whole4_live.lean whole4_pass.lean \
+            whole4_r.lean whole4_thm.lean whole4_live.lean whole4_pass.lean whole4_limit.lean \
             whole4_fair.lean whole4_live_tso.lean loop_irq4.lean loop_mark4.lean \
             loop_ipi4.lean loop_tso4.lean root_live4.lean whole4_prio.lean whole4_prio_from.lean \
             whole3.lean whole3_w.lean whole3_j.lean whole3_r.lean whole3_thm.lean whole3_cap.lean \
@@ -119,9 +118,6 @@ $(SQ_GEN): $(SQ_LEAN) $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Tactics.le
 wakelist.c: $(WAKE_GEN)
 	$(WAKE_GEN) > $@.tmp && mv $@.tmp $@
 
-runqueue.c: $(RQ_GEN)
-	$(RQ_GEN) > $@.tmp && mv $@.tmp $@
-
 runqueue3.c: $(RQ3_GEN)
 	$(RQ3_GEN) > $@.tmp && mv $@.tmp $@
 
@@ -134,11 +130,7 @@ sleepq.c: $(SQ_GEN)
 wakelist.o: wakelist.c wakelist.h wakelist_prims.h $(ROOT)/threads/thread.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-runqueue.o: runqueue.c runqueue.h runqueue_prims.h $(ROOT)/threads/thread.h \
-            $(ROOT)/concurrency/corelock.h
-	$(CC) $(CFLAGS) -c $< -o $@
-
-runqueue3.o: runqueue3.c runqueue.h runqueue_prims.h ccb.h $(ROOT)/threads/thread.h \
+runqueue3.o: runqueue3.c runqueue.h runqueue_prims.h sched.h ccb.h $(ROOT)/threads/thread.h \
              $(ROOT)/concurrency/corelock.h $(ROOT)/concurrency/lend.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -149,11 +141,9 @@ loop.o: loop.c loop_prims.h sched.h ccb.h sleepq.h runqueue.h wakelist.h \
 sleepq.o: sleepq.c sleepq.h sleepq_prims.h sched.h ccb.h $(ROOT)/threads/thread.h $(ROOT)/concurrency/corelock.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(WAKE_GEN) $(RQ_GEN) $(RQ3_GEN) $(LOOP_GEN) $(SQ_GEN)
+check: $(WAKE_GEN) $(RQ3_GEN) $(LOOP_GEN) $(SQ_GEN)
 	$(WAKE_GEN) | diff -u wakelist.c -
 	@echo "wakelist.c matches wakebatch.lean"
-	$(RQ_GEN) | diff -u runqueue.c -
-	@echo "runqueue.c matches runqueue2.lean"
 	$(RQ3_GEN) | diff -u runqueue3.c -
 	@echo "runqueue3.c matches runqueue3.lean"
 	$(LOOP_GEN) | diff -u loop.c -
@@ -163,6 +153,6 @@ check: $(WAKE_GEN) $(RQ_GEN) $(RQ3_GEN) $(LOOP_GEN) $(SQ_GEN)
 	@echo "sleepq.c matches sleepq.lean"
 
 clean:
-	rm -f wakelist.o wakelist.c.tmp runqueue.o runqueue.c.tmp runqueue3.o runqueue3.c.tmp loop.o loop.c.tmp sleepq.o sleepq.c.tmp
+	rm -f wakelist.o wakelist.c.tmp runqueue3.o runqueue3.c.tmp loop.o loop.c.tmp sleepq.o sleepq.c.tmp
 
 .PHONY: all check clean

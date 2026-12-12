@@ -11,23 +11,89 @@
  * an enqueue of it, that every lock section is bounded, and the same
  * under x86-TSO (runqueue3_thm.lean, runqueue3_lent_step.lean,
  * runqueue3_zero.lean, runqueue3_bound.lean, runqueue3_tso.lean,
- * runqueue3_mark.lean). The pop and the pick are runqueue.c's: the
- * same text in both families. The printer that produced this text is
- * runqueue3_gen.lean. The lock calls are concurrency/corelock.c and
- * the scan concurrency/lend.c's lend_epri, inlined in the proofs; see
- * `call` in model/Lang.lean.
+ * runqueue3_mark.lean). The pop and the pick are here too, limited
+ * by level (Linear PEB-726): runqueue_take(q, lw) and sched_pick(q,
+ * lw) scan the levels 0 to lw, and sched_pick_limit is the limit a
+ * pass of schedule computes: the last level for an idle or a
+ * blocking thread, else the running thread's level (its base, or a
+ * better level lent to it), read with no lock. What the limit is in
+ * the scheduler's program, and what the pick then takes, is
+ * scheduler/whole4_limit.lean's and root_live4.lean's. The printer
+ * that produced this text is runqueue3_gen.lean. The lock calls are
+ * concurrency/corelock.c and the scan concurrency/lend.c's
+ * lend_epri, inlined in the proofs; see `call` in model/Lang.lean.
  */
 #include <stdint.h>
+#include "scheduler/sched.h"
 #include "scheduler/runqueue.h"
 #include "scheduler/runqueue_prims.h"
 #include "scheduler/lender_prims.h"
 #include "concurrency/lend.h"
 
+struct thread * runqueue_take(uint64_t q, uint64_t lw);
+struct thread * sched_pick(uint64_t q, uint64_t lw);
+uint64_t sched_pick_limit(struct thread *cur, struct thread *idl, uint64_t st);
 void runqueue_link(uint64_t q, struct thread *t, uint64_t p);
 void runqueue_unlink(uint64_t q, struct thread *t);
 void sched_enqueue_lent(uint64_t q, struct thread *t);
 uint64_t sched_requeue_lent(struct thread *t);
 void sched_relevel(struct thread *t, uint64_t self);
+
+struct thread * runqueue_take(uint64_t q, uint64_t lw)
+{
+    uint64_t p;
+    struct thread *t;
+    uint64_t i;
+    uint64_t lvl __attribute__((unused));
+    struct thread *nx;
+    p = 0;
+    t = THREAD_NONE;
+    while (p < 4 && p < lw + 1) {
+        i = q * 4 + p;
+        t = __atomic_load_n(&RQ_HEAD(i), __ATOMIC_ACQUIRE);
+        if (t != THREAD_NONE) {
+            lvl = p;
+            p = 4;
+        } else {
+            p = p + 1;
+        }
+    }
+    if (t != THREAD_NONE) {
+        nx = __atomic_load_n(&t->qnext, __ATOMIC_ACQUIRE);
+        __atomic_store_n(&RQ_HEAD(i), nx, __ATOMIC_RELEASE);
+        if (nx != THREAD_NONE) {
+            __atomic_store_n(&nx->qprev, THREAD_NONE, __ATOMIC_RELEASE);
+        }
+        __atomic_store_n(&t->qof, 0, __ATOMIC_RELEASE);
+    }
+    return t;
+}
+
+struct thread * sched_pick(uint64_t q, uint64_t lw)
+{
+    struct thread *t;
+    uint64_t old;
+    corelock_acquire(RQ_LOCK(q));
+    t = runqueue_take(q, lw);
+    if (t != THREAD_NONE) {
+        old = 2;
+        (void)__atomic_compare_exchange_n(&t->state, &old, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+    }
+    corelock_release(RQ_LOCK(q));
+    return t;
+}
+
+uint64_t sched_pick_limit(struct thread *cur, struct thread *idl, uint64_t st)
+{
+    uint64_t lw;
+    uint64_t lbs;
+    lw = NPRIO - 1;
+    if (cur != idl && st == SCHED_YIELD) {
+        lbs = __atomic_load_n(&cur->prio, __ATOMIC_ACQUIRE);
+        lw = lend_epri(cur, lbs);
+    }
+    return lw;
+}
 
 void runqueue_link(uint64_t q, struct thread *t, uint64_t p)
 {

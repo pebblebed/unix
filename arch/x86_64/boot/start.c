@@ -1079,7 +1079,7 @@ static void kthread_wakepass(void *arg)
     uint64_t spins0 = __atomic_load_n(&wp_spins, __ATOMIC_RELAXED);
     uint64_t ipis0 = __atomic_load_n(&cx->resched_ipis, __ATOMIC_RELAXED);
     uint64_t picks0 = __atomic_load_n(&cx->worse_picks, __ATOMIC_RELAXED);
-    unsigned pushed = 0, looks = 0, away = 0;
+    unsigned pushed = 0, looks = 0, away = 0, away_worse = 0;
     for (unsigned i = 0; i < WAKEPASS_N; i++) {
         preempt_disable();
         bool woke = sched_stub_wake(wp_parked[i], cx);
@@ -1088,7 +1088,16 @@ static void kthread_wakepass(void *arg)
         for (unsigned g = 0; g < WAKEPASS_GAP; g++) {
             sleep_ticks(1);
             looks++;
-            away += __atomic_load_n(&cx->current, __ATOMIC_ACQUIRE) != r;
+            /* Another thread than the runner is no fault by itself: a
+             * thread of the runner's level takes its turn at the
+             * slice's end and a better one at once. The fault is a
+             * thread of a worse level, by the level of the list it
+             * was popped from (qlv), or the idle thread. A look, not
+             * a state: the record may be another thread's by now. */
+            struct thread *cu = __atomic_load_n(&cx->current, __ATOMIC_ACQUIRE);
+            away += cu != r;
+            away_worse += cu != r && (cu == __atomic_load_n(&cx->idle, __ATOMIC_ACQUIRE) ||
+                                      __atomic_load_n(&cu->qlv, __ATOMIC_RELAXED) > 1);
         }
     }
     uint64_t worse1 = __atomic_load_n(&wp_worse_turns, __ATOMIC_RELAXED);
@@ -1106,18 +1115,19 @@ static void kthread_wakepass(void *arg)
     }
     bool control = parked == WAKEPASS_N && pushed == WAKEPASS_N && ipis1 - ipis0 >= WAKEPASS_N &&
                    drained == WAKEPASS_N && spins1 != spins0;
-    bool kept = worse1 == worse0 && ran1 == ran0 && away == 0;
+    bool kept = worse1 == worse0 && ran1 == ran0 && away_worse == 0 && picks1 == picks0;
     printk("wakepass: a level-1 runner pinned on cpu %lu, a level-2 thread computing behind it, %u level-2 "
            "threads parked there and woken from cpu %lu, %u ticks apart: %s (%u parked, %u pushed, %lu "
            "reschedule interrupts taken there, %u drained; the level-2 thread's turns %lu more, %lu woken "
-           "threads ran; %u of %u looks found another thread than the runner current; the cpu's passes to a "
-           "worse level %lu more; the runner's spins %lu more)\n",
+           "threads ran; %u of %u looks found a thread of a worse level or the idle thread current, %u "
+           "another thread of the runner's level or a better one; the cpu's passes to a worse level %lu "
+           "more; the runner's spins %lu more)\n",
            x, (unsigned)WAKEPASS_N, me_cpu, (unsigned)WAKEPASS_GAP,
            !control ? "VOID, the wakes did not enter passes beside a running runner"
            : kept ? "no worse-level thread ran"
            : "a worse-level thread ran",
-           parked, pushed, ipis1 - ipis0, drained, worse1 - worse0, ran1 - ran0, away, looks,
-           picks1 - picks0, spins1 - spins0);
+           parked, pushed, ipis1 - ipis0, drained, worse1 - worse0, ran1 - ran0, away_worse, looks,
+           away - away_worse, picks1 - picks0, spins1 - spins0);
     __atomic_store_n(&wp_stop, 1, __ATOMIC_RELEASE);
     thread_exit();
 }

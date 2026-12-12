@@ -23,6 +23,7 @@ void sched_finish(void);
 void schedule(uint64_t st)
 {
     uint64_t nc;
+    uint64_t lw;
     struct ccb *me;
     struct thread *cur;
     struct thread *idl;
@@ -38,6 +39,7 @@ void schedule(uint64_t st)
     cur = __atomic_load_n(&me->current, __ATOMIC_ACQUIRE);
     idl = __atomic_load_n(&me->idle, __ATOMIC_ACQUIRE);
     wakelist_drain();
+    lw = sched_pick_limit(cur, idl, st);
     nc = smp_online();
     lim = 2;
     if (cur == idl) {
@@ -49,7 +51,7 @@ void schedule(uint64_t st)
     rnd = 0;
     while (rnd < lim) {
         if (next == THREAD_NONE) {
-            next = sched_pick(q);
+            next = sched_pick(q, lw);
         }
         rnd = rnd + 1;
         if (rnd == 1) {

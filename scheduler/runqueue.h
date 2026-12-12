@@ -2,14 +2,16 @@
 /* The per-CPU run queue under its core lock: a list per priority
  * level, doubly linked, heads and tails indexed by q * NPRIO + p, links
  * and membership words (qof, qlv) in the thread.
- * scheduler/INVARIANTS.md "Run queue", "Conservation". The pop and
- * the pick are runqueue.c's, generated from runqueue2.lean, whose
- * proofs (runqueue2_thm.lean, runqueue2_bound.lean,
- * runqueue2_tso.lean) are that a thread is on at most one list, that
- * RUNNABLE means on a list, popped or being moved, that the pop takes
- * the head of the best level's list that is not empty, and that
- * every lock section is bounded by SECTION_MAX model steps. The
- * enqueue and the requeue are runqueue3.c's, below. */
+ * scheduler/INVARIANTS.md "Run queue", "Conservation". All of it is
+ * runqueue3.c's, generated from runqueue3.lean: the pop and the pick,
+ * limited by level since Linear PEB-726, and the enqueue and the
+ * requeue below. Its proofs (runqueue3_thm.lean, runqueue3_bound.lean,
+ * runqueue3_tso.lean) are that a thread is on at most one list, that
+ * RUNNABLE means on a list, popped or being moved, and that every
+ * lock section is bounded; that the pop takes the head of the best
+ * level's list that is not empty among the levels it scans, in the
+ * scheduler's program, is scheduler/root_live4.lean's (pick_best,
+ * pick_within, pick_none). */
 #pragma once
 #include <stdint.h>
 #include "threads/thread.h"
@@ -20,14 +22,24 @@
  * generated code indexes heads and tails by q*NPRIO+p through RQ_HEAD
  * and RQ_TAIL. Lock class rq, concurrency/LOCKORDER. */
 
-/* Lock held. Pop the head of the lowest non-empty level of queue q,
- * or 0. */
-struct thread *runqueue_take(uint64_t q);
+/* Lock held. Pop the head of the lowest non-empty level of queue q
+ * among the levels 0 to lw, or 0. lw is NPRIO - 1 for a pop with no
+ * limit. */
+struct thread *runqueue_take(uint64_t q, uint64_t lw);
 
 /* Take queue q's lock, pop its best thread and claim it (RUNNABLE ->
  * RUNNING); THREAD_NONE if empty. q is this CPU's pinned or stealable queue, or
  * another CPU's stealable queue when stealing. */
-struct thread *sched_pick(uint64_t q);
+struct thread *sched_pick(uint64_t q, uint64_t lw);
+
+/* The limit of a pass of schedule: the worst level it may pick at.
+ * NPRIO - 1 if cur is the CPU's idle thread idl or the pass was not
+ * entered with SCHED_YIELD (the thread blocks); else cur's level, its
+ * base or a better level lent to it (lend_epri), read with no lock.
+ * A thread that stays runnable gives its CPU to a thread of its own
+ * level or a better one and to no other (strict priority; the round
+ * among equals stands). scheduler/whole4_limit.lean, limit_is. */
+uint64_t sched_pick_limit(struct thread *cur, struct thread *idl, uint64_t st);
 
 /* The third family (runqueue3.c, generated from runqueue3.lean;
  * PLAN.md, G8o): the entry and the requeue that read a thread's level
