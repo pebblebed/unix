@@ -689,7 +689,16 @@ bodies):
                        stack, or EXEC_ZERO_MAX_PAGES zero pages
                        (proc/exec.c), the old image whole; the
                        file's pages copied, where Linux maps the
-                       page cache's; resets
+                       page cache's, with a counted reference to the
+                       executable's vnode held on the address space
+                       (`mm->exe`, `[PEB-1121]`, user/t_execimg.c)
+                       until the address space is freed (unmounting
+                       the mount under a running program answers
+                       EBUSY; write-open/truncate of a running
+                       program's file and execve of a file open for
+                       writing do not yet answer ETXTBSY, a separate
+                       follow-up, measured on user/t_execimg.c's "d:"
+                       lines); resets
                        the dispositions (SIG_IGN kept), the FS base
                        and the tid word, keeps the mask; the
                        group's other threads are gone before the
@@ -1176,16 +1185,14 @@ bodies):
                        and UMOUNT_NOFOLLOW EINVAL first; the target
                        walked; EINVAL for no mount's root and for the
                        root; EBUSY while a file, a context's cwd or
-                       root, or a walk holds a vnode of the mount
-                       (a tmpfs's: by a count of the nodes held from
-                       outside, PLAN.md, x-tmpfs-busy; judged with
-                       every kind of hold, a descriptor in flight
-                       on an AF_UNIX socket and a walk parked in a
-                       FUSE daemon among them). Not held, where
-                       the reference kernel answers EBUSY: a file a
-                       program is running from, since exec copies
-                       the image and keeps no reference
-                       (user/t_tmpmount.c's "d:" line);
+                       root, a walk, or a running program's address
+                       space (`mm->exe`, `[PEB-1121]`) holds a vnode
+                       of the mount (a tmpfs's: by a count of the
+                       nodes held from outside, PLAN.md, x-tmpfs-busy;
+                       judged with every kind of hold, a running
+                       program, a descriptor in flight on an AF_UNIX
+                       socket and a walk parked in a FUSE daemon among
+                       them, user/t_tmpmount.c and user/t_execimg.c);
                        then DESTROY, when INIT was answered, waited
                        for until the daemon answers (anything: an
                        error or a body is ignored), closes its

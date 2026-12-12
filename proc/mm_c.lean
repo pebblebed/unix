@@ -52,10 +52,12 @@ variable {n : Nat} {s : Sys n}
 to themselves, moved by the bodies' sizes, the bodies by their maps
 (concurrency/adaptive_call.lean). -/
 def rmap : RMap :=
-  { keepW := fun w => w == "current" || w == "owner" || w == "refs" || w == "mspace" || w == "mlive" ||
-      w == "slive" || w == "gmm" || w == "gnt" || w == "gex" || w == "tbox"
+  { keepW := fun w => w == "current" || w == "owner" || w == "refs" || w == "mspace" || w == "mexe" ||
+      w == "mlive" || w == "slive" || w == "vcnt" || w == "vext" || w == "gmm" || w == "gnt" ||
+      w == "gex" || w == "tbox"
     keepL := fun x => x == "l" || x == "me" || x == "self" || x == "old" || x == "op" || x == "g" ||
       x == "bt" || x == "a" || x == "bx" || x == "cg" || x == "fl" || x == "mm" || x == "n" || x == "S" ||
+      x == "E" || x == "ef" || x == "ex" || x == "ev" || x == "eo" || x == "es" ||
       x == "sp" || x == "ns" || x == "ok" || x == "ov" || x == "sn" || x == "nt" || x == "pt"
     φ := lockContract.phiT (test absAcquire absRelease) }
 

@@ -64,7 +64,7 @@ gate from the root:
    `bodycheck`, `diffcheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 280 boot checks across SMP
    QEMU boots.
-3. `test/diff/run.sh build/kernel.bin` — 51 differential programs
+3. `test/diff/run.sh build/kernel.bin` — 52 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
 
 Work that passes the gate is committed and pushed directly to
@@ -73,6 +73,33 @@ parallel"). When communicating with the owner, lead with the plain
 name of the item and its Linear ID in brackets (`[PEB-XXXX]`), not
 internal grain codes, and explain repo-specific terms (pin, seal,
 carry) when used.
+
+**Landed `eba52467` (pull request 13, `[PEB-1121]`'s branch)**: exec
+holds the running program's executable image vnode (`[PEB-1121]`).
+`struct mm` carries `struct vnode *exe` (proc/mm.h), managed by the
+proved model `proc/mm.lean` and emitted into `proc/mm.c`:
+`mm_new(S, E)` takes ownership of `E`'s reference (NULL for init's
+bootstrap mm), `mm_fork(mm)` takes `vnode_get(ex)` under `mm->lock`
+(lock-free), and `mm_put(mm)` on the last reference exchanges
+`mm->exe` for NULL and calls `vnode_put(ex)` before `space_put` and
+`mm_free` (all five `mm_put` call sites run in thread context with
+interrupts on, preemption on, and no locks held). `proc/exec.c`
+(`exec_into`) transfers `img` into `mm_new(L.S, img)` before its point
+of no return (`proc_exec_sole_thread`) and puts `img` once on every
+early return (including `EINVAL` before `proc_fault_exit(SIGSEGV)`).
+Proved in `proc/mm_thm.lean` (`exe_count`, `exe_get_live`,
+`exe_put_live`, `exe_put_once`, `exe_freed_clean`; `Guarantees.lean`'s
+`mm_last_put_alone` window restated from `194..197` to `255..267` to
+cover `vnode_put`, `space_put`, and `mm_free`); `proc/mm_ref_sim.py`
+passes 300 runs and catches 19 mutants (adding `noexefork`,
+`noexeput`, `noexeearly`, `doubleexeput`, `keepexe`). The new judge
+`user/t_execimg.c` tests unmount under a running program (including
+unlinked, exec away, forked child after parent exits, vfork child on
+mount, CLONE_VM sibling group, and a 200-iteration wait4-then-umount
+loop), and `user/t_tmpmount.c`'s running-program unmount line is
+promoted from `d:` to `t:`. ETXTBSY (write-open/truncate of a running
+program's file and execve of a file open for writing) is deferred to a
+follow-up grain and kept as `d:` lines in `user/t_execimg.c`.
 
 **This branch (`peb-1109-tmpfs-remount`, from `868a1952`)**: mount(2)
 with MS_REMOUNT on a tmpfs (`[PEB-1109]`) — a filled tmpfs made
@@ -1153,7 +1180,7 @@ INADDR_ANY with a port, SO_BINDTODEVICE, MSG_PEEK) are untouched.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `ae12022c`; no
+under QEMU TCG, 4 CPUs, its gate clean at `eba52467`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is

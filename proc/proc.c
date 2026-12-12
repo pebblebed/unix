@@ -1408,7 +1408,7 @@ void proc_start_init(const char *name)
 {
     init_name = name;
     struct space *S = space_create();
-    struct mm *m = S != NULL ? mm_new(S) : NULL;
+    struct mm *m = S != NULL ? mm_new(S, NULL) : NULL;
     if (m == NULL)
         panic("init: no space");
     struct vnode *root = vfs_root();
