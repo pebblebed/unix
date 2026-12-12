@@ -42,22 +42,22 @@ variable {n : Nat} {s : Sys n}
 private def staysOut (p : Nat) (i : Instr) : Bool :=
   i.plain && (i.succs p).all (fun q => decide (q ≤ 83))
 
-private theorem out_tbl : allPcs prog 284
+private theorem out_tbl : allPcs prog 299
     (fun p => decide (83 ≤ p) || p == 6 || p == 28) staysOut = true := by decide +kernel
 
 private def staysIn (p : Nat) (i : Instr) : Bool :=
-  i.plain && (i.succs p).all (fun q => decide (83 ≤ q) && decide (q ≤ 283))
+  i.plain && (i.succs p).all (fun q => decide (83 ≤ q) && decide (q ≤ 298))
 
-private theorem in_tbl : allPcs prog 284
-    (fun p => !(decide (83 ≤ p) && decide (p ≤ 282)) || p == 216) staysIn = true := by
+private theorem in_tbl : allPcs prog 299
+    (fun p => !(decide (83 ≤ p) && decide (p ≤ 297)) || p == 231) staysIn = true := by
   decide +kernel
 
 /-- Before the drain a step stays before it or reaches its exchange;
 in `schedule` a step stays in it, but for the return. -/
-theorem flow (hL : LinkFacts s) (k : Fin n) (v : Nat) (hlt : (s.cpu k).pc < 284) :
+theorem flow (hL : LinkFacts s) (k : Fin n) (v : Nat) (hlt : (s.cpu k).pc < 299) :
     ((s.cpu k).pc ≤ 82 → ((step prog s k v).cpu k).pc ≤ 83) ∧
     (83 ≤ (s.cpu k).pc → inSched ((step prog s k v).cpu k).pc ∨
-      ((s.cpu k).pc = 283 ∧ ((step prog s k v).cpu k).pc = 6)) := by
+      ((s.cpu k).pc = 298 ∧ ((step prog s k v).cpu k).pc = 6)) := by
   refine ⟨fun h => ?_, fun h => ?_⟩
   · by_cases h6 : (s.cpu k).pc = 6
     · have : ((step prog s k v).cpu k).pc = 7 := by
@@ -70,20 +70,20 @@ theorem flow (hL : LinkFacts s) (k : Fin n) (v : Nat) (hlt : (s.cpu k).pc < 284)
       · obtain ⟨i, hi, chk⟩ := allPcs_get out_tbl hlt (by simp [h6, h28]; omega)
         simp only [staysOut, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
         exact chk.2 _ (step_pc_succs (v := v) hi chk.1)
-  · by_cases h283 : (s.cpu k).pc = 283
+  · by_cases h298 : (s.cpu k).pc = 298
     · right
-      refine ⟨h283, ?_⟩
-      step_simp h283 prog_eq with [progL]; simp [upd_apply, h283]
+      refine ⟨h298, ?_⟩
+      step_simp h298 prog_eq with [progL]; simp [upd_apply, h298]
     · left
-      by_cases h216 : (s.cpu k).pc = 216
-      · rw [inSched, hL.land k v h216]; omega
-      · obtain ⟨i, hi, chk⟩ := allPcs_get in_tbl hlt (by simp [h216]; omega)
+      by_cases h231 : (s.cpu k).pc = 231
+      · rw [inSched, hL.land k v h231]; omega
+      · obtain ⟨i, hi, chk⟩ := allPcs_get in_tbl hlt (by simp [h231]; omega)
         simp only [staysIn, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
         exact chk.2 _ (step_pc_succs (v := v) hi chk.1)
 
 /-- No CPU runs off the end of the program. -/
 theorem pc_lt (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) s) (k : Fin n) :
-    (s.cpu k).pc < 284 := by
+    (s.cpu k).pc < 299 := by
   induction h with
   | refl => simp [init]
   | @next s j v hr ih =>
@@ -102,7 +102,8 @@ theorem local_reach (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) s)
     LocalInv (s.cpu d) := by
   induction h with
   | refl =>
-    exact ⟨fun h => by simp [init] at h, fun h => by simp [init] at h, fun h => by simp [init] at h⟩
+    exact ⟨fun h => by simp [init] at h, fun h => by simp [init] at h, fun h => by simp [init] at h,
+      fun h => by simp [init] at h⟩
   | @next s j v hr ih =>
     by_cases hjd : d = j
     · subst hjd
@@ -110,11 +111,11 @@ theorem local_reach (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) s)
       have hf := flow hL d v (pc_lt hn hr d)
       by_cases h82 : (s.cpu d).pc ≤ 82
       · have := hf.1 h82
-        exact ⟨fun h => by omega, fun h => by omega, fun h => by omega⟩
+        exact ⟨fun h => by omega, fun h => by omega, fun h => by omega, fun h => by omega⟩
       · rcases hf.2 (by omega) with h1 | h1
         · exact (mu_own plain_ok hr hL d v ih (by unfold inSched; have := pc_lt hn hr d; omega)
             h1).1
-        · exact ⟨fun h => by omega, fun h => by omega, fun h => by omega⟩
+        · exact ⟨fun h => by omega, fun h => by omega, fun h => by omega, fun h => by omega⟩
     · rw [step_cpu_other prog s j d v hjd]; exact ih
 
 /-! ## The ranking as a `Ranked` -/
@@ -127,7 +128,7 @@ private theorem lt_ite {p : Prop} [Decidable p] {x a b : Nat} (h1 : p → x < a)
 
 theorem rest_pos {K : Costs} {c : Cpu} (h : inSched c.pc) : 0 < rest K n c := by
   unfold inSched at h
-  unfold rest B192
+  unfold rest B157 B207
   repeat' (refine lt_ite (fun _ => ?_) (fun _ => ?_))
   all_goals omega
 

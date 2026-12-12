@@ -25,7 +25,7 @@ loop before this one.
 
 * CPU `c`'s clock counts the steps of whoever `c` waits on, a CPU
   or a lender (`JAw c`, whole4_jq.lean), from the last reset of its
-  slice (the stores at pcs 202 and 215). It may run faster, never
+  slice (the stores at pcs 217 and 230). It may run faster, never
   slower.
 * Once the clock has reached `TS`, the CPU's choice of `more` (pcs
   21 and 81) is 0: it goes to its drain.

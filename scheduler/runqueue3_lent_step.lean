@@ -346,15 +346,20 @@ theorem lent_pc27 (s : Sys n) (k : Fin n) (v : Nat) (hi : Inv s) (hL : LL s)
 theorem lent_pc28 (s : Sys n) (k : Fin n) (v : Nat) (hi : Inv s) (hL : LL s)
     (hp : (s.cpu k).pc = 28) : LL (step prog s k v) := by
   have hi' := inv_step s k v hi
-  by_cases hc : (s.cpu k).l "p" < 4
+  by_cases hc : (s.cpu k).l "p" < 4 ∧ (s.cpu k).l "p" < (s.cpu k).l "lw" + 1
   · have e : step prog s k v =
         { s with cpu := upd s.cpu k { s.cpu k with pc := 29 } } := by
-      step_simp hp <;> simp [hc]
+      step_simp hp <;> simp [hc.1, hc.2]
     rw [e] at hi' ⊢
     lent_skip k hi hi' hL hp
   · have e : step prog s k v =
         { s with cpu := upd s.cpu k { s.cpu k with pc := 37 } } := by
-      step_simp hp <;> simp [hc]
+      have hc' : ¬ ((s.cpu k).l "p" < 4) ∨ ¬ ((s.cpu k).l "p" < (s.cpu k).l "lw" + 1) := by
+        by_cases h4 : (s.cpu k).l "p" < 4
+        · exact Or.inr (fun h' => hc ⟨h4, h'⟩)
+        · exact Or.inl h4
+      rcases hc' with h' | h' <;>
+        simp [step, prog_eq, hp, execInstr, Expr.eval, Cond.eval, Ref.at, h']
     rw [e] at hi' ⊢
     lent_skip k hi hi' hL hp
 
@@ -2165,6 +2170,15 @@ theorem lent_pc189 (s : Sys n) (k : Fin n) (v : Nat) (hi : Inv s) (hL : LL s)
     (hp : (s.cpu k).pc = 189) : LL (step prog s k v) := by
   have hi' := inv_step s k v hi
   have e : step prog s k v =
+      { s with cpu := upd s.cpu k { s.cpu k with pc := 190, l := upd (s.cpu k).l "lw" (if v < 4 then v else 0) } } := by
+    step_simp hp <;> rfl
+  rw [e] at hi' ⊢
+  lent_skip k hi hi' hL hp
+
+theorem lent_pc190 (s : Sys n) (k : Fin n) (v : Nat) (hi : Inv s) (hL : LL s)
+    (hp : (s.cpu k).pc = 190) : LL (step prog s k v) := by
+  have hi' := inv_step s k v hi
+  have e : step prog s k v =
       { s with cpu := upd s.cpu k { s.cpu k with pc := 0 } } := by
     step_simp hp
   rw [e] at hi' ⊢
@@ -2274,9 +2288,9 @@ theorem lent_step (s : Sys n) (k : Fin n) (v : Nat) (hi : Inv s) (hL : LL s) :
       (s.cpu k).pc = 176 ∨ (s.cpu k).pc = 177 ∨ (s.cpu k).pc = 178 ∨ (s.cpu k).pc = 179 ∨
       (s.cpu k).pc = 180 ∨ (s.cpu k).pc = 181 ∨ (s.cpu k).pc = 182 ∨ (s.cpu k).pc = 183 ∨
       (s.cpu k).pc = 184 ∨ (s.cpu k).pc = 185 ∨ (s.cpu k).pc = 186 ∨ (s.cpu k).pc = 187 ∨
-      (s.cpu k).pc = 188 ∨ (s.cpu k).pc = 189 ∨
-      190 ≤ (s.cpu k).pc) with
-    hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp
+      (s.cpu k).pc = 188 ∨ (s.cpu k).pc = 189 ∨ (s.cpu k).pc = 190 ∨
+      191 ≤ (s.cpu k).pc) with
+    hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp
   · exact lent_pc0 s k v hi hL hp
   · exact lent_pc1 s k v hi hL hp
   · exact lent_pc2 s k v hi hL hp
@@ -2467,6 +2481,7 @@ theorem lent_step (s : Sys n) (k : Fin n) (v : Nat) (hi : Inv s) (hL : LL s) :
   · exact lent_pc187 s k v hi hL hp
   · exact lent_pc188 s k v hi hL hp
   · exact lent_pc189 s k v hi hL hp
+  · exact lent_pc190 s k v hi hL hp
   · -- off the end
     have hnone : prog[(s.cpu k).pc]? = none := by
       rw [prog_eq]; apply List.getElem?_eq_none; simp; omega

@@ -143,8 +143,8 @@ theorem lsum_cpu (hL : LENDER_TENURE_MAX ≤ K.core) (hn : n ≤ Scheduler.Loop.
   have F := pfacts hr
   unfold lsum
   show cpuSum x.ag (lcostAhead K ((step prog x.p k v).g "lk_owner" (lq c)) (lq c) (ltk c)) ≤ _
-  by_cases hrel : (x.p.cpu k).pc = 73 ∨ (x.p.cpu k).pc = 133 ∨ (x.p.cpu k).pc = 182 ∨
-      (x.p.cpu k).pc = 270
+  by_cases hrel : (x.p.cpu k).pc = 73 ∨ (x.p.cpu k).pc = 133 ∨ (x.p.cpu k).pc = 197 ∨
+      (x.p.cpu k).pc = 285
   · have hown := owner_release (s := x.p) k v (lq c) hrel
     by_cases hq : lq c = lq (x.p.cpu k)
     · rw [ite_eq_left hq] at hown
@@ -176,8 +176,8 @@ theorem lsum_cpu (hL : LENDER_TENURE_MAX ≤ K.core) (hn : n ≤ Scheduler.Loop.
       · rw [ite_eq_right ha, ite_eq_right ha]; exact Nat.le_refl _
     · rw [ite_eq_right hq] at hown
       rw [hown]; exact Nat.le_refl _
-  · have hnr : (x.p.cpu k).pc ≠ 73 ∧ (x.p.cpu k).pc ≠ 133 ∧ (x.p.cpu k).pc ≠ 182 ∧
-        (x.p.cpu k).pc ≠ 270 := by omega
+  · have hnr : (x.p.cpu k).pc ≠ 73 ∧ (x.p.cpu k).pc ≠ 133 ∧ (x.p.cpu k).pc ≠ 197 ∧
+        (x.p.cpu k).pc ≠ 285 := by omega
     rw [owner_keep (s := x.p) k v (lq c) hnr]; exact Nat.le_refl _
 
 /-- Another CPU's step at the lock `d` holds a ticket of, lenders
@@ -726,17 +726,17 @@ theorem emb_link (hn : n ≤ Scheduler.Loop.NCPU) (hr : JReach x) : LinkFacts (e
     · omega
 
 private def tenureB (p : Nat) : Bool :=
-  (decide (102 ≤ p) && decide (p ≤ 133)) || (decide (155 ≤ p) && decide (p ≤ 182)) ||
-  (decide (239 ≤ p) && decide (p ≤ 270))
+  (decide (102 ≤ p) && decide (p ≤ 133)) || (decide (170 ≤ p) && decide (p ≤ 197)) ||
+  (decide (254 ≤ p) && decide (p ≤ 285))
 
 private def tenureKeeps (p : Nat) (i : Instr) : Bool :=
   i.plain &&
   (i.succs p).all (fun q =>
     (decide (102 ≤ p) && decide (p ≤ 133) && decide (102 ≤ q) && decide (q ≤ 134)) ||
-    (decide (155 ≤ p) && decide (p ≤ 182) && decide (155 ≤ q) && decide (q ≤ 183)) ||
-    (decide (239 ≤ p) && decide (p ≤ 270) && decide (239 ≤ q) && decide (q ≤ 271)))
+    (decide (170 ≤ p) && decide (p ≤ 197) && decide (170 ≤ q) && decide (q ≤ 198)) ||
+    (decide (254 ≤ p) && decide (p ≤ 285) && decide (254 ≤ q) && decide (q ≤ 286)))
 
-private theorem tenure_tbl : allPcs prog 284 (fun p => !tenureB p) tenureKeeps = true := by
+private theorem tenure_tbl : allPcs prog 299 (fun p => !tenureB p) tenureKeeps = true := by
   decide +kernel
 
 /-- **No step of `d` raises its measure, and every step it takes while
@@ -782,8 +782,8 @@ theorem jmu_own (hK : K.OK) (hL : LENDER_TENURE_MAX ≤ K.core) (hn : n ≤ Sche
     · -- served
       have hsv : HoldsTicket (x.p.cpu d) (lq (x.p.cpu d)) (x.p.g "lk_owner" (lq (x.p.cpu d))) := by
         rw [hs]; exact hd
-      by_cases hrel : (x.p.cpu d).pc = 73 ∨ (x.p.cpu d).pc = 133 ∨ (x.p.cpu d).pc = 182 ∨
-          (x.p.cpu d).pc = 270
+      by_cases hrel : (x.p.cpu d).pc = 73 ∨ (x.p.cpu d).pc = 133 ∨ (x.p.cpu d).pc = 197 ∨
+          (x.p.cpu d).pc = 285
       · have ht' : ¬ inTenure ((step prog x.p d v).cpu d).pc := by
           rcases hrel with hp | hp | hp | hp
           all_goals
@@ -799,8 +799,8 @@ theorem jmu_own (hK : K.OK) (hL : LENDER_TENURE_MAX ≤ K.core) (hn : n ≤ Sche
         rw [hrs, hp0', hp1, z, hch]
         simp only [jlockPart, ht, hs, ite_true, ownerCost, hsk, ite_false]
         exact ⟨hl', by omega, fun _ => by omega⟩
-      · have hnr : (x.p.cpu d).pc ≠ 73 ∧ (x.p.cpu d).pc ≠ 133 ∧ (x.p.cpu d).pc ≠ 182 ∧
-            (x.p.cpu d).pc ≠ 270 := by omega
+      · have hnr : (x.p.cpu d).pc ≠ 73 ∧ (x.p.cpu d).pc ≠ 133 ∧ (x.p.cpu d).pc ≠ 197 ∧
+            (x.p.cpu d).pc ≠ 285 := by omega
         obtain ⟨hsv', hdec⟩ := served_step_of (K := K) F d v hsv hnr
         obtain ⟨ht', hq', htk'⟩ := holds_tenure.1 hsv'
         have hlp' : jlockPart K { x with p := step prog x.p d v } ((step prog x.p d v).cpu d) =
@@ -812,8 +812,8 @@ theorem jmu_own (hK : K.OK) (hL : LENDER_TENURE_MAX ≤ K.core) (hn : n ≤ Sche
     · -- behind others: its own steps go round the poll
       have hb := held_bounds_of F.safe hd
       have hnsd : ¬ inSec (x.p.cpu d).pc := fun h => hs (section_served_of F.safe d h).symm
-      have hnr : (x.p.cpu d).pc ≠ 73 ∧ (x.p.cpu d).pc ≠ 133 ∧ (x.p.cpu d).pc ≠ 182 ∧
-          (x.p.cpu d).pc ≠ 270 := by unfold inSec at hnsd; omega
+      have hnr : (x.p.cpu d).pc ≠ 73 ∧ (x.p.cpu d).pc ≠ 133 ∧ (x.p.cpu d).pc ≠ 197 ∧
+          (x.p.cpu d).pc ≠ 285 := by unfold inSec at hnsd; omega
       have hown := owner_keep (s := x.p) d v (lq (x.p.cpu d)) hnr
       have hd' := keep_issued d d v _ _ F.safe hd (by rw [hown]; exact hb.1)
       obtain ⟨ht', hq', htk'⟩ := holds_tenure.1 hd'
@@ -825,13 +825,13 @@ theorem jmu_own (hK : K.OK) (hL : LENDER_TENURE_MAX ≤ K.core) (hn : n ≤ Sche
         unfold SECM
         unfold inTenure at ht ht'
         unfold inSec at hnsd hns'
-        have hlt : (x.p.cpu d).pc < 284 := by omega
+        have hlt : (x.p.cpu d).pc < 299 := by omega
         have hbt : tenureB (x.p.cpu d).pc = true := by simp [tenureB]; omega
         obtain ⟨i, hi, chk⟩ := allPcs_get tenure_tbl hlt (by simp [hbt])
         simp only [tenureKeeps, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true,
           decide_eq_true_eq] at chk
         have hpc := chk.2 _ (step_pc_succs (v := v) hi chk.1)
-        by_cases hpk : 155 ≤ (x.p.cpu d).pc ∧ (x.p.cpu d).pc ≤ 182
+        by_cases hpk : 170 ≤ (x.p.cpu d).pc ∧ (x.p.cpu d).pc ≤ 197
         · rw [ite_eq_left hpk, ite_eq_left (by omega)]
         · rw [ite_eq_right hpk, ite_eq_right (by omega)]
       have hw : wait K (step prog x.p d v) ((step prog x.p d v).cpu d) = wait K x.p (x.p.cpu d) := by
@@ -864,7 +864,7 @@ theorem jmu_own (hK : K.OK) (hL : LENDER_TENURE_MAX ≤ K.core) (hn : n ≤ Sche
       exact hs ((holds_tenure.1 ha).2.2).symm
   · -- outside a tenure
     have z : jlockPart K x (x.p.cpu d) = 0 := by simp [jlockPart, ht]
-    by_cases htake : (x.p.cpu d).pc = 101 ∨ (x.p.cpu d).pc = 154 ∨ (x.p.cpu d).pc = 238
+    by_cases htake : (x.p.cpu d).pc = 101 ∨ (x.p.cpu d).pc = 169 ∨ (x.p.cpu d).pc = 253
     · obtain ⟨hl', ht', hns', hp0, hp1, hch, hlt⟩ := own_take (K := K) (s := emb x)
         (Fin.castAdd m d) v (by rw [emb_cpu]; exact hloc) (by rw [emb_cpu]; exact htake)
       simp only [emb_step_cpu] at hl' ht' hns' hlt
@@ -892,13 +892,14 @@ theorem jmu_own (hK : K.OK) (hL : LENDER_TENURE_MAX ≤ K.core) (hn : n ≤ Sche
         unfold inTenure at ht
         by_cases a1 : (x.p.cpu d).pc ≤ 100
         · exact own_N1 (emb_link hn hr) _ v hloc' (by rw [hpc]; omega)
-        · by_cases a2 : (x.p.cpu d).pc ≤ 153
-          · exact own_N2 _ v hloc' (by rw [hpc]; omega)
-          · by_cases a3 : (x.p.cpu d).pc ≤ 215
+        · by_cases a2 : (x.p.cpu d).pc ≤ 168
+          · exact own_N2 _ v hloc' (by rw [hpc]; exact (jpriority hr).limit_base d)
+              (by rw [hpc]; omega)
+          · by_cases a3 : (x.p.cpu d).pc ≤ 230
             · exact own_N3 _ v hloc' (by rw [hpc]; omega)
-            · by_cases a4 : (x.p.cpu d).pc = 216
-              · exact own_216 (emb_link hn hr) _ v (by rw [hpc]; exact a4)
-              · by_cases a5 : (x.p.cpu d).pc ≤ 237
+            · by_cases a4 : (x.p.cpu d).pc = 231
+              · exact own_231 (emb_link hn hr) _ v (by rw [hpc]; exact a4)
+              · by_cases a5 : (x.p.cpu d).pc ≤ 252
                 · exact own_N4 hK _ v hloc' (by rw [hpc]; omega)
                 · exact own_N5 _ v hloc' (by rw [hpc]; omega)
       unfold NStep at hN
@@ -931,7 +932,7 @@ theorem jlockPart_out {y : Joint n m} {c : Cpu} (h : ¬ inTenure c.pc) : jlockPa
 private def jworkKeeps (p : Nat) (i : Instr) : Bool :=
   i.plain && (i.succs p).all (fun q => decide (42 ≤ q) && decide (q ≤ 74))
 
-private theorem jwork_tbl : allPcs prog 284
+private theorem jwork_tbl : allPcs prog 299
     (fun p => !(decide (42 ≤ p) && decide (p ≤ 73))) jworkKeeps = true := by decide +kernel
 
 theorem jmuW_own (hK : K.OK) (hL : LENDER_TENURE_MAX ≤ K.core) (hn : n ≤ Scheduler.Loop.NCPU)
@@ -949,7 +950,7 @@ theorem jmuW_own (hK : K.OK) (hL : LENDER_TENURE_MAX ≤ K.core) (hn : n ≤ Sch
   by_cases ht : inTenure (x.p.cpu d).pc
   · have hd := holds_self ht
     have hlo : 42 ≤ (x.p.cpu d).pc ∧ (x.p.cpu d).pc ≤ 73 := by unfold inTenure at ht; omega
-    obtain ⟨i, hi, chk⟩ := allPcs_get jwork_tbl (show (x.p.cpu d).pc < 284 by omega) (by
+    obtain ⟨i, hi, chk⟩ := allPcs_get jwork_tbl (show (x.p.cpu d).pc < 299 by omega) (by
       simp; omega)
     simp only [jworkKeeps, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
     have hpc := chk.2 _ (step_pc_succs (v := v) hi chk.1)
@@ -977,8 +978,8 @@ theorem jmuW_own (hK : K.OK) (hL : LENDER_TENURE_MAX ≤ K.core) (hn : n ≤ Sch
         rw [hr1, hr2, jlockPart_out ht', hch]
         simp only [jlockPart, ht, hs, ite_true, ownerCost, hsk, ite_false]
         exact ⟨by omega, fun _ => by omega⟩
-      · have hnr : (x.p.cpu d).pc ≠ 73 ∧ (x.p.cpu d).pc ≠ 133 ∧ (x.p.cpu d).pc ≠ 182 ∧
-            (x.p.cpu d).pc ≠ 270 := by omega
+      · have hnr : (x.p.cpu d).pc ≠ 73 ∧ (x.p.cpu d).pc ≠ 133 ∧ (x.p.cpu d).pc ≠ 197 ∧
+            (x.p.cpu d).pc ≠ 285 := by omega
         obtain ⟨hsv', hdec⟩ := served_step_of (K := K) F d v hsv hnr
         obtain ⟨ht', hq', htk'⟩ := holds_tenure.1 hsv'
         have hlp' : jlockPart K { x with p := step prog x.p d v } ((step prog x.p d v).cpu d) =
@@ -990,8 +991,8 @@ theorem jmuW_own (hK : K.OK) (hL : LENDER_TENURE_MAX ≤ K.core) (hn : n ≤ Sch
         exact ⟨by omega, fun _ => by omega⟩
     · have hb := held_bounds_of F.safe hd
       have hnsd : ¬ inSec (x.p.cpu d).pc := fun h => hs (section_served_of F.safe d h).symm
-      have hnr : (x.p.cpu d).pc ≠ 73 ∧ (x.p.cpu d).pc ≠ 133 ∧ (x.p.cpu d).pc ≠ 182 ∧
-          (x.p.cpu d).pc ≠ 270 := by unfold inSec at hnsd; omega
+      have hnr : (x.p.cpu d).pc ≠ 73 ∧ (x.p.cpu d).pc ≠ 133 ∧ (x.p.cpu d).pc ≠ 197 ∧
+          (x.p.cpu d).pc ≠ 285 := by unfold inSec at hnsd; omega
       have hown := owner_keep (s := x.p) d v (lq (x.p.cpu d)) hnr
       have hd' := keep_issued d d v _ _ F.safe hd (by rw [hown]; exact hb.1)
       obtain ⟨ht', hq', htk'⟩ := holds_tenure.1 hd'
@@ -1201,7 +1202,7 @@ theorem joint_pass_bounded : JointPassBounded n m := by
   intro K hK hL hn d x hr hp σ c ha
   rw [← jmu_entry (K := K) d hp]
   exact jcharged_le_jmu hK hL hn d hr
-    ⟨fun h => by omega, fun h => by omega, fun h => by omega⟩ ha
+    ⟨fun h => by omega, fun h => by omega, fun h => by omega, fun h => by omega⟩ ha
 
 /-- info: 'Scheduler.Whole4.joint_pass_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

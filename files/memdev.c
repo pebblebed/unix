@@ -46,7 +46,7 @@ static uint64_t mem_lseek(struct file *f, uint64_t off, uint64_t whence)
 /* MEM_GETFRAMES (mem.h): the free count and a census by owner, read
  * with no lock taken; a word another CPU changes meanwhile is read
  * before or after its change. MEM_GETTOUCH: three counts, likewise;
- * MEM_GETSCHED: three. */
+ * MEM_GETSCHED: four. */
 static uint64_t null_ioctl(struct file *f, uint64_t req, uint64_t arg, void *buf)
 {
     (void)f; (void)arg;
@@ -58,7 +58,8 @@ static uint64_t null_ioctl(struct file *f, uint64_t req, uint64_t arg, void *buf
         return 0;
     }
     if (req == MEM_GETSCHED) {
-        uint64_t t[MEM_SCHED_WORDS] = { ticks_read(), sched_below_ticks(), sched_kept_ticks() };
+        uint64_t t[MEM_SCHED_WORDS] = { ticks_read(), sched_below_ticks(), sched_kept_ticks(),
+                                       sched_worse_picks() };
         memcpy(buf, t, sizeof t);
         return 0;
     }

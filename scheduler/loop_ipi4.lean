@@ -70,7 +70,7 @@ interrupt honouring need-resched.
 -/
 
 set_option warningAsError true
--- The listing is 284 instructions: a simp that walks it to a pc needs more than the default depth.
+-- The listing is 299 instructions: a simp that walks it to a pc needs more than the default depth.
 set_option maxRecDepth 2000
 set_option linter.unusedSimpArgs false
 
@@ -126,13 +126,13 @@ def chkWh (_p : Nat) (ins : Instr) : Bool :=
   | none => true
 
 def whPcs : List Nat :=
-  (List.range 284).filter (fun p => p != 78 && p != 83 && p != 85 && p != 138)
+  (List.range 299).filter (fun p => p != 78 && p != 83 && p != 85 && p != 138)
 
 set_option maxRecDepth 100000 in
 theorem tblWh : allAt chkWh whPcs = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem coverWh : ∀ p, p < 284 → p ∈ whPcs ∨ p = 78 ∨ p = 83 ∨ p = 85 ∨ p = 138 := by
+theorem coverWh : ∀ p, p < 299 → p ∈ whPcs ∨ p = 78 ∨ p = 83 ∨ p = 85 ∨ p = 138 := by
   decide +kernel
 
 /-- A head word is written by a push onto it; by its CPU's two
@@ -145,7 +145,7 @@ theorem whead_step (k : Fin n) (v : Nat) (x : Nat) (hid : (s.cpu k).id = k.val) 
     ((s.cpu k).pc = 85 ∧ x = k.val ∧ (step prog s k v).g "whead" x = 0) ∨
     ((s.cpu k).pc = 138 ∧ x = k.val + 8 ∧
       (step prog s k v).g "whead" x = (s.cpu k).l "wc") := by
-  by_cases hlt : (s.cpu k).pc < 284
+  by_cases hlt : (s.cpu k).pc < 299
   · rcases coverWh _ hlt with hm | hp | hp | hp | hp
     · obtain ⟨ins, hins, hchk⟩ := allAt_mem tblWh hm
       refine Or.inl (step_g_frame prog s k v hins (fun r hr hrx => ?_))
@@ -196,15 +196,15 @@ def chkDr (p : Nat) (ins : Instr) : Bool :=
    else (ins.succs p).all (fun q => !(decide (84 ≤ q) && decide (q ≤ 140))))
 
 def drPcs : List Nat :=
-  (List.range 284).filter (fun p => p != 28 && p != 216 &&
+  (List.range 299).filter (fun p => p != 28 && p != 231 &&
     !(decide (83 ≤ p) && decide (p ≤ 85)) && !(decide (138 ≤ p) && decide (p ≤ 140)))
 
 set_option maxRecDepth 100000 in
 theorem tblDr : allAt chkDr drPcs = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem coverDr : ∀ p, p < 284 →
-    p ∈ drPcs ∨ p = 28 ∨ p = 216 ∨ p = 83 ∨ p = 84 ∨ p = 85 ∨ p = 138 ∨ p = 139 ∨ p = 140 := by
+theorem coverDr : ∀ p, p < 299 →
+    p ∈ drPcs ∨ p = 28 ∨ p = 231 ∨ p = 83 ∨ p = 84 ∨ p = 85 ∨ p = 138 ∨ p = 139 ∨ p = 140 := by
   decide +kernel
 
 set_option maxRecDepth 100000 in
@@ -249,7 +249,7 @@ uses the same lemmas. -/
 structure KFacts (s : Sys n) : Prop where
   ids : ∀ k : Fin n, (s.cpu k).id = k.val
   dlt : ∀ k : Fin n, (s.cpu k).pc = 78 → (s.cpu k).l "d" < 4
-  land : ∀ (k : Fin n) (v : Nat), (s.cpu k).pc = 216 → ((step prog s k v).cpu k).pc = 217
+  land : ∀ (k : Fin n) (v : Nat), (s.cpu k).pc = 231 → ((step prog s k v).cpu k).pc = 232
 
 /-- A step of another CPU. -/
 theorem ki_other_of (hn : n ≤ Scheduler.Loop.NCPU) {IPI : Nat} {m m' : Sent n}
@@ -328,7 +328,7 @@ theorem ki_out_of {IPI : Nat} {m m' : Sent n}
 /-- A step of the CPU itself. -/
 theorem ki_own_of {IPI : Nat} {m m' : Sent n}
     (hF : KFacts s) (c : Fin n) (v : Nat)
-    (hnx : (resched IPI : Pace n (Sent n)).next m s c v m') (hlt : (s.cpu c).pc < 284)
+    (hnx : (resched IPI : Pace n (Sent n)).next m s c v m') (hlt : (s.cpu c).pc < 299)
     (h : KI m s c) : KI m' (step prog s c v) c := by
   have hid := hF.ids c
   rcases coverDr _ hlt with hm | hp | hp | hp | hp | hp | hp | hp | hp
@@ -372,7 +372,7 @@ theorem ki_own_of {IPI : Nat} {m m' : Sent n}
     have : ((step prog s c v).cpu c).pc = 29 := by
       step_simp hp prog_eq with [progL]; simp [upd_apply, hp]
     exact ki_out_of hF c v hnx (by omega) (fun hcov => by unfold covered at hcov; omega) h
-  · -- 216: the switch
+  · -- 231: the switch
     have := hF.land c v hp
     exact ki_out_of hF c v hnx (by omega) (fun hcov => by unfold covered at hcov; omega) h
   · -- 83: the pass's entry; the clock may stop
@@ -458,7 +458,7 @@ theorem ki_other (hn : n ≤ Scheduler.Loop.NCPU) {IPI : Nat} {m m' : Sent n}
 /-- A step of the CPU itself, of the loop alone. -/
 theorem ki_own (hn : n ≤ Scheduler.Loop.NCPU) {IPI : Nat} {m m' : Sent n}
     (hr : Reach prog (init n) s) (c : Fin n) (v : Nat)
-    (hnx : (resched IPI : Pace n (Sent n)).next m s c v m') (hlt : (s.cpu c).pc < 284)
+    (hnx : (resched IPI : Pace n (Sent n)).next m s c v m') (hlt : (s.cpu c).pc < 299)
     (h : KI m s c) : KI m' (step prog s c v) c :=
   ki_own_of (kfacts_reach hn hr) c v hnx hlt h
 
@@ -473,7 +473,7 @@ theorem ki_reach (hn : n ≤ Scheduler.Loop.NCPU) {IPI : Nat} {m : Sent n}
   | @next m m' s k v hr _ hnx ih =>
     by_cases hck : c = k
     · subst hck
-      by_cases hlt : (s.cpu c).pc < 284
+      by_cases hlt : (s.cpu c).pc < 299
       · exact ki_own hn hr.reach c v hnx hlt ih
       · have hnone : prog[(s.cpu c).pc]? = none := by
           apply List.getElem?_eq_none; rw [prog_length]; omega

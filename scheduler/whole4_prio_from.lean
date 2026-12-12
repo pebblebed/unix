@@ -48,7 +48,7 @@ theorem prio_bounded_from (hp : p ≤ Scheduler.Loop.NCPU) (d : Fin p) (pin : Bo
     (hr : PReach prog (schedPrio T d pin lvl) m0 (init p) m s)
     {Q : Nat → List Nat} (hQ : ∀ i, QAt s i (Q i))
     {σ : Trace p} {c : Nat} (hd : Paced prog (schedPrio T d pin lvl) m s σ)
-    (ha : Awaited prog (PrioQueued d pin lvl τ) (Aw d) s σ c) :
+    (ha : Awaited prog (PrioDue d pin lvl τ) (Aw d) s σ c) :
     c ≤ PRIO_MAX p T (ahead Q d pin lvl τ) m.2 := by
   obtain ⟨r0, hlm, hle, -⟩ := lmeas_reach hp d pin (schedPrio_preach hr)
   have hpm : PMeas T d pin lvl τ m s
@@ -65,17 +65,17 @@ theorem prio_bounded_from (hp : p ≤ Scheduler.Loop.NCPU) (d : Fin p) (pin : Bo
 /-! ### A reached state with a thread queued -/
 
 /-- A schedule's steps are none the tick's discipline names a choice
-at (the creation's choice, pc 142) and none an arrival at a level
+at (the creation's choice, pc 157) and none an arrival at a level
 better than `(qOf d pin, lvl)`. -/
 def quietTr (d : Fin p) (pin : Bool) (lvl : Nat) : Sys p → Trace p → Bool
   | _, [] => true
   | s, (k, v) :: σ =>
-    decide ((s.cpu k).pc ≠ 142) && !decide (isHigherEnq d pin lvl s k) &&
+    decide ((s.cpu k).pc ≠ 157) && !decide (isHigherEnq d pin lvl s k) &&
       quietTr d pin lvl (step prog s k v) σ
 
 theorem quietTr_cons {d : Fin p} {pin : Bool} {lvl : Nat} {s : Sys p} {k : Fin p} {v : Nat}
     {σ : Trace p} : quietTr d pin lvl s ((k, v) :: σ) = true ↔
-      (s.cpu k).pc ≠ 142 ∧ ¬ isHigherEnq d pin lvl s k ∧
+      (s.cpu k).pc ≠ 157 ∧ ¬ isHigherEnq d pin lvl s k ∧
         quietTr d pin lvl (step prog s k v) σ = true := by
   simp [quietTr, and_assoc]
 
@@ -90,10 +90,10 @@ theorem preach_quiet {T : Nat} {d : Fin p} {pin : Bool} {lvl : Nat} {m0 : Clock 
         (runTrace prog s σ)
   | [], _, _, hr, _, _ => hr
   | (k, v) :: σ, s, c, hr, hT, hq => by
-    obtain ⟨h142, hne, hrest⟩ := quietTr_cons.1 hq
+    obtain ⟨h157, hne, hrest⟩ := quietTr_cons.1 hq
     rw [List.length_cons] at hT
     have hok : (schedPrio T d pin lvl).ok (fun _ => c, A) s k v :=
-      ⟨⟨fun _ hle => absurd (show T ≤ c from hle) (by omega), fun h => absurd h h142⟩,
+      ⟨⟨fun _ hle => absurd (show T ≤ c from hle) (by omega), fun h => absurd h h157⟩,
         fun h => absurd h hne⟩
     have hnx : (schedPrio T d pin lvl).next (fun _ => c, A) s k v (fun _ => c + 1, A) :=
       ⟨fun _ => Or.inr ⟨Nat.le_succ c, fun _ => Nat.lt_succ_self c⟩, by simp [hne]⟩

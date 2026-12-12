@@ -68,7 +68,6 @@ proc/sigmask.c linguist-generated=true
 proc/sigtake.c linguist-generated=true
 random/random.c linguist-generated=true
 scheduler/loop.c linguist-generated=true
-scheduler/runqueue.c linguist-generated=true
 scheduler/runqueue3.c linguist-generated=true
 scheduler/sleepq.c linguist-generated=true
 scheduler/wakelist.c linguist-generated=true

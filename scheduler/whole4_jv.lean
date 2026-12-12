@@ -158,7 +158,8 @@ theorem jlmeas_pos {TS : Nat} {d : Fin n} {pin : Bool} {c : Clock n} {y : Joint 
   · have := jwrk_pos y (y.p.cpu d)
     rw [h3 hS]; split <;> omega
 
-/-- One step and the ranking, the queue busy: no allowed step of a
+/-- One step and the ranking, the queue due by the limit a pass read
+(root_live4.lean, `DueL`): no allowed step of a
 CPU or a lender raises it and a step of the one waited on lowers
 it, but for the claim itself, the step of `d`'s compare-and-swap in
 a pass that had the queue's round ahead. -/
@@ -167,8 +168,8 @@ theorem jlmeas_step (hn : n ≤ Scheduler.Loop.NCPU) {TS : Nat} {c0 c c' : Clock
     (hr : Actors.PReach jact (jsched TS) c0 (jinit n m) c y) (a : Fin n ⊕ Fin m) (v : Nat)
     (hok : (jsched TS : Actors.Pace (Joint n m) (Fin n ⊕ Fin m) (Clock n)).ok c y a v)
     (hnx : (jsched TS : Actors.Pace (Joint n m) (Fin n ⊕ Fin m) (Clock n)).next c y a v c')
-    (hB : Busy (qOf d pin) y.p) (hm : JLMeas TS d pin c y r) :
-    (a = .inl d ∧ (y.p.cpu d).pc = 180 ∧ willClaim pin (y.p.cpu d) ∧
+    (hB : DueL d (qOf d pin) y.p) (hm : JLMeas TS d pin c y r) :
+    (a = .inl d ∧ (y.p.cpu d).pc = 195 ∧ willClaim pin (y.p.cpu d) ∧
         Claimed d (jact y a v).p) ∨
     ∃ r', JLMeas TS d pin c' (jact y a v) r' ∧ r' ≤ r ∧ (JAw d y a → r' < r) := by
   obtain ⟨hR, m1, m2, m3⟩ := hm
@@ -186,18 +187,18 @@ theorem jlmeas_step (hn : n ≤ Scheduler.Loop.NCPU) {TS : Nat} {c0 c c' : Clock
       fun hS' => (jmu_step hn hR d a v hloc hS hS').2
     by_cases hA : willClaim pin (y.p.cpu d)
     · have e := m1 hA
-      have hA' : (a = .inl d ∧ (y.p.cpu d).pc = 180 ∧ Claimed d (jact y a v).p) ∨
+      have hA' : (a = .inl d ∧ (y.p.cpu d).pc = 195 ∧ Claimed d (jact y a v).p) ∨
           willClaim pin ((jact y a v).p.cpu d) := by
         by_cases had : a = .inl d
         · rw [own had]
           rcases will_step (jqfacts hn hR) d v pin (jid_reach hR d) (jpick_reach hn hr d)
-              (jscan_reach hn hR d) hB hA with ⟨h180, hc⟩ | hw
-          · refine Or.inl ⟨had, h180, ?_⟩
+              (jscan_reach hn hR d) hB hA with ⟨h195, hc⟩ | hw
+          · refine Or.inl ⟨had, h195, ?_⟩
             subst had; exact hc
           · exact Or.inr hw
         · rw [jact_cpu_other v had]; exact Or.inr hA
-      rcases hA' with ⟨had, h180, hc⟩ | hA'
-      · exact Or.inl ⟨had, h180, hA, hc⟩
+      rcases hA' with ⟨had, h195, hc⟩ | hA'
+      · exact Or.inl ⟨had, h195, hA, hc⟩
       · obtain ⟨hle, hlt1⟩ := hstep hA'.sched
         exact Or.inr ⟨_, ⟨hR', fun _ => rfl, fun _ h => absurd hA' h,
           fun h => absurd hA'.sched h⟩, by omega, fun ha => by have := hlt1 ha; omega⟩

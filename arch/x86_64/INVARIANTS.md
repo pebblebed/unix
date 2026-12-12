@@ -44,8 +44,9 @@ chosen it is recorded here, with how it was obtained.
                  scheduler is bounded", has the expression and its
                  terms): on n <= NCPU CPUs, in steps of the CPUs awaited
                  plus the checker's source steps charged to them,
-                 SCHED_MAX_C n = DRAIN_BATCH * (60 + 93 n) + 447 + 558
-                 n, 9 591 at n = 4 (4 883 in model steps alone). Nothing
+                 SCHED_MAX_C n = DRAIN_BATCH * (60 + 93 n) + 472 + 558
+                 n, 9 616 at n = 4 (4 908 in model steps alone; 25
+                 more since the pick's limit, Linear PEB-726). Nothing
                  is assumed of what the pass's CPU holds: the checker
                  panics where a run-queue-class lock is taken over more
                  than RQ_UNDER = 1 core lock by a masked caller, as
@@ -277,13 +278,14 @@ chosen it is recorded here, with how it was obtained.
                  dispatch pair and the checker's counts) are as
                  counted before, a callee one step where their lines
                  say so, and are to be re-derived: PEB-1128.
-                 At n = 4 the expression is 11 113 steps
+                 At n = 4 the expression is 11 138 steps
                  (intr_off_max_4): the head 1 293 (sleep_ticks and a
                  callout segment of 1 270: the wrapper's admission, 94,
                  four tenures of the callout lock, each at most 293, and
-                 the four steps to the ticket), the pass 9 597 (sixteen
-                 trips of the drain at 432, and 2 685), the tail 223
-                 (pass_max_4, head_max_4, tail_max_is). Before PEB-1129
+                 the four steps to the ticket), the pass 9 622 (sixteen
+                 trips of the drain at 432, and 2 710), the tail 223
+                 (pass_max_4, head_max_4, tail_max_is). Before the
+                 pick's limit (PEB-726) it was 11 113; before PEB-1129
                  it was 12 012. Until L2 (2026-11-28) the figure here
                  was 6 924, of the enqueue before 2026-11-16 and of no
                  checker.
@@ -2990,8 +2992,10 @@ establishes is taken as an axiom by everything that runs after it.
     MEM_SCHED_WORDS words, ticks_read and the sums over the CPUs
     of ccb.below_ticks and ccb.kept_ticks (scheduler/sched.c,
     sched_below_ticks, sched_kept_ticks: relaxed loads of words
-    each CPU's tick stub alone writes); no lock, no kernel word
-    written; its reader is user/t_slice_c.c.
+    each CPU's tick stub alone writes) and, since 2026-12-11
+    (PEB-726), of ccb.worse_picks (sched_worse_picks: a word each
+    CPU's sched_enqueue_home alone writes, in a pass); no lock, no
+    kernel word written; its reader is user/t_slice_c.c.
   arch/x86_64/hal/user.c's syscall_glue counts thread.sys_serial up
     before each dispatch, the thread's own word: a call in progress
     is named by it, and a restarted call is a new one.
@@ -3294,9 +3298,11 @@ establishes is taken as an axiom by everything that runs after it.
     model; it is at least one when counted out, the caller being a
     thread of the group.
   proc/mm.c's primitives and callers: proc/mm_alloc.c and
-    proc/mm_prims.h (NEW 2026-11-25, PLAN.md, p7), trusted C with no
+    proc/mm_prims.h (NEW 2026-11-25, PLAN.md, p7; extended for
+    struct mm::exe, `[PEB-1121]`), trusted C with no
     hardware in it. The mm (proc/mm.h; PLAN.md, m6) is a counted
-    record of a space, one adaptive lock (class mm) and the user
+    record of a space, its optional executable image vnode (`exe`),
+    one adaptive lock (class mm) and the user
     half's bookkeeping (the break, the mmap area's next address and
     count, the table of reservations, a kmalloc of its own). Its
     four functions, mm_new, mm_fork, mm_get and mm_put, are
@@ -3306,24 +3312,29 @@ establishes is taken as an axiom by everything that runs after it.
     that model: mm_alloc (kmalloc of the record and of its table,
     zeroed, the lock's initialiser, then the count 1 by a
     sequentially consistent store, the model's exchange: a record
-    nobody names, with no space, one reference; NULL with nothing
-    kept); mm_free (kfree of the two: called by the emitted mm_put
-    at the count's zero after the space is put, and by the emitted
-    mm_fork on a copy nobody else was shown; the model also clears
-    the count there, a dead record reading zero where the C's
-    memory is not read); mm_account_copy (six plain stores and a
+    nobody names, with no space and no exe, one reference; NULL with
+    nothing kept); mm_free (kfree of the two: called by the emitted
+    mm_put at the count's zero after the exe and space are put, and
+    by the emitted mm_fork on a copy nobody else was shown; the model
+    also clears the count there, a dead record reading zero where the
+    C's memory is not read); mm_account_copy (six plain stores and a
     memcpy into the copy, under the source's lock, which the
     emitted mm_fork holds: `fork_excludes_call`); and, called from
     the emitted text, vm/'s space_fork (trusted, "vm/space.c"
-    above) and space_put (emitted, vm/space_switch.c). The callers
+    above), space_put (emitted, vm/space_switch.c), and files/'s
+    vnode_get and vnode_put (emitted, files/vnode.c; vnode_get is
+    lock-free and called under mm->lock in mm_fork; vnode_put is
+    called in mm_put with no lock held, at all five mm_put call
+    sites with interrupts and preemption on). The callers
     stay trusted as they were: proc/proc.c's do_clone (mm_get with
     CLONE_VM, mm_fork without, for a new group; a thread of the
     caller's group takes nothing), proc_start_init (mm_new over
-    init's space), the last thread out's mm_put; proc/exec.c's
-    exec_into (mm_new over the image's space before the point of
-    no return, ENOMEM with nothing changed when it fails; then the
-    group's old mm put, or, the group's mark another thread's, the
-    new one: "proc/proc.c's proc_exec_sole_thread", below);
+    init's space and NULL exe), the last thread out's mm_put;
+    proc/exec.c's exec_into (mm_new over the image's space and
+    executable vnode before the point of no return, putting both on
+    every early return and on mm_new failure; then the group's old mm
+    put, or, the group's mark another thread's, the new one:
+    "proc/proc.c's proc_exec_sole_thread", below);
     proc/sys.c's mm_lock. The model's test is
     read from them, and what it takes from them is
     proc/INVARIANTS.md's Relies-on list under "The mm's count",
@@ -3892,7 +3903,20 @@ establishes is taken as an axiom by everything that runs after it.
     Since PEB-1099's S6 it also ends the thread's last stay's count
     of loans taken back: a load of t->qback, a compare with and
     perhaps a store to this CPU's ccb.qback_hw, a store of 0 to
-    t->qback, then the call. ASSUMED: t's qof is 0 at the clear, so
+    t->qback, then the call. Since 2026-12-11 (PEB-726) it also
+    counts for a judge: a load of t->state before the call and, of
+    a thread that was RUNNING (the pass's outgoing one, the pass
+    having stored its pick in ccb.current), two loads of qlv after
+    it, the picked thread's and t's, a compare and perhaps an
+    increment of this CPU's ccb.worse_picks. No theorem reads the
+    count; the picked thread is this CPU's and on no list, t may by
+    then be another CPU's, so the count can be off by such a race.
+    The loads after the call and the increment are AFTER the
+    queue's lock is released (sched_enqueue_lent has returned): in
+    no lock's tenure, and no tenure's count moves by them.
+    These are masked steps of a pass that no term of INTR_OFF_MAX
+    counts (owed with the pass's term, PEB-726). ASSUMED: t's qof
+    is 0 at the clear, so
     no requeue is writing the word. OF THE MODEL THIS IS A THEOREM
     since 2026-12-05 (Linear PEB-1171): scheduler/whole4_lh.lean,
     queues_sound, fourth statement (EnqueueFresh), of every state
@@ -3948,6 +3972,37 @@ establishes is taken as an axiom by everything that runs after it.
     tools/lendersites.py).
     Checked of the source by every build: one caller each
     (tools/lendersites.py).
+  scheduler/sched.c's thread_create_pinned and the word
+    sched_pins_below_top (Linear PEB-726): a pinned thread is of
+    level 0. The creation panics, naming the thread and its level,
+    if the base asked for is not 0 and the word is 0; the word is
+    set by start.c at four boot words alone, "selftest=stale",
+    "selftest=wakepass", "storm" and "requeue", whose exercises
+    pin threads at levels 1 and 2 on purpose, before any thread
+    is made, and is read here alone (tools/lendersites.py, every
+    build). TRUSTED, read: one load and a compare in thread
+    context, no lock. Why: the pick takes the pinned queue first
+    among the levels within its limit and the tick orders the two
+    queues by level alone; with every pinned thread at level 0
+    they agree (scheduler/INVARIANTS.md, "Preemption is bounded").
+    No theorem reads the word or the rule.
+  boot/start.c's wakepass case (kthread_wakepass and the
+    kthread_wp_ threads; Linear PEB-726), started only by
+    "selftest=wakepass" on the command line (the boot test's case
+    of that name): test code. On another CPU than the judge's, all
+    pinned, a level-1 thread that computes, a level-2 thread that
+    computes behind it and twelve level-2 threads parked by
+    schedule(SCHED_BLOCK) with interrupts off, as the storm's are;
+    the judge wakes them with sched_stub_wake under
+    preempt_disable, the storm waker's call. It reads thread state
+    words, ccb.current, ccb.idle, ccb.resched_ipis and
+    ccb.worse_picks of another CPU, and qlv of the thread it finds
+    current there (a look classed by level: a worse level or the
+    idle thread fails, a peer or a better thread does not), with
+    no lock, for its line alone, and a parked
+    record's state after the thread may have ended (a count's
+    control, never a pointer followed). It writes no word of the
+    scheduler's.
   boot/start.c's requeue exercise (kthread_rqx, kthread_rqx_mover,
     kthread_rqx_yielder, kthread_rqx_pin; PLAN.md, G8p), started
     only by "requeue" on the command line (the boot test's case of
@@ -4081,9 +4136,12 @@ establishes is taken as an axiom by everything that runs after it.
     boot_cpu_unmasked (boot/start.c's word, false until the
     instruction before the boot CPU's first unmask and true for
     good after it: the one exemption of the masked test of an
-    adaptive acquire and release, concurrency/INVARIANTS.md, "No
-    lock above the core is touched masked"; trusted, that start.c
-    stores it there and nowhere else), read and write
+    adaptive acquire and release, restricted to classes
+    ADAPTIVE_FRAME, ADAPTIVE_SLAB and ADAPTIVE_KVA since PEB-1122,
+    concurrency/INVARIANTS.md, "No lock above the core is touched
+    masked"; tools/bringupcheck.py verifies start.c is the sole
+    writer of boot_cpu_unmasked and pins every pre-unmask adaptive
+    site and path in build/kernel.elf), read and write
     the current thread's lock_classes and lock_entries
     (threads/thread.h, the record's last two words, written only by
     that thread or by a stub on its CPU while it is current), read
@@ -4130,7 +4188,8 @@ establishes is taken as an axiom by everything that runs after it.
     locks: RQ_UNDER_LENT, below; and by the boot's own test) and
     the test's own thread (start.c 1444). runqueue2.lean's enqueue and
     requeue, which nothing called since G8p, are no longer printed
-    (runqueue.c is the pop and the pick). A WAKE TAKES NONE:
+    (and since PEB-726 the second family prints nothing: the pop
+    and the pick are runqueue3.c's). A WAKE TAKES NONE:
     sched_wake and sched_stub_wake (sched.c 320 to 338) win the state by
     a CAS, push the thread on a wake list (lock-free) and set need-
     resched or send the reschedule interrupt; the enqueue is the drain

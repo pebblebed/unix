@@ -186,6 +186,12 @@ def exec1(s, k, v):
         # any value below the bound (model/Sem.lean takes `v` when it is
         # below and 0 otherwise); drawn evenly so every branch is reached
         b = ev(c, ins[2]); l[ins[1]] = v % b if b else 0     # `v` is drawn below the bound by the caller
+        # The pick's limit (Linear PEB-726): this loop has a choice of it
+        # where the kernel's computes it, and the discipline of its
+        # liveness theorems (root_live3.lean, `sched`) has the choice
+        # be the last level, so the pick scans every level. The exact
+        # executor below (exec_generic) takes the value it is given.
+        if ins[1] == 'lw' and b: l['lw'] = b - 1
     elif h == '.br':
         if not evc(c, ins[1]): nxt = ins[2]
     elif h == '.jmp': nxt = ins[1]

@@ -35,11 +35,14 @@ through the thread state word (HACKING.md, the call-refinement rule):
 
 * `sched_pick(q)`: "choose any thread on any queue and claim it by
   CAS", with queue membership a word `inq[t] = q + 1`. The real pick
-  pops the oldest RUNNABLE member at the best level and its claim
-  never fails (runqueue.lean, take_is_best, claim_wins), one of the
-  behaviours allowed here.
+  pops the head of the best level's list that is not empty among
+  the levels within the pass's limit, or nothing if those are all
+  empty, and its claim never fails (runqueue3_thm.lean,
+  take_is_best, claim_wins, of the run queue's own program; of the
+  kernel's loop root_live4.lean, pick_best, pick_within, pick_none),
+  one of the behaviours allowed here.
 * `sched_enqueue_home(t)`: membership then RUNNABLE, which the C does
-  under the home queue's lock (runqueue.lean, sched_enqueue).
+  under the home queue's lock (runqueue3.lean, sched_enqueue_lent).
 * `wakelist_drain()`: "any number of threads arrive on this CPU's
   queue", each by the wake CAS, a prepared context and the enqueue.
   The real drain moves threads that another CPU woke onto this CPU's
@@ -141,7 +144,7 @@ def blkOf (c : Expr) : Ref := Ref.at "blk" c
 
 /-- `sched_enqueue_home(t)`, abstracted: membership on this CPU's
 queue, then RUNNABLE. The C does this under the home queue's lock
-(scheduler/runqueue.lean). -/
+(scheduler/runqueue3.lean). -/
 def enqueue (t q : String) : Stmt :=
   .seq (.store (inqOf (.var t)) (.add (.var q) (.lit 1)))
        (.store (stateOf (.var t)) (.lit RUNNABLE))
@@ -192,6 +195,17 @@ def pick : Stmt :=
                   .skip))
           .skip)))))
 
+/-- `lw = sched_pick_limit(cur, idl, st)`: the worst level this pass
+may pick at (Linear PEB-726). A thread that stays runnable and is
+not idle gives its CPU up only to a thread of its own level or a
+better one; a thread that blocks, and the idle thread, to any. Here
+the call has NO instruction: the pick below is "any thread, or
+none", which every limit refines, so this program and its proofs
+are as they were. The real body (scheduler/runqueue3.lean, `limit`)
+stands in the call in scheduler/whole4.lean, the loop the kernel
+runs, where the pick's scan reads the limit. -/
+def limit : Stmt := .call "lw = sched_pick_limit(cur, idl, st)" .skip
+
 /-- The selection: round 0 is this CPU's pinned queue, round 1 its
 stealable queue, and, only when idle, rounds 2.. the other CPUs'
 stealable queues from the neighbour on. One pick per round until one
@@ -205,7 +219,7 @@ def select : Stmt :=
   (.seq (.assign "off" (.lit 1))
   (.seq (.assign "rnd" (.lit 0))
         (.«while» (.lt (.var "rnd") (.var "lim"))
-          (.seq (.ite (.eq (.var "next") cNONE) (.call "next = sched_pick(q)" pick) .skip)
+          (.seq (.ite (.eq (.var "next") cNONE) (.call "next = sched_pick(q, lw)" pick) .skip)
           (.seq (.assign "rnd" (.add (.var "rnd") (.lit 1)))
                 (.ite (.eq (.var "rnd") (.lit 1))
                   (.assign "q" (.var "me"))
@@ -242,6 +256,7 @@ def schedule (entry : Nat) : Stmt :=
   (.seq (.load "cur" (curOf (.var "me")))
   (.seq (.load "idl" (idleOf (.var "me")))
   (.seq (.call "wakelist_drain()" (drain entry))
+  (.seq limit
   (.seq select
   (.seq (.ite (.eq (.var "next") cNONE)
           (.seq (.assign "keep" (.lit 0))
@@ -261,7 +276,7 @@ def schedule (entry : Nat) : Stmt :=
           (.seq (.store (sliceOf (.var "me")) cSLICE)
           (.seq (.switch (.var "cur") (.var "next"))
                 (.call "sched_finish()" finish)))))))
-          .skip)))))))
+          .skip))))))))
 
 /-- The body of the forever loop: pick yield or block (idle never
 blocks; a blocker may record a sleep-queue lock), then schedule. -/

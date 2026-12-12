@@ -152,8 +152,9 @@ What it is on x86_64, since 2026-11-28 (PLAN.md, G8p, Part 2) and
 PEB-1129 (2026-12-01, constant-time lock-order lookup and removal of
 LOCKORDER_CHECK=0): INTR_OFF_MAX n = max (the longest stretch with no
 pass) (the longest head + a pass of the scheduler + the longest tail),
-11 113 steps at four CPUs, 1 293 + 9 597 + 223 (before PEB-1129,
-12 012). Theorems of the text the kernel runs: the pass
+11 138 steps at four CPUs, 1 293 + 9 622 + 223 (before the pick's
+limit, Linear PEB-726, 11 113; before PEB-1129, 12 012). Theorems of
+the text the kernel runs: the pass
 (scheduler/whole4_pass.lean: the loop whose enqueue reads a thread's
 level under the queue's lock, the checker inside it and inside the
 tenures it waits behind); in the head the callout lock's wait and

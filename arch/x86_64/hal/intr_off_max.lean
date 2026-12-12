@@ -463,23 +463,24 @@ theorem chain_bounded (n : Nat) (c : Shape) : c.cost Build.checked n ≤ INTR_OF
   chain_bounded_of Build.checked n c
 
 /-- The figure at four CPUs, in model steps and the checker's source
-steps: the pass is 9 597 of it, sixteen trips of the drain and the
-pick with the constant-time checker inside each queue operation and
+steps: the pass is 9 622 of it, sixteen trips of the drain, the
+pick's limit (25 of it since Linear PEB-726) and the pick with the constant-time checker inside each queue operation and
 inside every tenure waited behind (`pass_max_4`); the head 1 293,
 sleep_ticks behind four tenures of a callout lock, its admission 94 of
 that (`head_max_4`); the tail 223, the system call's, 122 of it the
-return to ring 3 with its callees counted. Before PEB-1129 (constant-
-time `core_class` and `mixed_check`) this was 12 012. Until L2
+return to ring 3 with its callees counted. Before the pick's limit
+(PEB-726) this was 11 113. Before PEB-1129 (constant-
+time `core_class` and `mixed_check`) it was 12 012. Until L2
 (2026-11-28) the figure here was 6 924, of the enqueue before
 2026-11-16 and of no checker, and was not a bound on what the kernel
 ran. Before X12a (i) it was 16 339 591, the callout lock's wait behind
 kicks 16 079 715 of that; before X12c 309 183; before X12b 260 915. No
 term has the number of callouts, threads, or adaptive lock classes. -/
-theorem intr_off_max_4 : INTR_OFF_MAX 4 = 11113 := by decide +kernel
+theorem intr_off_max_4 : INTR_OFF_MAX 4 = 11138 := by decide +kernel
 
 /-- Its terms at four CPUs: the pass, the largest; the head; the
 tail. -/
-theorem pass_max_4 : PASS_MAX 4 = 9597 := by decide +kernel
+theorem pass_max_4 : PASS_MAX 4 = 9622 := by decide +kernel
 theorem head_max_4 : HEAD_MAX 4 = 1293 := by decide +kernel
 theorem tail_max_is : TAIL_MAX = 223 := by decide +kernel
 theorem exit_max_is : (Head.exit).cost Build.checked 4 = 12 := by decide +kernel
@@ -517,7 +518,7 @@ theorem pass_of (B : Build) (hK : B.sched.OK) {n : Nat} {s : Sys n}
 /-- The kernel's pass is an expression in `n` and DRAIN_BATCH:
 the cap on threads is not in it. -/
 theorem pass_eq (n : Nat) (hn : 0 < n) : PASS_MAX n =
-    Scheduler.WakeBatch.DRAIN_BATCH * (60 + 93 * n) + 447 + 558 * n +
+    Scheduler.WakeBatch.DRAIN_BATCH * (60 + 93 * n) + 472 + 558 * n +
       Arch.FpuDefer.FPU_SYNC_MAX := by
   unfold PASS_MAX PASS_MAX_OF
   rw [show Scheduler.Whole4.SCHED_MAX_OF Build.checked.sched n = Scheduler.Whole4.SCHED_MAX_C n

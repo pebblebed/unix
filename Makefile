@@ -64,7 +64,6 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         threads/thread_alloc.o \
         threads/thread_alloc_unit.o \
         scheduler/wakelist.o \
-        scheduler/runqueue.o \
         scheduler/runqueue3.o \
         scheduler/ccb.o \
         scheduler/sleepq.o \
@@ -186,7 +185,7 @@ LOCKORDER_LDFLAGS := --wrap=adaptive_acquire --wrap=adaptive_release \
 LOCKORDER_GLOBAL := vm/kstack.o
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
-all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck diffcheck
+all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck bringupcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck diffcheck stressconst
 
 build/lockorder/vm/kstack.o: vm/kstack.o
 	@mkdir -p $(dir $@)
@@ -253,8 +252,8 @@ gen-threads: lean | gen-concurrency
 threads/thread.c threads/thread_life.c threads/thread_alloc.c: gen-threads ;
 
 gen-scheduler: lean | gen-threads
-	+$(GEN) -C scheduler wakelist.c runqueue.c runqueue3.c loop.c sleepq.c check
-scheduler/wakelist.c scheduler/runqueue.c scheduler/runqueue3.c scheduler/loop.c scheduler/sleepq.c: gen-scheduler ;
+	+$(GEN) -C scheduler wakelist.c runqueue3.c loop.c sleepq.c check
+scheduler/wakelist.c scheduler/runqueue3.c scheduler/loop.c scheduler/sleepq.c: gen-scheduler ;
 
 gen-lib: lean | gen-scheduler
 	+$(GEN) -C lib string.c check
@@ -328,6 +327,15 @@ census: guarantees
 stubcheck: build/kernel.elf | census
 	python3 -I tools/stubcheck.py --objdump $(OBJDUMP)
 
+# Every adaptive-lock site reachable before boot_cpu_unmasked = true
+# (tools/bringupcheck.py; Linear PEB-1122): pins the allow-listed
+# bring-up sites (with acquire counts and classes) and path functions
+# in build/kernel.elf, verifies console callbacks and the single
+# boot_cpu_unmasked writer, and runs its own doctored-input self-test.
+# Runs under NOCHECK=1 too.
+bringupcheck: build/kernel.elf | stubcheck
+	python3 -I tools/bringupcheck.py --objdump $(OBJDUMP)
+
 # Every masked caller of a core lock has a term of INTR_OFF_MAX
 # (tools/corelocksites.py; PLAN.md, G8p, Part 2): the default build
 # binds each caller of corelock_acquire, corelock_release and
@@ -338,7 +346,7 @@ stubcheck: build/kernel.elf | census
 # the link whose bound counts it, fails the build. It reads the
 # object code, so it runs under NOCHECK=1 too; after the stub check,
 # one line.
-corelocksites: build/kernel.elf | stubcheck
+corelocksites: build/kernel.elf | bringupcheck
 	python3 -I tools/corelocksites.py --objdump $(OBJDUMP)
 
 # Every adaptive lock is born by ADAPTIVE_INIT (tools/adaptiveinit.py;
@@ -407,6 +415,13 @@ bodycheck: guarantees | contractpin
 diffcheck: | bodycheck
 	python3 -I test/diff/test_filter.py
 
+# Kernel constants copied into user/t_tmpstress.c and
+# test/boot/tmpstress_rate.sh (PEB-1119): verified against the kernel
+# headers/sources and threads/thread_alloc_unit.c's _Static_asserts.
+# Pure Python, so NOCHECK=1 keeps it.
+stressconst: | diffcheck
+	python3 -I tools/stressconst.py
+
 # The user programs (user/Makefile), rebuilt on every make like the
 # generated C, and the initramfs that carries them (user/
 # initramfs.manifest, tools/mkinitrd.py): the multiboot module the
@@ -414,7 +429,7 @@ diffcheck: | bodycheck
 USER_PROGS := user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf \
               user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf user/bin/t_exec.elf user/bin/t_sigret.elf user/bin/t_region.elf user/bin/t_cap.elf user/bin/t_random.elf user/bin/x/ok user/bin/t_eventfd.elf user/bin/t_epoll.elf user/bin/t_net.elf user/bin/t_frames.elf \
               user/bin/t_gohello.elf user/bin/t_gotimers.elf user/bin/t_wait.elf user/bin/t_fusedev.elf user/bin/t_netsock.elf user/bin/t_fusehello.elf user/bin/t_fusebad.elf user/bin/t_fusehold.elf user/bin/gohello.elf user/bin/t_oom.elf user/bin/t_range.elf user/bin/t_unix.elf user/bin/t_unixname.elf user/bin/t_storm.elf user/bin/t_hold.elf user/bin/t_anon.elf user/bin/t_anonmem.elf user/bin/t_dontneed.elf user/bin/t_touch.elf user/bin/t_fixed.elf user/bin/t_initsig.elf \
-              user/bin/t_tmpfs.elf user/bin/t_tmpstress.elf user/bin/t_rdfault.elf user/bin/t_trim.elf user/bin/t_tmplink.elf user/bin/t_tmpmount.elf user/bin/t_exitwait.elf user/bin/t_orphanwait.elf user/bin/t_clonetid.elf user/bin/t_getcwd.elf user/bin/t_vmshare.elf user/bin/t_execrace.elf user/bin/t_udp.elf user/bin/t_requeue.elf user/bin/t_spread_c.elf user/bin/t_slice_c.elf
+              user/bin/t_tmpfs.elf user/bin/t_tmpstress.elf user/bin/t_rdfault.elf user/bin/t_trim.elf user/bin/t_tmplink.elf user/bin/t_tmpmount.elf user/bin/t_exitwait.elf user/bin/t_orphanwait.elf user/bin/t_clonetid.elf user/bin/t_getcwd.elf user/bin/t_vmshare.elf user/bin/t_execrace.elf user/bin/t_execimg.elf user/bin/t_udp.elf user/bin/t_requeue.elf user/bin/t_spread_c.elf user/bin/t_slice_c.elf
 # One sub-make for all of them (a target a program would start one
 # each under -j, side by side in one directory).
 user-progs: FORCE
@@ -459,4 +474,4 @@ clean:
 	$(MAKE) -C user clean
 
 FORCE:
-.PHONY: all run run-gui test disasm clean guarantees census stubcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck diffcheck lean user-progs $(GEN_DIRS) FORCE
+.PHONY: all run run-gui test disasm clean guarantees census stubcheck bringupcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck diffcheck stressconst lean user-progs $(GEN_DIRS) FORCE

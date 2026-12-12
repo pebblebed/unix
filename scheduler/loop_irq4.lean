@@ -22,7 +22,7 @@ clock beside the system (model/Pace.lean): `tick TS`.
 
 * The clock of CPU `c` counts the steps of the CPU `c` waits on
   (`Aw c`), from the last reset of its slice (the stores of
-  SLICE_TICKS in `schedule`, pcs 202 and 215). It may run faster,
+  SLICE_TICKS in `schedule`, pcs 217 and 230). It may run faster,
   never slower.
 * Once the clock has reached `TS`, the choice of `more` (pcs 21 and
   81) is 0: the CPU goes to its drain.
@@ -74,14 +74,14 @@ abbrev Clock (n : Nat) := Fin n → Nat
 /-- The choice that keeps a CPU at its thread's work. -/
 def atMore (p : Nat) : Prop := p = 21 ∨ p = 81
 /-- The stores that reset the slice. -/
-def atReset (p : Nat) : Prop := p = 202 ∨ p = 215
+def atReset (p : Nat) : Prop := p = 217 ∨ p = 230
 
 /-- The pcs the discipline names, against the program text. -/
 theorem tick_landmarks :
     prog[21]? = some (.choose "more" (.lit 2)) ∧ prog[81]? = some (.choose "more" (.lit 2)) ∧
     prog[22]? = some (.br (.eq (.var "more") (.lit 1)) 83) ∧
-    prog[202]? = some (.store (Ref.at "slice" (.var "me")) (.sym "SLICE_TICKS" 5)) ∧
-    prog[215]? = some (.store (Ref.at "slice" (.var "me")) (.sym "SLICE_TICKS" 5)) := by
+    prog[217]? = some (.store (Ref.at "slice" (.var "me")) (.sym "SLICE_TICKS" 5)) ∧
+    prog[230]? = some (.store (Ref.at "slice" (.var "me")) (.sym "SLICE_TICKS" 5)) := by
   rw [prog_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The tick, with timeslice `TS`: a clock that runs at least as fast
@@ -313,7 +313,7 @@ theorem aw_work (d k : Fin n) (h : ¬ (90 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 
 private def workStays (p : Nat) (i : Instr) : Bool :=
   i.plain && (i.succs p).all (fun q => decide (34 ≤ q) && decide (q ≤ 74))
 
-private theorem work_stays_tbl : allPcs prog 284
+private theorem work_stays_tbl : allPcs prog 299
     (fun p => !(decide (34 ≤ p) && decide (p ≤ 73))) workStays = true := by decide +kernel
 
 /-- `d`'s own steps in an arrival's enqueue: whole4_live's ranking of
@@ -338,7 +338,7 @@ theorem wrk_own_b (hr : Reach prog (init n) s) (d : Fin n) (v : Nat)
         ite_eq_right (by omega), ite_eq_left hpc]
     refine lt_both ?_
     omega
-  · obtain ⟨i, hi, chk⟩ := allPcs_get work_stays_tbl (show (s.cpu d).pc < 284 by omega) (by
+  · obtain ⟨i, hi, chk⟩ := allPcs_get work_stays_tbl (show (s.cpu d).pc < 299 by omega) (by
       simp; omega)
     simp only [workStays, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
     have hpc := chk.2 _ (step_pc_succs (v := v) hi chk.1)

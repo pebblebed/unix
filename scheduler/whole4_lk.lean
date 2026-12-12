@@ -5,7 +5,7 @@ import scheduler.whole4_lb
 # scheduler/whole4_lk.lean
 
 The WAKE'S HAND ESTABLISHED and the block, as cases of "every step
-keeps R" (Linear PEB-1171): the loop's pcs 25, 30, 31 and 274, at
+keeps R" (Linear PEB-1171): the loop's pcs 25, 30, 31 and 289, at
 each of which a seat of the related state takes runqueue3's own
 steps, one of them the same store as the loop's. The wake lists
 (pcs 78, 91, 94) are not here, nor the theorem over reachable
@@ -30,7 +30,7 @@ THIS FILE.
     R_b31    the base's store of `prio[t]`: the seat makes the same
              store at 13 and walks 14, 15, 17, 63 to parked
              (`prio_walk`). R's `WakeHand.hand` holds from here.
-    R_b274   the block's store of `state[p]`, BLOCKED: the seat
+    R_b289   the block's store of `state[p]`, BLOCKED: the seat
              that runs the thread switched from (not NONE, not the
              idle thread) chooses the block in runqueue3's test,
              makes the same store at 57 and walks to rest
@@ -62,7 +62,7 @@ is what the woken thread is at that pc. The wake lists' half and
 
 ## The store
 
-At 25, 31 and 274 the loop writes a word of runqueue3's vocabulary
+At 25, 31 and 289 the loop writes a word of runqueue3's vocabulary
 and the related state must write the same. The loop's step is read
 off the viewed store (scheduler/whole4_lv.lean, `loop_view_reach`),
 the seat's off the walk's lemma, and the two are one `Store.set`
@@ -95,7 +95,7 @@ theorem wake_walk {N : Nat} (S : Sys N) (i : Fin N) (hp : (S.cpu i).pc = 0) (u :
   have h1 : step RunQueue3.prog S i 0 =
       { S with cpu := upd S.cpu i (walkC (S.cpu i) 1 (S.cpu i).l) } := by
     have := seated_step S i (S.cpu i) (walkC (S.cpu i) 1 (S.cpu i).l) 0
-      (ins := .br .tt 190) (by rw [hp, RunQueue3.prog_eq]; rfl) rfl
+      (ins := .br .tt 191) (by rw [hp, RunQueue3.prog_eq]; rfl) rfl
       (by simp [execInstr, Cond.eval, walkC, hp])
     rw [upd_eq_self] at this; exact this
   have h2 := seated_step S i (walkC (S.cpu i) 1 (S.cpu i).l)
@@ -164,13 +164,14 @@ theorem prio_walk {N : Nat} (S : Sys N) (i : Fin N) (hp : (S.cpu i).pc = 13) :
   rw [h2, h3, h4]; exact h5
 
 /-- A seat running a thread through the block: 51, 52 (choosing
-it), 53, 56, 57 (the BLOCKED store), 58, 59, 61, 63, 151, 189, to
-rest. -/
+it), 53, 56, 57 (the BLOCKED store), 58, 59, 61, 63, 151, 189 (the
+test's choice of a pick's limit, here 0), 190, to rest. -/
 theorem block_walk {N : Nat} (S : Sys N) (i : Fin N) (hp : (S.cpu i).pc = 51) :
-    stepsK RunQueue3.prog i S [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0] =
+    stepsK RunQueue3.prog i S [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] =
       { S with
         g := S.g.set "state" ((S.cpu i).l "t") 0
-        cpu := (upd S.cpu i (walkC (S.cpu i) 0 (upd (upd (S.cpu i).l "b" 1) "mode" 0))) } := by
+        cpu := (upd S.cpu i
+          (walkC (S.cpu i) 0 (upd (upd (upd (S.cpu i).l "b" 1) "mode" 0) "lw" 0))) } := by
   have h1 : step RunQueue3.prog S i 0 =
       { S with cpu := upd S.cpu i (walkC (S.cpu i) 52 (S.cpu i).l) } := by
     have := seated_step S i (S.cpu i) (walkC (S.cpu i) 52 (S.cpu i).l) 0
@@ -219,10 +220,15 @@ theorem block_walk {N : Nat} (S : Sys N) (i : Fin N) (hp : (S.cpu i).pc = 51) :
     (by rw [RunQueue3.prog_eq]; rfl) rfl (by simp [execInstr, Cond.eval, Expr.eval, walkC])
   have h11 := seated_step { S with g := S.g.set "state" ((S.cpu i).l "t") 0 } i
     (walkC (S.cpu i) 189 (upd (upd (S.cpu i).l "b" 1) "mode" 0))
-    (walkC (S.cpu i) 0 (upd (upd (S.cpu i).l "b" 1) "mode" 0)) 0
+    (walkC (S.cpu i) 190 (upd (upd (upd (S.cpu i).l "b" 1) "mode" 0) "lw" 0)) 0
+    (ins := .choose "lw" (.lit 4))
+    (by rw [RunQueue3.prog_eq]; rfl) rfl (by simp [execInstr, Expr.eval, walkC])
+  have h12 := seated_step { S with g := S.g.set "state" ((S.cpu i).l "t") 0 } i
+    (walkC (S.cpu i) 190 (upd (upd (upd (S.cpu i).l "b" 1) "mode" 0) "lw" 0))
+    (walkC (S.cpu i) 0 (upd (upd (upd (S.cpu i).l "b" 1) "mode" 0) "lw" 0)) 0
     (ins := .jmp 0) (by rw [RunQueue3.prog_eq]; rfl) rfl (by simp [execInstr, walkC])
   simp only [stepsK_cons, stepsK_nil, h1, h2, h3, h4, h5]
-  rw [h6, h7, h8, h9, h10]; exact h11
+  rw [h6, h7, h8, h9, h10, h11]; exact h12
 
 /-! ## A worker's seat off its rest owns the thread -/
 
@@ -528,13 +534,13 @@ theorem R_b25 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n 
         | omega
         | exact absurd (by rw [← hold]; exact a4 hpc) hwin
 
-/-! ## The block: 274 -/
+/-! ## The block: 289 -/
 
-/-- 274, the block's BLOCKED store: the seat that runs the thread
+/-- 289, the block's BLOCKED store: the seat that runs the thread
 switched from makes runqueue3's same store and walks to rest. -/
-theorem R_b274 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
+theorem R_b289 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
-    (v : Nat) (hp : (x.p.cpu k).pc = 274) :
+    (v : Nat) (hp : (x.p.cpu k).pc = 289) :
     ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
   obtain ⟨b, hb⟩ := h.loop k
   have ent := ent_jreach hr k
@@ -558,7 +564,7 @@ theorem R_b274 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
     rw [hp, prog_eq]; rfl
   have hc := step_cpu (v := v) hi rfl
   have hid : ((step prog x.p k v).cpu k).id = (x.p.cpu k).id := by rw [hc, exec_id]
-  have hpc : ((step prog x.p k v).cpu k).pc = 275 := by rw [hc]; simp [execInstr, hp]
+  have hpc : ((step prog x.p k v).cpu k).pc = 290 := by rw [hc]; simp [execInstr, hp]
   have hnext : ∀ z, (step prog x.p k v).g "next" z = x.p.g "next" z := fun z => by
     rw [step_plain hi rfl]; simp [execInstr]
   have hv := loop_view_reach hn hr k v (by rw [hp]; decide)
@@ -566,7 +572,7 @@ theorem R_b274 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
     have e : (step prog (viewed x.p) k v).g = viewG (step prog x.p k v).g := by rw [hv]; rfl
     rw [step_plain (s := viewed x.p) hi rfl] at e
     rw [← e]; simp [execInstr, Ref.eval, Expr.eval, viewed]
-  refine ⟨stepsK RunQueue3.prog (nSeat b k) S [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  refine ⟨stepsK RunQueue3.prog (nSeat b k) S [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     inv_stepsK _ _ _ inv, ?_⟩
   rw [block_walk S (nSeat b k) npc]
   refine R_of_seats hr h k v b (by rw [hvg, ← h.store, nt, hpp])
@@ -607,8 +613,8 @@ theorem R_b274 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
 #guard_msgs in
 #print axioms R_b25
 
-/-- info: 'Scheduler.Whole4.R_b274' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Scheduler.Whole4.R_b289' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms R_b274
+#print axioms R_b289
 
 end Scheduler.Whole4

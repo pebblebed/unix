@@ -47,15 +47,15 @@ variable {n : Nat} {c : Sys n}
 
 /-- The thread whose context a CPU runs. -/
 def runQ (c : Cpu) : Nat :=
-  if (c.pc = 217 ∨ c.pc = 218) ∧ c.l "fresh" = 1 then c.l "t" else c.l "self"
+  if (c.pc = 232 ∨ c.pc = 233) ∧ c.l "fresh" = 1 then c.l "t" else c.l "self"
 
 /-- Chose `τ` and has not yet switched to it. -/
 def pickedQ (c : Cpu) (τ : Nat) : Prop :=
-  c.l "next" = τ ∧ ((148 ≤ c.pc ∧ c.pc ≤ 161) ∨ (181 ≤ c.pc ∧ c.pc ≤ 216))
+  c.l "next" = τ ∧ ((163 ≤ c.pc ∧ c.pc ≤ 176) ∨ (196 ≤ c.pc ∧ c.pc ≤ 231))
 
 /-- Switched away from `τ` and has not yet published it. -/
 def switchedQ (g : Store) (c : Cpu) (τ : Nat) : Prop :=
-  g "prev" c.id = τ ∧ 217 ≤ c.pc ∧ c.pc ≤ 274 ∧ ¬ (270 ≤ c.pc ∧ c.pc ≤ 272)
+  g "prev" c.id = τ ∧ 232 ≤ c.pc ∧ c.pc ≤ 289 ∧ ¬ (285 ≤ c.pc ∧ c.pc ≤ 287)
 
 /-- The three ways a CPU can own a RUNNING worker. -/
 def ownsQ (g : Store) (c : Cpu) (τ : Nat) : Prop :=
@@ -64,7 +64,7 @@ def ownsQ (g : Store) (c : Cpu) (τ : Nat) : Prop :=
 /-- An enqueue has linked `τ` and not yet stored its state. -/
 def linked (c : Cpu) (τ : Nat) : Prop :=
   c.l "et" = τ ∧ (c.pc = 66 ∨ (70 ≤ c.pc ∧ c.pc ≤ 72) ∨ c.pc = 126 ∨ (130 ≤ c.pc ∧ c.pc ≤ 132) ∨
-                  c.pc = 263 ∨ (267 ≤ c.pc ∧ c.pc ≤ 269))
+                  c.pc = 278 ∨ (282 ≤ c.pc ∧ c.pc ≤ 284))
 
 /-- Won the wake's compare-and-swap for `τ` and has not yet stored
 its state or exchanged it onto a list. -/
@@ -73,7 +73,7 @@ def wakingQ (c : Cpu) (τ : Nat) : Prop :=
 
 /-- Popped `τ` from a FIFO, not yet claimed. -/
 def popped (c : Cpu) (τ : Nat) : Prop :=
-  c.l "next" = τ ∧ τ ≠ 0 ∧ (174 ≤ c.pc ∧ c.pc ≤ 180)
+  c.l "next" = τ ∧ τ ≠ 0 ∧ (189 ≤ c.pc ∧ c.pc ≤ 195)
 
 /-- About to link `τ` to `b` on a wake list. -/
 def linkTo (c : Cpu) (τ b : Nat) : Prop := (c.l "t" = τ ∧ c.pc = 79) ∧ c.l "wp" = b
@@ -94,18 +94,18 @@ def WSucc (s : Sys n) (a b : Nat) : Prop :=
 
 /-- Whole3's roles' pcs and this program's, through `phi`. -/
 def PhiRoles (p : Nat) : Prop :=
-    (phi p = 193 ↔ p = 217) ∧ (phi p = 194 ↔ p = 218) ∧ (phi p = 192 ↔ p = 216) ∧
+    (phi p = 193 ↔ p = 232) ∧ (phi p = 194 ↔ p = 233) ∧ (phi p = 192 ↔ p = 231) ∧
     (phi p = 66 ↔ p = 79) ∧ (phi p = 26 ↔ p = 26) ∧
     (((124 ≤ phi p ∧ phi p ≤ 137) ∨ (157 ≤ phi p ∧ phi p ≤ 192)) ↔
-      ((148 ≤ p ∧ p ≤ 161) ∨ (181 ≤ p ∧ p ≤ 216))) ∧
+      ((163 ≤ p ∧ p ≤ 176) ∨ (196 ≤ p ∧ p ≤ 231))) ∧
     ((193 ≤ phi p ∧ phi p ≤ 239 ∧ ¬ (235 ≤ phi p ∧ phi p ≤ 237)) ↔
-      (217 ≤ p ∧ p ≤ 274 ∧ ¬ (270 ≤ p ∧ p ≤ 272))) ∧
+      (232 ≤ p ∧ p ≤ 289 ∧ ¬ (285 ≤ p ∧ p ≤ 287))) ∧
     ((4 ≤ phi p ↔ 4 ≤ p) ∧ (6 ≤ phi p ↔ 6 ≤ p)) ∧
-    ((150 ≤ phi p ∧ phi p ≤ 156) ↔ (174 ≤ p ∧ p ≤ 180)) ∧
+    ((150 ≤ phi p ∧ phi p ≤ 156) ↔ (189 ≤ p ∧ p ≤ 195)) ∧
     ((phi p = 52 ∨ (56 ≤ phi p ∧ phi p ≤ 59) ∨ phi p = 101 ∨ (105 ≤ phi p ∧ phi p ≤ 108) ∨
         phi p = 227 ∨ (231 ≤ phi p ∧ phi p ≤ 234)) ↔
-      (p = 66 ∨ (70 ≤ p ∧ p ≤ 72) ∨ p = 126 ∨ (130 ≤ p ∧ p ≤ 132) ∨ p = 263 ∨
-        (267 ≤ p ∧ p ≤ 269))) ∧
+      (p = 66 ∨ (70 ≤ p ∧ p ≤ 72) ∨ p = 126 ∨ (130 ≤ p ∧ p ≤ 132) ∨ p = 278 ∨
+        (282 ≤ p ∧ p ≤ 284))) ∧
     (((27 ≤ phi p ∧ phi p ≤ 59) ∨ (63 ≤ phi p ∧ phi p ≤ 65)) ↔
       ((27 ≤ p ∧ p ≤ 72) ∨ (76 ≤ p ∧ p ≤ 78))) ∧
     ((phi p = 71 ∨ phi p = 74) ↔ (p = 84 ∨ p = 87)) ∧
@@ -117,12 +117,12 @@ set_option synthInstance.maxSize 4096 in
 instance (p : Nat) : Decidable (PhiRoles p) := by unfold PhiRoles; infer_instance
 
 set_option maxRecDepth 100000 in
-private theorem phi_roles_tbl : ∀ p : Fin 284, PhiRoles p.val := by decide +kernel
+private theorem phi_roles_tbl : ∀ p : Fin 299, PhiRoles p.val := by decide +kernel
 
 theorem phi_roles (p : Nat) : PhiRoles p := by
-  by_cases h : p < 284
+  by_cases h : p < 299
   · exact phi_roles_tbl ⟨p, h⟩
-  · have e : phi p = p - 35 := phi_big (by omega)
+  · have e : phi p = p - 50 := phi_big (by omega)
     unfold PhiRoles; rw [e]; omega
 
 variable {a : Sys n}
@@ -197,7 +197,7 @@ theorem current_running (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n
 
 /-- Preemption is off (count exactly 1) at the switch. -/
 theorem preempt_one_at_switch (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c)
-    (k : Fin n) (hpc : (c.cpu k).pc = 216) : c.g "pcount" k.val = 1 := by
+    (k : Fin n) (hpc : (c.cpu k).pc = 231) : c.g "pcount" k.val = 1 := by
   obtain ⟨a, ha, he⟩ := refines h
   have := Whole3.preempt_one_at_switch hn ha k (by rw [pc_eq he k, hpc]; rfl)
   rwa [word_eq he "pcount" (by decide)] at this

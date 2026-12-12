@@ -6,14 +6,14 @@ import scheduler.whole4_lx
 
 The ENTRIES of the loop's four stretches as cases of "every step
 keeps R" (Linear PEB-1171): seven of scheduler/whole4_lf.lean's
-twenty-three boundary pcs. The other sixteen, 25, 31, 274 and the
+twenty-three boundary pcs. The other sixteen, 25, 31, 289 and the
 wake lists are not here, and NO REACHABLE-STATE THEOREM OF THE
 LISTS FOLLOWS FROM THIS FILE.
 
-    R_pick_enter     152  to 153, or past the pick to 185
+    R_pick_enter     167  to 168, or past the pick to 200
     R_arrive_enter   38, 39  to 40
     R_drain_enter    98, 99  to 100
-    R_yield_enter    235, 236  to 237
+    R_yield_enter    250, 251  to 252
 
 each of a reachable state `x` related by R to a state `S` having
 runqueue3's invariant, giving such a state after the step.
@@ -49,10 +49,10 @@ move before them: a parked seat HANDS its thread to a seat at rest
 
 Which seat, and why it is where the walk starts:
 
-  - THE PICK (152): the CPU's other seat. The step goes into the
+  - THE PICK (167): the CPU's other seat. The step goes into the
     pick only with `next = NONE` (the instruction's own test), and
     R's `oNext` then has the seat at rest. With a thread already
-    found the step goes to 185 and `S` is as it was.
+    found the step goes to 200 and `S` is as it was.
   - THE ARRIVAL (38, 39) and THE DRAIN (98, 99): the CPU's other
     seat, at rest (`oRest`), TAKES the thread `et` from the
     WORKER's seat, which R's `WakeHand.hand` and `.drain` have
@@ -60,7 +60,7 @@ Which seat, and why it is where the walk starts:
     (`inWakeHand` is false from 40 and from 100). The waker's
     hand is established at 25 (scheduler/whole4_lk.lean), a
     drain's at 91 (scheduler/whole4_lg.lean).
-  - THE YIELD (235, 236): the CPU's other seat, which R's `oYield`
+  - THE YIELD (250, 251): the CPU's other seat, which R's `oYield`
     has holding `prev[k]`. That thread is not NONE
     (scheduler/whole4_lo.lean) and not the idle thread (below), so
     the seat RUNS it and can yield it.
@@ -68,17 +68,17 @@ Which seat, and why it is where the walk starts:
 ## Three facts of the loop's locals
 
 `ent_jreach`, of every reachable state of the two together, by a
-table decided of the loop's listing and six edges (28, 34, 192,
-216, 226, 231):
+table decided of the loop's listing and six edges (28, 34, 207,
+231, 241, 246):
 
     35..39     et = t        (34 assigns it; the arrival's)
-    232..236   et = p        (231 assigns it; the yield's)
-    229..275   p ≠ idl       (the finish's test at 226 failed)
-    227        p = idl       (it passed)
-    193..206   next = NONE   (the test at 192 found none picked)
+    247..251   et = p        (246 assigns it; the yield's)
+    244..290   p ≠ idl       (the finish's test at 241 failed)
+    242        p = idl       (it passed)
+    208..221   next = NONE   (the test at 207 found none picked)
 
-The last two are not used here; they are for the boundary pcs 227
-and 206 (scheduler/whole4_lb.lean).
+The last two are not used here; they are for the boundary pcs 242
+and 221 (scheduler/whole4_lb.lean).
 -/
 
 set_option warningAsError true
@@ -101,7 +101,7 @@ theorem walk0_19 {N : Nat} (S : Sys N) (i : Fin N) (hp : (S.cpu i).pc = 0) :
   have h1 : step RunQueue3.prog S i 0 =
       { S with cpu := upd S.cpu i (walkC (S.cpu i) 1 (S.cpu i).l) } := by
     have := seated_step S i (S.cpu i) (walkC (S.cpu i) 1 (S.cpu i).l) 0
-      (ins := .br .tt 190) (by rw [hp, RunQueue3.prog_eq]; rfl) rfl
+      (ins := .br .tt 191) (by rw [hp, RunQueue3.prog_eq]; rfl) rfl
       (by simp [execInstr, Cond.eval, walkC, hp])
     rw [upd_eq_self] at this; exact this
   have h2 := seated_step S i (walkC (S.cpu i) 1 (S.cpu i).l)
@@ -239,14 +239,14 @@ theorem seat_hand_to_enq {N : Nat} {S : Sys N} (inv : RunQueue3.InvL S) (a b : F
 /-! ## Three facts of the loop's locals at the enqueues' entries -/
 
 def eT (p : Nat) : Bool := 35 ≤ p && p ≤ 39
-def eP (p : Nat) : Bool := 232 ≤ p && p ≤ 236
-def eN (p : Nat) : Bool := 229 ≤ p && p ≤ 275
-def eI (p : Nat) : Bool := p == 227
-def eK (p : Nat) : Bool := 193 ≤ p && p ≤ 206
+def eP (p : Nat) : Bool := 247 ≤ p && p ≤ 251
+def eN (p : Nat) : Bool := 244 ≤ p && p ≤ 290
+def eI (p : Nat) : Bool := p == 242
+def eK (p : Nat) : Bool := 208 ≤ p && p ≤ 221
 
 /-- The arrival's `et` is the wake's thread up to its enqueue; the
 yield's is the thread switched from; and past the finish's test
-that thread is not the idle thread (at 227 it is); and from the
+that thread is not the idle thread (at 242 it is); and from the
 test that no thread was picked to the choice of the idle thread,
 `next` is NONE. -/
 structure EntCpu (c : Cpu) : Prop where
@@ -266,7 +266,7 @@ private def entChk (p : Nat) (i : Instr) : Bool :=
     (!eK q || (eK p && i.def? != some "next")))
 
 private theorem ent_tbl :
-    allPcs prog 284 (fun p => p == 28 || p == 34 || p == 192 || p == 216 || p == 226 || p == 231) entChk =
+    allPcs prog 299 (fun p => p == 28 || p == 34 || p == 207 || p == 231 || p == 241 || p == 246) entChk =
       true := by decide +kernel
 
 local macro "ent_edge " hc:ident : tactic => `(tactic|
@@ -277,10 +277,10 @@ local macro "ent_edge " hc:ident : tactic => `(tactic|
 
 private theorem ent_self {s : Sys n} (k : Fin n) (h : EntCpu (s.cpu k)) (hs : SavedAt s)
     (v : Nat) : EntCpu ((step prog s k v).cpu k) := by
-  by_cases bound : (s.cpu k).pc < 284
-  · by_cases h216 : (s.cpu k).pc = 216
+  by_cases bound : (s.cpu k).pc < 299
+  · by_cases h231 : (s.cpu k).pc = 231
     · have hsw : prog[(s.cpu k).pc]? = some (.switch (.var "cur") (.var "next")) := by
-        rw [h216]; exact entry_is.1
+        rw [h231]; exact entry_is.1
       have hpc : ((step prog s k v).cpu k).pc = 0 ∨ ((step prog s k v).cpu k).pc = ENTRY := by
         have := savedAt_step hs k v ((s.cpu k).l "next")
         simpa [step, hsw, Expr.eval] using this
@@ -296,24 +296,24 @@ private theorem ent_self {s : Sys n} (k : Fin n) (h : EntCpu (s.cpu k)) (hs : Sa
         rw [h34, prog_eq]; rfl
       have hc := step_cpu (v := v) hi rfl
       ent_edge hc
-    by_cases h231 : (s.cpu k).pc = 231
+    by_cases h246 : (s.cpu k).pc = 246
     · have hi : prog[(s.cpu k).pc]? = some (.assign "et" (.var "p")) := by
-        rw [h231, prog_eq]; rfl
+        rw [h246, prog_eq]; rfl
       have hc := step_cpu (v := v) hi rfl
-      have := h.pn (by rw [h231]; decide)
+      have := h.pn (by rw [h246]; decide)
       ent_edge hc
-    by_cases h226 : (s.cpu k).pc = 226
-    · have hi : prog[(s.cpu k).pc]? = some (.br (.eq (.var "p") (.var "idl")) 229) := by
-        rw [h226, prog_eq]; rfl
+    by_cases h241 : (s.cpu k).pc = 241
+    · have hi : prog[(s.cpu k).pc]? = some (.br (.eq (.var "p") (.var "idl")) 244) := by
+        rw [h241, prog_eq]; rfl
       have hc := step_cpu (v := v) hi rfl
       by_cases e : (s.cpu k).l "p" = (s.cpu k).l "idl" <;> ent_edge hc
-    by_cases h192 : (s.cpu k).pc = 192
+    by_cases h207 : (s.cpu k).pc = 207
     · have hi : prog[(s.cpu k).pc]? =
-          some (.br (.eq (.var "next") (.sym "THREAD_NONE" 0)) 209) := by
-        rw [h192, prog_eq]; rfl
+          some (.br (.eq (.var "next") (.sym "THREAD_NONE" 0)) 224) := by
+        rw [h207, prog_eq]; rfl
       have hc := step_cpu (v := v) hi rfl
       by_cases e : (s.cpu k).l "next" = 0 <;> ent_edge hc
-    obtain ⟨i, hi, chk⟩ := allPcs_get ent_tbl bound (by simp [h216, h28, h34, h231, h226, h192])
+    obtain ⟨i, hi, chk⟩ := allPcs_get ent_tbl bound (by simp [h231, h28, h34, h246, h241, h207])
     simp only [entChk, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
       bne_iff_ne, ne_eq] at chk
     obtain ⟨pl, hall⟩ := chk
@@ -370,19 +370,19 @@ theorem ent_jreach {x : Joint n m} (h : JReach x) : ∀ k, EntCpu (x.p.cpu k) :=
 
 /-! ## The pick's entry -/
 
-/-- **The step into the pick keeps R**: at pc 152 with no thread
+/-- **The step into the pick keeps R**: at pc 167 with no thread
 found yet the picking seat, at rest, is brought to runqueue3's 19
 with the loop's locals; with a thread found the loop goes round and
 the related state is as it was. -/
 theorem R_pick_enter {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
-    (v : Nat) (hp : (x.p.cpu k).pc = 152) :
+    (v : Nat) (hp : (x.p.cpu k).pc = 167) :
     ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
   obtain ⟨b, hb⟩ := h.loop k
   have hO := hb.oNext (Or.inl ⟨by omega, by omega⟩)
   have hN := hb.nCur (Or.inl (by omega))
   have hi : prog[(x.p.cpu k).pc]? =
-      some (.br (.eq (.var "next") (.sym "THREAD_NONE" 0)) 185) := by rw [hp, prog_eq]; rfl
+      some (.br (.eq (.var "next") (.sym "THREAD_NONE" 0)) 200) := by rw [hp, prog_eq]; rfl
   have hc : (step prog x.p k v).cpu k = _ := step_cpu (v := v) hi rfl
   have hgE : (step prog x.p k v).g = x.p.g := by rw [step_plain hi rfl]; rfl
   have hid : ((step prog x.p k v).cpu k).id = (x.p.cpu k).id := by rw [hc, exec_id]
@@ -390,7 +390,7 @@ theorem R_pick_enter {Wk : Nat → Prop} {x : Joint n m}
   have hkeep : ∀ τ, inWakeHand (x.p.cpu k) τ → inWakeHand ((step prog x.p k v).cpu k) τ :=
     fun τ hτ => by unfold inWakeHand at hτ; omega
   by_cases h0 : (x.p.cpu k).l "next" = 0
-  · have hpc : ((step prog x.p k v).cpu k).pc = 153 := by
+  · have hpc : ((step prog x.p k v).cpu k).pc = 168 := by
       rw [hc]; simp [execInstr, Cond.eval, Expr.eval, h0, hp]
     have hrest : (S.cpu (oSeat b k)).pc = 0 := by
       have : Holds (x.p.cpu k).id 0 (S.cpu (oSeat b k)) := by rw [← h0]; exact hO
@@ -413,7 +413,7 @@ theorem R_pick_enter {Wk : Nat → Prop} {x : Joint n m}
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
-  · have hpc : ((step prog x.p k v).cpu k).pc = 185 := by
+  · have hpc : ((step prog x.p k v).cpu k).pc = 200 := by
       rw [hc]; simp [execInstr, Cond.eval, Expr.eval, h0, hp]
     refine ⟨S, inv, ?_⟩
     refine R_of_seats hr h k v b (by rw [hgE]; exact h.store) (fun c _ _ => rfl)
@@ -442,11 +442,11 @@ theorem R_pick_enter {Wk : Nat → Prop} {x : Joint n m}
 the CPU's own words and neither `et` nor `t`, and going to the
 enqueue's first pc. -/
 private theorem entry_tbl :
-    allPcs prog 284
-      (fun p => !(p == 38 || p == 39 || p == 98 || p == 99 || p == 235 || p == 236))
+    allPcs prog 299
+      (fun p => !(p == 38 || p == 39 || p == 98 || p == 99 || p == 250 || p == 251))
       (fun p i => i.plain && i.keepsW "current" && i.keepsW "prev" && i.keepsW "next" &&
         i.def? != some "et" && i.def? != some "t" &&
-        (i.succs p).all (fun q => q == (if p ≤ 39 then 40 else if p ≤ 99 then 100 else 237))) =
+        (i.succs p).all (fun q => q == (if p ≤ 39 then 40 else if p ≤ 99 then 100 else 252))) =
       true := by decide +kernel
 
 /-- **The step into the arrival's enqueue keeps R**: the worker's
@@ -470,7 +470,7 @@ theorem R_arrive_enter (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x :
     (h.hands k w).hand ⟨Or.inl ⟨by omega, by omega⟩, by rw [hw, hett]⟩
   obtain ⟨tpc, tmode, tt⟩ := hP
   have hOr : (S.cpu (oSeat b k)).pc = 0 := hb.oRest (by omega)
-  obtain ⟨i, hi, chk⟩ := allPcs_get entry_tbl (by omega : (x.p.cpu k).pc < 284)
+  obtain ⟨i, hi, chk⟩ := allPcs_get entry_tbl (by omega : (x.p.cpu k).pc < 299)
     (by rcases hp with e | e <;> rw [e] <;> decide)
   simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at chk
   obtain ⟨⟨⟨⟨⟨⟨pl, kc⟩, kp⟩, kn⟩, de⟩, dt⟩, hsucc⟩ := chk
@@ -536,7 +536,7 @@ theorem R_drain_enter (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : 
     (h.hands k w).drain (Or.inr ⟨by omega, by omega, hw.symm⟩)
   obtain ⟨tpc, tmode, tt⟩ := hP
   have hOr : (S.cpu (oSeat b k)).pc = 0 := hb.oRest (by omega)
-  obtain ⟨i, hi, chk⟩ := allPcs_get entry_tbl (by omega : (x.p.cpu k).pc < 284)
+  obtain ⟨i, hi, chk⟩ := allPcs_get entry_tbl (by omega : (x.p.cpu k).pc < 299)
     (by rcases hp with e | e <;> rw [e] <;> decide)
   simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at chk
   obtain ⟨⟨⟨⟨⟨⟨pl, kc⟩, kp⟩, kn⟩, de⟩, dt⟩, hsucc⟩ := chk
@@ -586,10 +586,10 @@ theorem R_drain_enter (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : 
 /-- **The step into the yield's enqueue keeps R**: the seat that
 runs the thread switched from yields in runqueue3's test and is
 brought to its 153 with the loop's locals. That thread is not the
-idle thread (the finish's test at 226) and not NONE. -/
+idle thread (the finish's test at 241) and not NONE. -/
 theorem R_yield_enter (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
-    (v : Nat) (hp : (x.p.cpu k).pc = 235 ∨ (x.p.cpu k).pc = 236) :
+    (v : Nat) (hp : (x.p.cpu k).pc = 250 ∨ (x.p.cpu k).pc = 251) :
     ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
   obtain ⟨b, hb⟩ := h.loop k
   have ent := ent_jreach hr k
@@ -614,11 +614,11 @@ theorem R_yield_enter (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : 
     have : Holds (x.p.cpu k).id (x.p.g "prev" (x.p.cpu k).id) (S.cpu (oSeat b k)) := hO
     unfold Holds at this; rw [ite_eq_right_of_eq_false _ _ (eq_false hne)] at this; exact this
   obtain ⟨opc, ot⟩ := hrun
-  obtain ⟨i, hi, chk⟩ := allPcs_get entry_tbl (by omega : (x.p.cpu k).pc < 284)
+  obtain ⟨i, hi, chk⟩ := allPcs_get entry_tbl (by omega : (x.p.cpu k).pc < 299)
     (by rcases hp with e | e <;> rw [e] <;> decide)
   simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at chk
   obtain ⟨⟨⟨⟨⟨⟨pl, kc⟩, kp⟩, kn⟩, de⟩, dt⟩, hsucc⟩ := chk
-  have hq : ((step prog x.p k v).cpu k).pc = 237 := by
+  have hq : ((step prog x.p k v).cpu k).pc = 252 := by
     have := hsucc _ (step_pc_succs (v := v) hi pl)
     rcases hp with e | e <;> simpa [e] using this
   have hid : ((step prog x.p k v).cpu k).id = (x.p.cpu k).id := by rw [step_cpu hi pl, exec_id]

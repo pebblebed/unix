@@ -60,7 +60,7 @@
 #define WANT 1000ul              /* ticks, every CPU's together, that are enough */
 #define TURN (1u << 10)          /* iterations between two reads of the clock */
 #define MEM_GETSCHED 0x89fa      /* files/mem.h */
-#define MEM_SCHED_WORDS 3
+#define MEM_SCHED_WORDS 4
 
 struct count { unsigned long w[MEM_SCHED_WORDS]; };
 static int fd = -1;
@@ -159,12 +159,15 @@ int main(void)
             k++;
         }
         unsigned long ticks = c1.w[0] - c0.w[0], below = c1.w[1] - c0.w[1], kept = c1.w[2] - c0.w[2];
-        printf("r: %d stretches, ticks %lu, a better level waiting at %lu, kept past a slice at %lu\n", k,
-               ticks, below, kept);
+        unsigned long worse = c1.w[3] - c0.w[3];
+        printf("r: %d stretches, ticks %lu, a better level waiting at %lu, kept past a slice at %lu, "
+               "passes that gave a cpu to a worse level %lu\n", k, ticks, below, kept, worse);
         printf("t: slice four spinners made each time: %d\n", made);
         printf("t: slice the control, %lu ticks came and a tenth were kept past a slice: %d\n", WANT,
                ticks >= WANT && 10 * kept >= ticks);
         printf("t: slice a better level waited at a tenth of the ticks or fewer: %d\n", 10 * below <= ticks);
+        printf("t: slice no pass gave a cpu to a worse level than the thread it took it from: %d\n",
+               worse == 0);
     }
     printf("t: done\n");
     fflush(stdout);

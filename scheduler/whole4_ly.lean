@@ -36,20 +36,20 @@ and `qof[τ] ≠ 0 → P τ`.
 Locals of the loop, `envW` (every other local, at every pc, U):
 
     t      S   29..39, 76..79     the woken thread, context made
-    et     S   35..73, 95..133, 232..270   an enqueue's thread
-    el     S   68..69, 128..129, 265..266  the tail it read
+    et     S   35..73, 95..133, 247..285   an enqueue's thread
+    el     S   68..69, 128..129, 280..281  the tail it read
     wp     S   79                 the wake list's old head
     wr     S   84..87             a drain's remainder
     wc     S   86, 88..138        a drain's cursor
     wn     W   91..93             its link, perhaps pending
            S   94..135            its link, not pending
-    next   S   148..206           the pick's thread
-           C   207..216           that, or the CPU's idle thread
-    nx     S   173..175           the pick's new head
-    cur    C   20..216            `current[k]`
-    p      C   223..227           `prev[k]`
-           S   229..274           that, known not the idle thread
-    n      C   225..275           `next[k]`
+    next   S   163..221           the pick's thread
+           C   222..231           that, or the CPU's idle thread
+    nx     S   188..190           the pick's new head
+    cur    C   20..231            `current[k]`
+    p      C   238..242           `prev[k]`
+           S   244..289           that, known not the idle thread
+    n      C   240..290           `next[k]`
 
 Locals of a lender, `envR`:
 
@@ -74,7 +74,7 @@ S from 94, and the lender writes `t` into a list word only at 130,
 
 ## The tables, and every edge taken by hand
 
-`tyW_tbl`: `tyChk envW` of all 284 pcs of the loop's listing but
+`tyW_tbl`: `tyChk envW` of all 299 pcs of the loop's listing but
 six. `tyR_tbl`: `tyChk envR` of every pc of the lender's path
 (3..6, 63..71, 74..149) but 88 and the four pcs no branch targets
 (78, 93, 102, 112, which `LPath` excludes). By hand:
@@ -84,11 +84,11 @@ six. `tyR_tbl`: `tyChk envR` of every pc of the lender's path
     loop 28    `ctxinit t`: the source; `src` types `t` after it
     loop 91    the drain's test of the link: not pending types
                `wn` S (the branch refines W)
-    loop 206   `next := idl`: `idl` is untyped; it is the CPU's
+    loop 221   `next := idl`: `idl` is untyped; it is the CPU's
                number plus one, a C value
-    loop 216   the switch: every local is another context's;
-               nothing is typed at 217 or at 0
-    loop 226   `p == idl`: not the idle thread types `p` S (the
+    loop 231   the switch: every local is another context's;
+               nothing is typed at 232 or at 0
+    loop 241   `p == idl`: not the idle thread types `p` S (the
                branch refines C)
     lender 87  the read under the lock: sets the clause `look`
                (at 88, `on ≠ 0 → P t`); the checker passes it, the
@@ -116,17 +116,17 @@ def LW : List String := ["t", "et", "el", "wp", "wr", "wc", "wn", "next", "nx", 
 def envW (p : Nat) (x : String) : Ty :=
   match x with
   | "t" => if rg 29 39 p || rg 76 79 p then .S else .U
-  | "et" => if rg 35 73 p || rg 95 133 p || rg 232 270 p then .S else .U
-  | "el" => if rg 68 69 p || rg 128 129 p || rg 265 266 p then .S else .U
+  | "et" => if rg 35 73 p || rg 95 133 p || rg 247 285 p then .S else .U
+  | "el" => if rg 68 69 p || rg 128 129 p || rg 280 281 p then .S else .U
   | "wp" => if p == 79 then .S else .U
   | "wr" => if rg 84 87 p then .S else .U
   | "wc" => if p == 86 || rg 88 138 p then .S else .U
   | "wn" => if rg 91 93 p then .W else if rg 94 135 p then .S else .U
-  | "next" => if rg 148 206 p then .S else if rg 207 216 p then .C else .U
-  | "nx" => if rg 173 175 p then .S else .U
-  | "cur" => if rg 20 216 p then .C else .U
-  | "p" => if rg 223 227 p then .C else if rg 229 274 p then .S else .U
-  | "n" => if rg 225 275 p then .C else .U
+  | "next" => if rg 163 221 p then .S else if rg 222 231 p then .C else .U
+  | "nx" => if rg 188 190 p then .S else .U
+  | "cur" => if rg 20 231 p then .C else .U
+  | "p" => if rg 238 242 p then .C else if rg 244 289 p then .S else .U
+  | "n" => if rg 240 290 p then .C else .U
   | _ => .U
 
 /-- A lender's tracked locals. -/
@@ -164,27 +164,27 @@ theorem envR_U {p : Nat} (hp : (LR.all fun y => envR p y == .U) = true) (y : Str
   · exact envR_out p y hy
 
 theorem envW_et {p : Nat}
-    (h : (35 ≤ p ∧ p ≤ 73) ∨ (95 ≤ p ∧ p ≤ 133) ∨ (232 ≤ p ∧ p ≤ 270)) : envW p "et" = .S := by
-  have : (rg 35 73 p || rg 95 133 p || rg 232 270 p) = true := by
+    (h : (35 ≤ p ∧ p ≤ 73) ∨ (95 ≤ p ∧ p ≤ 133) ∨ (247 ≤ p ∧ p ≤ 285)) : envW p "et" = .S := by
+  have : (rg 35 73 p || rg 95 133 p || rg 247 285 p) = true := by
     simp only [rg, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]; omega
   simp [envW, this]
 
-theorem envW_next {p : Nat} (h : 148 ≤ p ∧ p ≤ 206) : envW p "next" = .S := by
-  have : rg 148 206 p = true := by
+theorem envW_next {p : Nat} (h : 163 ≤ p ∧ p ≤ 221) : envW p "next" = .S := by
+  have : rg 163 221 p = true := by
     simp only [rg, Bool.and_eq_true, decide_eq_true_eq]; omega
   simp [envW, this]
 
-theorem envW_nextC {p : Nat} (h : 207 ≤ p ∧ p ≤ 216) : envW p "next" = .C := by
-  have h1 : rg 148 206 p = false := by
+theorem envW_nextC {p : Nat} (h : 222 ≤ p ∧ p ≤ 231) : envW p "next" = .C := by
+  have h1 : rg 163 221 p = false := by
     simp only [rg, Bool.and_eq_false_iff, decide_eq_false_iff_not]; omega
-  have h2 : rg 207 216 p = true := by
+  have h2 : rg 222 231 p = true := by
     simp only [rg, Bool.and_eq_true, decide_eq_true_eq]; omega
   simp [envW, h1, h2]
 
-theorem envW_p {p : Nat} (h : 229 ≤ p ∧ p ≤ 274) : envW p "p" = .S := by
-  have h1 : rg 223 227 p = false := by
+theorem envW_p {p : Nat} (h : 244 ≤ p ∧ p ≤ 289) : envW p "p" = .S := by
+  have h1 : rg 238 242 p = false := by
     simp only [rg, Bool.and_eq_false_iff, decide_eq_false_iff_not]; omega
-  have h2 : rg 229 274 p = true := by
+  have h2 : rg 244 289 p = true := by
     simp only [rg, Bool.and_eq_true, decide_eq_true_eq]; omega
   simp [envW, h1, h2]
 
@@ -210,9 +210,9 @@ theorem flow_keep {Γ : Nat → String → Ty} {L : List String}
 /-! ## The tables -/
 
 /-- The loop's pcs taken by hand. -/
-def wEdge : List Nat := [4, 28, 91, 206, 216, 226]
+def wEdge : List Nat := [4, 28, 91, 221, 231, 241]
 
-theorem tyW_tbl : allPcs prog 284 wEdge.contains (tyChk envW LW meR) = true := by decide +kernel
+theorem tyW_tbl : allPcs prog 299 wEdge.contains (tyChk envW LW meR) = true := by decide +kernel
 
 /-- The lender's pcs no branch targets. -/
 def rDead (p : Nat) : Bool := p == 78 || p == 93 || p == 102 || p == 112
@@ -250,7 +250,7 @@ private theorem wstep_main {Pp : Nat → Prop} (P0 : Pp 0) {s : Sys n} {k : Fin 
     (hs : SavedAt s) (v : Nat) (hsrc : (s.cpu k).pc = 28 → Pp ((s.cpu k).l "t")) :
     LocalsTyped Pp envW ((step prog s k v).cpu k) ∧ WordsTyped Pp (step prog s k v).g := by
   have ho := own k
-  by_cases bound : (s.cpu k).pc < 284
+  by_cases bound : (s.cpu k).pc < 299
   · by_cases ex : wEdge.contains (s.cpu k).pc = true
     · simp only [wEdge, List.contains_iff_mem, List.mem_cons, List.not_mem_nil, or_false] at ex
       have hl' : ∀ y, (envW (s.cpu k).pc y).holds Pp (s.cpu k).id ((s.cpu k).l y) := hl
@@ -295,7 +295,7 @@ private theorem wstep_main {Pp : Nat → Prop} (P0 : Pp 0) {s : Sys n} {k : Fin 
             · exact absurd h hc
           · exact flow_keep envW_out (p := 91) (q := 94) (skip := some "wn") (by decide) hl' y
               (fun h => e (Option.some.inj h).symm)
-      · -- 206: next := idl
+      · -- 221: next := idl
         rw [hp] at hl'
         have e1 := ho.idl (by rw [hp]; decide)
         step_simp hp prog_eq with [progL]
@@ -303,12 +303,12 @@ private theorem wstep_main {Pp : Nat → Prop} (P0 : Pp 0) {s : Sys n} {k : Fin 
         simp only [upd_same, upd_apply]
         by_cases e : y = "next"
         · subst e
-          have : envW (206 + 1) "next" = .C := by decide
+          have : envW (221 + 1) "next" = .C := by decide
           rw [this]; simp only [↓reduceIte]; exact Or.inr e1
         · simp only [e, ↓reduceIte]
-          exact flow_keep envW_out (p := 206) (q := 206 + 1) (skip := some "next") (by decide)
+          exact flow_keep envW_out (p := 221) (q := 221 + 1) (skip := some "next") (by decide)
             hl' y (fun h => e (Option.some.inj h).symm)
-      · -- 216: the switch
+      · -- 231: the switch
         have hsw : prog[(s.cpu k).pc]? = some (.switch (.var "cur") (.var "next")) := by
           rw [hp]; exact entry_is.1
         have hpc : ((step prog s k v).cpu k).pc = 0 ∨ ((step prog s k v).cpu k).pc = ENTRY := by
@@ -319,7 +319,7 @@ private theorem wstep_main {Pp : Nat → Prop} (P0 : Pp 0) {s : Sys n} {k : Fin 
         rcases hpc with e | e <;> rw [e]
         · rw [envW_U (p := 0) (by decide)]; trivial
         · rw [envW_U (p := ENTRY) (by decide)]; trivial
-      · -- 226: p == idl
+      · -- 241: p == idl
         rw [hp] at hl'
         have hpp := hl' "p"
         have e1 := ho.idl (by rw [hp]; decide)
@@ -328,18 +328,18 @@ private theorem wstep_main {Pp : Nat → Prop} (P0 : Pp 0) {s : Sys n} {k : Fin 
         simp only [upd_same]
         by_cases hc : (s.cpu k).l "p" = (s.cpu k).l "idl"
         · simp only [hc, beq_self_eq_true, ite_true]
-          exact flow_keep envW_out (p := 226) (q := 226 + 1) (skip := none) (by decide) hl' y
+          exact flow_keep envW_out (p := 241) (q := 241 + 1) (skip := none) (by decide) hl' y
             (by simp)
         · have hne : ((s.cpu k).l "p" == (s.cpu k).l "idl") = false := by simpa using hc
           simp only [hne, Bool.false_eq_true, ite_false]
           by_cases e : y = "p"
           · subst e
-            have : envW 229 "p" = .S := by decide
+            have : envW 244 "p" = .S := by decide
             rw [this]
             rcases hpp with h | h
             · exact h
             · exact absurd (h.trans e1.symm) hc
-          · exact flow_keep envW_out (p := 226) (q := 229) (skip := some "p") (by decide) hl' y
+          · exact flow_keep envW_out (p := 241) (q := 244) (skip := some "p") (by decide) hl' y
               (fun h => e (Option.some.inj h).symm)
     · obtain ⟨i, hi, chk⟩ := allPcs_get tyW_tbl bound (by simpa using ex)
       have pl : i.plain = true := by

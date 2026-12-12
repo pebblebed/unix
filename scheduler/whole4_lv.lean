@@ -36,9 +36,9 @@ no clause of it; keeping it out of the view is what lets the loop's
 writes to it be no change.
 
 That nobody modelled can see the word is decided, not prose:
-`need_resched_unread`, of all 284 instructions of the loop's
+`need_resched_unread`, of all 299 instructions of the loop's
 listing and all 190 of runqueue3's, none loads it, exchanges it,
-compares it or adds to it (the loop stores 0 at 201 and 214,
+compares it or adds to it (the loop stores 0 at 216 and 229,
 runqueue3 stores 1 at 72). The KERNEL does take the arm that ends
 at 72: `lend_changed` (concurrency/lend_prims.h) calls
 `sched_relevel(t, t == thread_self())`, and for the caller itself
@@ -57,12 +57,12 @@ has); it writes a word neither listing reads.
     lender_view      a lender's step, of the viewed store
     loop_view_step   the loop's step in a stretch (the three
                      enqueues to their release, the pick to its
-                     release) and at 25, 31 and 274, of the viewed
+                     release) and at 25, 31 and 289, of the viewed
                      store, IF the state word named is no idle
                      thread's
     loop_view_frame  every other step of the loop but the boot's
                      leaves the view (`loop_voc_tbl`, decided: off
-                     the stretches and 3, 25, 31, 274 the loop
+                     the stretches and 3, 25, 31, 289 the loop
                      writes no word of the vocabulary)
     loop_view_boot   the boot's write is to an idle thread's state
 
@@ -120,7 +120,7 @@ def unreadNR : Instr → Bool
 
 /-- **No instruction of either listing reads `need_resched`.** -/
 theorem need_resched_unread :
-    allPcs prog 284 (fun _ => false) (fun _ i => unreadNR i) = true ∧
+    allPcs prog 299 (fun _ => false) (fun _ i => unreadNR i) = true ∧
     allPcs RunQueue3.prog 190 (fun _ => false) (fun _ i => unreadNR i) = true :=
   ⟨by decide +kernel, by decide +kernel⟩
 
@@ -249,22 +249,22 @@ theorem lender_view (s : Sys m) (j : Fin m) (v : Nat) (hl : LPath (s.cpu j)) :
 /-- The loop's stretches: the three enqueues and the pick, each
 from its first instruction to its release. -/
 def inStretch (p : Nat) : Bool :=
-  (40 ≤ p && p ≤ 73) || (100 ≤ p && p ≤ 133) || (153 ≤ p && p ≤ 182) || (237 ≤ p && p ≤ 270)
+  (40 ≤ p && p ≤ 73) || (100 ≤ p && p ≤ 133) || (168 ≤ p && p ≤ 197) || (252 ≤ p && p ≤ 285)
 
 /-- The loop's pcs whose step the related state takes with it. -/
-def inStep (p : Nat) : Bool := inStretch p || p == 25 || p == 31 || p == 274
+def inStep (p : Nat) : Bool := inStretch p || p == 25 || p == 31 || p == 289
 
 /-- Off those and the boot's write, the loop writes no word of the
 vocabulary. -/
 theorem loop_voc_tbl :
-    allPcs prog 284 (fun p => inStep p || p == 3)
+    allPcs prog 299 (fun p => inStep p || p == 3)
       (fun _ i => match i.wref? with
         | some r => !viewW r.name
         | none => true) = true := by decide +kernel
 
 /-- At those, it names words of the vocabulary only. -/
 theorem loop_step_tbl :
-    allPcs prog 284 (fun p => !inStep p)
+    allPcs prog 299 (fun p => !inStep p)
       (fun _ i => match i.ref? with
         | some r => viewW r.name
         | none => true) = true := by decide +kernel
@@ -273,7 +273,7 @@ theorem loop_step_tbl :
 theorem loop_view_frame (s : Sys n) (k : Fin n) (v : Nat) (hp : inStep (s.cpu k).pc = false)
     (h3 : (s.cpu k).pc ≠ 3) : viewG (step prog s k v).g = viewG s.g := by
   refine view_frame s k v fun ins r h' hr => ?_
-  by_cases bound : (s.cpu k).pc < 284
+  by_cases bound : (s.cpu k).pc < 299
   · obtain ⟨i, hi, chk⟩ := allPcs_get loop_voc_tbl bound (by simp [hp, h3])
     rw [hi] at h'; cases h'
     rw [hr] at chk
@@ -288,7 +288,7 @@ theorem loop_view_boot (s : Sys n) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 3)
   step_simp hp prog_eq with [progL]
   exact viewG_drop (Or.inr ⟨rfl, hs⟩) _ _
 
-/-- **The loop's step in a stretch, or at 25, 31, 274, is the same
+/-- **The loop's step in a stretch, or at 25, 31, 289, is the same
 step of the viewed store**, if the state word it names, when it
 names one, is no idle thread's. -/
 theorem loop_view_step (s : Sys n) (k : Fin n) (v : Nat) (hp : inStep (s.cpu k).pc = true)
@@ -296,7 +296,7 @@ theorem loop_view_step (s : Sys n) (k : Fin n) (v : Nat) (hp : inStep (s.cpu k).
       ¬ Idle (r.eval (s.cpu k))) :
     step prog (viewed s) k v = viewed (step prog s k v) := by
   refine step_view s k v fun ins r h' hr => ?_
-  by_cases bound : (s.cpu k).pc < 284
+  by_cases bound : (s.cpu k).pc < 299
   · obtain ⟨i, hi, chk⟩ := allPcs_get loop_step_tbl bound (by simp [hp])
     have hid := hidle ins r h' hr
     rw [hi] at h'; cases h'
@@ -334,7 +334,7 @@ theorem loop_view_reach (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JR
       | exact het k (by omega)
       | exact hnx k (by omega)
       | exact hpv k (by omega)
-  · by_cases bound : (x.p.cpu k).pc < 284
+  · by_cases bound : (x.p.cpu k).pc < 299
     · obtain ⟨i, hi, chk⟩ := allPcs_get loop_off_state bound (by simpa using hs)
       rw [hi] at h'; cases h'
       exact absurd e (offW_ref chk hr)

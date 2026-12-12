@@ -18,7 +18,7 @@ ranking, with two changes.
 
 * loop_ipi4's three step lemmas for `KI` are stated there over the
   three facts they use of a state (`KFacts`: a CPU's id is its
-  index, a pusher's destination is below 4, a switch lands at 217;
+  index, a pusher's destination is below 4, a switch lands at 232;
   `ki_other_of`, `ki_out_of`, `ki_own_of`), with the loop alone's
   as corollaries. One text for both: the joined system has the
   three by another route (`jkfacts`: scheduler/whole4_ju.lean's

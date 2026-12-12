@@ -92,6 +92,11 @@ builds and post-link audits:
      instruction and symbol bindings).
    - `tools/stubcheck.py` against `tools/stubcheck.allow` (no interrupt
      stub or scheduler pass reaches an adaptive lock, block, or `files/`).
+   - `tools/bringupcheck.py` against `tools/bringupcheck.allow` (every
+     adaptive-lock site and intermediate path reachable from
+     `start_kernel` before `boot_cpu_unmasked = true` is pinned with
+     acquire counts and classes in `{frame, slab, kva}`, plus 8
+     doctored-input self-tests).
    - `tools/corelocksites.py` against `tools/corelocksites.allow`
      (every masked core-lock call site is accounted for in `INTR_OFF_MAX`).
    - `tools/adaptiveinit.py` (every `struct adaptive` object and member
@@ -341,6 +346,24 @@ Learned proving the scheduler with lenders beside it (2026-12-05,
   reachable state at the state stepped from; it need not carry
   that theorem's facts in its own invariant
   (`whole4_je.lean`, `stw_prog`, which reads `one_place_all`).
+
+- **Inserting instructions into a listing a family names by pc**
+  (2026-12-12, the pick's limit, fifteen instructions into
+  `scheduler/whole4.lean`; 110 modules). Write the map down as a
+  tool and port by it (`scheduler/whole4_shift.py`), then compile
+  module by module in import order and read each failure. What the
+  tool cannot know and compile does not always catch: a number
+  that is another program's pc (a lender's, runqueue3's enqueue's,
+  whole3's: the with-lenders family has two pc spaces in one
+  file); a pc that means "the first after X" and so stays; rank
+  constants and counts that are not pcs; the second number of
+  `a..b` and a number before a full stop (its first version
+  skipped both, in comments only). Put the new instructions where
+  no pc of an older program moves if you can: whole3 took a
+  `choose` in an existing slot and moved nothing. A side
+  invariant that gains a clause breaks every anonymous
+  constructor of it in the family; a new `choose` in a test
+  harness adds a step to every hand-written walk through it.
 
 What cost time:
 

@@ -30,7 +30,8 @@ while one is held nothing is taken but another of them, in their
 own order (by rank; sleepq instances by index). So a preemption's
 or a block's run-queue and sleep-queue locks do not count against
 what the preempted or blocking thread holds. No other class is
-exempt. Audited 2026-11-15 (scheduler/sleepq.c, runqueue.c,
+exempt. Audited 2026-11-15 (scheduler/sleepq.c, runqueue.c (its
+pop and pick are runqueue3.c's since Linear PEB-726),
 loop.c, concurrency/adaptive.c, turnstile.c, lend.c; since the
 lending switch of 2026-12-04 the lock and its turnstile are
 concurrency/gatelock2.c, "Lending", below): under sleepq

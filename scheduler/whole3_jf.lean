@@ -276,6 +276,18 @@ macro "jf_branch " hp:ident hc:ident : tactic =>
                         decide_true, decide_false, bne_self_eq_false, Bool.false_eq_true]
              jf_rest $hp))
 
+set_option hygiene false in
+/-- A branch on a conjunction, one way (the scan's test, since Linear
+PEB-726; scheduler/whole3_j.lean's `j2_branch2`). -/
+macro "jf_branch2 " hp:ident hc:ident hw:ident : tactic =>
+  `(tactic| (step_simp $hp prog_eq with [progL]
+             simp only [$hc:ident, $hw:ident, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false,
+                        decide_eq_true_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
+                        decide_true, decide_false, bne_self_eq_false, Bool.false_eq_true,
+                        Bool.and_true, Bool.and_false, Bool.true_and, Bool.false_and, and_true, and_false,
+                        true_and, false_and]
+             jf_rest $hp))
+
 /-! ## The steps that write a queue word -/
 
 theorem JQF.mk2 {Q Q' : Nat → List Nat} (h : JQF s Q F) (k : Fin n) (c' : Cpu) (g' : Store)
@@ -754,7 +766,9 @@ theorem JQF_step_P {Q : Nat → List Nat} (h : JQF s Q F) (k : Fin n) (v : Nat)
   · jf_local hp   -- 136
   · jf_local hp   -- 137
   · by_cases hc : (s.cpu k).l "pp" < 4   -- 138
-    · jf_branch hp hc
+    · by_cases hw : (s.cpu k).l "pp" < (s.cpu k).l "lw" + 1
+      · jf_branch2 hp hc hw
+      · jf_branch2 hp hc hw
     · jf_branch hp hc
   · jf_local hp   -- 139
   · jf_local hp   -- 140
@@ -768,7 +782,8 @@ theorem JQF_step_P {Q : Nat → List Nat} (h : JQF s Q F) (k : Fin n) (v : Nat)
   · jf_local hp   -- 146
   · by_cases hc : (s.cpu k).l "next" = 0   -- 147
     · jf_branch hp hc
-    · obtain ⟨_, hf2, hf3, hf4, hf5⟩ := ((h.cpu k).scan (by omega)).resolve_left hc
+    · obtain ⟨_, hf2, hf3, hf4, hf5⟩ :=
+        (((h.cpu k).scan (by omega)).resolve_right (fun hz => by have := hz.1; omega)).resolve_left hc
       jf_branch hp hc
   · jf_local hp   -- 148
   · exact h.popStep k v hp   -- 149

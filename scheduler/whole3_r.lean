@@ -1191,29 +1191,68 @@ theorem ans_stateC (he : E c a) (hO : O c a) (hJ : JQ c Q) (hS : S c a L) (h2 : 
       (step_word_frame hA (fun r hr => by simp [Instr.wref?] at hr; subst hr; decide)) hpop hL
   · exact hLQ.frame hpop hlb hL
 
-/-- The pick's `next = THREAD_NONE` is the abstract pick's, and the
-scan begins: from here the real `next` is the cursor. -/
-theorem ans_119 (he : E c a) (hO : O c a) (hS : S c a L) (h2 : J2 c a Q L) (hLQ : LQ c Q L)
-    (hq : Qrel c k Q Q') (hl : Lrel c k L L') (hp : (c.cpu k).pc = 137) : Ans c a k v Q' L' := by
+/-- The step at the scan's door, on the relation. Since Linear
+PEB-726 the real instruction there chooses the pick's limit, a local
+the abstract program has not, and clears nothing; the abstract one
+is its pick's `next = THREAD_NONE`. They answer each other: from
+this pc on the mask holds the real `next` at 0. In a lemma of its
+own for scheduler/whole3_rf.lean, which takes the same step beside
+a source. -/
+theorem E_limit (he : E c a) (hp : (c.cpu k).pc = 137) :
+    prog[(c.cpu k).pc]? = some (.choose "lw" (.lit 4)) ∧
+    Scheduler.Loop.prog[(a.cpu k).pc]? = some (.assign "next" (.sym "THREAD_NONE" 0)) ∧
+    E (step prog c k v) (step Scheduler.Loop.prog a k v) := by
   have hpa : (a.cpu k).pc = 46 := by rw [he.pc k, hp]; rfl
-  have hins : prog[(c.cpu k).pc]? = some (.assign "next" (.sym "THREAD_NONE" 0)) := by
+  have hins : prog[(c.cpu k).pc]? = some (.choose "lw" (.lit 4)) := by
     rw [hp, prog_eq]; rfl
-  have hm : matchOK rm Scheduler.Loop.prog (c.cpu k).pc (.assign "next" (.sym "THREAD_NONE" 0)) =
-      true := by rw [hp]; decide +kernel
   have hA : Scheduler.Loop.prog[(a.cpu k).pc]? =
       some (.assign "next" (.sym "THREAD_NONE" 0)) := by
     rw [hpa, Scheduler.Loop.prog_eq]; rfl
+  refine ⟨hins, hA, ?_⟩
+  have hk0 : maskC (c.cpu k) = c.cpu k := maskC_out (by unfold inScan; omega)
+  have hloc : rm.locals (c.cpu k).l = rm.locals (a.cpu k).l := by
+    have := rel_locals rm he k
+    simpa [mapCpu, hk0] using this.symm
+  have hg : rm.store c.g = rm.store a.g := rel_g rm (c := mask c) he
+  have hcpu : ∀ j, rm.abs (maskC (c.cpu j)) = rm.proj (a.cpu j) := fun j => rel_cpu rm (c := mask c) he j
+  have hctx : ∀ t, rm.absT (c.ctx t) = rm.projT (a.ctx t) := fun t => rel_ctx rm (c := mask c) he t
+  unfold E
+  rw [step_plain hins rfl, step_plain hA rfl]
+  refine Sys.ext' ?_ ?_ ?_
+  · simpa [RMap.absS, RMap.projS, mapCpu, execInstr] using hg
+  · funext j
+    by_cases hj : j = k
+    · subst hj
+      refine Cpu.ext' ?_ ?_ ?_
+      · simp [RMap.absS, RMap.projS, RMap.abs, RMap.proj, mapCpu, maskC, execInstr, upd_same, hp, hpa,
+          inScan]
+        decide
+      · simp [RMap.absS, RMap.projS, RMap.abs, RMap.proj, mapCpu, maskC, execInstr, upd_same, hp, inScan]
+        exact (he.id j).symm
+      · funext x
+        have hx := congrFun hloc x
+        by_cases hn : x = "next"
+        · subst hn
+          simp [RMap.absS, RMap.projS, RMap.abs, RMap.proj, RMap.locals, mapCpu, maskC, execInstr,
+            upd_same, hp, inScan, upd, Expr.eval]
+        · by_cases hw : x = "lw"
+          · subst hw
+            simp [RMap.absS, RMap.projS, RMap.abs, RMap.proj, RMap.locals, mapCpu, maskC, execInstr,
+              upd_same, hp, inScan, rm, keptL]
+          · simp only [RMap.locals] at hx
+            simp [RMap.absS, RMap.projS, RMap.abs, RMap.proj, RMap.locals, mapCpu, maskC, execInstr,
+              upd_same, hp, inScan, upd, hn, hw, hx]
+    · simpa [RMap.absS, RMap.projS, mapCpu, upd_ne _ _ _ _ hj] using hcpu j
+  · exact funext hctx
+
+/-- The abstract pick's `next = THREAD_NONE`, and the scan begins:
+from here the real `next` is the cursor (`E_limit`). -/
+theorem ans_119 (he : E c a) (hO : O c a) (hS : S c a L) (h2 : J2 c a Q L) (hLQ : LQ c Q L)
+    (hq : Qrel c k Q Q') (hl : Lrel c k L L') (hp : (c.cpu k).pc = 137) : Ans c a k v Q' L' := by
+  obtain ⟨hins, hA, hE⟩ := E_limit (v := v) he hp
   have hpc' : ((step prog c k v).cpu k).pc = 138 := by
     step_simp hp prog_eq with [progL]
     simp
-  have hcomm : mask (step prog c k v) = step prog (mask c) k v := by
-    refine step_mapCpu maskC prog c k v (maskC_out (by unfold inScan; omega)) ?_
-    step_simp hp prog_eq with [progL]
-    simp [maskC, inScan, upd_twice]
-  have hE : E (step prog c k v) (step Scheduler.Loop.prog a k v) := by
-    unfold E
-    rw [hcomm]
-    exact match_rel rm he (by rw [mask_pc]; exact hins) (by rw [mask_pc]; exact hm) hA (by decide)
   exact ans_frame (vs := [v]) hO hS h2 hLQ hq hl (by omega) hE (by omega)
     (fun τ => by constructor <;> intro h <;> unfold popped at h <;> omega)
     (linkedB_out_iff (by unfold lbP; omega) (by unfold lbP; omega))
@@ -1619,7 +1658,8 @@ theorem popped_scan_k (c : Sys n) (k : Fin n) (v : Nat)
   pc_cases (c.cpu k).pc : 138 .. 155 with hp
   · omega
   · by_cases hc : (c.cpu k).l "pp" < 4 <;>   -- 138
-      (step_simp hp prog_eq with [progL]; simp [popped, hp, hc])
+    by_cases hw : (c.cpu k).l "pp" < (c.cpu k).l "lw" + 1 <;>
+      (step_simp hp prog_eq with [progL]; simp [popped, hp, hc, hw])
   · step_simp hp prog_eq with [progL]; simp [popped, hp]   -- 139
   · step_simp hp prog_eq with [progL]; simp [popped, hp]   -- 140
   · by_cases hc : (c.cpu k).l "next" = 0 <;>   -- 141

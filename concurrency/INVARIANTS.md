@@ -397,7 +397,7 @@ keeps is the thread. adaptive_acquire takes `self` from thread_self()
 CPU's block nowhere else: `me` is assigned for the model's sake and
 read by no emitted line. turnstile_block reads `current` and stores
 `block_lock` with the chain's core lock held, so preemption is off.
-lend.c and scheduler/runqueue.c read nothing through the CPU: the
+lend.c and scheduler/runqueue3.c read nothing through the CPU: the
 queue and the thread are arguments. preempt_disable and
 preempt_enable (corelock_prims.h, trusted) change the CPU's count
 under a mask of their own. preempt_disable's is two loads and a store
@@ -759,6 +759,24 @@ the lock's own words and locals) and its one check of the bodies,
       the lending lock's `lent` to the scheduler's `prio_bounded`
       under an assumed interface. With no `lent` of the hand-off
       lock there is nothing to join; model/Join.lean stays for it.
+      OWED BY A JOIN MADE ANEW, since the pick limited by level
+      (Linear PEB-726; filed as PEB-1201): THE STALE READ OF THE
+      PASS'S LIMIT. A pass
+      of the scheduler reads its running thread's level once, with
+      no lock (sched_pick_limit: lend_epri of the base and the
+      lending counts), and a lender adds to those counts under a
+      chain lock the pass does not hold. A loan that arrives after
+      the read lets that one pass switch to a thread of a worse
+      level than the borrower's new level, the borrower then
+      queued at its new level with nothing asking for a pass until
+      the next tick; a loan taken back after the read keeps the
+      thread one pass too long. Each is bounded by the tick's
+      period, T, by reading; scheduler/INVARIANTS.md, "Preemption
+      is bounded", has both. No theorem of this directory or of
+      the scheduler's with lenders (which are of the limit the pass
+      read) has that T in it; a waiter's bound through lending is
+      to add one T for each, or carry a hypothesis that excludes
+      them.
   (7) THE TIE OF TEXT TO PROOF is one step looser. gatelock2.c's
       ten functions are each a stretch of gatelock2.lean's `prog`
       (tools/bodycheck.py), as lendlock2.c's were of lendlock2's.
@@ -2062,73 +2080,170 @@ whoever's lock is held around them. No emitted program of the file
 layer has even that: proved, below.) One exemption, exact: the boot
 CPU's bring-up on its idle thread before its first unmask
 (arch/x86_64/boot/start.c fills the frame allocator, the slab and
-the first arenas under their locks: seven sites of frame, slab and
-kva). Until that unmask no
+the first arenas under their locks: seven normal-boot sites —
+frame_alloc, frame_free, slab_alloc, slab_free, fdtable_init,
+kstack_init, kva_map — plus one OOM-only unwind site, kva_unmap_run,
+all in classes frame, slab and kva; pinned statically by
+tools/bringupcheck.py and restricted at run time to those three
+classes in concurrency/lockorder.c). Until that unmask no
 interrupt exists, one CPU runs one thread and every lock is free
 where it is taken; the root INVARIANTS.md's "Interrupt latency"
 counts from it. What holds the sentence, each part by its kind
-(PLAN.md, x-tmpfs-busy; the owner, 2026-11-25: "it should be the
-case that the lock isn't held with interrupts disabled. ...
-(Please prove and assert this.)"):
-  Proved, of emitted programs (files/unmasked.lean, restated in
-    Guarantees.lean under "Interrupts are threads" and "Stubs are
-    bounded"; no sorry). `never_masks`: a program none of whose
-    instructions writes the interrupt flag ends every path of its
-    instructions with the flag as it began. Its instances, each
-    `Unmasked prog`, a CPU that enters unmasked is unmasked at
-    every instruction, so at each acquire, through each section
-    and at each release: the lock's own two bodies (the
-    kernel's, the hand-off ones, with the gate, the walk and the
-    turnstile inside them: concurrency/adaptive_gate2.lean,
-    gate2_acquire_unmasked and gate2_release_unmasked; the
-    previous ones, concurrency/adaptive_present.lean,
-    adaptive_acquire_unmasked
-    and adaptive_release_unmasked: the slow path and the block's
-    call included; it is a clause of what any bodies owe to stand
-    behind the lock's contract, `Behind.unmasked`) and every
-    emitted client of
-    the files layer (files/INVARIANTS.md, "No file is resolved in
-    interrupt context", lists them). And `*_clean`: none of the
-    calls and primitives of a stub's program, its callees' bodies
-    inlined, names an adaptive lock's, a core lock's or a block's
-    operation: the timer's, the reschedule's, the serial port's,
-    the keyboard's, the spurious and the network device's stubs
-    (the programs STUB_MAX is proved of), the cross-call's drain
-    and XCALL_SPACE_LEAVE's emitted handler.
-  Checked by every build, NOCHECK=1 too (tools/stubcheck.py, the
-    build's last line): in the linked kernel's object code, from
-    every function a C file hands to intr_register (the eight
-    stubs; the cross-call's handlers through xcall_run's switch)
-    and from the scheduler's pass (schedule, sched_irq_exit), the
-    call graph reaches no adaptive_acquire or adaptive_release, no
-    block (turnstile_block, sleepq_block, sched_block) and no
-    function of an object under files/. Indirect calls are
-    failures unless a switch's table read from the image or a
-    reasoned line of tools/stubcheck.allow: the stubs need none;
-    the pass has one cut, panic.
+(PLAN.md, x-tmpfs-busy; Linear PEB-1122; the owner, 2026-11-25: "it
+should be the case that the lock isn't held with interrupts
+disabled. ... (Please prove and assert this.)"):
+  Proved, of emitted programs (model/Flag.lean, model/FlagStmt.lean,
+    files/unmasked.lean, files/unmasked_lend.lean,
+    concurrency/unmasked_rest.lean, concurrency/unmasked_lend.lean;
+    restated in Guarantees.lean under "Interrupts are threads" and
+    "Stubs are bounded"; no sorry). `never_masks`: a program none of
+    whose instructions writes the interrupt flag ends every path of
+    its instructions with the flag as it began. Because `compile`
+    discards `.call`'s text (`model/Lang.lean:243`), `writesFlag` on
+    compiled instructions alone misses a `.call` with a `.skip` body
+    that names a flag writer (such as `arch/x86_64/hal/fpu_defer.lean`'s
+    `.call "was = intr_disable()" .skip`); `model/FlagStmt.lean`
+    closes that hole with a second decidable check on `Stmt`,
+    `stmtFlagFree` (rejecting every `.prim` and every `.call` text
+    naming `intr_off`, `intr_on`, `intr_disable`, `intr_restore`,
+    `intr_set`, `intr_wait`, `cli(`, `sti(`, or `hlt(`), with
+    `stmtFlagFree_compile` lifting it to `Unmasked (compile s 0)`
+    and `fpu_sync_caught` verifying it catches `Arch.FpuDefer.sync`.
+    Instances (`Unmasked` and `stmtFlagFree`, on both the abstract
+    listing and `progLend` with the kernel's hand-off lock inlined
+    where present): the lock's own two bodies
+    (`concurrency/adaptive_gate2.lean`, `gate2_acquire_unmasked` and
+    `gate2_release_unmasked`; `gate2_stmtFlagFree`; previous bodies
+    in `adaptive_present.lean`, `Behind.unmasked`); every emitted
+    client of the file layer (`files/INVARIANTS.md`, "No file is
+    resolved in interrupt context", including `tmpfs_held`, `vcount`,
+    `calls_fdg`, `walk`); `proc/mm` (stated by program name only, no
+    pcs), `proc/mm_calls`, `proc/proc_table`, `proc/proc_tree`,
+    `proc/sigfatal`, `proc/sigtake`; the allocators (`frame`, `slab`,
+    `kva`, `boot_alloc`, `share`, `kva_region`, `slot_arena`,
+    `thread_alloc`); `vm/space`; `devices/tty` (`ldisc`, `ldisc_lock`,
+    `tty_io`, `tty_rw`); and `syscall/dispatch`.
+    Where a program masks on purpose (PEB-1122):
+    - `vm/kva.lean` (`kva_outside_xcall`, `kva_outside_xcall_lend`)
+      and `vm/space.lean` (`space_outside_xcall`,
+      `space_outside_xcall_lend`): counting the shootdown primitives
+      (`.prim "kva_flush_run"` at pc 67 of `VM.Kva.progA`; `.prim
+      "space_flush"`, `"space_flush_one"`, `"space_flush_all"` at
+      pcs 69, 180, 217 of `VM.Space.progA`, lifted to `progLend` via
+      `lmap.φ` by `contract_unmasked_outside` without naming any pc
+      of `progLend`) as flag-writing too, every other instruction
+      leaves `IF` untouched, and the shootdowns' cross-call windows
+      are `Alone.push` and `Alone.poll` in
+      `arch/x86_64/hal/intr_off_max.lean`.
+    - `concurrency/xcall2.lean` (`xcall2_flag_pcs`,
+      `xcall2_stmt_no_call_flag`, `xcall2_unmasked_outside`,
+      `xcall2_windows_in_intr_off_max`): the only flag writers are
+      pcs 20, 24, 33, 48 (`intr_off`/`intr_on`), and on the thread
+      arm (`MaskReach`) the CPU is unmasked everywhere outside the
+      push window (pcs 21..24, `Alone.push` = `XCALL_PUSH_MAX`) and
+      the poll window (pcs 34..48, `Alone.poll` = `XCALL_POLL_MAX n`),
+      both `≤ INTR_OFF_MAX n`.
+    - `vm/space_switch.lean` (`space_switch_flag_pcs`,
+      `space_switch_stmt_no_call_flag`, `space_switch_unmasked_outside`,
+      `space_switch_windows_in_intr_off_max`): the only flag writers
+      are pcs 27, 36, 65, 74, 105, 114 (`intr_off`/`intr_on`), and
+      on the thread arm the CPU is unmasked everywhere outside pcs
+      28..36 and 66..74 (`Alone.switch` = `SPACE_SWITCH_MAX ≤
+      INTR_OFF_MAX n`; the stub arm 102..115 runs inside
+      `XCALL_STUB_MAX` / `Head.interrupt`).
+    And `*_clean` (`files/unmasked.lean`): none of the calls and
+    primitives of a stub's program, its callees' bodies inlined,
+    names an adaptive lock's, a core lock's or a block's operation:
+    the timer's, the reschedule's, the serial port's, the keyboard's,
+    the spurious and the network device's stubs (the programs
+    STUB_MAX is proved of), the cross-call's drain and
+    XCALL_SPACE_LEAVE's emitted handler.
+    Caveat on name-based checks: `Unmasked` and `stmtFlagFree` check
+    the names written in the model's `.prim` and `.call` nodes; a
+    trusted callee that masks internally under another name (the
+    cross-call `xcall2`/`xcall_issue`, `fpu_sync`, `thread_self`,
+    `preempt_disable`/`preempt_enable`) is outside `stmtFlagFree` and
+    is accounted for separately (the windowed theorems above,
+    `arch/x86_64/hal/fpu_masked.lean`, and `intr_off_max.lean`).
+  Checked by every build, NOCHECK=1 too:
+    - `tools/stubcheck.py`: in the linked kernel's object code, from
+      every function a C file hands to intr_register (the eight
+      stubs; the cross-call's handlers through xcall_run's switch)
+      and from the scheduler's pass (schedule, sched_irq_exit), the
+      call graph reaches no adaptive_acquire or adaptive_release, no
+      block (turnstile_block, sleepq_block, sched_block) and no
+      function of an object under files/. Indirect calls are
+      failures unless a switch's table read from the image or a
+      reasoned line of tools/stubcheck.allow: the stubs need none;
+      the pass has one cut, panic.
+    - `tools/bringupcheck.py` (PEB-1122): pins the bring-up exemption
+      in `build/kernel.elf` against `tools/bringupcheck.allow` — the
+      single assignment to `boot_cpu_unmasked` in
+      `arch/x86_64/boot/start.c` (immediately before `intr_set(true)`),
+      every adaptive-lock leaf reachable before it (with exact
+      acquire-site count and class in `{frame, slab, kva}`: the 7
+      normal-boot sites plus OOM-only `kva_unmap_run`), every
+      intermediate function on a path to one (11 functions), and all
+      `console_register` callbacks (`serial_putc`, `vga_putc`,
+      `vga_flush`). Fails closed on any unlisted site or path,
+      acquire-count change, unresolved indirect call, missing symbol,
+      missing store, or stale allow-list entry, and runs 8 built-in
+      doctored-input self-tests on every `make`. Depends on `clang
+      -O2` inlining `static mem_selftest` into `start_kernel` (if
+      not inlined, `mem_selftest` fails closed until listed) and
+      emitting tail calls as `jmp`.
   Asserted at run time, at every acquire and every release of
-    every adaptive lock (concurrency/lockorder.c's checked_self and
-    __wrap_adaptive_release, permanent since PEB-1129): masked, inside
-    an interrupt entry or after the boot CPU's first unmask, panics,
-    naming the class, the caller and the thread. Until this grain the
-    check was masked AND inside an entry, which let any masked acquire
-    outside a stub through at any time. It is in the checker and
-    not in the emitted lock: the checker knows the class and the
-    caller, and the lock's body is
-    inlined by text into every client's proof, so one instruction
-    more in adaptive.lean moves every pc of all of them.
-  Read, not proved, checked or asserted: that a CPU enters an
-    emitted program unmasked (the callers are trusted C; the
-    assertion is what watches them); that a trusted primitive an
-    emitted program calls returns with the flag as it found it (a
-    core lock's section and a block restore it:
-    arch/x86_64/hal/masked_ends.lean has their ends); that the
-    file layer's trusted C (files/tmpfs.c, calls.c, vfs.c and the
-    rest) writes no flag (it calls no intr_ function: read); that
-    masked stretches other than the stubs and the scheduler's pass
-    (a core lock's section, the cross-call's window and poll)
-    take no adaptive lock, which the acquire's own check of core
-    locks held and the assertion above watch at run time.
+    every adaptive lock (`concurrency/lockorder.c`'s `checked_self`
+    and `__wrap_adaptive_release`, permanent since PEB-1129): masked,
+    inside an interrupt entry or after the boot CPU's first unmask,
+    or for any class other than `ADAPTIVE_FRAME`, `ADAPTIVE_SLAB` or
+    `ADAPTIVE_KVA` during bring-up before `boot_cpu_unmasked`
+    (PEB-1122; the unmasked path short-circuits on `intr_enabled()`
+    with no extra cost, and `lockorder_cost.lean` is untouched),
+    panics, naming the class, the caller and the thread. Because
+    PEB-1129 removed `LOCKORDER_CHECK=0` and `Build.plain`, there is
+    no unchecked build: the assertion is linked into every kernel
+    built. It is in the checker and not in the emitted lock: the
+    checker knows the class and the caller, and the lock's body is
+    inlined into every client's proof.
+  Read, not proved, checked or asserted:
+    - "Entered unmasked" (PEB-1122). What is emitted today:
+      `syscall/dispatch.c` (`dispatch_unmasked`), the emitted syscall
+      handlers (`files/{opencall,fdcall,cwdcall,fcntl,pipe2call,
+      vncall,rw,resolve}.c`), and the emitted modules proved
+      `Unmasked` above, across which `Unmasked` already composes.
+      What the entries guarantee by reading: `arch/x86_64/hal/
+      user_entry.S` executes `sti` immediately before `call
+      syscall_glue`, and `arch/x86_64/hal/user.c`'s `syscall_glue`
+      calls `thread_self()` (which restores `IF`) and then
+      `syscall_dispatch`; for ring-3 faults, `arch/x86_64/hal/user.c`'s
+      `user_fault` calls `intr_set(true)` before calling
+      `space_fault` or `proc_fault_*`; for kernel and interrupt
+      threads, `scheduler/sched.c`'s `thread_start` calls
+      `intr_set(true)` before `entry(arg)`; and `user_return_prepare`
+      / `proc_return_to_user` unmask before taking any adaptive lock.
+      What would make "entered unmasked" a theorem: (1) formalizing
+      the `IF = 1` entry postcondition of those three entry points
+      (`user_entry.S` at `sti -> syscall_glue`, `user.c:user_fault`,
+      `sched.c:thread_start`) — `entry.lean` currently models neither
+      `IF` nor `user_entry.S` — and (2) closing the trusted C glue
+      between those entries and the emitted programs (`files/{calls,
+      vfs,tmpfs,mountcall,sockcall,sock_glue,fuse_glue}.c`,
+      `proc/{sys,proc,signal}.c`, `vm/{space,kstack}.c`), either by
+      emitting them and proving `stmtFlagFree` or by a binary
+      dataflow check over `build/kernel.elf` showing no path from
+      those entries leaves `IF = 0` across an adaptive-lock call.
+    - That a trusted primitive an emitted program calls returns with
+      the flag as it found it (a core lock's section and a block
+      restore it: `arch/x86_64/hal/masked_ends.lean` has their ends;
+      `xcall2` restores it by `xcall2_unmasked_outside`).
+    - That the file layer's trusted C (`files/tmpfs.c`, `calls.c`,
+      `vfs.c` and the rest) writes no flag (it calls no `intr_`
+      function: read).
+    - That masked stretches other than the stubs and the scheduler's
+      pass (a core lock's section, the cross-call's window and poll)
+      take no adaptive lock, which the acquire's own check of core
+      locks held and the permanent assertion above watch at run time.
 
 Blocking is honest about its context. Nothing blocks in interrupt
 context, while masked, or while holding a core lock. For the

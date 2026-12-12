@@ -20,10 +20,12 @@ for one queue operation (`PassExtra`), and concludes
 the awaited steps of the model and the checker's source steps
 attached to them come to at most
 
-    SCHED_MAX_C n = DRAIN_BATCH * (60 + 93 n) + 447 + 558 n
+    SCHED_MAX_C n = DRAIN_BATCH * (60 + 93 n) + 472 + 558 n
 
-(`sched_max_c_eq`), 9 591 at four CPUs (`sched_max_c_four`). The
-model's own steps are 4 883 of that (`whole4_live.lean`'s
+(`sched_max_c_eq`), 9 616 at four CPUs (`sched_max_c_four`); 447
+and 9 591 before the pick limited by level (Linear PEB-726), whose
+limit is LIMIT_MAX, 25 steps of the model outside every lock. The
+model's own steps are 4 908 of that (`whole4_live.lean`'s
 `SCHED_MAX 4`); the rest is the checker: 22 acquires' admissions at
 54 each, and a record and a drop, 40, in every tenure counted.
 
@@ -50,7 +52,7 @@ model's own steps are 4 883 of that (`whole4_live.lean`'s
   the blocked path (scheduler/loop.c) is `__wrap_corelock_serve`,
   which panics unless the lock is the one core lock the CPU holds and
   empties the record: no search, no copy (`servePath`, 13). This
-  program has the serve as one `prim` step (279). It is not in the
+  program has the serve as one `prim` step (294). It is not in the
   figure: the blocked arm of the finish, 11 steps and the serve, is
   shorter than the yielding arm's enqueue with its admission
   (`Costs.OK.serve`).
@@ -87,7 +89,7 @@ theorem checked_ok : CHECKED.OK := ⟨Nat.le_refl _, by decide⟩
 def SCHED_MAX_C (n : Nat) : Nat := SCHED_MAX_OF CHECKED n
 
 theorem sched_max_c_eq (n : Nat) (hn : 0 < n) :
-    SCHED_MAX_C n = DB * (60 + 93 * n) + 447 + 558 * n := by
+    SCHED_MAX_C n = DB * (60 + 93 * n) + 472 + 558 * n := by
   have e : (n - 1) * 93 + 93 = n * 93 := by
     have : n = (n - 1) + 1 := by omega
     rw [this, Nat.succ_mul]; simp
@@ -96,24 +98,26 @@ theorem sched_max_c_eq (n : Nat) (hn : 0 < n) :
   have h3 : QUEUE_DROP_MAX = 18 := by decide
   have hTB : TB CHECKED n = 60 + 93 * n := by
     simp only [TB, LKE, WAIT, Costs.tenure, CHECKED, Whole3.CORE, h1, h2, h3]; omega
-  have hB : B142 CHECKED n = 436 + 558 * n := by
-    simp only [B142, B192, RB, FIN0, LKE, LKP, WAIT, Costs.tenure, CHECKED, Whole3.CORE, h1,
+  have hB : B157 CHECKED n = 436 + 558 * n := by
+    simp only [B157, B207, RB, FIN0, LKE, LKP, WAIT, Costs.tenure, CHECKED, Whole3.CORE, h1,
       h2, h3]; omega
-  unfold SCHED_MAX_C SCHED_MAX_OF
-  rw [hTB, hB]; omega
+  unfold SCHED_MAX_C SCHED_MAX_OF B142
+  rw [hTB, hB]
+  have hL : LIMIT_MAX = 25 := by decide
+  omega
 
-theorem sched_max_c_four : SCHED_MAX_C 4 = 9591 := by decide
+theorem sched_max_c_four : SCHED_MAX_C 4 = 9616 := by decide
 
 /-- What the same pass would be charged were nothing known of what
 the CPU holds at an acquire, a trip for every entry of a full record:
 the figure before the checker asserted RQ_UNDER, for comparison. -/
 theorem sched_max_unasserted_four :
-    SCHED_MAX_OF { CHECKED with adm := ADMISSION_MAX + rqGate.length } 4 = 13551 := by
+    SCHED_MAX_OF { CHECKED with adm := ADMISSION_MAX + rqGate.length } 4 = 13576 := by
   decide
 
 /-- The model's own steps at four CPUs, for comparison (without the
 checker's wrappers). -/
-theorem sched_max_four : SCHED_MAX 4 = 4883 := by decide
+theorem sched_max_four : SCHED_MAX 4 = 4908 := by decide
 
 /-! ## What a step is charged -/
 
@@ -130,11 +134,11 @@ inductive PassExtra (s : Sys n) (k : Fin n) (v : Nat) : Nat → Prop where
   | release {q p m : Nat}
       (advance : (step prog s k v).g "lk_owner" q = s.g "lk_owner" q + 1)
       (drop : QueueDropPrefix p m) : PassExtra s k v (dropCost p m)
-  | serve (here : (s.cpu k).pc = 279) : PassExtra s k v servePath.length
+  | serve (here : (s.cpu k).pc = 294) : PassExtra s k v servePath.length
 
-private def polls : List Nat := [28, 216, 43, 103, 156, 240]
+private def polls : List Nat := [28, 231, 43, 103, 171, 255]
 
-private theorem into_tbl : allPcs prog 284 (fun p => decide (inSec p) || polls.contains p)
+private theorem into_tbl : allPcs prog 299 (fun p => decide (inSec p) || polls.contains p)
     (fun p i => i.plain && (i.succs p).all (fun q => !decide (inSec q))) = true := by
   decide +kernel
 
@@ -142,10 +146,10 @@ private theorem into_tbl : allPcs prog 284 (fun p => decide (inSec p) || polls.c
 served, and by nothing else. -/
 theorem record_edge (hr : Reach prog (init n) s) (k : Fin n) (v : Nat)
     (out : ¬ inSec (s.cpu k).pc) (into : inSec ((step prog s k v).cpu k).pc) :
-    (((s.cpu k).pc = 43 ∨ (s.cpu k).pc = 103 ∨ (s.cpu k).pc = 240) ∧
+    (((s.cpu k).pc = 43 ∨ (s.cpu k).pc = 103 ∨ (s.cpu k).pc = 255) ∧
         (s.cpu k).l "es" = (s.cpu k).l "ek") ∨
-      ((s.cpu k).pc = 156 ∧ (s.cpu k).l "ps" = (s.cpu k).l "pk") := by
-  by_cases hlt : (s.cpu k).pc < 284
+      ((s.cpu k).pc = 171 ∧ (s.cpu k).l "ps" = (s.cpu k).l "pk") := by
+  by_cases hlt : (s.cpu k).pc < 299
   · by_cases hp : polls.contains (s.cpu k).pc = true
     · simp only [polls, List.contains_iff_mem, List.mem_cons, List.not_mem_nil, or_false] at hp
       rcases hp with hp | hp | hp | hp | hp | hp
@@ -198,7 +202,7 @@ theorem extra_le_charge (hr : Reach prog (init n) s) {k : Fin n} {v x : Nat}
   cases h with
   | none => exact Nat.zero_le _
   | admit entry a =>
-    have hp : (s.cpu k).pc = 40 ∨ (s.cpu k).pc = 100 ∨ (s.cpu k).pc = 153 ∨ (s.cpu k).pc = 237 := by
+    have hp : (s.cpu k).pc = 40 ∨ (s.cpu k).pc = 100 ∨ (s.cpu k).pc = 168 ∨ (s.cpu k).pc = 252 := by
       rcases entry with ⟨h | h | h, -⟩ | ⟨h, -⟩ <;> omega
     unfold charge
     rw [ite_eq_left hp]
@@ -211,7 +215,7 @@ theorem extra_le_charge (hr : Reach prog (init n) s) {k : Fin n} {v x : Nat}
     · rw [hc (by unfold inTenure; omega) out, ite_eq_left (Or.inr ⟨hp, he⟩)]
       exact Nat.le_refl _
   | @release q p m advance drop =>
-    have hp : (s.cpu k).pc = 73 ∨ (s.cpu k).pc = 133 ∨ (s.cpu k).pc = 182 ∨ (s.cpu k).pc = 270 := by
+    have hp : (s.cpu k).pc = 73 ∨ (s.cpu k).pc = 133 ∨ (s.cpu k).pc = 197 ∨ (s.cpu k).pc = 285 := by
       apply Classical.byContradiction
       intro hne
       have := owner_keep (s := s) k v q (by omega)

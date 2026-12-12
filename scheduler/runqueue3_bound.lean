@@ -425,10 +425,16 @@ theorem rank_dec {s : Sys n} (h : Inv s) (k : Fin n) (v : Nat)
     step_simp hp; simp [rank, hp, h0, NPRIO]
   · have hs := hk.s21 (Or.inl hp)
     by_cases hlt : (s.cpu k).l "p" < 4
-    · step_simp hp; simp [hlt, rank, hp]
-      rcases hs with ⟨ht, _, _⟩ | ⟨ht, hpN, _⟩
-      · simp [ht]
-      · exact absurd hpN (by unfold NPRIO; omega)
+    · -- within the four levels: on, or out at the limit (PEB-726)
+      by_cases hlw : (s.cpu k).l "p" < (s.cpu k).l "lw" + 1
+      · step_simp hp; simp [hlt, hlw, rank, hp]
+        rcases hs with ⟨ht, _, _⟩ | ⟨ht, hpN, _⟩
+        · simp [ht]
+        · exact absurd hpN (by unfold NPRIO; omega)
+      · step_simp hp; simp [hlt, hlw, rank, hp]
+        rcases hs with ⟨ht, hpN, _⟩ | ⟨ht, hpN, _⟩
+        · (simp [ht, NPRIO]) <;> omega
+        · exact absurd hpN (by unfold NPRIO; omega)
     · step_simp hp; simp [hlt, rank, hp]
       rcases hs with ⟨ht, hpN, _⟩ | ⟨ht, hpN, _⟩
       · (simp [ht]) <;> omega

@@ -570,12 +570,15 @@ bodies):
                        given the zero frame by a first read, and
                        the flush cross-calls run for user memory
                        (PLAN.md, m5b); and MEM_GETSCHED 0x89fa,
-                       three words: the ticks since boot, every
+                       four words: the ticks since boot, every
                        CPU's together, those that found a thread
                        of a better level queued on the CPU than
-                       the one running, and those at which a
-                       thread ran on past its slice over a worse
-                       level (PEB-1137)
+                       the one running, those at which a thread
+                       ran on past its slice over a worse level
+                       (PEB-1137), and the scheduler's passes
+                       that took a CPU from a thread that stays
+                       runnable for one of a worse level
+                       (PEB-726)
     writev        20   descriptors as write; at most WRITEV_IOV_MAX
                        iovecs, else EINVAL; a vector outside the
                        user half is EFAULT;
@@ -600,7 +603,15 @@ bodies):
                        end, but another writer's bytes may come
                        between two of them, where Linux's writev
                        is one write
-    sched_yield   24
+    sched_yield   24   gives the CPU to a queued thread of the
+                       caller's priority level or a better one,
+                       and returns at once if there is none: a
+                       thread of a worse level is not run by a
+                       yield (strict priority; Linear PEB-726,
+                       scheduler/INVARIANTS.md, "Liveness").
+                       Linux's SCHED_OTHER yield has no such
+                       line to draw; a program that yields to
+                       let a nicer process run will spin here
     madvise       28   MADV_NORMAL, DONTNEED and FREE accepted;
                        DONTNEED gives a mapped page's contents and
                        its frame up, so it reads zero after with
@@ -678,7 +689,16 @@ bodies):
                        stack, or EXEC_ZERO_MAX_PAGES zero pages
                        (proc/exec.c), the old image whole; the
                        file's pages copied, where Linux maps the
-                       page cache's; resets
+                       page cache's, with a counted reference to the
+                       executable's vnode held on the address space
+                       (`mm->exe`, `[PEB-1121]`, user/t_execimg.c)
+                       until the address space is freed (unmounting
+                       the mount under a running program answers
+                       EBUSY; write-open/truncate of a running
+                       program's file and execve of a file open for
+                       writing do not yet answer ETXTBSY, a separate
+                       follow-up, measured on user/t_execimg.c's "d:"
+                       lines); resets
                        the dispositions (SIG_IGN kept), the FS base
                        and the tid word, keeps the mask; the
                        group's other threads are gone before the
@@ -1169,16 +1189,14 @@ bodies):
                        and UMOUNT_NOFOLLOW EINVAL first; the target
                        walked; EINVAL for no mount's root and for the
                        root; EBUSY while a file, a context's cwd or
-                       root, or a walk holds a vnode of the mount
-                       (a tmpfs's: by a count of the nodes held from
-                       outside, PLAN.md, x-tmpfs-busy; judged with
-                       every kind of hold, a descriptor in flight
-                       on an AF_UNIX socket and a walk parked in a
-                       FUSE daemon among them). Not held, where
-                       the reference kernel answers EBUSY: a file a
-                       program is running from, since exec copies
-                       the image and keeps no reference
-                       (user/t_tmpmount.c's "d:" line);
+                       root, a walk, or a running program's address
+                       space (`mm->exe`, `[PEB-1121]`) holds a vnode
+                       of the mount (a tmpfs's: by a count of the
+                       nodes held from outside, PLAN.md, x-tmpfs-busy;
+                       judged with every kind of hold, a running
+                       program, a descriptor in flight on an AF_UNIX
+                       socket and a walk parked in a FUSE daemon among
+                       them, user/t_tmpmount.c and user/t_execimg.c);
                        then DESTROY, when INIT was answered, waited
                        for until the daemon answers (anything: an
                        error or a body is ignored), closes its

@@ -214,29 +214,29 @@ def Holds (i τ : Nat) (c : Cpu) : Prop := if τ = 0 ∨ τ = i + 1 then Rest c 
 it holds, `O` the other. -/
 structure LoopSeats (g : Store) (lc N O : Cpu) : Prop where
   /-- The thread held is `current[k]`. -/
-  nCur : (lc.pc ≤ 216 ∨ lc.pc = 228 ∨ (231 ≤ lc.pc ∧ lc.pc ≤ 272) ∨ 276 ≤ lc.pc) →
+  nCur : (lc.pc ≤ 231 ∨ lc.pc = 243 ∨ (246 ≤ lc.pc ∧ lc.pc ≤ 287) ∨ 291 ≤ lc.pc) →
     Holds lc.id (g "current" lc.id) N
   /-- After the switch, until `current` is stored: it is `prev[k]`. -/
-  nPrev : ((217 ≤ lc.pc ∧ lc.pc ≤ 227) ∨ lc.pc = 229 ∨ lc.pc = 230 ∨ lc.pc = 273 ∨ lc.pc = 274) →
+  nPrev : ((232 ≤ lc.pc ∧ lc.pc ≤ 242) ∨ lc.pc = 244 ∨ lc.pc = 245 ∨ lc.pc = 288 ∨ lc.pc = 289) →
     Holds lc.id (g "prev" lc.id) N
   /-- The block's store made, `current` not yet. -/
-  nDone : lc.pc = 275 → Rest N
+  nDone : lc.pc = 290 → Rest N
   /-- No pick begun and no wake's enqueue under way, or the thread
   left has been disposed of. -/
-  oRest : (lc.pc ≤ 39 ∨ (74 ≤ lc.pc ∧ lc.pc ≤ 99) ∨ (134 ≤ lc.pc ∧ lc.pc ≤ 147) ∨ lc.pc = 228 ∨
-    lc.pc = 271 ∨ lc.pc = 272 ∨ 276 ≤ lc.pc) → Rest O
+  oRest : (lc.pc ≤ 39 ∨ (74 ≤ lc.pc ∧ lc.pc ≤ 99) ∨ (134 ≤ lc.pc ∧ lc.pc ≤ 162) ∨ lc.pc = 243 ∨
+    lc.pc = 286 ∨ lc.pc = 287 ∨ 291 ≤ lc.pc) → Rest O
   /-- Between picks and after the last: the thread picked, if any. -/
-  oNext : ((148 ≤ lc.pc ∧ lc.pc ≤ 152) ∨ (183 ≤ lc.pc ∧ lc.pc ≤ 216)) →
+  oNext : ((163 ≤ lc.pc ∧ lc.pc ≤ 167) ∨ (198 ≤ lc.pc ∧ lc.pc ≤ 231)) →
     Holds lc.id (lc.l "next") O
   /-- In the pick, in step: runqueue3's 19 to 48. -/
-  oPick : (153 ≤ lc.pc ∧ lc.pc ≤ 182) → O.pc + 134 = lc.pc ∧ Corr Scheduler.Whole.renP PV lc O
+  oPick : (168 ≤ lc.pc ∧ lc.pc ≤ 197) → O.pc + 149 = lc.pc ∧ Corr Scheduler.Whole.renP PV lc O
   /-- After the switch: the thread switched to, `next[k]`. -/
-  oNew : ((217 ≤ lc.pc ∧ lc.pc ≤ 227) ∨ lc.pc = 229 ∨ lc.pc = 230 ∨
-      (273 ≤ lc.pc ∧ lc.pc ≤ 275)) → Holds lc.id (g "next" lc.id) O
+  oNew : ((232 ≤ lc.pc ∧ lc.pc ≤ 242) ∨ lc.pc = 244 ∨ lc.pc = 245 ∨
+      (288 ≤ lc.pc ∧ lc.pc ≤ 290)) → Holds lc.id (g "next" lc.id) O
   /-- The seats have changed places: `O` holds the thread yielded. -/
-  oYield : (231 ≤ lc.pc ∧ lc.pc ≤ 236) → Holds lc.id (g "prev" lc.id) O
+  oYield : (246 ≤ lc.pc ∧ lc.pc ≤ 251) → Holds lc.id (g "prev" lc.id) O
   /-- In the yield's enqueue, in step: runqueue3's 153 to 186. -/
-  oEnq : (237 ≤ lc.pc ∧ lc.pc ≤ 270) → O.pc + 84 = lc.pc ∧ Corr enqueueLocal EV lc O
+  oEnq : (252 ≤ lc.pc ∧ lc.pc ≤ 285) → O.pc + 99 = lc.pc ∧ Corr enqueueLocal EV lc O
   /-- In the arrival's enqueue, in step: runqueue3's 153 to 186. The
   worker's seat handed the thread over at the entry. -/
   oArr : (40 ≤ lc.pc ∧ lc.pc ≤ 73) → O.pc = lc.pc + 113 ∧ Corr enqueueLocal EV lc O
@@ -385,10 +385,10 @@ at the pick, at the yield's enqueue, at the arrival's and at the
 drain's. -/
 theorem seat_ticket {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)} (h : R Wk x S)
     (k : Fin n) :
-    (153 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 182 →
+    (168 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 197 →
       ∃ c, (c = S.cpu (seatA k) ∨ c = S.cpu (seatB k)) ∧ c.l "q" = (x.p.cpu k).l "q" ∧
         c.l "tk" = (x.p.cpu k).l "pk" ∧ c.l "sv" = (x.p.cpu k).l "ps") ∧
-    (237 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 270 →
+    (252 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 285 →
       ∃ c, (c = S.cpu (seatA k) ∨ c = S.cpu (seatB k)) ∧ c.l "q" = (x.p.cpu k).l "eq" ∧
         c.l "tk" = (x.p.cpu k).l "ek" ∧ c.l "sv" = (x.p.cpu k).l "es") ∧
     (((40 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 73) ∨

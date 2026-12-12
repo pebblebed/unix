@@ -52,7 +52,7 @@ variable {n m : Nat} {x : Joint n m}
 
 /-- A CPU of the loop is inside the listing. -/
 theorem jpc_lt (hn : n ≤ Scheduler.Loop.NCPU) (hr : JReach x) (k : Fin n) :
-    (x.p.cpu k).pc < 284 := by
+    (x.p.cpu k).pc < 299 := by
   induction hr with
   | init => simp [jinit, init]
   | @step x y hr hs ih =>
@@ -61,13 +61,13 @@ theorem jpc_lt (hn : n ≤ Scheduler.Loop.NCPU) (hr : JReach x) (k : Fin n) :
       by_cases hjk : k = j
       · subst hjk
         have hf := flow (jlink hn hr) k v ih
-        show ((step prog x.p k v).cpu k).pc < 284
+        show ((step prog x.p k v).cpu k).pc < 299
         by_cases h82 : (x.p.cpu k).pc ≤ 82
         · have := hf.1 h82; omega
         · rcases hf.2 (by omega) with h1 | h1
           · unfold inSched at h1; omega
           · omega
-      · show ((step prog x.p j v).cpu k).pc < 284
+      · show ((step prog x.p j v).cpu k).pc < 299
         rw [step_cpu_other prog x.p j k v hjk]; exact ih
     | lender j v _ => exact ih
     | call j _ => exact ih
@@ -272,7 +272,7 @@ theorem aw_workJ {s : Sys n} (d k : Fin n) (h : ¬ (90 ≤ (s.cpu d).pc ∧ (s.c
 private def workStaysJ (p : Nat) (i : Instr) : Bool :=
   i.plain && (i.succs p).all (fun q => decide (34 ≤ q) && decide (q ≤ 74))
 
-private theorem work_stays_tblJ : allPcs prog 284
+private theorem work_stays_tblJ : allPcs prog 299
     (fun p => !(decide (34 ≤ p) && decide (p ≤ 73))) workStaysJ = true := by decide +kernel
 
 /-- A CPU's own steps in an arrival's enqueue: whole4_jl's ranking of
@@ -297,7 +297,7 @@ theorem jwrk_own_b (hn : n ≤ Scheduler.Loop.NCPU) (hr : JReach x) (d : Fin n) 
         ite_eq_right (by omega), ite_eq_left hpc]
     refine lt_both' ?_
     omega
-  · obtain ⟨i, hi, chk⟩ := allPcs_get work_stays_tblJ (show (x.p.cpu d).pc < 284 by omega) (by
+  · obtain ⟨i, hi, chk⟩ := allPcs_get work_stays_tblJ (show (x.p.cpu d).pc < 299 by omega) (by
       simp; omega)
     simp only [workStaysJ, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
     have hpc := chk.2 _ (step_pc_succs (v := v) hi chk.1)
@@ -569,7 +569,9 @@ theorem jsched_reach (hn : n ≤ Scheduler.Loop.NCPU) {y : Joint n m} (hr : JRea
         by_cases h82 : (x.p.cpu k).pc ≤ 82
         · have h83 : ((step prog x.p k v).cpu k).pc = 83 := by
             have := hf.1 h82; unfold inSched at hP1; omega
-          refine ⟨⟨fun h => ?_, fun h => ?_, fun h => ?_⟩, ?_⟩
+          refine ⟨⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩, ?_⟩
+          · have : (({ x with p := step prog x.p k v } : Joint n m).p.cpu k).pc = 83 := h83
+            omega
           · have : (({ x with p := step prog x.p k v } : Joint n m).p.cpu k).pc = 83 := h83
             omega
           · have : (({ x with p := step prog x.p k v } : Joint n m).p.cpu k).pc = 83 := h83

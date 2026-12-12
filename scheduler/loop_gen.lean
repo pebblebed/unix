@@ -59,7 +59,7 @@ def ctx : Ctx where
                         else "uint64_t"
 def scheduleFn : Fn :=
   { name := "schedule", params := "uint64_t st", paramNames := ["st"], body := schedule ENTRY,
-    extraLocals := ["nc"] }
+    extraLocals := ["nc", "lw"] }
 def finishFn : Fn := { name := "sched_finish", params := "void", body := finish }
 
 def header : String :=

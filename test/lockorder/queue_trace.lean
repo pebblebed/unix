@@ -16,17 +16,17 @@ private def untilPC (k : Fin 4) (pc : Nat) (key : String) (s : Sys 4) :
     let c := s.cpu k
     if c.pc == pc && c.l key == 0 then return (s, [])
     let choice := if c.pc == 21 && k == 0 then 1 else if c.pc == 30 then 3
-      else if c.pc == 142 then 4 else 0
+      else if c.pc == 157 then 4 else 0
     let (r, rest) ← untilPC k pc key (step prog s k choice) fuel
     return (r, (k, choice) :: rest)
 
 private def sample (late : Bool) : Option (Nat × Nat × Nat) := do
   let mut s : Sys 4 := init 4
   for k in ([1, 2, 3] : List (Fin 4)) do
-    let (after, _) ← untilPC k 155 "q" s 512
+    let (after, _) ← untilPC k 170 "q" s 512
     s := after
   if late then
-    let (after, _) ← untilPC 1 160 "q" s 8
+    let (after, _) ← untilPC 1 175 "q" s 8
     s := after
   let (entry, _) ← untilPC 0 40 "eq" s 64
   let (issued, _) ← untilPC 0 42 "eq" entry 4
@@ -34,7 +34,7 @@ private def sample (late : Bool) : Option (Nat × Nat × Nat) := do
   s := issued
   let mut work : Trace 4 := []
   for k in ([1, 2, 3, 0] : List (Fin 4)) do
-    let (after, part) ← untilPC k (if k == 0 then 74 else 183) (if k == 0 then "eq" else "q") s 64
+    let (after, part) ← untilPC k (if k == 0 then 74 else 198) (if k == 0 then "eq" else "q") s 64
     guard (part.length > 0 && s.g "lk_owner" 0 + 1 == after.g "lk_owner" 0)
     work := work ++ part
     s := after

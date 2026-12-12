@@ -492,10 +492,9 @@ static void holds(void)
     printf("t: a mount two down (%s): umount %s\n", res(in), res(umount2(D, 0)));
     printf("t: its umount %s, then the outer's %s\n", res(umount2(D "/a/m", 0)), res(umount2(D, 0)));
 
-    /* A program run from a file of the mount. The reference kernel
-     * holds the file while the program runs; this kernel copies the
-     * image at exec and holds nothing (syscall/ABI.md, umount2), so
-     * the line is shown and not compared. */
+    /* A program run from a file of the mount: its mm holds a reference
+     * to the executable's vnode until the address space is freed, so
+     * umount answers EBUSY until the program exits. */
     held_fd();
     int in_fd = open("/bin/busybox", O_RDONLY), out_fd = open(D "/cat", O_WRONLY | O_CREAT, 0755);
     static char block[65536];
@@ -515,7 +514,7 @@ static void holds(void)
     }
     close(hold[0]);
     long ex = umount2(D, 0);
-    printf("d: a program running from a file of the mount: umount %s\n", res(ex));
+    printf("t: a program running from a file of the mount: umount %s\n", res(ex));
     close(hold[1]);
     int ws = 0;
     waitpid(pid, &ws, 0);

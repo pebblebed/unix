@@ -51,6 +51,8 @@ import time.handoff
 import devices.tty.ldisc_wait
 import files.unmasked
 import files.unmasked_lend
+import concurrency.unmasked_rest
+import concurrency.unmasked_lend
 
 /-!
 # Guarantees.lean
@@ -313,7 +315,7 @@ one to the free, the mm's count is zero and it is allocated, no group
 names it, no hand has it, and this CPU's is the one allocation,
 teardown or free of it. -/
 theorem mm_last_put_alone {n : Nat} {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
-    (hc : 194 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 197) :
+    (hc : 255 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 267) :
     s.g "refs" ((s.cpu c).l "mm") = 0 ∧ s.g "mlive" ((s.cpu c).l "mm") = 1 ∧
     grpOf s.g ((s.cpu c).l "mm") = 0 ∧ sumR s heldM ((s.cpu c).l "mm") = 0 ∧
     sumR s fillM ((s.cpu c).l "mm") = 0 ∧
@@ -839,7 +841,7 @@ theorem thread_exit_straight {n : Nat} {s0 s : Sys n} (k : Fin n)
 open Arch.IntrOff in
 /-- intr_off_max.lean, `intr_off_max_4`: the figure at four CPUs, of
 the text the kernel runs. -/
-theorem intr_off_max_at_4 : INTR_OFF_MAX 4 = 11113 := Arch.IntrOff.intr_off_max_4
+theorem intr_off_max_at_4 : INTR_OFF_MAX 4 = 11138 := Arch.IntrOff.intr_off_max_4
 
 open Model in
 /-- intr_off_max.lean, `pass` (whole4_pass.lean's `checked_pass_bounded`
@@ -961,7 +963,7 @@ def interruptLatency : Row where
     "time/INVARIANTS.md, \"Who arms\": two callouts a thread, by reading, so CALLOUTS_MAX; devices (the UART, the PIT)"]
   notCovered := [
     "INTR_OFF_MAX n bounds the sum of the links' constants along a chain (chain_bounded); that a CPU of the kernel is unmasked within it is not a theorem: the links are theorems of different programs in different units (a CPU's own steps; steps of the CPUs awaited) and what joins them is the trusted list. No composed program has a gate, a stub, a pass and a tail.",
-    "No longer owed (X12c): the callout lock's wait, at most n - 1 tenures ahead by the ticket lock's order, is callout_wait.lean's lock_wait_bounded, in steps of the CPUs awaited, and CALLOUT_SEG_MAX n is the way to the ticket (4, read), the wrapper's admission, that wait with its charges and the section (intr_off_max.lean, callout_seg_eq). The sleep queue's sections, owed until X12a, are on no masked chain any more. At n = 4 INTR_OFF_MAX is 11 113 steps (intr_off_max_4), the pass 9 597 of it (pass_max_4: sixteen trips of the drain, X12b, the constant-time checker inside each queue operation and each tenure waited behind) and a callout segment 1 270, and the tail 223, 122 of it the return to ring 3 with its callees' steps, re-read and corrected from 40 on 2026-11-28; before PEB-1129 (constant-time core_class and mixed_check) it was 12 012; until 2026-11-28 the figure here was 6 924, of the enqueue before 2026-11-16 and of no checker; before X12b it was 260 915, the pass a drain of THREADS_MAX threads, 259 745; before X12c it was 309 183, four tenures of a callout lock whose sections walked a list of CALLOUTS_MAX 49 284 of that; before X12a (i) 16 339 591, the callout lock's wait behind kicks 16 079 692.",
+    "No longer owed (X12c): the callout lock's wait, at most n - 1 tenures ahead by the ticket lock's order, is callout_wait.lean's lock_wait_bounded, in steps of the CPUs awaited, and CALLOUT_SEG_MAX n is the way to the ticket (4, read), the wrapper's admission, that wait with its charges and the section (intr_off_max.lean, callout_seg_eq). The sleep queue's sections, owed until X12a, are on no masked chain any more. At n = 4 INTR_OFF_MAX is 11 138 steps (intr_off_max_4), the pass 9 622 of it (pass_max_4: sixteen trips of the drain, X12b, the constant-time checker inside each queue operation and each tenure waited behind) and a callout segment 1 270, and the tail 223, 122 of it the return to ring 3 with its callees' steps, re-read and corrected from 40 on 2026-11-28; before PEB-1129 (constant-time core_class and mixed_check) it was 12 012; until 2026-11-28 the figure here was 6 924, of the enqueue before 2026-11-16 and of no checker; before X12b it was 260 915, the pass a drain of THREADS_MAX threads, 259 745; before X12c it was 309 183, four tenures of a callout lock whose sections walked a list of CALLOUTS_MAX 49 284 of that; before X12a (i) 16 339 591, the callout lock's wait behind kicks 16 079 692.",
     "Not in the theorem: a stretch that never unmasks (panic, the stop stub, the halt); boot before a CPU's first unmask; and the message for an unexpected vector (hal/trap.c: a printk masked behind the console lock and the UART's poll, a device, no constant).",
     "The pass's theorem is of n ≤ NCPU = 4 CPUs and twelve thread records; the callout's of four callouts; the definition is written for any n.",
     "WITH LENDING OFF, WHICH THE KERNEL IS NOT since the lending switch (Linear PEB-1099, 2026-12-04): every blocker on an adaptive lock is a lender and requeues the thread it lends to (sched_relevel, sched_requeue_lent), so a masked CPU can also wait behind a requeue's tenure, 63 steps by the requeue's own count and taken by an unmasked thread. The definition takes the tenure's cost as a parameter (Build.sched.core, at least CORE), so lending changes an instance; that instance is not made, and that the lender's own steps keep the pass's ranking is a lemma NOT PROVED (PEB-1165). The number cited is therefore of the kernel before the switch, not of the kernel as linked.",
@@ -1143,10 +1145,74 @@ theorem locks_never_masked :
    ⟨fscontext_unmasked.1, fscontext_unmasked_lend⟩,
    ⟨fdg_unmasked.1, fdg_unmasked_lend⟩, unixname_unmasked, vnode_unmasked⟩
 
+open Model Files.Unmasked Concurrency.UnmaskedRest Concurrency.UnmaskedLend in
+/-- concurrency/unmasked_rest.lean and concurrency/unmasked_lend.lean
+(Linear PEB-1122): the same `Unmasked` theorem (backed by statement-level
+`stmtFlagFree` closing the `.call` hole) for proc/mm, the allocators
+(frame, slab, kva, boot_alloc, share, kva_region, slot_arena, thread_alloc),
+address spaces (space), the remaining emitted adaptive-lock clients
+(tmpfs_held, vcount, calls_fdg, walk, tty/ldisc, proc_table, proc_tree,
+sigfatal, sigtake), and syscall/dispatch — on both abstract and hand-off
+(`progLend`) listings where present. -/
+theorem locks_never_masked_rest :
+    (Unmasked Proc.Mm.prog ∧ Unmasked Proc.Mm.progLend) ∧
+    (Unmasked MemoryManagement.Frame.progA ∧ Unmasked MemoryManagement.Frame.progLend) ∧
+    (Unmasked MemoryManagement.Slab.progA ∧ Unmasked MemoryManagement.Slab.progLend) ∧
+    (Unmasked VM.Kva.progA ∧ Unmasked VM.Kva.progLend) ∧
+    (Unmasked VM.Space.progA ∧ Unmasked VM.Space.progLend) ∧
+    (Unmasked Files.TmpfsHeld.prog ∧ Unmasked Files.TmpfsHeld.progLend) ∧
+    (Unmasked Devices.Tty.Lock.progA ∧ Unmasked Devices.Tty.Lend.progLend) ∧
+    Unmasked Devices.Tty.Io.progT ∧ Unmasked Devices.Tty.RW.progR ∧
+    Unmasked Proc.Table.prog ∧ Unmasked Proc.Tree.prog ∧
+    Unmasked Proc.Sigfatal.prog ∧ Unmasked Proc.Sigtake.prog ∧
+    Unmasked MemoryManagement.Boot.prog ∧ Unmasked MM.Share.prog ∧
+    Unmasked VM.KvaRegion.prog ∧
+    (∀ A, Unmasked (VM.SlotArena.prog A)) ∧
+    (∀ cap, Unmasked (Threads.Alloc.prog cap)) ∧
+    Unmasked Syscall.Dispatch.prog :=
+  ⟨⟨mm_unmasked, mm_unmasked_lend⟩,
+   ⟨frame_unmasked, frame_unmasked_lend⟩,
+   ⟨slab_unmasked, slab_unmasked_lend⟩,
+   ⟨kva_unmasked, kva_unmasked_lend⟩,
+   ⟨space_unmasked, space_unmasked_lend⟩,
+   ⟨tmpfs_held_unmasked, tmpfs_held_unmasked_lend⟩,
+   ⟨ldisc_lock_unmasked, ldisc_unmasked_lend⟩,
+   tty_io_unmasked, tty_rw_unmasked,
+   proc_table_unmasked, proc_tree_unmasked, sigfatal_unmasked, sigtake_unmasked,
+   boot_alloc_unmasked, share_unmasked, kva_region_unmasked,
+   slot_arena_unmasked, thread_alloc_unmasked, dispatch_unmasked⟩
+
+open Model Files.Unmasked Concurrency.UnmaskedRest Concurrency.UnmaskedLend in
+/-- concurrency/unmasked_rest.lean and concurrency/unmasked_lend.lean:
+the address-space shootdown programs (`kva`, `space`, both abstract and
+`progLend`) are unmasked outside their named shootdown pcs, and the two
+emitted programs that mask on purpose (`xcall2`, `space_switch`) are
+unmasked on their thread arms outside their bounded windows (`Alone.push`,
+`Alone.poll`, `Alone.switch` in `INTR_OFF_MAX`). -/
+theorem masked_windows_bounded (n : Nat) :
+    (∀ {pcs m'}, (∀ pc ∈ pcs, VM.Kva.lmap.φ pc ≠ 67) →
+      FlagRunOr kvaXcallPrims VM.Kva.progLend false pcs m' → m' = false) ∧
+    (∀ {pcs m'}, (∀ pc ∈ pcs, VM.Space.lmap.φ pc ≠ 69 ∧ VM.Space.lmap.φ pc ≠ 180 ∧ VM.Space.lmap.φ pc ≠ 217) →
+      FlagRunOr spaceXcallPrims VM.Space.progLend false pcs m' → m' = false) ∧
+    (∀ {pc m}, MaskReach Concurrency.XCall2.prog xcall2ThreadArm 0 false pc m →
+      ¬ (21 ≤ pc ∧ pc ≤ 24) → ¬ (34 ≤ pc ∧ pc ≤ 48) → m = false) ∧
+    (∀ {pc m}, MaskReach VM.Switch.prog switchThreadArm 0 false pc m →
+      ¬ (28 ≤ pc ∧ pc ≤ 36) → ¬ (66 ≤ pc ∧ pc ≤ 74) → m = false) ∧
+    (Concurrency.XCall2.XCALL_PUSH_MAX ≤ Arch.IntrOff.INTR_OFF_MAX n ∧
+     Concurrency.XCall2.XCALL_POLL_MAX n ≤ Arch.IntrOff.INTR_OFF_MAX n ∧
+     VM.Switch.SPACE_SWITCH_MAX ≤ Arch.IntrOff.INTR_OFF_MAX n) :=
+  ⟨fun h r => kva_outside_xcall_lend h r,
+   fun h r => space_outside_xcall_lend h r,
+   fun hr h1 h2 => xcall2_unmasked_outside hr h1 h2,
+   fun hr h1 h2 => space_switch_unmasked_outside hr h1 h2,
+   ⟨(xcall2_windows_in_intr_off_max n).2.2.1,
+    (xcall2_windows_in_intr_off_max n).2.2.2,
+    (space_switch_windows_in_intr_off_max n).2⟩⟩
+
 def stubsAreBounded : Row where
   guarantee := "Stubs are bounded"
   status := .backedInPart
-  theorems := [``Files.Unmasked.never_masks,
+  theorems := [``Files.Unmasked.never_masks, ``Files.Unmasked.stmtFlagFree_compile,
     ``Concurrency.Adaptive.Spec.gate2_acquire_unmasked,
     ``Concurrency.Adaptive.Spec.gate2_release_unmasked, ``Files.Unmasked.tmpfs_dir_unmasked,
     ``Files.Unmasked.tmpfs_pages_unmasked, ``Files.Unmasked.mtabd_unmasked,
@@ -1155,6 +1221,20 @@ def stubsAreBounded : Row where
     ``Files.Unmasked.fscontext_unmasked_lend,
     ``Files.Unmasked.fdg_unmasked, ``Files.Unmasked.fdg_unmasked_lend, ``Files.Unmasked.unixname_unmasked,
     ``Files.Unmasked.vnode_unmasked,
+    ``Concurrency.UnmaskedRest.mm_unmasked, ``Concurrency.UnmaskedLend.mm_unmasked_lend,
+    ``Concurrency.UnmaskedRest.frame_unmasked, ``Concurrency.UnmaskedLend.frame_unmasked_lend,
+    ``Concurrency.UnmaskedRest.slab_unmasked, ``Concurrency.UnmaskedLend.slab_unmasked_lend,
+    ``Concurrency.UnmaskedRest.kva_unmasked, ``Concurrency.UnmaskedLend.kva_outside_xcall_lend,
+    ``Concurrency.UnmaskedRest.space_unmasked, ``Concurrency.UnmaskedLend.space_outside_xcall_lend,
+    ``Concurrency.UnmaskedRest.xcall2_unmasked_outside, ``Concurrency.UnmaskedRest.space_switch_unmasked_outside,
+    ``Concurrency.UnmaskedRest.tmpfs_held_unmasked, ``Concurrency.UnmaskedLend.tmpfs_held_unmasked_lend,
+    ``Concurrency.UnmaskedRest.ldisc_lock_unmasked, ``Concurrency.UnmaskedLend.ldisc_unmasked_lend,
+    ``Concurrency.UnmaskedRest.tty_io_unmasked, ``Concurrency.UnmaskedRest.tty_rw_unmasked,
+    ``Concurrency.UnmaskedRest.proc_table_unmasked, ``Concurrency.UnmaskedRest.proc_tree_unmasked,
+    ``Concurrency.UnmaskedRest.sigfatal_unmasked, ``Concurrency.UnmaskedRest.sigtake_unmasked,
+    ``Concurrency.UnmaskedRest.boot_alloc_unmasked, ``Concurrency.UnmaskedRest.share_unmasked,
+    ``Concurrency.UnmaskedRest.kva_region_unmasked, ``Concurrency.UnmaskedRest.slot_arena_unmasked,
+    ``Concurrency.UnmaskedRest.thread_alloc_unmasked, ``Concurrency.UnmaskedRest.dispatch_unmasked,
     ``Scheduler.WakeBatch.stub_ranked, ``Concurrency.XCall2.call_bounded,
     ``Concurrency.XCall2.stub_bounded, ``Concurrency.XCall2.push_bounded,
     ``Concurrency.XCall2.poll_bounded, ``Concurrency.XCall2.masked_max_eq,
@@ -1166,7 +1246,7 @@ def stubsAreBounded : Row where
     "the timer's, reschedule, serial, keyboard and spurious stubs (arch/x86_64/hal/*_stub.lean): each its handler's program, compiled at 0, on any n CPUs, under any run that leaves the stub's CPU's pc and locals between its own steps (Run); STUB_TICK_MAX := 167, STUB_RESCHED_MAX := 5, STUB_SERIAL_MAX := 20, STUB_KBD_MAX := 20, STUB_SPURIOUS_MAX := 0 of the CPU's own model steps; STUB_MAX := their largest with STUB_WAKE_MAX, the timer's",
     "cross-call: xcall2.lean's prog over n + n agents (n + n ≤ 4096) under the pace arrive IPI; CALL IPI n := ISSUE n + (n - 1) * WAIT IPI n + FIN n, H := 16, counted in steps of the agents awaited (AwC i), several CPUs' levels",
     "cross-call stub, push window and poll, each alone (xcall2_masked.lean): XCALL_STUB_MAX n := 7 + 16 (n - 1) and XCALL_POLL_MAX n := POLL n - 4 in steps of the agents awaited (AwS t, AwP i) under arrive IPI; XCALL_PUSH_MAX := 4 of the pusher's own steps on any schedule; XCALL_MASKED_MAX n the largest of the three",
-    "never masked (files/unmasked.lean): each module's own listing compiled at 0 (the test program its invariants are proved of, every operation it emits, the lock through its specification; fscontext's and fdg's also with the hand-off lock's bodies inlined, unmasked_lend.lean), and the hand-off lock's acquire and release as they enter its contract (adaptive_gate2.lean, gate2Acquire, gate2Release: the walk that lends and the turnstile by level inside them); a path is any list of pcs inside the listing, the flag a Bool"]
+    "never masked (files/unmasked.lean, files/unmasked_lend.lean, concurrency/unmasked_rest.lean, concurrency/unmasked_lend.lean, model/FlagStmt.lean): every emitted adaptive-lock client, allocator, and syscall/dispatch, on both its abstract listing and its hand-off (`progLend`) listing where present, with statement-level `stmtFlagFree` closing `.call` texts; plus shootdown-only `unmasked_outside` for kva and space (via lmap.φ) and `MaskReach` windowed theorems for xcall2 (pcs 21..24, 34..48) and space_switch (pcs 28..36, 66..74) naming Alone.push, Alone.poll, and Alone.switch in INTR_OFF_MAX"]
   trusted := [
     "concurrency/xcall2_irq.lean and xcall2_bound.lean, \"What is read, not proved\": that an x86 interrupt is the discipline, and that the cross-call IPI is delivered within IPI_MAX of the push to an unmasked CPU (arch/x86_64/INVARIANTS.md)",
     "arch/x86_64/INVARIANTS.md, Cross-call handlers: the handlers (TLB flush, stop) and hal/mmu.c, trusted",
@@ -1177,7 +1257,7 @@ def stubsAreBounded : Row where
     "The cross-call handlers' own bodies (TLB flush, stop) have no bound by a theorem: stub_bounded and call_bounded count a handler's run as one step (arch/x86_64/INVARIANTS.md, xcall_handlers.c). The stop stub never returns, by design.",
     "The gate and the exit around each stub (hal/entry.lean's 64 instructions, trap.lean's dispatch) are not in the stubs' programs; intr_off_max.lean adds their constants to the stub's in the interrupt's head (ENTRY_ASM_MAX, DISPATCH_MAX), as arithmetic, not as one program.",
     "The stubs' programs are of their text, not of the C compiled: the trusted bodies are counted by reading, and the fetch-or of handoff_post is one instruction of any result in the model (no fetch-or in model/Lang.lean).",
-    "\"The only ways interrupts are ever masked\" has no theorem of the whole kernel: each program's masked pcs are a hand-written `masked` set, and no theorem enumerates the intr_off sites of the kernel. What is proved is one part: the adaptive lock's bodies and the file layer's emitted programs have no instruction that writes the flag (locks_never_masked, by flag_never_masks), so no section of an adaptive lock in them is a masked stretch; the trusted C around them is read, and asserted at every acquire and release (concurrency/lockorder.c; concurrency/INVARIANTS.md, \"No lock above the core is touched masked\").",
+    "\"The only ways interrupts are ever masked\" has no theorem of the whole kernel: each program's masked pcs are a hand-written `masked` set, and no theorem enumerates the intr_off sites of the kernel. What is proved is one part: the adaptive lock's bodies, every emitted adaptive-lock client, the allocators, and syscall/dispatch have no instruction or `.call` text that writes the flag (`locks_never_masked`, `locks_never_masked_rest`), and `kva`, `space`, `xcall2`, and `space_switch` mask only in named windows inside `INTR_OFF_MAX` (`masked_windows_bounded`); trusted callees that mask internally (cross-calls, `fpu_sync`) and the trusted C around them are read, asserted at every acquire and release (`concurrency/lockorder.c`, permanent), and bring-up sites are pinned statically (`tools/bringupcheck.py`).",
     "The poll's and the stub's bounds alone are in awaited steps of several agents under a pace standing for IPI delivery; only the push window's is of its CPU's own steps on every schedule.",
     "\"A handler stays code that never waits\" is not stated."]
 

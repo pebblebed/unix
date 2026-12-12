@@ -2,19 +2,20 @@
 # Copyright 2026 Pebblebed Management Company, LLC.
 """proc/mm_ref_sim.py
 
-The mm's reference count on executions (PLAN.md, m6 and p7;
+The mm's reference count on executions (PLAN.md, m6, p7 and PEB-1121;
 proc/INVARIANTS.md, "One mm a space"): proc/mm.lean's program, the
 one proc/mm.c is emitted from, run on random interleavings with the
 invariant of proc/mm_inv.lean checked after every step.
 
 Nothing here is a second writing of the program. The instructions
 are read from the `prog_eq` literal of proc/mm.lean. The roles
-(heldM, fillM, alM, tdA, tdB, ffM, heldS, thrT, gW, exT, rsvW,
-holdsL, usesP) and the per-CPU clauses (LocOK, GlobOK) are read from the
-text of proc/mm_inv.lean, a term or a clause a line, and turned
-into Python a token at a time. The clauses of `Inv` over the sums
-are below by hand, with its names: count, alive, mlive1, mliveB,
-nosp, sp, td, space, slive1, thr, grp, box, boxB, ex, ex1.
+(heldM, fillM, alM, tdA, tdB, ffM, heldS, heldV, thrT, gW, exT, rsvW,
+holdsL, exZeroP, usesP, forkUsesE, putAfterEx) and the per-CPU clauses
+(LocOK, GlobOK) are read from the text of proc/mm_inv.lean, a term or a
+clause a line, and turned into Python a token at a time. The clauses of
+`Inv` over the sums are below by hand, with its names: count, alive,
+mlive1, mliveB, nosp, sp, td, exClean, space, slive1, vnode, thr, grp,
+box, boxB, ex, ex1.
 
 Beside the invariant, by the state alone and reading no role:
   lock    a CPU inside a call of an mm's lock (an instruction of an
@@ -22,14 +23,17 @@ Beside the invariant, by the state alone and reading no role:
           real release's other instructions stand) is at the lock
           of a record that is allocated: `lock_outlives`
   get     mm_get counts up a count that is not zero
-  put     a count is never counted down from zero
+  put     a count (`refs`, `gnt`, `vcnt`) is never counted down from zero
+  exeget  mm_fork's vnode_get is of a vnode whose count is at least 1
   space   space_put is of a space that has its reference; a space
           is stored into a record that has none
   alloc   the allocator's free is of an allocated record
   fork    mm_fork's copy runs under the source's lock: no CPU is in
           a memory call's section of that mm then
   end     every thread out and every put made: no record
-          allocated, no space with a reference, no group with an mm.
+          allocated, no space with a reference, no group with an mm,
+          no mm with an exe, and every vnode's count equals its
+          external holders' count (`vext`).
           A state in which nothing can move is a failure, and one of
           them has a name: two threads of one group each in exec's
           wait for the other to leave, which the callers reached
@@ -42,22 +46,27 @@ Beside the invariant, by the state alone and reading no role:
 
 `mutant` changes one instruction of the program and expects a
 failure from each:
-  noget     CLONE_VM shares the mm and takes no reference
-  noput     exec does not put the group's old mm
-  failput   a clone that failed keeps the reference it took
-  early     any thread's exit takes the mm off its group
-  nosole    exec does not wait for the group's other threads
-  uncounted a thread of the group is made and not counted
-  freeany   mm_put frees whenever it counts down
-  keepspace the last put frees the record and keeps its space
-  nospace   mm_new makes an mm over no space
-  forklock  mm_fork does not take the source's lock
-  forkleak  mm_fork with no space had keeps the record
-  nolast    the last thread's exit leaves the mm on its group
-  nomark    exec takes no mark: every exec'er waits. Run with the
-            clauses `ex` and `ex1` not checked, so that what fails
-            is the end: two execs of one group wait for ever
-  keepmark  exec's switch leaves the mark set
+  noget        CLONE_VM shares the mm and takes no reference
+  noput        exec does not put the group's old mm
+  failput      a clone that failed keeps the reference it took
+  early        any thread's exit takes the mm off its group
+  nosole       exec does not wait for the group's other threads
+  uncounted    a thread of the group is made and not counted
+  freeany      mm_put frees whenever it counts down
+  keepspace    the last put frees the record and keeps its space
+  nospace      mm_new makes an mm over no space
+  forklock     mm_fork does not take the source's lock
+  forkleak     mm_fork with no space had keeps the record
+  nolast       the last thread's exit leaves the mm on its group
+  nomark       exec takes no mark: every exec'er waits. Run with the
+               clauses `ex` and `ex1` not checked, so that what fails
+               is the end: two execs of one group wait for ever
+  keepmark     exec's switch leaves the mark set
+  noexefork    mm_fork copies mm->exe without vnode_get
+  noexeput     mm_put skips vnode_put(ex) on teardown
+  noexeearly   exec's early failure forgets vnode_put(E)
+  doubleexeput exec puts E even when mm_new took ownership (puts twice)
+  keepexe      mm_put frees the record without clearing mexe
 m6's `threadget` (a thread of the group takes a reference nobody
 puts) has no instruction to change here: the thread's path names no
 mm. `uncounted` is the fault next to it.
@@ -67,7 +76,7 @@ import random
 import re
 import sys
 
-NM, NS, NG = 3, 3, 3
+NM, NS, NG, NV = 3, 3, 3, 2
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOK = re.compile(r'\s*(\(|\)|"[^"]*"|[A-Za-z_.][A-Za-z_.0-9]*|[0-9]+)')
 
@@ -165,7 +174,8 @@ def to_py(e):
     e = re.sub(r'g "(\w+)" \(([^()]*)\)', r'G("\1", \2)', e)
     e = re.sub(r'c\.l "(\w+)"', r'L("\1")', e)
     e = e.replace("c.pc", "pc").replace("c.id", "cid")
-    e = e.replace("holdsL c", "holdsL").replace("usesP pc", "usesP")
+    e = e.replace("holdsL c", "holdsL").replace("exZeroP c", "exZeroP")
+    e = e.replace("usesP pc", "usesP").replace("forkUsesE pc", "forkUsesE").replace("putAfterEx pc", "putAfterEx")
     e = e.replace("≤", "<=").replace("≠", "!=").replace("∧", " and ").replace("∨", " or ")
     e = re.sub(r"(?<![<!=])=(?!=)", "==", e)
     return e
@@ -212,9 +222,9 @@ def read_inv():
                 i += 1
             continue
         i += 1
-    assert set(roles) == {"heldM", "fillM", "alM", "tdA", "tdB", "ffM", "heldS", "thrT", "gW", "exT", "rsvW"}, roles
-    assert set(preds) == {"holdsL", "usesP"}, preds
-    assert len(clauses["LocOK"]) == 26 and len(clauses["GlobOK"]) == 4, clauses
+    assert set(roles) == {"heldM", "fillM", "alM", "tdA", "tdB", "ffM", "heldS", "heldV", "thrT", "gW", "exT", "rsvW"}, roles
+    assert set(preds) == {"holdsL", "exZeroP", "usesP", "forkUsesE", "putAfterEx"}, preds
+    assert len(clauses["LocOK"]) == 30 and len(clauses["GlobOK"]) == 7, clauses
     return roles, preds, clauses
 
 
@@ -223,9 +233,9 @@ ROLES, PREDS, CLAUSES = read_inv()
 
 def env(g, c, x=0):
     e = {"L": lambda k: c["l"].get(k, 0), "pc": c["pc"], "cid": c["id"], "x": x,
-         "G": lambda w, i: g.get((w, i), 0), "NM": NM, "NS": NS, "NG": NG}
-    e["holdsL"] = eval(PREDS["holdsL"], e)
-    e["usesP"] = eval(PREDS["usesP"], e)
+         "G": lambda w, i: g.get((w, i), 0), "NM": NM, "NS": NS, "NG": NG, "NV": NV}
+    for name in ("holdsL", "exZeroP", "usesP", "forkUsesE", "putAfterEx"):
+        e[name] = eval(PREDS[name], e)
     return e
 
 
@@ -254,6 +264,7 @@ def check(g, cpus):
         return memo[(role, x)]
     grp = lambda x: sum(1 for j in range(NG + 1) if G("gmm", j) == x)
     mms = lambda x: sum(1 for j in range(NM + 1) if G("mspace", j) == x)
+    exs = lambda x: sum(1 for j in range(NM + 1) if G("mexe", j) == x)
     for x in range(1, NM + 2):
         if G("refs", x) != grp(x) + S("heldM", x) + S("fillM", x):
             raise Bad(f"count: mm {x}'s count is {G('refs', x)} with {grp(x)} groups, "
@@ -272,10 +283,15 @@ def check(g, cpus):
             raise Bad(f"sp: mm {x} has a space and is not allocated, or is in a window without one")
         if S("tdA", x) >= 1 and G("mspace", x) == 0:
             raise Bad(f"td: the last put of mm {x} finds no space")
+        if G("mexe", x) != 0 and not (G("mlive", x) == 1 and
+                                      S("alM", x) + S("tdB", x) + S("ffM", x) == 0):
+            raise Bad(f"exClean: mm {x} has an exe and is not allocated, or is in a window without one")
         if G("slive", x) != mms(x) + S("heldS", x):
             raise Bad(f"space: space {x}: slive {G('slive', x)}, {mms(x)} mms, {S('heldS', x)} held")
         if G("slive", x) > 1:
             raise Bad(f"slive1: space {x}")
+        if G("vcnt", x) != exs(x) + S("heldV", x) + G("vext", x):
+            raise Bad(f"vnode: vnode {x}: vcnt {G('vcnt', x)}, {exs(x)} mms, {S('heldV', x)} held, {G('vext', x)} ext")
         if x <= NG:
             if G("gnt", x) != S("thrT", x) + (1 if G("tbox", 0) == x else 0):
                 raise Bad(f"thr: group {x}'s count is {G('gnt', x)} with {S('thrT', x)} threads")
@@ -315,11 +331,16 @@ def step(prog, g, c, rng, evs, weights):
         nxt = ins[1]
     elif op == ".choose":
         if ins[1] == "op":
-            l["op"] = rng.choices(range(6), weights)[0]
+            l["op"] = rng.choices(range(8), weights)[0]
         elif ins[1] == "fl":
             l["fl"] = 1 if rng.random() < 0.2 else 0
+        elif ins[1] == "ef":
+            l["ef"] = 1 if rng.random() < 0.15 else 0
         elif ins[1] == "cg":
             l["cg"] = rng.randrange(ev(ins[2], c))
+        elif ins[1] == "E":
+            b = ev(ins[2], c)
+            l["E"] = 0 if rng.random() < 0.2 else rng.randrange(1, b)
         else:
             b = ev(ins[2], c)
             l[ins[1]] = 0 if rng.random() < 0.08 else rng.randrange(1, b)
@@ -336,6 +357,8 @@ def step(prog, g, c, rng, evs, weights):
             evs["space put"] = evs.get("space put", 0) + 1
         if k[0] == "mspace" and new != 0 and G(k) != 0:
             raise Bad(f"space: pc {pc}: a space stored into mm {k[1]}, which has one")
+        if k[0] == "mexe" and new != 0 and G(k) != 0:
+            raise Bad(f"vnode: pc {pc}: an exe stored into mm {k[1]}, which has one")
         if k[0] == "mlive" and new == 0:
             if k[1] == 0 or G(k) != 1:
                 raise Bad(f"alloc: pc {pc}: the free of mm {k[1]}, which is not allocated")
@@ -347,18 +370,26 @@ def step(prog, g, c, rng, evs, weights):
             if G(k) == 0:
                 raise Bad(f"get: pc {pc}: mm_get of mm {k[1]}, whose count is zero")
             evs["mm_get"] = evs.get("mm_get", 0) + 1
+        if k[0] == "vcnt" and pc == EXEGET:
+            if k[1] == 0 or G(k) == 0:
+                raise Bad(f"exeget: pc {pc}: mm_fork vnode_get of vnode {k[1]}, whose count is zero")
+            evs["exe fork get"] = evs.get("exe fork get", 0) + 1
         l[ins[1]], g[k] = G(k), G(k) + ev(ins[3], c)
     elif op == ".cas":
         k = ref(ins[2], c)
         old = G(k)
         if old == ev(ins[3], c):
-            if k[0] in ("refs", "gnt") and old == 0:
+            if k[0] in ("refs", "gnt", "vcnt") and old == 0:
                 raise Bad(f"put: pc {pc}: {k[0]} of {k[1]} counted down from zero")
             g[k] = ev(ins[4], c)
             if k[0] == "refs" and old == 1:
                 evs["last put"] = evs.get("last put", 0) + 1
             if k[0] == "refs" and old > 1:
                 evs["put, not last"] = evs.get("put, not last", 0) + 1
+            if k[0] == "vcnt" and pc in EXEPUTS:
+                evs["exe put"] = evs.get("exe put", 0) + 1
+            if k[0] == "vcnt" and pc in EARLYPUTS:
+                evs["early exe put"] = evs.get("early exe put", 0) + 1
             if k[0] == "gmm":
                 evs["group made"] = evs.get("group made", 0) + 1
             if k[0] == "tbox" and old != 0:
@@ -376,16 +407,21 @@ def step(prog, g, c, rng, evs, weights):
     c["pc"] = nxt
 
 
-ACQ = (56, 140)         # each acquire's first instruction (adaptive_outlive.lean's sites)
-REL = (65, 160)         # each release
-CALL, COPY = 64, 158    # a memory call's section; mm_fork's copy of the bookkeeping
-EVENTS = (("init", (41, 42)), ("memory call", (64, 65)), ("exec's switch", (100, 101)),
-          ("exec took the mark", (94, 95)), ("exec found the mark", (94, 102)),
-          ("exec waited", (96, 97)), ("last exit", (113, 114)), ("exit, not last", (112, 115)),
-          ("thread counted", (121, 122)), ("fork", (158, 159)), ("fork, no space", (162, 163)),
-          ("clone failed", (170, 171)), ("group entered", (176, 177)))
-OPW = (5, 2, 1.5, 1.5, 1, 1.2)       # a memory call, clone thread, clone vm, fork, exec, exit
-OPW_END = (0, 0, 0, 0, 0, 1)
+ACQ = (72, 196)         # each acquire's first instruction (adaptive_outlive.lean's sites)
+REL = (81, 221)         # each release
+CALL, COPY = 80, 219    # a memory call's section; mm_fork's copy of the bookkeeping
+EXEGET = 215            # mm_fork's vnode_get(ex)
+EXEPUTS = (258, 261)    # mm_put's vnode_put(ex) CAS sites
+EARLYPUTS = (40, 43, 118, 121)  # newImage's early-failure vnode_put(E) CAS sites
+EVENTS = (("init", (57, 58)), ("memory call", (80, 81)), ("exec's switch", (132, 133)),
+          ("exec took the mark", (126, 127)), ("exec found the mark", (126, 134)),
+          ("exec waited", (128, 129)), ("last exit", (145, 146)), ("exit, not last", (144, 147)),
+          ("ext get", (153, 154)), ("ext put", (162, 163)),
+          ("thread counted", (177, 178)), ("fork", (219, 220)), ("fork, no space", (223, 224)),
+          ("clone failed", (231, 232)), ("group entered", (237, 238)))
+# a memory call, clone thread, clone vm, fork, exec, exit, extGet, extPut
+OPW = (5, 2, 1.5, 1.5, 1.2, 1.2, 1, 1)
+OPW_END = (0, 0, 0, 0, 0, 1, 0, 0)
 
 
 def run(prog, seed, ncpu, steps, evs):
@@ -404,11 +440,11 @@ def run(prog, seed, ncpu, steps, evs):
         check(g, cpus)
     # the end: every thread out, every put made
     for t in range(4000 * ncpu):
-        out = [c["l"].get("g", 0) == 0 and c["pc"] in (2, 3, 4, 5, 45, 46, 52, 183, 200) and
+        out = [c["l"].get("g", 0) == 0 and c["pc"] in (2, 3, 4, 5, 61, 62, 68, 244, 270) and
                c["l"].get("pt", 0) == 0 and (c["id"] != 0 or c["l"].get("bt", 0) == 1) for c in cpus]
         if all(out) and g.get(("tbox", 0), 0) == 0:
             break
-        waits = [95 <= c["pc"] <= 98 and g.get(("gnt", c["l"].get("g", 0)), 0) != 1 for c in cpus]
+        waits = [127 <= c["pc"] <= 130 and g.get(("gnt", c["l"].get("g", 0)), 0) != 1 for c in cpus]
         if all(o or w for o, w in zip(out, waits)) and (g.get(("tbox", 0), 0) == 0 or not any(out)):
             # Nothing can move but the waits. Before the mark: two threads of
             # one group in exec at once, each waiting for the other to leave
@@ -422,9 +458,12 @@ def run(prog, seed, ncpu, steps, evs):
         check(g, cpus)
     else:
         raise Bad("end: the threads do not end")
-    left = [k for k, val in g.items() if val != 0 and k[0] in ("mlive", "slive", "gmm", "refs", "gnt", "mspace")]
+    left = [k for k, val in g.items() if val != 0 and k[0] in ("mlive", "slive", "gmm", "refs", "gnt", "mspace", "mexe")]
     if left:
         raise Bad(f"end: every thread is out and these are left: {sorted(left)}")
+    for x in range(1, NV + 1):
+        if g.get(("vcnt", x), 0) != g.get(("vext", x), 0):
+            raise Bad(f"end: vnode {x}: vcnt {g.get(('vcnt', x), 0)} != vext {g.get(('vext', x), 0)}")
     evs["ended clean"] = evs.get("ended clean", 0) + 1
 
 
@@ -436,26 +475,31 @@ def setins(prog, p, ins):
 
 NOP = [".label", "mutant"]
 MUTANTS = {
-    "noget": lambda p: setins(p, 125, NOP),
-    "noput": lambda p: setins(p, 100, [".xchg", "_", ["Ref.at", "gmm", [".var", "g"]], [".var", "n"]]),
-    "failput": lambda p: setins(p, 170, NOP),
-    "early": lambda p: setins(p, 112, NOP),
-    "nosole": lambda p: setins(p, 96, [".jmp", 99]),
-    "uncounted": lambda p: setins(p, 121, NOP),
-    "freeany": lambda p: setins(p, 191, [".jmp", 194]),
-    "keepspace": lambda p: setins(p, 195, NOP),
-    "nospace": lambda p: setins(p, 23, NOP),
-    "forklock": lambda p: setins(setins(p, 143, [".assign", "old", [".lit", 0]]), 160, NOP),
-    "forkleak": lambda p: setins(p, 161, [".jmp", 166]),
-    "nolast": lambda p: setins(p, 113, NOP),
-    "nomark": lambda p: setins(p, 93, [".assign", "ok", [".lit", 0]]),
-    "keepmark": lambda p: setins(p, 99, NOP),
+    "noget": lambda p: setins(p, 181, NOP),
+    "noput": lambda p: setins(p, 132, [".xchg", "_", ["Ref.at", "gmm", [".var", "g"]], [".var", "n"]]),
+    "failput": lambda p: setins(p, 231, NOP),
+    "early": lambda p: setins(p, 144, NOP),
+    "nosole": lambda p: setins(p, 128, [".jmp", 131]),
+    "uncounted": lambda p: setins(p, 177, NOP),
+    "freeany": lambda p: setins(p, 252, [".jmp", 255]),
+    "keepspace": lambda p: setins(p, 265, NOP),
+    "nospace": lambda p: setins(p, 31, NOP),
+    "forklock": lambda p: setins(setins(p, 199, [".assign", "old", [".lit", 0]]), 221, NOP),
+    "forkleak": lambda p: setins(p, 222, [".jmp", 227]),
+    "nolast": lambda p: setins(p, 145, NOP),
+    "nomark": lambda p: setins(p, 125, [".assign", "ok", [".lit", 0]]),
+    "keepmark": lambda p: setins(p, 131, NOP),
+    "noexefork": lambda p: setins(p, 215, NOP),
+    "noexeput": lambda p: setins(p, 256, [".jmp", 264]),
+    "noexeearly": lambda p: setins(p, 116, [".jmp", 124]),
+    "doubleexeput": lambda p: setins(p, 116, [".br", [".ne", [".var", "E"], [".sym", "NULL", 0]], 124]),
+    "keepexe": lambda p: setins(p, 255, [".assign", "ex", [".sym", "NULL", 0]]),
 }
 
 
 def main():
     prog = read_prog()
-    assert len(prog) == 201, len(prog)
+    assert len(prog) == 271, len(prog)
     if sys.argv[1:] == ["mutant"]:
         global MARK
         for name, f in MUTANTS.items():
@@ -471,7 +515,7 @@ def main():
             if failed is None or (name == "nomark" and "two execs" not in failed):
                 print(f"mm_ref_sim: the mutant '{name}' passed, or failed otherwise: {failed}")
                 sys.exit(1)
-            print(f"mutant {name:9} fails: {failed[:110]}")
+            print(f"mutant {name:12} fails: {failed[:110]}")
         print(f"mm_ref_sim: {len(MUTANTS)} mutants, each fails")
         return
     runs = int(sys.argv[1]) if len(sys.argv) > 1 else 300
@@ -486,8 +530,9 @@ def main():
             sys.exit(1)
     need = ["init", "memory call", "thread counted", "thread taken up", "mm_get", "fork", "fork, no space",
             "clone failed", "clone failed, no record", "group made", "group entered", "exec took the mark",
-            "exec found the mark", "exec's switch", "exec waited", "exit, not last", "last exit", "put, not last", "last put", "space put",
-            "mm freed", "ended clean"]
+            "exec found the mark", "exec's switch", "exec waited", "exit, not last", "last exit",
+            "ext get", "ext put", "exe fork get", "exe put", "early exe put",
+            "put, not last", "last put", "space put", "mm freed", "ended clean"]
     missing = [k for k in need if not evs.get(k)]
     if missing:
         print("mm_ref_sim: never happened:", missing, evs)

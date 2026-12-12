@@ -136,9 +136,9 @@ $(G2GEN): gatelock2_gen.lean $(ADAPTIVE_SRCS) $(LEND_SRCS)
 gatelock2.c: $(G2GEN)
 	$(G2GEN) > $@.tmp && mv $@.tmp $@
 
-$(XGEN): xcall.lean xcall2.lean xcall2_irq.lean xcall2_tso.lean xcall2_tso_irq.lean xcall2_bound.lean xcall2_lists.lean xcall2_bound_t.lean xcall2_owe.lean xcall2_call.lean xcall2_masked.lean xcall_irq.lean xcall_tso.lean xcall_tso_irq.lean xcall_gen.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Count.lean \
+$(XGEN): xcall.lean xcall2.lean xcall2_irq.lean xcall2_tso.lean xcall2_tso_irq.lean xcall2_bound.lean xcall2_lists.lean xcall2_bound_t.lean xcall2_owe.lean xcall2_call.lean xcall2_masked.lean xcall_irq.lean xcall_tso.lean xcall_tso_irq.lean xcall_gen.lean unmasked_rest.lean unmasked_lend.lean $(ROOT)/model/FlagStmt.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Count.lean \
          $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(ROOT)/model/Wait.lean $(ROOT)/model/TSOIrq.lean $(ROOT)/model/Pace.lean $(ROOT)/model/Window.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build xcall_gen concurrency.xcall_tso_irq concurrency.xcall2 concurrency.xcall2_irq concurrency.xcall2_tso_irq concurrency.xcall2_bound concurrency.xcall2_lists concurrency.xcall2_bound_t concurrency.xcall2_owe concurrency.xcall2_call concurrency.xcall2_masked
+	cd $(ROOT) && $(LAKE) build xcall_gen concurrency.xcall_tso_irq concurrency.xcall2 concurrency.xcall2_irq concurrency.xcall2_tso_irq concurrency.xcall2_bound concurrency.xcall2_lists concurrency.xcall2_bound_t concurrency.xcall2_owe concurrency.xcall2_call concurrency.xcall2_masked concurrency.unmasked_rest concurrency.unmasked_lend model.FlagStmt
 
 xcall.c: $(XGEN)
 	$(XGEN) > $@.tmp && mv $@.tmp $@

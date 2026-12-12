@@ -8,7 +8,7 @@ import scheduler.whole4_w
 THE WAKE LISTS' HALF joined to the run queues' relation (Linear
 PEB-1171): which threads R's parameter holds, and the last three
 of the loop's pcs as cases of "every step keeps R": 78, 91, 94.
-With them every one of the 284 pcs has a case; THE THEOREM OVER
+With them every one of the 299 pcs has a case; THE THEOREM OVER
 REACHABLE STATES THAT PUTS THE CASES TOGETHER IS NOT HERE, and no
 statement of scheduler/whole4_lq.lean is concluded.
 
@@ -111,16 +111,16 @@ private def wkChk (p : Nat) (i : Instr) : Bool :=
     (!wE q || (wE p && i.def? != some "et" && i.def? != some "wc")))
 
 private theorem wk_tbl :
-    allPcs prog 284 (fun p => p == 28 || p == 33 || p == 94 || p == 216) wkChk = true := by
+    allPcs prog 299 (fun p => p == 28 || p == 33 || p == 94 || p == 231) wkChk = true := by
   decide +kernel
 
 private theorem wk_self {s : Sys n} (k : Fin n) (h : WkCpu (s.cpu k)) (hs : SavedAt s)
     (ht : (s.cpu k).pc = 33 → 5 ≤ (s.cpu k).l "t" ∧ (s.cpu k).l "t" ≤ 12) (v : Nat) :
     WkCpu ((step prog s k v).cpu k) := by
-  by_cases bound : (s.cpu k).pc < 284
-  · by_cases h216 : (s.cpu k).pc = 216
+  by_cases bound : (s.cpu k).pc < 299
+  · by_cases h231 : (s.cpu k).pc = 231
     · have hsw : prog[(s.cpu k).pc]? = some (.switch (.var "cur") (.var "next")) := by
-        rw [h216]; exact entry_is.1
+        rw [h231]; exact entry_is.1
       have hpc : ((step prog s k v).cpu k).pc = 0 ∨ ((step prog s k v).cpu k).pc = ENTRY := by
         have := savedAt_step hs k v ((s.cpu k).l "next")
         simpa [step, hsw, Expr.eval] using this
@@ -146,7 +146,7 @@ private theorem wk_self {s : Sys n} (k : Fin n) (h : WkCpu (s.cpu k)) (hs : Save
       rw [hc]
       constructor <;> intro hr <;>
         simp [execInstr, Expr.eval, wT, wE, h94, upd_apply] at hr ⊢
-    obtain ⟨i, hi, chk⟩ := allPcs_get wk_tbl bound (by simp [h216, h28, h33, h94])
+    obtain ⟨i, hi, chk⟩ := allPcs_get wk_tbl bound (by simp [h231, h28, h33, h94])
     simp only [wkChk, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
       bne_iff_ne, ne_eq] at chk
     obtain ⟨pl, hall⟩ := chk
@@ -289,7 +289,7 @@ theorem fresh_of_R (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} {L : Lists n
 def inD (p : Nat) : Bool := 94 ≤ p && p ≤ 132
 
 private theorem dr_tbl :
-    allPcs prog 284 (fun p => p == 28 || p == 91 || p == 132 || p == 216)
+    allPcs prog 299 (fun p => p == 28 || p == 91 || p == 132 || p == 231)
       (fun p i => i.plain &&
         (i.succs p).all (fun q => (inD q == inD p) && (!inD q || i.def? != some "wc"))) =
       true := by decide +kernel
@@ -303,20 +303,20 @@ theorem drain_step {s : Sys n} (hs : SavedAt s) (k : Fin n) (v : Nat)
   · rw [step_cpu_other prog s k k' v e0]
   have e := Classical.not_not.1 e0
   subst e
-  by_cases bound : (s.cpu k').pc < 284
-  · by_cases h216 : (s.cpu k').pc = 216
+  by_cases bound : (s.cpu k').pc < 299
+  · by_cases h231 : (s.cpu k').pc = 231
     · have hsw : prog[(s.cpu k').pc]? = some (.switch (.var "cur") (.var "next")) := by
-        rw [h216]; exact entry_is.1
+        rw [h231]; exact entry_is.1
       have hpc : ((step prog s k' v).cpu k').pc = 0 ∨ ((step prog s k' v).cpu k').pc = ENTRY := by
         have := savedAt_step hs k' v ((s.cpu k').l "next")
         simpa [step, hsw, Expr.eval] using this
       unfold inDrain
-      rcases hpc with q | q <;> rw [q, h216] <;> simp [ENTRY]
+      rcases hpc with q | q <;> rw [q, h231] <;> simp [ENTRY]
     by_cases h28 : (s.cpu k').pc = 28
     · have hc : (step prog s k' v).cpu k' = walkC (s.cpu k') 29 (s.cpu k').l := by
         simp [step, h28, entry_is.2, walkC]
       rw [hc]; unfold inDrain; simp [walkC, h28]
-    obtain ⟨i, hi, chk⟩ := allPcs_get dr_tbl bound (by simp [h216, h28, h91, h132])
+    obtain ⟨i, hi, chk⟩ := allPcs_get dr_tbl bound (by simp [h231, h28, h91, h132])
     simp only [Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
       bne_iff_ne, ne_eq, beq_iff_eq] at chk
     obtain ⟨pl, hall⟩ := chk
@@ -351,7 +351,7 @@ theorem wk_other {x : Joint n m} {L L' : Lists n} (hs : SavedAt x.p) (k : Fin n)
     fun ⟨a, b⟩ => ⟨a, fun k' hk' => b k' ((drain_step hs k v h91 h132 k' τ).1 hk')⟩⟩
 
 private theorem next_tbl :
-    allPcs prog 284 (fun p => !(p == 78 || p == 94 || p == 132))
+    allPcs prog 299 (fun p => !(p == 78 || p == 94 || p == 132))
       (fun p i => i.plain && i.keepsW "current" && i.def? != some "t" && i.def? != some "wc" &&
         (i.succs p).all (fun q => q == p + 1)) = true := by decide +kernel
 
@@ -362,7 +362,7 @@ theorem wk_132 {x : Joint n m} {L L' : Lists n} (k : Fin n) (v : Nat)
     WkOf { x with p := step prog x.p k v } L' τ ↔ WkOf x L τ := by
   have h78 : (x.p.cpu k).pc ≠ 78 := by omega
   simp only [Lrel, h78, hp, ↓reduceIte] at rel
-  obtain ⟨i, hi, chk⟩ := allPcs_get next_tbl (by omega : (x.p.cpu k).pc < 284) (by simp [hp])
+  obtain ⟨i, hi, chk⟩ := allPcs_get next_tbl (by omega : (x.p.cpu k).pc < 299) (by simp [hp])
   simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at chk
   have hpc : ((step prog x.p k v).cpu k).pc = 133 := by
     rw [chk.2 _ (step_pc_succs (v := v) hi chk.1.1.1.1), hp]
@@ -500,7 +500,7 @@ theorem R_b78 (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} {L L' : Lists n}
   have fresh := (fresh_of_R hn hr inv h).2 k (Or.inr hp)
   have nodr : ∀ k', ¬ inDrain (x.p.cpu k') (workerOf w) := fun k' hk' =>
     fresh.2.2 (Or.inr ⟨k', by rw [← hw, ← hk'.2.2]; exact jw.wc_mem k' ⟨by have := hk'.1; omega, hk'.2.1⟩⟩)
-  obtain ⟨i, hi, chk⟩ := allPcs_get next_tbl (by omega : (x.p.cpu k).pc < 284) (by simp [hp])
+  obtain ⟨i, hi, chk⟩ := allPcs_get next_tbl (by omega : (x.p.cpu k).pc < 299) (by simp [hp])
   simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at chk
   obtain ⟨⟨⟨⟨pl, kc⟩, dt⟩, dw⟩, hsucc⟩ := chk
   have hpc : ((step prog x.p k v).cpu k).pc = 79 := by

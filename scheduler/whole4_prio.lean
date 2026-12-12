@@ -18,19 +18,26 @@ priority level `lvl < 4`, and thread `τ`:
 * `fifo_exists` / `fifo_unique`: every reachable state `s` of `Whole4.prog`
   determines unique FIFO chains `Q i` from `s.g "qhead" i` via `s.g "qnext"`.
 * `fifo_step`: across any step `(k, v)` of `Whole4.prog`:
-  - at `(s.cpu k).pc = 173` (the pick's pop of `pi`): `Q pi = next :: Q' pi`
+  - at `(s.cpu k).pc = 188` (the pick's pop of `pi`): `Q pi = next :: Q' pi`
     and every other FIFO `i ≠ pi` is unchanged (`Q' i = Q i`);
   - at any other pc: every FIFO is unchanged or appended at its tail, and at
     most one FIFO `i` grows (when `k` links into `ei` at `65, 69, 125, 129,
-    262, 266`).
+    277, 281`).
 * `leaves_by_pop`: a thread `τ` leaves FIFO `i` ONLY at a pick's pop
-  (`pc = 173`, `pi = i`, `next = τ`), about to be claimed `RUNNING`.
+  (`pc = 188`, `pi = i`, `next = τ`), about to be claimed `RUNNING`.
 * `ahead`: the number of threads at priority `≤ lvl` ahead of `τ` on `d`:
   - threads ahead of `τ` on `(qOf d pin, lvl)` (`pos τ`),
   - threads on strictly better levels `< lvl` of `qOf d pin`,
   - if `pin = false`, all threads on `d`'s pinned queue `qOf d true`.
   **No thread at any level strictly below `lvl` (`> lvl`, lower priority)
   is counted.**
+* `PrioDue` (Linear PEB-726, the pick limited by level): the goal
+  pending in the three bounds below is that `τ` is queued on
+  `(qOf d pin, lvl)` AND the thread CPU `d` runs yields to `lvl`
+  (whole4_limit.lean, `Yields`: it is the idle thread, or `lvl` is its
+  own level or a better one). A CPU whose running thread is strictly
+  better than `lvl` and stays runnable does not serve `τ`, and no
+  bound is claimed for it.
 * `prio_bounded`: on any schedule allowed by the timer tick `sched TS` with
   at most `A` arrivals onto strictly-better levels `< lvl` of `qOf d pin`
   (and onto `d`'s pinned queue when `pin = false`) — with **unrestricted**
@@ -93,22 +100,22 @@ theorem QAt.head_ne_zero {s : Sys n} {i : Nat} {L : List Nat} (h : QAt s i L)
 /-! ## Which pcs of `Whole4` can write `qhead` or `qnext` -/
 
 /-- The 6 enqueue link pcs and the 1 pick pop pc are the only pcs in `Whole4`
-that write `qhead` or `qnext` (besides the unlinked `qnext[et] := 0` at `61, 121, 258`). -/
+that write `qhead` or `qnext` (besides the unlinked `qnext[et] := 0` at `61, 121, 273`). -/
 def fifoQuiet (_p : Nat) (ins : Instr) : Bool :=
   ins.plain && ins.keepsW "qhead" && ins.keepsW "qnext"
 
-def fifoMutPcs : List Nat := [28, 61, 65, 69, 121, 125, 129, 173, 216, 258, 262, 266]
+def fifoMutPcs : List Nat := [28, 61, 65, 69, 121, 125, 129, 188, 231, 273, 277, 281]
 
-theorem tblFifoQuiet : allPcs prog 284 fifoMutPcs.contains fifoQuiet = true := by
+theorem tblFifoQuiet : allPcs prog 299 fifoMutPcs.contains fifoQuiet = true := by
   decide +kernel
 
-theorem special_no_fifo : ∀ p ∈ special, p = 28 ∨ p = 216 ∨
+theorem special_no_fifo : ∀ p ∈ special, p = 28 ∨ p = 231 ∨
     (match prog[p]? with
      | some ins => ins.plain && ins.keepsW "qhead" && ins.keepsW "qnext"
      | none => false) = true := by
   decide +kernel
 
-theorem phi_149_iff : ∀ p, p < 284 → (phi p = 149 ↔ p = 173) := by
+theorem phi_149_iff : ∀ p, p < 299 → (phi p = 149 ↔ p = 188) := by
   decide +kernel
 
 theorem qhead_qnext_same_Q {s s' : Sys n} {Q Q' : Nat → List Nat}
@@ -121,10 +128,10 @@ theorem qhead_qnext_same_Q {s s' : Sys n} {Q Q' : Nat → List Nat}
     rw [hhd, hne]; exact hQ i
   exact (hQ' i).unique h1
 
-/-- Any enqueue link pc (`65, 69, 125, 129, 262, 266`) modifies ONLY FIFO `ei`;
-the pop pc (`173`) modifies ONLY FIFO `pi`; every other pc leaves all FIFOs unchanged. -/
+/-- Any enqueue link pc (`65, 69, 125, 129, 277, 281`) modifies ONLY FIFO `ei`;
+the pop pc (`188`) modifies ONLY FIFO `pi`; every other pc leaves all FIFOs unchanged. -/
 def enqLinkP (p : Nat) : Prop :=
-  p = 65 ∨ p = 69 ∨ p = 125 ∨ p = 129 ∨ p = 262 ∨ p = 266
+  p = 65 ∨ p = 69 ∨ p = 125 ∨ p = 129 ∨ p = 277 ∨ p = 281
 
 /-- Helper: if `a` and `s` agree on `qhead` and `qnext`, they have the same `Q`. -/
 theorem ref_Q {a : Sys n} (he : rm.absS s = rm.projS a) {Q Qa : Nat → List Nat}
@@ -136,7 +143,7 @@ theorem ref_Q {a : Sys n} (he : rm.absS s = rm.projS a) {Q Qa : Nat → List Nat
   exact qhead_qnext_same_Q hQa hQ hhd.symm hnx.symm i
 
 /-- **What a step of `Whole4` does to the FIFOs.**
-* At `(s.cpu k).pc = 173`: pops the head of `pi` (`Q pi = next :: Q' pi`)
+* At `(s.cpu k).pc = 188`: pops the head of `pi` (`Q pi = next :: Q' pi`)
   and leaves every other FIFO unchanged (`i ≠ pi → Q' i = Q i`).
 * At an enqueue link (`enqLinkP`): leaves every FIFO `i ≠ ei` unchanged, and
   either leaves `ei` unchanged or appends one thread to its tail.
@@ -144,15 +151,15 @@ theorem ref_Q {a : Sys n} (he : rm.absS s = rm.projS a) {Q Qa : Nat → List Nat
 theorem fifo_step (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) s)
     {Q Q' : Nat → List Nat} (hQ : ∀ i, QAt s i (Q i))
     (k : Fin n) (v : Nat) (hQ' : ∀ i, QAt (step prog s k v) i (Q' i)) (i : Nat) :
-    (((s.cpu k).pc = 173 ∧ (s.cpu k).l "pi" = i) → Q i = (s.cpu k).l "next" :: Q' i) ∧
-    (¬ ((s.cpu k).pc = 173 ∧ (s.cpu k).l "pi" = i) →
+    (((s.cpu k).pc = 188 ∧ (s.cpu k).l "pi" = i) → Q i = (s.cpu k).l "next" :: Q' i) ∧
+    (¬ ((s.cpu k).pc = 188 ∧ (s.cpu k).l "pi" = i) →
       (Q' i = Q i ∨ (enqLinkP (s.cpu k).pc ∧ (s.cpu k).l "ei" = i ∧ ∃ x, Q' i = Q i ++ [x]))) := by
-  by_cases hN' : 284 ≤ (s.cpu k).pc
+  by_cases hN' : 299 ≤ (s.cpu k).pc
   · have hst := step_none (s := s) (k := k) (v := v)
       (List.getElem?_eq_none (by rw [prog_length]; omega))
     have heq : Q' i = Q i := qhead_qnext_same_Q hQ hQ' (by rw [hst]) (by rw [hst]) i
     exact ⟨fun hp => by omega, fun _ => Or.inl heq⟩
-  have hN : (s.cpu k).pc < 284 := by omega
+  have hN : (s.cpu k).pc < 299 := by omega
   by_cases hmut : fifoMutPcs.contains (s.cpu k).pc = false
   · obtain ⟨ins, hi, hq⟩ := allPcs_get tblFifoQuiet hN hmut
     simp only [fifoQuiet, Bool.and_eq_true] at hq
@@ -161,22 +168,22 @@ theorem fifo_step (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) s)
     have hnx : (step prog s k v).g "qnext" = s.g "qnext" := by
       rw [step_plain hi hq.1.1]; exact exec_keepsW hq.2 s.g (s.cpu k) v
     have heq : Q' i = Q i := qhead_qnext_same_Q hQ hQ' hhd hnx i
-    have h173 : (s.cpu k).pc ≠ 173 := by
+    have h188 : (s.cpu k).pc ≠ 188 := by
       intro e; rw [e] at hmut; simp [fifoMutPcs] at hmut
-    exact ⟨fun hp => absurd hp.1 h173, fun _ => Or.inl heq⟩
-  · -- pc ∈ fifoMutPcs: 28, 216 don't write g; the rest are ordinary (not in special)
+    exact ⟨fun hp => absurd hp.1 h188, fun _ => Or.inl heq⟩
+  · -- pc ∈ fifoMutPcs: 28, 231 don't write g; the rest are ordinary (not in special)
     have hmem : (s.cpu k).pc ∈ fifoMutPcs := by
       cases h : fifoMutPcs.contains (s.cpu k).pc with
       | false => exact absurd h hmut
       | true => exact List.contains_iff_mem.1 h
-    by_cases hsp : (s.cpu k).pc = 28 ∨ (s.cpu k).pc = 216
+    by_cases hsp : (s.cpu k).pc = 28 ∨ (s.cpu k).pc = 231
     · have hgd : (step prog s k v).g = s.g := by
         rcases hsp with hp | hp
         · step_simp hp prog_eq with [progL]
         · step_simp hp prog_eq with [progL]
       have heq : Q' i = Q i := qhead_qnext_same_Q hQ hQ' (by rw [hgd]) (by rw [hgd]) i
       exact ⟨fun hp => by omega, fun _ => Or.inl heq⟩
-    · -- pc ∈ {61, 65, 69, 121, 125, 129, 173, 258, 262, 266}: all ordinary!
+    · -- pc ∈ {61, 65, 69, 121, 125, 129, 188, 273, 277, 281}: all ordinary!
       have hnotsp : special.contains (s.cpu k).pc = false := by
         simp only [fifoMutPcs, List.mem_cons, List.not_mem_nil, or_false] at hmem
         rcases hmem with h | h | h | h | h | h | h | h | h | h | h | h <;>
@@ -192,13 +199,13 @@ theorem fifo_step (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) s)
       · have hrel' := stutter_rel rm (v := v) hrel.1 hi hs
         have hQa'_eq := ref_Q hrel' hQ' hGa.jq.qs.chain
         have heq : Q' i = Q i := by rw [hQa'_eq i, hQa_eq i]
-        have h173 : (s.cpu k).pc ≠ 173 := by
+        have h188 : (s.cpu k).pc ≠ 188 := by
           intro e
-          have : stutterOK rm 173 ins = true := e ▸ hs
+          have : stutterOK rm 188 ins = true := e ▸ hs
           rw [e, prog_eq] at hi
           injection hi with hi'; subst hi'
           exact absurd this (by decide)
-        exact ⟨fun hp => absurd hp.1 h173, fun _ => Or.inl heq⟩
+        exact ⟨fun hp => absurd hp.1 h188, fun _ => Or.inl heq⟩
       · obtain ⟨insA, hA, hk⟩ := matchOK_abs hm
         have hA' : Whole3.prog[(a.cpu k).pc]? = some insA := by rw [rel_pc rm hrel.1 k]; exact hA
         have hrel' := match_rel rm (v := v) hrel.1 hi hm hA' hk
@@ -206,14 +213,14 @@ theorem fifo_step (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) s)
         obtain ⟨Qa', L', hGa'⟩ := Whole3.good_reach hn ha'
         have hQa'_eq := ref_Q hrel' hQ' hGa'.jq.qs.chain
         have hfs := Whole3.fifo_step hGa k v hGa'.jq i
-        have hpc149 : (a.cpu k).pc = 149 ↔ (s.cpu k).pc = 173 := by
+        have hpc149 : (a.cpu k).pc = 149 ↔ (s.cpu k).pc = 188 := by
           rw [pc_eq hrel.1 k]; exact phi_149_iff (s.cpu k).pc hN
         have hpi : (a.cpu k).l "pi" = (s.cpu k).l "pi" := local_eq hrel.1 k "pi" (by decide)
         have hnext : (a.cpu k).l "next" = (s.cpu k).l "next" := local_eq hrel.1 k "next" (by decide)
         constructor
-        · intro ⟨hp173, hpii⟩
+        · intro ⟨hp188, hpii⟩
           rw [hQa_eq i, hQa'_eq i, ← hnext]
-          exact hfs.1 ⟨hpc149.2 hp173, by rw [hpi]; exact hpii⟩
+          exact hfs.1 ⟨hpc149.2 hp188, by rw [hpi]; exact hpii⟩
         · intro hnotpop
           have hnotpopA : ¬ ((a.cpu k).pc = 149 ∧ (a.cpu k).l "pi" = i) := fun ⟨h1, h2⟩ =>
             hnotpop ⟨hpc149.1 h1, by rw [← hpi]; exact h2⟩
@@ -313,9 +320,9 @@ theorem leaves_by_pop (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n)
     {Q Q' : Nat → List Nat} (hQ : ∀ i, QAt s i (Q i))
     (k : Fin n) (v : Nat) (hQ' : ∀ i, QAt (step prog s k v) i (Q' i))
     {i τ : Nat} (hτ : τ ∈ Q i) (hτ' : τ ∉ Q' i) :
-    (s.cpu k).pc = 173 ∧ (s.cpu k).l "pi" = i ∧ (s.cpu k).l "next" = τ := by
+    (s.cpu k).pc = 188 ∧ (s.cpu k).l "pi" = i ∧ (s.cpu k).l "next" = τ := by
   have hfs := fifo_step hn hr hQ k v hQ' i
-  by_cases hp : (s.cpu k).pc = 173 ∧ (s.cpu k).l "pi" = i
+  by_cases hp : (s.cpu k).pc = 188 ∧ (s.cpu k).l "pi" = i
   · have hhd := hfs.1 hp
     rw [hhd] at hτ
     rcases List.mem_cons.1 hτ with e | h
@@ -466,18 +473,18 @@ theorem preach_top {TS : Nat} {d : Fin n} {m0 m : Clock n}
 instance (pin : Bool) (c : Cpu) : Decidable (willClaim pin c) := by
   unfold willClaim; infer_instance
 
-/-- `d` has popped in the queue's round and is on its way to the claim (`174..180`). -/
+/-- `d` has popped in the queue's round and is on its way to the claim (`189..195`). -/
 def popFlag (pin : Bool) (c : Cpu) : Nat :=
-  if 174 ≤ c.pc ∧ c.pc ≤ 180 ∧ c.l "next" ≠ 0 ∧ willClaim pin c then 1 else 0
+  if 189 ≤ c.pc ∧ c.pc ≤ 195 ∧ c.l "next" ≠ 0 ∧ willClaim pin c then 1 else 0
 
-/-- At `d`'s pop (`pc = 173`) in its queue's round (`willClaim pin`), with `τ` queued
+/-- At `d`'s pop (`pc = 188`) in its queue's round (`willClaim pin`), with `τ` queued
 at `(qOf d pin, lvl)`: `d` pops either from `(qOf d pin, lvl)` or from a strictly-higher
 FIFO (`higherIdx d pin lvl`) — NEVER from any lower priority `> lvl`! -/
 theorem prio_pop (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) s)
     {Q : Nat → List Nat} (hQ : ∀ i, QAt s i (Q i)) (d : Fin n) (pin : Bool) (lvl τ : Nat)
     (_hlvl : lvl < 4) (hpk : PickOK (s.cpu d))
     (hτ : τ ∈ Q (qOf d pin * 4 + lvl))
-    (hp : (s.cpu d).pc = 173) (hA : willClaim pin (s.cpu d)) :
+    (hp : (s.cpu d).pc = 188) (hA : willClaim pin (s.cpu d)) :
     (s.cpu d).l "pi" = qOf d pin * 4 + lvl ∨ higherIdx d pin lvl ((s.cpu d).l "pi") := by
   have hid := id_reach hr d
   obtain ⟨hnz, hl4, hhd, hemp⟩ := pick_best hn hr d hp
@@ -510,8 +517,8 @@ theorem prio_pop (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) s)
         · exact Or.inl (by rw [hpi, hql, e])
         · exact Or.inr (Or.inl ⟨(s.cpu d).l "lvl", by omega, by rw [hpi, hql]⟩)
 
-theorem will_pick {pin : Bool} {c c' : Cpu} (h1 : 153 ≤ c.pc ∧ c.pc ≤ 180)
-    (h2 : 153 ≤ c'.pc ∧ c'.pc ≤ 180) (hr : c'.l "rnd" = c.l "rnd") (h : willClaim pin c') :
+theorem will_pick {pin : Bool} {c c' : Cpu} (h1 : 168 ≤ c.pc ∧ c.pc ≤ 195)
+    (h2 : 168 ≤ c'.pc ∧ c'.pc ≤ 195) (hr : c'.l "rnd" = c.l "rnd") (h : willClaim pin c') :
     willClaim pin c := by
   unfold willClaim at h ⊢
   rcases h with h | ⟨-, -, -, h⟩
@@ -526,25 +533,25 @@ theorem will_pick {pin : Bool} {c c' : Cpu} (h1 : 153 ≤ c.pc ∧ c.pc ≤ 180)
       · exact Or.inr ⟨b, Or.inl h1.2⟩
 
 def chkFlag (p : Nat) (ins : Instr) : Bool :=
-  ins.plain && (ins.succs p).all (fun q => !(decide (174 ≤ q) && decide (q ≤ 180)))
+  ins.plain && (ins.succs p).all (fun q => !(decide (189 ≤ q) && decide (q ≤ 195)))
 
 def flagPcs : List Nat :=
-  (List.range 284).filter (fun p => p != 28 && p != 216 && p != 171 && p != 173 &&
-    !(decide (174 ≤ p) && decide (p ≤ 179)))
+  (List.range 299).filter (fun p => p != 28 && p != 231 && p != 186 && p != 188 &&
+    !(decide (189 ≤ p) && decide (p ≤ 194)))
 
 theorem tblFlag : allAt chkFlag flagPcs = true := by decide +kernel
 
-theorem coverFlag : ∀ p, p < 284 →
-    p ∈ flagPcs ∨ p = 28 ∨ p = 216 ∨ p = 171 ∨ p = 173 ∨ (174 ≤ p ∧ p ≤ 178) ∨ p = 179 := by
+theorem coverFlag : ∀ p, p < 299 →
+    p ∈ flagPcs ∨ p = 28 ∨ p = 231 ∨ p = 186 ∨ p = 188 ∨ (189 ≤ p ∧ p ≤ 193) ∨ p = 194 := by
   decide +kernel
 
 /-- A step of `d` sets `popFlag` only at the pop of its queue's round
-(`pc = 173`): of one step from any state with its pc in the program
+(`pc = 188`): of one step from any state with its pc in the program
 and its saved contexts at the entry. -/
-theorem flag_own_of {d : Fin n} (hlt : (s.cpu d).pc < 284) (hsv : SavedAt s) (v : Nat)
+theorem flag_own_of {d : Fin n} (hlt : (s.cpu d).pc < 299) (hsv : SavedAt s) (v : Nat)
     (pin : Bool) (h1 : popFlag pin ((step prog s d v).cpu d) = 1) :
-    ((s.cpu d).pc = 173 ∧ willClaim pin (s.cpu d)) ∨ popFlag pin (s.cpu d) = 1 := by
-  have hf : 174 ≤ ((step prog s d v).cpu d).pc ∧ ((step prog s d v).cpu d).pc ≤ 180 ∧
+    ((s.cpu d).pc = 188 ∧ willClaim pin (s.cpu d)) ∨ popFlag pin (s.cpu d) = 1 := by
+  have hf : 189 ≤ ((step prog s d v).cpu d).pc ∧ ((step prog s d v).cpu d).pc ≤ 195 ∧
       ((step prog s d v).cpu d).l "next" ≠ 0 ∧ willClaim pin ((step prog s d v).cpu d) := by
     apply Classical.byContradiction
     intro hno
@@ -559,7 +566,7 @@ theorem flag_own_of {d : Fin n} (hlt : (s.cpu d).pc < 284) (hsv : SavedAt s) (v 
   · have : ((step prog s d v).cpu d).pc = 29 := by
       step_simp hp prog_eq with [progL]; simp [upd_same]
     omega
-  · have : ((step prog s d v).cpu d).pc = 0 ∨ ((step prog s d v).cpu d).pc = 217 := by
+  · have : ((step prog s d v).cpu d).pc = 0 ∨ ((step prog s d v).cpu d).pc = 232 := by
       step_simp hp prog_eq with [progL]
       simp only [upd_same, upd_apply]
       split
@@ -571,18 +578,18 @@ theorem flag_own_of {d : Fin n} (hlt : (s.cpu d).pc < 284) (hsv : SavedAt s) (v 
     · have : ((step prog s d v).cpu d).l "next" = 0 := by
         step_simp hp prog_eq with [progL]; simp [upd_same, hc]
       exact f3 this
-    · have : ((step prog s d v).cpu d).pc = 172 := by
+    · have : ((step prog s d v).cpu d).pc = 187 := by
         step_simp hp prog_eq with [progL]; simp [upd_same, hc]
       omega
-  · have e1 : ((step prog s d v).cpu d).pc = 174 := by
+  · have e1 : ((step prog s d v).cpu d).pc = 189 := by
       step_simp hp prog_eq with [progL]; simp [upd_same]
     have e2 : ((step prog s d v).cpu d).l "rnd" = (s.cpu d).l "rnd" := by
       step_simp hp prog_eq with [progL]; simp [upd_same]
     exact Or.inl ⟨hp, will_pick (by omega) (by omega) e2 f4⟩
   · have e2 : ((step prog s d v).cpu d).l "rnd" = (s.cpu d).l "rnd" ∧
         ((step prog s d v).cpu d).l "next" = (s.cpu d).l "next" := by
-      have hq : (s.cpu d).pc = 174 ∨ (s.cpu d).pc = 175 ∨ (s.cpu d).pc = 176 ∨
-          (s.cpu d).pc = 177 ∨ (s.cpu d).pc = 178 := by omega
+      have hq : (s.cpu d).pc = 189 ∨ (s.cpu d).pc = 190 ∨ (s.cpu d).pc = 191 ∨
+          (s.cpu d).pc = 192 ∨ (s.cpu d).pc = 193 := by omega
       rcases hq with hq | hq | hq | hq | hq
       · step_simp hq prog_eq with [progL]; split <;> simp [upd_same]
       · step_simp hq prog_eq with [progL]; simp [upd_same]
@@ -592,19 +599,19 @@ theorem flag_own_of {d : Fin n} (hlt : (s.cpu d).pc < 284) (hsv : SavedAt s) (v 
     right
     have hnx : (s.cpu d).l "next" ≠ 0 := e2.2 ▸ f3
     have hwc : willClaim pin (s.cpu d) := will_pick (by omega) ⟨by omega, f2⟩ e2.1 f4
-    simp [popFlag, hp.1, show (s.cpu d).pc ≤ 180 by omega, hnx, hwc]
+    simp [popFlag, hp.1, show (s.cpu d).pc ≤ 195 by omega, hnx, hwc]
   · have e2 : ((step prog s d v).cpu d).l "rnd" = (s.cpu d).l "rnd" ∧
         ((step prog s d v).cpu d).l "next" = (s.cpu d).l "next" := by
       step_simp hp prog_eq with [progL]; split <;> simp [upd_same]
     right
     have hnx : (s.cpu d).l "next" ≠ 0 := e2.2 ▸ f3
     have hwc : willClaim pin (s.cpu d) := will_pick (by omega) ⟨by omega, f2⟩ e2.1 f4
-    simp [popFlag, show 174 ≤ (s.cpu d).pc by omega, show (s.cpu d).pc ≤ 180 by omega, hnx, hwc]
+    simp [popFlag, show 189 ≤ (s.cpu d).pc by omega, show (s.cpu d).pc ≤ 195 by omega, hnx, hwc]
 
-/-- A step of `d` sets `popFlag` only at the pop of its queue's round (`pc = 173`). -/
+/-- A step of `d` sets `popFlag` only at the pop of its queue's round (`pc = 188`). -/
 theorem flag_own (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) s) (d : Fin n) (v : Nat)
     (pin : Bool) (h1 : popFlag pin ((step prog s d v).cpu d) = 1) :
-    ((s.cpu d).pc = 173 ∧ willClaim pin (s.cpu d)) ∨ popFlag pin (s.cpu d) = 1 :=
+    ((s.cpu d).pc = 188 ∧ willClaim pin (s.cpu d)) ∨ popFlag pin (s.cpu d) = 1 :=
   flag_own_of (pc_lt hn hr d) (saved_reach hr) v pin h1
 
 theorem flag_le (pin : Bool) (c : Cpu) : popFlag pin c ≤ 1 := by
@@ -617,23 +624,23 @@ theorem ahead_step (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) s)
     (d : Fin n) (pin : Bool) (lvl τ : Nat) (hlvl : lvl < 4)
     (hpk : PickOK (s.cpu d)) (hτ : τ ∈ Q (qOf d pin * 4 + lvl))
     (hτ' : τ ∈ Q' (qOf d pin * 4 + lvl)) :
-    (k = d ∧ (s.cpu d).pc = 173 ∧ willClaim pin (s.cpu d) →
+    (k = d ∧ (s.cpu d).pc = 188 ∧ willClaim pin (s.cpu d) →
       ahead Q' d pin lvl τ + 1 = ahead Q d pin lvl τ) ∧
     (¬ isHigherEnq d pin lvl s k → ahead Q' d pin lvl τ ≤ ahead Q d pin lvl τ) ∧
     (isHigherEnq d pin lvl s k → ahead Q' d pin lvl τ ≤ ahead Q d pin lvl τ + 1) := by
   have hfs := fifo_step hn hr hQ k v hQ'
   -- Helper: any non-pop step that doesn't target higherIdx keeps ahead ≤ ahead
-  have hpop_le : (s.cpu k).pc = 173 →
+  have hpop_le : (s.cpu k).pc = 188 →
       ((s.cpu k).l "pi" = qOf d pin * 4 + lvl ∨ higherIdx d pin lvl ((s.cpu k).l "pi") →
         ahead Q' d pin lvl τ + 1 = ahead Q d pin lvl τ) ∧
       ahead Q' d pin lvl τ ≤ ahead Q d pin lvl τ := by
-    intro hp173
+    intro hp188
     have hoth : ∀ i, i ≠ (s.cpu k).l "pi" → Q' i = Q i := by
       intro i hne
       rcases (hfs i).2 (fun ⟨_, e⟩ => hne e.symm) with h1 | ⟨henq, -⟩
       · exact h1
       · unfold enqLinkP at henq; omega
-    have hpop := (hfs ((s.cpu k).l "pi")).1 ⟨hp173, rfl⟩
+    have hpop := (hfs ((s.cpu k).l "pi")).1 ⟨hp188, rfl⟩
     have hdec : (s.cpu k).l "pi" = qOf d pin * 4 + lvl ∨ higherIdx d pin lvl ((s.cpu k).l "pi") →
         ahead Q' d pin lvl τ + 1 = ahead Q d pin lvl τ := by
       intro htar
@@ -698,15 +705,15 @@ theorem ahead_step (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) s)
   refine ⟨fun ⟨hkd, hp, hA⟩ => ?_, fun hno => ?_, fun hyes => ?_⟩
   · subst hkd
     exact (hpop_le hp).1 (prio_pop hn hr hQ k pin lvl τ hlvl hpk hτ hp hA)
-  · by_cases hp173 : (s.cpu k).pc = 173
-    · exact (hpop_le hp173).2
+  · by_cases hp188 : (s.cpu k).pc = 188
+    · exact (hpop_le hp188).2
     · have hpos : pos τ (Q' (qOf d pin * 4 + lvl)) = pos τ (Q (qOf d pin * 4 + lvl)) := by
-        rcases (hfs (qOf d pin * 4 + lvl)).2 (fun ⟨h1, _⟩ => hp173 h1) with e | ⟨-, -, x, e⟩
+        rcases (hfs (qOf d pin * 4 + lvl)).2 (fun ⟨h1, _⟩ => hp188 h1) with e | ⟨-, -, x, e⟩
         · rw [e]
         · rw [e, pos_append x hτ]
       have h2 : aboveLen Q' (qOf d pin) lvl = aboveLen Q (qOf d pin) lvl :=
         aboveLen_eq lvl (fun j hj => by
-          rcases (hfs (qOf d pin * 4 + j)).2 (fun ⟨h1, _⟩ => hp173 h1) with e | ⟨he, hei, -⟩
+          rcases (hfs (qOf d pin * 4 + j)).2 (fun ⟨h1, _⟩ => hp188 h1) with e | ⟨he, hei, -⟩
           · exact e
           · exact absurd ⟨he, Or.inl ⟨j, hj, hei⟩⟩ hno)
       have h3 : (if pin then 0 else aboveLen Q' (d.val + 8) 4) =
@@ -714,19 +721,19 @@ theorem ahead_step (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) s)
         cases pin
         · simp only [Bool.false_eq_true, ↓reduceIte]
           exact aboveLen_eq 4 (fun j hj => by
-            rcases (hfs ((d.val + 8) * 4 + j)).2 (fun ⟨h1, _⟩ => hp173 h1) with e | ⟨he, hei, -⟩
+            rcases (hfs ((d.val + 8) * 4 + j)).2 (fun ⟨h1, _⟩ => hp188 h1) with e | ⟨he, hei, -⟩
             · exact e
             · exact absurd ⟨he, Or.inr ⟨rfl, j, hj, hei⟩⟩ hno)
         · rfl
       unfold ahead; rw [hpos, h2, h3]; exact Nat.le_refl _
   · -- isHigherEnq: enqLinkP ∧ higherIdx d pin lvl ei
     obtain ⟨henq, hhi⟩ := hyes
-    have hp173 : (s.cpu k).pc ≠ 173 := by unfold enqLinkP at henq; omega
+    have hp188 : (s.cpu k).pc ≠ 188 := by unfold enqLinkP at henq; omega
     have hoth : ∀ i, i ≠ (s.cpu k).l "ei" → Q' i = Q i := fun i hne => by
-      rcases (hfs i).2 (fun ⟨h1, _⟩ => hp173 h1) with e | ⟨-, hei, -⟩
+      rcases (hfs i).2 (fun ⟨h1, _⟩ => hp188 h1) with e | ⟨-, hei, -⟩
       · exact e
       · exact absurd hei.symm hne
-    rcases (hfs ((s.cpu k).l "ei")).2 (fun ⟨h1, _⟩ => hp173 h1) with heq | ⟨-, -, x, happ⟩
+    rcases (hfs ((s.cpu k).l "ei")).2 (fun ⟨h1, _⟩ => hp188 h1) with heq | ⟨-, -, x, happ⟩
     · have hall : ∀ i, Q' i = Q i := fun i => by
         by_cases e : i = (s.cpu k).l "ei"
         · rw [e]; exact heq
@@ -764,6 +771,16 @@ theorem ahead_step (hn : n ≤ Scheduler.Loop.NCPU) (hr : Reach prog (init n) s)
 def PrioQueued (d : Fin n) (pin : Bool) (lvl τ : Nat) (s : Sys n) : Prop :=
   ∃ Q : Nat → List Nat, (∀ i, QAt s i (Q i)) ∧ τ ∈ Q (qOf d pin * 4 + lvl)
 
+/-- The goal pending since the pick is limited by level (Linear
+PEB-726): `τ` is queued on `(qOf d pin, lvl)` AND the thread CPU `d`
+runs yields to level `lvl` (scheduler/whole4_limit.lean, `Yields`):
+it is `d`'s idle thread, or `lvl` is its own level, by its base and
+its lending counts as they stand, or a better one. While `d` runs a
+thread strictly better than `lvl` that stays runnable, `τ` is not
+served and no bound is claimed: that is strict priority. -/
+def PrioDue (d : Fin n) (pin : Bool) (lvl τ : Nat) (s : Sys n) : Prop :=
+  PrioQueued d pin lvl τ s ∧ Yields s d lvl
+
 /-- The symbolic priority-filtered liveness bound: `R` threads at priority `≤ lvl`
 ahead of `τ`, `A` arrivals into strictly higher priorities, and timer tick `TS`.
 Contains **zero** dependence on any thread strictly below `lvl`. -/
@@ -778,46 +795,47 @@ def PMeas (TS : Nat) (d : Fin n) (pin : Bool) (lvl τ : Nat)
 theorem prio_ranked (hn : n ≤ Scheduler.Loop.NCPU) (TS : Nat) (m0 : Clock n × Nat)
     (d : Fin n) (pin : Bool) (lvl τ : Nat) (hlvl : lvl < 4) :
     PRanked prog (schedPrio TS d pin lvl) m0 (init n)
-      (PrioQueued d pin lvl τ) (Aw d) (PMeas TS d pin lvl τ) where
+      (PrioDue d pin lvl τ) (Aw d) (PMeas TS d pin lvl τ) where
   pos := fun hr _ ⟨_, r0, _, hm, _, e⟩ => by
     have := lmeas_pos hn hr.reach hm; omega
   step := by
     intro m m' s r k v hr hP hm hok hnx hP'
     obtain ⟨Q, r0, hQ, hlm, hle, e⟩ := hm
-    obtain ⟨Q1, hQ1, hτ1⟩ := hP
-    obtain ⟨Q', hQ', hτ'⟩ := hP'
+    obtain ⟨⟨Q1, hQ1, hτ1⟩, hy⟩ := hP
+    obtain ⟨⟨Q', hQ', hτ'⟩, -⟩ := hP'
     have hQQ1 : ∀ i, Q i = Q1 i := fun i => (hQ i).unique (hQ1 i)
     have hτ : τ ∈ Q (qOf d pin * 4 + lvl) := by rw [hQQ1]; exact hτ1
-    have hB : Busy (qOf d pin) s := ⟨lvl, hlvl, (hQ _).head_ne_zero hτ⟩
+    have hB : DueL d (qOf d pin) s :=
+      Due.dueL hn hr.reach ⟨lvl, hlvl, (hQ _).head_ne_zero hτ, hy⟩
     have hrS := schedPrio_preach hr
     have hrS' : PReach prog (sched TS) m0.1 (init n) m'.1 (step prog s k v) :=
       hrS.next k v hok.1 hnx.1
     have hpk := pick_reach hn hrS d
     have hstepA := ahead_step hn hr.reach hQ k v hQ' d pin lvl τ hlvl hpk hτ hτ'
     have hbud : ahead Q' d pin lvl τ + m'.2 ≤ ahead Q d pin lvl τ + m.2 ∧
-        (k = d ∧ (s.cpu d).pc = 173 ∧ willClaim pin (s.cpu d) →
+        (k = d ∧ (s.cpu d).pc = 188 ∧ willClaim pin (s.cpu d) →
           ahead Q' d pin lvl τ + m'.2 + 1 = ahead Q d pin lvl τ + m.2) := by
       have hn2 := hnx.2
       by_cases hhe : isHigherEnq d pin lvl s k
       · simp only [hhe, ↓reduceIte] at hn2
         have h1 := hstepA.2.2 hhe
-        have hno173 : (s.cpu k).pc ≠ 173 := by have := hhe.1; unfold enqLinkP at this; omega
-        exact ⟨by omega, fun ⟨hkd, hp, _⟩ => absurd (hkd ▸ hp) hno173⟩
+        have hno188 : (s.cpu k).pc ≠ 188 := by have := hhe.1; unfold enqLinkP at this; omega
+        exact ⟨by omega, fun ⟨hkd, hp, _⟩ => absurd (hkd ▸ hp) hno188⟩
       · simp only [hhe, ↓reduceIte] at hn2
         have h1 := hstepA.2.1 hhe
         exact ⟨by omega, fun hpop => by have := hstepA.1 hpop; omega⟩
-    rcases lmeas_step hn hrS k v hok.1 hnx.1 hB hlm with ⟨hkd, h180, hA, hc⟩ | ⟨r1, hlm1, hr1, hrlt⟩
-    · -- `d` claimed at pc 180: popFlag drops 1 -> 0, LMeas resets ≤ LIVE_MAX
+    rcases lmeas_step hn hrS k v hok.1 hnx.1 hB hlm with ⟨hkd, h195, hA, hc⟩ | ⟨r1, hlm1, hr1, hrlt⟩
+    · -- `d` claimed at pc 195: popFlag drops 1 -> 0, LMeas resets ≤ LIVE_MAX
       subst k
       have hf1 : popFlag pin (s.cpu d) = 1 := by
         have hnz : (s.cpu d).l "next" ≠ 0 := by
           obtain ⟨-, hnz⟩ := hc
           have : ((step prog s d v).cpu d).l "next" = (s.cpu d).l "next" := by
-            step_simp h180 prog_eq with [progL]; simp [upd_same]
+            step_simp h195 prog_eq with [progL]; simp [upd_same]
           rwa [← this]
-        simp [popFlag, h180, hnz, hA]
+        simp [popFlag, h195, hnz, hA]
       have hf0 : popFlag pin ((step prog s d v).cpu d) = 0 := by
-        have hpc : ((step prog s d v).cpu d).pc = 181 := hc.1
+        have hpc : ((step prog s d v).cpu d).pc = 196 := hc.1
         simp [popFlag, hpc]
       obtain ⟨r1, hlm1, hle1, -⟩ := lmeas_reach hn d pin hrS'
       have hpos := lmeas_pos hn hr.reach hlm
@@ -874,7 +892,7 @@ theorem prio_bounded (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n) (pin : Bool) (
     (hr : PReach prog (schedPrio TS d pin lvl) (m0, A) (init n) (m, A) s)
     {Q : Nat → List Nat} (hQ : ∀ i, QAt s i (Q i))
     {σ : Trace n} {c : Nat} (hd : Paced prog (schedPrio TS d pin lvl) (m, A) s σ)
-    (ha : Awaited prog (PrioQueued d pin lvl τ) (Aw d) s σ c) :
+    (ha : Awaited prog (PrioDue d pin lvl τ) (Aw d) s σ c) :
     c ≤ PRIO_MAX n TS (ahead Q d pin lvl τ) A := by
   obtain ⟨r0, hlm, hle, -⟩ := lmeas_reach hn d pin (schedPrio_preach hr)
   have hpm : PMeas TS d pin lvl τ (m, A) s
@@ -897,7 +915,7 @@ theorem prio_bounded_top (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n) (τ : Nat)
     {TS : Nat} {m0 m : Clock n} (hr : PReach prog (sched TS) m0 (init n) m s)
     {Q : Nat → List Nat} (hQ : ∀ i, QAt s i (Q i))
     {σ : Trace n} {c : Nat} (hd : Paced prog (sched TS) m s σ)
-    (ha : Awaited prog (PrioQueued d true 0 τ) (Aw d) s σ c) :
+    (ha : Awaited prog (PrioDue d true 0 τ) (Aw d) s σ c) :
     c ≤ (pos τ (Q ((d.val + 8) * 4)) + 2) * (LIVE_MAX n TS + 1) := by
   have hb := prio_bounded hn d true 0 τ (by omega) (preach_top hr) hQ (paced_top hd) ha
   unfold PRIO_MAX ahead aboveLen qOf at hb
@@ -932,9 +950,10 @@ theorem prio_fair (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n) (pin : Bool) (lvl
     (hlvl : lvl < 4) {TS A F : Nat} {m0 m : Clock n}
     (hr : PReach prog (schedPrio TS d pin lvl) (m0, A) (init n) (m, A) s)
     {Q : Nat → List Nat} (hQ : ∀ i, QAt s i (Q i)) (hτ : τ ∈ Q (qOf d pin * 4 + lvl))
+    (hy : Yields s d lvl)
     {σ : Trace n} (hd : Paced prog (schedPrio TS d pin lvl) (m, A) s σ)
     (hF : Fair F σ) (hlen : F * PRIO_MAX n TS (ahead Q d pin lvl τ) A ≤ σ.length) :
-    ∃ ρ₁ ρ₂, σ = ρ₁ ++ ρ₂ ∧ ¬ PrioQueued d pin lvl τ (runTrace prog s ρ₁) := by
+    ∃ ρ₁ ρ₂, σ = ρ₁ ++ ρ₂ ∧ ¬ PrioDue d pin lvl τ (runTrace prog s ρ₁) := by
   obtain ⟨r0, hlm, hle, -⟩ := lmeas_reach hn d pin (schedPrio_preach hr)
   let r := (ahead Q d pin lvl τ + A + popFlag pin (s.cpu d)) * (LIVE_MAX n TS + 1) + r0
   have hpm : PMeas TS d pin lvl τ (m, A) s r := ⟨Q, r0, hQ, hlm, hle, rfl⟩
@@ -946,7 +965,7 @@ theorem prio_fair (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n) (pin : Bool) (lvl
       exact Nat.mul_le_mul_right _ (by omega)
     unfold PRIO_MAX r; omega
   exact (prio_ranked hn TS (m0, A) d pin lvl τ hlvl).fair_exit (waits_of hn d _) r (m, A) s σ
-    hr ⟨Q, hQ, hτ⟩ hpm hd hF (Nat.le_trans (Nat.mul_le_mul_left F hrle) hlen)
+    hr ⟨⟨Q, hQ, hτ⟩, hy⟩ hpm hd hF (Nat.le_trans (Nat.mul_le_mul_left F hrle) hlen)
 
 /-- info: 'Scheduler.Whole4.fifo_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms fifo_step

@@ -64,6 +64,19 @@ unmasked (arch/INVARIANTS.md), the masked stretch that delays it
 being the arrival the target is in (`WORK n`) or, for the drain's own
 call, the rest of the pass that made it, and the return from
 interrupt honouring need-resched.
+
+## Of the loop before, with no limit (Linear PEB-726)
+
+Since the pick is limited by level this module's theorems are of
+scheduler/whole3.lean's loop under ONE MORE CLAUSE of the schedule's
+discipline: the limit that loop chooses at its pick (pc 137, `choose
+lw`) is the last level, 3 (scheduler/root_live3.lean, `sched`;
+whole3_qv.lean's for the system with requeues). That clause is what
+makes whole3 the old loop, whose pick scans every level; the
+statements are word for word what they were. The kernel's loop is
+scheduler/whole4.lean's, which computes the limit from its running
+thread; its theorems are root_live4.lean's, whole4_prio.lean's and
+the whole4_j family's, and nothing here is of it.
 -/
 
 set_option warningAsError true

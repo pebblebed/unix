@@ -84,8 +84,11 @@ def whole4 : String :=
 
 open Model Scheduler.Whole4 in
 /-- root_live4.lean, `claim_bounded`: while CPU `d`'s queue `qOf d pin`
-is starved, the steps of the CPUs `d` awaits are at most LIVE_MAX n TS,
-on the tick's schedules (`sched TS`, with the online-count clause). -/
+is starved (it holds a thread of a level the thread `d` runs yields
+to: its own level or a better one, any level if `d` runs its idle
+thread; and `d` has claimed none), the steps of the CPUs `d` awaits
+are at most LIVE_MAX n TS, on the tick's schedules (`sched TS`, with
+the online-count clause). -/
 theorem liveness_claim_bounded {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
     (pin : Bool) {TS : Nat} {m0 m : Clock n} (hr : PReach prog (sched TS) m0 (init n) m s)
     {σ : Trace n} {c : Nat} (hd : Paced prog (sched TS) m s σ)
@@ -106,7 +109,7 @@ open Model Scheduler.Whole4 in
 of the best level's list that is not empty, the lists read under the
 queue's lock. -/
 theorem liveness_pick_best {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
-    (h : Reach prog (init n) s) (d : Fin n) (hp : (s.cpu d).pc = 173) :
+    (h : Reach prog (init n) s) (d : Fin n) (hp : (s.cpu d).pc = 188) :
     (s.cpu d).l "next" ≠ 0 ∧ (s.cpu d).l "lvl" < 4 ∧
     s.g "qhead" ((s.cpu d).l "q" * 4 + (s.cpu d).l "lvl") = (s.cpu d).l "next" ∧
     ∀ j, j < (s.cpu d).l "lvl" → s.g "qhead" ((s.cpu d).l "q" * 4 + j) = 0 :=
@@ -184,12 +187,36 @@ open Scheduler.Whole4 in
 TS + WORK_L (n + m) + 1. -/
 theorem tick_joint_arrival_bounded {n m : Nat} : JointArrivalBounded n m := joint_arrival_bounded
 
+open Model Scheduler.Whole4 in
+/-- whole4_limit.lean, `limit_is`: from the limit's end to the
+selection's, a pass's limit `lw` is the last level if the CPU runs
+its idle thread or the pass was not entered with SCHED_YIELD, and
+else the level of the thread the CPU runs, by its base and its
+lending counts. Of the loop ALONE. -/
+theorem liveness_limit_is {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach prog (init n) s) (d : Fin n)
+    (hp : 157 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 206) :
+    ((runQ (s.cpu d) = d.val + 1 ∨ (s.cpu d).l "st" ≠ 1) → (s.cpu d).l "lw" = 3) ∧
+    ((runQ (s.cpu d) ≠ d.val + 1 ∧ (s.cpu d).l "st" = 1) →
+      Scheduler.RunQueue3.Lvl s.g (runQ (s.cpu d)) ((s.cpu d).l "lw")) :=
+  Scheduler.Whole4.limit_is hn h d hp
+
+open Model Scheduler.Whole4 in
+/-- root_live4.lean, `pick_within`: the list a pick pops is of a level
+within its pass's limit. -/
+theorem liveness_pick_within {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach prog (init n) s) (d : Fin n) (hp : (s.cpu d).pc = 188) :
+    (s.cpu d).l "lvl" ≤ (s.cpu d).l "lw" :=
+  Scheduler.Whole4.pick_within hn h d hp
+
 def liveness : Row where
   guarantee := "Liveness"
   status := .backedInPart
   theorems := [``Scheduler.Whole4.claim_bounded, ``Scheduler.Whole4.claim_in_pass,
-    ``Scheduler.Whole4.pick_best, ``Scheduler.Whole4.joint_claim_bounded,
+    ``Scheduler.Whole4.pick_best, ``Scheduler.Whole4.limit_is, ``Scheduler.Whole4.pick_within,
+    ``Scheduler.Whole4.pick_none, ``Scheduler.Whole4.joint_claim_bounded,
     ``Scheduler.Whole4.joint_claim_in_pass, ``Scheduler.Whole4.joint_pick_best,
+    ``Scheduler.Whole4.joint_pick_within, ``Scheduler.Whole4.joint_pick_none,
     ``Scheduler.Whole4.joint_claimed_running, ``Scheduler.Whole4.joint_lent_queued,
     ``Scheduler.Whole4.joint_lent_on_list]
   «instance» := [whole4, whole4L,
@@ -198,9 +225,10 @@ def liveness : Row where
     readL,
     "scheduler/loop_prims.h and runqueue_prims.h: the primitives the emitted loop calls"]
   notCovered := [
-    "The bound is LIVE_MAX n TS = 2 * SCHED_MAX n + TS + WORK n + 1 model steps of the CPUs waited on (9 993 + TS at n = 4), with nothing charged for the lock-order checker (the checked pass is its own theorem, The scheduler is bounded); that it is TS + INTR_OFF_MAX + CORE_MAX + 2 * S instructions is read, not proved.",
+    "The bound is LIVE_MAX n TS = 2 * SCHED_MAX n + TS + WORK n + 1 model steps of the CPUs waited on (10 043 + TS at n = 4), with nothing charged for the lock-order checker (the checked pass is its own theorem, The scheduler is bounded); that it is TS + INTR_OFF_MAX + CORE_MAX + 2 * S instructions is read, not proved.",
     "Of the loop the kernel runs since G8p's L3 (2026-11-28): root_live3.lean's three, of the loop before, stand and are no longer cited.",
-    "The kernel's schedules being the tick discipline's is read, not proved: a schedule outside it has no bound (lax_runs_on). Since 2026-12-02 (PEB-1137) the kernel's are that discipline only where a thread of the running thread's level or better is queued on the CPU: a queued thread of a worse level than its CPU's running thread waits for it, by design (strict priority), and claim_bounded and whole4_prio's prio_bounded give the kernel their bound only while the running thread is not of a strictly better level.",
+    "The kernel's schedules being the tick discipline's is read, not proved: a schedule outside it has no bound (lax_runs_on). STRICT PRIORITY is in the proved program since the pick limited by level (Linear PEB-726): a pass entered with SCHED_YIELD by a thread other than the idle thread picks at that thread's level or a better one and at no other (pick_within with limit_is, of the loop alone), so a queued thread of a worse level than its CPU's running thread waits for it, by design, and claim_bounded and whole4_prio's prio_bounded are stated of a queue that holds a thread the running thread yields to (its own level or better; any level under the idle thread). Since 2026-12-02 (PEB-1137) the tick does not ask for a pass that could take nothing; that is trusted C's economy, no longer what keeps a worse level off the CPU.",
+    "With lenders beside the loop the liveness goal is by the limit a pass READ, not by the running thread's level (whole4_jt.lean, JStarved; whole4_jp.lean, JPrioDue): the limit is read with no lock and a lender moves the running thread's lending counts, so a pass may read a stricter limit than the thread's level a moment later allows, and the count stops for that pass's selection. What the limit is beside lenders is not a theorem (limit_is is of the loop alone); joint_pick_within and joint_pick_none say what the pick does with whatever limit it read.",
     "\"Runnable on a queue\" is \"one of its four heads is not 0\"; that the linked kernel's queues are this program's is not a theorem.",
     "\"The thread claimed is the oldest of the best level\" is more than pick_best says and, of the kernel since the lending switch (PEB-1099, 2026-12-04), false in two ways. pick_best: the pop holds the head of the best level's list that is not empty, the lists read under the queue's lock. OLDEST: a lender moves a queued thread to the tail of another level's list, so a list's head can be a thread that entered the queue after the one behind it (of the loop alone the head is the list's oldest: whole4_prio.lean, fifo_step). BEST: between a lender's add to a thread's lending count and its relink of the thread, the thread stands on a worse level's list than its lent level, and a pick then takes a head that is not the best thread by lent level. OUTSIDE such windows a queued thread stands on its lent level's list (joint_lent_queued, joint_lent_on_list; whole4_jn.lean names the windows: a lender from its add to its store of qlv, an enqueue from its exchange of qof to its store of qlv; Linear PEB-1176). INSIDE a window nothing is said of the thread; each window ends within the lender's call's, the pass's or an arrival's enqueue's bound (lender_call_bounded, joint_pass_bounded, joint_work_bounded), and how many windows follow one another is not bounded.",
     "With lenders beside the loop (the kernel since the lending switch) the row's three have their twins of the joined system: joint_claim_bounded and joint_claim_in_pass with LIVE_MAX_L (n + m) TS = 2 * SCHED_MAX_L (n + m) + TS + WORK_L (n + m) + 1 and SCHED_MAX_L (n + m) for LIVE_MAX n TS and SCHED_MAX n, joint_pick_best with pick_best's conclusion word for word, and joint_claimed_running (Linear PEB-1179; on the tick's bounds with lenders, PEB-1180). The goal is the same: a queue's only thread in a lender's hands in mid-move leaves no head, and the goal is then not pending, as when another CPU's pick has emptied the queue.",
@@ -356,10 +384,10 @@ def starvationFreedom : Row where
     ``Scheduler.Whole4.joint_leaves, ``Scheduler.Whole4.joint_move_differs,
     ``Scheduler.Whole4.lent_is_list, ``Scheduler.Whole4.move_stable,
     ``Scheduler.Whole4.requeue_other_list, ``Scheduler.Whole4.moved_on_list]
-  «instance» := [whole3 ++ ", without a requeue",
+  «instance» := [whole3 ++ ", without a requeue; the loop BEFORE, with no limit on its pick: since Linear PEB-726 under one more clause of the discipline, that the limit it chooses is the last level (root_live3.lean, sched). Of the kernel's loop the bound by level is whole4_prio.lean's prio_bounded (the loop alone) and the joint_ theorems below",
     "with lenders (the joint_ theorems and lent_is_list): " ++ whole4L ++ "; on the schedules scheduler/whole4_jp.lean's jschedPrio TS allows: the tick's (jsched TS) on which at most A more links are made into lists strictly better than the thread's, by a CPU's enqueue or a lender's requeue; counting the steps of the CPUs and lenders waited on",
     "on the schedules `sched TS` allows, counting the steps of the CPUs waited on",
-    "under requeues: whole3_qa.lean's joined system, that program on n CPUs and m agents each forever calling runqueue2.lean's sched_requeue on some thread and some level, on one store and the same queue locks, from `jinit n m`; on the schedules `Whole3Q.sched TS` allows, counting the steps of the CPUs and agents waited on; that function is the previous run queue's model: the kernel has no such function (runqueue.c prints the pop and the pick), its requeue being runqueue3.lean's sched_requeue_lent"]
+    "under requeues: whole3_qa.lean's joined system, that program on n CPUs and m agents each forever calling runqueue2.lean's sched_requeue on some thread and some level, on one store and the same queue locks, from `jinit n m`; on the schedules `Whole3Q.sched TS` allows, counting the steps of the CPUs and agents waited on; that function is the previous run queue's model: the kernel has no such function (the second family prints no C), its requeue being runqueue3.lean's sched_requeue_lent"]
   trusted := ["as Liveness: the Tick and need-resched read as `sched TS`",
     "with lenders: what Liveness trusts of the joined system (the tick read as jsched TS; a lender a CPU inside the lender's bracket)",
     "under requeues, also: that a thread inside sched_requeue is run while a CPU spins behind its ticket (an agent's steps are among those counted; the tick's clock counts them) is read, not proved: the requeue's section is entered with preemption off (runqueue2.lean, pc 12), and that this keeps its thread on a CPU is the kernel's, not this model's, where an agent is no CPU's thread"]
@@ -565,7 +593,7 @@ open Model Model.Switch Scheduler.Whole4 in
 buffered, a CPU of the loop the kernel runs at its switch is not about
 to resume a thread whose save is still in another CPU's buffer. -/
 theorem switch_resume_saved_tso {n : Nat} {F : SysF n} (hn : n ≤ Scheduler.Loop.NCPU)
-    (h : ReachF prog (initF n) F) (i j : Fin n) (hij : i ≠ j) (hp : (F.cpu j).pc = 216)
+    (h : ReachF prog (initF n) F) (i j : Fin n) (hij : i ≠ j) (hp : (F.cpu j).pc = 231)
     (cx : Ctxt) : Ent.sv ((F.cpu j).l "next") cx ∉ F.buf i :=
   Scheduler.Whole4.resume_saved hn h i j hij hp cx
 
@@ -787,7 +815,8 @@ def preemptionBounded : Row where
 > Conservation. The scheduler never duplicates or drops a thread: a
 > thread is on at most one run queue, is running on at most one CPU,
 > and is never both. Proved in runqueue3_thm.lean [...]; the pop is of
-> the oldest thread at the highest non-empty level (take_is_best) and
+> the oldest thread at the highest non-empty level (take_is_best;
+> since Linear PEB-726 among the levels within the pick's limit) and
 > its claim never fails (claim_wins). The lock sections of the rq
 > class are bounded by SECTION_MAX model steps (section_bounded) [...].
 -/
@@ -941,7 +970,7 @@ def schedulerBounded : Row where
     ``Scheduler.Whole4.schedule_bounded, ``Scheduler.Whole4.checked_pass_bounded,
     ``Scheduler.Whole4.work_bounded, ``Scheduler.Whole4.sched_max_c_four]
   «instance» := [whole4, "on every schedule, counting the steps of the CPU waited on",
-    "the checked pass: a `CheckedPass` trace of whole4's prog, each awaited step counted once and with the checker's work at it by a `PassExtra` witness (concurrency/lockorder_cost.lean's counts of the returning C paths); SCHED_MAX_C 4 = 9591 (SCHED_MAX 4 = 4883 in model steps alone); of a kernel that has not panicked: that a run-queue-class lock is taken over at most one core lock, and that the lock served at a finish is the one held, are the checker's own assertions (concurrency/lockorder.c, RQ_UNDER and __wrap_corelock_serve), and a returning path's witness carries the test passed"]
+    "the checked pass: a `CheckedPass` trace of whole4's prog, each awaited step counted once and with the checker's work at it by a `PassExtra` witness (concurrency/lockorder_cost.lean's counts of the returning C paths); SCHED_MAX_C 4 = 9616 (SCHED_MAX 4 = 4908 in model steps alone); of a kernel that has not panicked: that a run-queue-class lock is taken over at most one core lock, and that the lock served at a finish is the one held, are the checker's own assertions (concurrency/lockorder.c, RQ_UNDER and __wrap_corelock_serve), and a returning path's witness carries the test passed"]
   trusted := ["scheduler/loop_prims.h, runqueue_prims.h, wakelist_prims.h: the primitives the emitted C calls"]
   notCovered := [
     "Steps are model steps of the CPU waited on at the time; the all-CPU form (schedule_fair) needs F, which no theorem bounds of the hardware.",
@@ -1023,6 +1052,12 @@ def count (st : Status) : Nat := (index.filter (·.status == st)).length
 #guard_msgs in #print axioms liveness_claim_in_pass
 /-- info: 'Scheduler.Guarantees.liveness_pick_best' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms liveness_pick_best
+
+/-- info: 'Scheduler.Guarantees.liveness_limit_is' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms liveness_limit_is
+
+/-- info: 'Scheduler.Guarantees.liveness_pick_within' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms liveness_pick_within
 /-- info: 'Scheduler.Guarantees.peers_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms peers_bounded
 /-- info: 'Scheduler.Guarantees.peers_leaves_by_pop' depends on axioms: [propext, Classical.choice, Quot.sound] -/

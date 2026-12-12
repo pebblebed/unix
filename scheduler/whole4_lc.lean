@@ -5,8 +5,8 @@ import scheduler.whole4_ll
 # scheduler/whole4_lc.lean
 
 The loop's four stretches as cases of "every step keeps R" (Linear
-PEB-1171): the pick (pcs 153 to 182), the yield's enqueue (237 to
-270), the arrival's (40 to 73) and the drain's (100 to 133), each
+PEB-1171): the pick (pcs 168 to 197), the yield's enqueue (252 to
+285), the arrival's (40 to 73) and the drain's (100 to 133), each
 with its release: 132 pcs. The boundary pcs and the wake lists are
 not here, and NO REACHABLE-STATE THEOREM OF THE LISTS FOLLOWS FROM
 THIS FILE.
@@ -20,8 +20,8 @@ by scheduler/whole4_lx.lean's re-seating lemma, against this same
 R. By stretch:
 
     stretch    entry                      body      release
-    pick       R_pick_enter   (152)       R_pick    R_pick_rel
-    yield      R_yield_enter  (235, 236)  R_yield   R_yield_rel
+    pick       R_pick_enter   (167)       R_pick    R_pick_rel
+    yield      R_yield_enter  (250, 251)  R_yield   R_yield_rel
     arrival    R_arrive_enter (38, 39)    R_arrive  R_arrive_rel
     drain      R_drain_enter  (98, 99)    R_drain   R_drain_rel
 
@@ -47,15 +47,15 @@ locals. So the related state takes the same step at that seat
 runqueue3's invariant after it by `RunQueue3.inv_step`, and R holds
 again with the seat one instruction on:
 
-    R_pick        153..181: the picking seat, 134 below
-    R_yield       237..269: the seat that held the thread, 84 below
-    R_pick_rel    182: the release, then the seat WALKS runqueue3's
+    R_pick        168..196: the picking seat, 149 below
+    R_yield       252..284: the seat that held the thread, 99 below
+    R_pick_rel    197: the release, then the seat WALKS runqueue3's
                   test on: 49, 50 and, with no thread found, 62,
-                  63, 151, 189 to rest (`walk49_rest`); with one
+                  63, 151, 189, 190 to rest (`walk49_rest`); with one
                   found it stops at the `running` label holding it
                   (`walk49_run`)
-    R_yield_rel   270: the release, then 187, 188, 189 to rest
-                  (`walk187`)
+    R_yield_rel   285: the release, then 187, 188, 189, 190 to
+                  rest (`walk187`)
     R_arrive      40..72 and R_arrive_rel 73: the arrival's
                   enqueue, the CPU's other seat 113 above (the
                   worker's seat handed it the thread at the entry;
@@ -245,23 +245,23 @@ theorem R_of_seats {Wk : Nat → Prop} {x : Joint n m} {S S' : Sys (Seats n m)} 
 /-- Inside the pick short of its release: the instruction is plain,
 stays in the pick and writes none of the CPU's own words. -/
 private theorem pick_tbl :
-    allPcs prog 284 (fun p => !(153 ≤ p && p ≤ 181))
+    allPcs prog 299 (fun p => !(168 ≤ p && p ≤ 196))
       (fun p i => i.plain && i.keepsW "current" && i.keepsW "prev" && i.keepsW "next" &&
-        (i.succs p).all (fun q => 154 ≤ q && q ≤ 182)) = true := by decide +kernel
+        (i.succs p).all (fun q => 169 ≤ q && q ≤ 197)) = true := by decide +kernel
 
 /-- **A step of the pick short of its release keeps R**: the picking
 seat takes runqueue3's step at its own pc, 134 below. -/
 theorem R_pick (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
-    (v : Nat) (hp : 153 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 181) :
-    ∃ c : Fin (Seats n m), (S.cpu c).pc + 134 = (x.p.cpu k).pc ∧
+    (v : Nat) (hp : 168 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 196) :
+    ∃ c : Fin (Seats n m), (S.cpu c).pc + 149 = (x.p.cpu k).pc ∧
       Corr Scheduler.Whole.renP PV (x.p.cpu k) (S.cpu c) ∧
       RunQueue3.InvL (step RunQueue3.prog S c v) ∧
       R Wk { x with p := step prog x.p k v } (step RunQueue3.prog S c v) := by
   obtain ⟨b, hb⟩ := h.loop k
   obtain ⟨hpc, hcorr⟩ := hb.oPick ⟨hp.1, by omega⟩
   refine ⟨oSeat b k, hpc, hcorr, RunQueue3.invl_step S _ v inv, ?_⟩
-  obtain ⟨i, hi, chk⟩ := allPcs_get pick_tbl (by omega : (x.p.cpu k).pc < 284)
+  obtain ⟨i, hi, chk⟩ := allPcs_get pick_tbl (by omega : (x.p.cpu k).pc < 299)
     (by simp only [Bool.not_eq_false', Bool.and_eq_true, decide_eq_true_eq]; omega)
   simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
   obtain ⟨⟨⟨⟨pl, kc⟩, kp⟩, kn⟩, hsucc⟩ := chk
@@ -275,7 +275,7 @@ theorem R_pick (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
   obtain ⟨l1, l2, l3⟩ := lockstep pick_ok renP_inj (fun p _ _ => rfl) (viewed x.p) S k
     (oSeat b k) v h.store (by show 19 ≤ (S.cpu (if b then seatB k else seatA k)).pc; omega)
     (by show (S.cpu (if b then seatB k else seatA k)).pc < 19 + 31; omega)
-    (by show (x.p.cpu k).pc = (S.cpu (if b then seatB k else seatA k)).pc + 134; omega) hcorr
+    (by show (x.p.cpu k).pc = (S.cpu (if b then seatB k else seatA k)).pc + 149; omega) hcorr
   rw [hv] at l1 l2 l3
   have other : ∀ c : Fin (Seats n m), c ≠ oSeat b k →
       (step RunQueue3.prog S (oSeat b k) v).cpu c = S.cpu c := fun c hc =>
@@ -289,7 +289,7 @@ theorem R_pick (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
-    · intro _; exact ⟨by show _ + 134 = _; exact l3.symm, l2⟩
+    · intro _; exact ⟨by show _ + 149 = _; exact l3.symm, l2⟩
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
@@ -305,24 +305,24 @@ theorem R_pick (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
 /-! ## The yield's enqueue, in step -/
 
 private theorem yield_tbl :
-    allPcs prog 284 (fun p => !(237 ≤ p && p ≤ 269))
+    allPcs prog 299 (fun p => !(252 ≤ p && p ≤ 284))
       (fun p i => i.plain && i.keepsW "current" && i.keepsW "prev" && i.keepsW "next" &&
-        (i.succs p).all (fun q => 238 ≤ q && q ≤ 270)) = true := by decide +kernel
+        (i.succs p).all (fun q => 253 ≤ q && q ≤ 285)) = true := by decide +kernel
 
 /-- **A step of the yield's enqueue short of its release keeps R**:
 the seat that held the thread takes runqueue3's step at its own pc,
 84 below. -/
 theorem R_yield (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
-    (v : Nat) (hp : 237 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 269) :
-    ∃ c : Fin (Seats n m), (S.cpu c).pc + 84 = (x.p.cpu k).pc ∧
+    (v : Nat) (hp : 252 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 284) :
+    ∃ c : Fin (Seats n m), (S.cpu c).pc + 99 = (x.p.cpu k).pc ∧
       Corr enqueueLocal EV (x.p.cpu k) (S.cpu c) ∧
       RunQueue3.InvL (step RunQueue3.prog S c v) ∧
       R Wk { x with p := step prog x.p k v } (step RunQueue3.prog S c v) := by
   obtain ⟨b, hb⟩ := h.loop k
   obtain ⟨hpc, hcorr⟩ := hb.oEnq ⟨hp.1, by omega⟩
   refine ⟨oSeat b k, hpc, hcorr, RunQueue3.invl_step S _ v inv, ?_⟩
-  obtain ⟨i, hi, chk⟩ := allPcs_get yield_tbl (by omega : (x.p.cpu k).pc < 284)
+  obtain ⟨i, hi, chk⟩ := allPcs_get yield_tbl (by omega : (x.p.cpu k).pc < 299)
     (by simp only [Bool.not_eq_false', Bool.and_eq_true, decide_eq_true_eq]; omega)
   simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
   obtain ⟨⟨⟨⟨pl, kc⟩, kp⟩, kn⟩, hsucc⟩ := chk
@@ -336,7 +336,7 @@ theorem R_yield (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint 
   obtain ⟨l1, l2, l3⟩ := lockstep siteC_ok enqueueLocal_inj (fun p _ _ => rfl) (viewed x.p) S k
     (oSeat b k) v h.store (by show 153 ≤ (S.cpu (if b then seatB k else seatA k)).pc; omega)
     (by show (S.cpu (if b then seatB k else seatA k)).pc < 153 + 35; omega)
-    (by show (x.p.cpu k).pc = (S.cpu (if b then seatB k else seatA k)).pc + 84; omega) hcorr
+    (by show (x.p.cpu k).pc = (S.cpu (if b then seatB k else seatA k)).pc + 99; omega) hcorr
   rw [hv] at l1 l2 l3
   have other : ∀ c : Fin (Seats n m), c ≠ oSeat b k →
       (step RunQueue3.prog S (oSeat b k) v).cpu c = S.cpu c := fun c hc =>
@@ -353,7 +353,7 @@ theorem R_yield (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint 
     · intro hq'; omega
     · intro hq'; omega
     · intro hq'; omega
-    · intro _; exact ⟨by show _ + 84 = _; exact l3.symm, l2⟩
+    · intro _; exact ⟨by show _ + 99 = _; exact l3.symm, l2⟩
     · intro hq'; omega
     · intro hq'; omega
   · constructor <;> intro hq' <;> omega
@@ -379,12 +379,13 @@ theorem walk49_run {N : Nat} (S : Sys N) (i : Fin N) (hp : (S.cpu i).pc = 49)
     (by simp [execInstr, Cond.eval, Expr.eval, walkC, ht])
   simp only [stepsK_cons, stepsK_nil, h1, h2]
 
-/-- From the pick's release with none: 49, 50, 62, 63, 151, 189, to
-rest. -/
+/-- From the pick's release with none: 49, 50, 62, 63, 151, 189 (the
+test's choice of a pick's limit, here 0), 190, to rest. -/
 theorem walk49_rest {N : Nat} (S : Sys N) (i : Fin N) (hp : (S.cpu i).pc = 49)
     (ht : (S.cpu i).l "t" = 0) :
-    stepsK RunQueue3.prog i S [0, 0, 0, 0, 0, 0] =
-      { S with cpu := (upd S.cpu i (walkC (S.cpu i) 0 (upd (S.cpu i).l "mode" 0))) } := by
+    stepsK RunQueue3.prog i S [0, 0, 0, 0, 0, 0, 0] =
+      { S with
+        cpu := (upd S.cpu i (walkC (S.cpu i) 0 (upd (upd (S.cpu i).l "mode" 0) "lw" 0))) } := by
   have h1 : step RunQueue3.prog S i 0 =
       { S with cpu := upd S.cpu i (walkC (S.cpu i) 50 (S.cpu i).l) } := by
     have := seated_step S i (S.cpu i) (walkC (S.cpu i) 50 (S.cpu i).l) 0
@@ -407,14 +408,19 @@ theorem walk49_rest {N : Nat} (S : Sys N) (i : Fin N) (hp : (S.cpu i).pc = 49)
     (ins := .br (.eq (.var "mode") (.lit 1)) 189)
     (by rw [RunQueue3.prog_eq]; rfl) rfl (by simp [execInstr, Cond.eval, Expr.eval, walkC])
   have h6 := seated_step S i (walkC (S.cpu i) 189 (upd (S.cpu i).l "mode" 0))
-    (walkC (S.cpu i) 0 (upd (S.cpu i).l "mode" 0)) 0 (ins := .jmp 0)
+    (walkC (S.cpu i) 190 (upd (upd (S.cpu i).l "mode" 0) "lw" 0)) 0
+    (ins := .choose "lw" (.lit 4))
+    (by rw [RunQueue3.prog_eq]; rfl) rfl (by simp [execInstr, Expr.eval, walkC])
+  have h7 := seated_step S i (walkC (S.cpu i) 190 (upd (upd (S.cpu i).l "mode" 0) "lw" 0))
+    (walkC (S.cpu i) 0 (upd (upd (S.cpu i).l "mode" 0) "lw" 0)) 0 (ins := .jmp 0)
     (by rw [RunQueue3.prog_eq]; rfl) rfl (by simp [execInstr, walkC])
-  simp only [stepsK_cons, stepsK_nil, h1, h2, h3, h4, h5, h6]
+  simp only [stepsK_cons, stepsK_nil, h1, h2, h3, h4, h5, h6, h7]
 
-/-- From an enqueue's release: 187, 188, 189, to rest. -/
+/-- From an enqueue's release: 187, 188, 189 (the test's choice of a
+pick's limit, here 0), 190, to rest. -/
 theorem walk187 {N : Nat} (S : Sys N) (i : Fin N) (hp : (S.cpu i).pc = 187) :
-    stepsK RunQueue3.prog i S [0, 0, 0] =
-      { S with cpu := (upd S.cpu i (walkC (S.cpu i) 0 (S.cpu i).l)) } := by
+    stepsK RunQueue3.prog i S [0, 0, 0, 0] =
+      { S with cpu := (upd S.cpu i (walkC (S.cpu i) 0 (upd (S.cpu i).l "lw" 0))) } := by
   have h1 : step RunQueue3.prog S i 0 =
       { S with cpu := upd S.cpu i (walkC (S.cpu i) 188 (S.cpu i).l) } := by
     have := seated_step S i (S.cpu i) (walkC (S.cpu i) 188 (S.cpu i).l) 0
@@ -423,14 +429,18 @@ theorem walk187 {N : Nat} (S : Sys N) (i : Fin N) (hp : (S.cpu i).pc = 187) :
     rw [upd_eq_self] at this; exact this
   have h2 := seated_step S i (walkC (S.cpu i) 188 (S.cpu i).l) (walkC (S.cpu i) 189 (S.cpu i).l) 0
     (ins := .jmp 189) (by rw [RunQueue3.prog_eq]; rfl) rfl (by simp [execInstr, walkC])
-  have h3 := seated_step S i (walkC (S.cpu i) 189 (S.cpu i).l) (walkC (S.cpu i) 0 (S.cpu i).l) 0
-    (ins := .jmp 0) (by rw [RunQueue3.prog_eq]; rfl) rfl (by simp [execInstr, walkC])
-  simp only [stepsK_cons, stepsK_nil, h1, h2, h3]
+  have h3 := seated_step S i (walkC (S.cpu i) 189 (S.cpu i).l)
+    (walkC (S.cpu i) 190 (upd (S.cpu i).l "lw" 0)) 0 (ins := .choose "lw" (.lit 4))
+    (by rw [RunQueue3.prog_eq]; rfl) rfl (by simp [execInstr, Expr.eval, walkC])
+  have h4 := seated_step S i (walkC (S.cpu i) 190 (upd (S.cpu i).l "lw" 0))
+    (walkC (S.cpu i) 0 (upd (S.cpu i).l "lw" 0)) 0 (ins := .jmp 0)
+    (by rw [RunQueue3.prog_eq]; rfl) rfl (by simp [execInstr, walkC])
+  simp only [stepsK_cons, stepsK_nil, h1, h2, h3, h4]
 
 /-! ## The releases -/
 
 private theorem rel_tbl :
-    allPcs prog 284 (fun p => !(p == 73 || p == 133 || p == 182 || p == 270))
+    allPcs prog 299 (fun p => !(p == 73 || p == 133 || p == 197 || p == 285))
       (fun p i => i.plain && i.keepsW "current" && i.keepsW "prev" && i.keepsW "next" &&
         (i.succs p).all (fun q => q == p + 1)) = true := by decide +kernel
 
@@ -439,15 +449,15 @@ runqueue3's release and walks on, to rest if it found no thread, to
 the `running` label holding the thread if it found one. -/
 theorem R_pick_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
-    (v : Nat) (hp : (x.p.cpu k).pc = 182) :
+    (v : Nat) (hp : (x.p.cpu k).pc = 197) :
     ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
   obtain ⟨b, hb⟩ := h.loop k
   obtain ⟨hpc, hcorr⟩ := hb.oPick ⟨by omega, by omega⟩
   obtain ⟨ids, _, _⟩ := boot_jreach hr
-  obtain ⟨i, hi, chk⟩ := allPcs_get rel_tbl (by omega : (x.p.cpu k).pc < 284) (by simp [hp])
+  obtain ⟨i, hi, chk⟩ := allPcs_get rel_tbl (by omega : (x.p.cpu k).pc < 299) (by simp [hp])
   simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at chk
   obtain ⟨⟨⟨⟨pl, kc⟩, kp⟩, kn⟩, hsucc⟩ := chk
-  have hq : ((step prog x.p k v).cpu k).pc = 183 := by
+  have hq : ((step prog x.p k v).cpu k).pc = 198 := by
     rw [hsucc _ (step_pc_succs (v := v) hi pl), hp]
   have hid : ((step prog x.p k v).cpu k).id = (x.p.cpu k).id := by rw [step_cpu hi pl, exec_id]
   have hg : ∀ w, i.keepsW w = true → ∀ z, (step prog x.p k v).g w z = x.p.g w z := fun w hw z =>
@@ -456,12 +466,12 @@ theorem R_pick_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joi
   obtain ⟨l1, l2, l3⟩ := lockstep pick_ok renP_inj (fun p _ _ => rfl) (viewed x.p) S k
     (oSeat b k) v h.store (by show 19 ≤ (S.cpu (if b then seatB k else seatA k)).pc; omega)
     (by show (S.cpu (if b then seatB k else seatA k)).pc < 19 + 31; omega)
-    (by show (x.p.cpu k).pc = (S.cpu (if b then seatB k else seatA k)).pc + 134; omega) hcorr
+    (by show (x.p.cpu k).pc = (S.cpu (if b then seatB k else seatA k)).pc + 149; omega) hcorr
   rw [hv] at l1 l2 l3
   have l3' : (step prog x.p k v).cpu k = (viewed (step prog x.p k v)).cpu k := rfl
   have hc1 : ((step RunQueue3.prog S (oSeat b k) v).cpu (oSeat b k)).pc = 49 := by
     have : ((step prog x.p k v).cpu k).pc =
-        ((step RunQueue3.prog S (oSeat b k) v).cpu (oSeat b k)).pc + 134 := l3
+        ((step RunQueue3.prog S (oSeat b k) v).cpu (oSeat b k)).pc + 149 := l3
     omega
   have hnext : ((step prog x.p k v).cpu k).l "next" =
       ((step RunQueue3.prog S (oSeat b k) v).cpu (oSeat b k)).l "t" := l2 "t" (by decide)
@@ -477,7 +487,7 @@ theorem R_pick_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joi
     fun τ hτ => by unfold inWakeHand at hτ; omega
   by_cases ht : ((step RunQueue3.prog S (oSeat b k) v).cpu (oSeat b k)).l "t" = 0
   · refine ⟨stepsK RunQueue3.prog (oSeat b k) (step RunQueue3.prog S (oSeat b k) v)
-      [0, 0, 0, 0, 0, 0], inv_stepsK _ _ _ inv1, ?_⟩
+      [0, 0, 0, 0, 0, 0, 0], inv_stepsK _ _ _ inv1, ?_⟩
     rw [walk49_rest _ _ hc1 ht]
     refine R_of_seats hr h k v b l1 (fun c _ hc => ?_) ⟨b, ?_⟩ hhand hkeep hback
     · simp only [upd_ne _ _ _ _ hc]; exact other c hc
@@ -501,7 +511,7 @@ theorem R_pick_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joi
     -- the thread picked is no idle thread, so not this CPU's
     have hreach : JReach { x with p := step prog x.p k v } := JReach.step hr (JStep.prog k v)
     have hni := (no_idle_listed hn hreach).2.2.2.1 k
-      (by show 148 ≤ ((step prog x.p k v).cpu k).pc ∧ ((step prog x.p k v).cpu k).pc ≤ 206
+      (by show 163 ≤ ((step prog x.p k v).cpu k).pc ∧ ((step prog x.p k v).cpu k).pc ≤ 221
           omega)
     have hne : ((step prog x.p k v).cpu k).l "next" ≠ ((step prog x.p k v).cpu k).id + 1 := by
       intro e
@@ -536,14 +546,14 @@ theorem R_pick_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joi
 takes runqueue3's release and walks to rest. -/
 theorem R_yield_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (inv : RunQueue3.InvL S) (h : R Wk x S) (k : Fin n)
-    (v : Nat) (hp : (x.p.cpu k).pc = 270) :
+    (v : Nat) (hp : (x.p.cpu k).pc = 285) :
     ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
   obtain ⟨b, hb⟩ := h.loop k
   obtain ⟨hpc, hcorr⟩ := hb.oEnq ⟨by omega, by omega⟩
-  obtain ⟨i, hi, chk⟩ := allPcs_get rel_tbl (by omega : (x.p.cpu k).pc < 284) (by simp [hp])
+  obtain ⟨i, hi, chk⟩ := allPcs_get rel_tbl (by omega : (x.p.cpu k).pc < 299) (by simp [hp])
   simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at chk
   obtain ⟨⟨⟨⟨pl, kc⟩, kp⟩, kn⟩, hsucc⟩ := chk
-  have hq : ((step prog x.p k v).cpu k).pc = 271 := by
+  have hq : ((step prog x.p k v).cpu k).pc = 286 := by
     rw [hsucc _ (step_pc_succs (v := v) hi pl), hp]
   have hid : ((step prog x.p k v).cpu k).id = (x.p.cpu k).id := by rw [step_cpu hi pl, exec_id]
   have hg : ∀ w, i.keepsW w = true → ∀ z, (step prog x.p k v).g w z = x.p.g w z := fun w hw z =>
@@ -552,16 +562,16 @@ theorem R_yield_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Jo
   obtain ⟨l1, l2, l3⟩ := lockstep siteC_ok enqueueLocal_inj (fun p _ _ => rfl) (viewed x.p) S k
     (oSeat b k) v h.store (by show 153 ≤ (S.cpu (if b then seatB k else seatA k)).pc; omega)
     (by show (S.cpu (if b then seatB k else seatA k)).pc < 153 + 35; omega)
-    (by show (x.p.cpu k).pc = (S.cpu (if b then seatB k else seatA k)).pc + 84; omega) hcorr
+    (by show (x.p.cpu k).pc = (S.cpu (if b then seatB k else seatA k)).pc + 99; omega) hcorr
   rw [hv] at l1 l2 l3
   have hc1 : ((step RunQueue3.prog S (oSeat b k) v).cpu (oSeat b k)).pc = 187 := by
     have : ((step prog x.p k v).cpu k).pc =
-        ((step RunQueue3.prog S (oSeat b k) v).cpu (oSeat b k)).pc + 84 := l3
+        ((step RunQueue3.prog S (oSeat b k) v).cpu (oSeat b k)).pc + 99 := l3
     omega
   have other : ∀ c : Fin (Seats n m), c ≠ oSeat b k →
       (step RunQueue3.prog S (oSeat b k) v).cpu c = S.cpu c := fun c hc =>
     step_cpu_other RunQueue3.prog S (oSeat b k) c v hc
-  refine ⟨stepsK RunQueue3.prog (oSeat b k) (step RunQueue3.prog S (oSeat b k) v) [0, 0, 0],
+  refine ⟨stepsK RunQueue3.prog (oSeat b k) (step RunQueue3.prog S (oSeat b k) v) [0, 0, 0, 0],
     inv_stepsK _ _ _ (RunQueue3.invl_step S (oSeat b k) v inv), ?_⟩
   rw [walk187 _ _ hc1]
   refine R_of_seats hr h k v b l1 (fun c _ hc => ?_) ⟨b, ?_⟩ (fun w => ?_) (fun τ hτ => ?_)
@@ -711,13 +721,13 @@ theorem R_of_hand {Wk : Nat → Prop} {x : Joint n m} {S S' : Sys (Seats n m)} (
 /-! ## The arrival's enqueue and the drain's, in step -/
 
 private theorem arrA_tbl :
-    allPcs prog 284 (fun p => !(40 ≤ p && p ≤ 72))
+    allPcs prog 299 (fun p => !(40 ≤ p && p ≤ 72))
       (fun p i => i.plain && i.keepsW "current" && i.keepsW "prev" && i.keepsW "next" &&
         (i.succs p).all (fun q => 41 ≤ q && q ≤ 73)) = true := by
   decide +kernel
 
 private theorem arrB_tbl :
-    allPcs prog 284 (fun p => !(100 ≤ p && p ≤ 132))
+    allPcs prog 299 (fun p => !(100 ≤ p && p ≤ 132))
       (fun p i => i.plain && i.keepsW "current" && i.keepsW "prev" && i.keepsW "next" &&
         (i.succs p).all (fun q => 101 ≤ q && q ≤ 133)) = true := by
   decide +kernel
@@ -734,7 +744,7 @@ theorem R_arrive (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint
   obtain ⟨b, hb⟩ := h.loop k
   obtain ⟨hpc, hcorr⟩ := hb.oArr ⟨hp.1, by omega⟩
   refine ⟨oSeat b k, hpc, hcorr, RunQueue3.invl_step S _ v inv, ?_⟩
-  obtain ⟨i, hi, chk⟩ := allPcs_get arrA_tbl (by omega : (x.p.cpu k).pc < 284)
+  obtain ⟨i, hi, chk⟩ := allPcs_get arrA_tbl (by omega : (x.p.cpu k).pc < 299)
     (by simp only [Bool.not_eq_false', Bool.and_eq_true, decide_eq_true_eq]; omega)
   simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
   obtain ⟨⟨⟨⟨pl, kc⟩, kp⟩, kn⟩, hsucc⟩ := chk
@@ -781,7 +791,7 @@ theorem R_arrive_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : J
     ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
   obtain ⟨b, hb⟩ := h.loop k
   obtain ⟨hpc, hcorr⟩ := hb.oArr ⟨by omega, by omega⟩
-  obtain ⟨i, hi, chk⟩ := allPcs_get rel_tbl (by omega : (x.p.cpu k).pc < 284) (by simp [hp])
+  obtain ⟨i, hi, chk⟩ := allPcs_get rel_tbl (by omega : (x.p.cpu k).pc < 299) (by simp [hp])
   simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at chk
   obtain ⟨⟨⟨⟨pl, kc⟩, kp⟩, kn⟩, hsucc⟩ := chk
   have hq : ((step prog x.p k v).cpu k).pc = 73 + 1 := by
@@ -802,7 +812,7 @@ theorem R_arrive_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : J
   have other : ∀ c : Fin (Seats n m), c ≠ oSeat b k →
       (step RunQueue3.prog S (oSeat b k) v).cpu c = S.cpu c := fun c hc =>
     step_cpu_other RunQueue3.prog S (oSeat b k) c v hc
-  refine ⟨stepsK RunQueue3.prog (oSeat b k) (step RunQueue3.prog S (oSeat b k) v) [0, 0, 0],
+  refine ⟨stepsK RunQueue3.prog (oSeat b k) (step RunQueue3.prog S (oSeat b k) v) [0, 0, 0, 0],
     inv_stepsK _ _ _ (RunQueue3.invl_step S (oSeat b k) v inv), ?_⟩
   rw [walk187 _ _ hc1]
   refine R_of_seats hr h k v b l1 (fun c _ hc => ?_) ⟨b, ?_⟩ (fun w => ?_) (fun τ hτ => ?_)
@@ -837,7 +847,7 @@ theorem R_drain (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint 
   obtain ⟨b, hb⟩ := h.loop k
   obtain ⟨hpc, hcorr⟩ := hb.oDrn ⟨hp.1, by omega⟩
   refine ⟨oSeat b k, hpc, hcorr, RunQueue3.invl_step S _ v inv, ?_⟩
-  obtain ⟨i, hi, chk⟩ := allPcs_get arrB_tbl (by omega : (x.p.cpu k).pc < 284)
+  obtain ⟨i, hi, chk⟩ := allPcs_get arrB_tbl (by omega : (x.p.cpu k).pc < 299)
     (by simp only [Bool.not_eq_false', Bool.and_eq_true, decide_eq_true_eq]; omega)
   simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
   obtain ⟨⟨⟨⟨pl, kc⟩, kp⟩, kn⟩, hsucc⟩ := chk
@@ -884,7 +894,7 @@ theorem R_drain_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Jo
     ∃ S', RunQueue3.InvL S' ∧ R Wk { x with p := step prog x.p k v } S' := by
   obtain ⟨b, hb⟩ := h.loop k
   obtain ⟨hpc, hcorr⟩ := hb.oDrn ⟨by omega, by omega⟩
-  obtain ⟨i, hi, chk⟩ := allPcs_get rel_tbl (by omega : (x.p.cpu k).pc < 284) (by simp [hp])
+  obtain ⟨i, hi, chk⟩ := allPcs_get rel_tbl (by omega : (x.p.cpu k).pc < 299) (by simp [hp])
   simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at chk
   obtain ⟨⟨⟨⟨pl, kc⟩, kp⟩, kn⟩, hsucc⟩ := chk
   have hq : ((step prog x.p k v).cpu k).pc = 133 + 1 := by
@@ -905,7 +915,7 @@ theorem R_drain_rel (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Jo
   have other : ∀ c : Fin (Seats n m), c ≠ oSeat b k →
       (step RunQueue3.prog S (oSeat b k) v).cpu c = S.cpu c := fun c hc =>
     step_cpu_other RunQueue3.prog S (oSeat b k) c v hc
-  refine ⟨stepsK RunQueue3.prog (oSeat b k) (step RunQueue3.prog S (oSeat b k) v) [0, 0, 0],
+  refine ⟨stepsK RunQueue3.prog (oSeat b k) (step RunQueue3.prog S (oSeat b k) v) [0, 0, 0, 0],
     inv_stepsK _ _ _ (RunQueue3.invl_step S (oSeat b k) v inv), ?_⟩
   rw [walk187 _ _ hc1]
   refine R_of_seats hr h k v b l1 (fun c _ hc => ?_) ⟨b, ?_⟩ (fun w => ?_) (fun τ hτ => ?_)

@@ -9,7 +9,7 @@ the queue links, lock words, wake lists and thread states at every step.
 
 The whole pass (G8p, Part 2; scheduler/whole4_pass.lean has the
 theorem). `mu` is the ranking of a CPU's pass through `schedule`, from
-the remainder's exchange (83) to the return (283), in steps of the CPU
+the remainder's exchange (83) to the return (298), in steps of the CPU
 awaited and, with the permanent lock-order checker, the checker's
 source steps charged to those steps: the admission at the caller's own
 acquire entry (ADM), the record at the successful poll's edge (REC),
@@ -29,10 +29,13 @@ import whole3_sim as sim
 
 PROG = sim.load_prog(Path(__file__).with_name("whole4.lean"))
 # From each exchange of qof to the corresponding ticket release.
-SECTIONS = (47, 107, 244)
+SECTIONS = (47, 107, 259)
 SCAN_END = {p + 12 for p in SECTIONS}
 OLD_CHOICES = {33, 82, 208}
 OLD_PUBLICATIONS = {58, 107, 233}
+LIMIT = (142, 156)              # the pick's limit: runqueue3.lean, `limit`
+OLD_LIMIT_CHOICE = 137          # whole3.lean: `choose lw`
+LIMIT_MAX = 25                  # whole4_live.lean: 7 + 6 * (NPRIO - 1)
 
 
 def old_pc(p):
@@ -51,8 +54,13 @@ def old_pc(p):
             return old_first + (p - first - 13)
         # At the next site's priority choice the mapping skips one
         # instruction. In between, all instructions agree in order.
-        next_choice = {47: 95, 107: 232, 244: len(PROG)}[first]
+        next_choice = {47: 95, 107: 247, 259: len(PROG)}[first]
         if p < next_choice:
+            # The pick's limit (Linear PEB-726), 142 to 156, is no
+            # instruction of the earlier loop: it waits at its choice
+            # of the online count, where 157 maps.
+            if first == 107 and p >= LIMIT[0]:
+                p = max(p, LIMIT[1] + 1) - (LIMIT[1] + 1 - LIMIT[0])
             return old_first + (p - first - 12)
     return len(sim.PROG)
 
@@ -72,10 +80,14 @@ def compare(n, steps, counts):
         assert other["pc"] == old_pc(pc)
         ins = PROG[pc]
         v = rng.randrange(sim.ev(c, ins[2])) if ins[0] == ".choose" else 0
-        stutter = pc in (30, 31) or any(first <= pc < first + 13 for first in SECTIONS)
+        stutter = (pc in (30, 31) or LIMIT[0] <= pc <= LIMIT[1] or
+                   any(first <= pc < first + 13 for first in SECTIONS))
         sim.exec_generic(PROG, s, k, v)
         if not stutter:
-            sim.exec_generic(sim.PROG, a, k, v)
+            # The earlier loop has a choice of the limit where this one
+            # clears `next`: it is given the limit this one computed.
+            vo = c["l"].get("lw", 0) if other["pc"] == OLD_LIMIT_CHOICE else v
+            sim.exec_generic(sim.PROG, a, k, vo)
             q = other["pc"]
             if q in OLD_CHOICES:
                 t = other["l"]["et"]
@@ -149,7 +161,7 @@ def all_tickets():
 
     def until(cpu, pc, queue_local):
         c = state["cpu"][cpu]
-        choices = {21: int(cpu == 0), 30: 3, 142: 4}
+        choices = {21: int(cpu == 0), 30: 3, 157: 4}
         for steps in range(1, 1025):
             sim.exec_generic(PROG, state, cpu, choices.get(c["pc"], 0))
             if c["pc"] == pc and c["l"][queue_local] == 0:
@@ -157,7 +169,7 @@ def all_tickets():
         raise AssertionError((cpu, pc, c))
 
     for cpu in (1, 2, 3):
-        until(cpu, 155, "q")
+        until(cpu, 170, "q")
         assert state["cpu"][cpu]["l"]["pk"] == cpu - 1
     until(0, 42, "eq")
     assert state["cpu"][0]["l"]["ek"] == 3
@@ -167,7 +179,7 @@ def all_tickets():
     work = []
     for ticket, cpu in enumerate((1, 2, 3, 0)):
         assert sim.gget(state["g"], ("lk_owner", 0)) == ticket
-        work.append(until(cpu, 183 if cpu else 74, "q" if cpu else "eq"))
+        work.append(until(cpu, 198 if cpu else 74, "q" if cpu else "eq"))
         assert sim.gget(state["g"], ("lk_owner", 0)) == ticket + 1
     assert all(steps <= 53 for steps in work) and work[-1] <= 40
     return work
@@ -181,11 +193,11 @@ BATCH = 2                       # the program's stand-in
 DRAIN_BATCH = 16                # scheduler/wakelist.h
 CORE = 53
 ENQUEUE_MAX = 34
-TAKES = (41, 101, 238)          # the enqueues' ticket fetches
-PTAKE = 154                     # the pick's
-ENTRIES = {40, 100, 153, 237}   # preempt_disable: the wrapper's entry
-RELEASES = {73, 133, 182, 270}
-SERVE = 279                     # corelock_serve of the sleep-queue lock
+TAKES = (41, 101, 253)          # the enqueues' ticket fetches
+PTAKE = 169                     # the pick's
+ENTRIES = {40, 100, 168, 252}   # preempt_disable: the wrapper's entry
+RELEASES = {73, 133, 197, 285}
+SERVE = 294                     # corelock_serve of the sleep-queue lock
 
 
 class Costs:
@@ -199,9 +211,11 @@ class Costs:
     def lk_enq(self, n): return ENQUEUE_MAX + 6 + self.rec + self.drop + self.wait_max(n)
     def lk_pick(self, n): return 47 + 6 + self.rec + self.drop + self.wait_max(n)
     def fin0(self, n): return 35 + self.adm + self.lk_enq(n)
-    def b192(self, n): return 25 + self.fin0(n)
+    def b207(self, n): return 25 + self.fin0(n)
     def rb(self, n): return 11 + self.adm + self.lk_pick(n)
-    def b142(self, n): return self.b192(n) + 5 * self.rb(n) + 10
+    def b157(self, n): return self.b207(n) + 5 * self.rb(n) + 10
+    # the pick's limit (Linear PEB-726), 142 to 156: whole4_live's LIMIT_MAX
+    def b142(self, n): return LIMIT_MAX + self.b157(n)
     def tb(self, n): return 19 + self.adm + self.lk_enq(n)
     def sched_max(self, n, batch=DRAIN_BATCH): return batch * self.tb(n) + 11 + self.b142(n)
 
@@ -259,12 +273,12 @@ def section_rest(d, bs, sq):
 
 def pick_rank(c):
     pc = c["pc"]; pp = L(c, "pp"); hit = L(c, "ps") == L(c, "pk"); m = lambda x: max(0, x)
-    table = {155: 49, 156: 47 + (1 if hit else 5), 157: 51, 158: 50, 159: 47 + (2 if hit else 6),
-             160: 47, 161: 14 + 8 * m(4 - pp), 162: 13 + 8 * m(4 - pp),
-             163: 2 + max(18, 16 + 8 * m(3 - pp)), 164: 1 + max(18, 16 + 8 * m(3 - pp)),
-             165: max(18, 16 + 8 * m(3 - pp)), 166: 17, 167: 16, 168: 15 + 8 * m(4 - pp),
-             169: 15 + 8 * m(3 - pp), 170: 14 + 8 * m(4 - pp)}
-    return table[pc] if pc in table else 183 - pc
+    table = {170: 49, 171: 47 + (1 if hit else 5), 172: 51, 173: 50, 174: 47 + (2 if hit else 6),
+             175: 47, 176: 14 + 8 * m(4 - pp), 177: 13 + 8 * m(4 - pp),
+             178: 2 + max(18, 16 + 8 * m(3 - pp)), 179: 1 + max(18, 16 + 8 * m(3 - pp)),
+             180: max(18, 16 + 8 * m(3 - pp)), 181: 17, 182: 16, 183: 15 + 8 * m(4 - pp),
+             184: 15 + 8 * m(3 - pp), 185: 14 + 8 * m(4 - pp)}
+    return table[pc] if pc in table else 198 - pc
 
 
 def owner_rank(c):
@@ -322,7 +336,7 @@ def pn(s, c):
 def rest(K, n, c):
     """What the CPU has left to do itself, every wait ahead at its worst."""
     pc = c["pc"]; m = lambda x: max(0, x)
-    b142 = K.b142(n); b192 = K.b192(n); rb = K.rb(n); tb = K.tb(n)
+    b142 = K.b142(n); b157 = K.b157(n); b207 = K.b207(n); rb = K.rb(n); tb = K.tb(n)
     if pc <= 88: return DRAIN_BATCH * tb + (94 - pc) + b142
     k = m(BATCH - L(c, "wi"))
     if pc == 89: return k * tb + 5 + b142
@@ -335,22 +349,33 @@ def rest(K, n, c):
     if pc <= 136: return trip + (143 - pc)
     if pc == 137: return k * tb + 6 + b142
     if pc <= 141: return (142 - pc) + b142
-    if pc <= 150: return b192 + 5 * rb + 1 + (151 - pc)
+    # the limit: whole4_live.lean's `rest`, 142 to 156
+    lsq = L(c, "lsq")
+    if pc <= 145: return (150 - pc) + 17 + b157
+    if pc <= 149: return 6 * m(3 - lsq) + (149 - pc) + b157
+    if pc == 150: return 3 + b157
+    if pc == 151: return 2 + b157
+    if pc == 152: return 6 * m(3 - (lsq + 1)) + 6 + b157
+    if pc == 153: return 6 * m(3 - (lsq + 1)) + 5 + b157
+    if pc == 154: return 6 * m(3 - lsq) + 4 + b157
+    if pc == 155: return 2 + b157
+    if pc == 156: return 1 + b157
+    if pc <= 165: return b207 + 5 * rb + 1 + (166 - pc)
     rounds = m(L(c, "lim") - L(c, "rnd"))
-    if pc == 151: return b192 + rounds * rb + 1
-    left = b192 + m(rounds - 1) * rb
-    if pc == 152: return left + rb
-    if pc == 153: return left + 1 + K.adm + 1 + K.lk_pick(n) + 8
-    if pc == 154: return left + 1 + K.lk_pick(n) + 8
-    if pc <= 182: return left + 8
-    if pc <= 185: return left + (191 - pc)
-    if pc <= 191: return b192 + rounds * rb + {186: 5, 187: 4, 188: 3, 189: 4, 190: 3, 191: 2}[pc]
-    if pc <= 216: return (217 - pc) + K.fin0(n)
-    if pc <= 236: return (237 - pc) + 1 + K.adm + 1 + 13 + K.lk_enq(n)
-    if pc == 237: return 1 + K.adm + 1 + 13 + K.lk_enq(n)
-    if pc == 238: return 1 + 13 + K.lk_enq(n)
-    if pc <= 270: return 13
-    return 284 - pc + (K.serve if 273 <= pc <= SERVE else 0)
+    if pc == 166: return b207 + rounds * rb + 1
+    left = b207 + m(rounds - 1) * rb
+    if pc == 167: return left + rb
+    if pc == 168: return left + 1 + K.adm + 1 + K.lk_pick(n) + 8
+    if pc == 169: return left + 1 + K.lk_pick(n) + 8
+    if pc <= 197: return left + 8
+    if pc <= 200: return left + (206 - pc)
+    if pc <= 206: return b207 + rounds * rb + {201: 5, 202: 4, 203: 3, 204: 4, 205: 3, 206: 2}[pc]
+    if pc <= 231: return (232 - pc) + K.fin0(n)
+    if pc <= 251: return (252 - pc) + 1 + K.adm + 1 + 13 + K.lk_enq(n)
+    if pc == 252: return 1 + K.adm + 1 + 13 + K.lk_enq(n)
+    if pc == 253: return 1 + 13 + K.lk_enq(n)
+    if pc <= 285: return 13
+    return 299 - pc + (K.serve if 288 <= pc <= SERVE else 0)
 
 
 def mu(K, s, n, d):
@@ -409,7 +434,7 @@ def charge(K, c):
     return 0
 
 
-def in_sched(c): return 83 <= c["pc"] <= 283
+def in_sched(c): return 83 <= c["pc"] <= 298
 
 
 def passes(n, steps, seed, tally, mode):
@@ -427,7 +452,7 @@ def passes(n, steps, seed, tally, mode):
         k = rng.choice(live)
         c = s["cpu"][k]; pc = c["pc"]
         r = rng.random()
-        if mode == "crowd" and pc in (42, 102, 155, 239) and r < 0.5:
+        if mode == "crowd" and pc in (42, 102, 170, 254) and r < 0.5:
             stall[k] = rng.randrange(40, 400)      # a ticket held back: others queue behind
         elif recorded(pc) and r < 0.05:
             stall[k] = rng.randrange(5, 80)
@@ -453,7 +478,7 @@ def passes(n, steps, seed, tally, mode):
             if in_sched(cd):
                 aw = awaited(s, n, d)
                 assert len(aw) == 1, (d, cd["pc"], aw)
-                if 151 <= cd["pc"] <= 191: assert L(cd, "lim") <= 5
+                if 166 <= cd["pc"] <= 206: assert L(cd, "lim") <= 5
                 before[d] = (aw[0], [mu(K, s, n, d) for K in (PLAIN, CHECKED)], cd["pc"])
                 if cd["pc"] == 83:
                     for K, m in zip((PLAIN, CHECKED), before[d][1]):
@@ -500,7 +525,7 @@ def passes(n, steps, seed, tally, mode):
                 else:
                     assert awaited(s, n, d) == [aw], (d, at, k, pc)
             else:
-                assert aw == k == d and at == 283
+                assert aw == k == d and at == 298
                 assert ms[0] >= 1 and ms[1] >= 1
                 tally["passes"] += 1
                 for i, name in enumerate(("plain", "checked")):

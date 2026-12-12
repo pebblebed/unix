@@ -381,7 +381,7 @@ theorem joint_schedule_fair : JointScheduleFair n m := by
   intro hn d x hr hp F σ hF hlen
   have hm : JMeas d () x (SCHED_MAX_L (n + m)) :=
     ⟨(jmu_entry (K := LPLAIN) d hp).symm,
-      ⟨fun h => by omega, fun h => by omega, fun h => by omega⟩, hr⟩
+      ⟨fun h => by omega, fun h => by omega, fun h => by omega, fun h => by omega⟩, hr⟩
   exact (jranked hn x d).fair_exit (jwaits hn hr d _) _ () x σ .refl
     (by show inSched (x.p.cpu d).pc; unfold inSched; omega) hm (Actors.Paced.free jact x σ) hF hlen
 
@@ -398,7 +398,7 @@ theorem joint_drain_bounded : JointDrainBounded n m := by
   intro hn d x hr hp σ k ha
   have hm : JMeas d () x (SCHED_MAX_L (n + m)) :=
     ⟨(jmu_entry (K := LPLAIN) d hp).symm,
-      ⟨fun h => by omega, fun h => by omega, fun h => by omega⟩, hr⟩
+      ⟨fun h => by omega, fun h => by omega, fun h => by omega, fun h => by omega⟩, hr⟩
   have := (jranked hn x d).bound_above (P' := JInDrain d) (lo := B142 LPLAIN (n + m))
     (fun y h => (show inSched (y.p.cpu d).pc from ⟨h.1, Nat.le_trans h.2 (by decide)⟩))
     (fun {_ y r} _ hP hm => by
