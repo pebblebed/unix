@@ -4,12 +4,16 @@ import scheduler.runqueue3_bound
 import scheduler.runqueue3_tso
 import scheduler.runqueue3_zero
 import scheduler.runqueue3_mark
+import scheduler.whole4_limit
 
 /-! The printer's entry point for scheduler/runqueue3.c, kept apart
 from the module so that it can be imported. It imports the bound, the
 x86-TSO module (and through it the level's layer), the zero and the
 mark modules, and through them the invariant's proof, so that
-runqueue3.c is never emitted without its proofs.
+runqueue3.c is never emitted without its proofs. It imports
+scheduler/whole4_limit.lean too: the pick's limit is called by the
+scheduler's program, not by this module's test, and what it
+computes there is that module's theorem (`limit_is`).
 
 The pop, the pick and the pick's limit are printed here since the
 pick is limited by level (Linear PEB-726): `runqueue_take(q, lw)`

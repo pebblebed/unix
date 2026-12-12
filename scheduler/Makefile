@@ -69,7 +69,9 @@ $(RQ3_GEN): runqueue3_gen.lean runqueue3.lean runqueue3_inv.lean runqueue3_lem.l
             runqueue3_lock.lean runqueue3_fr.lean runqueue3_w.lean runqueue3_st.lean runqueue3_q.lean \
             runqueue3_qs.lean runqueue3_qstep.lean runqueue3_thm.lean runqueue3_lent.lean runqueue3_lent_step.lean \
             runqueue3_bound.lean runqueue3_tso.lean runqueue3_zero.lean runqueue3_mark.lean \
-            loop_mark3.lean runqueue2.lean runqueue2_inv.lean runqueue2_lem.lean runqueue2_loc.lean \
+            loop_mark3.lean whole4_limit.lean whole4.lean whole4_r.lean whole4_thm.lean \
+            whole4_live.lean whole4_fair.lean \
+            runqueue2.lean runqueue2_inv.lean runqueue2_lem.lean runqueue2_loc.lean \
             runqueue2_lock.lean runqueue2_fr.lean runqueue2_w.lean runqueue2_st.lean runqueue2_q.lean \
             runqueue2_qs.lean runqueue2_thm.lean runqueue2_bound.lean runqueue2_h.lean runqueue2_tso.lean \
             runqueue2_zero.lean dlist.lean $(ROOT)/model/Havoc.lean \
