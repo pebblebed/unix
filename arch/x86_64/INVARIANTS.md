@@ -3919,7 +3919,8 @@ establishes is taken as an axiom by everything that runs after it.
     queue's lock is released (sched_enqueue_lent has returned): in
     no lock's tenure, and no tenure's count moves by them.
     These are masked steps of a pass that no term of INTR_OFF_MAX
-    counts (owed with the pass's term, PEB-726). ASSUMED: t's qof is 0 at the clear, so
+    counts (owed with the pass's term, PEB-726). ASSUMED: t's qof
+    is 0 at the clear, so
     no requeue is writing the word. OF THE MODEL THIS IS A THEOREM
     since 2026-12-05 (Linear PEB-1171): scheduler/whole4_lh.lean,
     queues_sound, fourth statement (EnqueueFresh), of every state
