@@ -12,11 +12,11 @@ typing of thread ids. Neither needs the lists to be lists.
                       AN IDLE THREAD: not qhead, qtail, qnext,
                       qprev, whead or wnext at any index; `qof` of
                       an idle thread is 0; not an enqueue's `et`,
-                      the pick's `next` (148 to 206), the finish's
-                      `p` past its test (229 to 274), nor a lender's
+                      the pick's `next` (163 to 221), the finish's
+                      `p` past its test (244 to 289), nor a lender's
                       `t` past its look under the lock (94 to 145)
     switch_prepared   THE CONTEXT SWITCHED TO IS PREPARED: at the
-                      switch (216) the context of `next` is at the
+                      switch (231) the context of `next` is at the
                       entry; `switch_lands`: so the CPU lands there
                       and does not run the boot again
 
@@ -29,7 +29,7 @@ typing of thread ids. Neither needs the lists to be lists.
 
 and from the first, the two hypotheses scheduler/whole4_li.lean
 left owed, discharged: `loop_live_reach` (the idle threads' mask is
-seen by no step of the loop at 72, 132, 269, 180, 274) and
+seen by no step of the loop at 72, 132, 284, 195, 289) and
 `lender_idle_reads_zero` (a lender that chose an idle thread reads
 its `qof` as 0, so `lquiet_step` applies to it).
 
@@ -58,18 +58,18 @@ The typing gives `next` at the switch type C: prepared, or the
 CPU's own idle thread. For the idle thread a second invariant
 (`prep_jreach`), of the CPU's locals and that one context:
 
-    kA   196..200   `cur = idl → keep = 1`
-    kB   206        `cur ≠ idl` (the pass that switches to the idle
+    kA   211..200   `cur = idl → keep = 1`
+    kB   221        `cur ≠ idl` (the pass that switches to the idle
                     thread is not running it)
-    pI   207..216   `next = k + 1 →` the idle thread's context is
+    pI   222..216   `next = k + 1 →` the idle thread's context is
                     at the entry
-    iA   5..216 and 283   the idle thread is `current[k]`, or its
+    iA   5..216 and 298   the idle thread is `current[k]`, or its
                     context is at the entry
-    iB   217..282   its context is at the entry (the CPU has
+    iB   232..282   its context is at the entry (the CPU has
                     switched, and the first switch away saved it)
 
 `next` is not 0 at the switch (whole4_lo.lean). Edges taken by
-hand there: 4, 28, 192, 194, 195, 198, 200, 205, 206, 216, 282;
+hand there: 4, 28, 207, 209, 210, 213, 215, 220, 221, 231, 297;
 the rest by one decided table (`prep_tbl`).
 -/
 
@@ -102,9 +102,9 @@ theorem no_idle_listed (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JRe
     (∀ τ, Idle τ → x.p.g "qof" τ = 0) ∧
     (∀ k, (35 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 73) ∨
         (95 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 133) ∨
-        (232 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 270) → ¬ Idle ((x.p.cpu k).l "et")) ∧
-    (∀ k, 148 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 206 → ¬ Idle ((x.p.cpu k).l "next")) ∧
-    (∀ k, 229 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 274 → ¬ Idle ((x.p.cpu k).l "p")) ∧
+        (247 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 285) → ¬ Idle ((x.p.cpu k).l "et")) ∧
+    (∀ k, 163 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 221 → ¬ Idle ((x.p.cpu k).l "next")) ∧
+    (∀ k, 244 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 289 → ¬ Idle ((x.p.cpu k).l "p")) ∧
     (∀ j, 94 ≤ (x.ag j).pc ∧ (x.ag j).pc ≤ 145 → ¬ Idle ((x.ag j).l "t")) := by
   have t := notIdle_typed hn h
   refine ⟨fun w i hw => ?_, fun τ hi => ?_, fun k hp => ?_, fun k hp => ?_, fun k hp => ?_,
@@ -132,8 +132,8 @@ boot's own write**: whole4_li.lean's `loop_live` with its hypothesis
 discharged. -/
 theorem loop_live_reach (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JReach x)
     (k : Fin n) (v : Nat)
-    (hp : (x.p.cpu k).pc = 72 ∨ (x.p.cpu k).pc = 132 ∨ (x.p.cpu k).pc = 269 ∨
-      (x.p.cpu k).pc = 180 ∨ (x.p.cpu k).pc = 274) :
+    (hp : (x.p.cpu k).pc = 72 ∨ (x.p.cpu k).pc = 132 ∨ (x.p.cpu k).pc = 284 ∨
+      (x.p.cpu k).pc = 195 ∨ (x.p.cpu k).pc = 289) :
     step prog (masked x.p) k v = masked (step prog x.p k v) := by
   obtain ⟨_, _, het, hnx, hpv, _⟩ := no_idle_listed hn h
   exact loop_live x.p k v hp (fun h' => het k (by omega)) (fun h' => hnx k (by omega))
@@ -190,13 +190,13 @@ private def savesE (p : Nat) : Instr → Bool
   | .ctxinit _ pc => pc == ENTRY
   | _ => true
 
-private theorem savesE_tbl : allPcs prog 284 (fun _ => false) savesE = true := by decide +kernel
+private theorem savesE_tbl : allPcs prog 299 (fun _ => false) savesE = true := by decide +kernel
 
 /-- A context at the entry stays there: only the switch and
 `ctxinit` write contexts, each at the entry. -/
 theorem entry_stays {s : Sys n} (k : Fin n) (v : Nat) {τ : Nat} (h : (s.ctx τ).pc = ENTRY) :
     ((step prog s k v).ctx τ).pc = ENTRY := by
-  by_cases bound : (s.cpu k).pc < 284
+  by_cases bound : (s.cpu k).pc < 299
   · obtain ⟨i, hi, check⟩ := allPcs_get savesE_tbl bound rfl
     by_cases pl : i.plain = true
     · rw [step_ctx_plain hi pl]; exact h
@@ -237,11 +237,11 @@ theorem prep_typed {x : Joint n m} (h : JReach x) : Typed (Prep x) x :=
 
 /-! ## The idle thread's own context -/
 
-def rKA (p : Nat) : Bool := 196 ≤ p && p ≤ 200
-def rKB (p : Nat) : Bool := p == 206
-def rPI (p : Nat) : Bool := 207 ≤ p && p ≤ 216
-def rIA (p : Nat) : Bool := (5 ≤ p && p ≤ 216) || p == 283
-def rIB (p : Nat) : Bool := 217 ≤ p && p ≤ 282
+def rKA (p : Nat) : Bool := 211 ≤ p && p ≤ 215
+def rKB (p : Nat) : Bool := p == 221
+def rPI (p : Nat) : Bool := 222 ≤ p && p ≤ 231
+def rIA (p : Nat) : Bool := (5 ≤ p && p ≤ 231) || p == 298
+def rIB (p : Nat) : Bool := 232 ≤ p && p ≤ 297
 
 /-- What a CPU's locals and its idle thread's context satisfy, by
 pc. -/
@@ -267,7 +267,7 @@ theorem PrepCpu.of {s s' : Sys n} {c : Cpu} (h : PrepCpu s c)
   ⟨h.kA, h.kB, fun hr hn => e2 (h.pI hr hn),
    fun hr => by rw [e1]; exact (h.iA hr).imp id e2, fun hr => e2 (h.iB hr)⟩
 
-private def prepEdge : List Nat := [4, 28, 192, 194, 195, 198, 200, 205, 206, 216, 282]
+private def prepEdge : List Nat := [4, 28, 207, 209, 210, 213, 215, 220, 221, 231, 297]
 
 private def prepChk (p : Nat) (i : Instr) : Bool :=
   i.plain &&
@@ -278,32 +278,32 @@ private def prepChk (p : Nat) (i : Instr) : Bool :=
     (!rPI q || i.def? != some "next") &&
     (!rIA q || i.keepsW "current"))
 
-private theorem prep_tbl : allPcs prog 284 prepEdge.contains prepChk = true := by decide +kernel
+private theorem prep_tbl : allPcs prog 299 prepEdge.contains prepChk = true := by decide +kernel
 
 set_option maxHeartbeats 1600000 in
 private theorem prep_self {s : Sys n} (own : OwnWords s) (h : PrepInv s) (hs : SavedAt s)
     (k : Fin n) (v : Nat)
-    (hnext : 148 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 206 →
+    (hnext : 163 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 221 →
       (s.cpu k).l "next" = 0 ∨ (s.ctx ((s.cpu k).l "next")).pc = ENTRY) :
     PrepCpu (step prog s k v) ((step prog s k v).cpu k) := by
   have hk := h k
   have ho := own k
   have stay : ∀ τ, (s.ctx τ).pc = ENTRY → ((step prog s k v).ctx τ).pc = ENTRY :=
     fun τ => entry_stays k v
-  by_cases bound : (s.cpu k).pc < 284
-  · by_cases h216 : (s.cpu k).pc = 216
+  by_cases bound : (s.cpu k).pc < 299
+  · by_cases h231 : (s.cpu k).pc = 231
     · have hsw : prog[(s.cpu k).pc]? = some (.switch (.var "cur") (.var "next")) := by
-        rw [h216]; exact entry_is.1
+        rw [h231]; exact entry_is.1
       have hpc : ((step prog s k v).cpu k).pc = 0 ∨ ((step prog s k v).cpu k).pc = ENTRY := by
         have := savedAt_step hs k v ((s.cpu k).l "next")
         simpa [step, hsw, Expr.eval] using this
       have hid : ((step prog s k v).cpu k).id = (s.cpu k).id := by simp [step, hsw]
       have hsaved : ((step prog s k v).ctx ((s.cpu k).l "cur")).pc = ENTRY := by
         simp only [step, hsw, Expr.eval, upd_same]
-        rw [h216]; rfl
+        rw [h231]; rfl
       have hprep : ((step prog s k v).ctx ((s.cpu k).id + 1)).pc = ENTRY := by
-        rcases hk.iA (by rw [h216]; decide) with e | e
-        · have ec := ho.cur (by rw [h216]; decide)
+        rcases hk.iA (by rw [h231]; decide) with e | e
+        · have ec := ho.cur (by rw [h231]; decide)
           rw [← e, ← ec]; exact hsaved
         · exact stay _ e
       refine ⟨fun hr => ?_, fun hr => ?_, fun hr => ?_, fun hr => ?_, fun hr => ?_⟩
@@ -334,7 +334,7 @@ private theorem prep_self {s : Sys n} (own : OwnWords s) (h : PrepInv s) (hs : S
       obtain ⟨f_kA, f_kB, f_pI, f_iA, f_iB⟩ := hk
       rcases ex with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
       all_goals first
-        | exact absurd hp h216
+        | exact absurd hp h231
         | exact absurd hp h28
         | (rw [hp] at hme hself hcur hidl f_kA f_kB f_pI f_iA f_iB hnext
            simp only [meR, selfR, curR, idlR, rKA, rKB, rPI, rIA, rIB, Bool.or_eq_true,
@@ -389,7 +389,7 @@ private theorem prep_self {s : Sys n} (own : OwnWords s) (h : PrepInv s) (hs : S
 /-- **A step of the loop keeps it.** -/
 theorem prepInv_step {s : Sys n} (ids : IdsOK s) (own : OwnWords s) (h : PrepInv s)
     (hs : SavedAt s) (k : Fin n) (v : Nat)
-    (hnext : 148 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 206 →
+    (hnext : 163 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 221 →
       (s.cpu k).l "next" = 0 ∨ (s.ctx ((s.cpu k).l "next")).pc = ENTRY) :
     PrepInv (step prog s k v) := by
   intro j
@@ -429,7 +429,7 @@ theorem prep_jreach {x : Joint n m} (h : JReach x) : PrepInv x.p := by
 reaches with lenders beside it, at most NCPU CPUs, a CPU at the
 switch has the context of the thread it switches to at the entry. -/
 theorem switch_prepared (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JReach x)
-    (k : Fin n) (hp : (x.p.cpu k).pc = 216) :
+    (k : Fin n) (hp : (x.p.cpu k).pc = 231) :
     (x.p.ctx ((x.p.cpu k).l "next")).pc = ENTRY := by
   have hty := (prep_typed h).loop k "next"
   rw [envW_nextC (by omega)] at hty
@@ -442,7 +442,7 @@ theorem switch_prepared (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JR
 /-- **So the switch lands at the entry**, and the CPU does not run
 the boot again. -/
 theorem switch_lands (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JReach x)
-    (k : Fin n) (v : Nat) (hp : (x.p.cpu k).pc = 216) :
+    (k : Fin n) (v : Nat) (hp : (x.p.cpu k).pc = 231) :
     ((step prog x.p k v).cpu k).pc = ENTRY := by
   have hsw : prog[(x.p.cpu k).pc]? = some (.switch (.var "cur") (.var "next")) := by
     rw [hp]; exact entry_is.1

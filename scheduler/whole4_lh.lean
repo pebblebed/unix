@@ -169,8 +169,8 @@ theorem tseat_pc {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)} (h : 
 
 /-- A seat in a stretch with a CPU of the loop. -/
 def InStretch (lc c : Cpu) : Prop :=
-  (153 ≤ lc.pc ∧ lc.pc ≤ 182 ∧ c.pc + 134 = lc.pc ∧ Corr renP PV lc c) ∨
-  (237 ≤ lc.pc ∧ lc.pc ≤ 270 ∧ c.pc + 84 = lc.pc ∧ Corr enqueueLocal EV lc c) ∨
+  (153 ≤ lc.pc ∧ lc.pc ≤ 182 ∧ c.pc + 149 = lc.pc ∧ Corr renP PV lc c) ∨
+  (237 ≤ lc.pc ∧ lc.pc ≤ 270 ∧ c.pc + 99 = lc.pc ∧ Corr enqueueLocal EV lc c) ∨
   (40 ≤ lc.pc ∧ lc.pc ≤ 73 ∧ c.pc = lc.pc + 113 ∧ Corr enqueueLocal EV lc c) ∨
   (100 ≤ lc.pc ∧ lc.pc ≤ 133 ∧ c.pc = lc.pc + 53 ∧ Corr enqueueLocal EV lc c)
 
@@ -497,7 +497,7 @@ theorem enq_owner (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} {L : Lists n}
          (((S.cpu c).pc = 51 ∧ 232 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 236) ∨
           (153 ≤ (S.cpu c).pc ∧ (S.cpu c).pc ≤ 185 ∧
             ((S.cpu c).pc = (x.p.cpu k).pc + 113 ∨ (S.cpu c).pc = (x.p.cpu k).pc + 53 ∨
-              (S.cpu c).pc + 84 = (x.p.cpu k).pc))))) := by
+              (S.cpu c).pc + 99 = (x.p.cpu k).pc))))) := by
   obtain ⟨het, hp⟩ := he
   obtain ⟨b, hb⟩ := h.loop k
   have parked : ∀ w, Parked (workerOf w) (S.cpu (seatT w)) →
@@ -567,7 +567,7 @@ theorem enq_owner (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} {L : Lists n}
     have eτ : x.p.g "prev" (x.p.cpu k).id = τ := by rw [← hpp, ← hep]; exact het
     refine ⟨oSeat b k, Or.inr (Or.inr (Or.inl ⟨by rw [ot]; exact eτ, by rw [← eτ]; exact hp0,
       Or.inl ⟨by omega, by omega⟩⟩)), Or.inr ⟨⟨b, rfl⟩, Or.inl ⟨opc, q.1, q.2⟩⟩⟩
-  · have hO : (S.cpu (oSeat b k)).pc + 84 = (x.p.cpu k).pc ∧
+  · have hO : (S.cpu (oSeat b k)).pc + 99 = (x.p.cpu k).pc ∧
         Corr enqueueLocal EV (x.p.cpu k) (S.cpu (oSeat b k)) := hb.oEnq ⟨q.1, by omega⟩
     obtain ⟨opc, cr⟩ := hO
     exact ⟨oSeat b k, inEnq _ cr (by show 153 ≤ (S.cpu (oSeat b k)).pc; omega)
@@ -583,7 +583,7 @@ theorem pop_owner {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)} (h :
       (S.cpu (oSeat b k)).pc ≤ 48 := by
   obtain ⟨hnx, h0, h1, h2⟩ := hp
   obtain ⟨b, hb⟩ := h.loop k
-  have hO : (S.cpu (oSeat b k)).pc + 134 = (x.p.cpu k).pc ∧
+  have hO : (S.cpu (oSeat b k)).pc + 149 = (x.p.cpu k).pc ∧
       Corr renP PV (x.p.cpu k) (S.cpu (oSeat b k)) := hb.oPick ⟨by omega, h2⟩
   obtain ⟨opc', cr⟩ := hO
   have ot : (S.cpu (oSeat b k)).l "t" = τ := by rw [(corrP cr).1]; exact hnx

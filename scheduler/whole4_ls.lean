@@ -21,8 +21,8 @@ same distance.
     site           the loop's pcs    runqueue3's    locals
     arrival's      40 to 74          153 to 187     enqueueLocal
     drain's        100 to 134        153 to 187     enqueueLocal
-    finish's       237 to 271        153 to 187     enqueueLocal
-    the pick       153 to 183        19 to 49       renP
+    finish's       252 to 286        153 to 187     enqueueLocal
+    the pick       168 to 198        19 to 49       renP
 
 Nothing here is about a state. What it is for, and what is still to
 prove, is scheduler/whole4_lq.lean's statements.
@@ -64,12 +64,12 @@ theorem enqueue_matches :
     (List.range 35).all (fun i =>
       matchAt enqueueLocal (fun r => r - 113) (153 + i) &&
       matchAt enqueueLocal (fun r => r - 53) (153 + i) &&
-      matchAt enqueueLocal (fun r => r + 84) (153 + i)) = true := by
+      matchAt enqueueLocal (fun r => r + 99) (153 + i)) = true := by
   decide +kernel
 
 /-- The pick: runqueue3's 19 to 49. -/
 theorem pick_matches :
-    (List.range 31).all (fun i => matchAt renP (fun r => r + 134) (19 + i)) = true := by
+    (List.range 31).all (fun i => matchAt renP (fun r => r + 149) (19 + i)) = true := by
   decide +kernel
 
 /-! ## A renamed instruction does the same
@@ -312,7 +312,7 @@ theorem lockstep {n N : Nat} {f : String → String} {d : Nat → Nat} {V : List
 /-- The enqueue's locals in runqueue3's text. -/
 def EV : List String := ["t", "q", "tk", "sv", "bs", "sq", "bk", "ln", "p", "i", "hh", "tl", "_"]
 /-- The pick's. -/
-def PV : List String := ["t", "q", "tk", "sv", "p", "i", "lvl", "nx", "old", "_"]
+def PV : List String := ["t", "q", "tk", "sv", "p", "i", "lvl", "nx", "old", "lw", "_"]
 
 theorem enqueueLocal_inj : ∀ x, x ∈ EV → ∀ y, y ∈ EV → enqueueLocal x = enqueueLocal y → x = y := by
   decide
@@ -320,8 +320,8 @@ theorem renP_inj : ∀ x, x ∈ PV → ∀ y, y ∈ PV → renP x = renP y → x
 
 theorem siteA_ok : stretchOK enqueueLocal (fun r => r - 113) EV 153 35 = true := by decide +kernel
 theorem siteB_ok : stretchOK enqueueLocal (fun r => r - 53) EV 153 35 = true := by decide +kernel
-theorem siteC_ok : stretchOK enqueueLocal (fun r => r + 84) EV 153 35 = true := by decide +kernel
-theorem pick_ok : stretchOK renP (fun r => r + 134) PV 19 31 = true := by decide +kernel
+theorem siteC_ok : stretchOK enqueueLocal (fun r => r + 99) EV 153 35 = true := by decide +kernel
+theorem pick_ok : stretchOK renP (fun r => r + 149) PV 19 31 = true := by decide +kernel
 
 /-- **The arrival's enqueue, in step with runqueue3's, keeps
 runqueue3's invariant of the store**: a CPU of the loop at the

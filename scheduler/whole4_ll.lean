@@ -22,10 +22,12 @@ repeated.
               `step RunQueue3.prog S (seatL j) v` has the invariant
               and is related to the new state. Same Wk.
     R_lcall   likewise after the lender's next call, the related
-              state having taken its seat's seven steps from the
+              state having taken its seat's eight steps from the
               call's return to the next choice (`lcall_walk`:
-              runqueue3's 149, 150, 151, 189, 0, 1, 2, which write
-              nothing and change `mode` and `op` only).
+              runqueue3's 149, 150, 151, 189, 190, 0, 1, 2, which
+              write nothing and change `mode`, `op` and, at 189,
+              the test's choice of a pick's limit, `lw`, only; a
+              lender's path does not name `lw`).
 
 ## What they rest on
 
@@ -45,7 +47,8 @@ repeated.
     every other clause of R reads what it read.
   - For the call: `lself_reach`, a lender in the call has `self` 0
     in every reachable state, so its seat's test at 151 goes to 189
-    and not into an enqueue.
+    (the test's choice of `lw`, then 190 and round) and not into an
+    enqueue.
 -/
 
 set_option warningAsError true
@@ -307,14 +310,16 @@ theorem inv_stepsK {N : Nat} (i : Fin N) (vs : List Nat) :
   | cons v vs ih => intro S h; exact ih _ (RunQueue3.invl_step S i v h)
 
 /-- **The seat's walk from a call's return to its next choice**:
-runqueue3's 149, 150, 151, 189, 0, 1 (choosing the lender's
-operation) and 2. It writes nothing; `mode` and `op` are the only
-locals it changes. -/
+runqueue3's 149, 150, 151, 189 (the test's choice of a pick's limit,
+here 0), 190, 0, 1 (choosing the lender's operation) and 2. It
+writes nothing; `mode`, `lw` and `op` are the only locals it
+changes. -/
 theorem lcall_walk {N : Nat} (S : Sys N) (i : Fin N) (hp : (S.cpu i).pc = 149)
     (hs : (S.cpu i).l "self" = 0) :
-    stepsK RunQueue3.prog i S [0, 0, 0, 0, 0, 2, 0] =
+    stepsK RunQueue3.prog i S [0, 0, 0, 0, 0, 0, 2, 0] =
       { S with
-        cpu := (upd S.cpu i (walkC (S.cpu i) 3 (upd (upd (S.cpu i).l "mode" 0) "op" 2))) } := by
+        cpu := (upd S.cpu i
+          (walkC (S.cpu i) 3 (upd (upd (upd (S.cpu i).l "mode" 0) "lw" 0) "op" 2))) } := by
   have h1 : step RunQueue3.prog S i 0 =
       { S with cpu := upd S.cpu i (walkC (S.cpu i) 150 (upd (S.cpu i).l "mode" 0)) } := by
     have := seated_step S i (S.cpu i) (walkC (S.cpu i) 150 (upd (S.cpu i).l "mode" 0)) 0
@@ -329,27 +334,31 @@ theorem lcall_walk {N : Nat} (S : Sys N) (i : Fin N) (hp : (S.cpu i).pc = 149)
     (ins := .br (.eq (.var "mode") (.lit 1)) 189)
     (by rw [RunQueue3.prog_eq]; rfl) rfl (by simp [execInstr, Cond.eval, Expr.eval, walkC])
   have h4 := seated_step S i (walkC (S.cpu i) 189 (upd (S.cpu i).l "mode" 0))
-    (walkC (S.cpu i) 0 (upd (S.cpu i).l "mode" 0)) 0 (ins := .jmp 0)
+    (walkC (S.cpu i) 190 (upd (upd (S.cpu i).l "mode" 0) "lw" 0)) 0
+    (ins := .choose "lw" (.lit 4))
+    (by rw [RunQueue3.prog_eq]; rfl) rfl (by simp [execInstr, Expr.eval, walkC])
+  have h4' := seated_step S i (walkC (S.cpu i) 190 (upd (upd (S.cpu i).l "mode" 0) "lw" 0))
+    (walkC (S.cpu i) 0 (upd (upd (S.cpu i).l "mode" 0) "lw" 0)) 0 (ins := .jmp 0)
     (by rw [RunQueue3.prog_eq]; rfl) rfl (by simp [execInstr, walkC])
-  have h5 := seated_step S i (walkC (S.cpu i) 0 (upd (S.cpu i).l "mode" 0))
-    (walkC (S.cpu i) 1 (upd (S.cpu i).l "mode" 0)) 0 (ins := .br .tt 190)
+  have h5 := seated_step S i (walkC (S.cpu i) 0 (upd (upd (S.cpu i).l "mode" 0) "lw" 0))
+    (walkC (S.cpu i) 1 (upd (upd (S.cpu i).l "mode" 0) "lw" 0)) 0 (ins := .br .tt 191)
     (by rw [RunQueue3.prog_eq]; rfl) rfl (by simp [execInstr, Cond.eval, walkC])
-  have h6 := seated_step S i (walkC (S.cpu i) 1 (upd (S.cpu i).l "mode" 0))
-    (walkC (S.cpu i) 2 (upd (upd (S.cpu i).l "mode" 0) "op" 2)) 2
+  have h6 := seated_step S i (walkC (S.cpu i) 1 (upd (upd (S.cpu i).l "mode" 0) "lw" 0))
+    (walkC (S.cpu i) 2 (upd (upd (upd (S.cpu i).l "mode" 0) "lw" 0) "op" 2)) 2
     (ins := .choose "op" (.lit 3))
     (by rw [RunQueue3.prog_eq]; rfl) rfl (by simp [execInstr, Expr.eval, walkC])
-  have h7 := seated_step S i (walkC (S.cpu i) 2 (upd (upd (S.cpu i).l "mode" 0) "op" 2))
-    (walkC (S.cpu i) 3 (upd (upd (S.cpu i).l "mode" 0) "op" 2)) 0
+  have h7 := seated_step S i (walkC (S.cpu i) 2 (upd (upd (upd (S.cpu i).l "mode" 0) "lw" 0) "op" 2))
+    (walkC (S.cpu i) 3 (upd (upd (upd (S.cpu i).l "mode" 0) "lw" 0) "op" 2)) 0
     (ins := .br (.eq (.var "op") (.lit 2)) 7)
     (by rw [RunQueue3.prog_eq]; rfl) rfl (by simp [execInstr, Cond.eval, Expr.eval, walkC])
-  simp only [stepsK_cons, stepsK_nil, h1, h2, h3, h4, h5, h6, h7]
+  simp only [stepsK_cons, stepsK_nil, h1, h2, h3, h4, h4', h5, h6, h7]
 
 /-- **A lender's next call keeps R**: the related state takes the
-seat's seven steps from the call's return to the next choice. -/
+seat's eight steps from the call's return to the next choice. -/
 theorem R_lcall {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)} (hr : JReach x)
     (inv : RunQueue3.InvL S) (h : R Wk x S) (j : Fin m) (hp : (x.ag j).pc = LRET) :
-    RunQueue3.InvL (stepsK RunQueue3.prog (seatL j) S [0, 0, 0, 0, 0, 2, 0]) ∧
-    R Wk (lcall x j) (stepsK RunQueue3.prog (seatL j) S [0, 0, 0, 0, 0, 2, 0]) := by
+    RunQueue3.InvL (stepsK RunQueue3.prog (seatL j) S [0, 0, 0, 0, 0, 0, 2, 0]) ∧
+    R Wk (lcall x j) (stepsK RunQueue3.prog (seatL j) S [0, 0, 0, 0, 0, 0, 2, 0]) := by
   refine ⟨inv_stepsK _ _ S inv, ?_⟩
   obtain ⟨hpc, hloc⟩ := h.lend j
   have hp' : (x.ag j).pc = 149 := hp
@@ -367,7 +376,8 @@ theorem R_lcall {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)} (hr : 
       have hym : y ≠ "mode" := fun e => by
         have := hm e; simp at this
       have hyo : y ≠ "op" := fun e => by subst e; simp [LV] at hy
-      simp only [walkC, upd_apply, hym, hyo, ite_false]
+      have hyl : y ≠ "lw" := fun e => by subst e; simp [LV] at hy
+      simp only [walkC, upd_apply, hym, hyo, hyl, ite_false]
       exact hloc y hy (fun e => absurd e hym)
     · simp only [lcall, upd_ne _ _ _ _ e, upd_ne _ _ _ _ (seatL_ne e)]
       exact h.lend j'

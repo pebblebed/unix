@@ -7,14 +7,14 @@ import scheduler.whole4_lr
 The frame table of the relation R (Linear PEB-1171): the steps of
 the loop that R survives with the related state `S` LEFT AS IT IS.
 `R_frame` is of a reachable state `x` related to some `S`, and of a
-step of the loop at one of 126 of its 284 pcs. It is one case of
+step of the loop at one of 141 of its 299 pcs. It is one case of
 the induction that is to show every step keeps R; the other cases
 are not here, and NO REACHABLE-STATE THEOREM OF THE LISTS FOLLOWS
 FROM THIS FILE.
 
 ## What a frame step is
 
-A pc of the loop outside the four stretches and off 25, 31, 274
+A pc of the loop outside the four stretches and off 25, 31, 289
 (scheduler/whole4_lv.lean, `inStep`: there the related state takes
 the step too), and not one of the twenty-three BOUNDARY pcs below.
 `frame_tbl`, decided of the loop's listing, says of each such pc
@@ -53,24 +53,24 @@ it read before.
                  PROVED: whole4_lg.lean, `R_b91`, `R_b94`
     98, 99       into the drain's enqueue
                  PROVED: whole4_le.lean, `R_drain_enter`
-    147          `next := NONE`
-                 PROVED: whole4_lb.lean, `R_b147`
-    152          into the pick, or past it
+    162          `next := NONE`
+                 PROVED: whole4_lb.lean, `R_b162`
+    167          into the pick, or past it
                  PROVED: whole4_le.lean, `R_pick_enter`
-    206          `next := idl`
-                 PROVED: whole4_lb.lean, `R_b206`
-    210          to the switch, or out with no thread picked
-                 PROVED: whole4_lb.lean, `R_b210`
-    216          the switch
-                 PROVED: whole4_lb.lean, `R_b216`
-    227, 230, 275   `current[me] := n`: the seats change places
-                 PROVED: whole4_lb.lean, `R_b227`, `R_b230`,
-                 `R_b275`
-    235, 236     into the yield's enqueue
+    221          `next := idl`
+                 PROVED: whole4_lb.lean, `R_b221`
+    225          to the switch, or out with no thread picked
+                 PROVED: whole4_lb.lean, `R_b225`
+    231          the switch
+                 PROVED: whole4_lb.lean, `R_b231`
+    242, 245, 290   `current[me] := n`: the seats change places
+                 PROVED: whole4_lb.lean, `R_b242`, `R_b245`,
+                 `R_b290`
+    250, 251     into the yield's enqueue
                  PROVED: whole4_le.lean, `R_yield_enter`
 
-and every pc of the four stretches, and 25, 31 and 274 (PROVED:
-whole4_lk.lean, `R_b25`, `R_b31`, `R_b274`). All twenty-three are
+and every pc of the four stretches, and 25, 31 and 289 (PROVED:
+whole4_lk.lean, `R_b25`, `R_b31`, `R_b289`). All twenty-three are
 proved. The theorem that puts the cases together is not.
 -/
 
@@ -87,17 +87,17 @@ variable {n m : Nat}
 
 private def rg (lo hi p : Nat) : Bool := lo ≤ p && p ≤ hi
 
-private def cNCur (p : Nat) : Bool := p ≤ 216 || p == 228 || rg 231 272 p || 276 ≤ p
+private def cNCur (p : Nat) : Bool := p ≤ 231 || p == 243 || rg 246 287 p || 291 ≤ p
 private def cNPrev (p : Nat) : Bool :=
-  rg 217 227 p || p == 229 || p == 230 || p == 273 || p == 274
-private def cNDone (p : Nat) : Bool := p == 275
+  rg 232 242 p || p == 244 || p == 245 || p == 288 || p == 289
+private def cNDone (p : Nat) : Bool := p == 290
 private def cORest (p : Nat) : Bool :=
-  p ≤ 39 || rg 74 99 p || rg 134 147 p || p == 228 || p == 271 || p == 272 || 276 ≤ p
-private def cONext (p : Nat) : Bool := rg 148 152 p || rg 183 216 p
-private def cOPick (p : Nat) : Bool := rg 153 182 p
-private def cONew (p : Nat) : Bool := rg 217 227 p || p == 229 || p == 230 || rg 273 275 p
-private def cOYield (p : Nat) : Bool := rg 231 236 p
-private def cOEnq (p : Nat) : Bool := rg 237 270 p
+  p ≤ 39 || rg 74 99 p || rg 134 162 p || p == 243 || p == 286 || p == 287 || 291 ≤ p
+private def cONext (p : Nat) : Bool := rg 163 167 p || rg 198 231 p
+private def cOPick (p : Nat) : Bool := rg 168 197 p
+private def cONew (p : Nat) : Bool := rg 232 242 p || p == 244 || p == 245 || rg 288 290 p
+private def cOYield (p : Nat) : Bool := rg 246 251 p
+private def cOEnq (p : Nat) : Bool := rg 252 285 p
 private def hWon (p : Nat) : Bool := rg 26 30 p
 private def hBase (p : Nat) : Bool := p == 31
 private def hHand (p : Nat) : Bool := rg 32 39 p || rg 76 78 p
@@ -128,17 +128,17 @@ private def frameChk (p : Nat) (i : Instr) : Bool :=
 
 /-- The loop's boundary pcs off the stretches (the header). -/
 def bdry : List Nat :=
-  [4, 26, 28, 30, 33, 34, 38, 39, 78, 91, 94, 98, 99, 147, 152, 206, 210, 216, 227, 230, 235,
-   236, 275]
+  [4, 26, 28, 30, 33, 34, 38, 39, 78, 91, 94, 98, 99, 162, 167, 221, 225, 231, 242, 245, 250,
+   251, 290]
 
 /-- A pc whose step R survives with the related state unchanged. -/
 def framePc (p : Nat) : Bool := !inStep p && !bdry.contains p
 
-private theorem frame_tbl : allPcs prog 284 (fun p => !framePc p) frameChk = true := by
+private theorem frame_tbl : allPcs prog 299 (fun p => !framePc p) frameChk = true := by
   decide +kernel
 
-/-- The frame pcs number 126. -/
-theorem framePc_count : ((List.range 284).filter framePc).length = 126 := by decide +kernel
+/-- The frame pcs number 141. -/
+theorem framePc_count : ((List.range 299).filter framePc).length = 141 := by decide +kernel
 
 /-! ## The frame step -/
 
@@ -167,11 +167,11 @@ was.** -/
 theorem R_frame (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (h : R Wk x S) (k : Fin n) (v : Nat)
     (hp : framePc (x.p.cpu k).pc = true) : R Wk { x with p := step prog x.p k v } S := by
-  by_cases nbound : ¬ (x.p.cpu k).pc < 284
+  by_cases nbound : ¬ (x.p.cpu k).pc < 299
   · have endPC : prog[(x.p.cpu k).pc]? = none :=
       List.getElem?_eq_none (by rw [prog_length]; omega)
     rw [step_none endPC]; exact h
-  have bound : (x.p.cpu k).pc < 284 := Classical.not_not.1 nbound
+  have bound : (x.p.cpu k).pc < 299 := Classical.not_not.1 nbound
   have hfp := hp
   simp only [framePc, Bool.and_eq_true, Bool.not_eq_true'] at hfp
   obtain ⟨ids, _, _⟩ := boot_jreach hr
@@ -195,8 +195,8 @@ theorem R_frame (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint 
     have := hfwd r hr'; simpa [hp'] using this
   have hns : ¬ ((40 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 73) ∨
       (100 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 133) ∨
-      (153 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 182) ∨
-      (237 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 270) ∨ (x.p.cpu k).pc = 31) := by
+      (168 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 197) ∨
+      (252 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 285) ∨ (x.p.cpu k).pc = 31) := by
     have := hfp.1
     simp only [inStep, inStretch, Bool.or_eq_false_iff, Bool.and_eq_false_iff,
       decide_eq_false_iff_not, beq_eq_false_iff_ne, ne_eq] at this

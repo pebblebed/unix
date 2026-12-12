@@ -9,7 +9,7 @@ Twelve of the loop's BOUNDARY pcs as cases of "every step keeps R"
 (at three of them the CPU's two seats change places, which is R's
 `∃ b` and not a change of `S`). scheduler/whole4_lf.lean lists the
 twenty-three; the seven entries are scheduler/whole4_le.lean's;
-30 and 25, 31, 274 are scheduler/whole4_lk.lean's; 78, 91 and 94
+30 and 25, 31, 289 are scheduler/whole4_lk.lean's; 78, 91 and 94
 (the wake lists) are not done, and NO REACHABLE-STATE THEOREM OF
 THE LISTS FOLLOWS FROM THIS FILE.
 
@@ -21,29 +21,29 @@ writes it.
     R_b4     `current[me] := self`. The seat is at rest holding
              NONE (`cur0_jreach`, below) and now holds the idle
              thread, which is also rest.
-    R_b147   `next := NONE`: the other seat, at rest, holds NONE.
-    R_b206   `next := idl`: `next` was NONE (no thread picked,
+    R_b162   `next := NONE`: the other seat, at rest, holds NONE.
+    R_b221   `next := idl`: `next` was NONE (no thread picked,
              scheduler/whole4_le.lean's `ent_jreach`), so the
              other seat is at rest, and rest is where the idle
              thread is held.
-    R_b210   to the switch, the same clause on; or out, and then no
+    R_b225   to the switch, the same clause on; or out, and then no
              thread was picked (scheduler/whole4_lo.lean, `dz`) and
              the other seat is at rest.
-    R_b216   the switch. The CPU lands at the entry
+    R_b231   the switch. The CPU lands at the entry
              (scheduler/whole4_lz.lean, `switch_lands`); the thread
              held is `prev[k]`, which the stores before the switch
              made `current[k]`, and the other seat's is `next[k]`,
              which they made the local `next` (whole4_lo.lean, `pc`
              and `nl`).
-    R_b227   `current[me] := n` after a switch from the idle
+    R_b242   `current[me] := n` after a switch from the idle
              thread (`p = idl`, `ent_jreach`): the seats change
              places, and the one that held `prev[k]` is at rest.
-    R_b230   the same store before the yield's enqueue: the seats
+    R_b245   the same store before the yield's enqueue: the seats
              change places; the one that held `prev[k]` still
              holds it (to enqueue it).
-    R_b275   the same store after the block: the seats change
+    R_b290   the same store after the block: the seats change
              places; the one that held the blocked thread is at
-             rest (R's `nDone`, established at 274:
+             rest (R's `nDone`, established at 289:
              scheduler/whole4_lk.lean).
     R_b28    `ctxinit`: nothing R reads changes.
     R_b26    the test of the wake's compare-and-swap: won, the hand
@@ -76,7 +76,7 @@ variable {n m : Nat}
 /-! ## Before the boot's store, `current[k]` is NONE -/
 
 private theorem cur0_tbl :
-    allPcs prog 284 (fun p => p == 28 || p == 216)
+    allPcs prog 299 (fun p => p == 28 || p == 231)
       (fun p i => i.plain &&
         (i.succs p).all (fun q => !decide (q ≤ 4) || (decide (p ≤ 3) && i.keepsW "current"))) =
       true := by decide +kernel
@@ -94,9 +94,9 @@ theorem cur0_jreach (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JReach
       intro j hj
       by_cases e : j = k
       · subst e
-        by_cases bound : (x0.p.cpu j).pc < 284
-        · by_cases h216 : (x0.p.cpu j).pc = 216
-          · have := switch_lands hn hr j v h216
+        by_cases bound : (x0.p.cpu j).pc < 299
+        · by_cases h231 : (x0.p.cpu j).pc = 231
+          · have := switch_lands hn hr j v h231
             have hj' : ((step prog x0.p j v).cpu j).pc ≤ 4 := hj
             rw [this] at hj'; simp [ENTRY] at hj'
           by_cases h28 : (x0.p.cpu j).pc = 28
@@ -104,7 +104,7 @@ theorem cur0_jreach (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (h : JReach
               simp [step, h28, entry_is.2, walkC]
             have hj' : ((step prog x0.p j v).cpu j).pc ≤ 4 := hj
             rw [hc] at hj'; simp [walkC] at hj'
-          obtain ⟨i, hi, chk⟩ := allPcs_get cur0_tbl bound (by simp [h216, h28])
+          obtain ⟨i, hi, chk⟩ := allPcs_get cur0_tbl bound (by simp [h231, h28])
           simp only [Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
             decide_eq_true_eq, decide_eq_false_iff_not] at chk
           obtain ⟨pl, hall⟩ := chk
@@ -165,19 +165,19 @@ theorem R_stay {Wk : Nat → Prop} {x : Joint n m} {S : Sys (Seats n m)} (hr : J
 /-- The clauses a pc outside every range leaves empty. -/
 local macro "vac" : tactic => `(tactic| (intro hq'; omega))
 
-/-! ## The pick's surroundings: 147, 206, 210 -/
+/-! ## The pick's surroundings: 162, 221, 225 -/
 
-/-- 147, `next := NONE`: the other seat, at rest, holds NONE. -/
-theorem R_b147 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
+/-- 162, `next := NONE`: the other seat, at rest, holds NONE. -/
+theorem R_b162 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (h : R Wk x S) (k : Fin n) (v : Nat)
-    (hp : (x.p.cpu k).pc = 147) : R Wk { x with p := step prog x.p k v } S := by
+    (hp : (x.p.cpu k).pc = 162) : R Wk { x with p := step prog x.p k v } S := by
   obtain ⟨b, hb⟩ := h.loop k
   have hi : prog[(x.p.cpu k).pc]? = some (.assign "next" (.sym "THREAD_NONE" 0)) := by
     rw [hp, prog_eq]; rfl
   have hc := step_cpu (v := v) hi rfl
   have hgE : (step prog x.p k v).g = x.p.g := by rw [step_plain hi rfl]; rfl
   have hid : ((step prog x.p k v).cpu k).id = (x.p.cpu k).id := by rw [hc, exec_id]
-  have hpc : ((step prog x.p k v).cpu k).pc = 148 := by rw [hc]; simp [execInstr, hp]
+  have hpc : ((step prog x.p k v).cpu k).pc = 163 := by rw [hc]; simp [execInstr, hp]
   have hnx : ((step prog x.p k v).cpu k).l "next" = 0 := by
     rw [hc]; simp [execInstr, Expr.eval]
   refine R_stay hr h k v (loop_frame_reach hn hr k v (by rw [hp]; decide)) b ?_
@@ -197,18 +197,18 @@ theorem R_b147 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
   · intro hq'; omega
   · intro hq'; omega
 
-/-- 206, `next := idl`: the other seat holds NONE, at rest, and so
+/-- 221, `next := idl`: the other seat holds NONE, at rest, and so
 holds the idle thread. -/
-theorem R_b206 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
+theorem R_b221 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (h : R Wk x S) (k : Fin n) (v : Nat)
-    (hp : (x.p.cpu k).pc = 206) : R Wk { x with p := step prog x.p k v } S := by
+    (hp : (x.p.cpu k).pc = 221) : R Wk { x with p := step prog x.p k v } S := by
   obtain ⟨b, hb⟩ := h.loop k
   have hi : prog[(x.p.cpu k).pc]? = some (.assign "next" (.var "idl")) := by
     rw [hp, prog_eq]; rfl
   have hc := step_cpu (v := v) hi rfl
   have hgE : (step prog x.p k v).g = x.p.g := by rw [step_plain hi rfl]; rfl
   have hid : ((step prog x.p k v).cpu k).id = (x.p.cpu k).id := by rw [hc, exec_id]
-  have hpc : ((step prog x.p k v).cpu k).pc = 207 := by rw [hc]; simp [execInstr, hp]
+  have hpc : ((step prog x.p k v).cpu k).pc = 222 := by rw [hc]; simp [execInstr, hp]
   have hnx : ((step prog x.p k v).cpu k).l "next" = (x.p.cpu k).l "idl" := by
     rw [hc]; simp [execInstr, Expr.eval]
   have hidl : (x.p.cpu k).l "idl" = (x.p.cpu k).id + 1 :=
@@ -232,13 +232,13 @@ theorem R_b206 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
   · intro hq'; omega
   · intro hq'; omega
 
-/-- 210, to the switch or out: out, no thread was picked and the
+/-- 225, to the switch or out: out, no thread was picked and the
 other seat is at rest. -/
-theorem R_b210 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
+theorem R_b225 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (h : R Wk x S) (k : Fin n) (v : Nat)
-    (hp : (x.p.cpu k).pc = 210) : R Wk { x with p := step prog x.p k v } S := by
+    (hp : (x.p.cpu k).pc = 225) : R Wk { x with p := step prog x.p k v } S := by
   obtain ⟨b, hb⟩ := h.loop k
-  have hi : prog[(x.p.cpu k).pc]? = some (.br (.eq (.var "dosw") (.lit 1)) 283) := by
+  have hi : prog[(x.p.cpu k).pc]? = some (.br (.eq (.var "dosw") (.lit 1)) 298) := by
     rw [hp, prog_eq]; rfl
   have hc := step_cpu (v := v) hi rfl
   have hgE : (step prog x.p k v).g = x.p.g := by rw [step_plain hi rfl]; rfl
@@ -246,7 +246,7 @@ theorem R_b210 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
   have hl : ∀ y, ((step prog x.p k v).cpu k).l y = (x.p.cpu k).l y := fun y => by rw [hc]; rfl
   have hv := loop_frame_reach hn hr k v (by rw [hp]; decide)
   by_cases e : (x.p.cpu k).l "dosw" = 1
-  · have hpc : ((step prog x.p k v).cpu k).pc = 211 := by
+  · have hpc : ((step prog x.p k v).cpu k).pc = 226 := by
       rw [hc]; simp [execInstr, Cond.eval, Expr.eval, e, hp]
     refine R_stay hr h k v hv b ?_
       (fun w => by constructor <;> intro hq' <;> omega)
@@ -264,7 +264,7 @@ theorem R_b210 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
     · vac
     · intro hq'; omega
     · intro hq'; omega
-  · have hpc : ((step prog x.p k v).cpu k).pc = 283 := by
+  · have hpc : ((step prog x.p k v).cpu k).pc = 298 := by
       rw [hc]; simp [execInstr, Cond.eval, Expr.eval, e, hp]
     have hn0 : (x.p.cpu k).l "next" = 0 :=
       ((more_jreach hn hr) k).dz (by rw [hp]; decide) e
@@ -285,17 +285,17 @@ theorem R_b210 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
     · intro hq'; omega
     · intro hq'; omega
 
-/-! ## The switch: 216 -/
+/-! ## The switch: 231 -/
 
-/-- 216, the switch: the thread held is now `prev[k]`, which the
+/-- 231, the switch: the thread held is now `prev[k]`, which the
 stores before made `current[k]`; the other seat's is `next[k]`. -/
-theorem R_b216 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
+theorem R_b231 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (h : R Wk x S) (k : Fin n) (v : Nat)
-    (hp : (x.p.cpu k).pc = 216) : R Wk { x with p := step prog x.p k v } S := by
+    (hp : (x.p.cpu k).pc = 231) : R Wk { x with p := step prog x.p k v } S := by
   obtain ⟨b, hb⟩ := h.loop k
   have hsw : prog[(x.p.cpu k).pc]? = some (.switch (.var "cur") (.var "next")) := by
     rw [hp]; exact entry_is.1
-  have hpc : ((step prog x.p k v).cpu k).pc = 217 := switch_lands hn hr k v hp
+  have hpc : ((step prog x.p k v).cpu k).pc = 232 := switch_lands hn hr k v hp
   have hgE : (step prog x.p k v).g = x.p.g := by simp only [step, hsw]
   have hid : ((step prog x.p k v).cpu k).id = (x.p.cpu k).id := by simp [step, hsw]
   have more := (more_jreach hn hr) k
@@ -316,7 +316,7 @@ theorem R_b216 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
   · intro hq'; omega
   · intro hq'; omega
 
-/-! ## The stores of `current[k]`: 4, 227, 230, 275 -/
+/-! ## The stores of `current[k]`: 4, 242, 245, 290 -/
 
 /-- 4, `current[me] := self`: the seat, at rest with NONE, holds the
 idle thread. -/
@@ -354,11 +354,11 @@ theorem R_b4 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m
   · intro hq'; omega
   · intro hq'; omega
 
-/-- 227, `current[me] := n` after a switch from the idle thread: the
+/-- 242, `current[me] := n` after a switch from the idle thread: the
 seats change places; the one that held the idle thread is at rest. -/
-theorem R_b227 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
+theorem R_b242 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (h : R Wk x S) (k : Fin n) (v : Nat)
-    (hp : (x.p.cpu k).pc = 227) : R Wk { x with p := step prog x.p k v } S := by
+    (hp : (x.p.cpu k).pc = 242) : R Wk { x with p := step prog x.p k v } S := by
   obtain ⟨b, hb⟩ := h.loop k
   have own := own_jreach hr k
   have hme : (x.p.cpu k).l "me" = (x.p.cpu k).id := own.me (by rw [hp]; decide)
@@ -371,7 +371,7 @@ theorem R_b227 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
     rw [hp, prog_eq]; rfl
   have hc := step_cpu (v := v) hi rfl
   have hid : ((step prog x.p k v).cpu k).id = (x.p.cpu k).id := by rw [hc, exec_id]
-  have hpc : ((step prog x.p k v).cpu k).pc = 228 := by rw [hc]; simp [execInstr, hp]
+  have hpc : ((step prog x.p k v).cpu k).pc = 243 := by rw [hc]; simp [execInstr, hp]
   have hcur : (step prog x.p k v).g "current" (x.p.cpu k).id = x.p.g "next" (x.p.cpu k).id := by
     rw [step_plain hi rfl]; simp [execInstr, Ref.eval, Expr.eval, hme, hnn]
   refine R_stay hr h k v (loop_frame_reach hn hr k v (by rw [hp]; decide)) (!b) ?_
@@ -392,12 +392,12 @@ theorem R_b227 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
   · intro hq'; omega
   · intro hq'; omega
 
-/-- 230, `current[me] := n` before the yield's enqueue: the seats
+/-- 245, `current[me] := n` before the yield's enqueue: the seats
 change places; the one that held the thread switched from still
 holds it, to enqueue it. -/
-theorem R_b230 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
+theorem R_b245 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (h : R Wk x S) (k : Fin n) (v : Nat)
-    (hp : (x.p.cpu k).pc = 230) : R Wk { x with p := step prog x.p k v } S := by
+    (hp : (x.p.cpu k).pc = 245) : R Wk { x with p := step prog x.p k v } S := by
   obtain ⟨b, hb⟩ := h.loop k
   have own := own_jreach hr k
   have hme : (x.p.cpu k).l "me" = (x.p.cpu k).id := own.me (by rw [hp]; decide)
@@ -407,7 +407,7 @@ theorem R_b230 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
     rw [hp, prog_eq]; rfl
   have hc := step_cpu (v := v) hi rfl
   have hid : ((step prog x.p k v).cpu k).id = (x.p.cpu k).id := by rw [hc, exec_id]
-  have hpc : ((step prog x.p k v).cpu k).pc = 231 := by rw [hc]; simp [execInstr, hp]
+  have hpc : ((step prog x.p k v).cpu k).pc = 246 := by rw [hc]; simp [execInstr, hp]
   have hcur : (step prog x.p k v).g "current" (x.p.cpu k).id = x.p.g "next" (x.p.cpu k).id := by
     rw [step_plain hi rfl]; simp [execInstr, Ref.eval, Expr.eval, hme, hnn]
   have hprev : ∀ z, (step prog x.p k v).g "prev" z = x.p.g "prev" z := fun z => by
@@ -430,11 +430,11 @@ theorem R_b230 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
   · intro hq'; omega
   · intro hq'; omega
 
-/-- 275, `current[me] := n` after the block: the seats change
+/-- 290, `current[me] := n` after the block: the seats change
 places; the one that held the blocked thread is at rest. -/
-theorem R_b275 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
+theorem R_b290 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n m}
     {S : Sys (Seats n m)} (hr : JReach x) (h : R Wk x S) (k : Fin n) (v : Nat)
-    (hp : (x.p.cpu k).pc = 275) : R Wk { x with p := step prog x.p k v } S := by
+    (hp : (x.p.cpu k).pc = 290) : R Wk { x with p := step prog x.p k v } S := by
   obtain ⟨b, hb⟩ := h.loop k
   have own := own_jreach hr k
   have hme : (x.p.cpu k).l "me" = (x.p.cpu k).id := own.me (by rw [hp]; decide)
@@ -444,7 +444,7 @@ theorem R_b275 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n
     rw [hp, prog_eq]; rfl
   have hc := step_cpu (v := v) hi rfl
   have hid : ((step prog x.p k v).cpu k).id = (x.p.cpu k).id := by rw [hc, exec_id]
-  have hpc : ((step prog x.p k v).cpu k).pc = 276 := by rw [hc]; simp [execInstr, hp]
+  have hpc : ((step prog x.p k v).cpu k).pc = 291 := by rw [hc]; simp [execInstr, hp]
   have hcur : (step prog x.p k v).g "current" (x.p.cpu k).id = x.p.g "next" (x.p.cpu k).id := by
     rw [step_plain hi rfl]; simp [execInstr, Ref.eval, Expr.eval, hme, hnn]
   refine R_stay hr h k v (loop_frame_reach hn hr k v (by rw [hp]; decide)) (!b) ?_
@@ -672,32 +672,32 @@ theorem R_b34 (hn : n ≤ Scheduler.Loop.NCPU) {Wk : Nat → Prop} {x : Joint n 
 #guard_msgs in
 #print axioms R_b34
 
-/-- info: 'Scheduler.Whole4.R_b147' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Scheduler.Whole4.R_b162' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms R_b147
+#print axioms R_b162
 
-/-- info: 'Scheduler.Whole4.R_b206' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Scheduler.Whole4.R_b221' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms R_b206
+#print axioms R_b221
 
-/-- info: 'Scheduler.Whole4.R_b210' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Scheduler.Whole4.R_b225' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms R_b210
+#print axioms R_b225
 
-/-- info: 'Scheduler.Whole4.R_b216' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Scheduler.Whole4.R_b231' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms R_b216
+#print axioms R_b231
 
-/-- info: 'Scheduler.Whole4.R_b227' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Scheduler.Whole4.R_b242' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms R_b227
+#print axioms R_b242
 
-/-- info: 'Scheduler.Whole4.R_b230' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Scheduler.Whole4.R_b245' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms R_b230
+#print axioms R_b245
 
-/-- info: 'Scheduler.Whole4.R_b275' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Scheduler.Whole4.R_b290' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms R_b275
+#print axioms R_b290
 
 end Scheduler.Whole4

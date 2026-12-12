@@ -160,7 +160,7 @@ theorem jqfacts (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x)
   have hN : RunQueue3.NPRIO = 4 := rfl
   -- the pick's seat
   have pk : ∀ k, 153 ≤ (x.p.cpu k).pc → (x.p.cpu k).pc ≤ 182 →
-      ∃ O : Cpu, RunQueue3.CpuOK S.g Q O ∧ O.pc + 134 = (x.p.cpu k).pc ∧
+      ∃ O : Cpu, RunQueue3.CpuOK S.g Q O ∧ O.pc + 149 = (x.p.cpu k).pc ∧
         Corr renP PV (x.p.cpu k) O := fun k h1 h2 => by
     obtain ⟨b, hb⟩ := hR.loop k
     obtain ⟨opc, cr⟩ := hb.oPick ⟨h1, h2⟩

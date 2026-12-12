@@ -43,7 +43,7 @@ initial state with the lenders at their choice, `R_init`. A step:
     ranges and pcs listed; no case theorem carries a hypothesis
     beyond reachability, the wake words' invariant, runqueue3's
     invariant of the related state and R.
-      126 frame pcs            R_frame       whole4_lf.lean
+      141 frame pcs            R_frame       whole4_lf.lean
       the four stretches       R_pick, R_yield, R_arrive, R_drain
                                and each one's _rel; whole4_lc.lean
       their entries            R_*_enter     whole4_le.lean
