@@ -79,10 +79,10 @@ static inline uint64_t lender_requeue(struct thread *t)
  * interrupt, the tick's own first rule (sched.c, sched_tick) asked
  * now instead of at the next tick.
  *
- * Why not a pass whatever is queued: a pass picks before it queues
- * the thread it takes the CPU from (Linear PEB-1170), so a pass with
- * nothing better queued would hand the CPU to a worse thread, and a
- * thread just LENT a level would lose the CPU it was lent it for.
+ * Why not a pass whatever is queued: an economy since the pick is
+ * limited by level (Linear PEB-726), as the tick's first rule is. A
+ * pass with nothing better queued takes nothing or a peer; until
+ * then it handed the CPU to a worse thread (Linear PEB-1170).
  *
  * TRUSTED, read, in no listing (the model's step is a primitive's).
  * Every read is one aligned load with no lock: another CPU's
