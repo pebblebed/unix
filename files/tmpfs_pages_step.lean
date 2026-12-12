@@ -116,9 +116,10 @@ theorem step_40 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 40 ≤ (s.c
     have hx := (h.cpu k).m3 (by omega)
     have hm : (s.cpu k).l "rt" ∈ heldF (s.cpu k) := mem_rt (by omega)
     have hk0 := (h.cpu k).z1 (by omega) hx
-    refine Inv.kindw h k _ _ 1 rfl hx hm (h.blank_slots (Or.inl hk0)) ?_ ?_ ?_
+    refine Inv.kindw h k _ _ 1 rfl hx hm (h.blank_slots (Or.inl hk0)) ?_ ?_ ?_ ?_
     · ecl hp
     · hF0 hp
+    · room0 hp
     · rw [hk0]; simp [chg, chgP, decP, hp]      -- 55
   · step_simp hp prog_eq
     have e0 := (h.cpu k).m2 (by omega)
@@ -170,9 +171,10 @@ theorem step_60 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 60 ≤ (s.c
     have hx := (h.cpu k).m8 (by omega)
     have hm : (s.cpu k).l "lf" ∈ heldF (s.cpu k) := mem_lf (by omega)
     have hk0 := (h.cpu k).z2 (by omega) hx
-    refine Inv.kindw h k _ _ 2 rfl hx hm (h.blank_slots (Or.inl hk0)) ?_ ?_ ?_
+    refine Inv.kindw h k _ _ 2 rfl hx hm (h.blank_slots (Or.inl hk0)) ?_ ?_ ?_ ?_
     · ecl hp
     · hF0 hp
+    · room0 hp
     · rw [hk0]; simp [chg, chgP, decP, hp]      -- 71
   · step_simp hp prog_eq
     have a := (h.cpu k).m5 (by omega)
@@ -199,7 +201,7 @@ theorem step_60 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 60 ≤ (s.c
   · mbr hp      -- 76
   · mloc hp      -- 77
   · mloc hp      -- 78
-  · mloc hp      -- 79
+  · mbr hp      -- 79
   · omega
 
 set_option maxRecDepth 100000 in
@@ -209,21 +211,30 @@ theorem step_80 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 80 ≤ (s.c
   pc_cases (s.cpu k).pc : 80 .. 100 with hp
   · omega
   · mbr hp      -- 80
-  · mbr hp      -- 81
   · step_simp hp prog_eq
     have htf := (h.cpu k).tf0 (by omega)
-    have hlim := (h.cpu k).lim (by omega)
-    have hul := (h.cpu k).ul hp
-    simp only [htf] at hlim ⊢
-    by_cases hc : s.g "used" 0 = (s.cpu k).l "u"
+    simp only [htf]
+    have hq := (h.cpu k).ul hp
+    by_cases hc : s.g "room" 0 = (s.cpu k).l "u"
     · simp only [hc, ite_true]
-      refine Inv.usedw h k _ _ rfl ?_ ?_ ?_ (by omega)
+      refine Inv.quota h k _ _ rfl ?_ ?_ ?_ ?_ ?_
+      · intro w hw hr hl i; simp [Store.set_def, hw, hr, hl]
       · ecl hp
       · hF0 hp
-      · simp [chg, chgP, decP, hp, upd_apply]; omega
+      · simp [chg, chgP, decP, hp, upd_apply, Store.set_def] <;> omega
+      · simp [heldRoom, refund, hp, upd_apply, Store.set_def] <;> omega
     · simp only [hc, ite_false]
-      mq hp      -- 82
-  · mbr hp      -- 83
+      mq hp      -- 81
+  · mbr hp      -- 82
+  · step_simp hp prog_eq
+    have htf := (h.cpu k).tf0 (by omega)
+    simp only [htf]
+    refine Inv.quota h k _ _ rfl ?_ ?_ ?_ ?_ ?_
+    · intro w hw hr hl i; simp [Store.set_def, hw, hr, hl]
+    · ecl hp
+    · hF0 hp
+    · simp [chg, chgP, decP, hp, upd_apply, Store.set_def] <;> omega
+    · simp [heldRoom, refund, hp, upd_apply, Store.set_def] <;> omega      -- 83
   · mloc hp      -- 84
   · mloc hp      -- 85
   · mloc hp      -- 86

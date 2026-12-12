@@ -94,7 +94,7 @@ def case(p, ins):
 
 
 # The windows are cut into three modules (each one lean process under
-# its memory cap: one module of all 277 pcs passes it): pcs below 100,
+# its memory cap: one module of all pcs passes it): pcs below 100,
 # below 200, and the rest with Inv_step.
 PARTS = [(0, 100, "tmpfs_pages_step", "files.tmpfs_pages_inv"),
          (100, 200, "tmpfs_pages_step2", "files.tmpfs_pages_step"),

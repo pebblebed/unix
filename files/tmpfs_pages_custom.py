@@ -7,13 +7,13 @@ custom(0)("mboot hp")
 
 
 # The free's loops: a test that ends one, a counter that goes on.
-custom(247)('''mbrw hp (intro hj; exact c_t2.2 _ (by omega))''')
-custom(251)('''mbrw hp (intro hj; exact c_t7.2 _ (by omega))''')
-custom(264)('''mlocw hp (exact ⟨by omega, fun j hj => by
+custom(250)('''mbrw hp (intro hj; exact c_t2.2 _ (by omega))''')
+custom(254)('''mbrw hp (intro hj; exact c_t7.2 _ (by omega))''')
+custom(268)('''mlocw hp (exact ⟨by omega, fun j hj => by
   by_cases e : j = (s.cpu k).l "lo"
   · rw [e]; exact c_t9.2
   · exact c_t7.2 j (by omega)⟩)''')
-custom(270)('''mlocw hp (exact ⟨by omega, fun j hj => by
+custom(274)('''mlocw hp (exact ⟨by omega, fun j hj => by
   by_cases e : j = (s.cpu k).l "hi"
   · rw [e]; exact c_t4.2
   · exact c_t2.2 j (by omega)⟩)''')
@@ -53,14 +53,15 @@ step_simp hp prog_eq
 have hx := (h.cpu k).{nz} (by omega)
 have hm : (s.cpu k).l "{x}" ∈ heldF (s.cpu k) := {mem} (by omega)
 have hk0 := (h.cpu k).{z} (by omega) hx
-refine Inv.kindw h k _ _ {kind} rfl hx hm (h.blank_slots (Or.inl hk0)) ?_ ?_ ?_
+refine Inv.kindw h k _ _ {kind} rfl hx hm (h.blank_slots (Or.inl hk0)) ?_ ?_ ?_ ?_
 · ecl hp
 · hF0 hp
+· room0 hp
 · rw [hk0]; simp [chg, chgP, decP, hp]''')
 
 note(55, "rt", 1, "m3", "mem_rt", "z1")
 note(71, "lf", 2, "m8", "mem_lf", "z2")
-note(107, "f", 3, "m13", "mem_f", "z3")
+note(108, "f", 3, "m13", "mem_f", "z3")
 
 # A frame's kind cleared before its free.
 def unnote(pc, x, nz, mem, hz, kf, extra=""):
@@ -69,18 +70,19 @@ step_simp hp prog_eq
 have hx := (h.cpu k).{nz} (by omega)
 have hm : (s.cpu k).l "{x}" ∈ heldF (s.cpu k) := {mem} (by omega)
 have hkd := (h.cpu k).{kf} (by omega)
-{extra}refine Inv.kindw h k _ _ 0 rfl hx hm {hz} ?_ ?_ ?_
+{extra}refine Inv.kindw h k _ _ 0 rfl hx hm {hz} ?_ ?_ ?_ ?_
 · ecl hp
 · hF0 hp
+· room0 hp
 · rw [hkd]; simp [chg, chgP, decP, hp]''')
 
-unnote(254, "f", "t11", "mem_f", "(h.blank_slots (Or.inr hkd))", "t11k",
+unnote(257, "f", "t11", "mem_f", "(h.blank_slots (Or.inr hkd))", "t11k",
        extra='have hne1 : (s.cpu k).l "rt" ≠ (s.cpu k).l "f" := fun e => by\n  have := (h.cpu k).t1k (by omega); rw [e, hkd] at this; omega\nhave hne2 : (s.cpu k).l "lf" ≠ (s.cpu k).l "f" := fun e => by\n  have := (h.cpu k).t6k (by omega); rw [e, hkd] at this; omega\n')
-unnote(266, "lf", "t6", "mem_lf", "((h.cpu k).t10 (by omega))", "t6k",
+unnote(270, "lf", "t6", "mem_lf", "((h.cpu k).t10 (by omega))", "t6k",
        extra='have hne1 : (s.cpu k).l "rt" ≠ (s.cpu k).l "lf" := fun e => by\n  have := (h.cpu k).t1k (by omega); rw [e, hkd] at this; omega\n')
-unnote(272, "rt", "t1", "mem_rt", "((h.cpu k).t5 (by omega))", "t1k")
-unnote(196, "f", "pl4", "mem_f", "(h.blank_slots (Or.inr hkd))", "pl4k")
-unnote(219, "f", "c7c", "mem_f", "(h.blank_slots (Or.inr hkd))", "c7k",
+unnote(276, "rt", "t1", "mem_rt", "((h.cpu k).t5 (by omega))", "t1k")
+unnote(197, "f", "pl4", "mem_f", "(h.blank_slots (Or.inr hkd))", "pl4k")
+unnote(221, "f", "c7c", "mem_f", "(h.blank_slots (Or.inr hkd))", "c7k",
        extra='have hne2 : (s.cpu k).l "lf" ≠ (s.cpu k).l "f" := fun e => by\n  have := (h.cpu k).c6k (by omega); rw [e, hkd] at this; omega\n')
 
 # The free of a frame in hand.
@@ -99,11 +101,11 @@ refine Inv.fownw h k _ _ 0 rfl (by omega) (fun _ => hkd) (fun _ => hdd) ?_ ?_ ?_
   hcore hp
 · hC0 hp''')
 
-free(256, "f", "t11", "mem_f", "t12k", "t12d")
-free(268, "lf", "t6", "mem_lf", "t13k", "t13d")
-free(274, "rt", "t1", "mem_rt", "t14k", "t14d")
-free(198, "f", "pl4", "mem_f", "pl4z", "pl4d")
-free(221, "f", "c7c", "mem_f", "c7z", "c7d")
+free(259, "f", "t11", "mem_f", "t12k", "t12d")
+free(272, "lf", "t6", "mem_lf", "t13k", "t13d")
+free(278, "rt", "t1", "mem_rt", "t14k", "t14d")
+free(199, "f", "pl4", "mem_f", "pl4z", "pl4d")
+free(223, "f", "c7c", "mem_f", "c7z", "c7d")
 
 
 # A frame's ghost bytes forgotten before its free.
@@ -118,11 +120,11 @@ refine Inv.dirtyw h k _ _ 0 rfl hx (Or.inl hm) (by omega) (fun _ => rfl) (zp_dir
 · hC0 hp''')
 
 
-forget(255, "f", "t11", "mem_f")
-forget(267, "lf", "t6", "mem_lf")
-forget(273, "rt", "t1", "mem_rt")
-forget(197, "f", "pl4", "mem_f")
-forget(220, "f", "c7c", "mem_f")
+forget(258, "f", "t11", "mem_f")
+forget(271, "lf", "t6", "mem_lf")
+forget(277, "rt", "t1", "mem_rt")
+forget(198, "f", "pl4", "mem_f")
+forget(222, "f", "c7c", "mem_f")
 
 # The root word: a new root in, the whole index out.
 custom(56)('''
@@ -137,7 +139,7 @@ refine Inv.rootw h k _ _ rfl (by simp [heldP, hp]) (fun _ => hk1) ((h.cpu k).m3s
   hcore hp
 · hC0 hp''')
 
-custom(146)('''
+custom(147)('''
 step_simp hp prog_eq
 have hk1 := h.k1 ((s.cpu k).l "n")
 have hkb := h.kb (s.g "proot" ((s.cpu k).l "n"))
@@ -171,7 +173,7 @@ refine Inv.slotw h k _ ((s.cpu k).l "rt") ((s.cpu k).l "hi") _ rfl a.2 hh.1 hb
   hcore hp
 · hC0 hp''')
 
-custom(108)('''
+custom(109)('''
 step_simp hp prog_eq
 have a := (h.cpu k).m5 (by omega)
 have hh := (h.cpu k).hl (by omega)
@@ -234,45 +236,50 @@ have hkb := h.kb (s.g "slot" (sl ((s.cpu k).l "{x}") ((s.cpu k).l "{i}")))
   hcore hp
 · hC0 hp''')
 
-take(248, "rt", "hi", "t1", "mem_rt", "t3", "t1k", 1)
-take(252, "lf", "lo", "t6", "mem_lf", "t8", "t6k", 2)
-take(217, "lf", "j", "c6", "mem_lf", "c7a", "c6k", 2, p1=True)
+take(251, "rt", "hi", "t1", "mem_rt", "t3", "t1k", 1)
+take(255, "lf", "lo", "t6", "mem_lf", "t8", "t6k", 2)
+take(219, "lf", "j", "c6", "mem_lf", "c7a", "c6k", 2, p1=True)
 
-# The charge: one page more, below the limit; one page less.
-custom(82)('''
-step_simp hp prog_eq
-have htf := (h.cpu k).tf0 (by omega)
-have hlim := (h.cpu k).lim (by omega)
-have hul := (h.cpu k).ul hp
-simp only [htf] at hlim ⊢
-by_cases hc : s.g "used" 0 = (s.cpu k).l "u"
-· simp only [hc, ite_true]
-  refine Inv.usedw h k _ _ rfl ?_ ?_ ?_ (by omega)
-  · ecl hp
-  · hF0 hp
-  · simp [chg, chgP, decP, hp, upd_apply]; omega
-· simp only [hc, ite_false]
-  mq hp''')
-
-custom(100, 103, 200, 203, 223, 226, 258, 261)('''
-step_simp hp prog_eq
+# Moves between the charge, free room, the resizer and the limit.
+def quota(pcs, fact="", cas=None):
+    change = """refine Inv.quota h k _ _ rfl ?_ ?_ ?_ ?_ ?_
+· intro w hw hr hl i; simp [Store.set_def, hw, hr, hl]
+· ecl hp
+· hF0 hp
+· simp [chg, chgP, decP, hp, upd_apply, Store.set_def] <;> omega
+· simp [heldRoom, refund, hp, upd_apply, Store.set_def] <;> omega"""
+    body = """step_simp hp prog_eq
 have htf := (h.cpu k).tf0 (by omega)
 simp only [htf]
-have hpos := h.used_pos k (by simp [chg, chgP, decP, hp])
-have hlm := h.lm
-by_cases hc : s.g "used" 0 = (s.cpu k).l "u"
+"""
+    if fact:
+        body += "have hq := " + fact + "\n"
+    if cas:
+        w, x = cas
+        body += f'''by_cases hc : s.g "{w}" 0 = (s.cpu k).l "{x}"
 · simp only [hc, ite_true]
-  rw [hc] at hpos hlm
-  refine Inv.usedw h k _ _ rfl ?_ ?_ ?_ (by omega)
-  · ecl hp
-  · hF0 hp
-  · simp [chg, chgP, decP, hp, upd_apply]; omega
+  {change.replace(chr(10), chr(10) + "  ")}
 · simp only [hc, ite_false]
-  mq hp''')
+  mq hp'''
+    else:
+        body += change
+    custom(*pcs)(body)
+
+
+quota([81], "(h.cpu k).ul hp", ("room", "u"))
+quota([83, 105, 206, 230, 266, 310])
+quota([100, 103, 201, 204, 225, 228, 261, 264],
+      "h.used_pos k (by simp [chg, chgP, decP, hp])", ("used", "u"))
+quota([290], "(h.cpu k).reserve hp", ("room", "avail"))
+quota([298], "(h.cpu k).drain hp")
+quota([303], "(h.cpu k).publish hp", ("limit", "prior"))
+custom(289)("""mbrw hp (exact ⟨hc.1.1, hc.1.2.elim (fun hl => Nat.le_of_lt (of_decide_eq_true hl)) Nat.le_of_eq⟩)""")
+custom(297)("""mbrw hp (exact hc.1)""")
+custom(302)("""mbrw hp (exact hc.elim (fun hl => Nat.le_of_lt (of_decide_eq_true hl)) Nat.le_of_eq)""")
 
 # The cut's clears of slots in the index: the partial leaf's, the
 # root's.
-custom(194)('''
+custom(195)('''
 step_simp hp prog_eq
 have a := (h.cpu k).c2 (by omega)
 have hb0 := (h.cpu k).cb (by omega)
@@ -311,7 +318,7 @@ refine Inv.slotw h k _ ((s.cpu k).l "lf") ((s.cpu k).l "j") 0 rfl b.2 hj hb
   hcore hp
 · hC0 hp''')
 
-custom(212)('''
+custom(214)('''
 step_simp hp prog_eq
 have a := (h.cpu k).c2 (by omega)
 have hj := (h.cpu k).c4 hp
@@ -346,18 +353,19 @@ refine Inv.slotw h k _ ((s.cpu k).l "rt") ((s.cpu k).l "h") 0 rfl a.2 hj hb
 · hC0 hp''')
 
 # The cut's new root: a leaf emptied, noted a root.
-custom(231)('''
+custom(234)('''
 step_simp hp prog_eq
 have hx := (h.cpu k).c6 (by omega)
 have hm : (s.cpu k).l "lf" ∈ heldF (s.cpu k) := mem_lf (by omega)
 have hkd := (h.cpu k).c6k (by omega)
-refine Inv.kindw h k _ _ 1 rfl hx hm ((h.cpu k).c8 (Or.inl hp)) ?_ ?_ ?_
+refine Inv.kindw h k _ _ 1 rfl hx hm ((h.cpu k).c8 (Or.inl hp)) ?_ ?_ ?_ ?_
 · ecl hp
 · hF0 hp
+· room0 hp
 · rw [hkd]; simp [chg, chgP, decP, hp]''')
 
 # A leaf moved into the cut's own root, at the slot it had.
-custom(234)('''
+custom(237)('''
 step_simp hp prog_eq
 have hw := (h.cpu k).c9 hp
 have hwm : (s.cpu k).l "w" ∈ heldF (s.cpu k) := mem_w (by omega)
@@ -386,7 +394,7 @@ refine Inv.slotw h k _ ((s.cpu k).l "w") ((s.cpu k).l "h") _ rfl hw hhh.1 hb (Or
 · hC0 hp''')
 
 # The sizes: the write's raise, the detach's 0, the truncation's.
-custom(125)('''
+custom(126)('''
 step_simp hp prog_eq
 have hw := (h.cpu k).w8 hp
 refine Inv.sizew h k _ _ rfl (by simp [heldP, hp]) (zpat_mono (by omega) (h.zp _)) ?_ ?_ ?_
@@ -394,7 +402,7 @@ refine Inv.sizew h k _ _ rfl (by simp [heldP, hp]) (zpat_mono (by omega) (h.zp _
 · hF0 hp
 · hC0 hp''')
 
-custom(147)('''
+custom(148)('''
 step_simp hp prog_eq
 have hd := (h.cpu k).dz (Or.inl hp)
 refine Inv.sizew h k _ _ rfl (by simp [heldP, hp]) (zpat_none h hd) ?_ ?_ ?_
@@ -402,7 +410,7 @@ refine Inv.sizew h k _ _ rfl (by simp [heldP, hp]) (zpat_none h hd) ?_ ?_ ?_
 · hF0 hp
 · hC0 hp''')
 
-custom(242)('''
+custom(245)('''
 step_simp hp prog_eq
 refine Inv.sizew h k _ _ rfl (by simp [heldP, hp]) ((h.cpu k).zpn hp) ?_ ?_ ?_
 · ecl hp
@@ -410,7 +418,7 @@ refine Inv.sizew h k _ _ rfl (by simp [heldP, hp]) ((h.cpu k).zpn hp) ?_ ?_ ?_
 · hC0 hp''')
 
 # The ghost bytes: the write's, raised to its end; the zeroing's, cut.
-custom(129)('''
+custom(130)('''
 step_simp hp prog_eq
 have a := (h.cpu k).w1 (by omega)
 have e := (h.cpu k).w2 (by omega)
@@ -429,7 +437,7 @@ refine Inv.dirtyw h k _ _ _ rfl hz (Or.inr ⟨by simp [heldP, hp], _, _, a.1, a.
 · hF0 hp
 · hC0 hp''')
 
-custom(176)('''
+custom(177)('''
 step_simp hp prog_eq
 have a := (h.cpu k).z172 (by omega)
 have b := (h.cpu k).z174 (by omega)
@@ -458,27 +466,27 @@ custom(68)('''mbrw hp (intro hi; exact h.blank_slots (Or.inl (c_z2 hc)) _ hi)'''
 
 # --- the truncation's arrivals: what a branch or a step first has ---
 
-custom(160)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); first | exact zpat_mono (sz := s.g "psize" ((s.cpu k).l "n")) (sz' := (s.cpu k).l "ns") (by omega) (h.zp _) | exact zpat_mono (sz := s.g "psize" ((s.cpu k).l "n")) (sz' := (s.cpu k).l "ns") (by omega) (h.zp _) _)""")
-custom(169)("""mbrw hp (first | exact of_decide_eq_true hc.1 | (refine pp_none ?_; intro a b ha hb e; exfalso; rcases Nat.lt_or_ge ((s.cpu k).l "hi") 512 with hh3 | hh3 <;> first | (have := hc (decide_eq_true hh3); simp [c_tpp.2] at this) | omega))""")
-custom(171)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); exact pp_none (fun a b ha hb e => Classical.byContradiction (fun hne => (h.path_links (m := (s.cpu k).l "n") ha hb hne).1 (by omega))))""")
-custom(173)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); refine pp_none (fun a b ha hb e => ?_); obtain ⟨ea, eb⟩ := pp_at hb c_tpp.2 e c_tpp.1; subst ea; subst eb; unfold pathF; rw [c_z172.1, ← c_z173, show (s.cpu k).l "lf" = 0 by omega]; exact h.slot0 _ (by first | omega | (unfold sl; omega)))""")
-custom(175)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); refine pp_none (fun a b ha hb e => ?_); obtain ⟨ea, eb⟩ := pp_at hb c_tpp.2 e c_tpp.1; subst ea; subst eb; unfold pathF; rw [c_z172.1, c_z174.1, ← c_z175]; omega)""")
-custom(185)("""mbrw hp (first | exact of_decide_eq_true hc.1 | (intro hh3; exfalso; have := hc (decide_eq_true hh3); simp [c_tlo] at this) | (exfalso; have := hc (decide_eq_true ‹_›); simp [c_tlo] at this))""")
-custom(187)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); have er : s.g "proot" ((s.cpu k).l "n") = 0 := (by omega); first | exact rc_noroot h er | (intro hh3; exact tc_noroot h hh3 er))""")
-custom(189)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); simp only [cutFrom] at *; split <;> refine ⟨by omega, by omega, fun j h1 h2 => absurd h2 (by omega)⟩)""")
-custom(210)("""mlocw hp (simp only [cutFrom] at *; split <;> refine ⟨by omega, by omega, fun j h1 h2 => absurd h2 (by omega)⟩)""")
-custom(191)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); intro _ i h1 h2; show pathF s.g _ _ _ = 0; unfold pathF; rw [c_c2.1, ← c_pl1b, show (s.cpu k).l "lf" = 0 by omega]; exact h.slot0 _ (by first | omega | (unfold sl; omega)))""")
-custom(192)("""mlocw hp (exact ⟨Nat.le_refl _, by omega, fun i h1 h2 => absurd h2 (by omega)⟩)""")
-custom(193)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); intro _ i h1 h2; show pathF s.g _ _ _ = 0; unfold pathF; rw [c_c2.1, c_pl1c.1]; exact c_pl2.2.2 i h1 (by omega))""")
-custom(206)("""mlocw hp (exact ⟨by omega, by omega, fun i h1 h2 => if e : i = (s.cpu k).l "j" then (by rw [e]; exact c_pl3b.2) else c_pl2.2.2 i h1 (by omega)⟩)""")
-custom(211)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); intro j h1 h2; show s.g "slot" _ = 0; rw [c_c2.1]; exact c_P2a.2.2 j h1 (by omega))""")
-custom(213)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); first | (intro j h1 h2; exact c_ws ‹_› j (by omega) h2) | (exact c_ws ‹_› _ (by omega) ‹_›))""")
-custom(216)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); first | (intro hi; exact c_c7.2 _ (by omega)) | (intro i hi; exact c_c7.2 i (by omega)))""")
-custom(229)("""mlocw hp (exact ⟨by omega, fun i hi => if e : i = (s.cpu k).l "j" then (by rw [e]; exact c_c7b.2) else c_c7.2 i (by omega)⟩)""")
-custom(233)("""mlocw hp (first | (intro j h1 h2; exact c_ws ‹_› j (by omega) h2) | (exact c_ws ‹_› _ (by omega) ‹_›))""")
-custom(236)("""mlocw hp (simp only [cutFrom, upd_apply, String.reduceEq, ite_false] at *; first | exact ⟨by omega, by omega, fun j h1 h2 => if e : j = (s.cpu k).l "h" then (by rw [e]; exact c_c5.2) else c_P2a.2.2 j h1 (by omega)⟩ | (intro j h1 h2; exact c_ws2 ‹_› j (by omega) h2) | exact c_ws2 ‹_› _ (by omega) ‹_›)""")
-custom(240)("""mlocw hp (simp only [cutFrom] at *; first | exact c_P2b ‹_› | exact c_P1 ‹_› ‹_›)""")
-custom(241)("""mlocw hp (first | exact zpat_cut h c_tlo c_tpg c_tns c_P1 c_P2b c_zz | exact zpat_cut h c_tlo c_tpg c_tns c_P1 c_P2b c_zz _)""")
+custom(161)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); first | exact zpat_mono (sz := s.g "psize" ((s.cpu k).l "n")) (sz' := (s.cpu k).l "ns") (by omega) (h.zp _) | exact zpat_mono (sz := s.g "psize" ((s.cpu k).l "n")) (sz' := (s.cpu k).l "ns") (by omega) (h.zp _) _)""")
+custom(170)("""mbrw hp (first | exact of_decide_eq_true hc.1 | (refine pp_none ?_; intro a b ha hb e; exfalso; rcases Nat.lt_or_ge ((s.cpu k).l "hi") 512 with hh3 | hh3 <;> first | (have := hc (decide_eq_true hh3); simp [c_tpp.2] at this) | omega))""")
+custom(172)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); exact pp_none (fun a b ha hb e => Classical.byContradiction (fun hne => (h.path_links (m := (s.cpu k).l "n") ha hb hne).1 (by omega))))""")
+custom(174)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); refine pp_none (fun a b ha hb e => ?_); obtain ⟨ea, eb⟩ := pp_at hb c_tpp.2 e c_tpp.1; subst ea; subst eb; unfold pathF; rw [c_z172.1, ← c_z173, show (s.cpu k).l "lf" = 0 by omega]; exact h.slot0 _ (by first | omega | (unfold sl; omega)))""")
+custom(176)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); refine pp_none (fun a b ha hb e => ?_); obtain ⟨ea, eb⟩ := pp_at hb c_tpp.2 e c_tpp.1; subst ea; subst eb; unfold pathF; rw [c_z172.1, c_z174.1, ← c_z175]; omega)""")
+custom(186)("""mbrw hp (first | exact of_decide_eq_true hc.1 | (intro hh3; exfalso; have := hc (decide_eq_true hh3); simp [c_tlo] at this) | (exfalso; have := hc (decide_eq_true ‹_›); simp [c_tlo] at this))""")
+custom(188)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); have er : s.g "proot" ((s.cpu k).l "n") = 0 := (by omega); first | exact rc_noroot h er | (intro hh3; exact tc_noroot h hh3 er))""")
+custom(190)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); simp only [cutFrom] at *; split <;> refine ⟨by omega, by omega, fun j h1 h2 => absurd h2 (by omega)⟩)""")
+custom(212)("""mlocw hp (simp only [cutFrom] at *; split <;> refine ⟨by omega, by omega, fun j h1 h2 => absurd h2 (by omega)⟩)""")
+custom(192)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); intro _ i h1 h2; show pathF s.g _ _ _ = 0; unfold pathF; rw [c_c2.1, ← c_pl1b, show (s.cpu k).l "lf" = 0 by omega]; exact h.slot0 _ (by first | omega | (unfold sl; omega)))""")
+custom(193)("""mlocw hp (exact ⟨Nat.le_refl _, by omega, fun i h1 h2 => absurd h2 (by omega)⟩)""")
+custom(194)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); intro _ i h1 h2; show pathF s.g _ _ _ = 0; unfold pathF; rw [c_c2.1, c_pl1c.1]; exact c_pl2.2.2 i h1 (by omega))""")
+custom(208)("""mlocw hp (exact ⟨by omega, by omega, fun i h1 h2 => if e : i = (s.cpu k).l "j" then (by rw [e]; exact c_pl3b.2) else c_pl2.2.2 i h1 (by omega)⟩)""")
+custom(213)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); intro j h1 h2; show s.g "slot" _ = 0; rw [c_c2.1]; exact c_P2a.2.2 j h1 (by omega))""")
+custom(215)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); first | (intro j h1 h2; exact c_ws ‹_› j (by omega) h2) | (exact c_ws ‹_› _ (by omega) ‹_›))""")
+custom(218)("""mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); first | (intro hi; exact c_c7.2 _ (by omega)) | (intro i hi; exact c_c7.2 i (by omega)))""")
+custom(232)("""mlocw hp (exact ⟨by omega, fun i hi => if e : i = (s.cpu k).l "j" then (by rw [e]; exact c_c7b.2) else c_c7.2 i (by omega)⟩)""")
+custom(236)("""mlocw hp (first | (intro j h1 h2; exact c_ws ‹_› j (by omega) h2) | (exact c_ws ‹_› _ (by omega) ‹_›))""")
+custom(239)("""mlocw hp (simp only [cutFrom, upd_apply, String.reduceEq, ite_false] at *; first | exact ⟨by omega, by omega, fun j h1 h2 => if e : j = (s.cpu k).l "h" then (by rw [e]; exact c_c5.2) else c_P2a.2.2 j h1 (by omega)⟩ | (intro j h1 h2; exact c_ws2 ‹_› j (by omega) h2) | exact c_ws2 ‹_› _ (by omega) ‹_›)""")
+custom(243)("""mlocw hp (simp only [cutFrom] at *; first | exact c_P2b ‹_› | exact c_P1 ‹_› ‹_›)""")
+custom(244)("""mlocw hp (first | exact zpat_cut h c_tlo c_tpg c_tns c_P1 c_P2b c_zz | exact zpat_cut h c_tlo c_tpg c_tns c_P1 c_P2b c_zz _)""")
 
 # The cut's clauses across its stores, by the store's kind (read by
 # tmpfs_pages_mkstep.py: each is tried on what `ecl` leaves).
@@ -494,13 +502,13 @@ def _p2a(fact):
             ', ite_false]; exact c_P2a.2.2 j h1 h2)')
 
 
-ZZ = {p: _side for p in (196, 198, 200, 203, 219, 221, 223, 226, 231)}
-ZZ.update({p: _dirty for p in (197, 220)})
-ZZ[194] = [_clr, '(simp only [hjne, ite_false]; exact c_pl1c)', 'exact hk3 ‹_›']
-ZZ[212] = [_clr, _p1, _p2a('show ¬ ((s.cpu k).l "rt" * 512 + j = (s.cpu k).l "rt" * 512 + (s.cpu k).l "h") by omega'),
+ZZ = {p: _side for p in (197, 199, 201, 204, 206, 221, 223, 225, 228, 230, 234)}
+ZZ.update({p: _dirty for p in (198, 222)})
+ZZ[195] = [_clr, '(simp only [hjne, ite_false]; exact c_pl1c)', 'exact hk3 ‹_›']
+ZZ[214] = [_clr, _p1, _p2a('show ¬ ((s.cpu k).l "rt" * 512 + j = (s.cpu k).l "rt" * 512 + (s.cpu k).l "h") by omega'),
            "exact hk2' ‹_›"]
-ZZ[217] = [_clr, _p1, _p2a('hrl2 j (by omega)')]
-ZZ[234] = ['exact pp_slot_free h hw hhh.1 ho.1 ho.2.1 (c_zz ‹_›)', _p1, _p2a('hrw j (by omega)'),
+ZZ[219] = [_clr, _p1, _p2a('hrl2 j (by omega)')]
+ZZ[237] = ['exact pp_slot_free h hw hhh.1 ho.1 ho.2.1 (c_zz ‹_›)', _p1, _p2a('hrw j (by omega)'),
            '(simp only [hrw _ c_c5.1, ite_false]; exact c_c5)',
            '(intro j h1 h2; simp only [show ¬ ((s.cpu k).l "w" * 512 + j = (s.cpu k).l "w" * 512 + (s.cpu k).l "h") by omega, ite_false]; exact c_ws hw j (by omega) h2)']
-ZZ[176] = ['exact hpp']
+ZZ[177] = ['exact hpp']

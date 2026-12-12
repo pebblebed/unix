@@ -22,7 +22,8 @@ interleaving; and of x86-TSO runs, the program having no plain store.
 * `charge_is`: the mount's count is the pages (the frames of kind 3)
   and the charges in flight; `charge_pages`, with no CPU in a
   charge's window it is the pages; `charge_le`, it is at most the
-  limit, at every instant.
+  limit, at every instant. `capacity` accounts for every unit of
+  the changing limit, including a resize's balance.
 * `find_in_index`: where tmpfs_page_find reads a leaf's slot the leaf
   is the frame in slot `hi` of the node's root: what it answers is
   the node's own page, or NULL.
@@ -122,9 +123,23 @@ theorem charge_pages (h0 : Inv s0) (hr : Reach prog s0 s) (hq : ∀ c, ¬ chgP (
   have z : cpuSum s.cpu chg = 0 := cpuSum_eq_zero (fun c => by simp [chg, hq c])
   omega
 
-/-- The mount's count is at most its limit. -/
-theorem charge_le (h0 : Inv s0) (hr : Reach prog s0 s) : s.g "used" 0 ≤ s.g "limit" 0 :=
+/-- A reserved page, a pending refund and a resize's private
+balance are accounted for even between locked instructions. -/
+theorem capacity (h0 : Inv s0) (hr : Reach prog s0 s) :
+    s.g "used" 0 + s.g "room" 0 + cpuSum s.cpu heldRoom = s.g "limit" 0 :=
   (Inv_reach' h0 hr).lm
+
+/-- The mount's count is at most its limit. -/
+theorem charge_le (h0 : Inv s0) (hr : Reach prog s0 s) : s.g "used" 0 ≤ s.g "limit" 0 := by
+  have := capacity h0 hr
+  omega
+
+/-- The free counts in the trusted statfs reader, even for samples
+from different instants. Only the safe branch performs subtraction. -/
+theorem statfs_bounds (room blocks charged files : Nat) :
+    min room blocks ≤ blocks ∧
+    (if charged ≤ files then files - charged else 0) + min charged files = files := by
+  split <;> omega
 
 /-- Where `tmpfs_page_find` reads a leaf's slot, the leaf is the
 frame in slot `hi` of the node's root. -/
@@ -140,7 +155,7 @@ theorem find_in_index (h0 : Inv s0) (hr : Reach prog s0 s) (k : Fin n) (hp : (s.
 
 /-- After `tmpfs_index_detach`, under the lock, the node has no
 index. -/
-theorem detach_empty (h0 : Inv s0) (hr : Reach prog s0 s) (k : Fin n) (hp : (s.cpu k).pc = 147) :
+theorem detach_empty (h0 : Inv s0) (hr : Reach prog s0 s) (k : Fin n) (hp : (s.cpu k).pc = 148) :
     s.g "proot" ((s.cpu k).l "n") = 0 :=
   ((Inv_reach' h0 hr).cpu k).dz (Or.inl hp)
 
@@ -156,7 +171,7 @@ theorem zero_past (h0 : Inv s0) (hr : Reach prog s0 s) (m : Nat) : ZPat s.g m (s
 stored: no page at or past `pg` (the first page wholly past the new
 size `ns`) has a frame in the node's index, and the size about to be
 stored bounds every byte that may be set. -/
-theorem cut_clean (h0 : Inv s0) (hr : Reach prog s0 s) (k : Fin n) (hp : (s.cpu k).pc = 241) :
+theorem cut_clean (h0 : Inv s0) (hr : Reach prog s0 s) (k : Fin n) (hp : (s.cpu k).pc = 244) :
     (∀ a b, a < 512 → b < 512 → (s.cpu k).l "pg" ≤ a * 512 + b → pathF s.g ((s.cpu k).l "n") a b = 0) ∧
     ZPat s.g ((s.cpu k).l "n") ((s.cpu k).l "ns") := by
   have h := Inv_reach' h0 hr
@@ -179,14 +194,14 @@ theorem cut_clean (h0 : Inv s0) (hr : Reach prog s0 s) (k : Fin n) (hp : (s.cpu 
 /-- Once the truncation's tree is freed the CPU holds no frame: with
 `frame_once`, a frame cut out of the index is back with the frame
 allocator unless another index or hand has it since. -/
-theorem freed_back (_h0 : Inv s0) (_hr : Reach prog s0 s) (k : Fin n) (hp : (s.cpu k).pc = 276) :
+theorem freed_back (_h0 : Inv s0) (_hr : Reach prog s0 s) (k : Fin n) (hp : (s.cpu k).pc = 280) :
     heldF (s.cpu k) = [] := by
   simp [heldF, hp]
 
 /-- At each free the frame is in this CPU's hand alone, nothing
 names it, and no slot of it is set. -/
 theorem free_clean (h0 : Inv s0) (hr : Reach prog s0 s) (k : Fin n) (x : String)
-    (hp : ((s.cpu k).pc = 256 ∧ x = "f") ∨ ((s.cpu k).pc = 268 ∧ x = "lf") ∨ ((s.cpu k).pc = 274 ∧ x = "rt")) :
+    (hp : ((s.cpu k).pc = 259 ∧ x = "f") ∨ ((s.cpu k).pc = 272 ∧ x = "lf") ∨ ((s.cpu k).pc = 278 ∧ x = "rt")) :
     (s.cpu k).l x ≠ 0 ∧ s.g "fown" ((s.cpu k).l x) = 1 ∧
     (∀ m, m < 3 → s.g "proot" m ≠ (s.cpu k).l x) ∧ (∀ j, s.g "slot" j ≠ (s.cpu k).l x) ∧
     (∀ c, c ≠ k → (s.cpu k).l x ∉ heldF (s.cpu c)) ∧
@@ -228,16 +243,44 @@ theorem frame_once_tso {T : SysT n} (h : ReachT prog (initT n) T) (f : Nat) (hf 
       cpuSum T.cpu (fun c => (heldF c).count f) ∧ T.g "fown" f ≤ 1 :=
   frame_once Inv_init (tmpfs_pages_tso h).1 f hf
 
+theorem capacity_tso {T : SysT n} (h : ReachT prog (initT n) T) :
+    T.g "used" 0 + T.g "room" 0 + cpuSum T.cpu heldRoom = T.g "limit" 0 :=
+  capacity Inv_init (tmpfs_pages_tso h).1
+
 theorem charge_le_tso {T : SysT n} (h : ReachT prog (initT n) T) : T.g "used" 0 ≤ T.g "limit" 0 :=
   charge_le Inv_init (tmpfs_pages_tso h).1
 
 theorem free_clean_tso {T : SysT n} (h : ReachT prog (initT n) T) (k : Fin n) (x : String)
-    (hp : ((T.cpu k).pc = 256 ∧ x = "f") ∨ ((T.cpu k).pc = 268 ∧ x = "lf") ∨ ((T.cpu k).pc = 274 ∧ x = "rt")) :
+    (hp : ((T.cpu k).pc = 259 ∧ x = "f") ∨ ((T.cpu k).pc = 272 ∧ x = "lf") ∨ ((T.cpu k).pc = 278 ∧ x = "rt")) :
     (T.cpu k).l x ≠ 0 ∧ T.g "fown" ((T.cpu k).l x) = 1 ∧
     (∀ m, m < 3 → T.g "proot" m ≠ (T.cpu k).l x) ∧ (∀ j, T.g "slot" j ≠ (T.cpu k).l x) ∧
     (∀ c, c ≠ k → (T.cpu k).l x ∉ heldF (T.cpu c)) ∧
     ∀ i, i < 512 → T.g "slot" (sl ((T.cpu k).l x) i) = 0 :=
   free_clean Inv_init (tmpfs_pages_tso h).1 k x hp
+
+/-- Grow from zero to two, make page zero in frame three, then
+shrink to the single live charge. All other choices are zero. -/
+private def exampleInput : Nat → Nat
+  | 24 | 44 | 63 | 116 | 130 | 132 => 1
+  | 26 | 75 => 2
+  | 100 => 3
+  | _ => 0
+
+private def exampleRun : Nat → SysT 1
+  | 0 => initT 1
+  | i + 1 => stepT prog (exampleRun i) 0 (exampleInput i)
+
+private theorem exampleRun_reach (i : Nat) : ReachT prog (initT 1) (exampleRun i) := by
+  induction i with
+  | zero => exact .refl
+  | succ i ih => exact .exec 0 (exampleInput i) ih
+
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 4000000 in
+theorem resize_reachable : ∃ T : SysT 1, ReachT prog (initT 1) T ∧
+    T.g "limit" 0 = 1 ∧ T.g "used" 0 = 1 ∧ T.g "fkind" 3 = 3 := by
+  refine ⟨exampleRun 160, exampleRun_reach _, ?_⟩
+  decide +kernel
 
 /-- info: 'Files.TmpfsPages.Inv_reach'' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Inv_reach'

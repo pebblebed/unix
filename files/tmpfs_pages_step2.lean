@@ -30,15 +30,15 @@ theorem step_100 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 100 ≤ (s
   · step_simp hp prog_eq
     have htf := (h.cpu k).tf0 (by omega)
     simp only [htf]
-    have hpos := h.used_pos k (by simp [chg, chgP, decP, hp])
-    have hlm := h.lm
+    have hq := h.used_pos k (by simp [chg, chgP, decP, hp])
     by_cases hc : s.g "used" 0 = (s.cpu k).l "u"
     · simp only [hc, ite_true]
-      rw [hc] at hpos hlm
-      refine Inv.usedw h k _ _ rfl ?_ ?_ ?_ (by omega)
+      refine Inv.quota h k _ _ rfl ?_ ?_ ?_ ?_ ?_
+      · intro w hw hr hl i; simp [Store.set_def, hw, hr, hl]
       · ecl hp
       · hF0 hp
-      · simp [chg, chgP, decP, hp, upd_apply]; omega
+      · simp [chg, chgP, decP, hp, upd_apply, Store.set_def] <;> omega
+      · simp [heldRoom, refund, hp, upd_apply, Store.set_def] <;> omega
     · simp only [hc, ite_false]
       mq hp      -- 100
   · mbr hp      -- 101
@@ -46,28 +46,38 @@ theorem step_100 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 100 ≤ (s
   · step_simp hp prog_eq
     have htf := (h.cpu k).tf0 (by omega)
     simp only [htf]
-    have hpos := h.used_pos k (by simp [chg, chgP, decP, hp])
-    have hlm := h.lm
+    have hq := h.used_pos k (by simp [chg, chgP, decP, hp])
     by_cases hc : s.g "used" 0 = (s.cpu k).l "u"
     · simp only [hc, ite_true]
-      rw [hc] at hpos hlm
-      refine Inv.usedw h k _ _ rfl ?_ ?_ ?_ (by omega)
+      refine Inv.quota h k _ _ rfl ?_ ?_ ?_ ?_ ?_
+      · intro w hw hr hl i; simp [Store.set_def, hw, hr, hl]
       · ecl hp
       · hF0 hp
-      · simp [chg, chgP, decP, hp, upd_apply]; omega
+      · simp [chg, chgP, decP, hp, upd_apply, Store.set_def] <;> omega
+      · simp [heldRoom, refund, hp, upd_apply, Store.set_def] <;> omega
     · simp only [hc, ite_false]
       mq hp      -- 103
   · mloc hp      -- 104
-  · mloc hp      -- 105
+  · step_simp hp prog_eq
+    have htf := (h.cpu k).tf0 (by omega)
+    simp only [htf]
+    refine Inv.quota h k _ _ rfl ?_ ?_ ?_ ?_ ?_
+    · intro w hw hr hl i; simp [Store.set_def, hw, hr, hl]
+    · ecl hp
+    · hF0 hp
+    · simp [chg, chgP, decP, hp, upd_apply, Store.set_def] <;> omega
+    · simp [heldRoom, refund, hp, upd_apply, Store.set_def] <;> omega      -- 105
   · mloc hp      -- 106
+  · mloc hp      -- 107
   · step_simp hp prog_eq
     have hx := (h.cpu k).m13 (by omega)
     have hm : (s.cpu k).l "f" ∈ heldF (s.cpu k) := mem_f (by omega)
     have hk0 := (h.cpu k).z3 (by omega) hx
-    refine Inv.kindw h k _ _ 3 rfl hx hm (h.blank_slots (Or.inl hk0)) ?_ ?_ ?_
+    refine Inv.kindw h k _ _ 3 rfl hx hm (h.blank_slots (Or.inl hk0)) ?_ ?_ ?_ ?_
     · ecl hp
     · hF0 hp
-    · rw [hk0]; simp [chg, chgP, decP, hp]      -- 107
+    · room0 hp
+    · rw [hk0]; simp [chg, chgP, decP, hp]      -- 108
   · step_simp hp prog_eq
     have a := (h.cpu k).m5 (by omega)
     have hh := (h.cpu k).hl (by omega)
@@ -98,18 +108,17 @@ theorem step_100 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 100 ≤ (s
       rw [e0]
       pulls hp
       hcore hp
-    · hC0 hp      -- 108
-  · mloc hp      -- 109
+    · hC0 hp      -- 109
   · mloc hp      -- 110
   · mloc hp      -- 111
   · mloc hp      -- 112
   · mloc hp      -- 113
   · mloc hp      -- 114
-  · mbr hp      -- 115
-  · mloc hp      -- 116
+  · mloc hp      -- 115
+  · mbr hp      -- 116
   · mloc hp      -- 117
   · mloc hp      -- 118
-  · mbr hp      -- 119
+  · mloc hp      -- 119
   · omega
 
 set_option maxRecDepth 100000 in
@@ -118,20 +127,21 @@ theorem step_120 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 120 ≤ (s
     (hhi : (s.cpu k).pc < 140) : Inv (step prog s k v) := by
   pc_cases (s.cpu k).pc : 120 .. 140 with hp
   · omega
-  · mloc hp      -- 120
+  · mbr hp      -- 120
   · mloc hp      -- 121
   · mloc hp      -- 122
   · mloc hp      -- 123
-  · mbr hp      -- 124
+  · mloc hp      -- 124
+  · mbr hp      -- 125
   · step_simp hp prog_eq
     have hw := (h.cpu k).w8 hp
     refine Inv.sizew h k _ _ rfl (by simp [heldP, hp]) (zpat_mono (by omega) (h.zp _)) ?_ ?_ ?_
     · ecl hp
     · hF0 hp
-    · hC0 hp      -- 125
-  · mloc hp      -- 126
+    · hC0 hp      -- 126
   · mloc hp      -- 127
-  · mbr hp      -- 128
+  · mloc hp      -- 128
+  · mbr hp      -- 129
   · step_simp hp prog_eq
     have a := (h.cpu k).w1 (by omega)
     have e := (h.cpu k).w2 (by omega)
@@ -148,17 +158,16 @@ theorem step_120 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 120 ≤ (s
       (fun e0 => absurd (h.slot_fown hz e.symm) (by omega)) hzp ?_ ?_ ?_
     · ecl hp
     · hF0 hp
-    · hC0 hp      -- 129
-  · mloc hp      -- 130
+    · hC0 hp      -- 130
   · mloc hp      -- 131
-  · mrel hp      -- 132
-  · mloc hp      -- 133
+  · mloc hp      -- 132
+  · mrel hp      -- 133
   · mloc hp      -- 134
   · mloc hp      -- 135
   · mloc hp      -- 136
-  · mbr hp      -- 137
-  · macq hp      -- 138
-  · mbr hp      -- 139
+  · mloc hp      -- 137
+  · mbr hp      -- 138
+  · macq hp      -- 139
   · omega
 
 set_option maxRecDepth 100000 in
@@ -167,12 +176,13 @@ theorem step_140 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 140 ≤ (s
     (hhi : (s.cpu k).pc < 160) : Inv (step prog s k v) := by
   pc_cases (s.cpu k).pc : 140 .. 160 with hp
   · omega
-  · mloc hp      -- 140
+  · mbr hp      -- 140
   · mloc hp      -- 141
   · mloc hp      -- 142
   · mloc hp      -- 143
   · mloc hp      -- 144
-  · mbr hp      -- 145
+  · mloc hp      -- 145
+  · mbr hp      -- 146
   · step_simp hp prog_eq
     have hk1 := h.k1 ((s.cpu k).l "n")
     have hkb := h.kb (s.g "proot" ((s.cpu k).l "n"))
@@ -182,22 +192,21 @@ theorem step_140 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 140 ≤ (s
     · intro f hf
       pulls hp
       hcore hp
-    · hC0 hp      -- 146
+    · hC0 hp      -- 147
   · step_simp hp prog_eq
     have hd := (h.cpu k).dz (Or.inl hp)
     refine Inv.sizew h k _ _ rfl (by simp [heldP, hp]) (zpat_none h hd) ?_ ?_ ?_
     · ecl hp
     · hF0 hp
-    · hC0 hp      -- 147
-  · mloc hp      -- 148
-  · mbr hp      -- 149
-  · mloc hp      -- 150
+    · hC0 hp      -- 148
+  · mloc hp      -- 149
+  · mbr hp      -- 150
   · mloc hp      -- 151
-  · mbr hp      -- 152
-  · mloc hp      -- 153
+  · mloc hp      -- 152
+  · mbr hp      -- 153
   · mloc hp      -- 154
-  · mbr hp      -- 155
-  · mloc hp      -- 156
+  · mloc hp      -- 155
+  · mbr hp      -- 156
   · mloc hp      -- 157
   · mloc hp      -- 158
   · mloc hp      -- 159
@@ -209,22 +218,23 @@ theorem step_160 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 160 ≤ (s
     (hhi : (s.cpu k).pc < 180) : Inv (step prog s k v) := by
   pc_cases (s.cpu k).pc : 160 .. 180 with hp
   · omega
-  · mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); first | exact zpat_mono (sz := s.g "psize" ((s.cpu k).l "n")) (sz' := (s.cpu k).l "ns") (by omega) (h.zp _) | exact zpat_mono (sz := s.g "psize" ((s.cpu k).l "n")) (sz' := (s.cpu k).l "ns") (by omega) (h.zp _) _)      -- 160
-  · mbr hp      -- 161
-  · mloc hp      -- 162
+  · mloc hp      -- 160
+  · mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); first | exact zpat_mono (sz := s.g "psize" ((s.cpu k).l "n")) (sz' := (s.cpu k).l "ns") (by omega) (h.zp _) | exact zpat_mono (sz := s.g "psize" ((s.cpu k).l "n")) (sz' := (s.cpu k).l "ns") (by omega) (h.zp _) _)      -- 161
+  · mbr hp      -- 162
   · mloc hp      -- 163
-  · mbr hp      -- 164
-  · mloc hp      -- 165
+  · mloc hp      -- 164
+  · mbr hp      -- 165
   · mloc hp      -- 166
   · mloc hp      -- 167
   · mloc hp      -- 168
-  · mbrw hp (first | exact of_decide_eq_true hc.1 | (refine pp_none ?_; intro a b ha hb e; exfalso; rcases Nat.lt_or_ge ((s.cpu k).l "hi") 512 with hh3 | hh3 <;> first | (have := hc (decide_eq_true hh3); simp [c_tpp.2] at this) | omega))      -- 169
-  · mloc hp      -- 170
-  · mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); exact pp_none (fun a b ha hb e => Classical.byContradiction (fun hne => (h.path_links (m := (s.cpu k).l "n") ha hb hne).1 (by omega))))      -- 171
-  · mloc hp      -- 172
-  · mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); refine pp_none (fun a b ha hb e => ?_); obtain ⟨ea, eb⟩ := pp_at hb c_tpp.2 e c_tpp.1; subst ea; subst eb; unfold pathF; rw [c_z172.1, ← c_z173, show (s.cpu k).l "lf" = 0 by omega]; exact h.slot0 _ (by first | omega | (unfold sl; omega)))      -- 173
-  · mloc hp      -- 174
-  · mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); refine pp_none (fun a b ha hb e => ?_); obtain ⟨ea, eb⟩ := pp_at hb c_tpp.2 e c_tpp.1; subst ea; subst eb; unfold pathF; rw [c_z172.1, c_z174.1, ← c_z175]; omega)      -- 175
+  · mloc hp      -- 169
+  · mbrw hp (first | exact of_decide_eq_true hc.1 | (refine pp_none ?_; intro a b ha hb e; exfalso; rcases Nat.lt_or_ge ((s.cpu k).l "hi") 512 with hh3 | hh3 <;> first | (have := hc (decide_eq_true hh3); simp [c_tpp.2] at this) | omega))      -- 170
+  · mloc hp      -- 171
+  · mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); exact pp_none (fun a b ha hb e => Classical.byContradiction (fun hne => (h.path_links (m := (s.cpu k).l "n") ha hb hne).1 (by omega))))      -- 172
+  · mloc hp      -- 173
+  · mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); refine pp_none (fun a b ha hb e => ?_); obtain ⟨ea, eb⟩ := pp_at hb c_tpp.2 e c_tpp.1; subst ea; subst eb; unfold pathF; rw [c_z172.1, ← c_z173, show (s.cpu k).l "lf" = 0 by omega]; exact h.slot0 _ (by first | omega | (unfold sl; omega)))      -- 174
+  · mloc hp      -- 175
+  · mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); refine pp_none (fun a b ha hb e => ?_); obtain ⟨ea, eb⟩ := pp_at hb c_tpp.2 e c_tpp.1; subst ea; subst eb; unfold pathF; rw [c_z172.1, c_z174.1, ← c_z175]; omega)      -- 176
   · step_simp hp prog_eq
     have a := (h.cpu k).z172 (by omega)
     have b := (h.cpu k).z174 (by omega)
@@ -245,8 +255,7 @@ theorem step_160 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 160 ≤ (s
       (fun e0 => absurd (h.slot_fown c.2 c.1) (by omega)) hzp ?_ ?_ ?_
     · (ecl hp) <;> first | (exact hpp)
     · hF0 hp
-    · hC0 hp      -- 176
-  · mloc hp      -- 177
+    · hC0 hp      -- 177
   · mloc hp      -- 178
   · mloc hp      -- 179
   · omega
@@ -262,15 +271,16 @@ theorem step_180 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 180 ≤ (s
   · mloc hp      -- 182
   · mloc hp      -- 183
   · mloc hp      -- 184
-  · mbrw hp (first | exact of_decide_eq_true hc.1 | (intro hh3; exfalso; have := hc (decide_eq_true hh3); simp [c_tlo] at this) | (exfalso; have := hc (decide_eq_true ‹_›); simp [c_tlo] at this))      -- 185
-  · mloc hp      -- 186
-  · mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); have er : s.g "proot" ((s.cpu k).l "n") = 0 := (by omega); first | exact rc_noroot h er | (intro hh3; exact tc_noroot h hh3 er))      -- 187
-  · mloc hp      -- 188
-  · mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); simp only [cutFrom] at *; split <;> refine ⟨by omega, by omega, fun j h1 h2 => absurd h2 (by omega)⟩)      -- 189
-  · mloc hp      -- 190
-  · mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); intro _ i h1 h2; show pathF s.g _ _ _ = 0; unfold pathF; rw [c_c2.1, ← c_pl1b, show (s.cpu k).l "lf" = 0 by omega]; exact h.slot0 _ (by first | omega | (unfold sl; omega)))      -- 191
-  · mlocw hp (exact ⟨Nat.le_refl _, by omega, fun i h1 h2 => absurd h2 (by omega)⟩)      -- 192
-  · mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); intro _ i h1 h2; show pathF s.g _ _ _ = 0; unfold pathF; rw [c_c2.1, c_pl1c.1]; exact c_pl2.2.2 i h1 (by omega))      -- 193
+  · mloc hp      -- 185
+  · mbrw hp (first | exact of_decide_eq_true hc.1 | (intro hh3; exfalso; have := hc (decide_eq_true hh3); simp [c_tlo] at this) | (exfalso; have := hc (decide_eq_true ‹_›); simp [c_tlo] at this))      -- 186
+  · mloc hp      -- 187
+  · mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); have er : s.g "proot" ((s.cpu k).l "n") = 0 := (by omega); first | exact rc_noroot h er | (intro hh3; exact tc_noroot h hh3 er))      -- 188
+  · mloc hp      -- 189
+  · mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); simp only [cutFrom] at *; split <;> refine ⟨by omega, by omega, fun j h1 h2 => absurd h2 (by omega)⟩)      -- 190
+  · mloc hp      -- 191
+  · mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); intro _ i h1 h2; show pathF s.g _ _ _ = 0; unfold pathF; rw [c_c2.1, ← c_pl1b, show (s.cpu k).l "lf" = 0 by omega]; exact h.slot0 _ (by first | omega | (unfold sl; omega)))      -- 192
+  · mlocw hp (exact ⟨Nat.le_refl _, by omega, fun i h1 h2 => absurd h2 (by omega)⟩)      -- 193
+  · mbrw hp ((try simp only [decide_eq_true_eq, decide_eq_false_iff_not, Nat.not_lt] at hc); intro _ i h1 h2; show pathF s.g _ _ _ = 0; unfold pathF; rw [c_c2.1, c_pl1c.1]; exact c_pl2.2.2 i h1 (by omega))      -- 194
   · step_simp hp prog_eq
     have a := (h.cpu k).c2 (by omega)
     have hb0 := (h.cpu k).cb (by omega)
@@ -307,23 +317,24 @@ theorem step_180 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 180 ≤ (s
     · intro f hf
       pulls hp
       hcore hp
-    · hC0 hp      -- 194
-  · mbr hp      -- 195
+    · hC0 hp      -- 195
+  · mbr hp      -- 196
   · step_simp hp prog_eq
     have hx := (h.cpu k).pl4 (by omega)
     have hm : (s.cpu k).l "f" ∈ heldF (s.cpu k) := mem_f (by omega)
     have hkd := (h.cpu k).pl4k (by omega)
-    refine Inv.kindw h k _ _ 0 rfl hx hm (h.blank_slots (Or.inr hkd)) ?_ ?_ ?_
+    refine Inv.kindw h k _ _ 0 rfl hx hm (h.blank_slots (Or.inr hkd)) ?_ ?_ ?_ ?_
     · (ecl hp) <;> first | (exact pp_set_other (by decide) (by decide) (by decide) (c_zz ‹_›)) | ((intro hh3; exact tc_set_other (by decide) (by decide) (c_P1 ‹_› hh3)))
     · hF0 hp
-    · rw [hkd]; simp [chg, chgP, decP, hp]      -- 196
+    · room0 hp
+    · rw [hkd]; simp [chg, chgP, decP, hp]      -- 197
   · step_simp hp prog_eq
     have hx := (h.cpu k).pl4 (by omega)
     have hm : (s.cpu k).l "f" ∈ heldF (s.cpu k) := mem_f (by omega)
     refine Inv.dirtyw h k _ _ 0 rfl hx (Or.inl hm) (by omega) (fun _ => rfl) (zp_dirty_zero h _) ?_ ?_ ?_
     · (ecl hp) <;> first | (exact pp_dirty_zero (c_zz ‹_›)) | ((intro hh3; exact tc_set_other (by decide) (by decide) (c_P1 ‹_› hh3)))
     · hF0 hp
-    · hC0 hp      -- 197
+    · hC0 hp      -- 198
   · step_simp hp prog_eq
     have hx := (h.cpu k).pl4 (by omega)
     have hm : (s.cpu k).l "f" ∈ heldF (s.cpu k) := mem_f (by omega)
@@ -335,8 +346,7 @@ theorem step_180 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 180 ≤ (s
     · intro f hf
       pulls hp
       hcore hp
-    · hC0 hp      -- 198
-  · mloc hp      -- 199
+    · hC0 hp      -- 199
   · omega
 
 end Files.TmpfsPages

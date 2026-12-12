@@ -34,13 +34,9 @@
  * of the call: the type ignored, MS_BIND and MS_MOVE beside it
  * ignored, MS_RDONLY beside the data's ro and rw.
  *
- * The remounts (PLAN.md, x-tmpfs-remount): a tmpfs remounted
- * read-only and back, the writer open that answers EBUSY (a reader
- * does not), the writing calls after it through ro_calls, and the
- * limits a remount changes: size= and nr_inodes= grown, removed (0)
- * and refused below what is used (EINVAL, as measured), the type
- * string ignored, uid=, gid= and mode= parsed and not applied, and
- * MS_RDONLY beside the data's ro and rw.
+ * A shrink (PEB-1196) down to the charged pages and names,
+ * including a hard link. A mixed refusal leaves both limits
+ * and the flags alone. Neither limit can be added over none.
  *
  * A line's calls are made in the order its arguments are written:
  * the tree's compiler (clang) evaluates them left to right, and both
@@ -786,13 +782,9 @@ static void remounts(void)
     describe();
     printf("t: remounts: size=2m grows %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, "size=2m")));
     describe();
-    /* A decided difference (syscall/ABI.md): this kernel raises a
-     * limit or leaves it, never lowers one (the chargers charge
-     * against the limit they read; PEB-1196); the reference kernel
-     * lowers it to what is used or above. The "d:" line is not
-     * compared; the mount is put back to 2m for the lines after. */
-    printf("d: remounts: a shrink to above the used (size=1500k) %s\n",
+    printf("t: remounts: a shrink to above the used (size=1500k) %s\n",
            res(mount(D, D, "tmpfs", MS_REMOUNT, "size=1500k")));
+    describe();
     printf("t: remounts: size=2m again %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, "size=2m")));
     describe();
     fd = open(D "/more", O_WRONLY | O_CREAT, 0644);
@@ -858,6 +850,47 @@ static void remounts(void)
     printf("t: remounts: umount %s\n", res(umount2(D, 0)));
 }
 
+static void resize(unsigned long flags, const char *opts)
+{
+    int r = mount(D, D, "tmpfs", MS_REMOUNT | flags, opts);
+    printf("t: remount %s%s -> %s\n", flags ? "ro " : "", opts, res(r));
+    describe();
+}
+
+static void shrinking(void)
+{
+    static char two[8192];
+    int r = mount("tmpfs", D, "tmpfs", 0, "size=64k,nr_inodes=10");
+    printf("t: shrink mount %s\n", res(r));
+    if (r)
+        return;
+    int fd = open(D "/f", O_CREAT | O_WRONLY, 0644);
+    printf("t: two pages %ld\n", (long)write(fd, two, sizeof two));
+    close(fd);
+    printf("t: extra name %s\n", res(link(D "/f", D "/link")));
+    describe();
+    resize(0, "size=16k");
+    resize(0, "size=8k");
+    resize(0, "size=4k");
+    resize(0, "nr_inodes=5");
+    resize(0, "nr_inodes=3");
+    resize(0, "nr_inodes=2");
+    fd = open(D "/f", O_WRONLY | O_APPEND);
+    printf("t: third page %s\n", res(write(fd, "!", 1)));
+    close(fd);
+    printf("t: fourth name %s\n", res(link(D "/f", D "/more")));
+    resize(0, "size=64k,nr_inodes=10");
+    resize(MS_RDONLY, "size=8k,nr_inodes=2");
+    resize(MS_RDONLY, "size=4k,nr_inodes=3");
+    resize(0, "size=128k,nr_inodes=2");
+    resize(0, "size=4k,nr_inodes=20");
+    resize(0, "nr_blocks=2,nr_inodes=3");
+    resize(0, "size=0,nr_inodes=0");
+    resize(0, "size=64k");
+    resize(0, "nr_inodes=10");
+    printf("t: shrink umount %s\n", res(umount2(D, 0)));
+}
+
 static void percents(void)
 {
     long b100 = blocks_of("size=100%"), b50 = blocks_of("size=50%"), b10 = blocks_of("size=10%");
@@ -899,6 +932,7 @@ int main(void)
     targets();
     rdonly();
     remounts();
+    shrinking();
     printf("t: done\n");
     fflush(stdout);
     for (;;)

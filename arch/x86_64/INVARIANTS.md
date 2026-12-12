@@ -2711,8 +2711,7 @@ establishes is taken as an axiom by everything that runs after it.
     the caller's buffer and inside one frame; a write past
     TMPFS_FILE_MAX is EFBIG. The mount's root is made with the
     mount's reference and inode 1, its limit half of frame_count;
-    statfs reads the limit and, with no lock, one instant's charge
-    (w2c).
+    statfs samples room and the limit separately (PEB-1196).
     The options, the node count and the unmount (PLAN.md, w2g).
     tmpfs_args_of hands the emitted tmpfs_opts_parse the string and
     the length its caller gives (a string's strlen, which the
@@ -2728,7 +2727,7 @@ establishes is taken as an axiom by everything that runs after it.
     other source), and a limit of 0 is none: `limit` is then
     frame_count, which `used` cannot reach before the reserve, and
     statfs answers 0 for the blocks. A node is charged to the
-    mount's `charged` by compare-and-swap below `nlimit` (none at 0),
+    mount's `charged` under the name lock below `nlimit` (none at 0),
     and counted in its `nodes`, before it is allocated (since w2f a
     hard link's name is charged too, below), and given back by its
     release before the
@@ -2877,7 +2876,7 @@ establishes is taken as an axiom by everything that runs after it.
     names (above), so a node of several names is one node to it;
     unmount frees a file at its last record (its nlink counted down,
     nothing else reaching the mount) and panics where `charged` is
-    not 0 too. statfs's free nodes are `nlimit` less `charged`.
+    not 0 too. statfs's free nodes are `nlimit` less `charged`, floored at zero.
     calls.c: vfs_path2_in hands copy_in_str the chunk buffer and
     EXEC_STR_MAX (E2BIG answered ENAMETOOLONG); sys_linkat and
     sys_symlinkat read link's old path and symlink's text there and
@@ -2936,27 +2935,24 @@ establishes is taken as an axiom by everything that runs after it.
     rdonly word under the mount lock, and for a mount becoming
     read-only stores the word with an exchange and reads the writer
     open's count after it, EBUSY with the word put back on a count not
-    zero, before a limit the remount would lower is refused EINVAL
-    with nothing changed. A limit is raised or left, never lowered:
-    the chargers read the limit once and charge against that reading
-    (files/tmpfs_pages.lean's charge, whose theorem charge_le has the
-    model's limit fixed — no step of the program writes it — and
-    files/tmpfs.c's name_charge), so a lowering beside a charge could
-    leave used above limit, which the theorem forbids and statfs's
-    subtraction wraps; a raise preserves used ≤ limit, for a charger
-    holding a stale smaller limit charges against it and so charges
-    less than the new limit allows, and one reading the new limit
-    charges against it; the sound shrink — the charger re-reading the
-    limit after its swap and undoing — is a change to the proved page
-    program, PEB-1196. The limits and the flags are plain stores under
-    the lock, as at the mount's making, the limit before the word
-    (bnone) that says whether statfs reads it. statfs reads the counts
-    first and each limit word once after them (tmpfs_statfs): a
-    remount raises a limit or leaves it and removes an nr_inodes limit
-    to none, so a count read before the limit is at or below every
-    later reading of it and no subtraction wraps; a statfs beside a
-    remount may pair a count with either limit, the older or the
-    newer, but never a wrapped one. The count is struct tmpfs's
+    zero, before checking either limit. EINVAL also restores the word.
+    Trusted for PEB-1196 (files/tmpfs.c). At mount used is zero,
+    room equals limit, the root alone is charged and bnone selects
+    frame_count for a missing page limit. After publication the
+    emitted page program alone changes used, room and limit.
+    tmpfs_remount serializes with mount_lock, rejects a finite limit
+    over none and holds the name lock across the charged test and
+    commit for nr_inodes. Every later name_charge holds the same
+    lock through its add. Concurrent returns only subtract. The
+    caller passes tmpfs_resize a goal no larger than TMPFS_OPT_MAX,
+    including removal to frame_count (bounds above). The private
+    balance plus goal thus fits uint64_t. Resize is last to fail,
+    restoring all room taken and leaving limit alone on EINVAL.
+    Only success commits bnone, nlimit and stflags. At teardown
+    tmpfs_unmount also checks room equals limit. tmpfs_statfs reads
+    each word once, caps free blocks at the sampled total and
+    subtracts charged only where it fits. The arithmetic is
+    statfs_bounds, the use of it here is read. The writer count is
     `wopen`, moved by locked adds and subtracts only: raised at
     tmpfs_open, which reads the word after the raise and answers EROFS
     giving the unit back on it (the protocol of files/INVARIANTS.md,

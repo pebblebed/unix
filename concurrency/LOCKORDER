@@ -397,7 +397,7 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             boot (files/mtabd.c,
                                             mount_lock in files/vfs.c),
                                             and for a tmpfs's remount
-                                            its rdonly word (files/
+                                            its flags and limits (files/
                                             tmpfs.c, trusted): a
                                             walk's crossing of a
                                             mount (two loads and a
@@ -408,12 +408,17 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             (two tests, the
                                             filesystem's busy answer
                                             and three exchanges), a
-                                            tmpfs's remount (the word
-                                            read under the lock, stored
-                                            and the writer open's count
-                                            read by exchange, files/
+                                            tmpfs's remount (test the
+                                            writer count after sealing,
+                                            validate limits and commit
+                                            or undo, constant work plus
+                                            at most two loads and
+                                            TMPFS_RESIZE_TRIES + 3
+                                            locked operations for
+                                            tmpfs_resize, files/
                                             INVARIANTS.md, "A tmpfs's
-                                            remount"); the
+                                            remount"). A remount with
+                                            nr_inodes takes tmpfs. The
                                             busy answer may take a
                                             lock of its filesystem's
                                             that ranks after this one
@@ -479,9 +484,13 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             tmpfs_held_busy: two
                                             loads, no
                                             walk since x-tmpfs-busy).
-                                            So every section of it is
-                                            a directory's one search
-                                            or less. The teardown
+                                            Also taken by name_charge
+                                            (two loads and at most one
+                                            add), and under mount from
+                                            the nr_inodes check through
+                                            the bounded resize and
+                                            commit or undo above. No
+                                            walk in either. The teardown
                                             after a not-busy answer
                                             (tmpfs_unmount) frees
                                             every node of the mount,

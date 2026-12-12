@@ -1484,15 +1484,13 @@ TMPFS_SLOTS pages): EFBIG past it. The mount's `used` counts the
 frames of bytes in its files' indexes and never passes `limit`
 (size= in pages; half of memory's frames by default, as Linux's;
 all of them for size=0, which statfs reports as no limit): ENOSPC
-there. `limit` is written at the mount and only raised by a remount
-under the mount lock ("A tmpfs's remount", below; the chargers
-charge against the limit they read, so a lowering could leave `used`
-above `limit` — PEB-1196 files the sound shrink). Its `nodes`
-counts the nodes made and not released, the root among them, and
-never passes `nlimit` (nr_inodes; the same default; none at 0),
-which a remount removes or raises as it raises `limit`: a create or
-mkdir there is ENOSPC, but for a name that
-is there, which is answered as the reference kernel's lookup
+when room runs out. A remount may change the limit in either
+direction ("A tmpfs's remount", below). Its `nodes` counts the nodes
+made and not released, the root among them. Its `charged` counts
+these and the extra names of hard links, including reservations.
+It never passes a finite `nlimit` (nr_inodes, the same default,
+none at 0). At that limit a create or mkdir answers ENOSPC except
+for a name already there, answered as the reference kernel's lookup
 answers it before its charge (files/tmpfs.c, node_charge); a frame
 that cannot be had, or the free frames at m5's reserve
 (USER_FRAME_RESERVE, vm/space.h, the same racy read as a program's
@@ -1559,38 +1557,73 @@ beside MS_REMOUNT with it (measured). The data is read by the same
 emitted parser and the same arithmetic as a mount's
 (tmpfs_args_of's body, tmpfs_args_fill): size= and nr_inodes= taken
 — an option the data does not give keeps the mount's limit, as the
-reference kernel's remount keeps what the data does not name; a
-limit is raised or left, never lowered (the chargers charge against
-the limit they read — files/tmpfs_pages.lean's charge and its
-charge_le, files/tmpfs.c's name_charge — and a lowering beside a
-charge can leave used above limit, which statfs's subtraction would
-wrap; the sound shrink, the charger re-reading the limit and undoing,
-is a change to the proved page program, PEB-1196): a new limit below
-the stored one is EINVAL with nothing changed, the read-only word
-with it (measured of the reference kernel's own refusals: the flags
-and the blocks are the ones before), a limit equal to the stored one
-is taken; a size of 0 raises to no limit and is taken unless that is
-below the stored limit — only after a limit above memory's frames,
-which is refused as a lowering is; an nr_inodes of 0 removes a limit
-and is taken, and a limit added over none is refused as a lowering is
-(a charger that read none would charge past it; the reference kernel
-refuses it too, measured: EINVAL). The reference kernel lowers a limit
-to what is used or above; that is a decided difference
-(syscall/ABI.md; the judge's "d:" lines).
+reference kernel's remount keeps what the data does not name.
+Either limit can shrink to the charge, including equality. Below
+that, or adding a finite limit over none, the answer is EINVAL.
+Zero removes a limit. These are the measured answers on Linux,
+including a hard link, and a failure leaves both limits and the
+flags as they were (PEB-1196, user/t_tmpmount.c).
 uid=, gid= and mode= are parsed and not applied (measured:
 the root keeps its mode and owner); the flag words as at a mount's,
 MS_RDONLY beside the data's ro and rw (rw in the data does not undo
 MS_RDONLY, as at a mount's). statfs then answers the new f_flags and
-limits. statfs reads these words with no lock, the counts first and
-each limit word once after them (files/tmpfs.c's tmpfs_statfs): a
-remount raises a limit or leaves it and removes an nr_inodes limit to
-none, so a count read before the limit is at or below every later
-reading of it and no subtraction wraps; a statfs beside a remount may
-pair a count with either limit — the older or the newer — and reports
-a number from one instant of the two, but never a wrapped one. (The
-shape that did wrap was reading nlimit twice, the test and then ffree:
-a removal between the two reported 0 - nodes; the single reading
-closes it.)
+limits.
+
+Page capacity (emitted). At publication used is zero and room is
+limit. The only subsequent writes to these three words are in
+tmpfs_pages.c. A charge takes one from room by CAS, then adds to
+used. A return decrements used by CAS, then adds to room. A
+shrinking tmpfs_resize must first take the difference from room.
+Its CAS and the charger's CAS compete on the same word. If both
+saw the last unit only one can take it, even on x86-TSO. A return
+between them can let both succeed because it supplies another
+unit. All changes are locked operations, including the exchange
+and the adds, so none wait in a store buffer. No page charge or
+return takes mount_lock.
+
+After TMPFS_RESIZE_TRIES losses, if the last CAS still saw enough,
+the resizer exchanges room for zero. It can now fail for lack of
+room, or a writer can see zero even if there will be a surplus.
+To publish, CAS the old limit to the goal only if the goal plus
+the amount taken covers the old limit. Return the excess by locked
+addition, including the entire increase on growth. On refusal or
+lost publication CAS, add back everything taken. Addition preserves
+concurrent returns. The page step takes at most two loads and
+TMPFS_RESIZE_TRIES + 3 locked operations. The model allows racing
+resizers. With mount_lock no other resize can defeat publication.
+
+Trusted caller (files/tmpfs.c). Serialize remounts with mount_lock.
+Check the writer count first for a new read-only seal. For an
+nr_inodes request also take the name lock, in that order, through
+commit or refusal. The root has the first charge before publication.
+After publication every addition to charged (node or extra name)
+tests nlimit and adds under this same name lock. A return subtracts
+atomically and can only reduce the count. Thus validating a finite
+new nlimit against charged is sufficient up to the exchange that
+sets it. No allocation or node lock in either new section.
+
+Check both restrictions on adding over none and the name limit
+before calling tmpfs_resize, the last fallible step. On EINVAL it
+has kept the previous limit and returned its entire reservation.
+Undo a provisional read-only seal on failure. On success publish
+the requested bnone and nlimit and the new flags. No failed
+request commits even one option. Without a size limit bnone is
+set and the same accounting uses frame_count, both at creation
+and on removal, even from a higher finite limit. The parser and
+tmpfs_args_fill keep each goal and initial limit within
+TMPFS_OPT_MAX (including percentages under the frame_count bound
+in arch/x86_64/INVARIANTS.md). So even take + goal fits a word.
+The proof uses natural numbers. These C bounds, the locks, the
+answer protocol and the name invariant are trusted.
+
+tmpfs_statfs samples each word once without the locks. For a
+finite block count it reports min(room, limit) free and available,
+so a reservation already looks used. For finite nlimit it subtracts
+charged only when charged fits, otherwise reporting zero free.
+Both totals and free counts are zero for a missing limit. Samples
+can span changes. statfs_bounds proves the arithmetic for arbitrary
+samples, including those from different instants. The C reads and
+their use of that arithmetic are trusted.
 
 The guarantee, and the protocol that keeps it. Once a remount to
 read-only has returned 0, no file on the mount is open for writing
@@ -1614,7 +1647,7 @@ store buffer and both sides could miss each other):
     add, then the mount's rdonly word is read; on the word the unit
     is given back with a locked subtract and the open is refused
     EROFS. The spurious EROFS of an open racing a remount that then
-    answers EBUSY, and of a remount answering EBUSY over opens that
+    answers EBUSY or EINVAL, and of a remount answering EBUSY over opens that
     then end in EROFS, are the honest residue of the protocol;
   a remount read-only (tmpfs_remount, under the mount lock, which
     serialises remounts): the word as it is, read under the lock (a
@@ -1660,18 +1693,15 @@ remount reading the count before it stores the word, the release
 that does not give the unit back, and the word read before the lock
 (the bug found 2026-12-10 and mended in tmpfs_remount: a remount
 that read the word as read-write, waited for a remount that sealed,
-and re-sealed or unsealed behind it). It runs the chargers, the
-limits and a statfs reader beside the protocol, checking at every
-instant that used never passes limit, that charged never passes
-nlimit while nlimit is not 0, and that no statfs subtraction goes
-below zero: the raise-only remount and the statfs that reads each
-limit word once break nothing; the lowering remount — the shape of
-989c20d8, a limit lowered to what is used or above — is the fifth
-named mutant (seed 7: charged 24 passed nlimit 23), and the statfs
-that reads nlimit three times, the test and then the ffree, a removal
-between the two reporting 0 - nodes, is the sixth (seed 8: statfs
-ffree below zero, nlimit 0 - nodes 7). Six mutants in all;
-`make -C files check` runs each and names the seed it is caught on.
+and re-sealed or unsealed behind it). The simulator keeps a
+successful open counted from its read but makes it available to
+close only after its answer (seed 10621).
+A separate interleaving test runs page and name charges, returns,
+resizes and statfs, checking both bounds and capacity at every
+step. Eight mutants cover the stale page charge (6 over 5), either
+omitted name lock, partial commit, overwriting a concurrent return,
+and three unsafe statfs readers. `make -C files check` runs both
+tests and all twelve mutants.
 
 The attributes (PLAN.md, w2c; files/tmpfs.c, trusted). A node has
 three times (CLOCK_REALTIME at tick resolution T, proc/proc.h's
@@ -1779,9 +1809,8 @@ record_once, a record in a CPU's hand is in no other's, not listed
 and not free; freed_unnamed, at count zero nothing is kept
 elsewhere, no record names the vnode and no CPU holds it.
 Guarantees, of files/tmpfs_pages.lean's program (find, make, detach,
-the freeing of a detached index, and w2c's zeroing of a page's tail
-and cut of the pages at and past one, under each node's lock by its
-specification; a test over any node, any page and any order, with
+zero and cut under each node's lock by its specification, free and
+resize outside it, a test over any node, any page and any order, with
 the bytes a write copies and the size it stores as files/tmpfs.c
 has them, and a truncation to any size), likewise, and of x86-TSO
 runs: node_mutex; frame_once and its
@@ -1789,7 +1818,12 @@ cases, a frame is in at most one place, one slot of one index or
 one node's root word or one CPU's hand; index_kinds, a root's slots
 hold index frames and an index frame's hold frames of bytes;
 charge_is and charge_pages, the mount's `used` is the frames of
-bytes in slots and in hands, and charge_le, never past the limit;
+bytes and charges in flight. capacity and capacity_tso give
+`used + room + cpuSum cpu heldRoom = limit` at every step, counting
+reservations, pending returns and resizers' private balances.
+Hence charge_le and charge_le_tso even during a resize.
+resize_reachable exhibits a TSO run from zero through growth to
+two, a page made, then a shrink to one. The other guarantees are
 find_in_index, the frame a find answers is the one in the page's
 slot at that instant; detach_empty, after a detach the node has no
 index; free_clean, the freeing of a detached index leaves no frame
@@ -1805,7 +1839,7 @@ store keeps zero_past; freed_back, once the cut's tree is freed the
 CPU holds no frame, so by frame_once every frame wholly past the
 size is back with the allocator unless an index or a hand has it
 again. The simulator (files/tmpfs_pages_sim.py) has the bytes
-themselves and eight mutants, the zeroing left out among them. With freed_unnamed this is tmpfs_freed of the
+themselves and ten mutants, the zeroing left out among them. With freed_unnamed this is tmpfs_freed of the
 survey for one level: a node's frames and record go back exactly
 when no directory names it and nothing references it, and until
 then every frame of it is owned and in its index. The two halves
@@ -1832,7 +1866,8 @@ tmpfs_prims.h's contracts (a name compared and copied whole; a new
 frame zeros, its owner the tag asked; a frame freed is the
 caller's alone); a record is kmalloc'd before the section and freed
 after it by the one caller that holds it; no other code writes a
-directory's words, a record's, a node's root or a mount's `used`;
+directory's words, a record's, a node's root or a published mount's
+`used`, `room` or `limit`;
 the arithmetic from a byte range to pages and from a count to runs
 of one page (tmpfs_read, tmpfs_write), and that a file's size is
 written under its node's lock; that the core holds that lock around

@@ -7,7 +7,7 @@ import concurrency.adaptive_spec
 # files/tmpfs_pages.lean
 
 A tmpfs file's pages (PLAN.md, w2b and w2c; doc/tmpfs-survey.md,
-section 3): the program. Six functions, emitted as
+section 3): the program. Seven functions, emitted as
 files/tmpfs_pages.c, over a two-level sparse index of frames.
 
 ## The design
@@ -20,14 +20,16 @@ files/tmpfs_pages.c, over a two-level sparse index of frames.
   a hole, which reads as zeros (files/tmpfs.c). TMPFS_SLOTS squared
   pages is the most a file holds (TMPFS_FILE_MAX bytes).
 * The node's data lock (concurrency/LOCKORDER, class tmpfs) is held
-  by the caller around every function but `tmpfs_tree_free`
+  by the caller around every function but `tmpfs_tree_free` and `tmpfs_resize`
   (files/tmpfs.c takes it for one whole read, write or truncation
   of the file); every store to the node's `root`
   and to a slot of a frame of its index is an exchange made under it.
-* A page's frame is charged to the mount before it is taken: `used`,
-  the mount's count of page frames, moves by compare-and-swap from a
-  value below `limit` (size=), so it never passes the limit, and a
-  frame that cannot be had gives the charge back. The index's own
+* A page takes a unit from `room` by compare-and-swap before raising
+  `used`. A return takes down `used` before adding the unit back.
+  A shrinking remount competes for room on that same word. A growing
+  one publishes the higher limit before giving out the difference.
+  So `used` never exceeds the published limit, even in the middle of
+  any of these transfers. The index's own
   frames are not charged (the reference kernel charges pages only).
 * A truncation to nothing takes the whole index out of the node in
   one exchange under the lock (`tmpfs_index_detach`) and frees it
@@ -74,6 +76,10 @@ to its end zeroed, where the page has a frame.
 out of the index; `w` the tree of the leaves wholly past, NULL with
 none.
 
+`r = tmpfs_resize(tf, goal)`: set the page limit to goal, or report
+ERR(EINVAL) and give back all capacity reserved by this call. The C
+caller serializes remounts. The model allows even concurrent resizes.
+
 ## The model
 
 A frame is a number 1..NF and 0 is NULL; `fown` is the frame
@@ -100,7 +106,8 @@ raised to their end first, then the frame's ghost bound); detaches
 the node's index under it, or truncates the file to any size (the
 size shrinks: the zeroing, the cut, the size; it grows: the size
 alone), and frees the tree taken out after the release. The lock is
-taken through its specification (concurrency/adaptive_spec.lean). No
+taken through its specification (concurrency/adaptive_spec.lean).
+Between operations each CPU may also resize the mount. No
 plain store.
 -/
 
@@ -125,6 +132,7 @@ def slotOf (f i : Expr) : Ref := Ref.at "slot" (.add (.mul f SLOTS) i)
 def fownOf (f : Expr) : Ref := Ref.at "fown" f
 def fkindOf (f : Expr) : Ref := Ref.at "fkind" f
 def usedOf (tf : Expr) : Ref := Ref.at "used" tf
+def roomOf (tf : Expr) : Ref := Ref.at "room" tf
 def limitOf (tf : Expr) : Ref := Ref.at "limit" tf
 def psizeOf (n : Expr) : Ref := Ref.at "psize" n
 def fdirtyOf (f : Expr) : Ref := Ref.at "fdirty" f
@@ -160,13 +168,14 @@ def note (x : String) (k : Nat) : Stmt := .ghost (.xchg "_" (fkindOf (v x)) (.li
 
 /-- One page charged to the mount, or `r` ERR(ENOSPC) at the limit. -/
 def charge : Stmt := seqs [
-  .load "u" (usedOf (v "tf")),
-  .load "lim" (limitOf (v "tf")),
+  .load "u" (roomOf (v "tf")),
   .assign "ok" (.lit 0),
   .«while» (.and (.eq (v "ok") (.lit 0)) (.eq (v "r") (.lit 0)))
-    (.ite (.lt (v "u") (v "lim"))
-      (seqs [.cas "c" (usedOf (v "tf")) (v "u") (.add (v "u") (.lit 1)),
-             .ite (.eq (v "c") (v "u")) (.assign "ok" (.lit 1)) (.assign "u" (v "c"))])
+    (.ite (.lt (.lit 0) (v "u"))
+      (seqs [.cas "c" (roomOf (v "tf")) (v "u") (.sub (v "u") (.lit 1)),
+             .ite (.eq (v "c") (v "u"))
+               (.seq (.fetchAdd "_" (usedOf (v "tf")) (.lit 1)) (.assign "ok" (.lit 1)))
+               (.assign "u" (v "c"))])
       (.assign "r" errENOSPC))]
 
 /-- One page's charge given back. -/
@@ -174,7 +183,45 @@ def uncharge : Stmt := seqs [
   .load "u" (usedOf (v "tf")),
   .cas "c" (usedOf (v "tf")) (v "u") (.sub (v "u") (.lit 1)),
   .«while» (.ne (v "c") (v "u"))
-    (.seq (.assign "u" (v "c")) (.cas "c" (usedOf (v "tf")) (v "u") (.sub (v "u") (.lit 1))))]
+    (.seq (.assign "u" (v "c")) (.cas "c" (usedOf (v "tf")) (v "u") (.sub (v "u") (.lit 1)))),
+  .fetchAdd "_" (roomOf (v "tf")) (.lit 1)]
+
+def resizeTries : Expr := .sym "TMPFS_RESIZE_TRIES" 8
+
+/-- Withdraw the difference before shrinking. A failed CAS also
+samples room, including on the last try. On persistent contention
+take the balance once, possibly too little, and repay by addition
+so a concurrent free is kept. A losing publication repays everything.
+The test of take + goal also guards the subtraction after success. -/
+def resizeS : Stmt :=
+  let enough := Cond.or (.lt (v "need") (v "avail")) (.eq (v "need") (v "avail"))
+  let retry := Cond.and (.eq (v "take") (.lit 0)) enough
+  let total := Expr.add (v "take") (v "goal")
+  seqs [
+    .load "prior" (limitOf (v "tf")),
+    .assign "take" (.lit 0),
+    .ite (.lt (v "goal") (v "prior"))
+      (seqs [
+        .assign "need" (.sub (v "prior") (v "goal")),
+        .load "avail" (roomOf (v "tf")),
+        .assign "tries" (.lit 0),
+        .«while» (.and retry (.lt (v "tries") resizeTries)) (seqs [
+          .cas "seen" (roomOf (v "tf")) (v "avail") (.sub (v "avail") (v "need")),
+          .ite (.eq (v "seen") (v "avail"))
+            (.assign "take" (v "need"))
+            (.assign "avail" (v "seen")),
+          .assign "tries" (.add (v "tries") (.lit 1))]),
+        .ite retry (.xchg "take" (roomOf (v "tf")) (.lit 0)) .skip])
+      .skip,
+    .assign "r" (.sym "ERR(EINVAL)" (2 ^ 64 - 22)),
+    .ite (.or (.lt (v "prior") total) (.eq (v "prior") total))
+      (seqs [
+        .cas "seen" (limitOf (v "tf")) (v "prior") (v "goal"),
+        .ite (.eq (v "seen") (v "prior"))
+          (.seq (.assign "take" (.sub total (v "prior"))) (.assign "r" (.lit 0)))
+          .skip])
+      .skip,
+    .ite (.ne (v "take") (.lit 0)) (.fetchAdd "_" (roomOf (v "tf")) (v "take")) .skip]
 
 /-- `f = tmpfs_page_find(n, hi, lo)`. -/
 def findS : Stmt := seqs [
@@ -393,7 +440,10 @@ def test (acq rel : Stmt) : Stmt :=
     .choose "hi" (.lit 514),
     .choose "lo" (.lit 514),
     .assign "tf" (.lit 0),
-    opChain 0 (ops acq rel)]))
+    opChain 0 (ops acq rel),
+    .choose "resize" (.lit 2),
+    .ite (.ne (v "resize") (.lit 0))
+      (.seq (.choose "goal" (.lit (2 ^ 64))) (.call "r = tmpfs_resize(tf, goal)" resizeS)) .skip]))
 
 /-- The program the invariant is proved of: the lock's
 specification for its bodies. -/
@@ -404,7 +454,7 @@ theorem prog_eq : prog =
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 277,   -- 2
+      .br .tt 314,   -- 2
       .choose "op" (.lit 3),   -- 3
       .choose "n" (.lit 2),   -- 4
       .assign "n" (.add (.var "n") (.lit 1)),   -- 5
@@ -432,8 +482,8 @@ theorem prog_eq : prog =
       .jmp 28,   -- 27
       .jmp 29,   -- 28
       .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 29
-      .jmp 276,   -- 30
-      .br (.eq (.var "op") (.lit 1)) 134,   -- 31
+      .jmp 280,   -- 30
+      .br (.eq (.var "op") (.lit 1)) 135,   -- 31
       .assign "l" (.var "n"),   -- 32
       .assign "me" .cpu,   -- 33
       .load "self" (Ref.at "current" (.var "me")),   -- 34
@@ -443,7 +493,7 @@ theorem prog_eq : prog =
       .jmp 41,   -- 38
       .jmp 40,   -- 39
       .jmp 35,   -- 40
-      .br (.and (.lt (.var "hi") (.sym "TMPFS_SLOTS" 512)) (.lt (.var "lo") (.sym "TMPFS_SLOTS" 512))) 114,   -- 41
+      .br (.and (.lt (.var "hi") (.sym "TMPFS_SLOTS" 512)) (.lt (.var "lo") (.sym "TMPFS_SLOTS" 512))) 115,   -- 41
       .assign "r" (.lit 0),   -- 42
       .load "rt" (Ref.at "proot" (.var "n")),   -- 43
       .br (.eq (.var "rt") (.sym "NULL" 0)) 58,   -- 44
@@ -460,7 +510,7 @@ theorem prog_eq : prog =
       .xchg "_" (Ref.at "fkind" (.var "rt")) (.lit 1),   -- 55
       .xchg "_" (Ref.at "proot" (.var "n")) (.var "rt"),   -- 56
       .jmp 58,   -- 57
-      .br (.eq (.var "r") (.lit 0)) 113,   -- 58
+      .br (.eq (.var "r") (.lit 0)) 114,   -- 58
       .load "lf" (Ref.at "slot" (.add (.mul (.var "rt") (.sym "TMPFS_SLOTS" 512)) (.var "hi"))),   -- 59
       .br (.eq (.var "lf") (.sym "NULL" 0)) 74,   -- 60
       .choose "lf" (.lit 5),   -- 61
@@ -476,23 +526,23 @@ theorem prog_eq : prog =
       .xchg "_" (Ref.at "fkind" (.var "lf")) (.lit 2),   -- 71
       .xchg "_" (Ref.at "slot" (.add (.mul (.var "rt") (.sym "TMPFS_SLOTS" 512)) (.var "hi"))) (.var "lf"),   -- 72
       .jmp 74,   -- 73
-      .br (.eq (.var "r") (.lit 0)) 112,   -- 74
+      .br (.eq (.var "r") (.lit 0)) 113,   -- 74
       .load "f" (Ref.at "slot" (.add (.mul (.var "lf") (.sym "TMPFS_SLOTS" 512)) (.var "lo"))),   -- 75
-      .br (.eq (.var "f") (.sym "NULL" 0)) 111,   -- 76
-      .load "u" (Ref.at "used" (.var "tf")),   -- 77
-      .load "lim" (Ref.at "limit" (.var "tf")),   -- 78
-      .assign "ok" (.lit 0),   -- 79
-      .br (.and (.eq (.var "ok") (.lit 0)) (.eq (.var "r") (.lit 0))) 90,   -- 80
-      .br (.lt (.var "u") (.var "lim")) 88,   -- 81
-      .cas "c" (Ref.at "used" (.var "tf")) (.var "u") (.add (.var "u") (.lit 1)),   -- 82
-      .br (.eq (.var "c") (.var "u")) 86,   -- 83
+      .br (.eq (.var "f") (.sym "NULL" 0)) 112,   -- 76
+      .load "u" (Ref.at "room" (.var "tf")),   -- 77
+      .assign "ok" (.lit 0),   -- 78
+      .br (.and (.eq (.var "ok") (.lit 0)) (.eq (.var "r") (.lit 0))) 90,   -- 79
+      .br (.lt (.lit 0) (.var "u")) 88,   -- 80
+      .cas "c" (Ref.at "room" (.var "tf")) (.var "u") (.sub (.var "u") (.lit 1)),   -- 81
+      .br (.eq (.var "c") (.var "u")) 86,   -- 82
+      .fetchAdd "_" (Ref.at "used" (.var "tf")) (.lit 1),   -- 83
       .assign "ok" (.lit 1),   -- 84
       .jmp 87,   -- 85
       .assign "u" (.var "c"),   -- 86
       .jmp 89,   -- 87
       .assign "r" (.sym "ERR(ENOSPC)" 18446744073709551588),   -- 88
-      .jmp 80,   -- 89
-      .br (.eq (.var "r") (.lit 0)) 110,   -- 90
+      .jmp 79,   -- 89
+      .br (.eq (.var "r") (.lit 0)) 111,   -- 90
       .choose "f" (.lit 5),   -- 91
       .br (.ne (.var "f") (.sym "NULL" 0)) 98,   -- 92
       .cas "ok" (Ref.at "fown" (.var "f")) (.lit 0) (.lit 1),   -- 93
@@ -500,185 +550,222 @@ theorem prog_eq : prog =
       .assign "f" (.sym "NULL" 0),   -- 95
       .jmp 97,   -- 96
       .jmp 98,   -- 97
-      .br (.eq (.var "f") (.sym "NULL" 0)) 107,   -- 98
+      .br (.eq (.var "f") (.sym "NULL" 0)) 108,   -- 98
       .load "u" (Ref.at "used" (.var "tf")),   -- 99
       .cas "c" (Ref.at "used" (.var "tf")) (.var "u") (.sub (.var "u") (.lit 1)),   -- 100
       .br (.ne (.var "c") (.var "u")) 105,   -- 101
       .assign "u" (.var "c"),   -- 102
       .cas "c" (Ref.at "used" (.var "tf")) (.var "u") (.sub (.var "u") (.lit 1)),   -- 103
       .jmp 101,   -- 104
-      .assign "r" (.sym "ERR(ENOMEM)" 18446744073709551604),   -- 105
-      .jmp 109,   -- 106
-      .xchg "_" (Ref.at "fkind" (.var "f")) (.lit 3),   -- 107
-      .xchg "_" (Ref.at "slot" (.add (.mul (.var "lf") (.sym "TMPFS_SLOTS" 512)) (.var "lo"))) (.var "f"),   -- 108
-      .jmp 110,   -- 109
+      .fetchAdd "_" (Ref.at "room" (.var "tf")) (.lit 1),   -- 105
+      .assign "r" (.sym "ERR(ENOMEM)" 18446744073709551604),   -- 106
+      .jmp 110,   -- 107
+      .xchg "_" (Ref.at "fkind" (.var "f")) (.lit 3),   -- 108
+      .xchg "_" (Ref.at "slot" (.add (.mul (.var "lf") (.sym "TMPFS_SLOTS" 512)) (.var "lo"))) (.var "f"),   -- 109
       .jmp 111,   -- 110
       .jmp 112,   -- 111
       .jmp 113,   -- 112
-      .jmp 115,   -- 113
-      .assign "r" (.sym "ERR(EFBIG)" 18446744073709551589),   -- 114
-      .br (.eq (.var "r") (.lit 0)) 132,   -- 115
-      .load "f" (Ref.at "slot" (.add (.mul (.var "lf") (.sym "TMPFS_SLOTS" 512)) (.var "lo"))),   -- 116
-      .choose "in" (.lit 4096),   -- 117
-      .choose "k" (.lit 4097),   -- 118
-      .br (.lt (.sub (.sym "FRAME_SIZE" 4096) (.var "in")) (.var "k")) 122,   -- 119
-      .assign "k" (.sub (.sym "FRAME_SIZE" 4096) (.var "in")),   -- 120
-      .jmp 122,   -- 121
-      .assign "e" (.add (.mul (.add (.mul (.var "hi") (.sym "TMPFS_SLOTS" 512)) (.var "lo")) (.sym "FRAME_SIZE" 4096)) (.add (.var "in") (.var "k"))),   -- 122
-      .load "sz" (Ref.at "psize" (.var "n")),   -- 123
-      .br (.lt (.var "sz") (.var "e")) 127,   -- 124
-      .xchg "_" (Ref.at "psize" (.var "n")) (.var "e"),   -- 125
-      .jmp 127,   -- 126
-      .load "d" (Ref.at "fdirty" (.var "f")),   -- 127
-      .br (.lt (.var "d") (.add (.var "in") (.var "k"))) 131,   -- 128
-      .xchg "_" (Ref.at "fdirty" (.var "f")) (.add (.var "in") (.var "k")),   -- 129
-      .jmp 131,   -- 130
+      .jmp 114,   -- 113
+      .jmp 116,   -- 114
+      .assign "r" (.sym "ERR(EFBIG)" 18446744073709551589),   -- 115
+      .br (.eq (.var "r") (.lit 0)) 133,   -- 116
+      .load "f" (Ref.at "slot" (.add (.mul (.var "lf") (.sym "TMPFS_SLOTS" 512)) (.var "lo"))),   -- 117
+      .choose "in" (.lit 4096),   -- 118
+      .choose "k" (.lit 4097),   -- 119
+      .br (.lt (.sub (.sym "FRAME_SIZE" 4096) (.var "in")) (.var "k")) 123,   -- 120
+      .assign "k" (.sub (.sym "FRAME_SIZE" 4096) (.var "in")),   -- 121
+      .jmp 123,   -- 122
+      .assign "e" (.add (.mul (.add (.mul (.var "hi") (.sym "TMPFS_SLOTS" 512)) (.var "lo")) (.sym "FRAME_SIZE" 4096)) (.add (.var "in") (.var "k"))),   -- 123
+      .load "sz" (Ref.at "psize" (.var "n")),   -- 124
+      .br (.lt (.var "sz") (.var "e")) 128,   -- 125
+      .xchg "_" (Ref.at "psize" (.var "n")) (.var "e"),   -- 126
+      .jmp 128,   -- 127
+      .load "d" (Ref.at "fdirty" (.var "f")),   -- 128
+      .br (.lt (.var "d") (.add (.var "in") (.var "k"))) 132,   -- 129
+      .xchg "_" (Ref.at "fdirty" (.var "f")) (.add (.var "in") (.var "k")),   -- 130
       .jmp 132,   -- 131
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 132
-      .jmp 276,   -- 133
-      .assign "l" (.var "n"),   -- 134
-      .assign "me" .cpu,   -- 135
-      .load "self" (Ref.at "current" (.var "me")),   -- 136
-      .br .tt 143,   -- 137
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 138
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 142,   -- 139
-      .jmp 143,   -- 140
-      .jmp 142,   -- 141
-      .jmp 137,   -- 142
-      .assign "rt" (.sym "NULL" 0),   -- 143
-      .choose "tr" (.lit 2),   -- 144
-      .br (.eq (.var "tr") (.lit 0)) 149,   -- 145
-      .xchg "rt" (Ref.at "proot" (.var "n")) (.sym "NULL" 0),   -- 146
-      .xchg "_" (Ref.at "psize" (.var "n")) (.lit 0),   -- 147
-      .jmp 244,   -- 148
-      .br (.lt (.var "lo") (.sym "TMPFS_SLOTS" 512)) 244,   -- 149
-      .choose "z" (.lit 4096),   -- 150
-      .assign "pg" (.add (.mul (.var "hi") (.sym "TMPFS_SLOTS" 512)) (.var "lo")),   -- 151
-      .br (.eq (.var "pg") (.lit 0)) 155,   -- 152
-      .assign "z" (.lit 0),   -- 153
-      .jmp 155,   -- 154
-      .br (.eq (.var "z") (.lit 0)) 158,   -- 155
-      .assign "ns" (.mul (.var "pg") (.sym "FRAME_SIZE" 4096)),   -- 156
-      .jmp 159,   -- 157
-      .assign "ns" (.add (.mul (.sub (.var "pg") (.lit 1)) (.sym "FRAME_SIZE" 4096)) (.var "z")),   -- 158
-      .load "sz" (Ref.at "psize" (.var "n")),   -- 159
-      .br (.lt (.var "ns") (.var "sz")) 242,   -- 160
-      .br (.ne (.var "z") (.lit 0)) 184,   -- 161
-      .assign "ph" (.var "hi"),   -- 162
-      .assign "pl" (.var "lo"),   -- 163
-      .br (.eq (.var "lo") (.lit 0)) 168,   -- 164
-      .assign "hi" (.sub (.var "hi") (.lit 1)),   -- 165
-      .assign "lo" (.sub (.sym "TMPFS_SLOTS" 512) (.lit 1)),   -- 166
-      .jmp 169,   -- 167
-      .assign "lo" (.sub (.var "lo") (.lit 1)),   -- 168
-      .br (.and (.lt (.var "hi") (.sym "TMPFS_SLOTS" 512)) (.lt (.var "lo") (.sym "TMPFS_SLOTS" 512))) 181,   -- 169
-      .load "rt" (Ref.at "proot" (.var "n")),   -- 170
-      .br (.ne (.var "rt") (.sym "NULL" 0)) 180,   -- 171
-      .load "lf" (Ref.at "slot" (.add (.mul (.var "rt") (.sym "TMPFS_SLOTS" 512)) (.var "hi"))),   -- 172
-      .br (.ne (.var "lf") (.sym "NULL" 0)) 179,   -- 173
-      .load "f" (Ref.at "slot" (.add (.mul (.var "lf") (.sym "TMPFS_SLOTS" 512)) (.var "lo"))),   -- 174
-      .br (.ne (.var "f") (.sym "NULL" 0)) 178,   -- 175
-      .xchg "_" (Ref.at "fdirty" (.var "f")) (.var "z"),   -- 176
-      .jmp 178,   -- 177
+      .jmp 133,   -- 132
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 133
+      .jmp 280,   -- 134
+      .assign "l" (.var "n"),   -- 135
+      .assign "me" .cpu,   -- 136
+      .load "self" (Ref.at "current" (.var "me")),   -- 137
+      .br .tt 144,   -- 138
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 139
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 143,   -- 140
+      .jmp 144,   -- 141
+      .jmp 143,   -- 142
+      .jmp 138,   -- 143
+      .assign "rt" (.sym "NULL" 0),   -- 144
+      .choose "tr" (.lit 2),   -- 145
+      .br (.eq (.var "tr") (.lit 0)) 150,   -- 146
+      .xchg "rt" (Ref.at "proot" (.var "n")) (.sym "NULL" 0),   -- 147
+      .xchg "_" (Ref.at "psize" (.var "n")) (.lit 0),   -- 148
+      .jmp 247,   -- 149
+      .br (.lt (.var "lo") (.sym "TMPFS_SLOTS" 512)) 247,   -- 150
+      .choose "z" (.lit 4096),   -- 151
+      .assign "pg" (.add (.mul (.var "hi") (.sym "TMPFS_SLOTS" 512)) (.var "lo")),   -- 152
+      .br (.eq (.var "pg") (.lit 0)) 156,   -- 153
+      .assign "z" (.lit 0),   -- 154
+      .jmp 156,   -- 155
+      .br (.eq (.var "z") (.lit 0)) 159,   -- 156
+      .assign "ns" (.mul (.var "pg") (.sym "FRAME_SIZE" 4096)),   -- 157
+      .jmp 160,   -- 158
+      .assign "ns" (.add (.mul (.sub (.var "pg") (.lit 1)) (.sym "FRAME_SIZE" 4096)) (.var "z")),   -- 159
+      .load "sz" (Ref.at "psize" (.var "n")),   -- 160
+      .br (.lt (.var "ns") (.var "sz")) 245,   -- 161
+      .br (.ne (.var "z") (.lit 0)) 185,   -- 162
+      .assign "ph" (.var "hi"),   -- 163
+      .assign "pl" (.var "lo"),   -- 164
+      .br (.eq (.var "lo") (.lit 0)) 169,   -- 165
+      .assign "hi" (.sub (.var "hi") (.lit 1)),   -- 166
+      .assign "lo" (.sub (.sym "TMPFS_SLOTS" 512) (.lit 1)),   -- 167
+      .jmp 170,   -- 168
+      .assign "lo" (.sub (.var "lo") (.lit 1)),   -- 169
+      .br (.and (.lt (.var "hi") (.sym "TMPFS_SLOTS" 512)) (.lt (.var "lo") (.sym "TMPFS_SLOTS" 512))) 182,   -- 170
+      .load "rt" (Ref.at "proot" (.var "n")),   -- 171
+      .br (.ne (.var "rt") (.sym "NULL" 0)) 181,   -- 172
+      .load "lf" (Ref.at "slot" (.add (.mul (.var "rt") (.sym "TMPFS_SLOTS" 512)) (.var "hi"))),   -- 173
+      .br (.ne (.var "lf") (.sym "NULL" 0)) 180,   -- 174
+      .load "f" (Ref.at "slot" (.add (.mul (.var "lf") (.sym "TMPFS_SLOTS" 512)) (.var "lo"))),   -- 175
+      .br (.ne (.var "f") (.sym "NULL" 0)) 179,   -- 176
+      .xchg "_" (Ref.at "fdirty" (.var "f")) (.var "z"),   -- 177
       .jmp 179,   -- 178
       .jmp 180,   -- 179
       .jmp 181,   -- 180
-      .assign "hi" (.var "ph"),   -- 181
-      .assign "lo" (.var "pl"),   -- 182
-      .jmp 184,   -- 183
-      .assign "w" (.sym "NULL" 0),   -- 184
-      .br (.and (.lt (.var "hi") (.sym "TMPFS_SLOTS" 512)) (.lt (.var "lo") (.sym "TMPFS_SLOTS" 512))) 240,   -- 185
-      .load "rt" (Ref.at "proot" (.var "n")),   -- 186
-      .br (.ne (.var "rt") (.sym "NULL" 0)) 239,   -- 187
-      .assign "h" (.var "hi"),   -- 188
-      .br (.ne (.var "lo") (.lit 0)) 211,   -- 189
-      .load "lf" (Ref.at "slot" (.add (.mul (.var "rt") (.sym "TMPFS_SLOTS" 512)) (.var "hi"))),   -- 190
-      .br (.ne (.var "lf") (.sym "NULL" 0)) 209,   -- 191
-      .assign "j" (.var "lo"),   -- 192
-      .br (.lt (.var "j") (.sym "TMPFS_SLOTS" 512)) 208,   -- 193
-      .xchg "f" (Ref.at "slot" (.add (.mul (.var "lf") (.sym "TMPFS_SLOTS" 512)) (.var "j"))) (.sym "NULL" 0),   -- 194
-      .br (.ne (.var "f") (.sym "NULL" 0)) 206,   -- 195
-      .xchg "_" (Ref.at "fkind" (.var "f")) (.lit 0),   -- 196
-      .xchg "_" (Ref.at "fdirty" (.var "f")) (.lit 0),   -- 197
-      .xchg "_" (Ref.at "fown" (.var "f")) (.lit 0),   -- 198
-      .load "u" (Ref.at "used" (.var "tf")),   -- 199
-      .cas "c" (Ref.at "used" (.var "tf")) (.var "u") (.sub (.var "u") (.lit 1)),   -- 200
-      .br (.ne (.var "c") (.var "u")) 205,   -- 201
-      .assign "u" (.var "c"),   -- 202
-      .cas "c" (Ref.at "used" (.var "tf")) (.var "u") (.sub (.var "u") (.lit 1)),   -- 203
-      .jmp 201,   -- 204
-      .jmp 206,   -- 205
-      .assign "j" (.add (.var "j") (.lit 1)),   -- 206
-      .jmp 193,   -- 207
-      .jmp 209,   -- 208
-      .assign "h" (.add (.var "hi") (.lit 1)),   -- 209
+      .jmp 182,   -- 181
+      .assign "hi" (.var "ph"),   -- 182
+      .assign "lo" (.var "pl"),   -- 183
+      .jmp 185,   -- 184
+      .assign "w" (.sym "NULL" 0),   -- 185
+      .br (.and (.lt (.var "hi") (.sym "TMPFS_SLOTS" 512)) (.lt (.var "lo") (.sym "TMPFS_SLOTS" 512))) 243,   -- 186
+      .load "rt" (Ref.at "proot" (.var "n")),   -- 187
+      .br (.ne (.var "rt") (.sym "NULL" 0)) 242,   -- 188
+      .assign "h" (.var "hi"),   -- 189
+      .br (.ne (.var "lo") (.lit 0)) 213,   -- 190
+      .load "lf" (Ref.at "slot" (.add (.mul (.var "rt") (.sym "TMPFS_SLOTS" 512)) (.var "hi"))),   -- 191
+      .br (.ne (.var "lf") (.sym "NULL" 0)) 211,   -- 192
+      .assign "j" (.var "lo"),   -- 193
+      .br (.lt (.var "j") (.sym "TMPFS_SLOTS" 512)) 210,   -- 194
+      .xchg "f" (Ref.at "slot" (.add (.mul (.var "lf") (.sym "TMPFS_SLOTS" 512)) (.var "j"))) (.sym "NULL" 0),   -- 195
+      .br (.ne (.var "f") (.sym "NULL" 0)) 208,   -- 196
+      .xchg "_" (Ref.at "fkind" (.var "f")) (.lit 0),   -- 197
+      .xchg "_" (Ref.at "fdirty" (.var "f")) (.lit 0),   -- 198
+      .xchg "_" (Ref.at "fown" (.var "f")) (.lit 0),   -- 199
+      .load "u" (Ref.at "used" (.var "tf")),   -- 200
+      .cas "c" (Ref.at "used" (.var "tf")) (.var "u") (.sub (.var "u") (.lit 1)),   -- 201
+      .br (.ne (.var "c") (.var "u")) 206,   -- 202
+      .assign "u" (.var "c"),   -- 203
+      .cas "c" (Ref.at "used" (.var "tf")) (.var "u") (.sub (.var "u") (.lit 1)),   -- 204
+      .jmp 202,   -- 205
+      .fetchAdd "_" (Ref.at "room" (.var "tf")) (.lit 1),   -- 206
+      .jmp 208,   -- 207
+      .assign "j" (.add (.var "j") (.lit 1)),   -- 208
+      .jmp 194,   -- 209
       .jmp 211,   -- 210
-      .br (.lt (.var "h") (.sym "TMPFS_SLOTS" 512)) 238,   -- 211
-      .xchg "lf" (Ref.at "slot" (.add (.mul (.var "rt") (.sym "TMPFS_SLOTS" 512)) (.var "h"))) (.sym "NULL" 0),   -- 212
-      .br (.ne (.var "lf") (.sym "NULL" 0)) 236,   -- 213
-      .br (.eq (.var "w") (.sym "NULL" 0)) 234,   -- 214
-      .assign "j" (.lit 0),   -- 215
-      .br (.lt (.var "j") (.sym "TMPFS_SLOTS" 512)) 231,   -- 216
-      .xchg "f" (Ref.at "slot" (.add (.mul (.var "lf") (.sym "TMPFS_SLOTS" 512)) (.var "j"))) (.sym "NULL" 0),   -- 217
-      .br (.ne (.var "f") (.sym "NULL" 0)) 229,   -- 218
-      .xchg "_" (Ref.at "fkind" (.var "f")) (.lit 0),   -- 219
-      .xchg "_" (Ref.at "fdirty" (.var "f")) (.lit 0),   -- 220
-      .xchg "_" (Ref.at "fown" (.var "f")) (.lit 0),   -- 221
-      .load "u" (Ref.at "used" (.var "tf")),   -- 222
-      .cas "c" (Ref.at "used" (.var "tf")) (.var "u") (.sub (.var "u") (.lit 1)),   -- 223
-      .br (.ne (.var "c") (.var "u")) 228,   -- 224
-      .assign "u" (.var "c"),   -- 225
-      .cas "c" (Ref.at "used" (.var "tf")) (.var "u") (.sub (.var "u") (.lit 1)),   -- 226
-      .jmp 224,   -- 227
-      .jmp 229,   -- 228
-      .assign "j" (.add (.var "j") (.lit 1)),   -- 229
-      .jmp 216,   -- 230
-      .xchg "_" (Ref.at "fkind" (.var "lf")) (.lit 1),   -- 231
-      .assign "w" (.var "lf"),   -- 232
-      .jmp 235,   -- 233
-      .xchg "_" (Ref.at "slot" (.add (.mul (.var "w") (.sym "TMPFS_SLOTS" 512)) (.var "h"))) (.var "lf"),   -- 234
-      .jmp 236,   -- 235
-      .assign "h" (.add (.var "h") (.lit 1)),   -- 236
-      .jmp 211,   -- 237
+      .assign "h" (.add (.var "hi") (.lit 1)),   -- 211
+      .jmp 213,   -- 212
+      .br (.lt (.var "h") (.sym "TMPFS_SLOTS" 512)) 241,   -- 213
+      .xchg "lf" (Ref.at "slot" (.add (.mul (.var "rt") (.sym "TMPFS_SLOTS" 512)) (.var "h"))) (.sym "NULL" 0),   -- 214
+      .br (.ne (.var "lf") (.sym "NULL" 0)) 239,   -- 215
+      .br (.eq (.var "w") (.sym "NULL" 0)) 237,   -- 216
+      .assign "j" (.lit 0),   -- 217
+      .br (.lt (.var "j") (.sym "TMPFS_SLOTS" 512)) 234,   -- 218
+      .xchg "f" (Ref.at "slot" (.add (.mul (.var "lf") (.sym "TMPFS_SLOTS" 512)) (.var "j"))) (.sym "NULL" 0),   -- 219
+      .br (.ne (.var "f") (.sym "NULL" 0)) 232,   -- 220
+      .xchg "_" (Ref.at "fkind" (.var "f")) (.lit 0),   -- 221
+      .xchg "_" (Ref.at "fdirty" (.var "f")) (.lit 0),   -- 222
+      .xchg "_" (Ref.at "fown" (.var "f")) (.lit 0),   -- 223
+      .load "u" (Ref.at "used" (.var "tf")),   -- 224
+      .cas "c" (Ref.at "used" (.var "tf")) (.var "u") (.sub (.var "u") (.lit 1)),   -- 225
+      .br (.ne (.var "c") (.var "u")) 230,   -- 226
+      .assign "u" (.var "c"),   -- 227
+      .cas "c" (Ref.at "used" (.var "tf")) (.var "u") (.sub (.var "u") (.lit 1)),   -- 228
+      .jmp 226,   -- 229
+      .fetchAdd "_" (Ref.at "room" (.var "tf")) (.lit 1),   -- 230
+      .jmp 232,   -- 231
+      .assign "j" (.add (.var "j") (.lit 1)),   -- 232
+      .jmp 218,   -- 233
+      .xchg "_" (Ref.at "fkind" (.var "lf")) (.lit 1),   -- 234
+      .assign "w" (.var "lf"),   -- 235
+      .jmp 238,   -- 236
+      .xchg "_" (Ref.at "slot" (.add (.mul (.var "w") (.sym "TMPFS_SLOTS" 512)) (.var "h"))) (.var "lf"),   -- 237
       .jmp 239,   -- 238
-      .jmp 240,   -- 239
-      .assign "rt" (.var "w"),   -- 240
+      .assign "h" (.add (.var "h") (.lit 1)),   -- 239
+      .jmp 213,   -- 240
       .jmp 242,   -- 241
-      .xchg "_" (Ref.at "psize" (.var "n")) (.var "ns"),   -- 242
-      .jmp 244,   -- 243
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 244
-      .br (.ne (.var "rt") (.sym "NULL" 0)) 276,   -- 245
-      .assign "hi" (.lit 0),   -- 246
-      .br (.lt (.var "hi") (.sym "TMPFS_SLOTS" 512)) 272,   -- 247
-      .xchg "lf" (Ref.at "slot" (.add (.mul (.var "rt") (.sym "TMPFS_SLOTS" 512)) (.var "hi"))) (.sym "NULL" 0),   -- 248
-      .br (.ne (.var "lf") (.sym "NULL" 0)) 270,   -- 249
-      .assign "lo" (.lit 0),   -- 250
-      .br (.lt (.var "lo") (.sym "TMPFS_SLOTS" 512)) 266,   -- 251
-      .xchg "f" (Ref.at "slot" (.add (.mul (.var "lf") (.sym "TMPFS_SLOTS" 512)) (.var "lo"))) (.sym "NULL" 0),   -- 252
-      .br (.ne (.var "f") (.sym "NULL" 0)) 264,   -- 253
-      .xchg "_" (Ref.at "fkind" (.var "f")) (.lit 0),   -- 254
-      .xchg "_" (Ref.at "fdirty" (.var "f")) (.lit 0),   -- 255
-      .xchg "_" (Ref.at "fown" (.var "f")) (.lit 0),   -- 256
-      .load "u" (Ref.at "used" (.var "tf")),   -- 257
-      .cas "c" (Ref.at "used" (.var "tf")) (.var "u") (.sub (.var "u") (.lit 1)),   -- 258
-      .br (.ne (.var "c") (.var "u")) 263,   -- 259
-      .assign "u" (.var "c"),   -- 260
+      .jmp 243,   -- 242
+      .assign "rt" (.var "w"),   -- 243
+      .jmp 245,   -- 244
+      .xchg "_" (Ref.at "psize" (.var "n")) (.var "ns"),   -- 245
+      .jmp 247,   -- 246
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 247
+      .br (.ne (.var "rt") (.sym "NULL" 0)) 280,   -- 248
+      .assign "hi" (.lit 0),   -- 249
+      .br (.lt (.var "hi") (.sym "TMPFS_SLOTS" 512)) 276,   -- 250
+      .xchg "lf" (Ref.at "slot" (.add (.mul (.var "rt") (.sym "TMPFS_SLOTS" 512)) (.var "hi"))) (.sym "NULL" 0),   -- 251
+      .br (.ne (.var "lf") (.sym "NULL" 0)) 274,   -- 252
+      .assign "lo" (.lit 0),   -- 253
+      .br (.lt (.var "lo") (.sym "TMPFS_SLOTS" 512)) 270,   -- 254
+      .xchg "f" (Ref.at "slot" (.add (.mul (.var "lf") (.sym "TMPFS_SLOTS" 512)) (.var "lo"))) (.sym "NULL" 0),   -- 255
+      .br (.ne (.var "f") (.sym "NULL" 0)) 268,   -- 256
+      .xchg "_" (Ref.at "fkind" (.var "f")) (.lit 0),   -- 257
+      .xchg "_" (Ref.at "fdirty" (.var "f")) (.lit 0),   -- 258
+      .xchg "_" (Ref.at "fown" (.var "f")) (.lit 0),   -- 259
+      .load "u" (Ref.at "used" (.var "tf")),   -- 260
       .cas "c" (Ref.at "used" (.var "tf")) (.var "u") (.sub (.var "u") (.lit 1)),   -- 261
-      .jmp 259,   -- 262
-      .jmp 264,   -- 263
-      .assign "lo" (.add (.var "lo") (.lit 1)),   -- 264
-      .jmp 251,   -- 265
-      .xchg "_" (Ref.at "fkind" (.var "lf")) (.lit 0),   -- 266
-      .xchg "_" (Ref.at "fdirty" (.var "lf")) (.lit 0),   -- 267
-      .xchg "_" (Ref.at "fown" (.var "lf")) (.lit 0),   -- 268
-      .jmp 270,   -- 269
-      .assign "hi" (.add (.var "hi") (.lit 1)),   -- 270
-      .jmp 247,   -- 271
-      .xchg "_" (Ref.at "fkind" (.var "rt")) (.lit 0),   -- 272
-      .xchg "_" (Ref.at "fdirty" (.var "rt")) (.lit 0),   -- 273
-      .xchg "_" (Ref.at "fown" (.var "rt")) (.lit 0),   -- 274
-      .jmp 276,   -- 275
-      .jmp 2   -- 276
+      .br (.ne (.var "c") (.var "u")) 266,   -- 262
+      .assign "u" (.var "c"),   -- 263
+      .cas "c" (Ref.at "used" (.var "tf")) (.var "u") (.sub (.var "u") (.lit 1)),   -- 264
+      .jmp 262,   -- 265
+      .fetchAdd "_" (Ref.at "room" (.var "tf")) (.lit 1),   -- 266
+      .jmp 268,   -- 267
+      .assign "lo" (.add (.var "lo") (.lit 1)),   -- 268
+      .jmp 254,   -- 269
+      .xchg "_" (Ref.at "fkind" (.var "lf")) (.lit 0),   -- 270
+      .xchg "_" (Ref.at "fdirty" (.var "lf")) (.lit 0),   -- 271
+      .xchg "_" (Ref.at "fown" (.var "lf")) (.lit 0),   -- 272
+      .jmp 274,   -- 273
+      .assign "hi" (.add (.var "hi") (.lit 1)),   -- 274
+      .jmp 250,   -- 275
+      .xchg "_" (Ref.at "fkind" (.var "rt")) (.lit 0),   -- 276
+      .xchg "_" (Ref.at "fdirty" (.var "rt")) (.lit 0),   -- 277
+      .xchg "_" (Ref.at "fown" (.var "rt")) (.lit 0),   -- 278
+      .jmp 280,   -- 279
+      .choose "resize" (.lit 2),   -- 280
+      .br (.ne (.var "resize") (.lit 0)) 313,   -- 281
+      .choose "goal" (.lit 18446744073709551616),   -- 282
+      .load "prior" (Ref.at "limit" (.var "tf")),   -- 283
+      .assign "take" (.lit 0),   -- 284
+      .br (.lt (.var "goal") (.var "prior")) 301,   -- 285
+      .assign "need" (.sub (.var "prior") (.var "goal")),   -- 286
+      .load "avail" (Ref.at "room" (.var "tf")),   -- 287
+      .assign "tries" (.lit 0),   -- 288
+      .br (.and (.and (.eq (.var "take") (.lit 0)) (.or (.lt (.var "need") (.var "avail")) (.eq (.var "need") (.var "avail")))) (.lt (.var "tries") (.sym "TMPFS_RESIZE_TRIES" 8))) 297,   -- 289
+      .cas "seen" (Ref.at "room" (.var "tf")) (.var "avail") (.sub (.var "avail") (.var "need")),   -- 290
+      .br (.eq (.var "seen") (.var "avail")) 294,   -- 291
+      .assign "take" (.var "need"),   -- 292
+      .jmp 295,   -- 293
+      .assign "avail" (.var "seen"),   -- 294
+      .assign "tries" (.add (.var "tries") (.lit 1)),   -- 295
+      .jmp 289,   -- 296
+      .br (.and (.eq (.var "take") (.lit 0)) (.or (.lt (.var "need") (.var "avail")) (.eq (.var "need") (.var "avail")))) 300,   -- 297
+      .xchg "take" (Ref.at "room" (.var "tf")) (.lit 0),   -- 298
+      .jmp 300,   -- 299
+      .jmp 301,   -- 300
+      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 301
+      .br (.or (.lt (.var "prior") (.add (.var "take") (.var "goal"))) (.eq (.var "prior") (.add (.var "take") (.var "goal")))) 309,   -- 302
+      .cas "seen" (Ref.at "limit" (.var "tf")) (.var "prior") (.var "goal"),   -- 303
+      .br (.eq (.var "seen") (.var "prior")) 308,   -- 304
+      .assign "take" (.sub (.add (.var "take") (.var "goal")) (.var "prior")),   -- 305
+      .assign "r" (.lit 0),   -- 306
+      .jmp 308,   -- 307
+      .jmp 309,   -- 308
+      .br (.ne (.var "take") (.lit 0)) 312,   -- 309
+      .fetchAdd "_" (Ref.at "room" (.var "tf")) (.var "take"),   -- 310
+      .jmp 312,   -- 311
+      .jmp 313,   -- 312
+      .jmp 2   -- 313
     ] := by
   decide
 

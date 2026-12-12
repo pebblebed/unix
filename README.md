@@ -2323,11 +2323,12 @@ Map of the source tree:
       tmpfs_dir.c        generated
       tmpfs_pages.lean   a tmpfs file's pages: an index of two levels
                          of frames under the node's data lock, the
-                         mount's charge, the detach and the free;
+                         mount's charge and resize, detach and free.
                          tmpfs_pages_inv.lean, _step.lean and
-                         _thm.lean as the directory's (a frame has
-                         one referrer; the charge is the pages; a
-                         detached index is freed leaf by leaf);
+                         _thm.lean as the directory's. A frame has
+                         one referrer. The charge stays within the
+                         changing limit under SC and x86-TSO. A
+                         detached index is freed leaf by leaf.
                          tmpfs_pages_gen.lean prints tmpfs_pages.c;
                          tmpfs_pages_sim.py
       tmpfs_pages.c      generated
@@ -2367,7 +2368,8 @@ Map of the source tree:
                          data lock, release) over the two; the
                          mount's options as pages, the node count
                          (nr_inodes, a hard link's name charged as
-                         Linux's), the unmount's teardown, a
+                         Linux's), remount validation and commit,
+                         the unmount's teardown, a
                          read-only mount's EROFS; trusted
       tmpfs_opts.lean    mount(2)'s data string for the type "tmpfs"
                          (size=, nr_blocks=, nr_inodes=, mode=, uid=,

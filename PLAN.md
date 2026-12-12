@@ -74,7 +74,30 @@ name of the item and its Linear ID in brackets (`[PEB-XXXX]`), not
 internal grain codes, and explain repo-specific terms (pin, seal,
 carry) when used.
 
-**This branch (`peb-1109-tmpfs-remount`, from `868a1952`)**: mount(2)
+**Lowering tmpfs limits (`[PEB-1196]`, gate pending on
+`peb-1196-tmpfs-limit-lower` from `ae12022c`).** Linux accepts a
+shrink down to and including the pages or names charged. Below that,
+or adding a finite limit over none, it answers EINVAL and leaves
+both limits and the flags unchanged (measured 2026-12-11, including
+a hard link and mixed requests). The differential judge compares
+these cases. The seventh emitted page function, tmpfs_resize, competes
+with chargers for room. `capacity` and `capacity_tso` prove that used,
+room and private balances sum to the changing limit at every step.
+`charge_le` and `charge_le_tso` stand unchanged. A TSO witness grows
+from zero to two, makes a page and shrinks to one. The page path
+stays free of the mount lock at the cost of one more locked operation
+per charge or return. A shrink that loses TMPFS_RESIZE_TRIES swaps
+and still sees enough room takes the balance by exchange and returns
+the excess by addition. A racing writer can see ENOSPC in this window
+even on a refused shrink (syscall/ABI.md). The name lock covers
+additions and validation through commit. The page resize is last to
+fail. statfs bounds both free counts even across a change of limits.
+The simulator catches the stale page charge (6 over 5), both missing
+name-lock sections, partial publication, a lost return and three bad
+statfs readers. Seed 10621 also caught the simulator allowing a close
+before the open answered. Fixed in the judge alone.
+
+**The preceding remount work (`peb-1109-tmpfs-remount`, from `868a1952`)**: mount(2)
 with MS_REMOUNT on a tmpfs (`[PEB-1109]`) — a filled tmpfs made
 read-only and back. The EBUSY of a writer open is kept by a count on
 the mount (`wopen`, files/tmpfs.h) under the store-then-read protocol
@@ -82,31 +105,16 @@ of files/INVARIANTS.md, "A tmpfs's remount": the open raises the
 count with a locked add and then reads the read-only word; the
 remount stores the word with an exchange under the mount lock and
 then reads the count — both sides full barriers, so at least one sees
-the other. files/tmpfs_remount_sim.py runs the protocol on executions
-under x86-TSO, and the chargers, the limits and a statfs reader beside
-it, and catches six mutants (the open reading before it raises, the
-remount reading before it stores, the release that does not give the
-unit back, the word read before the lock — the bug found 2026-12-10 in
-tmpfs_remount's first shape and mended there — the lowering remount,
-the fault of the first shape's limits: a charger holding the stale
-limit charged past the new one, charged 24 over nlimit 23 on seed 7,
-and the statfs that reads nlimit three times, a removal between its
-test and its ffree reporting 0 - nodes, seed 8). tmpfs_statfs reads
-each limit word once, the counts first, so no subtraction wraps. 
-`size=` and `nr_inodes=` are taken on the remount, raised or left,
-never lowered — the chargers charge against the limit they read, and
-the sound shrink is `[PEB-1196]`; a lowering is EINVAL with nothing
-changed, the reference kernel's own refusals answering so too, and a
-shrink to what is used or above is a decided difference (the judge's
-"d:" line); a limit added over none the reference kernel refuses too
-(measured: EINVAL). The type
+the other. The initial simulator caught six mutants, including
+a stale charge and a statfs subtraction across removal. PEB-1196
+above supersedes the initial refusal to lower limits. The type
 string is ignored, as the reference kernel ignores it (measured), and
 so are MS_BIND and MS_MOVE beside MS_REMOUNT. The residue — a
 changing call by path that had read the read-only word before the
 remount's store may still complete; the reference kernel waits the
 in-flight changes out — is `[PEB-1195]`, its waiting the owner's to
-decide. The judge user/t_tmpmount.c's remount lines agree with the
-reference kernel line for line; its describe()'s count printer was
+decide. The original compared remount lines in user/t_tmpmount.c
+agreed with the reference kernel. Its describe()'s count printer was
 mended on the way (two static buffers for four values in one
 printf, so some lines printed the wrong blocks on both kernels).
 

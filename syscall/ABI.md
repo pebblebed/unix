@@ -1119,26 +1119,30 @@ bodies):
                        the mount's limit; uid=,
                        gid= and mode= parsed and not applied
                        (measured); MS_RDONLY beside the data's ro and
-                       rw, rw in the data not undoing MS_RDONLY. A
-                       limit is raised or left, never lowered (the
-                       chargers charge against the limit they read;
-                       the sound shrink, the charger re-reading it and
-                       undoing, is PEB-1196): a new limit below the
-                       stored one is EINVAL with nothing changed, the
-                       reference kernel's own refusals answering so
-                       too (measured); a limit equal to the stored one
-                       is taken; a size of 0 raises to no limit and is
-                       taken, an nr_inodes of 0 removes a limit and is
-                       taken, and a limit added over none is refused as
-                       a lowering is (the reference kernel refuses it
-                       too, measured: EINVAL). The reference kernel
-                       lowers a limit to what is used or above; that is
-                       a decided difference (the judge's "d:" line,
-                       user/t_tmpmount.c). A
-                       remount read-only answers EBUSY while a file of
-                       the mount is open for writing (a reader or an
-                       open directory does not), and 0 otherwise; once
-                       it has answered 0, no file of the mount is open
+                       rw, rw in the data not undoing MS_RDONLY.
+                       A remount may lower size=, nr_blocks= or
+                       nr_inodes= to the amount charged, including
+                       equality. Below that amount it answers EINVAL.
+                       Zero removes a limit. Adding a finite limit
+                       over none answers EINVAL for either. A mixed
+                       refusal leaves both limits and flags unchanged
+                       (measured, user/t_tmpmount.c, PEB-1196).
+                       statfs counts reserved pages as used, including
+                       room held by a resize. Its free counts can
+                       reflect different instants and are capped at
+                       their totals. A shrink can encounter an
+                       in-flight charge even if it is later refunded.
+                       One difference is a spurious ENOSPC during
+                       a concurrent shrink of the page limit.
+                       After TMPFS_RESIZE_TRIES failed reservation
+                       swaps with enough room still observed, the
+                       remount takes all remaining room and returns
+                       the balance by addition. Writers can see zero
+                       in between, even if the shrink fails or would
+                       leave space. A read-only remount answers EBUSY
+                       while a file of the mount is open for writing.
+                       A reader or open directory does not prevent a
+                       remount. Once it has answered 0, no file is open
                        for writing and none can be opened until a
                        remount back, and no changing call that starts
                        after the return succeeds — a changing call by
@@ -1146,11 +1150,11 @@ bodies):
                        may still complete (the reference kernel waits
                        the in-flight changes out; files/INVARIANTS.md,
                        "A tmpfs's remount", PEB-1195). Back to
-                       read-write: 0. Between a read-only remount's storing the
-                       read-only word and, on an EBUSY, putting it back, a
-                       changing call or a writing open racing it may be refused
-                       EROFS the mount's final state does not warrant — the
-                       protocol's honest residue (files/INVARIANTS.md, "A tmpfs's
+                       read-write answers 0. Between a read-only
+                       remount's provisional seal and its rollback
+                       on EBUSY or EINVAL, a racing change or writing
+                       open can see EROFS even though the mount ends
+                       up writable (files/INVARIANTS.md, "A tmpfs's
                        remount"). Differences, each a refusal or
                        an omission: a size, nr_blocks
                        or nr_inodes past 2^52, or a percentage past
