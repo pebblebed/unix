@@ -605,17 +605,17 @@ memory up to the cap.
   (`04840ca`): under a fair schedule of the n + m
   parties a pass ends. The model lender's idle call is
   accounted by a reading, said to be one (`c4c8334`).
-  THE NUMBERS ARE WITH THE OWNER, uncommitted, and are
-  of the loop before the limited pick (to be retaken): at
-  n = 4, m = 4 the checked pass 9,591 to 20,239 and
-  INTR_OFF_MAX 11,113 to 21,761 model steps; the lend
+  THE NUMBERS ARE WITH THE OWNER, uncommitted, retaken
+  on the loop with the limited pick (25 more each): at
+  n = 4, m = 4 the checked pass 9,616 to 20,264 and
+  INTR_OFF_MAX 11,138 to 21,786 model steps; the lend
   stretch enters INTR_OFF_MAX as a new stretch with no
   pass, a read bracket of 26 and the lender's call with
   its admission at ADMISSION_MAX (a lender may hold two
   sleep-queue locks), 1,126, far below the pass's term.
   The question: take the two-fold count now
   (recommended), or first the system where a lender is
-  its CPU (`[PEB-1188]`, 3 to 4 days, about 12,169, and
+  its CPU (`[PEB-1188]`, 3 to 4 days, about 12,194, and
   resting on a reading of the mask). Found by reading
   for the prose: the walk's section is bounded with
   `lend_changed` one step where the kernel's is this
