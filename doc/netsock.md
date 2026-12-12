@@ -325,18 +325,31 @@ Nothing of 1.0 changes for a stream socket but what is said here.
 
 SOCKET of SOCK_DGRAM (protocol 0 or IPPROTO_UDP) makes a UDP socket.
 Its endpoint and network are the daemon's to make at its first
-BIND, CONNECT or SENDTO (route.go's rule); a BIND to INADDR_ANY port
-0 draws a port at the bind, as Linux does: the endpoint is made at
-once on the named device or, without one, on the overlay when it
-is up and policy allows it (route.go's rules 1 and 3). Datagrams
-can then arrive before the socket's first send. The port is kept
-out of the other stack's draws. The endpoint follows the network
-of its first CONNECT or SENDTO, keeping the drawn port, and stays
-on that network afterwards. That endpoint handles later requests
-even when their destinations would normally select another stack.
-With neither a device binding nor an overlay, or on a policy
-refusal, only the port is reserved. A later device binding, CONNECT
-or SENDTO can create the endpoint and enable receive.
+BIND, CONNECT or SENDTO (route.go's rule).
+
+A UDP BIND to INADDR_ANY with a nonzero port and no SO_BINDTODEVICE
+keeps one endpoint for the life of the socket (PEB-1113). With
+Nebula up it receives only on the overlay. Otherwise netd calls
+SetBindToDevice with the loopback NIC before binding the wildcard
+on the outer stack. A missing loopback NIC fails the bind. The NIC
+restriction keeps traffic from unauthenticated eth0 out even if
+eth0 acquires an address later, and clearing SO_BINDTODEVICE keeps
+loopback confinement. GETSOCKNAME still reports 0.0.0.0 and the
+requested port before CONNECT. Serving on eth0 requires an explicit
+address or device.
+
+A BIND to INADDR_ANY port 0 draws a port at the bind, as Linux
+does: the endpoint is made at once on the named device or, without
+one, on the overlay when it is up and policy allows it (route.go's
+rules 1 and 3). Datagrams can then arrive before the socket's first
+send. The port is kept out of the other stack's draws. The endpoint
+follows the network of its first CONNECT or SENDTO, keeping the
+drawn port, and stays on that network afterwards. That endpoint
+handles later requests even when their destinations would normally
+select another stack. With neither a device binding nor an overlay,
+or on a policy refusal, only the port is reserved. A later device
+binding, CONNECT or SENDTO can create the endpoint and enable
+receive.
 
 Datagram sockets' readiness. The mask is live from SOCKET: Linux's
 poll mask of the socket at every moment (OUT when a SENDTO would

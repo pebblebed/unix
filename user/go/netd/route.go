@@ -14,8 +14,9 @@
 //     it: the overlay's own address the overlay, an underlay address
 //     or a loopback one the underlay; any other is EADDRNOTAVAIL.
 //  3. A listener (or a bind) on INADDR_ANY, or on no address, is the
-//     overlay's only: nothing is served on the unauthenticated
-//     underlay unless a program names it by 1 or 2.
+//     overlay's only. With no overlay, UDP binds to a nonzero port
+//     on INADDR_ANY are confined to the outer stack's loopback NIC.
+//     Nothing is served on the wire unless named by 1 or 2.
 //  4. An outbound connect goes by its destination: inside the
 //     overlay's network to the overlay, anything else (the internet,
 //     the local segment, loopback) to the underlay.
@@ -46,6 +47,7 @@ type netKind int
 const (
 	netUnder netKind = iota
 	netOver
+	netLoop // outer stack, restricted to its loopback NIC
 )
 
 // The names SO_BINDTODEVICE takes (doc/sock-survey.md, (c)).
@@ -56,6 +58,9 @@ const (
 )
 
 func (k netKind) String() string {
+	if k == netLoop {
+		return "lo"
+	}
 	if k == netOver {
 		return overlayDev
 	}
@@ -72,10 +77,11 @@ type routeView struct {
 
 // routeReq is one socket's question.
 type routeReq struct {
-	listen bool       // a listener or a bind; false: a connect
-	device string     // SO_BINDTODEVICE's name, "" for none
-	local  netip.Addr // the bound local address: invalid for none, 0.0.0.0 for any
-	remote netip.Addr // a connect's destination
+	listen   bool       // a listener or a bind; false: a connect
+	fixedUDP bool       // UDP bind with a nonzero port
+	device   string     // SO_BINDTODEVICE's name, "" for none
+	local    netip.Addr // the bound local address: invalid for none, 0.0.0.0 for any
+	remote   netip.Addr // a connect's destination
 }
 
 func (v routeView) holds(k netKind, a netip.Addr) bool {
@@ -132,6 +138,9 @@ func chooseNetwork(v routeView, r routeReq) (netKind, syscall.Errno) {
 	}
 	if r.listen {
 		if !v.overlay.IsValid() {
+			if r.fixedUDP && r.local.IsUnspecified() {
+				return netLoop, 0
+			}
 			return 0, syscall.EADDRNOTAVAIL
 		}
 		return netOver, 0

@@ -1436,10 +1436,19 @@ bodies):
                        daemon's answer (EINVAL bound already,
                        EADDRINUSE, EADDRNOTAVAIL). Which network
                        the address names is netd's rule (doc/
-                       netd.md). Without a device binding, a bind
-                       to INADDR_ANY with a nonzero port is
-                       the overlay's, so with no overlay it is
-                       EADDRNOTAVAIL where Linux binds; one to
+                       netd.md). Decided difference (PEB-1113):
+                       without SO_BINDTODEVICE a UDP bind to
+                       INADDR_ANY with a nonzero port receives on
+                       the overlay alone if up at bind, otherwise
+                       on loopback alone (clearing SO_BINDTODEVICE
+                       keeps that confinement). Linux accepts on
+                       all interfaces. The unauthenticated eth0
+                       must be named by address or device to expose
+                       a service there. getsockname after bind says
+                       0.0.0.0 and the requested port. A stream
+                       bind to INADDR_ANY with a nonzero port and
+                       no device still needs the overlay (otherwise
+                       EADDRNOTAVAIL). One to
                        INADDR_ANY port 0 draws a port at the bind,
                        as Linux does (PEB-1113): getsockname says
                        the drawn port at once, two sockets bound so

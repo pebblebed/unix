@@ -3,8 +3,8 @@
  * sockets and socket names (PLAN.md, n2c; doc/sock-survey.md): UDP on
  * the loopback, bind, sendto, recvfrom, connect, send and recv on a
  * datagram socket, sendmsg and recvmsg with msg_name, getsockname and
- * getpeername before and after bind and connect, a bind to INADDR_ANY
- * port 0's drawn port (PEB-1113), the options
+ * getpeername before and after bind and connect, INADDR_ANY with a fixed
+ * port and with port 0 (PEB-1113), the options
  * SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE, MSG_NOSIGNAL, MSG_DONTWAIT, and
  * every refusal the calls can be brought to: a short or long address,
  * a bad pointer for one, a family not served, an address in use or
@@ -372,6 +372,35 @@ static void devices(void)
     close(t);
 }
 
+/* No Nebula here. A wildcard UDP bind receives on loopback and
+ * keeps its wildcard name. */
+static void wildcard(void)
+{
+    int s = (int)sk(SOCK_DGRAM, 0), t = (int)sk(SOCK_DGRAM, 0);
+    struct sockaddr_in any = in4("0.0.0.0", P0), local = in4("127.0.0.1", P0);
+    long b = bind_(s, &any, sizeof any);
+    long dup = bind_(t, &any, sizeof any);
+    long clash = bind_(t, &local, sizeof local);
+    printf("t: any:%d bind %s, name %s, second wildcard %s, loopback %s\n",
+           P0, ans(b), name_of(s, 0), ans(dup), ans(clash));
+    long w = sendto_(t, "local", 5, 0, &local, sizeof local);
+    await(s);
+    char buf[16];
+    long r = recvfrom_(s, buf, sizeof buf, MSG_DONTWAIT, NULL, NULL);
+    printf("t: loopback to wildcard send %s, recv %s \"%s\", name %s\n",
+           ans(w), ans(r), txt(buf, r), name_of(s, 0));
+    close(s);
+    close(t);
+
+    s = (int)sk(SOCK_DGRAM, 0);
+    t = (int)sk(SOCK_DGRAM, 0);
+    long o1 = sso(s, SOL_SOCKET, SO_REUSEADDR, 1), o2 = sso(t, SOL_SOCKET, SO_REUSEADDR, 1);
+    long b1 = bind_(s, &any, sizeof any), b2 = bind_(t, &any, sizeof any);
+    printf("t: wildcard so_reuseaddr %s %s, both bind %s %s\n", ans(o1), ans(o2), ans(b1), ans(b2));
+    close(s);
+    close(t);
+}
+
 /* An ephemeral bind: INADDR_ANY port 0 draws a port at the bind, as
  * Linux does (PEB-1113): getsockname right after it says the drawn
  * port, two sockets differ, and the drawn port is the socket's source
@@ -689,6 +718,7 @@ int main(void)
     creation();
     binds();
     devices();
+    wildcard();
     ephemeral();
     echo();
     connected();

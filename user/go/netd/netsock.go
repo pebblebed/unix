@@ -580,7 +580,7 @@ func (so *sock) connect(h inHeader, arg []byte) syscall.Errno {
 	if !made && connectedState(tcp.EndpointState(so.ep.State())) {
 		return syscall.EISCONN // gVisor answers 0 again; Linux does not
 	}
-	e := so.ep.Connect(tcpip.FullAddress{NIC: so.nic, Addr: tcpip.AddrFrom4(addr.As4()), Port: port})
+	e := so.ep.Connect(tcpip.FullAddress{NIC: so.bindNIC(so.net), Addr: tcpip.AddrFrom4(addr.As4()), Port: port})
 	switch e.(type) {
 	case nil:
 		so.settled = true
@@ -595,6 +595,19 @@ func (so *sock) connect(h inHeader, arg []byte) syscall.Errno {
 		so.dropEp()
 	}
 	return errnoOf(e)
+}
+
+// bindNIC is the NIC applied to an endpoint on network k: an explicit
+// SO_BINDTODEVICE wins; otherwise a netLoop wildcard bind stays
+// confined to the outer stack's loopback NIC so eth0 stays excluded.
+func (so *sock) bindNIC(k netKind) tcpip.NICID {
+	if so.nic != 0 {
+		return so.nic
+	}
+	if k == netLoop {
+		return loopNIC
+	}
+	return 0
 }
 
 // makeEp makes the socket's endpoint on network k, with the options
@@ -612,7 +625,7 @@ func (so *sock) makeEp(k netKind) syscall.Errno {
 	if e != nil {
 		return errnoOf(e)
 	}
-	if e := ep.SocketOptions().SetBindToDevice(int32(so.nic)); e != nil {
+	if e := ep.SocketOptions().SetBindToDevice(int32(so.bindNIC(k))); e != nil {
 		ep.Close()
 		return errnoOf(e)
 	}
@@ -676,7 +689,7 @@ func (so *sock) connectDgram(h inHeader, arg []byte) syscall.Errno {
 		}
 	}
 	peer := fullAddr(addr, port)
-	peer.NIC = so.nic
+	peer.NIC = so.bindNIC(so.net)
 	if e := so.ep.Connect(peer); e != nil {
 		if made {
 			so.dropEp()
@@ -705,7 +718,9 @@ func (so *sock) bind(h inHeader, arg []byte) syscall.Errno {
 	if addr.IsUnspecified() && port == 0 {
 		return so.drawAny(h)
 	}
-	k, errno := chooseNetwork(so.srv.nets.view(), routeReq{listen: true, device: so.device, local: addr})
+	k, errno := chooseNetwork(so.srv.nets.view(), routeReq{
+		listen: true, device: so.device, local: addr, fixedUDP: so.typ == sockDgram && port != 0,
+	})
 	if errno != 0 {
 		return errno
 	}
@@ -1095,8 +1110,14 @@ func (so *sock) bindDevice(h inHeader, name string) syscall.Errno {
 		if errno != 0 {
 			return errno
 		}
-		if so.ep != nil && so.net != k {
+		if so.ep != nil && (so.net == netOver) != (k == netOver) {
 			return syscall.EINVAL
+		}
+		if so.ep != nil && so.net == netLoop && name == underlayDev {
+			if e := so.srv.allow(h.c, opSetsockopt, netUnder, true); e != 0 {
+				so.srv.refused(h, e)
+				return e
+			}
 		}
 		switch name {
 		case loopDev:
@@ -1112,7 +1133,11 @@ func (so *sock) bindDevice(h inHeader, name string) syscall.Errno {
 	}
 	oldName, oldNIC := so.device, so.nic
 	if so.ep != nil {
-		if e := so.ep.SocketOptions().SetBindToDevice(int32(nic)); e != nil {
+		effNIC := nic
+		if effNIC == 0 && so.net == netLoop {
+			effNIC = loopNIC
+		}
+		if e := so.ep.SocketOptions().SetBindToDevice(int32(effNIC)); e != nil {
 			return errnoOf(e)
 		}
 	}
@@ -1156,7 +1181,7 @@ func (so *sock) rebindUDP(local, peer tcpip.FullAddress) syscall.Errno {
 		return errnoOf(e)
 	}
 	if peer.Addr.Len() != 0 {
-		peer.NIC = so.nic
+		peer.NIC = so.bindNIC(so.net)
 		if e := so.ep.Connect(peer); e != nil {
 			so.dropEp()
 			return errnoOf(e)

@@ -276,12 +276,23 @@ A request to move an existing endpoint to another stack by device
 name fails with EINVAL if the local address check passed.
 
 Without a device binding an explicit local address selects its
-stack. A wildcard listener serves only the overlay. A client binding
-INADDR_ANY port 0 draws a port immediately, with an endpoint on the
-overlay if up. Otherwise a later device binding, connect or sendto
-creates the endpoint. The first connect or sendto selects by
-destination, keeping the port. Destinations in the certificate's
-network use the overlay and all others use the outer stack.
+stack. Listeners default to the overlay. A UDP bind to INADDR_ANY
+with a nonzero port takes one endpoint at bind time (PEB-1113):
+with Nebula up it receives on the overlay alone; with Nebula down
+netd restricts the endpoint to the outer stack's loopback NIC
+before binding (and clearing SO_BINDTODEVICE keeps that loopback
+confinement). A wildcard must never open a service on the
+unauthenticated wire: to serve on eth0 a program must name the
+device or bind its address. To serve locally while Nebula is up,
+bind 127.0.0.1 explicitly.
+
+A client binding INADDR_ANY port 0 (musl's resolver makes one)
+draws a port immediately, with an endpoint on the named device or
+on the overlay if up and allowed. Otherwise a later device binding,
+connect or sendto creates the endpoint. The first connect or sendto
+selects by destination, keeping the port. Destinations in the
+certificate's network use the overlay and all others use the outer
+stack (doc/netsock.md, 9).
 
 Policy (netsock.go, allow): every request but INIT and CLOSE passes
 one function with its caller's uid, gid and pid (the header's), the
@@ -361,12 +372,14 @@ The datagram half (n2c). netsock_test.go's TestDatagrams and
 TestStreamNames: a fresh datagram socket's OUT before the SOCKET's
 reply, its names, RECVFROM and SENDTO unbound (-EAGAIN,
 -EDESTADDRREQ), BIND and its refusals (bound already, in use, not
-local), the ephemeral bind waiting for a destination, a datagram cut
+local), the ephemeral bind keeping its port, a datagram cut
 to the room asked with its whole length and source, an empty
 datagram, CONNECT and the peer's datagrams, AF_UNSPEC forgetting
 the peer, the options and their refusals, SO_REUSEADDR sharing a
 port, a bind on the overlay's address; a stream socket's names
-bound, then connected. user/t_udp.c in test/diff runs netd with
+bound, then connected. TestBindAnyPort checks delivery with and
+without Nebula and excludes traffic on a simulated eth0 in both
+cases. user/t_udp.c in test/diff runs netd with
 -dev none -nebula none on this kernel, the loopback alone, and its
 lines are the reference kernel's; test/netd/run.sh's name probes
 (t_resolv, nslookup, wget by name) run with the forwarder.

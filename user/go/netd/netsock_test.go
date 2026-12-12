@@ -81,9 +81,10 @@ func newRig(t *testing.T) *rig { return newRigPolicy(t, nil) }
 
 // rigOpts change the server a rig makes.
 type rigOpts struct {
-	policy func(cred, uint32, netKind, bool) syscall.Errno
-	dev    func(msgDev) msgDev // a wrapper of the fake device
-	sweep  time.Duration
+	noOverlay bool
+	policy    func(cred, uint32, netKind, bool) syscall.Errno
+	dev       func(msgDev) msgDev // a wrapper of the fake device
+	sweep     time.Duration
 }
 
 func newRigPolicy(t *testing.T, policy func(cred, uint32, netKind, bool) syscall.Errno) *rig {
@@ -113,6 +114,9 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 	over.SetRouteTable([]tcpip.Route{{Destination: ov.Subnet(), NIC: 1}})
 	nets := &networks{under: under, over: over}
 	nets.overNet = netip.MustParsePrefix("192.168.100.2/24")
+	if o.noOverlay {
+		nets.over = nil
+	}
 
 	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_SEQPACKET|syscall.SOCK_CLOEXEC, 0)
 	if err != nil {
@@ -958,6 +962,137 @@ func TestDatagrams(t *testing.T) {
 	for _, id := range []uint64{a, b, c, d, o} {
 		k.send(opClose, id, nil)
 	}
+}
+
+// Model eth0 with a separate synchronous link. A successful send to
+// its address has already passed through the receiving NIC when we
+// check the wildcard socket. Prove the link works with an explicit bind.
+func TestBindAnyPort(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		down bool
+	}{
+		{"overlay", false},
+		{"no overlay", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRigWith(t, rigOpts{noOverlay: tc.down})
+			k := r.k
+			const port = 9000
+			any := [4]byte{}
+			wire := [4]byte{10, 0, 2, 15}
+			dst := [4]byte{192, 168, 100, 2}
+			if tc.down {
+				dst = lo
+			}
+			bind := func(id uint64, ip [4]byte, p uint16, want syscall.Errno) {
+				t.Helper()
+				if e, _ := k.call(opBind, id, connectArg(ip, p)); e != -int32(want) {
+					t.Fatalf("bind %v:%d got %d, want %d", ip, p, e, -int32(want))
+				}
+			}
+			send := func(ip [4]byte, p uint16) {
+				t.Helper()
+				id := k.dgram()
+				if e, _ := k.call(opSendto, id, sendtoArg(ip, p, []byte("ping"), true)); e != 0 {
+					t.Fatalf("send to %v:%d got %d", ip, p, e)
+				}
+				k.send(opClose, id, nil)
+			}
+			receive := func(id uint64, ip [4]byte) {
+				t.Helper()
+				k.waitFor(id, has(evIn))
+				if e, b := k.call(opRecvfrom, id, u32s(16, 0)); e != 0 || string(b[24:]) != "ping" || name(t, b, 8).Addr().As4() != ip {
+					t.Fatalf("recv from %v got %d %x", ip, e, b)
+				}
+			}
+			a, b := k.dgram(), k.dgram()
+			bind(a, any, port, 0)
+			bind(b, any, port, syscall.EADDRINUSE)
+			bind(b, dst, port, syscall.EADDRINUSE)
+
+			// Even an eth0 that acquires its address after bind must
+			// stay out of the wildcard's receive set.
+			if e := r.under.CreateNIC(outerNIC, loopback.New()); e != nil {
+				t.Fatal(e)
+			}
+			o := outerNet{Stack: r.under}
+			if err := o.setAddr(netip.PrefixFrom(netip.AddrFrom4(wire), 24), netip.Addr{}); err != nil {
+				t.Fatal(err)
+			}
+			bind(b, wire, port+1, 0)
+			send(wire, port+1)
+			receive(b, wire)
+			send(wire, port)
+			if !tc.down {
+				send(lo, port)
+			}
+			if e, data := k.call(opRecvfrom, a, u32s(16, 0)); e != -int32(syscall.EAGAIN) {
+				t.Fatalf("unexpected delivery to wildcard: %d %x", e, data)
+			}
+			send(dst, port)
+			receive(a, dst)
+			if e, n := k.sockname(a, opSockname); e != 0 || n.String() != "0.0.0.0:9000" {
+				t.Fatalf("wildcard name: %d %v", e, n)
+			}
+			if tc.down {
+				// Clearing SO_BINDTODEVICE on a netLoop wildcard must never
+				// lift loopback confinement onto eth0. Explicitly naming eth0
+				// exposes the wire; clearing it restores loopback confinement.
+				if e, _ := k.call(opSetsockopt, a, optArg(soBindToDev, nil)); e != 0 {
+					t.Fatalf("clear device on netLoop: %d", e)
+				}
+				send(wire, port)
+				if e, data := k.call(opRecvfrom, a, u32s(16, 0)); e != -int32(syscall.EAGAIN) {
+					t.Fatalf("wire leaked after empty SO_BINDTODEVICE: %d %x", e, data)
+				}
+				if e, _ := k.call(opSetsockopt, a, optArg(soBindToDev, []byte("eth0"))); e != 0 {
+					t.Fatalf("bind netLoop to eth0: %d", e)
+				}
+				send(lo, port)
+				if e, data := k.call(opRecvfrom, a, u32s(16, 0)); e != -int32(syscall.EAGAIN) {
+					t.Fatalf("loopback leaked while bound to eth0: %d %x", e, data)
+				}
+				send(wire, port)
+				receive(a, wire)
+				if e, _ := k.call(opSetsockopt, a, optArg(soBindToDev, nil)); e != 0 {
+					t.Fatalf("restore netLoop confinement: %d", e)
+				}
+				send(wire, port)
+				if e, data := k.call(opRecvfrom, a, u32s(16, 0)); e != -int32(syscall.EAGAIN) {
+					t.Fatalf("wire leaked after clearing eth0 on netLoop: %d %x", e, data)
+				}
+				send(lo, port)
+				receive(a, lo)
+			}
+			c, d := k.dgram(), k.dgram()
+			for _, id := range []uint64{c, d} {
+				if e, _ := k.call(opSetsockopt, id, optArg(soReuseaddr, u32s(1))); e != 0 {
+					t.Fatalf("SO_REUSEADDR: %d", e)
+				}
+				bind(id, any, port+2, 0)
+			}
+			for _, id := range []uint64{a, b, c, d} {
+				k.send(opClose, id, nil)
+			}
+		})
+	}
+}
+
+// Losing the NIC must fail the bind, never leave an unrestricted
+// wildcard endpoint behind.
+func TestBindAnyMissingLoopback(t *testing.T) {
+	r := newRigWith(t, rigOpts{noOverlay: true})
+	if e := r.under.RemoveNIC(loopNIC); e != nil {
+		t.Fatal(e)
+	}
+	id := r.k.dgram()
+	for i := 0; i < 2; i++ {
+		if e, _ := r.k.call(opBind, id, connectArg([4]byte{}, 9000)); e != -int32(syscall.ENODEV) {
+			t.Fatalf("bind without loopback: %d, want -ENODEV", e)
+		}
+	}
+	r.k.send(opClose, id, nil)
 }
 
 // A bind to INADDR_ANY port 0 draws a port at the bind (PEB-1113),
