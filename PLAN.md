@@ -64,7 +64,7 @@ gate from the root:
    `bodycheck`, `diffcheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 280 boot checks across SMP
    QEMU boots.
-3. `test/diff/run.sh build/kernel.bin` — 51 differential programs
+3. `test/diff/run.sh build/kernel.bin` — 52 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
 
 Work that passes the gate is committed and pushed directly to
@@ -74,7 +74,7 @@ name of the item and its Linear ID in brackets (`[PEB-XXXX]`), not
 internal grain codes, and explain repo-specific terms (pin, seal,
 carry) when used.
 
-**This branch (`peb-1121-exec-holds-image`, from `ae12022c`)**: exec
+**Landed `eba52467` (pull request 13, `[PEB-1121]`'s branch)**: exec
 holds the running program's executable image vnode (`[PEB-1121]`).
 `struct mm` carries `struct vnode *exe` (proc/mm.h), managed by the
 proved model `proc/mm.lean` and emitted into `proc/mm.c`:
@@ -1180,7 +1180,7 @@ INADDR_ANY with a port, SO_BINDTODEVICE, MSG_PEEK) are untouched.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `ae12022c`; no
+under QEMU TCG, 4 CPUs, its gate clean at `eba52467`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is

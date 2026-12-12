@@ -176,7 +176,7 @@ LANES = [
         [("Proof", "The exec wait ends, as a theorem (PEB-1111)",
           "After one thread takes the exec mark every other thread of the group leaves. That is by reading and by the judge today. A proof needs the callers in a model.", "proc", None)],
         [("Feature", "A running program holds no reference to its file (PEB-1121)",
-          "The reference kernel refuses to unmount a filesystem a program is running from; this kernel answers 0.", None, None)],
+          "LANDED 12 December, by merging pull request 13 on the owner's word. The reference kernel refuses to unmount a filesystem a program is running from; this kernel answered 0. A program's address space now keeps a counted reference to the file it was started from: taken over from exec, copied at fork, dropped once when the last sharer of the address space goes. That part is in the proved program, with five new theorems: the file's count is its holders, the copy and the drop each see a live file, the drop happens once, and a freed address space names no file. A new judge program (seven cases, among them a forked child outliving its parent and 200 rounds of unmounting straight after a wait) agrees with the reference kernel; it failed on the old kernel at every unmount under a running program. Not in it: the reference kernel also refuses to write to a running program's file, and to run a file open for writing; this kernel allows both (PEB-1198).", None, None)],
         [("Proof", "No lost wakeup on the process wait channel (PEB-1091)",
           "Then the group, session and controlling-terminal words.", "proc", None)],
         [("Finding", "A parent can collect an exited child before the child's files, directory and memory are released (PEB-1155)",
@@ -751,7 +751,7 @@ code {{ font-family: var(--mono); font-size: 0.92em }}
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-12-11, 22:29 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-12-12, 02:34 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>{len(ROAD)}</b><span>items built, {sum(1 for r in ROAD if r[3] == "part")} with open parts</span></div>
     <div class="stat"><b>{len(FLYING)}</b><span>rows in flight, of {rows_total} open ({cards_total} pieces of work)</span></div>
