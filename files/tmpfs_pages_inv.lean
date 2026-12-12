@@ -26,7 +26,8 @@ uses and the closers of files/tmpfs_pages_step.lean's cases.
   is set is a slot of a root or a leaf, so a page's frame and a free
   frame have none set; a frame with a kind is taken.
 * `ch`, `lm`: the mount's charge is the pages (the frames of kind 3)
-  and the charges in flight (`chg`), and is at most the limit.
+  and the charges in flight (`chg`). With the free room and the
+  capacity temporarily held by each CPU, it equals the current limit.
 
 `ctl g c f`: CPU `c` controls frame `f`: it has it in its hand, or
 it holds the lock of the node whose index's root, or a leaf of whose
@@ -50,13 +51,13 @@ variable {n : Nat}
 /-! ## Roles by pc -/
 
 /-- The test of an acquire's exchange. -/
-abbrev testP (p : Nat) : Prop := p = 15 ∨ p = 37 ∨ p = 139
+abbrev testP (p : Nat) : Prop := p = 15 ∨ p = 37 ∨ p = 140
 /-- Inside a section of a node's lock, past the exchange's test. -/
 abbrev heldP (p : Nat) : Prop :=
-  p = 16 ∨ (19 ≤ p ∧ p ≤ 29) ∨ p = 38 ∨ (41 ≤ p ∧ p ≤ 132) ∨ p = 140 ∨ (143 ≤ p ∧ p ≤ 244)
-abbrev meP (p : Nat) : Prop := (12 ≤ p ∧ p ≤ 18) ∨ (34 ≤ p ∧ p ≤ 40) ∨ (136 ≤ p ∧ p ≤ 142)
-abbrev selfP (p : Nat) : Prop := (13 ≤ p ∧ p ≤ 18) ∨ (35 ≤ p ∧ p ≤ 40) ∨ (137 ≤ p ∧ p ≤ 142)
-abbrev lpP (p : Nat) : Prop := (11 ≤ p ∧ p ≤ 18) ∨ (33 ≤ p ∧ p ≤ 40) ∨ (135 ≤ p ∧ p ≤ 142)
+  p = 16 ∨ (19 ≤ p ∧ p ≤ 29) ∨ p = 38 ∨ (41 ≤ p ∧ p ≤ 133) ∨ p = 141 ∨ (144 ≤ p ∧ p ≤ 247)
+abbrev meP (p : Nat) : Prop := (12 ≤ p ∧ p ≤ 18) ∨ (34 ≤ p ∧ p ≤ 40) ∨ (137 ≤ p ∧ p ≤ 143)
+abbrev selfP (p : Nat) : Prop := (13 ≤ p ∧ p ≤ 18) ∨ (35 ≤ p ∧ p ≤ 40) ∨ (138 ≤ p ∧ p ≤ 143)
+abbrev lpP (p : Nat) : Prop := (11 ≤ p ∧ p ≤ 18) ∨ (33 ≤ p ∧ p ≤ 40) ∨ (136 ≤ p ∧ p ≤ 143)
 
 /-- This CPU's thread owns its node's lock. -/
 def holding (c : Cpu) : Prop := heldP c.pc ∨ (testP c.pc ∧ c.l "old" = 0)
@@ -65,13 +66,13 @@ def holding (c : Cpu) : Prop := heldP c.pc ∨ (testP c.pc ∧ c.l "old" = 0)
 a root word, or taken out of one and not yet freed. -/
 def heldF (c : Cpu) : List Nat :=
   (if (c.pc = 48 ∧ c.l "ok" = 0) ∨ c.pc = 50 ∨ c.pc = 51 ∨ c.pc = 52 ∨ c.pc = 55 ∨ c.pc = 56 ∨
-      c.pc = 147 ∨ c.pc = 148 ∨ (241 ≤ c.pc ∧ c.pc ≤ 274) then [c.l "rt"] else []) ++
+      c.pc = 148 ∨ c.pc = 149 ∨ (244 ≤ c.pc ∧ c.pc ≤ 278) then [c.l "rt"] else []) ++
   (if (c.pc = 64 ∧ c.l "ok" = 0) ∨ c.pc = 66 ∨ c.pc = 67 ∨ c.pc = 68 ∨ c.pc = 71 ∨ c.pc = 72 ∨
-      c.pc = 234 ∨ (213 ≤ c.pc ∧ c.pc ≤ 232) ∨ (249 ≤ c.pc ∧ c.pc ≤ 268) then [c.l "lf"] else []) ++
-  (if (c.pc = 94 ∧ c.l "ok" = 0) ∨ c.pc = 96 ∨ c.pc = 97 ∨ c.pc = 98 ∨ c.pc = 107 ∨ c.pc = 108 ∨
-      (195 ≤ c.pc ∧ c.pc ≤ 198) ∨ (218 ≤ c.pc ∧ c.pc ≤ 221) ∨ (253 ≤ c.pc ∧ c.pc ≤ 256)
+      c.pc = 237 ∨ (215 ≤ c.pc ∧ c.pc ≤ 235) ∨ (252 ≤ c.pc ∧ c.pc ≤ 272) then [c.l "lf"] else []) ++
+  (if (c.pc = 94 ∧ c.l "ok" = 0) ∨ c.pc = 96 ∨ c.pc = 97 ∨ c.pc = 98 ∨ c.pc = 108 ∨ c.pc = 109 ∨
+      (196 ≤ c.pc ∧ c.pc ≤ 199) ∨ (220 ≤ c.pc ∧ c.pc ≤ 223) ∨ (256 ≤ c.pc ∧ c.pc ≤ 259)
     then [c.l "f"] else []) ++
-  (if 185 ≤ c.pc ∧ c.pc ≤ 240 then [c.l "w"] else [])
+  (if 186 ≤ c.pc ∧ c.pc ≤ 243 then [c.l "w"] else [])
 
 /-- A charge's give-back in flight, from its load at `a` to the
 exchange that takes the count down. -/
@@ -82,15 +83,32 @@ abbrev decP (c : Cpu) (a : Nat) : Prop :=
 /-- A charge made for a page that is not yet one, or kept for one
 that no longer is. -/
 def chgP (c : Cpu) : Prop :=
-  (c.pc = 83 ∧ c.l "c" = c.l "u") ∨ c.pc = 84 ∨ c.pc = 85 ∨
-    ((c.pc = 87 ∨ c.pc = 89 ∨ c.pc = 80) ∧ c.l "ok" ≠ 0) ∨ (c.pc = 90 ∧ c.l "r" = 0) ∨
-    (91 ≤ c.pc ∧ c.pc ≤ 98) ∨ c.pc = 107 ∨ decP c 99 ∨
-    c.pc = 197 ∨ c.pc = 198 ∨ decP c 199 ∨ c.pc = 220 ∨ c.pc = 221 ∨ decP c 222 ∨
-    c.pc = 255 ∨ c.pc = 256 ∨ decP c 257
+  c.pc = 84 ∨ c.pc = 85 ∨
+    ((c.pc = 87 ∨ c.pc = 89 ∨ c.pc = 79) ∧ c.l "ok" ≠ 0) ∨ (c.pc = 90 ∧ c.l "r" = 0) ∨
+    (91 ≤ c.pc ∧ c.pc ≤ 98) ∨ c.pc = 108 ∨ decP c 99 ∨
+    c.pc = 198 ∨ c.pc = 199 ∨ decP c 200 ∨ c.pc = 222 ∨ c.pc = 223 ∨ decP c 224 ∨
+    c.pc = 258 ∨ c.pc = 259 ∨ decP c 260
 
 instance (c : Cpu) : Decidable (chgP c) := by unfold chgP decP; infer_instance
 
 def chg (c : Cpu) : Nat := if chgP c then 1 else 0
+
+/-- A successful decrement, up to and including the instruction
+which gives the unit back to room. -/
+abbrev refund (c : Cpu) (a : Nat) : Prop :=
+  ((c.pc = a + 2 ∨ c.pc = a + 5) ∧ c.l "c" = c.l "u") ∨ c.pc = a + 6
+
+/-- Capacity this CPU has taken out of room but not yet charged,
+or owes back to room. The CAS result counts immediately, before
+the branch and the assignment to take. -/
+def heldRoom (c : Cpu) : Nat :=
+  if (c.pc = 82 ∧ c.l "c" = c.l "u") ∨ c.pc = 83 ∨
+    refund c 99 ∨ refund c 200 ∨ refund c 224 ∨ refund c 260 then 1
+  else if (c.pc = 291 ∧ c.l "seen" = c.l "avail") ∨ c.pc = 292 then c.l "need"
+  else if (c.pc = 304 ∧ c.l "seen" = c.l "prior") ∨ c.pc = 305 then
+    c.l "take" + c.l "goal" - c.l "prior"
+  else if 285 ≤ c.pc ∧ c.pc ≤ 310 then c.l "take"
+  else 0
 
 /-- The word of slot `i` of frame `f`. -/
 abbrev sl (f i : Nat) : Nat := f * 512 + i
@@ -135,7 +153,7 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   n5     : c.pc = 5 → c.l "n" < 2
   nb     : 6 ≤ c.pc → 1 ≤ c.l "n" ∧ c.l "n" ≤ 2
   tf0    : 9 ≤ c.pc → c.l "tf" = 0
-  hl     : (21 ≤ c.pc ∧ c.pc ≤ 28) ∨ (42 ≤ c.pc ∧ c.pc ≤ 113) → c.l "hi" < 512 ∧ c.l "lo" < 512
+  hl     : (21 ≤ c.pc ∧ c.pc ≤ 28) ∨ (42 ≤ c.pc ∧ c.pc ≤ 114) → c.l "hi" < 512 ∧ c.l "lo" < 512
   f1     : c.pc = 22 → c.l "rt" = g "proot" (c.l "n")
   f2     : 23 ≤ c.pc ∧ c.pc ≤ 25 → g "proot" (c.l "n") = c.l "rt" ∧ c.l "rt" ≠ 0
   f3     : c.pc = 24 → c.l "lf" = g "slot" (sl (c.l "rt") (c.l "hi"))
@@ -146,8 +164,8 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   m3k    : c.pc = 56 → g "fkind" (c.l "rt") = 1
   m3s    : c.pc = 55 ∨ c.pc = 56 → ∀ i, i < 512 → g "slot" (sl (c.l "rt") i) = 0
   m4     : c.pc = 57 ∨ c.pc = 58 → c.l "r" = 0 → g "proot" (c.l "n") = c.l "rt" ∧ c.l "rt" ≠ 0
-  mE     : c.pc = 54 ∨ c.pc = 70 ∨ c.pc = 106 → c.l "r" ≠ 0
-  m5     : (59 ≤ c.pc ∧ c.pc ≤ 72) ∨ (75 ≤ c.pc ∧ c.pc ≤ 109) → g "proot" (c.l "n") = c.l "rt" ∧ c.l "rt" ≠ 0
+  mE     : c.pc = 54 ∨ c.pc = 70 ∨ c.pc = 107 → c.l "r" ≠ 0
+  m5     : (59 ≤ c.pc ∧ c.pc ≤ 72) ∨ (75 ≤ c.pc ∧ c.pc ≤ 110) → g "proot" (c.l "n") = c.l "rt" ∧ c.l "rt" ≠ 0
   m6     : c.pc = 60 → c.l "lf" = g "slot" (sl (c.l "rt") (c.l "hi"))
   m7     : 61 ≤ c.pc ∧ c.pc ≤ 72 → g "slot" (sl (c.l "rt") (c.l "hi")) = 0
   m8     : c.pc = 71 ∨ c.pc = 72 → c.l "lf" ≠ 0
@@ -156,146 +174,148 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   m9     : c.pc = 73 ∨ c.pc = 74 → c.l "r" = 0 →
              g "proot" (c.l "n") = c.l "rt" ∧ c.l "rt" ≠ 0 ∧
              g "slot" (sl (c.l "rt") (c.l "hi")) = c.l "lf" ∧ c.l "lf" ≠ 0
-  m10    : 75 ≤ c.pc ∧ c.pc ≤ 109 → g "slot" (sl (c.l "rt") (c.l "hi")) = c.l "lf" ∧ c.l "lf" ≠ 0
+  m10    : 75 ≤ c.pc ∧ c.pc ≤ 110 → g "slot" (sl (c.l "rt") (c.l "hi")) = c.l "lf" ∧ c.l "lf" ≠ 0
   m11    : c.pc = 76 → c.l "f" = g "slot" (sl (c.l "lf") (c.l "lo"))
-  m12    : 77 ≤ c.pc ∧ c.pc ≤ 108 → g "slot" (sl (c.l "lf") (c.l "lo")) = 0
-  m13    : c.pc = 107 ∨ c.pc = 108 → c.l "f" ≠ 0
-  m13k   : c.pc = 108 → g "fkind" (c.l "f") = 3
-  lim    : 79 ≤ c.pc ∧ c.pc ≤ 89 → c.l "lim" = g "limit" (c.l "tf")
-  rz     : (75 ≤ c.pc ∧ c.pc ≤ 79) ∨ (81 ≤ c.pc ∧ c.pc ≤ 87) → c.l "r" = 0
-  okz    : (81 ≤ c.pc ∧ c.pc ≤ 83) ∨ c.pc = 86 ∨ c.pc = 88 → c.l "ok" = 0
+  m12    : 77 ≤ c.pc ∧ c.pc ≤ 109 → g "slot" (sl (c.l "lf") (c.l "lo")) = 0
+  m13    : c.pc = 108 ∨ c.pc = 109 → c.l "f" ≠ 0
+  m13k   : c.pc = 109 → g "fkind" (c.l "f") = 3
+  rz     : (75 ≤ c.pc ∧ c.pc ≤ 78) ∨ (80 ≤ c.pc ∧ c.pc ≤ 87) → c.l "r" = 0
+  okz    : (80 ≤ c.pc ∧ c.pc ≤ 83) ∨ c.pc = 86 ∨ c.pc = 88 → c.l "ok" = 0
   ok1    : c.pc = 85 → c.l "ok" ≠ 0
-  okr    : c.pc = 80 ∨ c.pc = 87 ∨ c.pc = 89 → c.l "ok" ≠ 0 → c.l "r" = 0
-  ul     : c.pc = 82 → c.l "u" < c.l "lim"
+  okr    : c.pc = 79 ∨ c.pc = 87 ∨ c.pc = 89 → c.l "ok" ≠ 0 → c.l "r" = 0
+  ul     : c.pc = 81 → 0 < c.l "u"
+  reserve : c.pc = 290 → c.l "take" = 0 ∧ c.l "need" ≤ c.l "avail"
+  drain   : c.pc = 298 → c.l "take" = 0
+  publish : c.pc = 303 → c.l "prior" ≤ c.l "take" + c.l "goal"
   rb     : c.pc = 46 ∨ c.pc = 47 → c.l "rt" ≤ 4
   lb     : c.pc = 62 ∨ c.pc = 63 → c.l "lf" ≤ 4
   pb     : c.pc = 92 ∨ c.pc = 93 → c.l "f" ≤ 4
   z1     : (c.pc = 48 ∧ c.l "ok" = 0) ∨ c.pc = 50 ∨ c.pc = 51 ∨ c.pc = 52 ∨ c.pc = 55 → c.l "rt" ≠ 0 → g "fkind" (c.l "rt") = 0
   z2     : (c.pc = 64 ∧ c.l "ok" = 0) ∨ c.pc = 66 ∨ c.pc = 67 ∨ c.pc = 68 ∨ c.pc = 71 → c.l "lf" ≠ 0 → g "fkind" (c.l "lf") = 0
-  z3     : (c.pc = 94 ∧ c.l "ok" = 0) ∨ c.pc = 96 ∨ c.pc = 97 ∨ c.pc = 98 ∨ c.pc = 107 → c.l "f" ≠ 0 → g "fkind" (c.l "f") = 0
-  zd     : (c.pc = 94 ∧ c.l "ok" = 0) ∨ c.pc = 96 ∨ c.pc = 97 ∨ c.pc = 98 ∨ c.pc = 107 ∨ c.pc = 108 →
+  z3     : (c.pc = 94 ∧ c.l "ok" = 0) ∨ c.pc = 96 ∨ c.pc = 97 ∨ c.pc = 98 ∨ c.pc = 108 → c.l "f" ≠ 0 → g "fkind" (c.l "f") = 0
+  zd     : (c.pc = 94 ∧ c.l "ok" = 0) ∨ c.pc = 96 ∨ c.pc = 97 ∨ c.pc = 98 ∨ c.pc = 108 ∨ c.pc = 109 →
              c.l "f" ≠ 0 → g "fdirty" (c.l "f") = 0
-  t6j    : c.pc = 249 → c.l "lf" ≠ 0 → g "fkind" (c.l "lf") = 2
-  t11j   : c.pc = 253 → c.l "f" ≠ 0 → g "fkind" (c.l "f") = 3
-  dz     : c.pc = 147 ∨ c.pc = 148 → g "proot" (c.l "n") = 0
+  t6j    : c.pc = 252 → c.l "lf" ≠ 0 → g "fkind" (c.l "lf") = 2
+  t11j   : c.pc = 256 → c.l "f" ≠ 0 → g "fkind" (c.l "f") = 3
+  dz     : c.pc = 148 ∨ c.pc = 149 → g "proot" (c.l "n") = 0
   hb     : ∀ f, f ∈ heldF c → f ≤ 4
   -- the write: the page tmpfs_page_make found or made, its bytes, the size first
-  wa     : (109 ≤ c.pc ∧ c.pc ≤ 113) ∨ c.pc = 115 → c.l "r" = 0 →
+  wa     : (110 ≤ c.pc ∧ c.pc ≤ 114) ∨ c.pc = 116 → c.l "r" = 0 →
              c.l "hi" < 512 ∧ c.l "lo" < 512 ∧ g "proot" (c.l "n") = c.l "rt" ∧ c.l "rt" ≠ 0 ∧
              g "slot" (sl (c.l "rt") (c.l "hi")) = c.l "lf" ∧ c.l "lf" ≠ 0 ∧
              g "slot" (sl (c.l "lf") (c.l "lo")) ≠ 0
-  w1     : 116 ≤ c.pc ∧ c.pc ≤ 131 →
+  w1     : 117 ≤ c.pc ∧ c.pc ≤ 132 →
              c.l "hi" < 512 ∧ c.l "lo" < 512 ∧ g "proot" (c.l "n") = c.l "rt" ∧ c.l "rt" ≠ 0 ∧
              g "slot" (sl (c.l "rt") (c.l "hi")) = c.l "lf" ∧ c.l "lf" ≠ 0 ∧
              g "slot" (sl (c.l "lf") (c.l "lo")) ≠ 0
-  w2     : 117 ≤ c.pc ∧ c.pc ≤ 131 → c.l "f" = g "slot" (sl (c.l "lf") (c.l "lo"))
-  w3     : 118 ≤ c.pc ∧ c.pc ≤ 131 → c.l "in" < 4096
-  w4     : 119 ≤ c.pc ∧ c.pc ≤ 120 → c.l "k" ≤ 4096
-  w4b    : c.pc = 120 → 4096 - c.l "in" < c.l "k"
-  w4c    : c.pc = 121 → c.l "in" + c.l "k" = 4096
-  w5     : 122 ≤ c.pc ∧ c.pc ≤ 131 → c.l "in" + c.l "k" ≤ 4096
-  w6     : 123 ≤ c.pc ∧ c.pc ≤ 131 → c.l "e" = (c.l "hi" * 512 + c.l "lo") * 4096 + (c.l "in" + c.l "k")
-  w7     : c.pc = 124 → c.l "sz" = g "psize" (c.l "n")
-  w8     : c.pc = 125 → c.l "sz" = g "psize" (c.l "n") ∧ c.l "sz" < c.l "e"
-  w9     : 126 ≤ c.pc ∧ c.pc ≤ 131 → c.l "e" ≤ g "psize" (c.l "n")
-  w10    : c.pc = 128 → c.l "d" = g "fdirty" (c.l "f")
+  w2     : 118 ≤ c.pc ∧ c.pc ≤ 132 → c.l "f" = g "slot" (sl (c.l "lf") (c.l "lo"))
+  w3     : 119 ≤ c.pc ∧ c.pc ≤ 132 → c.l "in" < 4096
+  w4     : 120 ≤ c.pc ∧ c.pc ≤ 121 → c.l "k" ≤ 4096
+  w4b    : c.pc = 121 → 4096 - c.l "in" < c.l "k"
+  w4c    : c.pc = 122 → c.l "in" + c.l "k" = 4096
+  w5     : 123 ≤ c.pc ∧ c.pc ≤ 132 → c.l "in" + c.l "k" ≤ 4096
+  w6     : 124 ≤ c.pc ∧ c.pc ≤ 132 → c.l "e" = (c.l "hi" * 512 + c.l "lo") * 4096 + (c.l "in" + c.l "k")
+  w7     : c.pc = 125 → c.l "sz" = g "psize" (c.l "n")
+  w8     : c.pc = 126 → c.l "sz" = g "psize" (c.l "n") ∧ c.l "sz" < c.l "e"
+  w9     : 127 ≤ c.pc ∧ c.pc ≤ 132 → c.l "e" ≤ g "psize" (c.l "n")
+  w10    : c.pc = 129 → c.l "d" = g "fdirty" (c.l "f")
   -- the truncation
-  r0     : (144 ≤ c.pc ∧ c.pc ≤ 146) ∨ (149 ≤ c.pc ∧ c.pc ≤ 160) → c.l "rt" = 0
-  tlo    : 150 ≤ c.pc ∧ c.pc ≤ 243 → c.l "lo" < 512
-  tz     : 151 ≤ c.pc ∧ c.pc ≤ 242 → c.l "z" < 4096
-  tpg    : (152 ≤ c.pc ∧ c.pc ≤ 164) ∨ (183 ≤ c.pc ∧ c.pc ≤ 242) → c.l "pg" = c.l "hi" * 512 + c.l "lo"
-  tpz    : 155 ≤ c.pc ∧ c.pc ≤ 242 → c.l "pg" = 0 → c.l "z" = 0
-  t154   : c.pc = 154 → c.l "z" = 0
-  tz0    : c.pc = 156 ∨ c.pc = 157 → c.l "z" = 0
-  tzn    : c.pc = 158 → c.l "z" ≠ 0
-  tns    : c.pc = 157 ∨ (159 ≤ c.pc ∧ c.pc ≤ 242) →
+  r0     : (145 ≤ c.pc ∧ c.pc ≤ 147) ∨ (150 ≤ c.pc ∧ c.pc ≤ 161) → c.l "rt" = 0
+  tlo    : 151 ≤ c.pc ∧ c.pc ≤ 246 → c.l "lo" < 512
+  tz     : 152 ≤ c.pc ∧ c.pc ≤ 245 → c.l "z" < 4096
+  tpg    : (153 ≤ c.pc ∧ c.pc ≤ 165) ∨ (184 ≤ c.pc ∧ c.pc ≤ 245) → c.l "pg" = c.l "hi" * 512 + c.l "lo"
+  tpz    : 156 ≤ c.pc ∧ c.pc ≤ 245 → c.l "pg" = 0 → c.l "z" = 0
+  t154   : c.pc = 155 → c.l "z" = 0
+  tz0    : c.pc = 157 ∨ c.pc = 158 → c.l "z" = 0
+  tzn    : c.pc = 159 → c.l "z" ≠ 0
+  tns    : c.pc = 158 ∨ (160 ≤ c.pc ∧ c.pc ≤ 245) →
              (c.l "z" = 0 → c.l "ns" = c.l "pg" * 4096) ∧ (c.l "z" ≠ 0 → c.l "ns" = (c.l "pg" - 1) * 4096 + c.l "z")
-  tsz    : c.pc = 160 → c.l "sz" = g "psize" (c.l "n")
-  tsh    : 161 ≤ c.pc ∧ c.pc ≤ 241 → c.l "ns" < g "psize" (c.l "n")
-  tzz    : 162 ≤ c.pc ∧ c.pc ≤ 182 → c.l "z" ≠ 0
-  tph    : 164 ≤ c.pc ∧ c.pc ≤ 182 → c.l "pg" = c.l "ph" * 512 + c.l "pl" ∧ c.l "pl" < 512
-  t163   : c.pc = 163 → c.l "ph" = c.l "hi"
-  t165   : c.pc = 165 → c.l "hi" = c.l "ph" ∧ c.l "lo" = 0 ∧ c.l "pl" = 0
-  t166   : c.pc = 166 → c.l "hi" + 1 = c.l "ph" ∧ c.l "pl" = 0
-  t167   : c.pc = 167 → c.l "hi" + 1 = c.l "ph" ∧ c.l "lo" = 511 ∧ c.l "pl" = 0
-  t168   : c.pc = 168 → c.l "hi" = c.l "ph" ∧ c.l "lo" = c.l "pl" ∧ c.l "pl" ≠ 0
-  tpp    : 169 ≤ c.pc ∧ c.pc ≤ 180 → c.l "hi" * 512 + c.l "lo" + 1 = c.l "pg" ∧ c.l "lo" < 512
-  zb     : 170 ≤ c.pc ∧ c.pc ≤ 176 → c.l "hi" < 512
-  z171   : c.pc = 171 → c.l "rt" = g "proot" (c.l "n")
-  z172   : 172 ≤ c.pc ∧ c.pc ≤ 176 → g "proot" (c.l "n") = c.l "rt" ∧ c.l "rt" ≠ 0
-  z173   : c.pc = 173 → c.l "lf" = g "slot" (sl (c.l "rt") (c.l "hi"))
-  z174   : 174 ≤ c.pc ∧ c.pc ≤ 176 → g "slot" (sl (c.l "rt") (c.l "hi")) = c.l "lf" ∧ c.l "lf" ≠ 0
-  z175   : c.pc = 175 → c.l "f" = g "slot" (sl (c.l "lf") (c.l "lo"))
-  z176   : c.pc = 176 → g "slot" (sl (c.l "lf") (c.l "lo")) = c.l "f" ∧ c.l "f" ≠ 0
-  t182   : c.pc = 182 → c.l "hi" = c.l "ph"
-  zz     : 177 ≤ c.pc ∧ c.pc ≤ 241 → c.l "z" ≠ 0 → PP g (c.l "n") (c.l "pg") (c.l "z")
+  tsz    : c.pc = 161 → c.l "sz" = g "psize" (c.l "n")
+  tsh    : 162 ≤ c.pc ∧ c.pc ≤ 244 → c.l "ns" < g "psize" (c.l "n")
+  tzz    : 163 ≤ c.pc ∧ c.pc ≤ 183 → c.l "z" ≠ 0
+  tph    : 165 ≤ c.pc ∧ c.pc ≤ 183 → c.l "pg" = c.l "ph" * 512 + c.l "pl" ∧ c.l "pl" < 512
+  t163   : c.pc = 164 → c.l "ph" = c.l "hi"
+  t165   : c.pc = 166 → c.l "hi" = c.l "ph" ∧ c.l "lo" = 0 ∧ c.l "pl" = 0
+  t166   : c.pc = 167 → c.l "hi" + 1 = c.l "ph" ∧ c.l "pl" = 0
+  t167   : c.pc = 168 → c.l "hi" + 1 = c.l "ph" ∧ c.l "lo" = 511 ∧ c.l "pl" = 0
+  t168   : c.pc = 169 → c.l "hi" = c.l "ph" ∧ c.l "lo" = c.l "pl" ∧ c.l "pl" ≠ 0
+  tpp    : 170 ≤ c.pc ∧ c.pc ≤ 181 → c.l "hi" * 512 + c.l "lo" + 1 = c.l "pg" ∧ c.l "lo" < 512
+  zb     : 171 ≤ c.pc ∧ c.pc ≤ 177 → c.l "hi" < 512
+  z171   : c.pc = 172 → c.l "rt" = g "proot" (c.l "n")
+  z172   : 173 ≤ c.pc ∧ c.pc ≤ 177 → g "proot" (c.l "n") = c.l "rt" ∧ c.l "rt" ≠ 0
+  z173   : c.pc = 174 → c.l "lf" = g "slot" (sl (c.l "rt") (c.l "hi"))
+  z174   : 175 ≤ c.pc ∧ c.pc ≤ 177 → g "slot" (sl (c.l "rt") (c.l "hi")) = c.l "lf" ∧ c.l "lf" ≠ 0
+  z175   : c.pc = 176 → c.l "f" = g "slot" (sl (c.l "lf") (c.l "lo"))
+  z176   : c.pc = 177 → g "slot" (sl (c.l "lf") (c.l "lo")) = c.l "f" ∧ c.l "f" ≠ 0
+  t182   : c.pc = 183 → c.l "hi" = c.l "ph"
+  zz     : 178 ≤ c.pc ∧ c.pc ≤ 244 → c.l "z" ≠ 0 → PP g (c.l "n") (c.l "pg") (c.l "z")
   -- the cut
-  cw0    : c.pc = 185 → c.l "w" = 0
-  cb     : 186 ≤ c.pc ∧ c.pc ≤ 239 → c.l "hi" < 512
-  c1     : c.pc = 187 → c.l "rt" = g "proot" (c.l "n")
-  c2     : 188 ≤ c.pc ∧ c.pc ≤ 238 → g "proot" (c.l "n") = c.l "rt" ∧ c.l "rt" ≠ 0
-  c3     : 189 ≤ c.pc ∧ c.pc ≤ 208 → c.l "h" = c.l "hi"
-  cwz    : 186 ≤ c.pc ∧ c.pc ≤ 210 → c.l "w" = 0
-  pl1    : 190 ≤ c.pc ∧ c.pc ≤ 210 → c.l "lo" ≠ 0
-  c3b    : c.pc = 210 → c.l "h" = c.l "hi" + 1
-  pl1b   : c.pc = 191 → c.l "lf" = g "slot" (sl (c.l "rt") (c.l "hi"))
-  pl1c   : 192 ≤ c.pc ∧ c.pc ≤ 207 → g "slot" (sl (c.l "rt") (c.l "hi")) = c.l "lf" ∧ c.l "lf" ≠ 0
-  pl2    : 193 ≤ c.pc ∧ c.pc ≤ 207 → c.l "lo" ≤ c.l "j" ∧ c.l "j" ≤ 512 ∧
+  cw0    : c.pc = 186 → c.l "w" = 0
+  cb     : 187 ≤ c.pc ∧ c.pc ≤ 242 → c.l "hi" < 512
+  c1     : c.pc = 188 → c.l "rt" = g "proot" (c.l "n")
+  c2     : 189 ≤ c.pc ∧ c.pc ≤ 241 → g "proot" (c.l "n") = c.l "rt" ∧ c.l "rt" ≠ 0
+  c3     : 190 ≤ c.pc ∧ c.pc ≤ 210 → c.l "h" = c.l "hi"
+  cwz    : 187 ≤ c.pc ∧ c.pc ≤ 212 → c.l "w" = 0
+  pl1    : 191 ≤ c.pc ∧ c.pc ≤ 212 → c.l "lo" ≠ 0
+  c3b    : c.pc = 212 → c.l "h" = c.l "hi" + 1
+  pl1b   : c.pc = 192 → c.l "lf" = g "slot" (sl (c.l "rt") (c.l "hi"))
+  pl1c   : 193 ≤ c.pc ∧ c.pc ≤ 209 → g "slot" (sl (c.l "rt") (c.l "hi")) = c.l "lf" ∧ c.l "lf" ≠ 0
+  pl2    : 194 ≤ c.pc ∧ c.pc ≤ 209 → c.l "lo" ≤ c.l "j" ∧ c.l "j" ≤ 512 ∧
              ∀ i, c.l "lo" ≤ i → i < c.l "j" → g "slot" (sl (c.l "lf") i) = 0
-  pl3    : c.pc = 194 → c.l "j" < 512
-  pl3b   : 195 ≤ c.pc ∧ c.pc ≤ 206 → c.l "j" < 512 ∧ g "slot" (sl (c.l "lf") (c.l "j")) = 0
-  pl4j   : c.pc = 195 → c.l "f" ≠ 0 → g "fkind" (c.l "f") = 3
-  pl4    : 196 ≤ c.pc ∧ c.pc ≤ 198 → c.l "f" ≠ 0
-  pl4k   : c.pc = 196 → g "fkind" (c.l "f") = 3
-  pl4z   : c.pc = 197 ∨ c.pc = 198 → g "fkind" (c.l "f") = 0
-  pl4d   : c.pc = 198 → g "fdirty" (c.l "f") = 0
-  P1     : 208 ≤ c.pc ∧ c.pc ≤ 241 → c.l "lo" ≠ 0 → c.l "hi" < 512 → TailClear g (c.l "n") (c.l "hi") (c.l "lo")
-  P2a    : 211 ≤ c.pc ∧ c.pc ≤ 238 → cutFrom c ≤ c.l "h" ∧ c.l "h" ≤ 512 ∧
+  pl3    : c.pc = 195 → c.l "j" < 512
+  pl3b   : 196 ≤ c.pc ∧ c.pc ≤ 208 → c.l "j" < 512 ∧ g "slot" (sl (c.l "lf") (c.l "j")) = 0
+  pl4j   : c.pc = 196 → c.l "f" ≠ 0 → g "fkind" (c.l "f") = 3
+  pl4    : 197 ≤ c.pc ∧ c.pc ≤ 199 → c.l "f" ≠ 0
+  pl4k   : c.pc = 197 → g "fkind" (c.l "f") = 3
+  pl4z   : c.pc = 198 ∨ c.pc = 199 → g "fkind" (c.l "f") = 0
+  pl4d   : c.pc = 199 → g "fdirty" (c.l "f") = 0
+  P1     : 210 ≤ c.pc ∧ c.pc ≤ 244 → c.l "lo" ≠ 0 → c.l "hi" < 512 → TailClear g (c.l "n") (c.l "hi") (c.l "lo")
+  P2a    : 213 ≤ c.pc ∧ c.pc ≤ 241 → cutFrom c ≤ c.l "h" ∧ c.l "h" ≤ 512 ∧
              ∀ j, cutFrom c ≤ j → j < c.l "h" → g "slot" (sl (c.l "rt") j) = 0
-  P2b    : 238 ≤ c.pc ∧ c.pc ≤ 241 → c.l "hi" < 512 → RootClear g (c.l "n") (cutFrom c)
-  c4     : c.pc = 212 → c.l "h" < 512
-  c5     : 213 ≤ c.pc ∧ c.pc ≤ 236 → c.l "h" < 512 ∧ g "slot" (sl (c.l "rt") (c.l "h")) = 0
-  c6j    : c.pc = 213 → c.l "lf" ≠ 0 → g "fkind" (c.l "lf") = 2
-  c6     : (214 ≤ c.pc ∧ c.pc ≤ 232) ∨ c.pc = 234 → c.l "lf" ≠ 0
-  c6k    : (214 ≤ c.pc ∧ c.pc ≤ 231) ∨ c.pc = 234 → g "fkind" (c.l "lf") = 2
-  c6w    : 215 ≤ c.pc ∧ c.pc ≤ 232 → c.l "w" = 0
-  c7     : 216 ≤ c.pc ∧ c.pc ≤ 230 → c.l "j" ≤ 512 ∧ ∀ i, i < c.l "j" → g "slot" (sl (c.l "lf") i) = 0
-  c7a    : c.pc = 217 → c.l "j" < 512
-  c7b    : 218 ≤ c.pc ∧ c.pc ≤ 229 → c.l "j" < 512 ∧ g "slot" (sl (c.l "lf") (c.l "j")) = 0
-  c7j    : c.pc = 218 → c.l "f" ≠ 0 → g "fkind" (c.l "f") = 3
-  c7c    : 219 ≤ c.pc ∧ c.pc ≤ 221 → c.l "f" ≠ 0
-  c7k    : c.pc = 219 → g "fkind" (c.l "f") = 3
-  c7z    : c.pc = 220 ∨ c.pc = 221 → g "fkind" (c.l "f") = 0
-  c7d    : c.pc = 221 → g "fdirty" (c.l "f") = 0
-  c8     : c.pc = 231 ∨ c.pc = 232 → ∀ i, i < 512 → g "slot" (sl (c.l "lf") i) = 0
-  c8k    : c.pc = 232 → g "fkind" (c.l "lf") = 1
-  c9     : c.pc = 234 → c.l "w" ≠ 0
-  wk     : 185 ≤ c.pc ∧ c.pc ≤ 240 → c.l "w" ≠ 0 → g "fkind" (c.l "w") = 1
-  ws     : (211 ≤ c.pc ∧ c.pc ≤ 234) ∨ c.pc = 237 → c.l "w" ≠ 0 → ∀ j, c.l "h" ≤ j → j < 512 → g "slot" (sl (c.l "w") j) = 0
-  ws2    : c.pc = 235 ∨ c.pc = 236 → c.l "w" ≠ 0 → ∀ j, c.l "h" < j → j < 512 → g "slot" (sl (c.l "w") j) = 0
-  zpn    : c.pc = 242 → ZPat g (c.l "n") (c.l "ns")
+  P2b    : 241 ≤ c.pc ∧ c.pc ≤ 244 → c.l "hi" < 512 → RootClear g (c.l "n") (cutFrom c)
+  c4     : c.pc = 214 → c.l "h" < 512
+  c5     : 215 ≤ c.pc ∧ c.pc ≤ 239 → c.l "h" < 512 ∧ g "slot" (sl (c.l "rt") (c.l "h")) = 0
+  c6j    : c.pc = 215 → c.l "lf" ≠ 0 → g "fkind" (c.l "lf") = 2
+  c6     : (216 ≤ c.pc ∧ c.pc ≤ 235) ∨ c.pc = 237 → c.l "lf" ≠ 0
+  c6k    : (216 ≤ c.pc ∧ c.pc ≤ 234) ∨ c.pc = 237 → g "fkind" (c.l "lf") = 2
+  c6w    : 217 ≤ c.pc ∧ c.pc ≤ 235 → c.l "w" = 0
+  c7     : 218 ≤ c.pc ∧ c.pc ≤ 233 → c.l "j" ≤ 512 ∧ ∀ i, i < c.l "j" → g "slot" (sl (c.l "lf") i) = 0
+  c7a    : c.pc = 219 → c.l "j" < 512
+  c7b    : 220 ≤ c.pc ∧ c.pc ≤ 232 → c.l "j" < 512 ∧ g "slot" (sl (c.l "lf") (c.l "j")) = 0
+  c7j    : c.pc = 220 → c.l "f" ≠ 0 → g "fkind" (c.l "f") = 3
+  c7c    : 221 ≤ c.pc ∧ c.pc ≤ 223 → c.l "f" ≠ 0
+  c7k    : c.pc = 221 → g "fkind" (c.l "f") = 3
+  c7z    : c.pc = 222 ∨ c.pc = 223 → g "fkind" (c.l "f") = 0
+  c7d    : c.pc = 223 → g "fdirty" (c.l "f") = 0
+  c8     : c.pc = 234 ∨ c.pc = 235 → ∀ i, i < 512 → g "slot" (sl (c.l "lf") i) = 0
+  c8k    : c.pc = 235 → g "fkind" (c.l "lf") = 1
+  c9     : c.pc = 237 → c.l "w" ≠ 0
+  wk     : 186 ≤ c.pc ∧ c.pc ≤ 243 → c.l "w" ≠ 0 → g "fkind" (c.l "w") = 1
+  ws     : (213 ≤ c.pc ∧ c.pc ≤ 237) ∨ c.pc = 240 → c.l "w" ≠ 0 → ∀ j, c.l "h" ≤ j → j < 512 → g "slot" (sl (c.l "w") j) = 0
+  ws2    : c.pc = 238 ∨ c.pc = 239 → c.l "w" ≠ 0 → ∀ j, c.l "h" < j → j < 512 → g "slot" (sl (c.l "w") j) = 0
+  zpn    : c.pc = 245 → ZPat g (c.l "n") (c.l "ns")
   -- the free of a detached index
-  t1     : 246 ≤ c.pc ∧ c.pc ≤ 274 → c.l "rt" ≠ 0
-  t1k    : ((c.pc = 147 ∨ c.pc = 148 ∨ (241 ≤ c.pc ∧ c.pc ≤ 245)) ∧ c.l "rt" ≠ 0) ∨ (246 ≤ c.pc ∧ c.pc ≤ 272) →
+  t1     : 249 ≤ c.pc ∧ c.pc ≤ 278 → c.l "rt" ≠ 0
+  t1k    : ((c.pc = 148 ∨ c.pc = 149 ∨ (244 ≤ c.pc ∧ c.pc ≤ 248)) ∧ c.l "rt" ≠ 0) ∨ (249 ≤ c.pc ∧ c.pc ≤ 276) →
              g "fkind" (c.l "rt") = 1
-  t2     : 247 ≤ c.pc ∧ c.pc ≤ 271 → c.l "hi" ≤ 512 ∧ ∀ j, j < c.l "hi" → g "slot" (sl (c.l "rt") j) = 0
-  t3     : c.pc = 248 → c.l "hi" < 512
-  t4     : 249 ≤ c.pc ∧ c.pc ≤ 270 → c.l "hi" < 512 ∧ g "slot" (sl (c.l "rt") (c.l "hi")) = 0
-  t5     : 272 ≤ c.pc ∧ c.pc ≤ 274 → ∀ j, j < 512 → g "slot" (sl (c.l "rt") j) = 0
-  t6     : 250 ≤ c.pc ∧ c.pc ≤ 268 → c.l "lf" ≠ 0
-  t6k    : 250 ≤ c.pc ∧ c.pc ≤ 266 → g "fkind" (c.l "lf") = 2
-  t7     : 251 ≤ c.pc ∧ c.pc ≤ 265 → c.l "lo" ≤ 512 ∧ ∀ j, j < c.l "lo" → g "slot" (sl (c.l "lf") j) = 0
-  t8     : c.pc = 252 → c.l "lo" < 512
-  t9     : 253 ≤ c.pc ∧ c.pc ≤ 264 → c.l "lo" < 512 ∧ g "slot" (sl (c.l "lf") (c.l "lo")) = 0
-  t10    : 266 ≤ c.pc ∧ c.pc ≤ 268 → ∀ j, j < 512 → g "slot" (sl (c.l "lf") j) = 0
-  t11    : 254 ≤ c.pc ∧ c.pc ≤ 256 → c.l "f" ≠ 0
-  t11k   : c.pc = 254 → g "fkind" (c.l "f") = 3
-  t12k   : c.pc = 255 ∨ c.pc = 256 → g "fkind" (c.l "f") = 0
-  t12d   : c.pc = 256 → g "fdirty" (c.l "f") = 0
-  t13k   : c.pc = 267 ∨ c.pc = 268 → g "fkind" (c.l "lf") = 0
-  t13d   : c.pc = 268 → g "fdirty" (c.l "lf") = 0
-  t14k   : c.pc = 273 ∨ c.pc = 274 → g "fkind" (c.l "rt") = 0
-  t14d   : c.pc = 274 → g "fdirty" (c.l "rt") = 0
+  t2     : 250 ≤ c.pc ∧ c.pc ≤ 275 → c.l "hi" ≤ 512 ∧ ∀ j, j < c.l "hi" → g "slot" (sl (c.l "rt") j) = 0
+  t3     : c.pc = 251 → c.l "hi" < 512
+  t4     : 252 ≤ c.pc ∧ c.pc ≤ 274 → c.l "hi" < 512 ∧ g "slot" (sl (c.l "rt") (c.l "hi")) = 0
+  t5     : 276 ≤ c.pc ∧ c.pc ≤ 278 → ∀ j, j < 512 → g "slot" (sl (c.l "rt") j) = 0
+  t6     : 253 ≤ c.pc ∧ c.pc ≤ 272 → c.l "lf" ≠ 0
+  t6k    : 253 ≤ c.pc ∧ c.pc ≤ 270 → g "fkind" (c.l "lf") = 2
+  t7     : 254 ≤ c.pc ∧ c.pc ≤ 269 → c.l "lo" ≤ 512 ∧ ∀ j, j < c.l "lo" → g "slot" (sl (c.l "lf") j) = 0
+  t8     : c.pc = 255 → c.l "lo" < 512
+  t9     : 256 ≤ c.pc ∧ c.pc ≤ 268 → c.l "lo" < 512 ∧ g "slot" (sl (c.l "lf") (c.l "lo")) = 0
+  t10    : 270 ≤ c.pc ∧ c.pc ≤ 272 → ∀ j, j < 512 → g "slot" (sl (c.l "lf") j) = 0
+  t11    : 257 ≤ c.pc ∧ c.pc ≤ 259 → c.l "f" ≠ 0
+  t11k   : c.pc = 257 → g "fkind" (c.l "f") = 3
+  t12k   : c.pc = 258 ∨ c.pc = 259 → g "fkind" (c.l "f") = 0
+  t12d   : c.pc = 259 → g "fdirty" (c.l "f") = 0
+  t13k   : c.pc = 271 ∨ c.pc = 272 → g "fkind" (c.l "lf") = 0
+  t13d   : c.pc = 272 → g "fdirty" (c.l "lf") = 0
+  t14k   : c.pc = 277 ∨ c.pc = 278 → g "fkind" (c.l "rt") = 0
+  t14d   : c.pc = 278 → g "fdirty" (c.l "rt") = 0
 
 structure Inv (s : Sys n) : Prop where
   ids  : ∀ c, (s.cpu c).id = c.val
@@ -311,7 +331,7 @@ structure Inv (s : Sys n) : Prop where
            cpuSum s.cpu (fun c => (heldF c).count f)
   ch   : s.g "used" 0 = countBelow s.g "fkind" 3 5 + cpuSum s.cpu chg
   rd   : ∀ m, s.g "proot" m ≠ 0 → m < 3
-  lm   : s.g "used" 0 ≤ s.g "limit" 0
+  lm   : s.g "used" 0 + s.g "room" 0 + cpuSum s.cpu heldRoom = s.g "limit" 0
   fd0  : ∀ f, s.g "fown" f = 0 → s.g "fdirty" f = 0
   fdb  : ∀ f, s.g "fdirty" f ≤ 4096
   zp   : ∀ m, ZPat s.g m (s.g "psize" m)
@@ -488,19 +508,19 @@ theorem Inv.ctl_apart {s : Sys n} (h : Inv s) {c k : Fin n} (hck : c ≠ k) {f :
     · exact (h.slot_only hf ek).1 _ hj ec
 
 theorem mem_rt {c : Cpu} (hp : (c.pc = 48 ∧ c.l "ok" = 0) ∨ c.pc = 50 ∨ c.pc = 51 ∨ c.pc = 52 ∨ c.pc = 55 ∨
-    c.pc = 56 ∨ c.pc = 147 ∨ c.pc = 148 ∨ (241 ≤ c.pc ∧ c.pc ≤ 274)) : c.l "rt" ∈ heldF c := by
+    c.pc = 56 ∨ c.pc = 148 ∨ c.pc = 149 ∨ (244 ≤ c.pc ∧ c.pc ≤ 278)) : c.l "rt" ∈ heldF c := by
   simp [heldF, hp]
 
 theorem mem_lf {c : Cpu} (hp : (c.pc = 64 ∧ c.l "ok" = 0) ∨ c.pc = 66 ∨ c.pc = 67 ∨ c.pc = 68 ∨ c.pc = 71 ∨
-    c.pc = 72 ∨ c.pc = 234 ∨ (213 ≤ c.pc ∧ c.pc ≤ 232) ∨ (249 ≤ c.pc ∧ c.pc ≤ 268)) : c.l "lf" ∈ heldF c := by
+    c.pc = 72 ∨ c.pc = 237 ∨ (215 ≤ c.pc ∧ c.pc ≤ 235) ∨ (252 ≤ c.pc ∧ c.pc ≤ 272)) : c.l "lf" ∈ heldF c := by
   simp [heldF, hp]
 
-theorem mem_f {c : Cpu} (hp : (c.pc = 94 ∧ c.l "ok" = 0) ∨ c.pc = 96 ∨ c.pc = 97 ∨ c.pc = 98 ∨ c.pc = 107 ∨
-    c.pc = 108 ∨ (195 ≤ c.pc ∧ c.pc ≤ 198) ∨ (218 ≤ c.pc ∧ c.pc ≤ 221) ∨ (253 ≤ c.pc ∧ c.pc ≤ 256)) :
+theorem mem_f {c : Cpu} (hp : (c.pc = 94 ∧ c.l "ok" = 0) ∨ c.pc = 96 ∨ c.pc = 97 ∨ c.pc = 98 ∨ c.pc = 108 ∨
+    c.pc = 109 ∨ (196 ≤ c.pc ∧ c.pc ≤ 199) ∨ (220 ≤ c.pc ∧ c.pc ≤ 223) ∨ (256 ≤ c.pc ∧ c.pc ≤ 259)) :
     c.l "f" ∈ heldF c := by
   simp [heldF, hp]
 
-theorem mem_w {c : Cpu} (hp : 185 ≤ c.pc ∧ c.pc ≤ 240) : c.l "w" ∈ heldF c := by
+theorem mem_w {c : Cpu} (hp : 186 ≤ c.pc ∧ c.pc ≤ 243) : c.l "w" ∈ heldF c := by
   simp [heldF, hp]
 
 /-- A slot's word names its frame and index. -/
@@ -550,14 +570,13 @@ theorem Inv.dctl_apart {s : Sys n} (h : Inv s) {c k : Fin n} (hck : c ≠ k) {f 
     · exact (h.slot_only hf ek).1 _ hj ec
 
 /-- A CPU's clauses stand when the words they read do: its lock's,
-its node's root word and size under the lock, the limit, the slots
+its node's root word and size under the lock, the slots
 and the kind of each frame it controls, frame 0's slots, and the
 ghost bytes of the frames in its hand and of its node's pages. -/
 theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
     (hcur : g' "current" c.id = g "current" c.id)
     (hown : holding c → g' "owner" (c.l "l") = g "owner" (c.l "l"))
     (hroot : heldP c.pc → g' "proot" (c.l "n") = g "proot" (c.l "n"))
-    (hlim : ∀ i, g' "limit" i = g "limit" i)
     (hctl : ∀ f, f ≠ 0 → ctl g c f →
       (∀ i, i < 512 → g' "slot" (sl f i) = g "slot" (sl f i)) ∧ g' "fkind" f = g "fkind" f)
     (h0s : ∀ j, j < 512 → g' "slot" j = g "slot" j)
@@ -661,12 +680,14 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
       rw [Lf (by unfold heldP; omega) a.1 a.2 hh.1 b.1 b.2 _ hh.2]; exact h.m12 hp
     m13 := h.m13
     m13k := fun hp => by rw [(H _ (h.m13 (Or.inr hp)) (mem_f (by omega))).2]; exact h.m13k hp
-    lim := fun hp => by rw [hlim]; exact h.lim hp
     rz := h.rz
     okz := h.okz
     ok1 := h.ok1
     okr := h.okr
     ul := h.ul
+    reserve := h.reserve
+    drain := h.drain
+    publish := h.publish
     rb := h.rb
     lb := h.lb
     pb := h.pb
@@ -894,7 +915,8 @@ theorem Inv.gen {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
     (hch : g' "used" 0 + chg (s.cpu k) + countBelow s.g "fkind" 3 5 =
       s.g "used" 0 + chg c' + countBelow g' "fkind" 3 5)
     (hrd : ∀ m, g' "proot" m ≠ 0 → m < 3)
-    (hlm : g' "used" 0 ≤ g' "limit" 0)
+    (hlm : g' "used" 0 + g' "room" 0 + heldRoom c' + s.g "limit" 0 =
+      s.g "used" 0 + s.g "room" 0 + heldRoom (s.cpu k) + g' "limit" 0)
     (hfd0 : ∀ f, g' "fown" f = 0 → g' "fdirty" f = 0)
     (hfdb : ∀ f, g' "fdirty" f ≤ 4096)
     (hzp : ∀ m, ZPat g' m (g' "psize" m)) :
@@ -921,7 +943,11 @@ theorem Inv.gen {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
     simp only at e3 ⊢
     omega
   rd := hrd
-  lm := hlm
+  lm := by
+    have e := h.lm
+    have e' := cpuSum_upd s.cpu k c' heldRoom
+    simp only at e' ⊢
+    omega
   fd0 := hfd0
   fdb := hfdb
   zp := hzp
@@ -935,7 +961,6 @@ theorem Inv.others {s : Sys n} (h : Inv s) (k : Fin n) (g' : Store)
     (hown : ∀ c, c ≠ k → holding (s.cpu c) →
       g' "owner" ((s.cpu c).l "l") = s.g "owner" ((s.cpu c).l "l"))
     (hroot : ∀ m, g' "proot" m ≠ s.g "proot" m → heldP (s.cpu k).pc ∧ m = (s.cpu k).l "n")
-    (hlim : ∀ i, g' "limit" i = s.g "limit" i)
     (hsl : ∀ j, g' "slot" j ≠ s.g "slot" j → ∃ f i, f ≠ 0 ∧ i < 512 ∧ j = sl f i ∧ ctl s.g (s.cpu k) f)
     (hkd : ∀ f, g' "fkind" f ≠ s.g "fkind" f → f ≠ 0 ∧ ctl s.g (s.cpu k) f)
     (hps : ∀ m, g' "psize" m ≠ s.g "psize" m → heldP (s.cpu k).pc ∧ m = (s.cpu k).l "n")
@@ -947,7 +972,7 @@ theorem Inv.others {s : Sys n} (h : Inv s) (k : Fin n) (g' : Store)
     have lc := (h.cpu c).lp (Or.inr hp)
     have lk := (h.cpu k).lp (Or.inr hpk)
     exact hck (mutex h c k (Or.inl hp) (Or.inl hpk) (by rw [lc, lk, ← e1, ← e2]))
-  refine (h.cpu c).frame (hcur c hck) (hown c hck) (fun hp => ?_) hlim (fun f hf hc => ⟨fun i hi => ?_, ?_⟩)
+  refine (h.cpu c).frame (hcur c hck) (hown c hck) (fun hp => ?_) (fun f hf hc => ⟨fun i hi => ?_, ?_⟩)
     (fun j hj => ?_) h.slot0 (fun hp => ?_) (fun f hf hc => ?_)
   · by_cases e : g' "proot" ((s.cpu c).l "n") = s.g "proot" ((s.cpu c).l "n")
     · exact e
@@ -999,7 +1024,7 @@ theorem Inv.side {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
       (holding (s.cpu c) → g' "owner" ((s.cpu c).l "l") = s.g "owner" ((s.cpu c).l "l")))
     (hk : CpuOK g' c')
     (hF : ∀ f, 1 ≤ f → (heldF c').count f = (heldF (s.cpu k)).count f)
-    (hC : chg c' = chg (s.cpu k)) :
+    (hC : chg c' = chg (s.cpu k) ∧ heldRoom c' = heldRoom (s.cpu k)) :
     Inv { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
   have w : ∀ w, w ≠ "state" → w ≠ "owner" → w ≠ "current" → ∀ i, g' w i = s.g w i :=
     fun w a b c i => hg w i a b c
@@ -1013,15 +1038,15 @@ theorem Inv.side {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
   have w8 := w "fdirty" (by decide) (by decide) (by decide)
   refine h.gen k c' g' hid hk
     (h.others k g' (fun c hck => (hoth c hck).1) (fun c hck => (hoth c hck).2)
-      (fun m e => absurd (w3 m) e) w6 (fun j e => absurd (w4 j) e) (fun f e => absurd (w2 f) e)
+      (fun m e => absurd (w3 m) e) (fun j e => absurd (w4 j) e) (fun f e => absurd (w2 f) e)
       (fun m e => absurd (w7 m) e) (fun f e => absurd (w8 f) e))
     (fun f => by rw [w1]; exact h.fb f) (fun f => by rw [w1, w2]; exact h.kz f)
     (fun f => by rw [w2]; exact h.kb f) (fun m => by rw [w3, w2]; exact h.k1 m)
     (fun j => by rw [w4, w2, w2]; exact h.k2 j) (fun f hf => ?_) ?_ (fun m => by rw [w3]; exact h.rd m)
-    (by rw [w5, w6]; exact h.lm) (fun f => by rw [w1, w8]; exact h.fd0 f) (fun f => by rw [w8]; exact h.fdb f)
+    (by rw [w5, w6, w "room" (by decide) (by decide) (by decide), hC.2]) (fun f => by rw [w1, w8]; exact h.fd0 f) (fun f => by rw [w8]; exact h.fdb f)
     (fun m => by rw [w7]; exact zpat_congr w3 w4 w8 (h.zp m))
   · rw [w1, hF f hf, countBelow_congr 3 (fun i _ => w3 i), countBelow_congr 2560 (fun i _ => w4 i)]
-  · rw [w5, hC, countBelow_congr 5 (fun i _ => w2 i)]
+  · rw [w5, hC.1, countBelow_congr 5 (fun i _ => w2 i)]
 
 /-- A step that writes no word a clause reads. -/
 theorem Inv.quiet {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
@@ -1029,12 +1054,12 @@ theorem Inv.quiet {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
     (hg : ∀ w i, w ≠ "state" → g' w i = s.g w i)
     (hk : CpuOK s.g c')
     (hF : ∀ f, 1 ≤ f → (heldF c').count f = (heldF (s.cpu k)).count f)
-    (hC : chg c' = chg (s.cpu k)) :
+    (hC : chg c' = chg (s.cpu k) ∧ heldRoom c' = heldRoom (s.cpu k)) :
     Inv { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
   refine h.side k c' g' hid (fun w i a _ _ => hg w i a)
     (fun c _ => ⟨hg _ _ (by decide), fun _ => hg _ _ (by decide)⟩) ?_ hF hC
   exact hk.frame (hg _ _ (by decide)) (fun _ => hg _ _ (by decide)) (fun _ => hg _ _ (by decide))
-    (fun i => hg _ i (by decide)) (fun f _ _ => ⟨fun i _ => hg _ _ (by decide), hg _ _ (by decide)⟩)
+    (fun f _ _ => ⟨fun i _ => hg _ _ (by decide), hg _ _ (by decide)⟩)
     (fun j _ => hg _ j (by decide)) h.slot0 (fun _ => hg _ _ (by decide)) (fun f _ _ => hg _ _ (by decide))
 
 /-- An acquire's exchange that finds the lock free. -/
@@ -1042,7 +1067,7 @@ theorem Inv.acq {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (hid : c'.id = (s
     (hfree : s.g "owner" ((s.cpu k).l "l") = 0)
     (hk : CpuOK (s.g.set "owner" ((s.cpu k).l "l") ((s.cpu k).l "self")) c')
     (hF : ∀ f, 1 ≤ f → (heldF c').count f = (heldF (s.cpu k)).count f)
-    (hC : chg c' = chg (s.cpu k)) :
+    (hC : chg c' = chg (s.cpu k) ∧ heldRoom c' = heldRoom (s.cpu k)) :
     Inv { g := s.g.set "owner" ((s.cpu k).l "l") ((s.cpu k).l "self"), cpu := upd s.cpu k c',
           ctx := s.ctx } := by
   have hs : ∀ w, w ≠ "owner" → ∀ i, (s.g.set "owner" ((s.cpu k).l "l") ((s.cpu k).l "self")) w i = s.g w i :=
@@ -1063,7 +1088,7 @@ theorem Inv.rel {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (hid : c'.id = (s
     (hh : heldP (s.cpu k).pc)
     (hk : CpuOK (s.g.set "owner" ((s.cpu k).l "l") 0) c')
     (hF : ∀ f, 1 ≤ f → (heldF c').count f = (heldF (s.cpu k)).count f)
-    (hC : chg c' = chg (s.cpu k)) :
+    (hC : chg c' = chg (s.cpu k) ∧ heldRoom c' = heldRoom (s.cpu k)) :
     Inv { g := s.g.set "owner" ((s.cpu k).l "l") 0, cpu := upd s.cpu k c', ctx := s.ctx } := by
   have hs : ∀ w, w ≠ "owner" → ∀ i, (s.g.set "owner" ((s.cpu k).l "l") 0) w i = s.g w i :=
     fun w hw i => by simp [Store.set_def, hw]
@@ -1077,7 +1102,7 @@ theorem Inv.rel {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (hid : c'.id = (s
 theorem Inv.boot {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (u : Nat) (hid : c'.id = (s.cpu k).id)
     (hk : CpuOK (s.g.set "current" (s.cpu k).id u) c')
     (hF : ∀ f, 1 ≤ f → (heldF c').count f = (heldF (s.cpu k)).count f)
-    (hC : chg c' = chg (s.cpu k)) :
+    (hC : chg c' = chg (s.cpu k) ∧ heldRoom c' = heldRoom (s.cpu k)) :
     Inv { g := s.g.set "current" (s.cpu k).id u, cpu := upd s.cpu k c', ctx := s.ctx } := by
   have hs : ∀ w, w ≠ "current" → ∀ i, (s.g.set "current" (s.cpu k).id u) w i = s.g w i :=
     fun w hw i => by simp [Store.set_def, hw]
@@ -1086,7 +1111,7 @@ theorem Inv.boot {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (u : Nat) (hid :
 
 theorem Inv_init : Inv (init n) := by
   refine ⟨fun _ => rfl, fun c => ?_, by simp [init], by simp [init], by simp [init], by simp [init],
-    by simp [init], fun f hf => ?_, ?_, by simp [init], by simp [init], by simp [init], by simp [init],
+    by simp [init], fun f hf => ?_, ?_, by simp [init], ?_, by simp [init], by simp [init],
     fun m a b _ _ hne => by simp [init, pathF] at hne⟩
   · constructor <;> simp [init, heldP, testP, meP, selfP, lpP, heldF]
   · have hf0 : ¬ (0 = f) := by omega
@@ -1104,6 +1129,9 @@ theorem Inv_init : Inv (init n) := by
   · have e : cpuSum (init n).cpu chg = 0 := cpuSum_eq_zero (fun c => by simp [init, chg, chgP, decP])
     have z : countBelow (init n).g "fkind" 3 5 = 0 := by simp [countBelow, init]
     rw [e, z]; simp [init]
+  · have e : cpuSum (init n).cpu heldRoom = 0 :=
+      cpuSum_eq_zero (fun c => by simp [init, heldRoom, refund])
+    rw [e]; simp [init]
 
 
 /-! ## The stores -/
@@ -1118,7 +1146,7 @@ theorem Inv.fownw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (f0 u : Nat)
     (hk : CpuOK (s.g.set "fown" f0 u) c')
     (heq : ∀ f, 1 ≤ f → (if f = f0 then u else s.g "fown" f) + (heldF (s.cpu k)).count f =
       s.g "fown" f + (heldF c').count f)
-    (hC : chg c' = chg (s.cpu k)) :
+    (hC : chg c' = chg (s.cpu k) ∧ heldRoom c' = heldRoom (s.cpu k)) :
     Inv { g := s.g.set "fown" f0 u, cpu := upd s.cpu k c', ctx := s.ctx } := by
   have hs : ∀ w, w ≠ "fown" → ∀ i, (s.g.set "fown" f0 u) w i = s.g w i :=
     fun w hw i => by simp [Store.set_def, hw]
@@ -1129,11 +1157,11 @@ theorem Inv.fownw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (f0 u : Nat)
   have w8 := hs "fdirty" (by decide)
   refine h.gen k c' _ hid hk
     (h.others k _ (fun c _ => hs _ (by decide) _) (fun c _ _ => hs _ (by decide) _)
-      (fun m e => absurd (w3 m) e) (hs _ (by decide)) (fun j e => absurd (w4 j) e) (fun f e => absurd (w2 f) e)
+      (fun m e => absurd (w3 m) e) (fun j e => absurd (w4 j) e) (fun f e => absurd (w2 f) e)
       (fun m e => absurd (w7 m) e) (fun f e => absurd (w8 f) e))
     (fun f => ?_) (fun f hf => ?_) (fun f => by rw [w2]; exact h.kb f) (fun m => by rw [w3, w2]; exact h.k1 m)
     (fun j => by rw [w4, w2, w2]; exact h.k2 j) (fun f hf => ?_) ?_ (fun m => by rw [w3]; exact h.rd m)
-    (by rw [hs _ (by decide), hs _ (by decide)]; exact h.lm) (fun f hf => ?_) (fun f => by rw [w8]; exact h.fdb f)
+    (by rw [hs _ (by decide), hs _ (by decide), hs _ (by decide), hC.2]) (fun f hf => ?_) (fun f => by rw [w8]; exact h.fdb f)
     (fun m => by rw [w7]; exact zpat_congr w3 w4 w8 (h.zp m))
   · simp only [Store.set_def, true_and]
     split
@@ -1152,7 +1180,7 @@ theorem Inv.fownw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (f0 u : Nat)
     simp only [Store.set_def, true_and]
     rw [countBelow_congr 3 (fun i _ => w3 i), countBelow_congr 2560 (fun i _ => w4 i)]
     omega
-  · rw [hs _ (by decide), hC, countBelow_congr 5 (fun i _ => w2 i)]
+  · rw [hs _ (by decide), hC.1, countBelow_congr 5 (fun i _ => w2 i)]
   · rw [w8]
     simp only [Store.set_def, true_and] at hf
     split at hf
@@ -1167,6 +1195,7 @@ theorem Inv.kindw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (f0 u : Nat)
     (hz : ∀ i, i < 512 → s.g "slot" (sl f0 i) = 0)
     (hk : CpuOK (s.g.set "fkind" f0 u) c')
     (hF : ∀ f, 1 ≤ f → (heldF c').count f = (heldF (s.cpu k)).count f)
+    (hC : heldRoom c' = heldRoom (s.cpu k))
     (hch : chg (s.cpu k) + (if s.g "fkind" f0 = 3 then 1 else 0) = chg c' + (if u = 3 then 1 else 0)) :
     Inv { g := s.g.set "fkind" f0 u, cpu := upd s.cpu k c', ctx := s.ctx } := by
   have hs : ∀ w, w ≠ "fkind" → ∀ i, (s.g.set "fkind" f0 u) w i = s.g w i :=
@@ -1182,11 +1211,11 @@ theorem Inv.kindw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (f0 u : Nat)
     fun f hf => by simp [Store.set_def, hf]
   refine h.gen k c' _ hid hk
     (h.others k _ (fun c _ => hs _ (by decide) _) (fun c _ _ => hs _ (by decide) _)
-      (fun m e => absurd (w3 m) e) (hs _ (by decide)) (fun j e => absurd (w4 j) e) (fun f e => ?_)
+      (fun m e => absurd (w3 m) e) (fun j e => absurd (w4 j) e) (fun f e => ?_)
       (fun m e => absurd (w7 m) e) (fun f e => absurd (w8 f) e))
     (fun f => by rw [w1]; exact h.fb f) (fun f hf => ?_) (fun f hf => ?_) (fun m hm' => ?_) (fun j hj => ?_)
     (fun f hf => ?_) ?_ (fun m => by rw [w3]; exact h.rd m)
-    (by rw [hs _ (by decide), hs _ (by decide)]; exact h.lm) (fun f => by rw [w1, w8]; exact h.fd0 f)
+    (by rw [hs _ (by decide), hs _ (by decide), hs _ (by decide), hC]) (fun f => by rw [w1, w8]; exact h.fd0 f)
     (fun f => by rw [w8]; exact h.fdb f) (fun m => by rw [w7]; exact zpat_congr w3 w4 w8 (h.zp m))
   · by_cases e2 : f = f0
     · rw [e2]; exact ⟨hf0, Or.inl hm⟩
@@ -1687,7 +1716,7 @@ theorem Inv.rootw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (u : Nat)
     (hk : CpuOK (s.g.set "proot" ((s.cpu k).l "n") u) c')
     (heq : ∀ f, 1 ≤ f → (heldF (s.cpu k)).count f + (if s.g "proot" ((s.cpu k).l "n") = f then 1 else 0) =
       (heldF c').count f + (if u = f then 1 else 0))
-    (hC : chg c' = chg (s.cpu k)) :
+    (hC : chg c' = chg (s.cpu k) ∧ heldRoom c' = heldRoom (s.cpu k)) :
     Inv { g := s.g.set "proot" ((s.cpu k).l "n") u, cpu := upd s.cpu k c', ctx := s.ctx } := by
   have hs : ∀ w, w ≠ "proot" → ∀ i, (s.g.set "proot" ((s.cpu k).l "n") u) w i = s.g w i :=
     fun w hw i => by simp [Store.set_def, hw]
@@ -1702,12 +1731,12 @@ theorem Inv.rootw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (u : Nat)
   have pe : (s.g.set "proot" ((s.cpu k).l "n") u) "proot" ((s.cpu k).l "n") = u := by simp [Store.set_def]
   refine h.gen k c' _ hid hk
     (h.others k _ (fun c _ => hs _ (by decide) _) (fun c _ _ => hs _ (by decide) _)
-      (fun m e => ⟨hh, Classical.byContradiction (fun hne => e (pp m hne))⟩) (hs _ (by decide))
+      (fun m e => ⟨hh, Classical.byContradiction (fun hne => e (pp m hne))⟩)
       (fun j e => absurd (w4 j) e) (fun f e => absurd (w2 f) e)
       (fun m e => absurd (w7 m) e) (fun f e => absurd (w8 f) e))
     (fun f => by rw [w1]; exact h.fb f) (fun f => by rw [w1, w2]; exact h.kz f)
     (fun f => by rw [w2]; exact h.kb f) (fun m hm => ?_) (fun j => by rw [w4, w2, w2]; exact h.k2 j)
-    (fun f hf => ?_) ?_ (fun m hm => ?_) (by rw [hs _ (by decide), hs _ (by decide)]; exact h.lm)
+    (fun f hf => ?_) ?_ (fun m hm => ?_) (by rw [hs _ (by decide), hs _ (by decide), hs _ (by decide), hC.2])
     (fun f => by rw [w1, w8]; exact h.fd0 f) (fun f => by rw [w8]; exact h.fdb f)
     (zp_root h _ u hus)
   · rw [w2]
@@ -1718,7 +1747,7 @@ theorem Inv.rootw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (u : Nat)
     have cs := countBelow_set s.g "proot" f ((s.cpu k).l "n") u 3 (by omega)
     rw [w1, countBelow_congr 2560 (fun i _ => w4 i)]
     omega
-  · rw [hs _ (by decide), hC, countBelow_congr 5 (fun i _ => w2 i)]
+  · rw [hs _ (by decide), hC.1, countBelow_congr 5 (fun i _ => w2 i)]
   · by_cases e : m = (s.cpu k).l "n"
     · rw [e]; omega
     · rw [pp m e] at hm; exact h.rd m hm
@@ -1733,7 +1762,7 @@ theorem Inv.slotw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (f0 i0 u : Nat)
     (hk : CpuOK (s.g.set "slot" (sl f0 i0) u) c')
     (heq : ∀ f, 1 ≤ f → (heldF (s.cpu k)).count f + (if s.g "slot" (sl f0 i0) = f then 1 else 0) =
       (heldF c').count f + (if u = f then 1 else 0))
-    (hC : chg c' = chg (s.cpu k)) :
+    (hC : chg c' = chg (s.cpu k) ∧ heldRoom c' = heldRoom (s.cpu k)) :
     Inv { g := s.g.set "slot" (sl f0 i0) u, cpu := upd s.cpu k c', ctx := s.ctx } := by
   have hs : ∀ w, w ≠ "slot" → ∀ i, (s.g.set "slot" (sl f0 i0) u) w i = s.g w i :=
     fun w hw i => by simp [Store.set_def, hw]
@@ -1747,13 +1776,13 @@ theorem Inv.slotw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (f0 i0 u : Nat)
   have pe : (s.g.set "slot" (sl f0 i0) u) "slot" (sl f0 i0) = u := by simp [Store.set_def]
   refine h.gen k c' _ hid hk
     (h.others k _ (fun c _ => hs _ (by decide) _) (fun c _ _ => hs _ (by decide) _)
-      (fun m e => absurd (w3 m) e) (hs _ (by decide))
+      (fun m e => absurd (w3 m) e)
       (fun j e => ⟨f0, i0, hf0, hi, Classical.byContradiction (fun hne => e (pp j hne)), hc⟩)
       (fun f e => absurd (w2 f) e) (fun m e => absurd (w7 m) e) (fun f e => absurd (w8 f) e))
     (fun f => by rw [w1]; exact h.fb f) (fun f => by rw [w1, w2]; exact h.kz f)
     (fun f => by rw [w2]; exact h.kb f) (fun m => by rw [w3, w2]; exact h.k1 m) (fun j hj => ?_)
     (fun f hf => ?_) ?_ (fun m => by rw [w3]; exact h.rd m)
-    (by rw [hs _ (by decide), hs _ (by decide)]; exact h.lm) (fun f => by rw [w1, w8]; exact h.fd0 f)
+    (by rw [hs _ (by decide), hs _ (by decide), hs _ (by decide), hC.2]) (fun f => by rw [w1, w8]; exact h.fd0 f)
     (fun f => by rw [w8]; exact h.fdb f) hzp
   · rw [w2, w2]
     by_cases e : j = sl f0 i0
@@ -1765,36 +1794,35 @@ theorem Inv.slotw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (f0 i0 u : Nat)
     have cs := countBelow_set s.g "slot" f (sl f0 i0) u 2560 (by unfold sl; omega)
     rw [w1, countBelow_congr 3 (fun i _ => w3 i)]
     omega
-  · rw [hs _ (by decide), hC, countBelow_congr 5 (fun i _ => w2 i)]
+  · rw [hs _ (by decide), hC.1, countBelow_congr 5 (fun i _ => w2 i)]
 
 /-- A store of the mount's charge. -/
-theorem Inv.usedw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (u : Nat)
+theorem Inv.quota {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
     (hid : c'.id = (s.cpu k).id)
-    (hk : CpuOK (s.g.set "used" 0 u) c')
+    (hs : ∀ w, w ≠ "used" → w ≠ "room" → w ≠ "limit" → ∀ i, g' w i = s.g w i)
+    (hk : CpuOK g' c')
     (hF : ∀ f, 1 ≤ f → (heldF c').count f = (heldF (s.cpu k)).count f)
-    (hch : u + chg (s.cpu k) = s.g "used" 0 + chg c')
-    (hlm : u ≤ s.g "limit" 0) :
-    Inv { g := s.g.set "used" 0 u, cpu := upd s.cpu k c', ctx := s.ctx } := by
-  have hs : ∀ w, w ≠ "used" → ∀ i, (s.g.set "used" 0 u) w i = s.g w i :=
-    fun w hw i => by simp [Store.set_def, hw]
-  have w1 := hs "fown" (by decide)
-  have w2 := hs "fkind" (by decide)
-  have w3 := hs "proot" (by decide)
-  have w4 := hs "slot" (by decide)
-  have w7 := hs "psize" (by decide)
-  have w8 := hs "fdirty" (by decide)
-  have pe : (s.g.set "used" 0 u) "used" 0 = u := by simp [Store.set_def]
+    (hch : g' "used" 0 + chg (s.cpu k) = s.g "used" 0 + chg c')
+    (hlm : g' "used" 0 + g' "room" 0 + heldRoom c' + s.g "limit" 0 =
+      s.g "used" 0 + s.g "room" 0 + heldRoom (s.cpu k) + g' "limit" 0) :
+    Inv { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
+  have w1 := hs "fown" (by decide) (by decide) (by decide)
+  have w2 := hs "fkind" (by decide) (by decide) (by decide)
+  have w3 := hs "proot" (by decide) (by decide) (by decide)
+  have w4 := hs "slot" (by decide) (by decide) (by decide)
+  have w7 := hs "psize" (by decide) (by decide) (by decide)
+  have w8 := hs "fdirty" (by decide) (by decide) (by decide)
   refine h.gen k c' _ hid hk
-    (h.others k _ (fun c _ => hs _ (by decide) _) (fun c _ _ => hs _ (by decide) _)
-      (fun m e => absurd (w3 m) e) (hs _ (by decide)) (fun j e => absurd (w4 j) e) (fun f e => absurd (w2 f) e)
+    (h.others k _ (fun c _ => hs _ (by decide) (by decide) (by decide) _) (fun c _ _ => hs _ (by decide) (by decide) (by decide) _)
+      (fun m e => absurd (w3 m) e) (fun j e => absurd (w4 j) e) (fun f e => absurd (w2 f) e)
       (fun m e => absurd (w7 m) e) (fun f e => absurd (w8 f) e))
     (fun f => by rw [w1]; exact h.fb f) (fun f => by rw [w1, w2]; exact h.kz f)
     (fun f => by rw [w2]; exact h.kb f) (fun m => by rw [w3, w2]; exact h.k1 m)
     (fun j => by rw [w4, w2, w2]; exact h.k2 j) (fun f hf => ?_) ?_ (fun m => by rw [w3]; exact h.rd m)
-    (by rw [pe, hs _ (by decide)]; exact hlm) (fun f => by rw [w1, w8]; exact h.fd0 f)
+    hlm (fun f => by rw [w1, w8]; exact h.fd0 f)
     (fun f => by rw [w8]; exact h.fdb f) (fun m => by rw [w7]; exact zpat_congr w3 w4 w8 (h.zp m))
   · rw [w1, hF f hf, countBelow_congr 3 (fun i _ => w3 i), countBelow_congr 2560 (fun i _ => w4 i)]
-  · rw [pe, countBelow_congr 5 (fun i _ => w2 i)]; omega
+  · rw [countBelow_congr 5 (fun i _ => w2 i)]; omega
 
 /-- A store of a frame's ghost byte bound: of a frame in the CPU's
 hand, or of a page of its node under the lock. -/
@@ -1805,7 +1833,7 @@ theorem Inv.dirtyw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (f0 u : Nat)
     (hzp : ∀ m, ZPat (s.g.set "fdirty" f0 u) m ((s.g.set "fdirty" f0 u) "psize" m))
     (hk : CpuOK (s.g.set "fdirty" f0 u) c')
     (hF : ∀ f, 1 ≤ f → (heldF c').count f = (heldF (s.cpu k)).count f)
-    (hC : chg c' = chg (s.cpu k)) :
+    (hC : chg c' = chg (s.cpu k) ∧ heldRoom c' = heldRoom (s.cpu k)) :
     Inv { g := s.g.set "fdirty" f0 u, cpu := upd s.cpu k c', ctx := s.ctx } := by
   have hs : ∀ w, w ≠ "fdirty" → ∀ i, (s.g.set "fdirty" f0 u) w i = s.g w i :=
     fun w hw i => by simp [Store.set_def, hw]
@@ -1818,7 +1846,7 @@ theorem Inv.dirtyw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (f0 u : Nat)
     fun f hf => by simp [Store.set_def, hf]
   refine h.gen k c' _ hid hk
     (h.others k _ (fun c _ => hs _ (by decide) _) (fun c _ _ => hs _ (by decide) _)
-      (fun m e => absurd (w3 m) e) (hs _ (by decide)) (fun j e => absurd (w4 j) e) (fun f e => absurd (w2 f) e)
+      (fun m e => absurd (w3 m) e) (fun j e => absurd (w4 j) e) (fun f e => absurd (w2 f) e)
       (fun m e => absurd (w7 m) e)
       (fun f e => by
         by_cases e2 : f = f0
@@ -1827,9 +1855,9 @@ theorem Inv.dirtyw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (f0 u : Nat)
     (fun f => by rw [w1]; exact h.fb f) (fun f => by rw [w1, w2]; exact h.kz f)
     (fun f => by rw [w2]; exact h.kb f) (fun m => by rw [w3, w2]; exact h.k1 m)
     (fun j => by rw [w4, w2, w2]; exact h.k2 j) (fun f hf => ?_) ?_ (fun m => by rw [w3]; exact h.rd m)
-    (by rw [hs _ (by decide), hs _ (by decide)]; exact h.lm) (fun f hf => ?_) (fun f => ?_) hzp
+    (by rw [hs _ (by decide), hs _ (by decide), hs _ (by decide), hC.2]) (fun f hf => ?_) (fun f => ?_) hzp
   · rw [w1, hF f hf, countBelow_congr 3 (fun i _ => w3 i), countBelow_congr 2560 (fun i _ => w4 i)]
-  · rw [hs _ (by decide), hC, countBelow_congr 5 (fun i _ => w2 i)]
+  · rw [hs _ (by decide), hC.1, countBelow_congr 5 (fun i _ => w2 i)]
   · rw [w1] at hf
     by_cases e2 : f = f0
     · subst e2; simp [Store.set_def, hfd0 hf]
@@ -1845,7 +1873,7 @@ theorem Inv.sizew {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (u : Nat)
     (hzp : ZPat s.g ((s.cpu k).l "n") u)
     (hk : CpuOK (s.g.set "psize" ((s.cpu k).l "n") u) c')
     (hF : ∀ f, 1 ≤ f → (heldF c').count f = (heldF (s.cpu k)).count f)
-    (hC : chg c' = chg (s.cpu k)) :
+    (hC : chg c' = chg (s.cpu k) ∧ heldRoom c' = heldRoom (s.cpu k)) :
     Inv { g := s.g.set "psize" ((s.cpu k).l "n") u, cpu := upd s.cpu k c', ctx := s.ctx } := by
   have hs : ∀ w, w ≠ "psize" → ∀ i, (s.g.set "psize" ((s.cpu k).l "n") u) w i = s.g w i :=
     fun w hw i => by simp [Store.set_def, hw]
@@ -1859,15 +1887,15 @@ theorem Inv.sizew {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (u : Nat)
   have pe : (s.g.set "psize" ((s.cpu k).l "n") u) "psize" ((s.cpu k).l "n") = u := by simp [Store.set_def]
   refine h.gen k c' _ hid hk
     (h.others k _ (fun c _ => hs _ (by decide) _) (fun c _ _ => hs _ (by decide) _)
-      (fun m e => absurd (w3 m) e) (hs _ (by decide)) (fun j e => absurd (w4 j) e) (fun f e => absurd (w2 f) e)
+      (fun m e => absurd (w3 m) e) (fun j e => absurd (w4 j) e) (fun f e => absurd (w2 f) e)
       (fun m e => ⟨hh, Classical.byContradiction (fun hne => e (pp m hne))⟩) (fun f e => absurd (w8 f) e))
     (fun f => by rw [w1]; exact h.fb f) (fun f => by rw [w1, w2]; exact h.kz f)
     (fun f => by rw [w2]; exact h.kb f) (fun m => by rw [w3, w2]; exact h.k1 m)
     (fun j => by rw [w4, w2, w2]; exact h.k2 j) (fun f hf => ?_) ?_ (fun m => by rw [w3]; exact h.rd m)
-    (by rw [hs _ (by decide), hs _ (by decide)]; exact h.lm) (fun f => by rw [w1, w8]; exact h.fd0 f)
+    (by rw [hs _ (by decide), hs _ (by decide), hs _ (by decide), hC.2]) (fun f => by rw [w1, w8]; exact h.fd0 f)
     (fun f => by rw [w8]; exact h.fdb f) (fun m => ?_)
   · rw [w1, hF f hf, countBelow_congr 3 (fun i _ => w3 i), countBelow_congr 2560 (fun i _ => w4 i)]
-  · rw [hs _ (by decide), hC, countBelow_congr 5 (fun i _ => w2 i)]
+  · rw [hs _ (by decide), hC.1, countBelow_congr 5 (fun i _ => w2 i)]
   · by_cases e : m = (s.cpu k).l "n"
     · rw [e, pe]; exact zpat_congr w3 w4 w8 hzp
     · rw [pp m e]; exact zpat_congr w3 w4 w8 (h.zp m)
@@ -1883,7 +1911,7 @@ set_option hygiene false in
 macro "kfacts" : tactic =>
   `(tactic| (have hk := h.cpu k
              have hidk := h.ids k
-             obtain ⟨c_cur, c_me, c_self, c_lp, c_holdsH, c_holdsT, c_n5, c_nb, c_tf0, c_hl, c_f1, c_f2, c_f3, c_f4, c_m1, c_m2, c_m3, c_m3k, c_m3s, c_m4, c_mE, c_m5, c_m6, c_m7, c_m8, c_m8k, c_m8s, c_m9, c_m10, c_m11, c_m12, c_m13, c_m13k, c_lim, c_rz, c_okz, c_ok1, c_okr, c_ul, c_rb, c_lb, c_pb, c_z1, c_z2, c_z3, c_zd, c_t6j, c_t11j, c_dz, c_hb, c_wa, c_w1, c_w2, c_w3, c_w4, c_w4b, c_w4c, c_w5, c_w6, c_w7, c_w8, c_w9, c_w10, c_r0, c_tlo, c_tz, c_tpg, c_tpz, c_t154, c_tz0, c_tzn, c_tns, c_tsz, c_tsh, c_tzz, c_tph, c_t163, c_t165, c_t166, c_t167, c_t168, c_tpp, c_zb, c_z171, c_z172, c_z173, c_z174, c_z175, c_z176, c_t182, c_zz, c_cw0, c_cb, c_c1, c_c2, c_c3, c_cwz, c_pl1, c_c3b, c_pl1b, c_pl1c, c_pl2, c_pl3, c_pl3b, c_pl4j, c_pl4, c_pl4k, c_pl4z, c_pl4d, c_P1, c_P2a, c_P2b, c_c4, c_c5, c_c6j, c_c6, c_c6k, c_c6w, c_c7, c_c7a, c_c7b, c_c7j, c_c7c, c_c7k, c_c7z, c_c7d, c_c8, c_c8k, c_c9, c_wk, c_ws, c_ws2, c_zpn, c_t1, c_t1k, c_t2, c_t3, c_t4, c_t5, c_t6, c_t6k, c_t7, c_t8, c_t9, c_t10, c_t11, c_t11k, c_t12k, c_t12d, c_t13k, c_t13d, c_t14k, c_t14d⟩ := hk))
+             obtain ⟨c_cur, c_me, c_self, c_lp, c_holdsH, c_holdsT, c_n5, c_nb, c_tf0, c_hl, c_f1, c_f2, c_f3, c_f4, c_m1, c_m2, c_m3, c_m3k, c_m3s, c_m4, c_mE, c_m5, c_m6, c_m7, c_m8, c_m8k, c_m8s, c_m9, c_m10, c_m11, c_m12, c_m13, c_m13k, c_rz, c_okz, c_ok1, c_okr, c_ul, c_reserve, c_drain, c_publish, c_rb, c_lb, c_pb, c_z1, c_z2, c_z3, c_zd, c_t6j, c_t11j, c_dz, c_hb, c_wa, c_w1, c_w2, c_w3, c_w4, c_w4b, c_w4c, c_w5, c_w6, c_w7, c_w8, c_w9, c_w10, c_r0, c_tlo, c_tz, c_tpg, c_tpz, c_t154, c_tz0, c_tzn, c_tns, c_tsz, c_tsh, c_tzz, c_tph, c_t163, c_t165, c_t166, c_t167, c_t168, c_tpp, c_zb, c_z171, c_z172, c_z173, c_z174, c_z175, c_z176, c_t182, c_zz, c_cw0, c_cb, c_c1, c_c2, c_c3, c_cwz, c_pl1, c_c3b, c_pl1b, c_pl1c, c_pl2, c_pl3, c_pl3b, c_pl4j, c_pl4, c_pl4k, c_pl4z, c_pl4d, c_P1, c_P2a, c_P2b, c_c4, c_c5, c_c6j, c_c6, c_c6k, c_c6w, c_c7, c_c7a, c_c7b, c_c7j, c_c7c, c_c7k, c_c7z, c_c7d, c_c8, c_c8k, c_c9, c_wk, c_ws, c_ws2, c_zpn, c_t1, c_t1k, c_t2, c_t3, c_t4, c_t5, c_t6, c_t6k, c_t7, c_t8, c_t9, c_t10, c_t11, c_t11k, c_t12k, c_t12d, c_t13k, c_t13d, c_t14k, c_t14d⟩ := hk))
 
 set_option hygiene false in
 /-- The stepping CPU's clauses at the new pc, from those at the old. -/
@@ -1943,9 +1971,15 @@ macro "hF0 " hp:ident : tactic =>
              hcore $hp))
 
 set_option hygiene false in
+macro "room0 " hp:ident : tactic =>
+  `(tactic| (simp [heldRoom, refund, $hp:ident, upd_apply] <;> omega))
+
+set_option hygiene false in
 macro "hC0 " hp:ident : tactic =>
-  `(tactic| (pulls $hp
-             hcore $hp))
+  `(tactic| (constructor
+             · pulls $hp
+               hcore $hp
+             · room0 $hp))
 
 set_option hygiene false in
 macro "efr" : tactic =>

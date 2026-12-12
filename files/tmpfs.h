@@ -11,7 +11,7 @@
  * it is one section of it, and a name is the filesystem's reference
  * to its node, taken and dropped inside that section. `used` is the
  * pages of its files' bytes, never more than `limit`, moved by
- * compare-and-swap.
+ * locked operations through the pool of free units, `room`.
  *
  * A node is two (PLAN.md, x-tmpfs-busy and x-tmpfs-held-emit;
  * files/INVARIANTS.md, "A tmpfs's busy answer is a count"): the
@@ -57,6 +57,7 @@
 #include "files/vfs.h"
 #include "memory_management/page_alloc/frame.h"
 
+#define TMPFS_RESIZE_TRIES 8                         /* room CAS attempts before one exchange */
 #define TMPFS_SLOTS    512                           /* FRAME_SIZE / 8: the slots of one frame of an index */
 #define TMPFS_FILE_MAX ((uint64_t)TMPFS_SLOTS * TMPFS_SLOTS * FRAME_SIZE)   /* a file's bytes: EFBIG past it */
 #define TMPFS_LIVE     1                             /* tmpfs_node::state: a directory that takes names */
@@ -70,19 +71,16 @@ struct tmpfs_node;
 
 struct tmpfs {
     struct adaptive lock;           /* class tmpfs: the names of every directory of the mount */
-    uint64_t used;                  /* pages charged: the frames of bytes in its files' indexes; CAS */
-    uint64_t limit;                 /* used never passes it: ENOSPC; written at mount and only raised
-                                       by a remount under the mount lock (files/INVARIANTS.md,
-                                       "A tmpfs's remount"; PEB-1196) */
+    uint64_t used;                  /* pages charged, including charges in flight */
+    uint64_t room;                  /* capacity available for charges or shrinking */
+    uint64_t limit;                 /* used + room + private balances, changed by tmpfs_resize */
     uint64_t next_ino;              /* the next inode number, never reused; RMW */
     struct mount *mnt;
     uint64_t nodes;                 /* nodes made and not yet released, the root among them; RMW */
     uint64_t charged;               /* nr_inodes' count: the nodes, and a name more for each name of a
                                        node past its first (a hard link: Linux's shmem_reserve_inode at
-                                       each link); CAS */
-    uint64_t nlimit;                /* charged never passes it: ENOSPC; 0 none (nr_inodes=0); written at
-                                       mount; a remount removes it (0) or raises it, never lowers an
-                                       in-force one, and adds none over none (PEB-1196) */
+                                       each link). Add under the name lock, give back by locked subtract */
+    uint64_t nlimit;                /* 0 none. Finite limits cover charged, changed under the name lock */
     uint64_t held;                  /* the nodes in use: those whose vnode's count is not zero, and
                                        the releases not yet ended; one more under the name lock where
                                        a vnode's count leaves zero, one fewer at a release's end; RMW
@@ -95,7 +93,7 @@ struct tmpfs {
                                        read-only stores the word first and then reads this under the
                                        mount lock, and answers EBUSY on a count not zero */
     uint64_t bnone;                 /* 1: no size limit (size=0), `limit` all of memory; written at
-                                       mount and by a remount's size=0, before the limit it goes with */
+                                       mount and by a remount's size=0, after the limit it goes with */
     uint64_t stflags;               /* statfs's f_flags of the mount (ST_*); written at mount and by a
                                        remount (tmpfs_remount, under the mount lock) */
     uint64_t expire;                /* MNT_EXPIRE's mark: exchange */
@@ -136,7 +134,7 @@ uint64_t tmpfs_expire(struct mount *m);
  * parsed and not applied), stflags mount(2)'s flags as for a mount's.
  * Under the mount lock; the read-only word is written by the protocol
  * of files/INVARIANTS.md, "A tmpfs's remount". 0, or EINVAL for a
- * string refused, or EBUSY for a read-only remount with a file open
+ * string or limit refused, or EBUSY for a read-only remount with a file open
  * for writing. */
 uint64_t tmpfs_remount(struct mount *m, const char *s, uint64_t len, uint64_t src0, uint64_t stflags);
 
@@ -279,7 +277,7 @@ struct vnode *tmpfs_dir_orphan(struct tmpfs *tf, struct vnode *x);
  *   or a page past TMPFS_FILE_MAX.
  * tmpfs_page_make: page (hi, lo) of n has a frame after it, zeros
  *   when new, charged to tf: 0. ERR(EFBIG) past TMPFS_FILE_MAX,
- *   ERR(ENOSPC) at tf's limit, ERR(ENOMEM) when no frame is to be
+ *   ERR(ENOSPC) with no room, ERR(ENOMEM) when no frame is to be
  *   had; nothing is charged then, and an index frame made on the way
  *   stays in the index.
  * tmpfs_index_detach: n's index out of n, the caller's: every page of
@@ -302,3 +300,6 @@ void tmpfs_page_zero(struct tmpfs_node *n, uint64_t hi, uint64_t lo, uint64_t z)
  *   moved into a tree of their own, returned for tmpfs_tree_free
  *   after the release (NULL when there is none). */
 struct frame *tmpfs_index_cut(struct tmpfs *tf, struct tmpfs_node *n, uint64_t hi, uint64_t lo);
+/* Under mount_lock, after all other validation. EINVAL leaves the
+ * limit unchanged and gives all reservations back. */
+uint64_t tmpfs_resize(struct tmpfs *tf, uint64_t goal);

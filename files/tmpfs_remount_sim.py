@@ -36,27 +36,14 @@ execution, and the mutants below must break it:
                     lock): a remount that read the word as read-write,
                     waited for a remount that sealed the mount, and on
                     an EBUSY put the word back, unsealing the mount
-  lowering          the limits scenario's remount that lowers a limit
-                    to what is used or above — the shape of 989c20d8,
-                    before the raise-only rule: a charger holding the
-                    stale limit charges past the new one (run_limits)
-  statfs3read       the limits scenario's statfs that reads nlimit
-                    three times — the test, the files, the ffree — the
-                    shape of 989c20d8: a removal between the test and
-                    the ffree reports 0 - nodes (run_limits)
 
-Beside the protocol, the chargers, the limits and a statfs reader are
-run (run_limits): a page charge and a node charge, each reading the
-limit once and charging against that reading (files/tmpfs_pages.lean's
-charge and its charge_le; files/tmpfs.c's name_charge), a remount
-changing the limits, and a statfs reading the counts first and then
-the limit words. The check at every instant: used never passes limit,
-charged never passes nlimit while nlimit is not 0, and no statfs
-subtraction goes below zero. The raise-only remount and the
-single-reading statfs (the fixes: a limit is raised or left, never
-lowered, PEB-1196; each limit word read once) break nothing; the
-lowering remount and the three-reading statfs are the mutants above,
-caught.
+PEB-1196 runs the page and name quotas separately (Limits below).
+Check used + room + all private units = limit after every instruction,
+the bound on charged where nlimit is finite, all-or-nothing remount
+failure and the range of both free counts in every reader. The directed
+schedules exercise stale samples, both sides of the last unit, lost
+CAS, a return during the exchange fallback and changes of both limits.
+Each quota mutant must break the matching schedule.
 
 The spurious EROFS of the protocol — a changing call or a writing open
 refused EROFS by a remount that then answers EBUSY and puts the word
@@ -104,6 +91,7 @@ What is checked at every operation's answer:
 seed; a mutant no schedule breaks fails the build. The correct
 protocol breaks nothing over `runs` random schedules.
 """
+from collections import Counter
 import random
 import sys
 
@@ -186,18 +174,20 @@ def op_steps(kind, mutant, was=0):
 def run(seed, steps, mutant=None):
     rng = random.Random(seed)
     m = Machine()
-    writers = 0            # opens answered 0 and not released
+    writers = 0            # opens that read rw and have not been released
     inflight = 0           # opens running now
-    closes_out = 0         # closes issued and not finished
+    closable = 0           # successful answers no close has claimed
     remounting = False     # the mount lock: one remount at a time, as in tmpfs_remount
     sealed = False         # a remount answered 0 since the last remount back
     tot = {"open": 0, "close": 0, "ro": 0, "rw": 0, "ebusy": 0}
     active = [None] * NCPU     # each: [ci, kind, course, events, k, loads, phase]
 
     def start(ci):
-        nonlocal inflight, closes_out, remounting
+        nonlocal inflight, closable, remounting
         what = rng.choice(["open", "open", "close", "ro", "rw"])
-        if what == "close" and writers - closes_out <= 0:      # no writer left to release
+        # A reader of rw already counts against a seal, but a close
+        # cannot claim its file before the open answers (seed 10621).
+        if what == "close" and not closable:
             what = "open"
         if what == "open" or what == "close":
             course = op_steps(what, mutant, 0)
@@ -206,7 +196,7 @@ def run(seed, steps, mutant=None):
             if what == "open":
                 inflight += 1
             else:
-                closes_out += 1
+                closable -= 1
             return
         # a remount: the mount lock's section, and the word as it is
         # under the lock — except the mutant, which reads it before
@@ -230,7 +220,7 @@ def run(seed, steps, mutant=None):
         remounting = True
 
     def finish(ci):
-        nonlocal writers, inflight, closes_out, remounting, sealed
+        nonlocal writers, inflight, closable, remounting, sealed
         ci_, kind, course, _ev, _k, loads, _ph = active[ci]
         active[ci] = None
         if kind == "ro" or kind == "rw":
@@ -239,10 +229,11 @@ def run(seed, steps, mutant=None):
         w = loads.get(WOPEN)
         if kind == "open":
             inflight -= 1
-            if course["ok"](rd) and sealed:
-                raise Violation("an open answered 0 while sealed")
+            if course["ok"](rd):
+                if sealed:
+                    raise Violation("an open answered 0 while sealed")
+                closable += 1
         elif kind == "close":
-            closes_out -= 1
             if not course["first"]:                # norelease: no event ever ran
                 writers -= 1
         elif kind == "ro":
@@ -306,130 +297,412 @@ def run(seed, steps, mutant=None):
     return tot
 
 
-USED, LIMIT, CHARGED, NLIMIT, BNONE = 0, 1, 2, 3, 4
+# The quota program writes shared words only by locked RMWs. Its TSO
+# buffers stay empty (model/TSO.lean, ReachT_storeFree). A yield follows
+# each individual load or RMW, including failed CAS. Locks stand for
+# acquire and release under their contract. The earlier writer-open
+# judge tests EBUSY separately. Here the wopen check always succeeds
+# and we allow arbitrary charges, even while read-only.
+FRAME_COUNT = 32
+TMPFS_RESIZE_TRIES = 8
 LMAX = 24
 
 
-def run_limits(seed, steps, mode="raiseonly", statfs3=False):
-    """The chargers, a remount that changes the limits, and a statfs
-    reader, at every instant of the run: used never passes limit, and
-    charged never passes nlimit while nlimit is not 0 (files/
-    INVARIANTS.md, "The tmpfs"; the emitted charge of
-    files/tmpfs_pages.lean and its charge_le; name_charge of
-    files/tmpfs.c); and no subtraction of a statfs goes below zero
-    (files/tmpfs.c's tmpfs_statfs). The charger reads the limit once
-    and its compare-and-swap runs against that reading (charge's
-    local `lim`; name_charge's loop), and the remount's store does not
-    wait for it — sequential here, the fault being the stale reading,
-    not the store buffer.
+class Limits:
+    def __init__(self, mutant=None):
+        self.mutant = mutant
+        self.used, self.room, self.limit = 5, 5, 10
+        self.charged, self.nlimit = 5, 10
+        self.bnone = self.ro = self.flags = False
+        self.mount_lock = self.name_lock = False
+        self.held = [0] * NCPU      # private capacity, including a pending return
+        self.live = self.used       # pages nobody has begun to free
+        self.events = Counter()
 
-    mode "raiseonly": the remount raises a limit or leaves it (the
-    fix of PEB-1109's third shape: a raise keeps every stale reading
-    below the new limit, so a charge against it cannot pass it; a
-    size of 0 raises to no limit, an nr_inodes of 0 removes a limit,
-    and a limit added over none is refused as a lowering is). No
-    violation over any run.
-    mode "lowering": the shape of 989c20d8 — a remount may lower a
-    limit to what is used or above (the below-used check and no
-    more). A charger holding the stale limit charges past the new
-    one and the check breaks; this is the fault the raise-only rule
-    closes, kept as the named mutant.
+    def check(self):
+        if not 0 <= self.live <= self.used <= self.limit:
+            raise Violation(f"used {self.used} passed limit {self.limit}")
+        if self.nlimit and self.charged > self.nlimit:
+            raise Violation(f"charged {self.charged} passed nlimit {self.nlimit}")
+        # The old program had no room word. Judge that mutant on its own bound.
+        if self.mutant != "lowering":
+            if min(self.held) < 0 or self.room < 0 or self.used + self.room + sum(self.held) != self.limit:
+                raise Violation(f"capacity: {self.used} + {self.room} + {self.held} != {self.limit}")
 
-    statfs3: the statfs reader reads nlimit once (the fix: the counts
-    first, then each limit word once, so a count is at or below every
-    later reading of the limit and no subtraction wraps) or three
-    times — the test, the files, the ffree (the shape of 989c20d8):
-    a removal of the nlimit limit between the test and the ffree
-    reports 0 - nodes, and the "no subtraction below zero" check
-    breaks. That is the sixth named mutant, statfs3read."""
+    def charge(self, k):
+        if self.mutant == "lowering":
+            u = self.used
+            yield "used"
+            lim = self.limit
+            yield "sample"
+            while u < lim:
+                if self.used == u:
+                    self.used += 1
+                    self.live += 1
+                    yield "charged"
+                    return True
+                u = self.used
+                yield "retry"
+            return False
+        r = self.room
+        yield "sample"
+        while r:
+            if self.room == r:
+                self.room -= 1
+                self.held[k] = 1
+                yield "reserved"
+                self.used += 1
+                self.held[k] = 0
+                self.live += 1
+                yield "charged"
+                return True
+            r = self.room
+            yield "retry"
+        return False
+
+    def free(self, k):
+        if not self.live:
+            return
+        self.live -= 1
+        u = self.used
+        yield "used"
+        while self.used != u:
+            u = self.used
+            yield "retry"
+        self.used -= 1
+        self.held[k] = 1
+        yield "decrement"
+        self.room += 1
+        self.held[k] = 0
+        yield "returned"
+
+    def resize(self, k, new):
+        old = self.limit
+        yield "old"
+        if self.mutant == "lowering":
+            u = self.used
+            yield "check"
+            if new < u:
+                return False
+            self.limit = new
+            yield "publish"
+            return True
+        if old > new:
+            need = old - new
+            r = self.room
+            yield "available"
+            for _ in range(TMPFS_RESIZE_TRIES):
+                if r < need:
+                    return False
+                if self.room == r:
+                    self.room -= need
+                    self.held[k] = need
+                    yield "withheld"
+                    break
+                r = self.room
+                yield "lost"
+            else:
+                if r < need:           # even the last failed CAS can tell us
+                    return False
+                self.held[k], self.room = self.room, 0
+                yield "fallback"
+                if self.held[k] < need:
+                    self.room += self.held[k]
+                    self.held[k] = 0
+                    yield "restore"
+                    return False
+        # CAS even in the harness without mount_lock. On failure the
+        # entire reservation is still ours. On growth the new room is
+        # owed from this instruction to the following locked add.
+        ok = self.limit == old
+        if ok:
+            self.limit = new
+            self.held[k] = self.held[k] + new - old
+        yield "publish" if ok else "conflict"
+        if self.held[k]:
+            if self.mutant == "overwrite":
+                self.room = self.held[k]
+            else:
+                self.room += self.held[k]
+            self.held[k] = 0
+            yield "balance"
+        return ok
+
+    def take_names(self):
+        while self.name_lock:
+            yield "wait"
+        self.name_lock = True
+        yield "locked"
+
+    def name(self):
+        guard = self.mutant != "nameunlocked"
+        if guard:
+            yield from self.take_names()
+        count = self.charged
+        yield "names"
+        limit = self.nlimit
+        yield "checked-name"
+        ok = not limit or count < limit
+        if ok:
+            self.charged += 1
+            yield "added"
+        if guard:
+            self.name_lock = False
+            yield "unlocked"
+        return ok
+
+    def unlink(self):
+        if self.charged > 1:       # the root stays
+            self.charged -= 1
+            yield "removed"
+
+    def settings(self):
+        return self.limit, self.bnone, self.nlimit, self.ro, self.flags
+
+    def remount(self, k, pages=None, names=None, ro=False):
+        while self.mount_lock:
+            yield "wait"
+        self.mount_lock = True
+        before = self.settings()
+        yield "mount"
+        if ro and not self.ro:
+            self.ro = True
+            yield "provisional"
+        guard = names is not None and self.mutant != "namecheck"
+        if guard:
+            yield from self.take_names()
+        ok = not (self.bnone and pages)
+        if self.mutant == "partial" and pages is not None:
+            ok = yield from self.resize(k, pages or FRAME_COUNT)
+        if names is not None:
+            count = self.charged
+            yield "checked-count"
+            if names and (not self.nlimit or names < count):
+                ok = False
+        if ok and pages is not None and self.mutant != "partial":
+            ok = yield from self.resize(k, pages or FRAME_COUNT)
+        if ok:
+            if pages is not None:
+                self.bnone = pages == 0
+                yield "bnone"
+            if names is not None:
+                self.nlimit = names
+                yield "nlimit"
+            self.flags = ro
+            yield "flags"
+            self.ro = ro
+            yield "readonly"
+            if self.settings() != (before[0] if pages is None else pages or FRAME_COUNT,
+                                   before[1] if pages is None else pages == 0,
+                                   before[2] if names is None else names, ro, ro):
+                raise Violation("wrong settings after successful remount")
+        else:
+            self.ro = before[3]
+            yield "undo"
+            if self.settings() != before:
+                raise Violation("refusal changed limits or flags")
+        if guard:
+            self.name_lock = False
+            yield "unlocked"
+        self.mount_lock = False
+        yield "release"
+        return ok
+
+    def statfs(self):
+        room = self.room
+        yield "space"
+        charged = self.charged
+        yield "names"
+        none = self.bnone
+        yield "none"
+        blocks = 0 if none else self.limit
+        yield "blocks"
+        files = self.nlimit
+        yield "files"
+        free = 0 if none else min(room, blocks)
+        ffree = files - charged if files >= charged else 0
+        if self.mutant == "statfs3read" and files:
+            files = self.nlimit
+            yield "again"
+            ffree = self.nlimit - charged
+            yield "third"
+        if self.mutant == "rawroom" and not none:
+            free = room
+        if self.mutant == "rawnames" and files:
+            ffree = files - charged
+        if not 0 <= free <= blocks or not 0 <= ffree <= files:
+            raise Violation(f"statfs free {free}/{blocks} pages, {ffree}/{files} names")
+        return blocks, free, files, ffree
+
+    def step(self, op):
+        try:
+            event = next(op)
+        except StopIteration as end:
+            self.check()
+            return None, end.value
+        self.events[event] += 1
+        self.check()
+        return event, None
+
+    def drive(self, op, until=None):
+        """Run one operation up to a named event or its answer."""
+        while True:
+            event, answer = self.step(op)
+            if event == until:
+                return answer
+            if event is None or event == "wait":
+                raise AssertionError(f"could not reach {until}, got {event}")
+
+    def expect(self, op, wanted=True):
+        answer = self.drive(op)
+        if answer != wanted:
+            raise AssertionError(f"expected {wanted}, got {answer}")
+
+
+def stale(m):
+    # U=5, L=10. Pause after reading L (the old program) or room (new).
+    writer = m.charge(0)
+    m.drive(writer, "sample")
+    m.expect(m.remount(1, pages=5))
+    m.expect(writer, False)
+    m.expect(m.statfs(), (5, 0, 10, 5))
+
+
+def name_first(m):
+    writer = m.name()
+    shrink = m.remount(1, names=5)
+    m.drive(writer, "checked-name")
+    m.drive(shrink, "mount")
+    if m.step(shrink)[0] != "wait":    # can the shrink pass a checked addition?
+        m.expect(shrink)
+    m.expect(writer)
+    m.expect(shrink, False)
+
+
+def shrink_first(m):
+    writer = m.name()
+    shrink = m.remount(1, names=5)
+    m.drive(shrink, "checked-count")
+    if m.step(writer)[0] != "wait":    # can an addition pass a checked shrink?
+        m.expect(writer)
+    m.expect(shrink)
+    m.expect(writer, False)
+
+
+def mixed(m):
+    for pages, names in [(8, 4), (4, 8), (12, 4), (4, 12)]:
+        m.expect(m.remount(0, pages, names, ro=True), False)
+        m.expect(m.statfs(), (10, 5, 10, 5))
+
+
+def snapshot(m):
+    reader = m.statfs()
+    m.drive(reader, "names")
+    m.drive(m.unlink())
+    m.drive(m.free(2))
+    m.expect(m.remount(1, 4, 4))
+    m.expect(reader, (4, 4, 4, 0))
+
+
+def removal(m):
+    reader = m.statfs()
+    m.drive(reader, "files")
+    m.expect(m.remount(1, 0, 0))
+    m.expect(reader, (10, 5, 10, 5))
+
+
+def fallback(m, refuse=False):
+    # Alternate charges and returns to lose every CAS. For a refusal,
+    # arrange for the last charger to take a unit the shrink needs.
+    shrink = m.remount(0, pages=5 if refuse else 8)
+    m.drive(shrink, "available")
+    for i in range(TMPFS_RESIZE_TRIES):
+        if i % 2:
+            m.expect(m.charge(1))
+        else:
+            m.drive(m.free(1))
+        m.drive(shrink, "lost")
+    if refuse:
+        while m.room >= 5:
+            m.expect(m.charge(1))
+    m.drive(shrink, "fallback")
+    m.expect(m.charge(1), False)         # the transient ENOSPC
+    m.drive(m.free(2))                   # must survive restoration
+    m.expect(shrink, not refuse)
+    m.expect(m.statfs(), (m.limit, m.limit - m.used, 10, 5))
+
+
+def directed():
+    for schedule in (stale, name_first, shrink_first, mixed, snapshot, removal, fallback):
+        schedule(Limits())
+    fallback(Limits(), refuse=True)
+    m = Limits()
+    writer = m.charge(0)
+    m.drive(writer, "reserved")
+    m.expect(m.remount(1, 5), False)
+    m.expect(m.statfs(), (10, 4, 10, 5))
+    m.expect(writer)
+    m.expect(m.remount(1, 6, 5))
+    m.expect(m.name(), False)
+    m.expect(m.charge(0), False)
+    m.drive(m.free(0))
+    m.expect(m.charge(1))
+    # Test a removal from a finite limit above memory, then both
+    # attempts to reintroduce a limit (including one above memory).
+    m.expect(m.remount(1, FRAME_COUNT + 1, 8))
+    m.expect(m.remount(1, 0, 0))
+    if m.room != FRAME_COUNT - m.used:
+        raise Violation("wrong balance on size=0")
+    m.expect(m.charge(0))
+    m.expect(m.name())
+    m.expect(m.statfs(), (0, 0, 0, 0))
+    m.expect(m.remount(1, FRAME_COUNT + 1), False)
+    m.expect(m.remount(1, names=10), False)
+    # Two page resizers without the caller's serialization. A lost
+    # publication must give back exactly what the loser withheld.
+    m = Limits()
+    first = m.resize(0, 8)
+    m.drive(first, "withheld")
+    m.expect(m.resize(1, 12))
+    m.expect(first, False)
+    m.expect(m.statfs(), (12, 7, 10, 5))
+    print("limits: directed schedules passed (10/5/5, mixed, snapshots, fallback, concurrent resize)")
+
+
+def run_limits(seed, steps):
     rng = random.Random(seed)
-    mem = {USED: 0, LIMIT: 10, CHARGED: 0, NLIMIT: 10, BNONE: 0}
+    m = Limits()
     active = [None] * NCPU
-    ncharge = nname = nrm = nstat = 0
-
-    def start(ci):
-        nonlocal ncharge, nname, nrm, nstat
-        what = rng.choice(["charge", "charge", "name", "rm_size", "rm_nodes", "statfs"])
-        if what == "charge":
-            active[ci] = [ci, what, [("load", USED), ("load", LIMIT), ("cas_used",)], 0, {}]
-            ncharge += 1
-        elif what == "name":
-            active[ci] = [ci, what, [("load", CHARGED), ("load", NLIMIT), ("cas_charged",)], 0, {}]
-            nname += 1
-        elif what == "rm_size":
-            active[ci] = [ci, what, [("load", USED), ("store_limit",)], 0, {}]
-            nrm += 1
-        elif what == "rm_nodes":
-            active[ci] = [ci, what, [("load", CHARGED), ("store_nlimit",)], 0, {}]
-            nrm += 1
-        else:                                            # statfs: the counts first, then the
-            ev = [("load", USED), ("load", CHARGED), ("load", BNONE), ("load", LIMIT)]
-            if statfs3:                                  # limit words, nlimit read three times
-                ev += [("load_nl", 0), ("load_nl", 1), ("load_nl", 2)]
-            else:                                        # or once (the fix)
-                ev += [("load", NLIMIT)]
-            ev += [("statfs_check",)]
-            active[ci] = [ci, what, ev, 0, {}]
-            nstat += 1
-
-    def check():
-        if mem[USED] > mem[LIMIT]:
-            raise Violation("used %d passed limit %d" % (mem[USED], mem[LIMIT]))
-        if mem[NLIMIT] != 0 and mem[CHARGED] > mem[NLIMIT]:
-            raise Violation("charged %d passed nlimit %d" % (mem[CHARGED], mem[NLIMIT]))
-
-    for tick in range(steps):
-        for ci in range(NCPU):
-            if active[ci] is None and rng.random() < 0.4:
-                start(ci)
-        order = [ci for ci in range(NCPU) if active[ci] is not None]
-        if not order:
-            continue
-        ci = rng.choice(order)
-        op = active[ci]
-        ev = op[2][op[3]]
-        op[3] += 1
-        if ev[0] == "load":
-            op[4][ev[1]] = mem[ev[1]]
-        elif ev[0] == "load_nl":
-            op[4][("nl", ev[1])] = mem[NLIMIT]            # one reading of nlimit
-        elif ev[0] == "statfs_check":
-            used, nodes = op[4][USED], op[4][CHARGED]
-            if op[4][BNONE] == 0 and op[4][LIMIT] < used:      # bfree = limit - used
-                raise Violation("statfs bfree below zero: limit %d - used %d"
-                                % (op[4][LIMIT], used))
-            test, ffree = ((op[4][("nl", 0)], op[4][("nl", 2)]) if statfs3
-                           else (op[4][NLIMIT], op[4][NLIMIT]))
-            if test != 0 and ffree < nodes:                    # ffree = nlimit - nodes
-                raise Violation("statfs ffree below zero: nlimit %d - nodes %d" % (ffree, nodes))
-        elif ev[0] == "cas_used":
-            u, lim = op[4][USED], op[4][LIMIT]
-            if u < lim and mem[USED] == u:                 # the charge's compare-and-swap,
-                mem[USED] = u + 1                          # against the limit it read
-        elif ev[0] == "cas_charged":
-            c, nl = op[4][CHARGED], op[4][NLIMIT]
-            if (nl == 0 or c < nl) and mem[CHARGED] == c:
-                mem[CHARGED] = c + 1
-        elif ev[0] == "store_limit":
-            s = rng.randint(1, LMAX)
-            if mode == "raiseonly":
-                ok = s >= mem[LIMIT]                       # raises or leaves; never lowers
+    for _ in range(steps):
+        k = rng.randrange(NCPU)
+        if active[k] is None:
+            kind = rng.choice(("page", "page", "free", "name", "unlink", "mount", "statfs"))
+            if kind == "mount":
+                pages = rng.randrange(LMAX + 1) if rng.randrange(3) else None
+                names = rng.randrange(LMAX + 1) if pages is None or rng.randrange(2) else None
+                active[k] = m.remount(k, pages, names, bool(rng.randrange(2)))
+            elif kind == "page":
+                active[k] = m.charge(k)
+            elif kind == "free":
+                active[k] = m.free(k)
             else:
-                ok = s >= op[4][USED]                      # 989c20d8: not below what is used
-            if ok:
-                mem[LIMIT] = s
-        elif ev[0] == "store_nlimit":
-            s = rng.randint(0, LMAX)
-            if mode == "raiseonly":
-                ok = s == 0 or (mem[NLIMIT] != 0 and s >= mem[NLIMIT])
-            else:
-                ok = s == 0 or s >= op[4][CHARGED]
-            if ok:
-                mem[NLIMIT] = s
-        if op[3] >= len(op[2]):
-            active[ci] = None
-        check()
-    return {"charge": ncharge, "name": nname, "remount": nrm, "statfs": nstat}
+                active[k] = getattr(m, kind)()
+        if m.step(active[k])[0] is None:
+            active[k] = None
+    # Finish outstanding operations. No one may keep capacity after returning.
+    while any(active):
+        progress = False
+        for k, op in enumerate(active):
+            if op is not None:
+                event, _ = m.step(op)
+                progress |= event != "wait"
+                if event is None:
+                    active[k] = None
+        if not progress:
+            raise Violation("all remaining operations blocked")
+    if any(m.held) or m.used != m.live or m.mount_lock or m.name_lock:
+        raise Violation("reservation, return or lock left outstanding")
+    return m.events
 
 
 def main():
@@ -449,30 +722,17 @@ def main():
             else:
                 print("mutant %s: NOT caught in 5000 runs" % mutant)
                 bad = 1
-        caught = None
-        for seed in range(1, 5000):
+        for mutant, schedule in (("lowering", stale), ("namecheck", shrink_first),
+                                 ("nameunlocked", name_first), ("partial", mixed),
+                                 ("overwrite", fallback), ("rawroom", snapshot),
+                                 ("rawnames", snapshot), ("statfs3read", removal)):
             try:
-                run_limits(seed, 800, mode="lowering")
+                schedule(Limits(mutant))
             except Violation as v:
-                caught = (seed, v)
-                break
-        if caught:
-            print("mutant lowering: caught, seed %d: %s" % (caught[0], caught[1]))
-        else:
-            print("mutant lowering: NOT caught in 5000 runs")
-            bad = 1
-        caught = None
-        for seed in range(1, 5000):
-            try:
-                run_limits(seed, 800, mode="raiseonly", statfs3=True)
-            except Violation as v:
-                caught = (seed, v)
-                break
-        if caught:
-            print("mutant statfs3read: caught, seed %d: %s" % (caught[0], caught[1]))
-        else:
-            print("mutant statfs3read: NOT caught in 5000 runs")
-            bad = 1
+                print(f"mutant {mutant}: caught, {schedule.__name__}: {v}")
+            else:
+                print(f"mutant {mutant}: NOT caught")
+                bad = 1
         sys.exit(bad)
     runs = int(args[0]) if args else 300
     steps = int(args[1]) if len(args) > 1 else 800
@@ -485,14 +745,15 @@ def main():
     print("correct protocol: %d runs, %d steps each: no violation" % (runs, steps))
     print("  opens %d, closes %d, remounts ro %d (of them EBUSY %d), rw %d"
           % (tot["open"], tot["close"], tot["ro"], tot["ebusy"], tot["rw"]))
-    lt = {"charge": 0, "name": 0, "remount": 0, "statfs": 0}
+    run(10621, 203)       # a close must wait for its open's answer
+    directed()
+    events = Counter()
     for s in range(seed0, seed0 + runs):
-        r = run_limits(s, steps, mode="raiseonly")
-        for k in lt:
-            lt[k] += r[k]
-    print("limits, raise-only: %d runs, %d steps each: no violation" % (runs, steps))
-    print("  charges %d, node charges %d, remounts %d, statfs %d"
-          % (lt["charge"], lt["name"], lt["remount"], lt["statfs"]))
+        events.update(run_limits(s, steps))
+    print("limits: %d runs, %d steps each: no violation" % (runs, steps))
+    print("  %d charges, %d returns, %d name charges, %d remounts, %d statfs, %d lost resize CAS"
+          % (events["charged"], events["returned"], events["added"], events["release"],
+             events["files"], events["lost"]))
 
 
 if __name__ == "__main__":

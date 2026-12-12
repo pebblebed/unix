@@ -25,7 +25,7 @@ zeroing left out) fails the ghost's clause, and by its bytes alone
     python3 files/tmpfs_pages_sim.py mutants    # each change fails
     python3 files/tmpfs_pages_sim.py stale      # the stale tail by its bytes
 
-Last line "tmpfs_pages_sim: R runs of S steps on the 277
+Last line "tmpfs_pages_sim: R runs of S steps on the 314
 instructions, every clause held; ...".
 """
 import random
@@ -134,7 +134,7 @@ def L(c, x):
     return c["l"].get(x, 0)
 
 
-WRITE_AT, ZERO_AT = 128, 176
+WRITE_AT, ZERO_AT = 129, 177
 
 
 def step(prog, g, c, rng, evs):
@@ -151,11 +151,15 @@ def step(prog, g, c, rng, evs):
         nxt = ins[1]
     elif op == ".choose":
         b = ev(ins[2], c)
-        l[ins[1]] = rng.randrange({514: SL + 2, 4096: PGS, 4097: PGS + 1}.get(b, b))
+        l[ins[1]] = rng.randrange({514: SL + 2, 4096: PGS, 4097: PGS + 1, 2**64: NF + 2}.get(b, b))
     elif op == ".assign":
         l[ins[1]] = ev(ins[2], c)
     elif op == ".load":
         l[ins[1]] = g.get(ref(ins[2], c), 0)
+    elif op == ".fetchAdd":
+        k = ref(ins[2], c)
+        old = g.get(k, 0)
+        l[ins[1]], g[k] = old, old + ev(ins[3], c)
     elif op == ".xchg":
         k = ref(ins[2], c)
         if k[0] == "fdirty" and pc == ZERO_AT:        # tmpfs_frame_zero(f, z)
@@ -172,7 +176,9 @@ def step(prog, g, c, rng, evs):
         k = ref(ins[2], c)
         old = g.get(k, 0)
         if old == ev(ins[3], c):
-            if k[0] == "used" and ev(ins[4], c) < old and old == 0:
+            if k[0] == "limit" and ev(ins[4], c) < old:
+                evs["lower"] = evs.get("lower", 0) + 1
+            if k[0] == "used" and old == 0:
                 raise Bad(f"pc {pc}: a charge given back from zero")
             g[k] = ev(ins[4], c)
             if k[0] == "fown" and old == 0:          # tmpfs_frame_new: every byte zero
@@ -183,11 +189,11 @@ def step(prog, g, c, rng, evs):
         pass
     else:
         raise ValueError(ins)
-    for name, at in (("hit", 26), ("root", 57), ("leaf", 73), ("page", 109), ("enospc", 89), ("enomem", 106),
-                     ("enomem", 54), ("efbig", 115), ("wrote", 130), ("detach", 147), ("shrink", 161),
-                     ("grow", 242), ("zeroed", 177), ("partial", 208), ("newroot", 232), ("moved", 235),
-                     ("cut", 241), ("freed", 257), ("emptied", 275)):
-        if nxt == at and (name != "grow" or pc == 160):
+    for name, at in (("hit", 26), ("root", 57), ("leaf", 73), ("page", 110), ("enospc", 89), ("enomem", 107),
+                     ("enomem", 54), ("efbig", 116), ("wrote", 131), ("detach", 148), ("shrink", 162),
+                     ("grow", 245), ("zeroed", 178), ("partial", 210), ("newroot", 235), ("moved", 238),
+                     ("cut", 244), ("freed", 260), ("emptied", 279)):
+        if nxt == at and (name != "grow" or pc == 161):
             evs[name] = evs.get(name, 0) + 1
     c["pc"] = nxt
 
@@ -195,23 +201,23 @@ def step(prog, g, c, rng, evs):
 # --- the invariant, as files/tmpfs_pages_inv.lean has it -------------------
 
 def testP(p):
-    return p in (15, 37, 139)
+    return p in (15, 37, 140)
 
 
 def heldP(p):
-    return p in (16, 38, 140) or 19 <= p <= 29 or 41 <= p <= 132 or 143 <= p <= 244
+    return p in (16, 38, 141) or 19 <= p <= 29 or 41 <= p <= 133 or 144 <= p <= 247
 
 
 def meP(p):
-    return 12 <= p <= 18 or 34 <= p <= 40 or 136 <= p <= 142
+    return 12 <= p <= 18 or 34 <= p <= 40 or 137 <= p <= 143
 
 
 def selfP(p):
-    return 13 <= p <= 18 or 35 <= p <= 40 or 137 <= p <= 142
+    return 13 <= p <= 18 or 35 <= p <= 40 or 138 <= p <= 143
 
 
 def lpP(p):
-    return 11 <= p <= 18 or 33 <= p <= 40 or 135 <= p <= 142
+    return 11 <= p <= 18 or 33 <= p <= 40 or 136 <= p <= 143
 
 
 def heldF(c):
@@ -220,14 +226,14 @@ def heldF(c):
     p, l = c["pc"], c["l"]
     L = lambda x: l.get(x, 0)
     out = []
-    if (p == 48 and L("ok") == 0) or p in (50, 51, 52, 55, 56, 147, 148) or 241 <= p <= 274:
+    if (p == 48 and L("ok") == 0) or p in (50, 51, 52, 55, 56, 148, 149) or 244 <= p <= 278:
         out.append(L("rt"))
-    if (p == 64 and L("ok") == 0) or p in (66, 67, 68, 71, 72, 234) or 213 <= p <= 232 or 249 <= p <= 268:
+    if (p == 64 and L("ok") == 0) or p in (66, 67, 68, 71, 72, 237) or 215 <= p <= 235 or 252 <= p <= 272:
         out.append(L("lf"))
-    if (p == 94 and L("ok") == 0) or p in (96, 97, 98, 107, 108) or 195 <= p <= 198 or 218 <= p <= 221 or \
-            253 <= p <= 256:
+    if (p == 94 and L("ok") == 0) or p in (96, 97, 98, 108, 109) or 196 <= p <= 199 or 220 <= p <= 223 or \
+            256 <= p <= 259:
         out.append(L("f"))
-    if 185 <= p <= 240:
+    if 186 <= p <= 243:
         out.append(L("w"))
     return out
 
@@ -241,10 +247,25 @@ def chg(c):
     one that no longer is."""
     p, l = c["pc"], c["l"]
     L = lambda x: l.get(x, 0)
-    return int((p == 83 and L("c") == L("u")) or p in (84, 85) or (p in (87, 89, 80) and L("ok") != 0) or
-               (p == 90 and L("r") == 0) or 91 <= p <= 98 or p == 107 or dec_pending(p, l, 99) or
-               p in (197, 198) or dec_pending(p, l, 199) or p in (220, 221) or dec_pending(p, l, 222) or
-               p in (255, 256) or dec_pending(p, l, 257))
+    return int(p in (84, 85) or (p in (87, 89, 79) and L("ok") != 0) or
+               (p == 90 and L("r") == 0) or 91 <= p <= 98 or p == 108 or dec_pending(p, l, 99) or
+               p in (198, 199) or dec_pending(p, l, 200) or p in (222, 223) or dec_pending(p, l, 224) or
+               p in (258, 259) or dec_pending(p, l, 260))
+
+
+def held_room(c):
+    p = c["pc"]
+    l = lambda x: L(c, x)
+    if p == 83 or (p == 82 and l("c") == l("u")):
+        return 1
+    for a in (99, 200, 224, 260):
+        if p == a + 6 or (p in (a + 2, a + 5) and l("c") == l("u")):
+            return 1
+    if p == 292 or (p == 291 and l("seen") == l("avail")):
+        return l("need")
+    if p == 305 or (p == 304 and l("seen") == l("prior")):
+        return l("take") + l("goal") - l("prior")
+    return l("take") if 285 <= p <= 310 else 0
 
 
 def path(g, m, a, b):
@@ -295,7 +316,7 @@ def cpu_ok(g, c):
         "holdsT": (testP(p) and L("old") == 0, lambda: G("owner", L("l")) == i + 1),
         "nb": (6 <= p, lambda: 1 <= L("n") <= NN),
         "tf0": (9 <= p, lambda: L("tf") == 0),
-        "hl": (21 <= p <= 28 or 42 <= p <= 113, lambda: L("hi") < SL and L("lo") < SL),
+        "hl": (21 <= p <= 28 or 42 <= p <= 114, lambda: L("hi") < SL and L("lo") < SL),
         "f1": (p == 22, lambda: L("rt") == G("proot", L("n"))),
         "f2": (23 <= p <= 25, lambda: G("proot", L("n")) == L("rt") and L("rt") != 0),
         "f3": (p == 24, lambda: L("lf") == S("rt", "hi")),
@@ -305,148 +326,150 @@ def cpu_ok(g, c):
         "m3": (p in (55, 56), lambda: L("rt") != 0),
         "m3k": (p == 56, lambda: G("fkind", L("rt")) == 1),
         "m4": (p in (57, 58) and L("r") == 0, lambda: G("proot", L("n")) == L("rt") and L("rt") != 0),
-        "mE": (p in (54, 70, 106), lambda: L("r") != 0),
-        "m5": (59 <= p <= 72 or 75 <= p <= 109, lambda: G("proot", L("n")) == L("rt") and L("rt") != 0),
+        "mE": (p in (54, 70, 107), lambda: L("r") != 0),
+        "m5": (59 <= p <= 72 or 75 <= p <= 110, lambda: G("proot", L("n")) == L("rt") and L("rt") != 0),
         "m6": (p == 60, lambda: L("lf") == S("rt", "hi")),
         "m7": (61 <= p <= 72, lambda: S("rt", "hi") == 0),
         "m8": (p in (71, 72), lambda: L("lf") != 0),
         "m8k": (p == 72, lambda: G("fkind", L("lf")) == 2),
         "m9": (p in (73, 74) and L("r") == 0,
                lambda: G("proot", L("n")) == L("rt") and L("rt") != 0 and S("rt", "hi") == L("lf") and L("lf") != 0),
-        "m10": (75 <= p <= 109, lambda: S("rt", "hi") == L("lf") and L("lf") != 0),
+        "m10": (75 <= p <= 110, lambda: S("rt", "hi") == L("lf") and L("lf") != 0),
         "m11": (p == 76, lambda: L("f") == S("lf", "lo")),
-        "m12": (77 <= p <= 108, lambda: S("lf", "lo") == 0),
-        "m13": (p in (107, 108), lambda: L("f") != 0),
-        "m13k": (p == 108, lambda: G("fkind", L("f")) == 3),
-        "lim": (79 <= p <= 89, lambda: L("lim") == G("limit", L("tf"))),
-        "rz": (75 <= p <= 79 or 81 <= p <= 87, lambda: L("r") == 0),
-        "ul": (p == 82, lambda: L("u") < L("lim")),
+        "m12": (77 <= p <= 109, lambda: S("lf", "lo") == 0),
+        "m13": (p in (108, 109), lambda: L("f") != 0),
+        "m13k": (p == 109, lambda: G("fkind", L("f")) == 3),
+        "reserve": (p == 290, lambda: L("take") == 0 and L("need") <= L("avail")),
+        "drain": (p == 298, lambda: L("take") == 0),
+        "publish": (p == 303, lambda: L("prior") <= L("take") + L("goal")),
+        "rz": (75 <= p <= 78 or 80 <= p <= 87, lambda: L("r") == 0),
+        "ul": (p == 81, lambda: L("u") > 0),
         "z1": (((p == 48 and L("ok") == 0) or p in (50, 51, 52, 55)) and L("rt") != 0, lambda: G("fkind", L("rt")) == 0),
         "z2": (((p == 64 and L("ok") == 0) or p in (66, 67, 68, 71)) and L("lf") != 0, lambda: G("fkind", L("lf")) == 0),
         "m3s": (p in (55, 56), lambda: all(S("rt", q) == 0 for q in range(SL))),
         "m8s": (p in (71, 72), lambda: all(S("lf", q) == 0 for q in range(SL))),
-        "z3": (((p == 94 and L("ok") == 0) or p in (96, 97, 98, 107)) and L("f") != 0, lambda: G("fkind", L("f")) == 0),
-        "zd": (((p == 94 and L("ok") == 0) or p in (96, 97, 98, 107, 108)) and L("f") != 0,
+        "z3": (((p == 94 and L("ok") == 0) or p in (96, 97, 98, 108)) and L("f") != 0, lambda: G("fkind", L("f")) == 0),
+        "zd": (((p == 94 and L("ok") == 0) or p in (96, 97, 98, 108, 109)) and L("f") != 0,
                lambda: G("fdirty", L("f")) == 0),
-        "t6j": (p == 249 and L("lf") != 0, lambda: G("fkind", L("lf")) == 2),
-        "t11j": (p == 253 and L("f") != 0, lambda: G("fkind", L("f")) == 3),
-        "okz": (81 <= p <= 83 or p in (86, 88), lambda: L("ok") == 0),
+        "t6j": (p == 252 and L("lf") != 0, lambda: G("fkind", L("lf")) == 2),
+        "t11j": (p == 256 and L("f") != 0, lambda: G("fkind", L("f")) == 3),
+        "okz": (80 <= p <= 83 or p in (86, 88), lambda: L("ok") == 0),
         "ok1": (p == 85, lambda: L("ok") != 0),
-        "okr": (p in (80, 87, 89) and L("ok") != 0, lambda: L("r") == 0),
+        "okr": (p in (79, 87, 89) and L("ok") != 0, lambda: L("r") == 0),
         "hb": (True, lambda: all(f <= NF for f in heldF(c))),
         # the write: the page make found or made, its bytes, the size first
-        "wa": ((109 <= p <= 113 or p == 115) and L("r") == 0,
+        "wa": ((110 <= p <= 114 or p == 116) and L("r") == 0,
                lambda: L("hi") < SL and L("lo") < SL and G("proot", L("n")) == L("rt") and L("rt") != 0 and
                S("rt", "hi") == L("lf") and L("lf") != 0 and S("lf", "lo") != 0),
-        "w1": (116 <= p <= 131, lambda: L("hi") < SL and L("lo") < SL and G("proot", L("n")) == L("rt") and
+        "w1": (117 <= p <= 132, lambda: L("hi") < SL and L("lo") < SL and G("proot", L("n")) == L("rt") and
                L("rt") != 0 and S("rt", "hi") == L("lf") and L("lf") != 0 and S("lf", "lo") != 0),
-        "w2": (117 <= p <= 131, lambda: L("f") == S("lf", "lo")),
-        "w3": (118 <= p <= 131, lambda: L("in") < PGS),
-        "w4": (119 <= p <= 120, lambda: L("k") <= PGS),
-        "w4b": (p == 120, lambda: PGS - L("in") < L("k")),
-        "w4c": (p == 121, lambda: L("in") + L("k") == PGS),
-        "w5": (122 <= p <= 131, lambda: L("in") + L("k") <= PGS),
-        "w6": (123 <= p <= 131, lambda: L("e") == (L("hi") * SL + L("lo")) * PGS + L("in") + L("k")),
-        "w7": (p == 124, lambda: L("sz") == G("psize", L("n"))),
-        "w8": (p == 125, lambda: L("sz") == G("psize", L("n")) and L("sz") < L("e")),
-        "w9": (126 <= p <= 131, lambda: L("e") <= G("psize", L("n"))),
-        "w10": (p == 128, lambda: L("d") == G("fdirty", L("f"))),
+        "w2": (118 <= p <= 132, lambda: L("f") == S("lf", "lo")),
+        "w3": (119 <= p <= 132, lambda: L("in") < PGS),
+        "w4": (120 <= p <= 121, lambda: L("k") <= PGS),
+        "w4b": (p == 121, lambda: PGS - L("in") < L("k")),
+        "w4c": (p == 122, lambda: L("in") + L("k") == PGS),
+        "w5": (123 <= p <= 132, lambda: L("in") + L("k") <= PGS),
+        "w6": (124 <= p <= 132, lambda: L("e") == (L("hi") * SL + L("lo")) * PGS + L("in") + L("k")),
+        "w7": (p == 125, lambda: L("sz") == G("psize", L("n"))),
+        "w8": (p == 126, lambda: L("sz") == G("psize", L("n")) and L("sz") < L("e")),
+        "w9": (127 <= p <= 132, lambda: L("e") <= G("psize", L("n"))),
+        "w10": (p == 129, lambda: L("d") == G("fdirty", L("f"))),
         # the truncation
-        "r0": (144 <= p <= 146 or 149 <= p <= 160, lambda: L("rt") == 0),
-        "dz": (p in (147, 148), lambda: G("proot", L("n")) == 0),
-        "tlo": (150 <= p <= 243, lambda: L("lo") < SL),
-        "tz": (151 <= p <= 242, lambda: L("z") < PGS),
-        "tpg": (152 <= p <= 164 or 183 <= p <= 242, lambda: L("pg") == L("hi") * SL + L("lo")),
-        "tpz": (155 <= p <= 242 and L("pg") == 0, lambda: L("z") == 0),
-        "t154": (p == 154, lambda: L("z") == 0),
-        "tz0": (p in (156, 157), lambda: L("z") == 0),
-        "tzn": (p == 158, lambda: L("z") != 0),
-        "tns": (p == 157 or 159 <= p <= 242, lambda: L("ns") == (L("pg") * PGS if L("z") == 0 else (L("pg") - 1) * PGS + L("z"))),
-        "tsz": (p == 160, lambda: L("sz") == G("psize", L("n"))),
-        "tsh": (161 <= p <= 241, lambda: L("ns") < G("psize", L("n"))),
-        "tzz": (162 <= p <= 182, lambda: L("z") != 0),
-        "tph": (164 <= p <= 182, lambda: L("pg") == L("ph") * SL + L("pl") and L("pl") < SL),
-        "t163": (p == 163, lambda: L("ph") == L("hi")),
-        "t165": (p == 165, lambda: L("hi") == L("ph") and L("lo") == 0 and L("pl") == 0),
-        "t166": (p == 166, lambda: L("hi") + 1 == L("ph") and L("pl") == 0),
-        "t167": (p == 167, lambda: L("hi") + 1 == L("ph") and L("lo") == SL - 1 and L("pl") == 0),
-        "t168": (p == 168, lambda: L("hi") == L("ph") and L("lo") == L("pl") and L("pl") != 0),
-        "tpp": (169 <= p <= 180, lambda: L("hi") * SL + L("lo") + 1 == L("pg") and L("lo") < SL),
-        "zb": (170 <= p <= 176, lambda: L("hi") < SL),
-        "z171": (p == 171, lambda: L("rt") == G("proot", L("n"))),
-        "z172": (172 <= p <= 176, lambda: G("proot", L("n")) == L("rt") and L("rt") != 0),
-        "z173": (p == 173, lambda: L("lf") == S("rt", "hi")),
-        "z174": (174 <= p <= 176, lambda: S("rt", "hi") == L("lf") and L("lf") != 0),
-        "z175": (p == 175, lambda: L("f") == S("lf", "lo")),
-        "z176": (p == 176, lambda: S("lf", "lo") == L("f") and L("f") != 0),
-        "t182": (p == 182, lambda: L("hi") == L("ph")),
-        "zz": (177 <= p <= 241 and L("z") != 0, lambda: pp(g, L("n"), L("pg"), L("z"))),
+        "r0": (145 <= p <= 147 or 150 <= p <= 161, lambda: L("rt") == 0),
+        "dz": (p in (148, 149), lambda: G("proot", L("n")) == 0),
+        "tlo": (151 <= p <= 246, lambda: L("lo") < SL),
+        "tz": (152 <= p <= 245, lambda: L("z") < PGS),
+        "tpg": (153 <= p <= 165 or 184 <= p <= 245, lambda: L("pg") == L("hi") * SL + L("lo")),
+        "tpz": (156 <= p <= 245 and L("pg") == 0, lambda: L("z") == 0),
+        "t154": (p == 155, lambda: L("z") == 0),
+        "tz0": (p in (157, 158), lambda: L("z") == 0),
+        "tzn": (p == 159, lambda: L("z") != 0),
+        "tns": (p == 158 or 160 <= p <= 245, lambda: L("ns") == (L("pg") * PGS if L("z") == 0 else (L("pg") - 1) * PGS + L("z"))),
+        "tsz": (p == 161, lambda: L("sz") == G("psize", L("n"))),
+        "tsh": (162 <= p <= 244, lambda: L("ns") < G("psize", L("n"))),
+        "tzz": (163 <= p <= 183, lambda: L("z") != 0),
+        "tph": (165 <= p <= 183, lambda: L("pg") == L("ph") * SL + L("pl") and L("pl") < SL),
+        "t163": (p == 164, lambda: L("ph") == L("hi")),
+        "t165": (p == 166, lambda: L("hi") == L("ph") and L("lo") == 0 and L("pl") == 0),
+        "t166": (p == 167, lambda: L("hi") + 1 == L("ph") and L("pl") == 0),
+        "t167": (p == 168, lambda: L("hi") + 1 == L("ph") and L("lo") == SL - 1 and L("pl") == 0),
+        "t168": (p == 169, lambda: L("hi") == L("ph") and L("lo") == L("pl") and L("pl") != 0),
+        "tpp": (170 <= p <= 181, lambda: L("hi") * SL + L("lo") + 1 == L("pg") and L("lo") < SL),
+        "zb": (171 <= p <= 177, lambda: L("hi") < SL),
+        "z171": (p == 172, lambda: L("rt") == G("proot", L("n"))),
+        "z172": (173 <= p <= 177, lambda: G("proot", L("n")) == L("rt") and L("rt") != 0),
+        "z173": (p == 174, lambda: L("lf") == S("rt", "hi")),
+        "z174": (175 <= p <= 177, lambda: S("rt", "hi") == L("lf") and L("lf") != 0),
+        "z175": (p == 176, lambda: L("f") == S("lf", "lo")),
+        "z176": (p == 177, lambda: S("lf", "lo") == L("f") and L("f") != 0),
+        "t182": (p == 183, lambda: L("hi") == L("ph")),
+        "zz": (178 <= p <= 244 and L("z") != 0, lambda: pp(g, L("n"), L("pg"), L("z"))),
         # the cut
-        "cw0": (p == 185, lambda: L("w") == 0),
-        "cb": (186 <= p <= 239, lambda: L("hi") < SL),
-        "c1": (p == 187, lambda: L("rt") == G("proot", L("n"))),
-        "c2": (188 <= p <= 238, lambda: G("proot", L("n")) == L("rt") and L("rt") != 0),
-        "c3": (189 <= p <= 208, lambda: L("h") == L("hi")),
-        "cwz": (186 <= p <= 210, lambda: L("w") == 0),
-        "pl1": (190 <= p <= 210, lambda: L("lo") != 0),
-        "c3b": (p == 210, lambda: L("h") == L("hi") + 1),
-        "pl1b": (p == 191, lambda: L("lf") == S("rt", "hi")),
-        "pl1c": (192 <= p <= 207, lambda: S("rt", "hi") == L("lf") and L("lf") != 0),
-        "pl2": (193 <= p <= 207, lambda: L("lo") <= L("j") <= SL and all(S("lf", q) == 0 for q in range(L("lo"), L("j")))),
-        "pl3": (p == 194, lambda: L("j") < SL),
-        "pl3b": (195 <= p <= 206, lambda: L("j") < SL and S("lf", "j") == 0),
-        "pl4j": (p == 195 and L("f") != 0, lambda: G("fkind", L("f")) == 3),
-        "pl4": (196 <= p <= 198, lambda: L("f") != 0),
-        "pl4k": (p == 196, lambda: G("fkind", L("f")) == 3),
-        "pl4z": (p in (197, 198), lambda: G("fkind", L("f")) == 0),
-        "pl4d": (p == 198, lambda: G("fdirty", L("f")) == 0),
-        "P1": (208 <= p <= 241 and L("lo") != 0 and L("hi") < SL,
+        "cw0": (p == 186, lambda: L("w") == 0),
+        "cb": (187 <= p <= 242, lambda: L("hi") < SL),
+        "c1": (p == 188, lambda: L("rt") == G("proot", L("n"))),
+        "c2": (189 <= p <= 241, lambda: G("proot", L("n")) == L("rt") and L("rt") != 0),
+        "c3": (190 <= p <= 210, lambda: L("h") == L("hi")),
+        "cwz": (187 <= p <= 212, lambda: L("w") == 0),
+        "pl1": (191 <= p <= 212, lambda: L("lo") != 0),
+        "c3b": (p == 212, lambda: L("h") == L("hi") + 1),
+        "pl1b": (p == 192, lambda: L("lf") == S("rt", "hi")),
+        "pl1c": (193 <= p <= 209, lambda: S("rt", "hi") == L("lf") and L("lf") != 0),
+        "pl2": (194 <= p <= 209, lambda: L("lo") <= L("j") <= SL and all(S("lf", q) == 0 for q in range(L("lo"), L("j")))),
+        "pl3": (p == 195, lambda: L("j") < SL),
+        "pl3b": (196 <= p <= 208, lambda: L("j") < SL and S("lf", "j") == 0),
+        "pl4j": (p == 196 and L("f") != 0, lambda: G("fkind", L("f")) == 3),
+        "pl4": (197 <= p <= 199, lambda: L("f") != 0),
+        "pl4k": (p == 197, lambda: G("fkind", L("f")) == 3),
+        "pl4z": (p in (198, 199), lambda: G("fkind", L("f")) == 0),
+        "pl4d": (p == 199, lambda: G("fdirty", L("f")) == 0),
+        "P1": (210 <= p <= 244 and L("lo") != 0 and L("hi") < SL,
                lambda: all(G("slot", G("slot", G("proot", L("n")) * SL + L("hi")) * SL + q) == 0 for q in range(L("lo"), SL))),
-        "P2a": (211 <= p <= 238, lambda: h0() <= L("h") <= SL and all(S("rt", q) == 0 for q in range(h0(), L("h")))),
-        "P2b": (238 <= p <= 241 and L("hi") < SL, lambda: all(G("slot", G("proot", L("n")) * SL + q) == 0 for q in range(h0(), SL))),
-        "c4": (p == 212, lambda: L("h") < SL),
-        "c5": (213 <= p <= 236, lambda: L("h") < SL and S("rt", "h") == 0),
-        "c6j": (p == 213 and L("lf") != 0, lambda: G("fkind", L("lf")) == 2),
-        "c6": (214 <= p <= 232 or p == 234, lambda: L("lf") != 0),
-        "c6k": (214 <= p <= 231 or p == 234, lambda: G("fkind", L("lf")) == 2),
-        "c6w": (215 <= p <= 232, lambda: L("w") == 0),
-        "c7": (216 <= p <= 230, lambda: L("j") <= SL and all(S("lf", q) == 0 for q in range(L("j")))),
-        "c7a": (p == 217, lambda: L("j") < SL),
-        "c7b": (218 <= p <= 229, lambda: L("j") < SL and S("lf", "j") == 0),
-        "c7j": (p == 218 and L("f") != 0, lambda: G("fkind", L("f")) == 3),
-        "c7c": (219 <= p <= 221, lambda: L("f") != 0),
-        "c7k": (p == 219, lambda: G("fkind", L("f")) == 3),
-        "c7z": (p in (220, 221), lambda: G("fkind", L("f")) == 0),
-        "c7d": (p == 221, lambda: G("fdirty", L("f")) == 0),
-        "c8": (p in (231, 232), lambda: all(S("lf", q) == 0 for q in range(SL))),
-        "c8k": (p == 232, lambda: G("fkind", L("lf")) == 1),
-        "c9": (p == 234, lambda: L("w") != 0),
-        "wk": (185 <= p <= 240 and L("w") != 0, lambda: G("fkind", L("w")) == 1),
-        "ws": ((211 <= p <= 234 or p == 237) and L("w") != 0, lambda: all(S("w", q) == 0 for q in range(L("h"), SL))),
-        "ws2": (p in (235, 236) and L("w") != 0, lambda: all(S("w", q) == 0 for q in range(L("h") + 1, SL))),
-        "zpn": (p == 242, lambda: zpat(g, L("n"), L("ns"))),
+        "P2a": (213 <= p <= 241, lambda: h0() <= L("h") <= SL and all(S("rt", q) == 0 for q in range(h0(), L("h")))),
+        "P2b": (241 <= p <= 244 and L("hi") < SL, lambda: all(G("slot", G("proot", L("n")) * SL + q) == 0 for q in range(h0(), SL))),
+        "c4": (p == 214, lambda: L("h") < SL),
+        "c5": (215 <= p <= 239, lambda: L("h") < SL and S("rt", "h") == 0),
+        "c6j": (p == 215 and L("lf") != 0, lambda: G("fkind", L("lf")) == 2),
+        "c6": (216 <= p <= 235 or p == 237, lambda: L("lf") != 0),
+        "c6k": (216 <= p <= 234 or p == 237, lambda: G("fkind", L("lf")) == 2),
+        "c6w": (217 <= p <= 235, lambda: L("w") == 0),
+        "c7": (218 <= p <= 233, lambda: L("j") <= SL and all(S("lf", q) == 0 for q in range(L("j")))),
+        "c7a": (p == 219, lambda: L("j") < SL),
+        "c7b": (220 <= p <= 232, lambda: L("j") < SL and S("lf", "j") == 0),
+        "c7j": (p == 220 and L("f") != 0, lambda: G("fkind", L("f")) == 3),
+        "c7c": (221 <= p <= 223, lambda: L("f") != 0),
+        "c7k": (p == 221, lambda: G("fkind", L("f")) == 3),
+        "c7z": (p in (222, 223), lambda: G("fkind", L("f")) == 0),
+        "c7d": (p == 223, lambda: G("fdirty", L("f")) == 0),
+        "c8": (p in (234, 235), lambda: all(S("lf", q) == 0 for q in range(SL))),
+        "c8k": (p == 235, lambda: G("fkind", L("lf")) == 1),
+        "c9": (p == 237, lambda: L("w") != 0),
+        "wk": (186 <= p <= 243 and L("w") != 0, lambda: G("fkind", L("w")) == 1),
+        "ws": ((213 <= p <= 237 or p == 240) and L("w") != 0, lambda: all(S("w", q) == 0 for q in range(L("h"), SL))),
+        "ws2": (p in (238, 239) and L("w") != 0, lambda: all(S("w", q) == 0 for q in range(L("h") + 1, SL))),
+        "zpn": (p == 245, lambda: zpat(g, L("n"), L("ns"))),
         # the free of a detached index
-        "t1": (246 <= p <= 274, lambda: L("rt") != 0),
-        "t1k": ((p in (147, 148, 241, 242, 243, 244, 245) and L("rt") != 0) or 246 <= p <= 272,
+        "t1": (249 <= p <= 278, lambda: L("rt") != 0),
+        "t1k": ((p in (148, 149, 244, 245, 246, 247, 248) and L("rt") != 0) or 249 <= p <= 276,
                 lambda: G("fkind", L("rt")) == 1),
-        "t2": (247 <= p <= 271, lambda: L("hi") <= SL and all(S("rt", j) == 0 for j in range(L("hi")))),
-        "t3": (p == 248, lambda: L("hi") < SL),
-        "t4": (249 <= p <= 270, lambda: L("hi") < SL and S("rt", "hi") == 0),
-        "t5": (272 <= p <= 274, lambda: all(S("rt", j) == 0 for j in range(SL))),
-        "t6": (250 <= p <= 268, lambda: L("lf") != 0),
-        "t6k": (250 <= p <= 266, lambda: G("fkind", L("lf")) == 2),
-        "t7": (251 <= p <= 265, lambda: L("lo") <= SL and all(S("lf", j) == 0 for j in range(L("lo")))),
-        "t8": (p == 252, lambda: L("lo") < SL),
-        "t9": (253 <= p <= 264, lambda: L("lo") < SL and S("lf", "lo") == 0),
-        "t10": (266 <= p <= 268, lambda: all(S("lf", j) == 0 for j in range(SL))),
-        "t11": (254 <= p <= 256, lambda: L("f") != 0),
-        "t11k": (p == 254, lambda: G("fkind", L("f")) == 3),
-        "t12k": (p in (255, 256), lambda: G("fkind", L("f")) == 0),
-        "t12d": (p == 256, lambda: G("fdirty", L("f")) == 0),
-        "t13k": (p in (267, 268), lambda: G("fkind", L("lf")) == 0),
-        "t13d": (p == 268, lambda: G("fdirty", L("lf")) == 0),
-        "t14k": (p in (273, 274), lambda: G("fkind", L("rt")) == 0),
-        "t14d": (p == 274, lambda: G("fdirty", L("rt")) == 0),
+        "t2": (250 <= p <= 275, lambda: L("hi") <= SL and all(S("rt", j) == 0 for j in range(L("hi")))),
+        "t3": (p == 251, lambda: L("hi") < SL),
+        "t4": (252 <= p <= 274, lambda: L("hi") < SL and S("rt", "hi") == 0),
+        "t5": (276 <= p <= 278, lambda: all(S("rt", j) == 0 for j in range(SL))),
+        "t6": (253 <= p <= 272, lambda: L("lf") != 0),
+        "t6k": (253 <= p <= 270, lambda: G("fkind", L("lf")) == 2),
+        "t7": (254 <= p <= 269, lambda: L("lo") <= SL and all(S("lf", j) == 0 for j in range(L("lo")))),
+        "t8": (p == 255, lambda: L("lo") < SL),
+        "t9": (256 <= p <= 268, lambda: L("lo") < SL and S("lf", "lo") == 0),
+        "t10": (270 <= p <= 272, lambda: all(S("lf", j) == 0 for j in range(SL))),
+        "t11": (257 <= p <= 259, lambda: L("f") != 0),
+        "t11k": (p == 257, lambda: G("fkind", L("f")) == 3),
+        "t12k": (p in (258, 259), lambda: G("fkind", L("f")) == 0),
+        "t12d": (p == 259, lambda: G("fdirty", L("f")) == 0),
+        "t13k": (p in (271, 272), lambda: G("fkind", L("lf")) == 0),
+        "t13d": (p == 272, lambda: G("fdirty", L("lf")) == 0),
+        "t14k": (p in (277, 278), lambda: G("fkind", L("rt")) == 0),
+        "t14d": (p == 278, lambda: G("fdirty", L("rt")) == 0),
     }
     for name, (guard, fact) in cl.items():
         if guard and not fact():
@@ -494,6 +517,8 @@ def check(g, cpus):
     pend = sum(chg(c) for c in cpus)
     if G("used", 0) != pages + pend:
         raise Bad(f"ch: used {G('used', 0)}, pages {pages}, pending {pend}: {[(c['pc'], chg(c)) for c in cpus]}")
+    if G("used", 0) + G("room", 0) + sum(held_room(c) for c in cpus) != G("limit", 0):
+        raise Bad(f"capacity lost at {[c['pc'] for c in cpus]}")
     if G("used", 0) > G("limit", 0):
         raise Bad("the limit is passed")
     for f in range(0, NF + 1):
@@ -520,16 +545,40 @@ def check(g, cpus):
             raise Bad("frames or a charge left with every index detached and freed")
 
 
+def directed_cut(prog, evs, both=False):
+    # Fill page zero, then cut it to one byte. Keep this rare case
+    # independent of how many choices the random resizes consume.
+    c = {"pc": 0, "id": 0, "l": {}}
+    g = {("limit", 0): LIMIT, ("room", 0): LIMIT}
+
+    # Also cut both leaves, the second installed just as frames
+    # run out. Its move to the detached tree must preserve ownership.
+    class Choices:
+        def randrange(self, bound):
+            v = {3: op, 6: hi, 7: int(op == 2 and not both), 45: 1,
+                 61: 4 if hi else 2, 91: 0 if hi else 3, 119: PGS,
+                 145: 1, 151: 1}.get(c["pc"], 0)
+            assert v < bound
+            return v
+
+    for op, hi in ([(1, 0), (1, 1), (2, 0)] if both else [(1, 0), (2, 0)]):
+        while c["pc"] != 313:
+            step(prog, g, c, Choices(), evs)
+            check(g, [c])
+        step(prog, g, c, Choices(), evs)
+    assert g["psize", 1] == int(not both)
+
+
 def run(prog, seed, ncpu, steps, evs):
     rng = random.Random(seed)
-    g = {("limit", 0): LIMIT}
+    g = {("limit", 0): LIMIT, ("room", 0): LIMIT}
     cpus = [{"pc": 0, "id": i, "l": {}} for i in range(ncpu)]
     stalled = {}
     for t in range(steps):
         k = rng.randrange(ncpu)
         if stalled.get(k, 0) > t:
             continue
-        if rng.random() < 0.002:
+        if rng.random() < 0.2:
             stalled[k] = t + rng.randrange(100, 600)
         step(prog, g, cpus[k], rng, evs)
         check(g, cpus)
@@ -550,28 +599,30 @@ def swap(prog, a, b):
 
 MUTANTS = {
     # a page's frame freed without its slot cleared first
-    "slot kept": lambda prog: swap(prog, 252, 256),
+    "slot kept": lambda prog: swap(prog, 255, 259),
     # the charge never given back at a free
-    "charge kept": lambda prog: nop(prog, 258, 261),
+    "charge kept": lambda prog: nop(prog, 261, 264),
     # the charge not given back when no frame is to be had
     "charge leaked": lambda prog: nop(prog, 100, 103),
+    "room leaked": lambda prog: nop(prog, 105, 206, 230, 266),
+    "balance lost": lambda prog: nop(prog, 310),
     # the leaf freed before its pages
-    "leaf first": lambda prog: swap(prog, 250, 268),
+    "leaf first": lambda prog: swap(prog, 253, 272),
     # a truncation inside a page that leaves its tail: a later
     # extension would read the old bytes
-    "stale tail": lambda prog: nop(prog, 176),
+    "stale tail": lambda prog: nop(prog, 177),
     # the cut leaves the partial leaf's pages
-    "partial kept": lambda prog: nop(prog, 194),
+    "partial kept": lambda prog: nop(prog, 195),
     # the cut takes the leaves past out of the root and drops them
-    "leaves lost": lambda prog: nop(prog, 234),
+    "leaves lost": lambda prog: nop(prog, 237),
     # the size stored before the cut
-    "size first": lambda prog: swap(prog, 159, 242),
+    "size first": lambda prog: swap(prog, 160, 245),
 }
 
 
 def main():
     prog = read_prog(__file__.replace("tmpfs_pages_sim.py", "tmpfs_pages.lean"))
-    assert len(prog) == 277, len(prog)
+    assert len(prog) == 314, len(prog)
     if sys.argv[1:] == ["stale"]:
         # the stale tail's mutant against the bytes alone, no ghost and
         # no clause: a later extension reads the old bytes
@@ -580,9 +631,10 @@ def main():
         q = MUTANTS["stale tail"](prog)
         for seed in range(1, 41):
             try:
+                directed_cut(q, {})
                 run(q, seed, 2 + seed % 3, 60000, {})
             except Bad as e:
-                print(f"tmpfs_pages_sim: the stale tail, by its bytes alone: {str(e)[:120]}")
+                print(f"tmpfs_pages_sim: the stale tail, by its bytes alone: {str(e)[:121]}")
                 return
         print("tmpfs_pages_sim: the stale tail was not seen by its bytes")
         sys.exit(1)
@@ -592,6 +644,7 @@ def main():
             failed = None
             for seed in range(1, 21):
                 try:
+                    directed_cut(q, {}, name == "leaves lost")
                     run(q, seed, 2 + seed % 3, 60000, {})
                 except (Bad, KeyError, IndexError) as e:
                     failed = str(e)
@@ -604,6 +657,8 @@ def main():
         return
     runs, steps = 20, 60000
     evs = {}
+    directed_cut(prog, evs)
+    directed_cut(prog, evs, True)
     for seed in range(1, runs + 1):
         try:
             run(prog, seed, 2 + seed % 3, steps, evs)
@@ -611,12 +666,12 @@ def main():
             print(f"tmpfs_pages_sim: seed {seed}: {e}")
             sys.exit(1)
     need = ["hit", "root", "leaf", "page", "enospc", "enomem", "efbig", "wrote", "detach", "shrink", "grow",
-            "zeroed", "partial", "newroot", "moved", "cut", "freed", "emptied"]
+            "zeroed", "partial", "newroot", "moved", "cut", "freed", "emptied", "lower"]
     missing = [k for k in need if not evs.get(k)]
     if missing:
         print("tmpfs_pages_sim: never happened:", missing, evs)
         sys.exit(1)
-    print(f"tmpfs_pages_sim: {runs} runs of {steps} steps on the {len(prog)} instructions, every clause held; " +
+    print(f"tmpfs_pages_sim: two directed cuts and {runs} runs of {steps} steps on the {len(prog)} instructions, every clause held; " +
           ", ".join(f"{k} {evs[k]}" for k in need))
 
 

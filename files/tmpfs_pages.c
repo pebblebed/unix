@@ -8,13 +8,14 @@
  * a detached index freed, each slot cleared before the frame it
  * named is freed; a page's tail zeroed; every page at or past one
  * cut out of the index, in a section as long as the index's shape;
+ * the mount's limit changed by reserving or returning room. See
  * the proofs (tmpfs_pages_inv, tmpfs_pages_step, tmpfs_pages_thm:
  * node_mutex, frame_once, slot_frame_once, index_kinds, charge_is,
- * charge_le, find_in_index, detach_empty, free_clean, zero_past,
+ * capacity, charge_le, find_in_index, detach_empty, free_clean, zero_past,
  * cut_clean, and tmpfs_pages_tso, the same under x86-TSO: the
  * program has no plain store) and the printer that produced this
  * text. The caller holds the node's data lock around all but the
- * free (files/tmpfs.c, trusted); the frames are tmpfs_frame_new's
+ * free and resize (files/tmpfs.c, trusted); the frames are tmpfs_frame_new's
  * and tmpfs_frame_free's, the zeroing tmpfs_frame_zero's
  * (files/tmpfs_prims.h).
  */
@@ -30,6 +31,7 @@ struct frame * tmpfs_index_detach(struct tmpfs_node *n);
 void tmpfs_tree_free(struct tmpfs *tf, struct frame *rt);
 void tmpfs_page_zero(struct tmpfs_node *n, uint64_t hi, uint64_t lo, uint64_t z);
 struct frame * tmpfs_index_cut(struct tmpfs *tf, struct tmpfs_node *n, uint64_t hi, uint64_t lo);
+uint64_t tmpfs_resize(struct tmpfs *tf, uint64_t goal);
 
 struct frame * tmpfs_page_find(struct tmpfs_node *n, uint64_t hi, uint64_t lo)
 {
@@ -56,7 +58,6 @@ uint64_t tmpfs_page_make(struct tmpfs *tf, struct tmpfs_node *n, uint64_t hi, ui
     struct frame *lf;
     struct frame *f;
     uint64_t u;
-    uint64_t lim;
     uint64_t ok;
     uint64_t c;
     if (hi < TMPFS_SLOTS && lo < TMPFS_SLOTS) {
@@ -83,14 +84,14 @@ uint64_t tmpfs_page_make(struct tmpfs *tf, struct tmpfs_node *n, uint64_t hi, ui
             if (r == 0) {
                 f = __atomic_load_n(&tmpfs_slots(lf)[lo], __ATOMIC_ACQUIRE);
                 if (f == NULL) {
-                    u = __atomic_load_n(&tf->used, __ATOMIC_ACQUIRE);
-                    lim = __atomic_load_n(&tf->limit, __ATOMIC_ACQUIRE);
+                    u = __atomic_load_n(&tf->room, __ATOMIC_ACQUIRE);
                     ok = 0;
                     while (ok == 0 && r == 0) {
-                        if (u < lim) {
+                        if (0 < u) {
                             c = u;
-                            (void)__atomic_compare_exchange_n(&tf->used, &c, u + 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+                            (void)__atomic_compare_exchange_n(&tf->room, &c, u - 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
                             if (c == u) {
+                                (void)__atomic_fetch_add(&tf->used, 1, __ATOMIC_ACQ_REL);
                                 ok = 1;
                             } else {
                                 u = c;
@@ -110,6 +111,7 @@ uint64_t tmpfs_page_make(struct tmpfs *tf, struct tmpfs_node *n, uint64_t hi, ui
                                 c = u;
                                 (void)__atomic_compare_exchange_n(&tf->used, &c, u - 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
                             }
+                            (void)__atomic_fetch_add(&tf->room, 1, __ATOMIC_ACQ_REL);
                             r = ERR(ENOMEM);
                         } else {
                             (void)__atomic_exchange_n(&tmpfs_slots(lf)[lo], f, __ATOMIC_ACQ_REL);
@@ -157,6 +159,7 @@ void tmpfs_tree_free(struct tmpfs *tf, struct frame *rt)
                             c = u;
                             (void)__atomic_compare_exchange_n(&tf->used, &c, u - 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
                         }
+                        (void)__atomic_fetch_add(&tf->room, 1, __ATOMIC_ACQ_REL);
                     }
                     lo = lo + 1;
                 }
@@ -218,6 +221,7 @@ struct frame * tmpfs_index_cut(struct tmpfs *tf, struct tmpfs_node *n, uint64_t 
                                 c = u;
                                 (void)__atomic_compare_exchange_n(&tf->used, &c, u - 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
                             }
+                            (void)__atomic_fetch_add(&tf->room, 1, __ATOMIC_ACQ_REL);
                         }
                         j = j + 1;
                     }
@@ -241,6 +245,7 @@ struct frame * tmpfs_index_cut(struct tmpfs *tf, struct tmpfs_node *n, uint64_t 
                                     c = u;
                                     (void)__atomic_compare_exchange_n(&tf->used, &c, u - 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
                                 }
+                                (void)__atomic_fetch_add(&tf->room, 1, __ATOMIC_ACQ_REL);
                             }
                             j = j + 1;
                         }
@@ -254,4 +259,48 @@ struct frame * tmpfs_index_cut(struct tmpfs *tf, struct tmpfs_node *n, uint64_t 
         }
     }
     return w;
+}
+
+uint64_t tmpfs_resize(struct tmpfs *tf, uint64_t goal)
+{
+    uint64_t prior;
+    uint64_t take;
+    uint64_t need;
+    uint64_t avail;
+    uint64_t tries;
+    uint64_t seen;
+    uint64_t r;
+    prior = __atomic_load_n(&tf->limit, __ATOMIC_ACQUIRE);
+    take = 0;
+    if (goal < prior) {
+        need = prior - goal;
+        avail = __atomic_load_n(&tf->room, __ATOMIC_ACQUIRE);
+        tries = 0;
+        while (take == 0 && (need < avail || need == avail) && tries < TMPFS_RESIZE_TRIES) {
+            seen = avail;
+            (void)__atomic_compare_exchange_n(&tf->room, &seen, avail - need, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+            if (seen == avail) {
+                take = need;
+            } else {
+                avail = seen;
+            }
+            tries = tries + 1;
+        }
+        if (take == 0 && (need < avail || need == avail)) {
+            take = __atomic_exchange_n(&tf->room, 0, __ATOMIC_ACQ_REL);
+        }
+    }
+    r = ERR(EINVAL);
+    if (prior < take + goal || prior == take + goal) {
+        seen = prior;
+        (void)__atomic_compare_exchange_n(&tf->limit, &seen, goal, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+        if (seen == prior) {
+            take = take + goal - prior;
+            r = 0;
+        }
+    }
+    if (take != 0) {
+        (void)__atomic_fetch_add(&tf->room, take, __ATOMIC_ACQ_REL);
+    }
+    return r;
 }
