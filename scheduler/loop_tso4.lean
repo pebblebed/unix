@@ -12,7 +12,7 @@ scheduler/loop_tso3.lean's statements over scheduler/whole4.lean's
 program, the loop whose enqueue reads the thread's level under the
 queue's lock, at that program's pcs (scheduler/whole4_renum.py is the
 map). loop_tso.lean's header has the argument; it is the same here:
-the switch is 231 and the loop's entry 217.
+the switch is 231 and the loop's entry 232.
 
 The first half is of the program's text alone: the windows `Wb`, the
 insert's and the pre-switch ranges, where `me` is the CPU's index, and

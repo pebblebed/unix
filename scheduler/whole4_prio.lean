@@ -473,7 +473,7 @@ theorem preach_top {TS : Nat} {d : Fin n} {m0 m : Clock n}
 instance (pin : Bool) (c : Cpu) : Decidable (willClaim pin c) := by
   unfold willClaim; infer_instance
 
-/-- `d` has popped in the queue's round and is on its way to the claim (`174..180`). -/
+/-- `d` has popped in the queue's round and is on its way to the claim (`189..195`). -/
 def popFlag (pin : Bool) (c : Cpu) : Nat :=
   if 189 ≤ c.pc ∧ c.pc ≤ 195 ∧ c.l "next" ≠ 0 ∧ willClaim pin c then 1 else 0
 

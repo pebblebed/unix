@@ -36,20 +36,20 @@ and `qof[τ] ≠ 0 → P τ`.
 Locals of the loop, `envW` (every other local, at every pc, U):
 
     t      S   29..39, 76..79     the woken thread, context made
-    et     S   35..73, 95..133, 247..270   an enqueue's thread
-    el     S   68..69, 128..129, 280..266  the tail it read
+    et     S   35..73, 95..133, 247..285   an enqueue's thread
+    el     S   68..69, 128..129, 280..281  the tail it read
     wp     S   79                 the wake list's old head
     wr     S   84..87             a drain's remainder
     wc     S   86, 88..138        a drain's cursor
     wn     W   91..93             its link, perhaps pending
            S   94..135            its link, not pending
-    next   S   163..206           the pick's thread
-           C   222..216           that, or the CPU's idle thread
-    nx     S   188..175           the pick's new head
-    cur    C   20..216            `current[k]`
-    p      C   238..227           `prev[k]`
-           S   244..274           that, known not the idle thread
-    n      C   240..275           `next[k]`
+    next   S   163..221           the pick's thread
+           C   222..231           that, or the CPU's idle thread
+    nx     S   188..190           the pick's new head
+    cur    C   20..231            `current[k]`
+    p      C   238..242           `prev[k]`
+           S   244..289           that, known not the idle thread
+    n      C   240..290           `next[k]`
 
 Locals of a lender, `envR`:
 

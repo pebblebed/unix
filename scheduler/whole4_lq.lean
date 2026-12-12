@@ -25,11 +25,11 @@ says so there and scheduler/INVARIANTS.md cites that file.
     in an enqueue      a CPU of the loop inside one of its three
                        enqueues with the thread in `et`: from the
                        choice of the thread to its RUNNABLE store
-                       (`enqHand`; sites 35..72, 95..132, 247..269,
+                       (`enqHand`; sites 35..72, 95..132, 247..284,
                        each from the pc after `et` is set)
     popped             a CPU of the loop that has unlinked the head
                        in its pick and not yet released (`popHand`,
-                       189..182, the thread in `next`)
+                       189..197, the thread in `next`)
     moved              a lender between its unlink and its link
                        (`lenderMoving`, RunQueue3.moving on its path)
 
@@ -51,8 +51,8 @@ party under the queue's lock is between two of its stores:
     `unlinkedAt`   `qof` names the queue and the thread is not on
                    the list the words name: the enqueue from its
                    exchange to its store of `qlv` (48..71, 108..131,
-                   260..268); the pick from its unlink to its clear
-                   of `qof` (189..177); the lender from its unlink
+                   260..283); the pick from its unlink to its clear
+                   of `qof` (189..192); the lender from its unlink
                    to its store of `qlv` (119..136 but 120)
 
 These are scheduler/runqueue3_inv.lean's `linking` and `unlinked`
@@ -81,9 +81,9 @@ and every reader of `qtail` has first read a head that is not NONE.
 
 ## Changed after it was first written (5 December 2026)
 
-`enqHand` first ran "to the release": 35..73, 95..133, 247..270. It
+`enqHand` first ran "to the release": 35..73, 95..133, 247..285. It
 now ends one pc sooner at each site, at the RUNNABLE store: 35..72,
-95..132, 247..269. scheduler/runqueue3_inv.lean's own `enq`, which
+95..132, 247..284. scheduler/runqueue3_inv.lean's own `enq`, which
 this stands on, is runqueue3's 152..185 with the release (186)
 outside it; the first form was one pc wider than its source, and
 runqueue3's invariant has no clause at the release from which the

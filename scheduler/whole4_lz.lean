@@ -58,14 +58,14 @@ The typing gives `next` at the switch type C: prepared, or the
 CPU's own idle thread. For the idle thread a second invariant
 (`prep_jreach`), of the CPU's locals and that one context:
 
-    kA   211..200   `cur = idl → keep = 1`
+    kA   211..215   `cur = idl → keep = 1`
     kB   221        `cur ≠ idl` (the pass that switches to the idle
                     thread is not running it)
-    pI   222..216   `next = k + 1 →` the idle thread's context is
+    pI   222..231   `next = k + 1 →` the idle thread's context is
                     at the entry
-    iA   5..216 and 298   the idle thread is `current[k]`, or its
+    iA   5..231 and 298   the idle thread is `current[k]`, or its
                     context is at the entry
-    iB   232..282   its context is at the entry (the CPU has
+    iB   232..297   its context is at the entry (the CPU has
                     switched, and the first switch away saved it)
 
 `next` is not 0 at the switch (whole4_lo.lean). Edges taken by
