@@ -760,7 +760,8 @@ the lock's own words and locals) and its one check of the bodies,
       under an assumed interface. With no `lent` of the hand-off
       lock there is nothing to join; model/Join.lean stays for it.
       OWED BY A JOIN MADE ANEW, since the pick limited by level
-      (Linear PEB-726): THE STALE READ OF THE PASS'S LIMIT. A pass
+      (Linear PEB-726; filed as PEB-1201): THE STALE READ OF THE
+      PASS'S LIMIT. A pass
       of the scheduler reads its running thread's level once, with
       no lock (sched_pick_limit: lend_epri of the base and the
       lending counts), and a lender adds to those counts under a

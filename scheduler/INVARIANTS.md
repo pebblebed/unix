@@ -1304,7 +1304,8 @@ the checked fact: prio_bounded's `ahead` counts every thread on
 the pinned queue for a stealable thread, whatever its level (with
 the limit a pass can take only the pinned threads within it, so
 the count is an over-count there; not tightened).
-THE STALE READ OF THE LIMIT (a named residual, PEB-726). The limit
+THE STALE READ OF THE LIMIT (a named residual, PEB-726; filed as
+Linear PEB-1201). The limit
 is read once a pass, with no lock, before the selection; of the
 kernel, where lenders move a running thread's lending counts, it
 can be stale by the time the pick uses it, both ways. (1) A loan
@@ -1313,7 +1314,14 @@ that one pass may still switch to a thread of the level read,
 worse than the running thread's new level; the outgoing thread is
 queued at its new level (the enqueue reads it under the queue's
 lock) and nothing asks for a pass on its behalf until the next
-tick finds the better level queued: late by at most T. (2) A loan
+tick finds the better level queued: late by at most T. The
+lender's look at a running borrower (sched_mark_runner, "A runner
+the requeue cannot reach") does not shorten this, by reading
+(scheduler/lender_prims.h): it runs at the loan, before the pass
+has switched, and sends the reschedule interrupt only if a level
+BETTER than the borrower's new one is already queued on that CPU;
+the borrower is not queued yet. Where it does send, the interrupt
+is taken after the pass and the wait is a pass, not T. (2) A loan
 is TAKEN BACK after the read (the level gets worse): the pass may
 take nothing where a thread of the new level's rank was due, and
 the thread runs one pass too long, to the next tick: T. Neither
