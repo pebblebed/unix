@@ -222,6 +222,7 @@ uint64_t netdev_ioctl_len(uint64_t req)
  * frame allocator's, before and after every user copy, and the file's
  * own in its write, after every copy. */
 struct record_stage {
+    uint64_t used;                      /* plain write: bytes gathered, or the allocation error */
     uint64_t room;                      /* the call's limit: the bytes the stage holds */
     uint64_t toolong;                   /* the device's answer to a message over it */
     uint64_t nfr;                       /* frames taken for the call; 0: the bytes are in `scratch` */
@@ -231,7 +232,7 @@ struct record_stage {
 _Static_assert(sizeof(struct record_stage) <= sizeof ((struct exec_buf *)0)->pack,
                "the record stage fits the exec buffer's pack");
 _Static_assert(sizeof(struct record_stage) <= SOCK_CALL_OFF,
-               "the record stage ends before a socket call's state (files/unix.h)");
+               "the record stage ends before a socket call's state (files/sock.h)");
 _Static_assert(RECORD_PART == FRAME_SIZE, "a message's part is a frame");
 _Static_assert(NET_FRAME_MAX <= RECORD_SCRATCH, "a frame is gathered in the scratch stage, no frame taken");
 _Static_assert(16 * WRITEV_IOV_MAX <= SYS_WRITE_MAX, "writev's iovecs fit one chunk");
@@ -241,7 +242,8 @@ static struct record_stage *rstage(void)
     return (struct record_stage *)thread_self()->exec->pack;
 }
 
-/* The sum of the calling writev's iovec lengths (the saved frame's
+/* The sum of the calling writev's or sendmsg's iovec lengths (the
+ * latter from the saved msghdr, the former from the saved frame's
  * rsi and rdx, which the dispatcher checked: at most WRITEV_IOV_MAX
  * iovecs inside the user half), saturated; UINT64_MAX when they
  * cannot be read. Only a hint for the stage's size: the dispatcher
@@ -251,6 +253,10 @@ static uint64_t iov_sum(void)
     struct thread *t = thread_self();
     struct trap_frame *fr = user_frame(t);
     uint64_t p = fr->rsi, cnt = fr->rdx, sum = 0;
+    if (t->sys_nr == SYS_sendmsg + 1) {
+        p = sock_iov();
+        cnt = sock_iovlen();
+    }
     if (cnt > WRITEV_IOV_MAX || p >= USER_TOP || 16 * cnt > USER_TOP - p)
         return UINT64_MAX;
     if (cnt == 0)
@@ -272,9 +278,67 @@ static void stage_free(struct record_stage *st)
     st->nfr = 0;
 }
 
+static uint64_t stage_frames(struct record_stage *st, uint64_t n)
+{
+    if (n > RECORD_MSG_MAX)
+        panic("stage_frames: %lu bytes", n);
+    st->nfr = 0;
+    while (st->nfr * RECORD_PART < n) {
+        struct frame *fr = frame_alloc(FRAME_OWNER_STAGE);
+        if (fr == FRAME_NONE) {
+            stage_free(st);
+            return ERR(ENOMEM);
+        }
+        st->fr[st->nfr++] = fr;
+    }
+    return 0;
+}
+
+static uint64_t stage_write(struct file *f, struct record_stage *st, uint64_t n)
+{
+    struct record_msg m = { .n = n };
+    for (uint64_t i = 0; i < st->nfr; i++)
+        m.part[i] = frame_virt(st->fr[i]);
+    return f->ops->write_msg(f, &m);
+}
+
+/* The plain write loop hands over aligned PIPE_BUF pieces. Commit only
+ * after all user copies succeeded, even if the loop reports a prefix
+ * on a later fault. Single pieces go directly to the file. */
+void record_begin(struct file *f, uint64_t n)
+{
+    struct record_stage *st = rstage();
+    st->nfr = 0;
+    st->room = n;
+    st->used = n > f->ops->msg_max ? f->ops->msg_toolong : stage_frames(st, n);
+}
+
+uint64_t record_append(const void *buf, uint64_t k)
+{
+    struct record_stage *st = rstage();
+    if (IS_ERR(st->used))
+        return st->used;
+    if (st->used % RECORD_PART || k > RECORD_PART || k > st->room - st->used)
+        panic("record_append: bad piece");
+    memcpy(frame_virt(st->fr[st->used / RECORD_PART]), buf, k);
+    st->used += k;
+    return k;
+}
+
+uint64_t record_end(struct file *f, uint64_t n, uint64_t ret)
+{
+    struct record_stage *st = rstage();
+    if (IS_ERR(st->used))
+        ret = st->used;
+    else if (!IS_ERR(ret))
+        ret = ret == n && st->used == n ? stage_write(f, st, n) : ERR(EFAULT);
+    stage_free(st);
+    return ret;
+}
+
 /* Whether fd names a record file (FILE_RECORD) open for writing: 0
  * if not; else the stage taken and its room, 1..RECORD_MSG_MAX (the
- * device's msg_max, or RECORD_SCRATCH or less when the call's iovecs
+ * iovec sum, or RECORD_SCRATCH or less when the call's iovecs
  * sum to no more or to more than msg_max, a message to be refused
  * either way); ERR(ENOMEM) when its frames cannot be had, none then
  * held. The reference fd_file takes is put before the answer. */
@@ -295,18 +359,9 @@ uint64_t sys_fd_record(uint64_t fd)
         if (want <= RECORD_SCRATCH || want > max) {
             r = max < RECORD_SCRATCH ? max : RECORD_SCRATCH;
         } else {
-            uint64_t n = (max + RECORD_PART - 1) / RECORD_PART;
-            for (; st->nfr < n; st->nfr++) {
-                st->fr[st->nfr] = frame_alloc(FRAME_OWNER_STAGE);
-                if (st->fr[st->nfr] == FRAME_NONE)
-                    break;
-            }
-            if (st->nfr < n) {
-                stage_free(st);
-                r = ERR(ENOMEM);
-            } else {
-                r = max;
-            }
+            r = stage_frames(st, want);
+            if (!IS_ERR(r))
+                r = want;
         }
     }
     st->room = IS_ERR(r) ? 0 : r;
@@ -374,10 +429,8 @@ uint64_t sys_write_record(uint64_t fd, uint64_t tot)
         if (st->nfr == 0) {
             r = f->ops->write(f, st->scratch, tot);
         } else {
-            struct record_msg m = { .n = tot };
-            for (uint64_t i = 0; i < RECORD_PARTS; i++)
-                m.part[i] = i < st->nfr ? frame_virt(st->fr[i]) : NULL;
-            r = f->ops->write_msg(f, &m);
+            r = tot <= RECORD_SCRATCH ? f->ops->write(f, frame_virt(st->fr[0]), tot)
+                                      : stage_write(f, st, tot);
         }
         file_pos_unlock(f);
         if (!IS_ERR(r) && r > tot)

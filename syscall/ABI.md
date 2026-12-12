@@ -588,12 +588,13 @@ bodies):
                        Linux, whose pipe copies the call's bytes into
                        one page buffer, answers EFAULT with nothing
                        in; measured, user/t_rdfault.c); on a
-                       record file (/dev/net0, /dev/fuse) the
+                       record file (including UDP sockets) the
                        iovecs gathered into one write of their
                        total: at most the device's message size
                        (/dev/net0 NET_FRAME_MAX, 1514, else
                        EMSGSIZE; /dev/fuse FUSE_REPLY_MAX, 4112,
-                       else EINVAL), ENOMEM when the frames a
+                       else EINVAL; IPv4 UDP 65507 with wire 1.2,
+                       else EMSGSIZE), ENOMEM when the frames a
                        message over RECORD_SCRATCH (2048) is
                        staged in cannot be had, and a fault
                        anywhere EFAULT with nothing written; on
@@ -915,7 +916,7 @@ bodies):
                        the thing. With no daemon, one that has not
                        answered INIT, or from the daemon's own
                        process: EAFNOSUPPORT. ENFILE with 1024
-                       sockets. The descriptor: read, readv, write
+                       sockets. On a stream, read, readv, write
                        and writev are RECV and SEND (a read takes at
                        most 2048 bytes a call, a write goes in
                        pieces of 2040); blocking calls sleep on the
@@ -930,14 +931,20 @@ bodies):
                        the daemon's exit: ECONNRESET (ENOTCONN on a
                        socket never connected), POLLIN|POLLOUT|
                        POLLERR|POLLHUP, close 0. A reply the daemon
-                       gets wrong is EIO. A datagram socket's
-                       calls are SENDTO and RECVFROM, one datagram
-                       a call: a read takes one whole (cut to the
-                       call's room and to 2048 bytes, the rest
-                       gone), a write or a writev is one of at most
-                       2024 bytes (EMSGSIZE beyond, where Linux's
-                       limit is 65507), poll and every wait read
-                       the readiness from the start. listen, accept
+                       gets wrong is EIO.
+                       IPv4 UDP (wire 1.2, doc/netsock.md section 10,
+                       user/t_udp.c): sendto, sendmsg, write and
+                       writev send one datagram up to 65507 bytes,
+                       EMSGSIZE beyond. A late copy fault returns
+                       EFAULT without sending a prefix. recvfrom,
+                       recvmsg, read and readv consume one datagram,
+                       cut to the combined buffer space, discarding
+                       the rest (MSG_TRUNC in recvmsg's output).
+                       A large transfer can fail with ENOMEM for
+                       staging frames. With a 1.1 daemon the send
+                       limit is 2024 and a receive copies at most
+                       2048 bytes. Poll and waits use the socket's
+                       readiness from creation. listen, accept
                        and accept4 on these sockets are EOPNOTSUPP
                        until n2e.
                        AF_UNIX (n2f.2; files/unix_glue.c over the
@@ -1347,9 +1354,14 @@ bodies):
                        SHUT_RD bytes already queued are still read,
                        then 0, as Linux
     sendto       44    write and read with flags: MSG_DONTWAIT and
-    recvfrom     45    MSG_NOSIGNAL are honoured; MSG_PEEK and
-                       MSG_OOB are EOPNOTSUPP (Linux peeks; t_unix's
-                       line says which kernel it is on); other
+    recvfrom     45    MSG_NOSIGNAL are honoured. On UDP recvfrom
+                       and recvmsg, MSG_PEEK leaves the whole datagram
+                       queued and MSG_TRUNC returns its full length
+                       even with zero room. They combine. A short
+                       buffer sets MSG_TRUNC in msg_flags regardless
+                       of the input flags. On TCP and local sockets
+                       MSG_PEEK gives EOPNOTSUPP and input MSG_TRUNC
+                       is ignored. MSG_OOB gives EOPNOTSUPP. Other
                        flags are ignored. The address (n2c, user/
                        t_udp.c compares the AF_INET lines): sendto's
                        is copied in after the socket is looked up,
@@ -1416,11 +1428,16 @@ bodies):
                        socket (n2c): SOL_SOCKET only (another level
                        ENOPROTOOPT); SO_TYPE, SO_ERROR, and
                        SO_REUSEADDR and SO_BROADCAST (set and read,
-                       the daemon's), SO_BINDTODEVICE (set: "eth0"
-                       the underlay, "nebula1" the overlay, ""
-                       none, any other ENODEV; its name, at most
-                       15 bytes, copied in by an arm of its own);
-                       another option ENOPROTOOPT (n2d's)
+                       the daemon's), SO_BINDTODEVICE (set only,
+                       name copied up to 15 bytes). "lo" selects
+                       loopback, "eth0" the wire, "nebula1" the
+                       overlay, "" clears the restriction. UDP sends
+                       and receives use that NIC. Changing it drops
+                       queued datagrams. Unknown or absent device
+                       ENODEV, incompatible local address EADDRNOTAVAIL,
+                       otherwise switching stacks after endpoint
+                       creation EINVAL. Other options give
+                       ENOPROTOOPT (n2d's)
     bind         49    the socket looked up (EBADF, ENOTSOCK), the
                        address copied in (its length an int:
                        negative or over 128 EINVAL; a fault EFAULT),
@@ -1431,9 +1448,19 @@ bodies):
                        daemon's answer (EINVAL bound already,
                        EADDRINUSE, EADDRNOTAVAIL). Which network
                        the address names is netd's rule (doc/
-                       netd.md): a bind to INADDR_ANY with a port is
-                       the overlay's, so with no overlay it is
-                       EADDRNOTAVAIL where Linux binds; one to
+                       netd.md). Decided difference (PEB-1113):
+                       without SO_BINDTODEVICE a UDP bind to
+                       INADDR_ANY with a nonzero port receives on
+                       the overlay alone if up at bind, otherwise
+                       on loopback alone (clearing SO_BINDTODEVICE
+                       keeps that confinement). Linux accepts on
+                       all interfaces. The unauthenticated eth0
+                       must be named by address or device to expose
+                       a service there. getsockname after bind says
+                       0.0.0.0 and the requested port. A stream
+                       bind to INADDR_ANY with a nonzero port and
+                       no device still needs the overlay (otherwise
+                       EADDRNOTAVAIL). One to
                        INADDR_ANY port 0 draws a port at the bind,
                        as Linux does (PEB-1113): getsockname says
                        the drawn port at once, two sockets bound so
@@ -1444,7 +1471,7 @@ bodies):
                        before the socket's first send only over the
                        overlay; with no overlay the port is drawn
                        and kept but nothing is received until the
-                       socket's first connect or send, where Linux
+                       first device binding, connect or send, where Linux
                        receives at any time (decided: route.go's
                        rule 3 serves nothing on the unauthenticated
                        underlay for a bind that names no address;

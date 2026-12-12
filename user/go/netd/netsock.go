@@ -53,10 +53,10 @@ import (
 	"gvisor.dev/gvisor/pkg/waiter"
 )
 
-// files/netsock.h, version 1.1.
+// files/netsock.h, version 1.2.
 const (
 	nsMajor = 1
-	nsMinor = 1
+	nsMinor = 2
 
 	nsIOMax      = 4096
 	nsReadMin    = 8192
@@ -82,7 +82,11 @@ const (
 	opRecvfrom   = 14
 	opSockname   = 15
 	opPeername   = 16
-	opLast       = 16
+	opDGSend     = 17
+	opDGRecv     = 18
+	opDGAbort    = 19
+	opLast       = opDGAbort
+	nsDgramMax   = 65535 - 20 - 8
 
 	notifyInit  = 1
 	notifyReady = 2
@@ -106,6 +110,7 @@ const (
 	soBroadcast = 6
 	soBindToDev = 25
 	nsOptMax    = 16          // a SETSOCKOPT's value, at most
+	nsRecvPeek  = 0x2         // RECVFROM leaves the datagram queued
 	nsAddrLen   = 16          // struct sockaddr_in
 	nsMaxSocks  = 4096        // sockets held at once; the next SOCKET is ENFILE
 	nsSweep     = time.Minute // a socket whose CLOSE was lost lives at most this long
@@ -159,7 +164,7 @@ func (d fdDev) writeMsg(b []byte) error {
 type cred struct{ uid, gid, pid uint32 }
 
 // allow is netd's whole policy (the owner's word of 2026-11-16:
-// "Policy is entirely in-daemon"): every request but INIT and CLOSE
+// "Policy is entirely in-daemon"): every request but INIT, CLOSE and DG_ABORT
 // passes here with its caller and opcode, and the socket's network
 // once chosen (CONNECT asks with it). For now everything is allowed;
 // a refusal returns the errno the caller sees, and serve logs it.
@@ -170,19 +175,23 @@ func allow(c cred, op uint32, k netKind, chosen bool) syscall.Errno {
 
 // networks are the stacks a socket can reach.
 type networks struct {
-	under     *stack.Stack
-	over      *stack.Stack // nil while Nebula is down
-	overNet   netip.Prefix // the overlay's network, from the node's certificate
-	underLoop tcpip.NICID  // the underlay's loopback NIC, whose 127/8 is no lease's
+	under   *stack.Stack
+	over    *stack.Stack // nil while Nebula is down
+	overNet netip.Prefix // the overlay's network, from the node's certificate
 }
 
 func (n *networks) view() routeView {
-	v := routeView{}
-	if n.over != nil {
-		v.overlay = n.overNet
+	v := routeView{wire: n.under.HasNIC(outerNIC)}
+	if n.over != nil && n.overNet.IsValid() {
+		// Nebula owns its NIC numbering. Use the NIC holding the certificate address.
+		addr := tcpip.AddrFrom4(n.overNet.Addr().As4())
+		v.overlayNIC = n.over.CheckLocalAddress(0, ipv4.ProtocolNumber, addr)
+		if v.overlayNIC != 0 {
+			v.overlay = n.overNet
+		}
 	}
 	for nic, pas := range n.under.AllAddresses() {
-		if nic == n.underLoop {
+		if nic != outerNIC {
 			continue
 		}
 		for _, pa := range pas {
@@ -210,13 +219,15 @@ type sock struct {
 	mu       sync.Mutex
 	ep       tcpip.Endpoint // nil until the first bind, connect or sendto makes it
 	net      netKind
-	anyBind  bool       // bound to INADDR_ANY port 0 with no endpoint yet: no network chosen
-	bindPort uint16     // the port an INADDR_ANY port 0 bind drew (0: none); an endpoint made later binds to it
-	settled  bool       // the socket's first connect or sendto succeeded: its endpoint stays on its network
-	holds    []portHold // port reservations netd made on the stacks, released at close
-	device   string     // SO_BINDTODEVICE's name, "" for none
-	reuse    bool       // SO_REUSEADDR, applied to the endpoint when it is made
-	bcast    bool       // SO_BROADCAST, likewise
+	anyBind  bool                // bound to INADDR_ANY port 0 with no endpoint yet: no network chosen
+	bindPort uint16              // the port an INADDR_ANY port 0 bind drew (0: none); an endpoint made later binds to it
+	settled  bool                // the socket's first connect or sendto succeeded: its endpoint stays on its network
+	holds    []portHold          // port reservations netd made on the stacks, released at close
+	nic      tcpip.NICID         // device on the chosen stack, zero for any
+	device   string              // SO_BINDTODEVICE's name, "" for none
+	reuse    bool                // SO_REUSEADDR, applied to the endpoint when it is made
+	bcast    bool                // SO_BROADCAST, likewise
+	shut     tcpip.ShutdownFlags // UDP shutdown survives a change of device
 	wq       waiter.Queue
 	entry    waiter.Entry
 	pendErr  tcpip.Error // a hard error taken from ep, not yet given to the caller
@@ -224,6 +235,8 @@ type sock struct {
 	seq      uint64      // the last sequence number drawn
 	mask     uint32      // the mask it was drawn with
 	closed   bool
+
+	transfers map[uint64]*transfer
 }
 
 // portHold is a port netd reserved on one stack, so that no socket
@@ -338,11 +351,11 @@ func (s *server) write(m []byte) error {
 	return err
 }
 
-func (s *server) reply(h inHeader, errno syscall.Errno, body []byte) {
+func (s *server) reply(h inHeader, errno syscall.Errno, body []byte) error {
 	if errno != 0 {
 		body = nil
 	}
-	s.write(message(-int32(errno), h.unique, body))
+	return s.write(message(-int32(errno), h.unique, body))
 }
 
 // handle answers one request.
@@ -350,7 +363,7 @@ func (s *server) handle(b []byte) {
 	h, ok := parseIn(b)
 	if !ok {
 		s.logf("netsock: a request of %d bytes, its header says %d", len(b), h.len)
-		if len(b) < nsInHdr || h.opcode == opInit || h.opcode == opClose {
+		if len(b) < nsInHdr || h.opcode == opInit || h.opcode == opClose || h.opcode == opDGAbort {
 			return
 		}
 		s.reply(h, syscall.EINVAL, nil)
@@ -368,13 +381,22 @@ func (s *server) handle(b []byte) {
 		s.reply(h, s.socket(h, arg), nil)
 		return
 	}
-	if h.opcode >= opReservedLo && h.opcode <= opReservedHi || h.opcode > opLast {
+	if h.opcode >= opDGSend && s.minor < 2 ||
+		h.opcode >= opReservedLo && h.opcode <= opReservedHi || h.opcode > opLast {
 		s.reply(h, syscall.ENOSYS, nil)
 		return
 	}
 	s.tmu.Lock()
 	so := s.socks[h.id]
 	s.tmu.Unlock()
+	if h.opcode == opDGAbort {
+		if so != nil && len(arg) == 8 {
+			so.mu.Lock()
+			delete(so.transfers, binary.LittleEndian.Uint64(arg))
+			so.mu.Unlock()
+		}
+		return
+	}
 	if so == nil {
 		s.reply(h, syscall.EBADF, nil)
 		return
@@ -400,13 +422,15 @@ func (s *server) handle(b []byte) {
 	case opShutdown:
 		errno = so.shutdown(arg)
 	case opSetsockopt:
-		errno = so.setsockopt(arg)
+		errno = so.setsockopt(h, arg)
 	case opBind:
 		errno = so.bind(h, arg)
 	case opSendto:
 		body, errno = so.sendto(h, arg)
 	case opRecvfrom:
 		body, errno = so.recvfrom(arg)
+	case opDGSend, opDGRecv:
+		body, errno = so.datagram(h, arg)
 	case opSockname:
 		body, errno = so.name(false)
 	case opPeername:
@@ -416,7 +440,9 @@ func (s *server) handle(b []byte) {
 	}
 	// The notification before the reply (doc/netsock.md, 5's advice).
 	so.notifyLocked()
-	s.reply(h, errno, body)
+	if err := s.reply(h, errno, body); (err != nil || errno != 0) && h.opcode >= opDGSend && len(arg) >= 8 {
+		delete(so.transfers, binary.LittleEndian.Uint64(arg))
+	}
 }
 
 // refused logs a refusal of the policy's; the caller answers it.
@@ -506,6 +532,7 @@ func (so *sock) releaseLocked() {
 		return
 	}
 	so.closed = true
+	so.transfers = nil
 	if so.ep != nil {
 		so.wq.EventUnregister(&so.entry)
 		so.ep.Close()
@@ -574,7 +601,7 @@ func (so *sock) connect(h inHeader, arg []byte) syscall.Errno {
 	if !made && connectedState(tcp.EndpointState(so.ep.State())) {
 		return syscall.EISCONN // gVisor answers 0 again; Linux does not
 	}
-	e := so.ep.Connect(tcpip.FullAddress{Addr: tcpip.AddrFrom4(addr.As4()), Port: port})
+	e := so.ep.Connect(tcpip.FullAddress{NIC: so.bindNIC(so.net), Addr: tcpip.AddrFrom4(addr.As4()), Port: port})
 	switch e.(type) {
 	case nil:
 		so.settled = true
@@ -591,6 +618,19 @@ func (so *sock) connect(h inHeader, arg []byte) syscall.Errno {
 	return errnoOf(e)
 }
 
+// bindNIC is the NIC applied to an endpoint on network k: an explicit
+// SO_BINDTODEVICE wins; otherwise a netLoop wildcard bind stays
+// confined to the outer stack's loopback NIC so eth0 stays excluded.
+func (so *sock) bindNIC(k netKind) tcpip.NICID {
+	if so.nic != 0 {
+		return so.nic
+	}
+	if k == netLoop {
+		return loopNIC
+	}
+	return 0
+}
+
 // makeEp makes the socket's endpoint on network k, with the options
 // set so far, and registers its waiter entry.
 func (so *sock) makeEp(k netKind) syscall.Errno {
@@ -604,6 +644,10 @@ func (so *sock) makeEp(k netKind) syscall.Errno {
 	}
 	ep, e := st.NewEndpoint(proto, ipv4.ProtocolNumber, &so.wq)
 	if e != nil {
+		return errnoOf(e)
+	}
+	if e := ep.SocketOptions().SetBindToDevice(int32(so.bindNIC(k))); e != nil {
+		ep.Close()
 		return errnoOf(e)
 	}
 	ep.SocketOptions().SetReuseAddress(so.reuse)
@@ -665,7 +709,9 @@ func (so *sock) connectDgram(h inHeader, arg []byte) syscall.Errno {
 			return errno
 		}
 	}
-	if e := so.ep.Connect(fullAddr(addr, port)); e != nil {
+	peer := fullAddr(addr, port)
+	peer.NIC = so.bindNIC(so.net)
+	if e := so.ep.Connect(peer); e != nil {
 		if made {
 			so.dropEp()
 		}
@@ -693,7 +739,9 @@ func (so *sock) bind(h inHeader, arg []byte) syscall.Errno {
 	if addr.IsUnspecified() && port == 0 {
 		return so.drawAny(h)
 	}
-	k, errno := chooseNetwork(so.srv.nets.view(), routeReq{listen: true, device: so.device, local: addr})
+	k, errno := chooseNetwork(so.srv.nets.view(), routeReq{
+		listen: true, device: so.device, local: addr, fixedUDP: so.typ == sockDgram && port != 0,
+	})
 	if errno != 0 {
 		return errno
 	}
@@ -938,9 +986,12 @@ func (so *sock) sendto(h inHeader, arg []byte) ([]byte, syscall.Errno) {
 	if len(arg) < 8+nsAddrLen || len(arg)-8-nsAddrLen > int(so.srv.maxSend) || so.typ != sockDgram {
 		return nil, syscall.EINVAL
 	}
+	return so.writeDatagram(h, arg[:24], arg[24:])
+}
+
+func (so *sock) writeDatagram(h inHeader, arg, payload []byte) ([]byte, syscall.Errno) {
 	alen := binary.LittleEndian.Uint32(arg[4:])
 	family, addr, port := sockaddr(arg[8:24])
-	payload := arg[8+nsAddrLen:]
 	var to *tcpip.FullAddress
 	switch {
 	case alen == nsAddrLen && family == afInet:
@@ -969,23 +1020,28 @@ func (so *sock) sendto(h inHeader, arg []byte) ([]byte, syscall.Errno) {
 }
 
 // recvfrom takes the oldest datagram: its whole length, its source,
-// and at most max of its bytes; the rest is gone.
+// and at most max of its bytes. A peek leaves it queued.
 func (so *sock) recvfrom(arg []byte) ([]byte, syscall.Errno) {
 	if len(arg) < 8 || so.typ != sockDgram {
 		return nil, syscall.EINVAL
 	}
 	max := binary.LittleEndian.Uint32(arg)
-	if max > so.srv.maxRecv {
+	flags := binary.LittleEndian.Uint32(arg[4:8])
+	if max > so.srv.maxRecv || flags&^nsRecvPeek != 0 {
 		return nil, syscall.EINVAL
 	}
+	return so.readDatagram(max, flags)
+}
+
+func (so *sock) readDatagram(max, flags uint32) ([]byte, syscall.Errno) {
 	if so.ep == nil {
 		return nil, syscall.EAGAIN // nothing can come before a bind or a send
 	}
 	var buf bytes.Buffer
 	w := tcpip.LimitedWriter{W: &buf, N: int64(max)}
-	res, e := so.ep.Read(&w, tcpip.ReadOptions{NeedRemoteAddr: true})
+	res, e := so.ep.Read(&w, tcpip.ReadOptions{NeedRemoteAddr: true, Peek: flags&nsRecvPeek != 0})
 	if _, bad := e.(*tcpip.ErrBadBuffer); bad && max == 0 {
-		e = nil // a read of no bytes: the datagram is taken all the same
+		e = nil // UDP supplies Total and RemoteAddr even when the writer has no room
 	}
 	if e != nil {
 		return nil, errnoOf(e)
@@ -995,6 +1051,82 @@ func (so *sock) recvfrom(arg []byte) ([]byte, syscall.Errno) {
 	binary.LittleEndian.PutUint32(out[4:], nsAddrLen)
 	putSockaddr(out[8:24], res.RemoteAddr)
 	return append(out, buf.Bytes()...), 0
+}
+
+// One entry per incomplete 1.2 call, under so.mu. The device read
+// buffer is reused, so no slice of a request may escape handle.
+type transfer struct {
+	op      uint32
+	flags   uint32
+	header  [24]byte
+	data    []byte
+	off     int
+	touched time.Time
+}
+
+func (so *sock) datagram(h inHeader, arg []byte) ([]byte, syscall.Errno) {
+	if len(arg) < 24 || so.typ != sockDgram {
+		return nil, syscall.EINVAL
+	}
+	le := binary.LittleEndian
+	id := le.Uint64(arg)
+	off, size := int(le.Uint32(arg[8:])), int(le.Uint32(arg[12:]))
+	flags, zero := le.Uint32(arg[16:]), le.Uint32(arg[20:])
+	t := so.transfers[id]
+	if id == 0 || size == 0 || zero != 0 || (t == nil && off != 0) || (t != nil && (t.op != h.opcode || off != t.off)) {
+		return nil, syscall.EINVAL
+	}
+	if t == nil {
+		t = &transfer{op: h.opcode, flags: flags}
+	}
+	var reply []byte
+	switch h.opcode {
+	case opDGSend:
+		if flags != 0 {
+			return nil, syscall.EINVAL
+		}
+		if size > nsDgramMax {
+			return nil, syscall.EMSGSIZE
+		}
+		if len(arg) <= 48 || len(arg)-48 > int(so.srv.maxSend) || len(arg)-48 > size-off {
+			return nil, syscall.EINVAL
+		}
+		if off == 0 {
+			copy(t.header[:], arg[24:48])
+			t.data = make([]byte, size)
+		} else if size != len(t.data) || !bytes.Equal(t.header[:], arg[24:48]) {
+			return nil, syscall.EINVAL
+		}
+		t.off += copy(t.data[off:], arg[48:])
+		if t.off == size {
+			delete(so.transfers, id)
+			return so.writeDatagram(h, t.header[:], t.data)
+		}
+	case opDGRecv:
+		if len(arg) != 24 || flags&^nsRecvPeek != 0 || flags != t.flags || size > int(so.srv.maxRecv) || size+24 > nsIOMax {
+			return nil, syscall.EINVAL
+		}
+		if off == 0 {
+			b, e := so.readDatagram(nsDgramMax, flags)
+			if e != 0 {
+				return nil, e
+			}
+			copy(t.header[:], b[:24])
+			t.data = b[24:]
+		}
+		t.off = min(off+size, len(t.data))
+		reply = append(t.header[:], t.data[off:t.off]...)
+		if t.off == len(t.data) {
+			delete(so.transfers, id)
+			return reply, 0
+		}
+	}
+	if so.transfers == nil {
+		so.transfers = make(map[uint64]*transfer)
+	}
+	t.touched = time.Now()
+	so.transfers[id] = t
+	return reply, 0
 }
 
 // name answers the socket's own address or its peer's.
@@ -1025,8 +1157,8 @@ func (so *sock) name(peer bool) ([]byte, syscall.Errno) {
 
 // setsockopt sets SO_REUSEADDR, SO_BROADCAST or SO_BINDTODEVICE
 // (doc/netsock.md, 9): kept, and applied to the endpoint if it is
-// made. The device only chooses the network (route.go's rule 1).
-func (so *sock) setsockopt(arg []byte) syscall.Errno {
+// made.
+func (so *sock) setsockopt(h inHeader, arg []byte) syscall.Errno {
 	if len(arg) < 16+nsOptMax {
 		return syscall.EINVAL
 	}
@@ -1059,19 +1191,112 @@ func (so *sock) setsockopt(arg []byte) syscall.Errno {
 		if i := bytes.IndexByte(val[:n], 0); i >= 0 {
 			name = string(val[:i])
 		}
-		if name != "" {
-			v := routeView{}
-			if so.srv.nets.over != nil {
-				v.overlay = so.srv.nets.overNet
-			}
-			if _, errno := chooseNetwork(v, routeReq{device: name}); errno != 0 {
-				return errno
-			}
-		}
-		so.device = name
-		return 0
+		return so.bindDevice(h, name)
 	}
 	return syscall.ENOPROTOOPT
+}
+
+// bindDevice validates the stack before changing either the endpoint
+// or the saved option. NIC numbers are local to a stack.
+func (so *sock) bindDevice(h inHeader, name string) syscall.Errno {
+	var local tcpip.FullAddress
+	if so.ep != nil {
+		var e tcpip.Error
+		local, e = so.ep.GetLocalAddress()
+		if e != nil {
+			return errnoOf(e)
+		}
+	}
+	var nic tcpip.NICID
+	if name != "" {
+		addr, _ := netip.AddrFromSlice(local.Addr.AsSlice())
+		v := so.srv.nets.view()
+		k, errno := chooseNetwork(v, routeReq{device: name, local: addr})
+		if errno != 0 {
+			return errno
+		}
+		if so.ep != nil && (so.net == netOver) != (k == netOver) {
+			return syscall.EINVAL
+		}
+		if so.ep != nil && so.net == netLoop && name == underlayDev {
+			if e := so.srv.allow(h.c, opSetsockopt, netUnder, true); e != 0 {
+				so.srv.refused(h, e)
+				return e
+			}
+		}
+		switch name {
+		case loopDev:
+			nic = loopNIC
+		case underlayDev:
+			nic = outerNIC
+		case overlayDev:
+			nic = v.overlayNIC
+		}
+	}
+	if name == so.device {
+		return 0
+	}
+	oldName, oldNIC := so.device, so.nic
+	if so.ep != nil {
+		effNIC := nic
+		if effNIC == 0 && so.net == netLoop {
+			effNIC = loopNIC
+		}
+		if e := so.ep.SocketOptions().SetBindToDevice(int32(effNIC)); e != nil {
+			return errnoOf(e)
+		}
+	}
+	so.device, so.nic = name, nic
+	switch {
+	case so.ep == nil && so.anyBind && name != "":
+		// A deferred any:0 bind now names a network and can receive.
+		if _, errno := so.useEp(h, opBind, netip.Addr{}); errno != 0 {
+			so.device, so.nic = oldName, oldNIC
+			return errno
+		}
+		so.anyBind = false
+	case so.ep != nil && so.typ == sockDgram && local.Port != 0:
+		// UDP snapshots the NIC at registration. Changing the option
+		// alone affects sendto but leaves the old receive filter and
+		// connected route. Re-register on the same port and stack.
+		// GetLocalAddress reports the route's source when connected.
+		// Retain the original wildcard bind across a later disconnect.
+		info := so.ep.Info().(*stack.TransportEndpointInfo)
+		local.Addr = info.BindAddr
+		peer := tcpip.FullAddress{Addr: info.ID.RemoteAddress, Port: info.ID.RemotePort}
+		so.dropEp()
+		if errno := so.rebindUDP(local, peer); errno != 0 {
+			so.device, so.nic = oldName, oldNIC
+			if restore := so.rebindUDP(local, peer); restore != 0 {
+				return restore
+			}
+			return errno
+		}
+	}
+	return 0
+}
+
+func (so *sock) rebindUDP(local, peer tcpip.FullAddress) syscall.Errno {
+	if errno := so.makeEp(so.net); errno != 0 {
+		return errno
+	}
+	local.NIC = 0
+	if e := so.ep.Bind(local); e != nil {
+		so.dropEp()
+		return errnoOf(e)
+	}
+	if peer.Addr.Len() != 0 {
+		peer.NIC = so.bindNIC(so.net)
+		if e := so.ep.Connect(peer); e != nil {
+			so.dropEp()
+			return errnoOf(e)
+		}
+	}
+	if so.shut != 0 {
+		// On an unconnected socket gVisor applies shutdown then reports ENOTCONN.
+		so.ep.Shutdown(so.shut)
+	}
+	return 0
 }
 
 // connectedState is gVisor's unexported EndpointState.connected.
@@ -1209,6 +1434,9 @@ func (so *sock) shutdown(arg []byte) syscall.Errno {
 	if so.ep == nil {
 		return syscall.ENOTCONN
 	}
+	if so.typ == sockDgram {
+		so.shut |= f
+	}
 	return errnoOf(so.ep.Shutdown(f))
 }
 
@@ -1296,6 +1524,12 @@ func (s *server) sweeper() {
 			so.mu.Lock()
 			if !so.closed {
 				so.drawLocked(so.maskLocked())
+				// A dying sender can lose even its no-reply abort.
+				for id, t := range so.transfers {
+					if time.Since(t.touched) > time.Minute {
+						delete(so.transfers, id)
+					}
+				}
 			}
 			so.mu.Unlock()
 		}

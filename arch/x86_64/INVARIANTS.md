@@ -2321,8 +2321,10 @@ establishes is taken as an axiom by everything that runs after it.
     (SOCK_CALL_OFF; static asserts there and in
     files/netdev_glue.c), zeroed by sock_call at the call's first
     use and never read before, valid while thread.sock_serial is
-    the thread's sys_serial; the control bytes are one slab
-    allocation of at most SOCK_CTL_MAX, freed by the call's end,
+    the thread's sys_serial. call_end releases any UDP receive
+    frames through dg_read_done before clearing the state. The
+    control bytes are one slab allocation of at most SOCK_CTL_MAX,
+    freed by the call's end,
     and sock_ctl_in and sock_ctl_out panic on a chunk outside it,
     so the dispatcher's chunk (proved inside the control range the
     msghdr named: dispatch.lean's clauses at their sites) is inside
@@ -2426,20 +2428,22 @@ establishes is taken as an axiom by everything that runs after it.
     unless the descriptor names a FILE_RECORD file open for
     writing; else the room of the stage it takes, at most the
     file's msg_max (<= RECORD_MSG_MAX, a panic otherwise): the
-    pack's RECORD_SCRATCH bytes when msg_max or the calling
-    writev's iovecs' sum (read from the saved user frame through
-    the emitted vfs_copy_in_chunk, a hint only) is no more than
-    RECORD_SCRATCH or the sum is over msg_max, else msg_max bytes
-    in ceil(msg_max / FRAME_SIZE) frames from frame_alloc, or
-    ERR(ENOMEM) with every frame it took freed; it puts the
-    reference fd_file took before answering. record_put copies k
+    pack's RECORD_SCRATCH bytes when msg_max or the iovec sum
+    is no more than RECORD_SCRATCH or the sum exceeds msg_max,
+    otherwise the sum in ceil(sum / FRAME_SIZE) frames. The sum
+    comes from vfs_copy_in_chunk on the vector in writev's saved
+    registers or sendmsg's saved msghdr. It is a sizing hint only.
+    The dispatcher checks each append against the room actually
+    taken. On allocation failure it frees every frame it took and
+    returns ERR(ENOMEM). It puts the reference fd_file took before
+    answering. record_put copies k
     bytes of the thread's chunk buffer, which vfs_copy_in_chunk
     has just filled, to the stage at the offset the dispatcher
     proves inside the room (`record_put_inside`), panicking
     otherwise, across a frame boundary in two pieces.
     record_too_long answers the file's msg_toolong. sys_write_record
     looks the descriptor up again, hands the stage's first tot bytes
-    to the file's write (scratch) or write_msg (frames) once, under
+    to write (up to RECORD_SCRATCH) or write_msg once, under
     nothing but the file's own locks, after every user copy, puts
     the file, and answers EBADF with nothing written if the
     descriptor no longer names a record file open for writing, or
@@ -2449,6 +2453,14 @@ establishes is taken as an axiom by everything that runs after it.
     (`record_done_once`). No lock is held across a user copy: the
     frame allocator's lock is taken and released inside
     sys_fd_record and record_done, outside every copy.
+    A plain write of more than PIPE_BUF to a gather_write file
+    uses the same frame allocator. record_begin checks n against
+    msg_max, and stage_frames checks against RECORD_MSG_MAX before
+    taking frames. record_append copies each aligned piece into its
+    own frame, checking the remaining room. record_end hands over
+    the message only if all n bytes arrived. It converts a short
+    prefix on a copy fault to EFAULT and frees all frames on every
+    return. No other call on this thread uses the pack meanwhile.
   files/sock_glue.c, files/sock_prims.h and files/sock_glue.h, the
     trusted half of the socket layer whose table is the emitted
     files/sock.c (files/sock.lean: alloc, free, notify, abort,
@@ -2492,24 +2504,35 @@ establishes is taken as an axiom by everything that runs after it.
     kept in the table's `minor`, written before `ready` publishes
     it) setsockopt, bind, getname, send_check, recv_check and
     send_empty, each one request or none. A datagram socket is a
-    record file over the same table: its read stages one RECVFROM's
-    reply (the 24-byte header and at most NS_STAGE bytes; checked:
-    at least the header, the bytes at most the room asked, the
-    datagram's length at least the bytes, an address length of 0
-    or 16) in the pack as the stream's stage, valid from the call's
-    first chunk (sock_call()->began) to its end, and copies the
-    source, at most 16 bytes, into the call's state; its write is
-    one SENDTO of at most NS_MAX_DGRAM (2024) bytes, built in one
-    slab object of FUSE_ARG_MAX, freed before the call returns,
-    its reply's count checked to be the datagram's length; the
+    record file over the same table. With minor 2 or higher
+    DG_SEND and DG_RECV use a fresh transfer id per attempt, from
+    an atomic counter assumed not to wrap. DG_ABORT is a best-effort
+    no-reply request on failure. A receive stages a 24-byte header
+    and up to NS_STAGE payload bytes per reply in the pack. The
+    whole length is checked against NETSOCK_DGRAM_MAX, the address
+    length against 0 or 16, every part against the exact remaining
+    length cut to NS_STAGE, and every continuation against the
+    first source and length. Two full parts fit each frame. Larger
+    records use at most RECORD_PARTS frames and a slab descriptor
+    in the call's ownership, released by dg_read_done on all exits.
+    Minor 1 uses one RECVFROM and discards what exceeds NS_STAGE.
+    A send uses one slab of FUSE_ARG_MAX bytes, freed on return.
+    Up to NS_INLINE bytes use SENDTO, larger writes require minor
+    2 and use DG_SEND. The kernel checks for empty prefix replies
+    and the whole count with zero padding at completion. The
     destination it sends is the call's state as sys_send_name
     filled it, its first 16 bytes. GETSOCKNAME's and GETPEERNAME's
     replies are taken only at their exact length, 16 address bytes
-    of AF_INET. files/fuse_glue.c gives
-    this file four of its own functions by name and no new code:
-    fuse_conn_new (conn_new), fuse_dev_read (the descriptor's read,
-    its file's O_NONBLOCK passed in), fuse_dev_write (dev_write) and
-    fuse_call_room (call_room).
+    of AF_INET. UDP's recv_check takes recvfrom's room from the
+    saved rdx or recvmsg's from fuse_iov_room (readv's checked
+    chunk copy of at most WRITEV_IOV_MAX entries). This limits
+    staging only. The dispatcher checks the ranges anew for the
+    copies. With zero room recv_check stages the header itself.
+    MSG_TRUNC can return the header's uint32_t length only after
+    the copies, never as a chunk count. files/fuse_glue.c also
+    gives this file fuse_conn_new (conn_new), fuse_dev_read (the
+    descriptor's read, its file's O_NONBLOCK passed in),
+    fuse_dev_write (dev_write) and fuse_call_room (call_room).
   files/fuse_glue.c and files/fuse_prims.h, the trusted half of a
     FUSE connection whose program is the emitted files/fuse.c
     (files/fuse.lean: send, take, reply, abort, poll, mount). The
@@ -3002,7 +3025,10 @@ establishes is taken as an axiom by everything that runs after it.
     kernel word written; its reader is user/t_slice_c.c.
   arch/x86_64/hal/user.c's syscall_glue counts thread.sys_serial up
     before each dispatch, the thread's own word: a call in progress
-    is named by it, and a restarted call is a new one.
+    is named by it, and a restarted call is a new one. After read
+    and readv, if the socket state belongs to this call, syscall_glue
+    releases its receive frames through dg_read_done. This includes
+    a fault reading a later iovec after earlier ones succeeded.
   files/vfs.c's mount records, mount lock and mount_busy, and its
     two callers of files/mtabd.c (files/mtabd.lean, the mount table
     after boot; PLAN.md, u1b). The records are a pool of MOUNT_MAX,
@@ -3073,11 +3099,9 @@ establishes is taken as an axiom by everything that runs after it.
     nonzero exactly for a pipe's end, FILE_STREAM and no vnode, a
     pair only pipe_create makes (file_for_vnode's file gains its
     vnode in file_open_vnode before any descriptor names it), and
-    for a record file, FILE_RECORD, which only the frame
-    descriptor's open sets, whose write takes the stage alike; to the
-    model it is a choice of zero or not, so a wrong answer would cost
-    atomicity or a frame, never a bound. file_write_stage(f, fr, k,
-    &err) is file_write_chunk with the frame's bytes (frame_virt(fr),
+    for a record file, FILE_RECORD, whose write takes the same
+    stage. The model draws zero or nonzero. file_write_stage(f, fr, k,
+    n, &err) is file_write_chunk with the frame's bytes (frame_virt(fr),
     FRAME_SIZE, the caller's from its frame_alloc to its frame_free)
     for the chunk buffer and PIPE_BUF for SYS_WRITE_MAX: k above
     PIPE_BUF or no frame is a panic, and the implementation's count is
@@ -3115,8 +3139,12 @@ establishes is taken as an axiom by everything that runs after it.
     file_write_end and file_write_fault, the trusted bracket of a read
     and a write (files/rw.lean) and the answer to a write's copy in
     that faulted. The bracket calls the file's call_begin and
-    call_end, if it has them (a pipe's call mutex), and nothing else;
-    to the model they are calls with no result, no instruction.
+    call_end, if it has them (a pipe's call mutex). On a gather_write
+    file and n above PIPE_BUF it also calls record_begin and
+    record_end around the pieces file_write_stage gives record_append
+    (files/netdev_glue.c above). file_write_end answers that result or
+    passes through the loop's answer for other writes. The model
+    draws this final result and the other bracket calls change no local.
     file_write_fault(f, n) is the file's write_fault (a pipe's
     pipe_write_fault with cm 1) or EFAULT, and panics on an answer that
     is not an error; to the model, a choice of `ret`.

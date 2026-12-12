@@ -3038,7 +3038,13 @@ Implementations:
     SOCKET; nothing of the emitted program changed for them. A
     datagram socket is a record file (sock_glue.c's dgram_ops): a
     call's bytes are one datagram, and the source and destination
-    pass through the call's state (sockcall.c).
+    pass through the call's state (sockcall.c). With wire 1.2
+    the limit is NETSOCK_DGRAM_MAX. A plain write beyond PIPE_BUF
+    gathers all pieces before the hand-over, just as writev gathers
+    its vectors. A receive validates all parts before the first copy
+    out. Frames for a large record belong to the call and are freed
+    on success, error or interruption. These are trusted glue
+    obligations (arch/x86_64/INVARIANTS.md).
   local socket, AF_UNIX (unix_glue.c, trusted, over pipe.c and
     flight.c, both emitted; sockcall.c, trusted, the calls' bodies
     over sock.h's family operations; PLAN.md, n2f; doc/
@@ -3516,7 +3522,8 @@ file_ops' read and write by the dispatcher's own read and write
 statements, and the family sees the call's flags, control message
 and options through these operations, each called with a reference
 to the file held and no lock of the layer, none blocking but
-send_empty (as the family's write does).
+send_empty (as the family's write does) and UDP's recv_check
+with zero room (as the family's read does).
 
 Implementations:
 
@@ -3528,8 +3535,11 @@ Implementations:
   the daemon's sockets (sock_glue.c, inet_sock_ops; n2c): shutdown,
     getsockopt and setsockopt (SO_TYPE the kernel's; SO_ERROR,
     SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE the daemon's),
-    send_check and recv_check (MSG_OOB and MSG_PEEK refused), the
-    empty datagram, bind and getname, each one request.
+    send_check and recv_check (MSG_OOB refused, MSG_PEEK on UDP
+    only), the empty datagram, bind and getname. UDP with zero
+    receive room stages the reply in recv_check, before name
+    copyout. MSG_TRUNC on input changes only a successful syscall's
+    result, never the chunk counts or the sizes of copies.
 
 From n2c the call's state carries an address both ways (`name`,
 `namelen`): bind's and a send's destination as the dispatcher copied

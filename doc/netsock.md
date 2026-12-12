@@ -3,7 +3,8 @@ The wire between the kernel's socket layer and the network daemon
 
 Version 1.0, for the first cut: AF_INET stream sockets as a client
 (socket, connect, send, recv, SO_ERROR, shutdown, close). Version
-1.1 (n2c) adds datagram sockets and names: section 9. The numbers
+1.1 (n2c) adds datagram sockets and names (section 9). Version 1.2
+carries full IPv4 UDP payloads (section 10). The numbers
 and structures are files/netsock.h, which includes <stdint.h> alone;
 this file says what each message means, what the daemon must do and
 what the kernel does with what it is given. The kernel holds no
@@ -38,8 +39,8 @@ read at once; each request goes to one of them.
 Writing. One write(2) or writev(2) is one whole message: a struct
 netsock_out_header (16 bytes) whose `len` is the call's count, and
 a body. A message of up to NETSOCK_WRITE_PLAIN (4096) bytes may be
-a write(2); a longer one (only a RECV's reply can be, and only when
-INIT's max_recv is over 4080) must be one writev(2). Several threads
+a write(2). A longer message, up to 4112 bytes including the reply
+header, must be one writev(2). Several threads
 may write at once. The answers:
 
     the count     the message was taken
@@ -124,14 +125,15 @@ Two rules for a daemon's table follow from callers being killable:
 A CLOSE may also come late (after other requests' closes), and is
 not sent at all once the connection has ended.
 
-A request naming an id the daemon does not hold (other than CLOSE)
+A request naming an id the daemon does not hold (other than CLOSE
+or DG_ABORT)
 is answered -EBADF.
 
 
 4. The requests
 ---------------
 
-Every request but INIT and CLOSE is answered, and answered at once
+Every request except INIT, CLOSE and DG_ABORT gets an immediate reply
 (section 6). The header's uid, gid and pid are the calling
 process's. A reply's error is 0 or a negative Linux errno
 (x86_64's numbers), and an error has no body. Unless said below, an
@@ -325,18 +327,31 @@ Nothing of 1.0 changes for a stream socket but what is said here.
 
 SOCKET of SOCK_DGRAM (protocol 0 or IPPROTO_UDP) makes a UDP socket.
 Its endpoint and network are the daemon's to make at its first
-BIND, CONNECT or SENDTO (route.go's rule); a BIND to INADDR_ANY port
-0 draws a port at the bind, as Linux does: the endpoint is made at
-once on the overlay when it is up and the policy allows it (route.go's
-rule 3), so datagrams to the drawn port are received before the
-socket's first send, and the port is kept out of the other stack's
-draws; the endpoint follows the network of its first CONNECT or SENDTO,
-keeping the drawn port, and stays on that network afterwards: a later
-CONNECT or SENDTO whose destination would route elsewhere is answered
-by the endpoint as it stands, as an explicit bind's endpoint always
-is. With no overlay, or
-a refusal, the port is drawn and kept and the endpoint is made by the
-next CONNECT or SENDTO bound to it: nothing is received before it.
+BIND, CONNECT or SENDTO (route.go's rule).
+
+A UDP BIND to INADDR_ANY with a nonzero port and no SO_BINDTODEVICE
+keeps one endpoint for the life of the socket (PEB-1113). With
+Nebula up it receives only on the overlay. Otherwise netd calls
+SetBindToDevice with the loopback NIC before binding the wildcard
+on the outer stack. A missing loopback NIC fails the bind. The NIC
+restriction keeps traffic from unauthenticated eth0 out even if
+eth0 acquires an address later, and clearing SO_BINDTODEVICE keeps
+loopback confinement. GETSOCKNAME still reports 0.0.0.0 and the
+requested port before CONNECT. Serving on eth0 requires an explicit
+address or device.
+
+A BIND to INADDR_ANY port 0 draws a port at the bind, as Linux
+does: the endpoint is made at once on the named device or, without
+one, on the overlay when it is up and policy allows it (route.go's
+rules 1 and 3). Datagrams can then arrive before the socket's first
+send. The port is kept out of the other stack's draws. The endpoint
+follows the network of its first CONNECT or SENDTO, keeping the
+drawn port, and stays on that network afterwards. That endpoint
+handles later requests even when their destinations would normally
+select another stack. With neither a device binding nor an overlay,
+or on a policy refusal, only the port is reserved. A later device
+binding, CONNECT or SENDTO can create the endpoint and enable
+receive.
 
 Datagram sockets' readiness. The mask is live from SOCKET: Linux's
 poll mask of the socket at every moment (OUT when a SENDTO would
@@ -367,15 +382,22 @@ count is its length. With addrlen 0 it goes to the connected peer
 AF_INET (the kernel sends AF_UNSPEC as AF_INET, as Linux's UDP
 takes it, and refuses a short address, EINVAL, and another family,
 EAFNOSUPPORT, itself). -EAGAIN when it cannot be queued now; the
-kernel waits on OUT, as for SEND. A datagram longer than max_send
-is the kernel's EMSGSIZE, never sent.
+kernel waits on OUT, as for SEND. With a 1.1 daemon the kernel
+limits SENDTO to 2024 payload bytes (2048 less the 24-byte argument
+header) and returns EMSGSIZE above that.
 
-RECVFROM removes the oldest datagram and answers it: the source,
-the whole length, and at most max bytes of it; the rest of a longer
-one is gone (the kernel sets MSG_TRUNC). -EAGAIN with none queued;
-a pending error once (-ECONNREFUSED after an ICMP refusal on a
-connected socket, as Linux). On a datagram socket every read(2),
-recv(2) and recvmsg(2) is one RECVFROM.
+RECVFROM answers with the oldest datagram's source, whole length
+and at most max bytes, even when max is zero. With flags zero it
+removes the datagram, discarding any tail. NETSOCK_RECV_PEEK (0x2,
+MSG_PEEK) leaves the whole datagram queued and IN set. Unknown flag
+bits give -EINVAL. The kernel sets MSG_TRUNC in recvmsg's msg_flags
+when the datagram was cut short. With MSG_TRUNC on input it returns
+the whole length after copying the prefix. No wire flag is needed
+for this. A pending error is reported once (-ECONNREFUSED after
+an ICMP refusal on a connected socket, as Linux). With no datagram
+or error queued the answer is -EAGAIN. In 1.1 every datagram
+read(2), recv(2) and recvmsg(2) is one RECVFROM; in 1.2 a receive
+whose caller room is at most 2048 bytes still uses RECVFROM.
 
 GETSOCKNAME and GETPEERNAME answer the socket's local address and
 its peer's, as Linux's: 0.0.0.0:0 for an unbound socket's own;
@@ -384,8 +406,14 @@ its peer's, as Linux's: 0.0.0.0:0 for an unbound socket's own;
 SETSOCKOPT and GETSOCKOPT, level SOL_SOCKET: SO_REUSEADDR and
 SO_BROADCAST, an int each (the kernel refuses a value shorter than
 4 bytes, EINVAL, and sends 4); SO_BINDTODEVICE (set only), a name
-of 0..16 bytes to its first NUL, "" to unbind: "eth0" the underlay
-and "nebula1" the overlay (route.go's rule 1), any other -ENODEV.
+of 0..16 bytes to its first NUL. "lo" and "eth0" select the outer
+loopback and wire NICs respectively, "nebula1" the overlay NIC.
+An empty name clears the NIC restriction. UDP sends and receives
+use the selected NIC even for a wildcard bind. Changing the NIC
+re-registers the UDP port and discards queued datagrams. A missing
+or unknown device gives -ENODEV, an incompatible local address
+-EADDRNOTAVAIL, and an otherwise valid device on another stack
+-EINVAL once an endpoint exists.
 Any other option is the kernel's ENOPROTOOPT, not sent.
 
 What a 1.1 kernel sends besides section 8's:
@@ -407,3 +435,71 @@ What a 1.1 kernel sends besides section 8's:
 getsockopt(SO_TYPE) is the kernel's. MSG_DONTWAIT makes one call
 non-blocking and MSG_NOSIGNAL keeps SIGPIPE from an EPIPE; both
 are the kernel's and are not sent.
+
+
+10. Version 1.2 — large IPv4 UDP datagrams
+------------------------------------------
+
+Both INIT and NOTIFY_INIT must advertise minor 2 or higher. The
+earlier messages keep their formats and bounds. With minor 1 the
+kernel uses section 9 alone, with minor 0 it offers only streams.
+The 1.2 limit is NETSOCK_DGRAM_MAX, 65507 payload bytes (65535
+less 20 for IPv4 and 8 for UDP). A larger send fails with EMSGSIZE
+before any request. The kernel still sends 0..2024 bytes by SENDTO.
+
+    opcode       argument                         successful reply
+    DG_SEND  17  dg_in, sendto_in, payload        empty or send_out
+    DG_RECV  18  dg_in                            recvfrom_out, payload
+    DG_ABORT 19  uint64_t id                      no reply
+
+The structures have the netsock_ prefix in files/netsock.h. The
+24-byte dg_in has a uint64_t transfer id, uint32_t off, uint32_t
+size, uint32_t flags and uint32_t zero in that order. The kernel
+chooses a fresh nonzero id per attempt. A transfer belongs to one
+socket and one direction. Its first offset is zero and each next
+offset is the number of payload bytes already acknowledged. The
+kernel waits for each reply before sending the next part. Every
+request has its own header and unique. Different calls on the same
+socket may interleave.
+
+DG_SEND. size is the total payload length; flags and zero must be 0.
+Each part repeats the same destination (section 9) and carries at
+least one byte, at most max_send and no more than the bytes
+remaining. This kernel sends up to 2000 bytes per part (2048 less
+24 and 24). The daemon copies each prefix and answers immediately
+with an empty body. Only the part that completes the datagram calls
+the endpoint, once, with all the bytes. Its reply is the 8-byte
+send_out with count equal to size and zero reserved word. On
+-EAGAIN the daemon discards the assembly. A blocking sender waits
+as for SENDTO and retries from offset zero under a fresh id. A
+nonblocking sender returns EAGAIN.
+
+DG_RECV. size is the payload room in this reply, 1..max_recv and at
+most NETSOCK_IO_MAX less 24. flags is 0 or NETSOCK_RECV_PEEK (same
+on every part of the transfer; zero must be 0). This kernel requests
+2048 bytes per part when the caller's room exceeds 2048. Offset zero
+takes (or with NETSOCK_RECV_PEEK peeks) the oldest datagram once, or
+returns -EAGAIN or the pending error as for RECVFROM. The daemon
+retains any remainder. Each reply repeats the 24-byte recvfrom_out
+with the whole length and source, then exactly min(size, length -
+off) bytes. An empty datagram has one header-only reply. The last
+reply releases the transfer. Later parts of the same datagram
+require no new readiness event, even if taking the datagram cleared
+IN. The kernel checks the length bound, source length (0 or 16),
+consistency of the source and total, and the exact payload count
+before copying. It checks send replies just as strictly. A malformed
+reply or -EAGAIN on a receive continuation gives EIO. The kernel
+validates the complete record before delivering its prefix to the
+caller. A short buffer discards the tail.
+
+Section 6 applies to each part. The daemon retains bytes between
+requests and never waits for another request or for the network.
+A missing prefix, a gap, a repeated offset or a changed direction,
+size of a send or destination gives -EINVAL. An oversized send gives
+-EMSGSIZE. Errors end the transfer. DG_ABORT drops any unfinished
+transfer with that id, silently ignoring unknown sockets and ids.
+The kernel attempts it after an interrupted or failed exchange that
+may have left state. It cannot undo a final send or restore a dequeued
+datagram. A daemon must also release the bytes on CLOSE and connection
+loss. netd drops state on a failed reply write and sweeps transfers
+idle for over a minute in case a dying caller lost its abort.
