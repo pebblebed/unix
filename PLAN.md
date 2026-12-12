@@ -74,8 +74,8 @@ name of the item and its Linear ID in brackets (`[PEB-XXXX]`), not
 internal grain codes, and explain repo-specific terms (pin, seal,
 carry) when used.
 
-**Lowering tmpfs limits (`[PEB-1196]`, gate pending on
-`peb-1196-tmpfs-limit-lower` from `ae12022c`).** Linux accepts a
+**Landed `7424b2bb` (pull request 16, lowering tmpfs limits,
+`[PEB-1196]`).** Linux accepts a
 shrink down to and including the pages or names charged. Below that,
 or adding a finite limit over none, it answers EINVAL and leaves
 both limits and the flags unchanged (measured 2026-12-11, including
@@ -1290,7 +1290,7 @@ INADDR_ANY with a port, SO_BINDTODEVICE, MSG_PEEK) are untouched.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `f1727403`; no
+under QEMU TCG, 4 CPUs, its gate clean at `7424b2bb`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is

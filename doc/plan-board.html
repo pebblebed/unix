@@ -617,8 +617,8 @@ name of the item and its Linear ID in brackets (`[PEB-XXXX]`), not
 internal grain codes, and explain repo-specific terms (pin, seal,
 carry) when used.
 
-**Lowering tmpfs limits (`[PEB-1196]`, gate pending on
-`peb-1196-tmpfs-limit-lower` from `ae12022c`).** Linux accepts a
+**Landed `7424b2bb` (pull request 16, lowering tmpfs limits,
+`[PEB-1196]`).** Linux accepts a
 shrink down to and including the pages or names charged. Below that,
 or adding a finite limit over none, it answers EINVAL and leaves
 both limits and the flags unchanged (measured 2026-12-11, including
