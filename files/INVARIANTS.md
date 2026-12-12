@@ -232,21 +232,31 @@ INVARIANTS.md, "Stub", "Interrupts are threads"). The owner,
 of the interrupt handlers. (Please prove and assert this.)" By
 kind (concurrency/INVARIANTS.md, "No lock above the core is touched
 masked", has the lock's half and all that is read):
-  Proved (files/unmasked.lean; Guarantees.lean, "Interrupts are
-    threads" and "Stubs are bounded"): no instruction of this
-    layer's emitted programs writes the interrupt flag, so a CPU
-    that enters one unmasked is unmasked at every acquire of its
-    lock, through the section and at the release (`never_masks`):
-    tmpfs_dir_unmasked (a tmpfs's name lock), tmpfs_pages_unmasked
-    (a tmpfs file's index, under its node's lock), mtabd_unmasked
-    (the mount lock), fuse_node_unmasked, epoll_unmasked,
-    pipe2_unmasked, fscontext_unmasked and fdg_unmasked (each of
-    the listing with the previous lock's bodies too, and of the
-    one with the LENDING bodies, the kernel's lock since the
-    switch of PEB-1099, files/unmasked_lend.lean), unixname_unmasked
-    (the local sockets' names, n2f.2's) and vnode_unmasked
-    (the references and the walk: vfs_step, vfs_walk and its
-    loop). And the stubs' programs name nothing of this layer
+  Proved (files/unmasked.lean, files/unmasked_lend.lean,
+    concurrency/unmasked_rest.lean, concurrency/unmasked_lend.lean,
+    model/FlagStmt.lean; Guarantees.lean, "Interrupts are
+    threads" and "Stubs are bounded"): no instruction and no `.call`
+    text of this layer's emitted programs writes the interrupt flag
+    (`never_masks` and statement-level `stmtFlagFree`, closing the
+    `.call ... .skip` hole that compiled instructions alone cannot
+    see), so a CPU that enters one unmasked is unmasked at every
+    acquire of its lock, through the section and at the release:
+    tmpfs_dir_unmasked (a tmpfs's name lock), tmpfs_held_unmasked
+    and tmpfs_held_unmasked_lend (a tmpfs's held count, abstract and
+    hand-off), tmpfs_pages_unmasked (a tmpfs file's index, under its
+    node's lock), mtabd_unmasked (the mount lock), fuse_node_unmasked,
+    epoll_unmasked, pipe2_unmasked, fscontext_unmasked and
+    fdg_unmasked (each of the listing with the previous lock's bodies
+    too, and of the one with the hand-off bodies, the kernel's lock,
+    files/unmasked_lend.lean), unixname_unmasked (the local sockets'
+    names, n2f.2's), vnode_unmasked (the references and the walk:
+    vfs_step, vfs_walk and its loop), and vcount/calls_fdg/walk.
+    Caveat: `Unmasked` and `stmtFlagFree` are checks on names, so a
+    trusted callee that masks internally under another name (such as
+    the cross-call `xcall2`/`xcall_issue` or `fpu_sync`) is outside
+    the theorem and is accounted for separately in
+    concurrency/INVARIANTS.md and arch/x86_64/hal/intr_off_max.lean.
+    And the stubs' programs name nothing of this layer
     (`*_clean`: no call and no primitive of a stub mentions a stem
     of fileWords, a reading of the names files/ exports).
   Checked by every build (tools/stubcheck.py): from every stub

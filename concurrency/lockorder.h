@@ -37,8 +37,10 @@
  *     exact: the boot CPU's bring-up on its idle thread before its
  *     first unmask (arch/x86_64/boot/start.c populates the frame
  *     allocator, the slab and the first arenas so, under their
- *     locks: seven sites of frame, slab and kva, PLAN.md,
- *     x-tmpfs-busy), told by boot_cpu_unmasked below. Until then no
+ *     locks: seven normal-boot sites plus one OOM unwind site of
+ *     frame, slab and kva, pinned statically by tools/bringupcheck.py
+ *     and restricted at run time to those three classes), told by
+ *     boot_cpu_unmasked below. Until then no
  *     interrupt exists, one CPU runs one thread and every lock is
  *     free where it is taken; the other CPUs start after it and are
  *     never exempt;
