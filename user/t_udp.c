@@ -5,7 +5,7 @@
  * datagram socket, sendmsg and recvmsg with msg_name, getsockname and
  * getpeername before and after bind and connect, a bind to INADDR_ANY
  * port 0's drawn port (PEB-1113), the options
- * SO_REUSEADDR and SO_BROADCAST, MSG_NOSIGNAL and MSG_DONTWAIT, and
+ * SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE, MSG_NOSIGNAL, MSG_DONTWAIT, and
  * every refusal the calls can be brought to: a short or long address,
  * a bad pointer for one, a family not served, an address in use or
  * not local, no destination, a datagram too long. Hosted C against
@@ -327,6 +327,51 @@ static void binds(void)
     close(s);
 }
 
+/* Bind the receiver to lo before bind and the sender afterwards.
+ * Both retain their ports when the device binding is cleared. */
+static void devices(void)
+{
+    int s = (int)sk(SOCK_DGRAM, 0), t = (int)sk(SOCK_DGRAM, 0);
+    struct sockaddr_in a = in4("127.0.0.1", 0), any = in4("0.0.0.0", 0);
+    long d = SC(SYS_setsockopt, s, SOL_SOCKET, SO_BINDTODEVICE, "lo", 3);
+    long b = bind_(s, &any, sizeof any);
+    long c = bind_(t, &a, sizeof a);
+    long e = SC(SYS_setsockopt, t, SOL_SOCKET, SO_BINDTODEVICE, "lo", 3);
+    printf("t: device lo %s then bind any %s, bind loopback %s then device lo %s\n",
+           ans(d), ans(b), ans(c), ans(e));
+    int sp = port_of(s), tp = port_of(t);
+    a.sin_port = htons((uint16_t)sp);
+    for (int i = 0; i < 2; i++) {
+        if (i) {
+            d = SC(SYS_setsockopt, s, SOL_SOCKET, SO_BINDTODEVICE, "", 1);
+            e = SC(SYS_setsockopt, t, SOL_SOCKET, SO_BINDTODEVICE, "", 0);
+            printf("t: clear devices %s %s, ports kept %d\n", ans(d), ans(e),
+                   sp == port_of(s) && tp == port_of(t));
+        }
+        long w = sendto_(t, "via lo", 6, 0, &a, sizeof a);
+        await(s);
+        char buf[16];
+        long r = recvfrom_(s, buf, sizeof buf, MSG_DONTWAIT, NULL, NULL);
+        printf("t: device %s send %s recv %s '%s'\n", i ? "any" : "lo", ans(w), ans(r), txt(buf, r));
+    }
+
+    /* With no overlay, any:0 has only a port until a device is named. */
+    int u = (int)sk(SOCK_DGRAM, 0);
+    b = bind_(u, &any, sizeof any);
+    int up = port_of(u);
+    d = SC(SYS_setsockopt, u, SOL_SOCKET, SO_BINDTODEVICE, "lo", 3);
+    a.sin_port = htons((uint16_t)up);
+    long w = sendto_(t, "late", 4, 0, &a, sizeof a);
+    await(u);
+    char buf[16];
+    long r = recvfrom_(u, buf, sizeof buf, MSG_DONTWAIT, NULL, NULL);
+    printf("t: bind any %s then device lo %s, port kept %d send %s recv %s '%s'\n",
+           ans(b), ans(d), up == port_of(u), ans(w), ans(r), txt(buf, r));
+    close(u);
+    close(s);
+    close(t);
+}
+
 /* An ephemeral bind: INADDR_ANY port 0 draws a port at the bind, as
  * Linux does (PEB-1113): getsockname right after it says the drawn
  * port, two sockets differ, and the drawn port is the socket's source
@@ -643,6 +688,7 @@ int main(void)
         lo_up();
     creation();
     binds();
+    devices();
     ephemeral();
     echo();
     connected();

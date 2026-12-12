@@ -32,9 +32,9 @@ import (
 )
 
 const (
-	outerNIC = 1
-	loopNIC  = 2
-	mtu      = 1500
+	outerNIC tcpip.NICID = 1
+	loopNIC  tcpip.NICID = 2
+	mtu                  = 1500
 
 	// /dev/net0's ioctls (files/netdev.h; syscall/ABI.md).
 	netdevGetMAC = 0x89f0

@@ -170,19 +170,23 @@ func allow(c cred, op uint32, k netKind, chosen bool) syscall.Errno {
 
 // networks are the stacks a socket can reach.
 type networks struct {
-	under     *stack.Stack
-	over      *stack.Stack // nil while Nebula is down
-	overNet   netip.Prefix // the overlay's network, from the node's certificate
-	underLoop tcpip.NICID  // the underlay's loopback NIC, whose 127/8 is no lease's
+	under   *stack.Stack
+	over    *stack.Stack // nil while Nebula is down
+	overNet netip.Prefix // the overlay's network, from the node's certificate
 }
 
 func (n *networks) view() routeView {
-	v := routeView{}
-	if n.over != nil {
-		v.overlay = n.overNet
+	v := routeView{wire: n.under.HasNIC(outerNIC)}
+	if n.over != nil && n.overNet.IsValid() {
+		// Nebula owns its NIC numbering. Use the NIC holding the certificate address.
+		addr := tcpip.AddrFrom4(n.overNet.Addr().As4())
+		v.overlayNIC = n.over.CheckLocalAddress(0, ipv4.ProtocolNumber, addr)
+		if v.overlayNIC != 0 {
+			v.overlay = n.overNet
+		}
 	}
 	for nic, pas := range n.under.AllAddresses() {
-		if nic == n.underLoop {
+		if nic != outerNIC {
 			continue
 		}
 		for _, pa := range pas {
@@ -210,13 +214,15 @@ type sock struct {
 	mu       sync.Mutex
 	ep       tcpip.Endpoint // nil until the first bind, connect or sendto makes it
 	net      netKind
-	anyBind  bool       // bound to INADDR_ANY port 0 with no endpoint yet: no network chosen
-	bindPort uint16     // the port an INADDR_ANY port 0 bind drew (0: none); an endpoint made later binds to it
-	settled  bool       // the socket's first connect or sendto succeeded: its endpoint stays on its network
-	holds    []portHold // port reservations netd made on the stacks, released at close
-	device   string     // SO_BINDTODEVICE's name, "" for none
-	reuse    bool       // SO_REUSEADDR, applied to the endpoint when it is made
-	bcast    bool       // SO_BROADCAST, likewise
+	anyBind  bool                // bound to INADDR_ANY port 0 with no endpoint yet: no network chosen
+	bindPort uint16              // the port an INADDR_ANY port 0 bind drew (0: none); an endpoint made later binds to it
+	settled  bool                // the socket's first connect or sendto succeeded: its endpoint stays on its network
+	holds    []portHold          // port reservations netd made on the stacks, released at close
+	nic      tcpip.NICID         // device on the chosen stack, zero for any
+	device   string              // SO_BINDTODEVICE's name, "" for none
+	reuse    bool                // SO_REUSEADDR, applied to the endpoint when it is made
+	bcast    bool                // SO_BROADCAST, likewise
+	shut     tcpip.ShutdownFlags // UDP shutdown survives a change of device
 	wq       waiter.Queue
 	entry    waiter.Entry
 	pendErr  tcpip.Error // a hard error taken from ep, not yet given to the caller
@@ -400,7 +406,7 @@ func (s *server) handle(b []byte) {
 	case opShutdown:
 		errno = so.shutdown(arg)
 	case opSetsockopt:
-		errno = so.setsockopt(arg)
+		errno = so.setsockopt(h, arg)
 	case opBind:
 		errno = so.bind(h, arg)
 	case opSendto:
@@ -574,7 +580,7 @@ func (so *sock) connect(h inHeader, arg []byte) syscall.Errno {
 	if !made && connectedState(tcp.EndpointState(so.ep.State())) {
 		return syscall.EISCONN // gVisor answers 0 again; Linux does not
 	}
-	e := so.ep.Connect(tcpip.FullAddress{Addr: tcpip.AddrFrom4(addr.As4()), Port: port})
+	e := so.ep.Connect(tcpip.FullAddress{NIC: so.nic, Addr: tcpip.AddrFrom4(addr.As4()), Port: port})
 	switch e.(type) {
 	case nil:
 		so.settled = true
@@ -604,6 +610,10 @@ func (so *sock) makeEp(k netKind) syscall.Errno {
 	}
 	ep, e := st.NewEndpoint(proto, ipv4.ProtocolNumber, &so.wq)
 	if e != nil {
+		return errnoOf(e)
+	}
+	if e := ep.SocketOptions().SetBindToDevice(int32(so.nic)); e != nil {
+		ep.Close()
 		return errnoOf(e)
 	}
 	ep.SocketOptions().SetReuseAddress(so.reuse)
@@ -665,7 +675,9 @@ func (so *sock) connectDgram(h inHeader, arg []byte) syscall.Errno {
 			return errno
 		}
 	}
-	if e := so.ep.Connect(fullAddr(addr, port)); e != nil {
+	peer := fullAddr(addr, port)
+	peer.NIC = so.nic
+	if e := so.ep.Connect(peer); e != nil {
 		if made {
 			so.dropEp()
 		}
@@ -1025,8 +1037,8 @@ func (so *sock) name(peer bool) ([]byte, syscall.Errno) {
 
 // setsockopt sets SO_REUSEADDR, SO_BROADCAST or SO_BINDTODEVICE
 // (doc/netsock.md, 9): kept, and applied to the endpoint if it is
-// made. The device only chooses the network (route.go's rule 1).
-func (so *sock) setsockopt(arg []byte) syscall.Errno {
+// made.
+func (so *sock) setsockopt(h inHeader, arg []byte) syscall.Errno {
 	if len(arg) < 16+nsOptMax {
 		return syscall.EINVAL
 	}
@@ -1059,19 +1071,102 @@ func (so *sock) setsockopt(arg []byte) syscall.Errno {
 		if i := bytes.IndexByte(val[:n], 0); i >= 0 {
 			name = string(val[:i])
 		}
-		if name != "" {
-			v := routeView{}
-			if so.srv.nets.over != nil {
-				v.overlay = so.srv.nets.overNet
-			}
-			if _, errno := chooseNetwork(v, routeReq{device: name}); errno != 0 {
-				return errno
-			}
-		}
-		so.device = name
-		return 0
+		return so.bindDevice(h, name)
 	}
 	return syscall.ENOPROTOOPT
+}
+
+// bindDevice validates the stack before changing either the endpoint
+// or the saved option. NIC numbers are local to a stack.
+func (so *sock) bindDevice(h inHeader, name string) syscall.Errno {
+	var local tcpip.FullAddress
+	if so.ep != nil {
+		var e tcpip.Error
+		local, e = so.ep.GetLocalAddress()
+		if e != nil {
+			return errnoOf(e)
+		}
+	}
+	var nic tcpip.NICID
+	if name != "" {
+		addr, _ := netip.AddrFromSlice(local.Addr.AsSlice())
+		v := so.srv.nets.view()
+		k, errno := chooseNetwork(v, routeReq{device: name, local: addr})
+		if errno != 0 {
+			return errno
+		}
+		if so.ep != nil && so.net != k {
+			return syscall.EINVAL
+		}
+		switch name {
+		case loopDev:
+			nic = loopNIC
+		case underlayDev:
+			nic = outerNIC
+		case overlayDev:
+			nic = v.overlayNIC
+		}
+	}
+	if name == so.device {
+		return 0
+	}
+	oldName, oldNIC := so.device, so.nic
+	if so.ep != nil {
+		if e := so.ep.SocketOptions().SetBindToDevice(int32(nic)); e != nil {
+			return errnoOf(e)
+		}
+	}
+	so.device, so.nic = name, nic
+	switch {
+	case so.ep == nil && so.anyBind && name != "":
+		// A deferred any:0 bind now names a network and can receive.
+		if _, errno := so.useEp(h, opBind, netip.Addr{}); errno != 0 {
+			so.device, so.nic = oldName, oldNIC
+			return errno
+		}
+		so.anyBind = false
+	case so.ep != nil && so.typ == sockDgram && local.Port != 0:
+		// UDP snapshots the NIC at registration. Changing the option
+		// alone affects sendto but leaves the old receive filter and
+		// connected route. Re-register on the same port and stack.
+		// GetLocalAddress reports the route's source when connected.
+		// Retain the original wildcard bind across a later disconnect.
+		info := so.ep.Info().(*stack.TransportEndpointInfo)
+		local.Addr = info.BindAddr
+		peer := tcpip.FullAddress{Addr: info.ID.RemoteAddress, Port: info.ID.RemotePort}
+		so.dropEp()
+		if errno := so.rebindUDP(local, peer); errno != 0 {
+			so.device, so.nic = oldName, oldNIC
+			if restore := so.rebindUDP(local, peer); restore != 0 {
+				return restore
+			}
+			return errno
+		}
+	}
+	return 0
+}
+
+func (so *sock) rebindUDP(local, peer tcpip.FullAddress) syscall.Errno {
+	if errno := so.makeEp(so.net); errno != 0 {
+		return errno
+	}
+	local.NIC = 0
+	if e := so.ep.Bind(local); e != nil {
+		so.dropEp()
+		return errnoOf(e)
+	}
+	if peer.Addr.Len() != 0 {
+		peer.NIC = so.nic
+		if e := so.ep.Connect(peer); e != nil {
+			so.dropEp()
+			return errnoOf(e)
+		}
+	}
+	if so.shut != 0 {
+		// On an unconnected socket gVisor applies shutdown then reports ENOTCONN.
+		so.ep.Shutdown(so.shut)
+	}
+	return 0
 }
 
 // connectedState is gVisor's unexported EndpointState.connected.
@@ -1208,6 +1303,9 @@ func (so *sock) shutdown(arg []byte) syscall.Errno {
 	}
 	if so.ep == nil {
 		return syscall.ENOTCONN
+	}
+	if so.typ == sockDgram {
+		so.shut |= f
 	}
 	return errnoOf(so.ep.Shutdown(f))
 }

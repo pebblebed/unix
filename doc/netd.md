@@ -260,20 +260,28 @@ number with it and writes NOTIFY_READY. An answer that changes the
 mask writes it the same way before the reply. Writes the kernel
 answers ENOENT (a socket closed, a caller killed) are dropped.
 
-Which network (route.go, chooseNetwork, one function with the rule
-written above it): SO_BINDTODEVICE "eth0" or "nebula1" first; then
-an explicitly bound local address picks the network holding it
-(loopback is the outer stack's); a listener on INADDR_ANY or none is
-the overlay's only; a connect goes by destination, the overlay's
-network (the node certificate's, from Nebula's device) to Nebula's
-inside and everything else to the outer stack. From n2c binds and
-SO_BINDTODEVICE reach it too: a bind to an address picks by the
-address, a bind to INADDR_ANY with a port is a listener's (the
-overlay's), and a bind to INADDR_ANY port 0, a client's ephemeral
-bind (musl's resolver makes one), chooses nothing: the socket's
-endpoint is made at its first connect or sendto, by destination, so
-getsockname says 0.0.0.0:0 until then. SO_BINDTODEVICE chooses the
-network and binds no NIC of the stack.
+Which network (route.go, chooseNetwork). SO_BINDTODEVICE selects a
+NIC first. The outer stack always has "lo" (NIC 2) and has "eth0"
+(NIC 1) only with a frame device. For "nebula1" netd looks up the
+NIC holding the certificate's IPv4 address on Nebula's stack. The
+two stacks can use the same NIC number. An absent device gives
+ENODEV and an incompatible local address gives EADDRNOTAVAIL.
+
+netd sets gVisor's device option before binding the endpoint and
+passes the NIC to connect for route selection. UDP registers the
+receive NIC at bind or connect. To change or clear it later, netd
+recreates the UDP endpoint on the same stack and port and reconnects
+the peer if any. Datagrams queued on the old endpoint are lost.
+A request to move an existing endpoint to another stack by device
+name fails with EINVAL if the local address check passed.
+
+Without a device binding an explicit local address selects its
+stack. A wildcard listener serves only the overlay. A client binding
+INADDR_ANY port 0 draws a port immediately, with an endpoint on the
+overlay if up. Otherwise a later device binding, connect or sendto
+creates the endpoint. The first connect or sendto selects by
+destination, keeping the port. Destinations in the certificate's
+network use the overlay and all others use the outer stack.
 
 Policy (netsock.go, allow): every request but INIT and CLOSE passes
 one function with its caller's uid, gid and pid (the header's), the

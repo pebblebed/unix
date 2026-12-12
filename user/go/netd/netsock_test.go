@@ -111,7 +111,7 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 		t.Fatal(e)
 	}
 	over.SetRouteTable([]tcpip.Route{{Destination: ov.Subnet(), NIC: 1}})
-	nets := &networks{under: under, over: over, underLoop: loopNIC}
+	nets := &networks{under: under, over: over}
 	nets.overNet = netip.MustParsePrefix("192.168.100.2/24")
 
 	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_SEQPACKET|syscall.SOCK_CLOEXEC, 0)
@@ -929,7 +929,7 @@ func TestDatagrams(t *testing.T) {
 	if e, _ := k.call(opSetsockopt, a, optArg(soBindToDev, []byte("nosuch0"))); e != -int32(syscall.ENODEV) {
 		t.Errorf("SO_BINDTODEVICE nosuch0: %d", e)
 	}
-	for _, d := range []string{"eth0", "nebula1", ""} {
+	for _, d := range []string{"lo", ""} {
 		if e, _ := k.call(opSetsockopt, a, optArg(soBindToDev, []byte(d))); e != 0 {
 			t.Errorf("SO_BINDTODEVICE %q: %d", d, e)
 		}
@@ -1308,4 +1308,133 @@ func TestStreamNames(t *testing.T) {
 		t.Errorf("GETSOCKNAME connected: %v, bound %v", m, n)
 	}
 	k.send(opClose, id, nil)
+}
+
+// A second loopback link stands in for the wire. Each link delivers
+// synchronously, so a rejected datagram needs no timeout or sleep.
+func TestBindToDevice(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	wire := [4]byte{10, 0, 2, 15}
+	overlay := [4]byte{192, 168, 100, 2}
+	set := func(id uint64, dev string, want syscall.Errno) {
+		t.Helper()
+		if e, _ := k.call(opSetsockopt, id, optArg(soBindToDev, []byte(dev))); e != -int32(want) {
+			t.Fatalf("device %q: %d, want %v", dev, e, want)
+		}
+	}
+	a := k.dgram()
+	set(a, "eth0", syscall.ENODEV)
+	set(a, "nosuchdev0", syscall.ENODEV)
+	if e := r.under.CreateNIC(outerNIC, loopback.New()); e != nil {
+		t.Fatal(e)
+	}
+	o := outerNet{Stack: r.under}
+	if err := o.setAddr(netip.MustParsePrefix("10.0.2.15/24"), netip.Addr{}); err != nil {
+		t.Fatal(err)
+	}
+	const port = 40008
+	bind := func(id uint64, ip [4]byte, want syscall.Errno) {
+		t.Helper()
+		if e, _ := k.call(opBind, id, connectArg(ip, port)); e != -int32(want) {
+			t.Fatalf("bind %v: %d, want %v", ip, e, want)
+		}
+	}
+	checkNIC := func(id uint64, st *stack.Stack, nic tcpip.NICID) {
+		t.Helper()
+		r.srv.tmu.Lock()
+		so := r.srv.socks[id]
+		r.srv.tmu.Unlock()
+		so.mu.Lock()
+		defer so.mu.Unlock()
+		if so.ep == nil || so.srv.nets.stack(so.net) != st || so.ep.SocketOptions().GetBindToDevice() != int32(nic) {
+			t.Fatalf("socket %d: want %s on NIC %d", id, so.device, nic)
+		}
+	}
+	send := func(id uint64, dst [4]byte, payload string) {
+		t.Helper()
+		if e, _ := k.call(opSendto, id, sendtoArg(dst, port, []byte(payload), true)); e != 0 {
+			t.Fatalf("send to %v: %d", dst, e)
+		}
+	}
+	recv := func(id uint64, want string) {
+		t.Helper()
+		e, b := k.call(opRecvfrom, id, u32s(100, 0))
+		if want == "" && e == -int32(syscall.EAGAIN) {
+			return
+		}
+		if e != 0 || len(b) < 24 || string(b[24:]) != want || want == "" {
+			t.Fatalf("recv: %d %x, want %q", e, b, want)
+		}
+	}
+	sender := k.dgram()
+	check := func(dev string, nic tcpip.NICID) {
+		t.Helper()
+		checkNIC(a, r.under, nic)
+		send(sender, lo, "loop")
+		send(sender, wire, "wire")
+		if dev != "eth0" {
+			recv(a, "loop")
+		}
+		if dev != "lo" {
+			recv(a, "wire")
+		}
+		recv(a, "")
+	}
+	set(a, "lo\x00ignored", 0)
+	bind(a, wire, syscall.EADDRNOTAVAIL)
+	bind(a, [4]byte{}, 0)
+	check("lo", loopNIC)
+	set(a, "eth0", 0)
+	set(a, "nebula1", syscall.EINVAL)
+	set(a, "nosuchdev0", syscall.ENODEV)
+	check("eth0", outerNIC)
+	set(a, "", 0)
+	check("", 0)
+	set(a, "lo", 0)
+	check("lo", loopNIC)
+	if e, _ := k.call(opSendto, a, sendtoArg(wire, port, []byte("wrong link"), true)); e == 0 {
+		t.Fatal("lo sent through the wire route")
+	}
+	if e, _ := k.call(opConnect, a, connectArg(wire, port)); e == 0 {
+		t.Fatal("lo connected through the wire route")
+	}
+	// A conflicting registration must leave the old filter intact.
+	c := k.dgram()
+	set(c, "eth0", 0)
+	bind(c, [4]byte{}, 0)
+	set(a, "", syscall.EADDRINUSE)
+	checkNIC(a, r.under, loopNIC)
+	send(sender, lo, "still loop")
+	recv(a, "still loop")
+	send(sender, wire, "still wire")
+	recv(c, "still wire")
+	k.send(opClose, c, nil)
+
+	// The peer and local port survive re-registration.
+	client := k.dgram()
+	if e, _ := k.call(opConnect, client, connectArg(lo, port)); e != 0 {
+		t.Fatalf("connect: %d", e)
+	}
+	_, before := k.sockname(client, opSockname)
+	set(client, "eth0", syscall.EADDRNOTAVAIL)
+	for _, dev := range []string{"lo", ""} {
+		set(client, dev, 0)
+		if e, after := k.sockname(client, opSockname); e != 0 || after != before {
+			t.Fatalf("device %q: local %v became %v (%d)", dev, before, after, e)
+		}
+		if e, _ := k.call(opSendto, client, sendtoArg(lo, 0, []byte("peer"), false)); e != 0 {
+			t.Fatalf("connected send: %d", e)
+		}
+		recv(a, "peer")
+	}
+	b := k.dgram()
+	set(b, "nebula1", 0)
+	bind(b, [4]byte{}, 0)
+	checkNIC(b, r.over, 1)
+	send(k.dgram(), overlay, "overlay")
+	recv(b, "overlay")
+	set(b, "eth0", syscall.EINVAL)
+	set(b, "", 0)
+	checkNIC(b, r.over, 0)
 }

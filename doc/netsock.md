@@ -327,16 +327,16 @@ SOCKET of SOCK_DGRAM (protocol 0 or IPPROTO_UDP) makes a UDP socket.
 Its endpoint and network are the daemon's to make at its first
 BIND, CONNECT or SENDTO (route.go's rule); a BIND to INADDR_ANY port
 0 draws a port at the bind, as Linux does: the endpoint is made at
-once on the overlay when it is up and the policy allows it (route.go's
-rule 3), so datagrams to the drawn port are received before the
-socket's first send, and the port is kept out of the other stack's
-draws; the endpoint follows the network of its first CONNECT or SENDTO,
-keeping the drawn port, and stays on that network afterwards: a later
-CONNECT or SENDTO whose destination would route elsewhere is answered
-by the endpoint as it stands, as an explicit bind's endpoint always
-is. With no overlay, or
-a refusal, the port is drawn and kept and the endpoint is made by the
-next CONNECT or SENDTO bound to it: nothing is received before it.
+once on the named device or, without one, on the overlay when it
+is up and policy allows it (route.go's rules 1 and 3). Datagrams
+can then arrive before the socket's first send. The port is kept
+out of the other stack's draws. The endpoint follows the network
+of its first CONNECT or SENDTO, keeping the drawn port, and stays
+on that network afterwards. That endpoint handles later requests
+even when their destinations would normally select another stack.
+With neither a device binding nor an overlay, or on a policy
+refusal, only the port is reserved. A later device binding, CONNECT
+or SENDTO can create the endpoint and enable receive.
 
 Datagram sockets' readiness. The mask is live from SOCKET: Linux's
 poll mask of the socket at every moment (OUT when a SENDTO would
@@ -384,8 +384,14 @@ its peer's, as Linux's: 0.0.0.0:0 for an unbound socket's own;
 SETSOCKOPT and GETSOCKOPT, level SOL_SOCKET: SO_REUSEADDR and
 SO_BROADCAST, an int each (the kernel refuses a value shorter than
 4 bytes, EINVAL, and sends 4); SO_BINDTODEVICE (set only), a name
-of 0..16 bytes to its first NUL, "" to unbind: "eth0" the underlay
-and "nebula1" the overlay (route.go's rule 1), any other -ENODEV.
+of 0..16 bytes to its first NUL. "lo" and "eth0" select the outer
+loopback and wire NICs respectively, "nebula1" the overlay NIC.
+An empty name clears the NIC restriction. UDP sends and receives
+use the selected NIC even for a wildcard bind. Changing the NIC
+re-registers the UDP port and discards queued datagrams. A missing
+or unknown device gives -ENODEV, an incompatible local address
+-EADDRNOTAVAIL, and an otherwise valid device on another stack
+-EINVAL once an endpoint exists.
 Any other option is the kernel's ENOPROTOOPT, not sent.
 
 What a 1.1 kernel sends besides section 8's:

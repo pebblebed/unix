@@ -1416,11 +1416,16 @@ bodies):
                        socket (n2c): SOL_SOCKET only (another level
                        ENOPROTOOPT); SO_TYPE, SO_ERROR, and
                        SO_REUSEADDR and SO_BROADCAST (set and read,
-                       the daemon's), SO_BINDTODEVICE (set: "eth0"
-                       the underlay, "nebula1" the overlay, ""
-                       none, any other ENODEV; its name, at most
-                       15 bytes, copied in by an arm of its own);
-                       another option ENOPROTOOPT (n2d's)
+                       the daemon's), SO_BINDTODEVICE (set only,
+                       name copied up to 15 bytes). "lo" selects
+                       loopback, "eth0" the wire, "nebula1" the
+                       overlay, "" clears the restriction. UDP sends
+                       and receives use that NIC. Changing it drops
+                       queued datagrams. Unknown or absent device
+                       ENODEV, incompatible local address EADDRNOTAVAIL,
+                       otherwise switching stacks after endpoint
+                       creation EINVAL. Other options give
+                       ENOPROTOOPT (n2d's)
     bind         49    the socket looked up (EBADF, ENOTSOCK), the
                        address copied in (its length an int:
                        negative or over 128 EINVAL; a fault EFAULT),
@@ -1431,7 +1436,8 @@ bodies):
                        daemon's answer (EINVAL bound already,
                        EADDRINUSE, EADDRNOTAVAIL). Which network
                        the address names is netd's rule (doc/
-                       netd.md): a bind to INADDR_ANY with a port is
+                       netd.md). Without a device binding, a bind
+                       to INADDR_ANY with a nonzero port is
                        the overlay's, so with no overlay it is
                        EADDRNOTAVAIL where Linux binds; one to
                        INADDR_ANY port 0 draws a port at the bind,
@@ -1444,7 +1450,7 @@ bodies):
                        before the socket's first send only over the
                        overlay; with no overlay the port is drawn
                        and kept but nothing is received until the
-                       socket's first connect or send, where Linux
+                       first device binding, connect or send, where Linux
                        receives at any time (decided: route.go's
                        rule 3 serves nothing on the unauthenticated
                        underlay for a bind that names no address;
