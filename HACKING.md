@@ -342,6 +342,24 @@ Learned proving the scheduler with lenders beside it (2026-12-05,
   that theorem's facts in its own invariant
   (`whole4_je.lean`, `stw_prog`, which reads `one_place_all`).
 
+- **Inserting instructions into a listing a family names by pc**
+  (2026-12-12, the pick's limit, fifteen instructions into
+  `scheduler/whole4.lean`; 110 modules). Write the map down as a
+  tool and port by it (`scheduler/whole4_shift.py`), then compile
+  module by module in import order and read each failure. What the
+  tool cannot know and compile does not always catch: a number
+  that is another program's pc (a lender's, runqueue3's enqueue's,
+  whole3's: the with-lenders family has two pc spaces in one
+  file); a pc that means "the first after X" and so stays; rank
+  constants and counts that are not pcs; the second number of
+  `a..b` and a number before a full stop (its first version
+  skipped both, in comments only). Put the new instructions where
+  no pc of an older program moves if you can: whole3 took a
+  `choose` in an existing slot and moved nothing. A side
+  invariant that gains a clause breaks every anonymous
+  constructor of it in the family; a new `choose` in a test
+  harness adds a step to every hand-written walk through it.
+
 What cost time:
 
 - A proposed file name that was taken (`whole4_lv.lean`). `ls`
