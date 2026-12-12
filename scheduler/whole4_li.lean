@@ -30,15 +30,15 @@ proves that the mask is not seen:
                    the state word (`lender_off_state`, decided)
     loop_mask      so is a step of the loop at any pc but seven
                    (`loop_off_state`, decided: the state word is
-                   named at 3, 25, 72, 132, 180, 269 and 274 only)
+                   named at 3, 25, 72, 132, 195, 284 and 289 only)
     loop_boot      at 3 the write is to the CPU's own idle thread:
                    the masked store does not change
     loop_wake      at 25 the wake's thread is a worker (5 or more),
                    so the compare-and-swap reads and writes the same
                    under the mask
     loop_live      at the other five (the enqueue's store of
-                   RUNNABLE at 72, 132, 269; the pick's claim at
-                   180; the block at 274) the step is the same under
+                   RUNNABLE at 72, 132, 284; the pick's claim at
+                   195; the block at 289) the step is the same under
                    the mask IF the thread indexed is not an idle
                    thread
 
@@ -187,11 +187,11 @@ theorem lender_off_state :
   decide +kernel
 
 /-- The loop's pcs whose instruction names the state word. -/
-def statePcs : List Nat := [3, 25, 72, 132, 180, 269, 274]
+def statePcs : List Nat := [3, 25, 72, 132, 195, 284, 289]
 
 /-- No other instruction of the loop names it. -/
 theorem loop_off_state :
-    allPcs prog 284 statePcs.contains (fun _ i => offW "state" i) = true := by decide +kernel
+    allPcs prog 299 statePcs.contains (fun _ i => offW "state" i) = true := by decide +kernel
 
 theorem lpath_pc {c : Cpu} (h : LPath c) : lenderPc c.pc = true ∧ c.pc < 150 := by
   unfold LPath at h
@@ -210,7 +210,7 @@ theorem lender_mask (s : Sys m) (j : Fin m) (v : Nat) (hl : LPath (s.cpu j)) :
 theorem loop_mask (s : Sys n) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc ∉ statePcs) :
     step prog (masked s) k v = masked (step prog s k v) := by
   refine step_mask s k v fun ins r h' hr e => ?_
-  by_cases bound : (s.cpu k).pc < 284
+  by_cases bound : (s.cpu k).pc < 299
   · obtain ⟨i, hi, chk⟩ := allPcs_get loop_off_state bound (by simpa using hp)
     rw [hi] at h'; cases h'
     exact absurd e (offW_ref chk hr)
@@ -230,17 +230,17 @@ theorem loop_wake (s : Sys n) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 25)
   simp only [Ref.eval_at, Expr.eval, Idle, Scheduler.Loop.NCPU]
   omega
 
-/-- At the enqueue's store of RUNNABLE (72, 132, 269), the pick's
-claim (180) and the block (274): the same step of the masked store
+/-- At the enqueue's store of RUNNABLE (72, 132, 284), the pick's
+claim (195) and the block (289): the same step of the masked store
 IF the thread is not an idle thread. The hypothesis is the
 induction's to discharge (the header). -/
 theorem loop_live (s : Sys n) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 72 ∨ (s.cpu k).pc = 132 ∨ (s.cpu k).pc = 269 ∨ (s.cpu k).pc = 180 ∨
-      (s.cpu k).pc = 274)
-    (het : (s.cpu k).pc = 72 ∨ (s.cpu k).pc = 132 ∨ (s.cpu k).pc = 269 →
+    (hp : (s.cpu k).pc = 72 ∨ (s.cpu k).pc = 132 ∨ (s.cpu k).pc = 284 ∨ (s.cpu k).pc = 195 ∨
+      (s.cpu k).pc = 289)
+    (het : (s.cpu k).pc = 72 ∨ (s.cpu k).pc = 132 ∨ (s.cpu k).pc = 284 →
       ¬ Idle ((s.cpu k).l "et"))
-    (hnx : (s.cpu k).pc = 180 → ¬ Idle ((s.cpu k).l "next"))
-    (hpv : (s.cpu k).pc = 274 → ¬ Idle ((s.cpu k).l "p")) :
+    (hnx : (s.cpu k).pc = 195 → ¬ Idle ((s.cpu k).l "next"))
+    (hpv : (s.cpu k).pc = 289 → ¬ Idle ((s.cpu k).l "p")) :
     step prog (masked s) k v = masked (step prog s k v) := by
   refine step_mask s k v fun ins r h' hr _ => ?_
   rcases hp with hp | hp | hp | hp | hp
@@ -289,9 +289,9 @@ def BootInv (s : Sys n) : Prop :=
   ∀ k, (((s.cpu k).pc = 2 ∨ (s.cpu k).pc = 3) → (s.cpu k).l "self" = (s.cpu k).id + 1) ∧
        ((s.cpu k).pc = 25 → 5 ≤ (s.cpu k).l "t")
 
-private def bootEdge : List Nat := [28, 216, 1, 2, 24]
+private def bootEdge : List Nat := [28, 231, 1, 2, 24]
 
-private theorem boot_tbl : allPcs prog 284 bootEdge.contains
+private theorem boot_tbl : allPcs prog 299 bootEdge.contains
     (fun p i => i.plain && (i.succs p).all (fun q => q != 2 && q != 3 && q != 25)) = true := by
   decide +kernel
 
@@ -300,7 +300,7 @@ theorem bootInv_step {s : Sys n} (h : BootInv s) (hs : SavedAt s) (k : Fin n) (v
   intro j
   by_cases hj : j = k
   · subst hj
-    by_cases bound : (s.cpu j).pc < 284
+    by_cases bound : (s.cpu j).pc < 299
     · by_cases ex : bootEdge.contains (s.cpu j).pc = true
       · have hk := h j
         simp only [bootEdge, List.contains_iff_mem, List.mem_cons, List.not_mem_nil, or_false] at ex

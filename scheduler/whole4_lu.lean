@@ -51,15 +51,15 @@ half". These are the rest.
 
 ## The windows
 
-`current[k]` is not the thread a CPU holds from the switch (217) to
-its store of `current` (227, 230, 275): there the word still names
+`current[k]` is not the thread a CPU holds from the switch (232) to
+its store of `current` (242, 245, 290): there the word still names
 the thread switched from, which `prev[k]` names too, and the thread
 switched to is in `next[k]`. So `cpuHolds` reads `current[k]` only
-outside 217..227, 229, 230 and 273..275, and reads `prev[k]` and
-`next[k]` inside. Between the block's two stores (273, 274)
-`current[k]` is NONE. From 231 to 236 the CPU holds two threads:
+outside 232..242, 244, 245 and 288..290, and reads `prev[k]` and
+`next[k]` inside. Between the block's two stores (288, 289)
+`current[k]` is NONE. From 246 to 251 the CPU holds two threads:
 the one it now runs (`current[k]`) and the one it is about to
-enqueue (`prev[k]`), which from 232 is also in an enqueue's hand
+enqueue (`prev[k]`), which from 247 is also in an enqueue's hand
 (`enqHand`, its `et`): the one place where two of this file's and
 whole4_lq's hands are the same hand, and P3 says so.
 
@@ -82,7 +82,7 @@ RUNNING:
     WAKING    in some CPU's wake hand, or on the wake lists, or in
               some CPU's enqueue's hand
     RUNNING   held by some CPU, or in some CPU's pick's hand with
-              its claim made (181, 182), or in some CPU's enqueue's
+              its claim made (196, 197), or in some CPU's enqueue's
               hand (a yield's), or one of the two below
 
 scheduler/whole4_lq.lean's S5 says it of a RUNNABLE thread (on a
@@ -90,7 +90,7 @@ list, in a pick's hand or a lender's). So with P5 every thread
 that is not idle and not BLOCKED is in at least one place, and by
 P1 to P3 and S6 in no two, but for the overlaps those name: one
 CPU's wake hand and its enqueue's hand at 35..39 and 95..99; one
-CPU's held thread and its enqueue's hand at 232..236; and an
+CPU's held thread and its enqueue's hand at 247..251; and an
 enqueue's hand with the list it has linked the thread into, from
 the link to the RUNNABLE store.
 
@@ -164,12 +164,12 @@ def wakeHand (c : Cpu) (τ : Nat) : Prop :=
 CPU's pc, a thread the CPU runs or has claimed to run. -/
 def inSlot (g : Store) (c : Cpu) (τ : Nat) : Prop :=
   (g "current" c.id = τ ∧
-      (c.pc ≤ 216 ∨ c.pc = 228 ∨ (231 ≤ c.pc ∧ c.pc ≤ 272) ∨ 276 ≤ c.pc)) ∨
+      (c.pc ≤ 231 ∨ c.pc = 243 ∨ (246 ≤ c.pc ∧ c.pc ≤ 287) ∨ 291 ≤ c.pc)) ∨
   (g "prev" c.id = τ ∧
-      ((217 ≤ c.pc ∧ c.pc ≤ 227) ∨ (229 ≤ c.pc ∧ c.pc ≤ 236) ∨ c.pc = 273 ∨ c.pc = 274)) ∨
+      ((232 ≤ c.pc ∧ c.pc ≤ 242) ∨ (244 ≤ c.pc ∧ c.pc ≤ 251) ∨ c.pc = 288 ∨ c.pc = 289)) ∨
   (g "next" c.id = τ ∧
-      ((217 ≤ c.pc ∧ c.pc ≤ 227) ∨ c.pc = 229 ∨ c.pc = 230 ∨ (273 ≤ c.pc ∧ c.pc ≤ 275))) ∨
-  (c.l "next" = τ ∧ ((148 ≤ c.pc ∧ c.pc ≤ 152) ∨ (183 ≤ c.pc ∧ c.pc ≤ 216)))
+      ((232 ≤ c.pc ∧ c.pc ≤ 242) ∨ c.pc = 244 ∨ c.pc = 245 ∨ (288 ≤ c.pc ∧ c.pc ≤ 290))) ∨
+  (c.l "next" = τ ∧ ((163 ≤ c.pc ∧ c.pc ≤ 167) ∨ (198 ≤ c.pc ∧ c.pc ≤ 231)))
 
 /-- A CPU holds `τ` as a thread it runs or has claimed to run: in
 one of its slots, and neither NONE nor its own idle thread. -/
@@ -205,14 +205,14 @@ def HandApart (x : Joint n m) (Q : Nat → List Nat) (L : Lists n) : Prop :=
 queue's list and not held by the wake lists; held by no other CPU;
 in no pick's or wake's hand, moved by no lender; and in an
 enqueue's hand only of the same CPU, between its yield's choice of
-the thread and that enqueue's entry (232 to 236). -/
+the thread and that enqueue's entry (247 to 251). -/
 def HeldApart (x : Joint n m) (Q : Nat → List Nat) (L : Lists n) : Prop :=
   ∀ k τ, cpuHolds x.p.g (x.p.cpu k) τ →
     (∀ i, τ ∉ Q i) ∧ ¬ onWake x L τ ∧
     (∀ k', cpuHolds x.p.g (x.p.cpu k') τ → k' = k) ∧
     (∀ k', ¬ popHand (x.p.cpu k') τ ∧ ¬ wakeHand (x.p.cpu k') τ) ∧
     (∀ k', enqHand (x.p.cpu k') τ →
-      k' = k ∧ 232 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 236) ∧
+      k' = k ∧ 247 ≤ (x.p.cpu k).pc ∧ (x.p.cpu k).pc ≤ 251) ∧
     ∀ j, ¬ lenderMoving (x.ag j) τ
 
 /-- P4. AN IDLE THREAD IN A CPU'S SLOT IS THAT CPU'S OWN: no CPU
@@ -255,7 +255,7 @@ def Somewhere (x : Joint n m) (L : Lists n) : Prop :=
       (∃ k, wakeHand (x.p.cpu k) τ) ∨ onWake x L τ ∨ ∃ k, enqHand (x.p.cpu k) τ) ∧
     (x.p.g "state" τ = Threads.RUNNING →
       (∃ k, cpuHolds x.p.g (x.p.cpu k) τ) ∨
-      (∃ k, popHand (x.p.cpu k) τ ∧ 181 ≤ (x.p.cpu k).pc) ∨
+      (∃ k, popHand (x.p.cpu k) τ ∧ 196 ≤ (x.p.cpu k).pc) ∨
       (∃ k, enqHand (x.p.cpu k) τ) ∨
       (∃ k, wakeHand (x.p.cpu k) τ ∧ 32 ≤ (x.p.cpu k).pc) ∨ onWake x L τ)
 

@@ -169,14 +169,35 @@ def nrsHere : Ref := Ref.at "need_resched" .cpu
 base is `bs`: the first level below the base at which `t`'s two
 counts differ, or the base. concurrency/lend.lean's `scan` with its
 locals `q`, `b`, `r` named `sq`, `bs`, `p` (`q` is the queue here). -/
-def scan : Stmt := .block (seqs [
-  .assign "sq" (.lit 0),
-  .«while» (.lt (.var "sq") (.var "bs")) (seqs [
-    .load "bk" (backAt (.var "t") (.var "sq")),
-    .load "ln" (lentAt (.var "t") (.var "sq")),
-    .ite (.ne (.var "bk") (.var "ln")) (.seq (.assign "p" (.var "sq")) .ret) .skip,
-    .assign "sq" (.add (.var "sq") (.lit 1))]),
-  .assign "p" (.var "bs")])
+def scanOf (t bs sq bk ln p : String) : Stmt := .block (seqs [
+  .assign sq (.lit 0),
+  .«while» (.lt (.var sq) (.var bs)) (seqs [
+    .load bk (backAt (.var t) (.var sq)),
+    .load ln (lentAt (.var t) (.var sq)),
+    .ite (.ne (.var bk) (.var ln)) (.seq (.assign p (.var sq)) .ret) .skip,
+    .assign sq (.add (.var sq) (.lit 1))]),
+  .assign p (.var bs)])
+
+def scan : Stmt := scanOf "t" "bs" "sq" "bk" "ln" "p"
+
+/-- `lw = sched_pick_limit(cur, idl, st)`: the worst level a pass
+may pick at, of the thread `cur` it would take the CPU from (Linear
+PEB-726). A thread that stays runnable (the pass was entered with
+SCHED_YIELD: a preemption or a yield) and is not the idle thread
+`idl` gives the CPU up only to its own level or a better one: the
+limit is its level NOW, by its base and its lending counts, the
+scan the enqueue makes of it after the switch. A thread that
+blocks, and the idle thread, give it to any: NPRIO - 1. Read with no
+lock, preemption off; scheduler/INVARIANTS.md, "Preemption is
+bounded", has what a stale answer costs. Not in this module's test:
+the loop's program has it (scheduler/whole4.lean), and this
+module's test chooses `lw` freely. -/
+def limit : Stmt := seqs [
+  .assign "lw" (.sub (.sym "NPRIO" NPRIO) (.lit 1)),
+  .ite (.and (.ne (.var "cur") (.var "idl")) (.eq (.var "st") (.sym "SCHED_YIELD" 1)))
+    (seqs [.load "lbs" (prioOf (.var "cur")),
+           .call "lw = lend_epri(cur, lbs)" (scanOf "cur" "lbs" "lsq" "lbk" "lln" "lw")])
+    .skip]
 
 /-- `runqueue_insert(q, t, p)`: append `t` to level `p` of queue `q`.
 Lock held; `t` on no list. `qof[t]` is the caller's: it names `q`
@@ -194,12 +215,16 @@ def insert : Stmt := seqs [
   .store (qtailAt (.var "i")) (.var "t"),
   .store (qlvOf (.var "t")) (.var "p")]
 
-/-- `t = runqueue_take(q)`: pop the head of the lowest non-empty level
-of queue `q` into `t`, or 0. Lock held. -/
+/-- `t = runqueue_take(q, lw)`: pop into `t` the head of the best
+level of queue `q` that is not empty among the levels 0 to `lw`, or
+0 if those are all empty. Lock held. `lw` is the worst level the
+caller will take (Linear PEB-726): NPRIO - 1 for no limit. The scan
+never leaves the queue's four levels, whatever `lw` holds, and it
+always looks at level 0. -/
 def take : Stmt := seqs [
   .assign "p" (.lit 0),
   .assign "t" cNONE,
-  .«while» (.lt (.var "p") (.lit NPRIO))
+  .«while» (.and (.lt (.var "p") (.lit NPRIO)) (.lt (.var "p") (.add (.var "lw") (.lit 1))))
     (seqs [.assign "i" (idx (.var "q") (.var "p")),
            .load "t" (qheadAt (.var "i")),
            .ite (.ne (.var "t") cNONE)
@@ -239,10 +264,11 @@ def enqueue : Stmt := seqs [
   .store (stateOf (.var "t")) (.lit RUNNABLE),
   .call "corelock_release(RQ_LOCK(q))" release]
 
-/-- `sched_pick(q)`: take from queue `q` and claim, under its lock. -/
+/-- `sched_pick(q, lw)`: take from queue `q`, no worse a level than
+`lw`, and claim, under its lock. -/
 def pick : Stmt := seqs [
   .call "corelock_acquire(RQ_LOCK(q))" acquire,
-  .call "t = runqueue_take(q)" take,
+  .call "t = runqueue_take(q, lw)" take,
   .ite (.ne (.var "t") cNONE)
     (.cas "old" (stateOf (.var "t")) (.lit RUNNABLE) (.lit RUNNING))
     .skip,
@@ -375,17 +401,20 @@ def test : Stmt :=
     -- mode 1: enqueue t on some queue
     .ite (.eq (.var "mode") (.lit 1))
       (seqs [.choose "q" (.lit NQUEUES), enqueue])
-      .skip])
+      .skip,
+    -- the worst level the next pick will take: any (the loop's is
+    -- `limit`'s, of the thread it would take the CPU from)
+    .choose "lw" (.lit NPRIO)])
 
 def prog : List Instr := compile test 0
 
 set_option maxRecDepth 16000 in
-theorem prog_length : prog.length = 190 := by decide
+theorem prog_length : prog.length = 191 := by decide
 
 set_option maxRecDepth 16000 in
 theorem prog_eq : prog =
     [
-      .br .tt 190,   -- 0
+      .br .tt 191,   -- 0
       .choose "op" (.lit 3),   -- 1
       .br (.eq (.var "op") (.lit 2)) 7,   -- 2
       .choose "t" (.lit 64),   -- 3
@@ -413,7 +442,7 @@ theorem prog_eq : prog =
       .jmp 22,   -- 25
       .assign "p" (.lit 0),   -- 26
       .assign "t" (.sym "THREAD_NONE" 0),   -- 27
-      .br (.lt (.var "p") (.lit 4)) 37,   -- 28
+      .br (.and (.lt (.var "p") (.lit 4)) (.lt (.var "p") (.add (.var "lw") (.lit 1)))) 37,   -- 28
       .assign "i" (.add (.mul (.var "q") (.lit 4)) (.var "p")),   -- 29
       .load "t" (Ref.at "qhead" (.var "i")),   -- 30
       .br (.ne (.var "t") (.sym "THREAD_NONE" 0)) 35,   -- 31
@@ -574,8 +603,10 @@ theorem prog_eq : prog =
       .fetchAdd "_" (Ref.at "lk_owner" (.var "q")) (.lit 1),   -- 186
       .prim "preempt_enable",   -- 187
       .jmp 189,   -- 188
-      .jmp 0   -- 189
+      .choose "lw" (.lit 4),   -- 189
+      .jmp 0   -- 190
     ] := by
   decide
 
 end Scheduler.RunQueue3
+

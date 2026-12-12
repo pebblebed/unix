@@ -71,7 +71,23 @@ void sched_enqueue_home(struct thread *t)
     if (nb > c->qback_hw)
         c->qback_hw = nb;
     __atomic_store_n(&t->qback, 0, __ATOMIC_RELEASE);
+    /* A thread still RUNNING here is the one a pass switched away
+     * from with SCHED_YIELD (loop.c, sched_finish): it stays
+     * runnable, and c->current is already the thread the pass
+     * picked. A drained or new thread is WAKING. */
+    uint64_t yielded = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == THREAD_RUNNING;
     sched_enqueue_lent(home_queue(t), t);
+    /* The judge's count (Linear PEB-726; MEM_GETSCHED, the boot's
+     * case "selftest=wakepass"): the pass handed the CPU to a thread
+     * popped from a worse level's list than the one the outgoing
+     * thread has just been linked on. TRUSTED, read: two loads of
+     * qlv, a word the link alone stores (runqueue3.c); the picked
+     * thread is this CPU's and on no list, the outgoing one may
+     * already be another CPU's, and a count that is off by such a
+     * race is a count, not a state. */
+    if (yielded != 0 && __atomic_load_n(&c->current->qlv, __ATOMIC_RELAXED) >
+                            __atomic_load_n(&t->qlv, __ATOMIC_RELAXED))
+        c->worse_picks++;
 }
 
 /* Per CPU, once, before this CPU takes interrupts. The boot context
@@ -338,6 +354,13 @@ struct thread *thread_create_try(const char *name, void (*entry)(void *), void *
 
 struct thread *thread_create_pinned(const char *name, void (*entry)(void *), void *arg, uint64_t prio)
 {
+    /* A pinned thread is of the best level, but in the exercise boots
+     * that pin below it on purpose (sched.h, sched_pins_below_top;
+     * Linear PEB-726). TRUSTED, read; a panic before a state nobody
+     * has read: a pinned thread at a worse level is served before a
+     * better stealable one the tick asked the pass for. */
+    if (prio != 0 && __atomic_load_n(&sched_pins_below_top, __ATOMIC_RELAXED) == 0)
+        panic("pinned thread \"%s\" at level %lu: a pinned thread is of level 0", name, prio);
     return thread_create_here(name, entry, arg, prio, 1);
 }
 
@@ -520,12 +543,21 @@ uint64_t sched_qback_hw(void)
 
 uint64_t sched_look_off;
 uint64_t sched_loans_by_hand;
+uint64_t sched_pins_below_top;
 
 uint64_t sched_look_sends(void)
 {
     uint64_t n = 0;
     for (uint64_t i = 0; i < MAX_CPUS; i++)
         n += __atomic_load_n(&ccb[i].look_sends, __ATOMIC_RELAXED);
+    return n;
+}
+
+uint64_t sched_worse_picks(void)
+{
+    uint64_t n = 0;
+    for (uint64_t i = 0; i < MAX_CPUS; i++)
+        n += __atomic_load_n(&ccb[i].worse_picks, __ATOMIC_RELAXED);
     return n;
 }
 

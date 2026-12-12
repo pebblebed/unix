@@ -43,9 +43,11 @@ uint64_t mem_write(const uint8_t *buf, uint64_t n);
  * level queued on the CPU than the level of the thread running
  * there, and word 2 those that found the running thread's slice
  * spent, nothing of its level or better queued and a worse level
- * queued, so that it ran on (scheduler/sched.c, sched_tick). A test
- * reads them before and after a stretch of its own. Read-only.
- * PEB-1137. */
+ * queued, so that it ran on (scheduler/sched.c, sched_tick); word 3
+ * the passes of the scheduler that switched from a thread that
+ * stays runnable to a thread of a worse level (sched_enqueue_home;
+ * PEB-726). A test reads them before and after a stretch of its
+ * own. Read-only. PEB-1137. */
 #define MEM_GETSCHED     0x89fa
-#define MEM_SCHED_WORDS  3
+#define MEM_SCHED_WORDS  4
 uint64_t mem_ioctl_len(uint64_t req);

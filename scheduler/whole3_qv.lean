@@ -48,6 +48,19 @@ inside the section of its own queue (whole3_ql's `AStep.qh`), and a
 CPU and an agent are never inside sections of one queue (`QI.excl`).
 So the scan of the queue's round still does not come back empty-handed
 while the queue has a head.
+
+## Of the loop before, with no limit (Linear PEB-726)
+
+Since the pick is limited by level this module's theorems are of
+scheduler/whole3.lean's loop under ONE MORE CLAUSE of the schedule's
+discipline: the limit that loop chooses at its pick (pc 137, `choose
+lw`) is the last level, 3 (scheduler/root_live3.lean, `sched`;
+whole3_qv.lean's for the system with requeues). That clause is what
+makes whole3 the old loop, whose pick scans every level; the
+statements are word for word what they were. The kernel's loop is
+scheduler/whole4.lean's, which computes the limit from its running
+thread; its theorems are root_live4.lean's, whole4_prio.lean's and
+the whole4_j family's, and nothing here is of it.
 -/
 
 set_option warningAsError true
@@ -64,18 +77,28 @@ variable {x y : Joint n m} {a : Sys n} {Q : Nat → List Nat} {L : Lists n}
 /-! ## The discipline -/
 
 /-- The tick, and an online count of at least 1, of the joined
-system. -/
+system; and scheduler/root_live3.lean's clause since the pick is
+limited by level (Linear PEB-726): the limit this program chooses
+(pc 137) is the last level, so its pick scans every level. -/
 def sched (TS : Nat) : Actors.Pace (Joint n m) (Actor n m) (Clock n) where
   ok c x b v := (tick TS : Actors.Pace (Joint n m) (Actor n m) (Clock n)).ok c x b v ∧
-    (∀ k, b = .inl k → (x.p.cpu k).pc = 118 → 1 ≤ v ∧ v < 5)
+    (∀ k, b = .inl k → (x.p.cpu k).pc = 118 → 1 ≤ v ∧ v < 5) ∧
+    (∀ k, b = .inl k → (x.p.cpu k).pc = 137 → v = 3)
   next := (tick TS : Actors.Pace (Joint n m) (Actor n m) (Clock n)).next
 
 /-- The discipline stops no CPU and no agent. -/
 theorem sched_total (TS : Nat) (c : Clock n) (x : Joint n m) (b : Actor n m) :
     ∃ v c', (sched TS : Actors.Pace (Joint n m) (Actor n m) (Clock n)).ok c x b v ∧
       (sched TS : Actors.Pace (Joint n m) (Actor n m) (Clock n)).next c x b v c' :=
-  ⟨2, fun d => c d + 1, ⟨fun _ _ _ _ => by decide, fun _ _ _ => by decide⟩,
-    fun d => Or.inr ⟨Nat.le_succ _, fun _ => Nat.lt_succ_self _⟩⟩
+  by
+  by_cases hp : ∃ k, b = .inl k ∧ (x.p.cpu k).pc = 137
+  · obtain ⟨k, rfl, hk⟩ := hp
+    exact ⟨3, fun d => c d + 1,
+      ⟨fun _ _ _ _ => by decide, fun k' e h => by cases e; omega, fun _ _ _ => rfl⟩,
+      fun d => Or.inr ⟨Nat.le_succ _, fun _ => Nat.lt_succ_self _⟩⟩
+  · exact ⟨2, fun d => c d + 1,
+      ⟨fun _ _ _ _ => by decide, fun _ _ _ => by decide, fun k e h => absurd ⟨k, e, h⟩ hp⟩,
+      fun d => Or.inr ⟨Nat.le_succ _, fun _ => Nat.lt_succ_self _⟩⟩
 
 /-- A run this discipline allows is one the tick's allows, so
 scheduler/whole3_qt.lean's theorems hold of it. -/
@@ -223,7 +246,56 @@ theorem pick_reach (hn : n ≤ Scheduler.Loop.NCPU) {TS : Nat} {c0 c : Clock n}
       show PickOK ((step prog x.p j v).cpu k)
       by_cases hjk : k = j
       · subst hjk
-        exact pick_step hG k v (pc_lt hn hr.reach k) (me_reach hn hr.reach k) (hok.2 k rfl) ih
+        exact pick_step hG k v (pc_lt hn hr.reach k) (me_reach hn hr.reach k) (hok.2.1 k rfl) ih
+      · rw [step_cpu_other prog x.p j k v hjk]; exact ih
+    | inr j => rw [(agent_step hq j v).cpu]; exact ih
+
+/-- root_live3's `lw_step`, of this system's `Good`. -/
+theorem lw_step {Q : Nat → List Nat} {L : Lists n} (hG : Good ag s Q L) (k : Fin n) (v : Nat)
+    (hlt : (s.cpu k).pc < 249) (hv : (s.cpu k).pc = 137 → v = 3) (h : Lw3 (s.cpu k)) :
+    Lw3 ((step prog s k v).cpu k) := by
+  rcases coverLw _ hlt with hm | hp | hp | hp
+  · obtain ⟨ins, hins, hchk⟩ := allAt_mem tblLw hm
+    simp only [chkLw, Bool.and_eq_true] at hchk
+    have hsw : ∀ a b, ins ≠ Instr.switch a b := fun a b e => by
+      have := hchk.1; rw [e] at this; simp [Instr.plain] at this
+    have hpc := step_pc_succs (v := v) hins hchk.1
+    by_cases hin : 138 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 154
+    · have hd := hchk.2
+      simp only [hin, and_self, ↓reduceIte, bne_iff_ne, ne_eq] at hd
+      intro _
+      rw [step_keeps_local prog s k v hins hsw hd]
+      exact h (by omega)
+    · have hd := hchk.2
+      simp only [hin, ↓reduceIte, List.all_eq_true, Bool.not_eq_true', Bool.and_eq_false_iff,
+        decide_eq_false_iff_not] at hd
+      have := hd _ hpc
+      intro hh; omega
+  · have hv3 := hv hp
+    subst hv3
+    step_simp hp prog_eq with [progL]
+    intro _
+    simp [upd_apply]
+  · have : ((step prog s k v).cpu k).pc = 29 := by
+      step_simp hp prog_eq with [progL]; simp [upd_apply, hp]
+    intro hh; omega
+  · have := hG.land k v hp
+    intro hh; omega
+
+/-- The limit is the last level, on every schedule the discipline
+allows. -/
+theorem lw_reach (hn : n ≤ Scheduler.Loop.NCPU) {TS : Nat} {c0 c : Clock n}
+    (h : Actors.PReach jstep (sched TS) c0 (jinit n m) c x) (k : Fin n) : Lw3 (x.p.cpu k) := by
+  induction h with
+  | refl => intro hh; simp [jinit, init] at hh
+  | @next c c' x b v hr hok _ ih =>
+    obtain ⟨a, Q, L, hq, hG⟩ := good_reach hn hr.reach
+    cases b with
+    | inl j =>
+      show Lw3 ((step prog x.p j v).cpu k)
+      by_cases hjk : k = j
+      · subst hjk
+        exact lw_step hG k v (pc_lt hn hr.reach k) (hok.2.2 k rfl) ih
       · rw [step_cpu_other prog x.p j k v hjk]; exact ih
     | inr j => rw [(agent_step hq j v).cpu]; exact ih
 
@@ -272,26 +344,41 @@ theorem scan_own {Q : Nat → List Nat} {L : Lists n} (hG : Good ag s Q L) (k : 
     · have h0 := h.p0 hp   -- 137
       step_simp hp prog_eq with [progL]
       exact ⟨fun j _ hj => by simp [low, hp, upd_apply, h0] at hj, fun h1 => by simp [hp] at h1⟩
-    · have hs := hq.scan (Or.inl hp)   -- 138
+    · have hs := hq.scan (Or.inr (Or.inl hp))   -- 138
       have he := h.emp
       simp [low, hp] at he
       by_cases hc : (s.cpu k).l "pp" < 4
-      · have hn0 : (s.cpu k).l "next" = 0 := by
-          rcases hs with h1 | h1
-          · exact h1
-          · have := h1.2.1; omega
+      · by_cases hw : (s.cpu k).l "pp" < (s.cpu k).l "lw" + 1
+        · -- on: nothing found yet, or the scan's first test
+          step_simp hp prog_eq with [progL]
+          refine ⟨fun j hj4 hjl => ?_, ?_⟩
+          · simp [low, hp, upd_apply, hc, hw] at hjl ⊢
+            have hpp : (s.cpu k).l "pp" ≠ 0 := by omega
+            have hn0 : (s.cpu k).l "next" = 0 := by
+              rcases hs with (h1 | h1) | h1
+              · exact h1
+              · have := h1.2.1; omega
+              · exact absurd h1.2 hpp
+            have := he j hj4; simp [hpp, hn0] at this; exact this hjl
+          · simp [upd_apply, hp, hc, hw]
+        · -- out at the limit: the levels read are those up to it
+          have hpp : (s.cpu k).l "pp" ≠ 0 := by omega
+          step_simp hp prog_eq with [progL]
+          refine ⟨fun j hj4 hjl => ?_, ?_⟩
+          · simp [low, hp, upd_apply, hc, hw] at hjl ⊢
+            have := he j hj4
+            by_cases hn0 : (s.cpu k).l "next" = 0
+            · simp [hpp, hn0] at this hjl; exact this (by omega)
+            · simp [hpp, hn0] at this hjl; exact this hjl
+          · simp [upd_apply, hp, hc, hw]
+      · have hpp : (s.cpu k).l "pp" ≠ 0 := by omega
         step_simp hp prog_eq with [progL]
-        refine ⟨fun j hj4 hjl => ?_, ?_⟩
-        · simp [low, hp, upd_apply, hc] at hjl ⊢
-          have := he j hj4; simp [hn0] at this; exact this hjl
-        · simp [upd_apply, hp, hc]
-      · step_simp hp prog_eq with [progL]
         refine ⟨fun j hj4 hjl => ?_, ?_⟩
         · simp [low, hp, upd_apply, hc] at hjl ⊢
           have := he j hj4
           by_cases hn0 : (s.cpu k).l "next" = 0
-          · simp [hn0] at this; exact this (by omega)
-          · simp [hn0] at this hjl; exact this hjl
+          · simp [hpp, hn0] at this hjl; exact this (by omega)
+          · simp [hpp, hn0] at this hjl; exact this hjl
         · simp [upd_apply, hp, hc]
     · sc2_k hp   -- 139
     · sc2_k hp   -- 140
@@ -318,16 +405,23 @@ theorem scan_own {Q : Nat → List Nat} {L : Lists n} (hG : Good ag s Q L) (k : 
       sc2_k hp
     · have h1 := hq.nz (Or.inr (Or.inr (Or.inl hp)))   -- 144
       sc2_k hp
-    · have h1 := hq.z (Or.inr hp)   -- 145
+    · have h1 := hq.z hp   -- 145
       sc2_k hp
-    · sc2_k hp   -- 146
+    · have he := h.emp   -- 146
+      simp [low, hp] at he
+      step_simp hp prog_eq with [progL]
+      refine ⟨fun j hj4 hjl => ?_, ?_⟩
+      · simp [low, hp, upd_apply] at hjl ⊢
+        refine he j hj4 ?_
+        by_cases h0 : (s.cpu k).l "pp" = 0 <;> simp [h0] at hjl <;> exact hjl
+      · simp [upd_apply, hp]
     · have he := h.emp   -- 147
       simp [low, hp] at he
       by_cases hc : (s.cpu k).l "next" = 0
       · step_simp hp prog_eq with [progL]
         refine ⟨fun j hj4 hjl => ?_, ?_⟩
         · simp [low, hp, upd_apply, hc] at hjl ⊢
-          have := he j hj4; simp [hc] at this; exact this hj4
+          have := he j hj4; simp [hc] at this; exact this (by omega)
         · simp [upd_apply, hp, hc]
       · step_simp hp prog_eq with [progL]
         refine ⟨fun j hj4 hjl => ?_, ?_⟩
@@ -428,6 +522,7 @@ the claim: the round is not skipped (two rounds at least), and its
 scan, under the queue's lock, does not come back empty-handed. -/
 theorem will_step {Q : Nat → List Nat} (hJ : JQF s Q (srcOf ag)) (d : Fin n) (v : Nat) (pin : Bool)
     (hid : (s.cpu d).id = d.val) (hpk : PickOK (s.cpu d)) (hsc : ScanOK s.g (s.cpu d))
+    (hlw : Lw3 (s.cpu d))
     (hB : Busy (qOf d pin) s) (hA : willClaim pin (s.cpu d)) :
     ((s.cpu d).pc = 156 ∧ Claimed d (step prog s d v)) ∨
       willClaim pin ((step prog s d v).cpu d) := by
@@ -480,12 +575,12 @@ theorem will_step {Q : Nat → List Nat} (hJ : JQF s Q (srcOf ag)) (d : Fin n) (
     · omega
     · by_cases hc : (s.cpu d).l "next" = 0   -- 155
       · -- the scan found nothing: then this was not the queue's round
-        have hemp := hsc.emp
-        simp [low, hp, hc] at hemp
+        have hl := hlw (by omega)
+        have hlow : low (s.cpu d) = 4 := by simp [low, hp, hc, hl]
         have hnq : (s.cpu d).l "q" ≠ qOf d pin := fun e => by
           obtain ⟨j, hj, hne⟩ := hB
           rw [← e] at hne
-          exact hne (hemp j hj)
+          exact hne (hsc.emp j hj (by rw [hlow]; exact hj))
         have hq0 := hpk.q0 (by omega)
         have hq1 := hpk.q1 (Or.inl (by omega))
         have hpin : pin = false ∧ (s.cpu d).l "rnd" = 0 := by
@@ -652,7 +747,8 @@ theorem lmeas_step (hn : n ≤ Scheduler.Loop.NCPU) {TS : Nat} {c0 c c' : Clock 
         by_cases hbd : b = .inl d
         · subst hbd
           rcases will_step hG.jq d v pin (id_reach hn hR d)
-              (pick_reach hn hr d) (scan_reach hn hR d) hB hA with ⟨h144, hc⟩ | hw
+              (pick_reach hn hr d) (scan_reach hn hR d) (lw_reach hn hr d) hB hA with
+              ⟨h144, hc⟩ | hw
           · exact Or.inl ⟨rfl, h144, hc⟩
           · exact Or.inr hw
         · rw [hsame hbd]; exact Or.inr hA

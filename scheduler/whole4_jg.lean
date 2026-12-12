@@ -80,9 +80,9 @@ theorem lockPartE_out {E : Nat} {c : Cpu} (h : ¬ inTenure c.pc) : lockPartE K s
 theorem lockPartE_zero (c : Cpu) : lockPartE K s 0 c = lockPart K s c := by
   simp [lockPartE, lockPart]
 
-private def secStays : List Nat := [73, 133, 182, 270]
+private def secStays : List Nat := [73, 133, 197, 285]
 
-private theorem sec_tbl : allPcs prog 284 (fun p => !decide (inSec p) || secStays.contains p)
+private theorem sec_tbl : allPcs prog 299 (fun p => !decide (inSec p) || secStays.contains p)
     (fun p i => i.plain && (i.succs p).all (fun q => decide (inSec q))) = true := by
   decide +kernel
 
@@ -113,7 +113,7 @@ theorem wait_le_of (hK : K.OK) (F : PassFacts s) (d : Fin n) :
 
 theorem served_step_of (F : PassFacts s) (k : Fin n) (v : Nat) {q : Nat}
     (held : HoldsTicket (s.cpu k) q (s.g "lk_owner" q))
-    (hnr : (s.cpu k).pc ≠ 73 ∧ (s.cpu k).pc ≠ 133 ∧ (s.cpu k).pc ≠ 182 ∧ (s.cpu k).pc ≠ 270) :
+    (hnr : (s.cpu k).pc ≠ 73 ∧ (s.cpu k).pc ≠ 133 ∧ (s.cpu k).pc ≠ 197 ∧ (s.cpu k).pc ≠ 285) :
     HoldsTicket ((step prog s k v).cpu k) q ((step prog s k v).g "lk_owner" q) ∧
     ownerCost K ((step prog s k v).cpu k) + 1 + charge K (s.cpu k) ≤ ownerCost K (s.cpu k) := by
   have hown := owner_keep (s := s) k v q hnr
@@ -123,7 +123,7 @@ theorem served_step_of (F : PassFacts s) (k : Fin n) (v : Nat) {q : Nat}
   refine ⟨by rw [hown]; exact hkeep, ?_⟩
   unfold ownerCost
   by_cases hs : inSec (s.cpu k).pc
-  · have hlt : (s.cpu k).pc < 284 := by unfold inSec at hs; omega
+  · have hlt : (s.cpu k).pc < 299 := by unfold inSec at hs; omega
     obtain ⟨i, hi, chk⟩ := allPcs_get sec_tbl hlt (by
       simp [hs, secStays]; omega)
     simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at chk
@@ -132,8 +132,8 @@ theorem served_step_of (F : PassFacts s) (k : Fin n) (v : Nat) {q : Nat}
     simp only [hs, hs', ite_true]
     omega
   · rw [charge_poll ht hs]
-    by_cases hc : ((s.cpu k).pc = 43 ∨ (s.cpu k).pc = 103 ∨ (s.cpu k).pc = 240) ∧
-        (s.cpu k).l "es" = (s.cpu k).l "ek" ∨ ((s.cpu k).pc = 156 ∧
+    by_cases hc : ((s.cpu k).pc = 43 ∨ (s.cpu k).pc = 103 ∨ (s.cpu k).pc = 255) ∧
+        (s.cpu k).l "es" = (s.cpu k).l "ek" ∨ ((s.cpu k).pc = 171 ∧
         (s.cpu k).l "ps" = (s.cpu k).l "pk")
     · have hs' : inSec ((step prog s k v).cpu k).pc := by
         rcases hc with ⟨hp | hp | hp, he⟩ | ⟨hp, he⟩
@@ -169,8 +169,8 @@ theorem lockPart_other_gen (hK : K.OK) (F : PassFacts s) (d k : Fin n) (hkd : k 
     simp only [lockPartE, ht, hs, hown, ite_true, ite_false]
     exact ⟨Nat.le_refl _, fun _ h => absurd rfl h⟩
   · have hb := held_bounds_of F.safe hd
-    by_cases hrel : (s.cpu k).pc = 73 ∨ (s.cpu k).pc = 133 ∨ (s.cpu k).pc = 182 ∨
-        (s.cpu k).pc = 270
+    by_cases hrel : (s.cpu k).pc = 73 ∨ (s.cpu k).pc = 133 ∨ (s.cpu k).pc = 197 ∨
+        (s.cpu k).pc = 285
     · -- a release
       have hsk : inSec (s.cpu k).pc := by unfold inSec; omega
       have htk : inTenure (s.cpu k).pc := by unfold inTenure; omega
@@ -266,8 +266,8 @@ theorem lockPart_other_gen (hK : K.OK) (F : PassFacts s) (d k : Fin n) (hkd : k 
         refine ⟨by omega, fun _ _ h => ?_⟩
         exact absurd ((holds_tenure.1 h).2.1) (fun e' => hq e'.symm)
     · -- no release: the owner word stands
-      have hnr : (s.cpu k).pc ≠ 73 ∧ (s.cpu k).pc ≠ 133 ∧ (s.cpu k).pc ≠ 182 ∧
-          (s.cpu k).pc ≠ 270 := by omega
+      have hnr : (s.cpu k).pc ≠ 73 ∧ (s.cpu k).pc ≠ 133 ∧ (s.cpu k).pc ≠ 197 ∧
+          (s.cpu k).pc ≠ 285 := by omega
       have hown := owner_keep (s := s) k v (lq (s.cpu d)) hnr
       have e : (step prog s k v).g "lk_owner" (lq (s.cpu d)) ≠ ltk (s.cpu d) := by
         rw [hown]; exact hs

@@ -30,7 +30,6 @@ defaultTargets = [
   "thread_life_gen",
   "thread_alloc_gen",
   "wakebatch_gen",
-  "runqueue_gen",
   "runqueue3_gen",
   "sleepq_gen",
   "loop_gen",
@@ -472,7 +471,6 @@ roots = [
   "scheduler.runqueue3_tso",
   "scheduler.runqueue3_w",
   "scheduler.runqueue3_zero",
-  "scheduler.runqueue_gen",
   "scheduler.sleepq",
   "scheduler.sleepq_cap",
   "scheduler.sleepq_same",
@@ -550,6 +548,7 @@ roots = [
   "scheduler.whole4_checked",
   "scheduler.whole4_r",
   "scheduler.whole4_thm",
+  "scheduler.whole4_limit",
   "scheduler.whole4_live",
   "scheduler.whole4_fair",
   "scheduler.whole4_pass",
@@ -902,11 +901,6 @@ root = "threads.thread_alloc_gen"
 name = "wakebatch_gen"
 srcDir = "."
 root = "scheduler.wakebatch_gen"
-
-[[lean_exe]]
-name = "runqueue_gen"
-srcDir = "."
-root = "scheduler.runqueue_gen"
 
 [[lean_exe]]
 name = "runqueue3_gen"

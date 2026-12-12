@@ -355,8 +355,8 @@ theorem at_333 : prog[333]? = some (.prim "pause") := by rw [prog_eq]; rfl
 theorem at_334 : prog[334]? = some (.load "ps" (Ref.at "lk_owner" (.var "q"))) := by rw [prog_eq]; rfl
 theorem at_335 : prog[335]? = some (.jmp 332) := by rw [prog_eq]; rfl
 theorem at_336 : prog[336]? = some (.assign "pp" (.lit 0)) := by rw [prog_eq]; rfl
-theorem at_337 : prog[337]? = some (.assign "next" (.sym "THREAD_NONE" 0)) := by rw [prog_eq]; rfl
-theorem at_338 : prog[338]? = some (.br (.lt (.var "pp") (.lit 4)) 347) := by rw [prog_eq]; rfl
+theorem at_337 : prog[337]? = some (.choose "lw" (.lit 4)) := by rw [prog_eq]; rfl
+theorem at_338 : prog[338]? = some (.br (.and (.lt (.var "pp") (.lit 4)) (.lt (.var "pp") (.add (.var "lw") (.lit 1)))) 347) := by rw [prog_eq]; rfl
 theorem at_339 : prog[339]? = some (.assign "pi" (.add (.mul (.var "q") (.lit 4)) (.var "pp"))) := by rw [prog_eq]; rfl
 theorem at_340 : prog[340]? = some (.load "next" (Ref.at "qhead" (.var "pi"))) := by rw [prog_eq]; rfl
 theorem at_341 : prog[341]? = some (.br (.ne (.var "next") (.sym "THREAD_NONE" 0)) 345) := by rw [prog_eq]; rfl

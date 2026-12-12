@@ -570,12 +570,15 @@ bodies):
                        given the zero frame by a first read, and
                        the flush cross-calls run for user memory
                        (PLAN.md, m5b); and MEM_GETSCHED 0x89fa,
-                       three words: the ticks since boot, every
+                       four words: the ticks since boot, every
                        CPU's together, those that found a thread
                        of a better level queued on the CPU than
-                       the one running, and those at which a
-                       thread ran on past its slice over a worse
-                       level (PEB-1137)
+                       the one running, those at which a thread
+                       ran on past its slice over a worse level
+                       (PEB-1137), and the scheduler's passes
+                       that took a CPU from a thread that stays
+                       runnable for one of a worse level
+                       (PEB-726)
     writev        20   descriptors as write; at most WRITEV_IOV_MAX
                        iovecs, else EINVAL; a vector outside the
                        user half is EFAULT;
@@ -600,7 +603,15 @@ bodies):
                        end, but another writer's bytes may come
                        between two of them, where Linux's writev
                        is one write
-    sched_yield   24
+    sched_yield   24   gives the CPU to a queued thread of the
+                       caller's priority level or a better one,
+                       and returns at once if there is none: a
+                       thread of a worse level is not run by a
+                       yield (strict priority; Linear PEB-726,
+                       scheduler/INVARIANTS.md, "Liveness").
+                       Linux's SCHED_OTHER yield has no such
+                       line to draw; a program that yields to
+                       let a nicer process run will spin here
     madvise       28   MADV_NORMAL, DONTNEED and FREE accepted;
                        DONTNEED gives a mapped page's contents and
                        its frame up, so it reads zero after with

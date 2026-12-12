@@ -114,7 +114,7 @@ theorem jpriority {x : Joint n m} (h : JReach x) : PriorityInv x.p := by
   induction h with
   | init =>
     have base : 0 < RunQueue3.NPRIO := by decide
-    exact ⟨fun _ => base, fun _ => ⟨base, base⟩, fun _ => ⟨base, base⟩⟩
+    exact ⟨fun _ => base, fun _ => ⟨⟨base, base⟩, base⟩, fun _ => ⟨⟨base, base⟩, base⟩⟩
   | @step x0 y0 hr hs ih =>
     cases hs with
     | prog k v => exact priorityInv_step _ k v ih

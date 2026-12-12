@@ -25,11 +25,11 @@ says so there and scheduler/INVARIANTS.md cites that file.
     in an enqueue      a CPU of the loop inside one of its three
                        enqueues with the thread in `et`: from the
                        choice of the thread to its RUNNABLE store
-                       (`enqHand`; sites 35..72, 95..132, 232..269,
+                       (`enqHand`; sites 35..72, 95..132, 247..284,
                        each from the pc after `et` is set)
     popped             a CPU of the loop that has unlinked the head
                        in its pick and not yet released (`popHand`,
-                       174..182, the thread in `next`)
+                       189..197, the thread in `next`)
     moved              a lender between its unlink and its link
                        (`lenderMoving`, RunQueue3.moving on its path)
 
@@ -51,8 +51,8 @@ party under the queue's lock is between two of its stores:
     `unlinkedAt`   `qof` names the queue and the thread is not on
                    the list the words name: the enqueue from its
                    exchange to its store of `qlv` (48..71, 108..131,
-                   245..268); the pick from its unlink to its clear
-                   of `qof` (174..177); the lender from its unlink
+                   260..283); the pick from its unlink to its clear
+                   of `qof` (189..192); the lender from its unlink
                    to its store of `qlv` (119..136 but 120)
 
 These are scheduler/runqueue3_inv.lean's `linking` and `unlinked`
@@ -68,12 +68,12 @@ S1 says of them what runqueue3's `QOK` says (its `tail` and
     `tailStaleAt`  list `i`'s tail word is behind its chain: an
                    enqueue between its store of the head or of the
                    link and its store of the tail (66 and 70, and
-                   their twins 126, 130, 263, 267; the list in
+                   their twins 126, 130, 278, 282; the list in
                    `ei`); the lender's 131, 135, 122, and 119 and
                    121 when it has removed the last thread
     `prevStaleAt`  `qprev[b]` is behind: the pick has stored the new
-                   head `nx` and not yet cleared its `qprev` (174,
-                   175); the lender's 119, 121, 124
+                   head `nx` and not yet cleared its `qprev` (189,
+                   190); the lender's 119, 121, 124
 
 Of an EMPTY list neither says anything of `qtail`, and nor does
 `QOK`: the pick that empties a list leaves the tail word as it was,
@@ -81,16 +81,16 @@ and every reader of `qtail` has first read a head that is not NONE.
 
 ## Changed after it was first written (5 December 2026)
 
-`enqHand` first ran "to the release": 35..73, 95..133, 232..270. It
+`enqHand` first ran "to the release": 35..73, 95..133, 247..285. It
 now ends one pc sooner at each site, at the RUNNABLE store: 35..72,
-95..132, 232..269. scheduler/runqueue3_inv.lean's own `enq`, which
+95..132, 247..284. scheduler/runqueue3_inv.lean's own `enq`, which
 this stands on, is runqueue3's 152..185 with the release (186)
 outside it; the first form was one pc wider than its source, and
 runqueue3's invariant has no clause at the release from which the
 wider form could be read.
 
 WHAT IS NO LONGER SAID. At the release instruction of an enqueue
-(73, 133, 270), S6 does not say that no second enqueue, pick or
+(73, 133, 285), S6 does not say that no second enqueue, pick or
 lender has the same thread in hand. S5's second clause says MORE
 than before: at those pcs the thread is RUNNABLE (its excuse is one
 pc shorter at each site).
@@ -132,38 +132,38 @@ def JNxt (x : Joint n m) (a b : Nat) : Prop := x.p.g "qnext" a = b
 sites, from the thread's choice to its RUNNABLE store (the release,
 one pc on, is outside: the header says why). -/
 def enqHand (c : Cpu) (τ : Nat) : Prop :=
-  c.l "et" = τ ∧ ((35 ≤ c.pc ∧ c.pc ≤ 72) ∨ (95 ≤ c.pc ∧ c.pc ≤ 132) ∨ (232 ≤ c.pc ∧ c.pc ≤ 269))
+  c.l "et" = τ ∧ ((35 ≤ c.pc ∧ c.pc ≤ 72) ∨ (95 ≤ c.pc ∧ c.pc ≤ 132) ∨ (247 ≤ c.pc ∧ c.pc ≤ 284))
 
 /-- The same before its exchange of `qof`: the thread is chosen and
 the queue's lock asked for or held, nothing of the thread written. -/
 def enqBefore (c : Cpu) (τ : Nat) : Prop :=
-  c.l "et" = τ ∧ ((35 ≤ c.pc ∧ c.pc ≤ 47) ∨ (95 ≤ c.pc ∧ c.pc ≤ 107) ∨ (232 ≤ c.pc ∧ c.pc ≤ 244))
+  c.l "et" = τ ∧ ((35 ≤ c.pc ∧ c.pc ≤ 47) ∨ (95 ≤ c.pc ∧ c.pc ≤ 107) ∨ (247 ≤ c.pc ∧ c.pc ≤ 259))
 
 /-- A CPU of the loop whose pick has unlinked `τ` and not released. -/
-def popHand (c : Cpu) (τ : Nat) : Prop := c.l "next" = τ ∧ τ ≠ 0 ∧ 174 ≤ c.pc ∧ c.pc ≤ 182
+def popHand (c : Cpu) (τ : Nat) : Prop := c.l "next" = τ ∧ τ ≠ 0 ∧ 189 ≤ c.pc ∧ c.pc ≤ 197
 
 /-- A lender between its unlink of `τ` and its link. -/
 def lenderMoving (c : Cpu) (τ : Nat) : Prop := RunQueue3.moving c τ
 
 /-- An enqueue of the loop has linked `τ` and not yet stored `qlv`. -/
 def cpuLinking (c : Cpu) (τ : Nat) : Prop :=
-  c.l "et" = τ ∧ ((66 ≤ c.pc ∧ c.pc ≤ 71) ∨ (126 ≤ c.pc ∧ c.pc ≤ 131) ∨ (263 ≤ c.pc ∧ c.pc ≤ 268))
+  c.l "et" = τ ∧ ((66 ≤ c.pc ∧ c.pc ≤ 71) ∨ (126 ≤ c.pc ∧ c.pc ≤ 131) ∨ (278 ≤ c.pc ∧ c.pc ≤ 283))
 
 /-- `qof[τ]` names the queue and `τ` is not on the list its words
 name, by a CPU of the loop: its enqueue from the exchange to the
 store of `qlv`, or its pick from the unlink to the clear. -/
 def cpuUnlinked (c : Cpu) (τ : Nat) : Prop :=
-  (c.l "et" = τ ∧ ((48 ≤ c.pc ∧ c.pc ≤ 71) ∨ (108 ≤ c.pc ∧ c.pc ≤ 131) ∨ (245 ≤ c.pc ∧ c.pc ≤ 268))) ∨
-  (c.l "next" = τ ∧ 174 ≤ c.pc ∧ c.pc ≤ 177)
+  (c.l "et" = τ ∧ ((48 ≤ c.pc ∧ c.pc ≤ 71) ∨ (108 ≤ c.pc ∧ c.pc ≤ 131) ∨ (260 ≤ c.pc ∧ c.pc ≤ 283))) ∨
+  (c.l "next" = τ ∧ 189 ≤ c.pc ∧ c.pc ≤ 192)
 
 /-- An enqueue of the loop has written list `i`'s head or last link
 and not yet its tail word. -/
 def cpuTailStale (c : Cpu) (i : Nat) : Prop :=
-  c.l "ei" = i ∧ (c.pc = 66 ∨ c.pc = 70 ∨ c.pc = 126 ∨ c.pc = 130 ∨ c.pc = 263 ∨ c.pc = 267)
+  c.l "ei" = i ∧ (c.pc = 66 ∨ c.pc = 70 ∨ c.pc = 126 ∨ c.pc = 130 ∨ c.pc = 278 ∨ c.pc = 282)
 
 /-- A pick of the loop has made `b` the head and not yet cleared its
 `qprev`. -/
-def cpuPrevStale (c : Cpu) (b : Nat) : Prop := c.l "nx" = b ∧ (c.pc = 174 ∨ c.pc = 175)
+def cpuPrevStale (c : Cpu) (b : Nat) : Prop := c.l "nx" = b ∧ (c.pc = 189 ∨ c.pc = 190)
 
 /-- List `i`'s tail word is behind its chain. -/
 def tailStaleAt (x : Joint n m) (i : Nat) : Prop :=

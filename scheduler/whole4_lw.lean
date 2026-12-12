@@ -18,20 +18,20 @@ holds. Which thread that is, the loop keeps in a per-CPU word
 (`current[me]`; across the switch, `prev[me]` and `next[me]`) and
 reads into a local (`cur`; after the switch `p` and `n`), and the
 loop's text then names the local. A thread migrates: after the
-switch at 216 the locals are those of the incoming thread, saved
+switch at 231 the locals are those of the incoming thread, saved
 on whatever CPU it last ran, and the loop reloads `me`, `p`, `n`
-and `idl` (221 to 225) before it uses them. So each fact below
+and `idl` (236 to 240) before it uses them. So each fact below
 holds from the pc after its load to the next switch:
 
-    me     `me` is the CPU's number: 1 to 5, 18 to 216, 222 to 283
+    me     `me` is the CPU's number: 1 to 5, 18 to 231, 237 to 298
     self   at boot, 2 to 5, `self` is the number plus one
     idle   `idle[k]` is `k + 1` once CPU `k` has passed pc 5
-    cur    20 to 216, `cur` is `current[k]`
-    idl    21 to 216 and 226 to 283, `idl` is `k + 1`
-    p      223 to 282, `p` is `prev[k]`
-    n      225 to 282, `n` is `next[k]`
+    cur    20 to 231, `cur` is `current[k]`
+    idl    21 to 231 and 241 to 298, `idl` is `k + 1`
+    p      238 to 297, `p` is `prev[k]`
+    n      240 to 297, `n` is `next[k]`
 
-(283 is reached also from 210, by a pass that did not switch, with
+(298 is reached also from 225, by a pass that did not switch, with
 `p` and `n` whatever an earlier pass left.)
 
 ## What it rests on
@@ -64,12 +64,12 @@ variable {n m : Nat}
 
 /-! ## The ranges -/
 
-def meR (p : Nat) : Bool := (1 ≤ p && p ≤ 5) || (18 ≤ p && p ≤ 216) || (222 ≤ p && p ≤ 283)
+def meR (p : Nat) : Bool := (1 ≤ p && p ≤ 5) || (18 ≤ p && p ≤ 231) || (237 ≤ p && p ≤ 298)
 def selfR (p : Nat) : Bool := 2 ≤ p && p ≤ 5
-def curR (p : Nat) : Bool := 20 ≤ p && p ≤ 216
-def idlR (p : Nat) : Bool := (21 ≤ p && p ≤ 216) || (226 ≤ p && p ≤ 283)
-def pR (p : Nat) : Bool := 223 ≤ p && p ≤ 282
-def nR (p : Nat) : Bool := 225 ≤ p && p ≤ 282
+def curR (p : Nat) : Bool := 20 ≤ p && p ≤ 231
+def idlR (p : Nat) : Bool := (21 ≤ p && p ≤ 231) || (241 ≤ p && p ≤ 298)
+def pR (p : Nat) : Bool := 238 ≤ p && p ≤ 297
+def nR (p : Nat) : Bool := 240 ≤ p && p ≤ 297
 
 /-- What one CPU's locals hold of its own words. -/
 structure OwnCpu (g : Store) (c : Cpu) : Prop where
@@ -92,7 +92,7 @@ theorem OwnCpu.of_g {g g' : Store} {c : Cpu} (h : OwnCpu g c)
 
 /-! ## The tables -/
 
-private def ownEdge : List Nat := [0, 1, 2, 3, 4, 5, 17, 19, 20, 28, 216, 221, 222, 224, 225]
+private def ownEdge : List Nat := [0, 1, 2, 3, 4, 5, 17, 19, 20, 28, 231, 236, 237, 239, 240]
 
 private def ownChk (p : Nat) (i : Instr) : Bool :=
   i.plain &&
@@ -105,7 +105,7 @@ private def ownChk (p : Nat) (i : Instr) : Bool :=
     (!nR q || (nR p && i.def? != some "n" && i.keepsW "next"))) &&
   i.keepsW "idle" && decide (6 ≤ p)
 
-private theorem own_tbl : allPcs prog 284 ownEdge.contains ownChk = true := by decide +kernel
+private theorem own_tbl : allPcs prog 299 ownEdge.contains ownChk = true := by decide +kernel
 
 /-- The four arrays. -/
 def ownW (w : String) : Bool := w == "current" || w == "prev" || w == "next" || w == "idle"
@@ -115,7 +115,7 @@ private def wrChk (p : Nat) (i : Instr) : Bool :=
   | some r => !ownW r.name || (decide (r = Ref.at r.name (.var "me")) && meR p)
   | none => true
 
-private theorem wr_tbl : allPcs prog 284 (fun _ => false) wrChk = true := by decide +kernel
+private theorem wr_tbl : allPcs prog 299 (fun _ => false) wrChk = true := by decide +kernel
 
 /-- No instruction on the lender's path writes one of the four. -/
 theorem lender_own :
@@ -127,7 +127,7 @@ theorem lender_own :
 
 theorem own_frame {s : Sys n} (ids : IdsOK s) (h : OwnWords s) (j : Fin n) (v : Nat) {w : String}
     (hw : ownW w = true) {x : Nat} (hx : x ≠ j.val) : (step prog s j v).g w x = s.g w x := by
-  by_cases bound : (s.cpu j).pc < 284
+  by_cases bound : (s.cpu j).pc < 299
   · obtain ⟨i, hi, chk⟩ := allPcs_get wr_tbl bound rfl
     refine step_g_frame prog s j v hi fun r hr ⟨e1, e2⟩ => ?_
     simp only [wrChk, hr, Bool.or_eq_true, Bool.not_eq_true', Bool.and_eq_true,
@@ -147,10 +147,10 @@ theorem own_frame {s : Sys n} (ids : IdsOK s) (h : OwnWords s) (j : Fin n) (v : 
 private theorem own_self {s : Sys n} (h : OwnWords s) (hs : SavedAt s) (k : Fin n) (v : Nat) :
     OwnCpu (step prog s k v).g ((step prog s k v).cpu k) := by
   have hk := h k
-  by_cases bound : (s.cpu k).pc < 284
-  · by_cases h216 : (s.cpu k).pc = 216
+  by_cases bound : (s.cpu k).pc < 299
+  · by_cases h231 : (s.cpu k).pc = 231
     · have hsw : prog[(s.cpu k).pc]? = some (.switch (.var "cur") (.var "next")) := by
-        rw [h216]; exact entry_is.1
+        rw [h231]; exact entry_is.1
       have hpc : ((step prog s k v).cpu k).pc = 0 ∨ ((step prog s k v).cpu k).pc = ENTRY := by
         have := savedAt_step hs k v ((s.cpu k).l "next")
         simpa [step, hsw, Expr.eval] using this
@@ -178,7 +178,7 @@ private theorem own_self {s : Sys n} (h : OwnWords s) (hs : SavedAt s) (k : Fin 
       have hn : nR (s.cpu k).pc = true → (s.cpu k).l "n" = s.g "next" (s.cpu k).id := hk.n
       rcases ex with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
       all_goals first
-        | exact absurd hp h216
+        | exact absurd hp h231
         | (rw [hp] at hme hself hcur hidl hp' hn hidle
            simp only [meR, selfR, curR, idlR, pR, nR, Bool.or_eq_true, Bool.and_eq_true,
              decide_eq_true_eq] at hme hself hcur hidl hp' hn

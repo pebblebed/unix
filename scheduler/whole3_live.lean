@@ -586,7 +586,10 @@ theorem rk_dec_P {Q : Nat → List Nat} (hJ : JQ s Q) (k : Fin n) (v : Nat)
   · simp [ltk, lq, hp] at ht; simp [hp] at h1 h2; rk2_k hp   -- 137
   · clear ht; simp [hp] at h1 h2   -- 138
     by_cases hc : (s.cpu k).l "pp" < 4
-    · rk2_k hp
+    · -- on, or out at the limit (Linear PEB-726): the rank falls either way
+      by_cases hw : (s.cpu k).l "pp" < (s.cpu k).l "lw" + 1
+      · rk2_k hp
+      · rk2_k hp
     · rk2_k hp
   · simp [ltk, lq, hp] at ht; simp [hp] at h1 h2; rk2_k hp   -- 139
   · simp [ltk, lq, hp] at ht; simp [hp] at h1 h2; rk2_k hp   -- 140

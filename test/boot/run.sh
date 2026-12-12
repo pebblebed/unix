@@ -430,6 +430,12 @@ else
     echo "  out of time: the control failed, the stretch judged nothing"
     late=$((late + 1)); fail=1
 fi
+# Strict, and of the scheduler's passes alone (Linear PEB-726): no
+# pass switched from a thread that stays runnable to a thread of a
+# worse level. The kernel counts each (ccb.worse_picks); before the
+# limited pick a wake's pass did so at about three ticks in a
+# hundred.
+expect serial "no pass gave a cpu to a worse level" grep -q "^t: slice no pass gave a cpu to a worse level than the thread it took it from: 1$" "$serial"
 expect serial "done" grep -q "^t: done$" "$serial"
 expect serial "no panic, exception or halt" no_fault
 [ $fail -ne 0 ] && { dump; status=1; }
@@ -839,6 +845,30 @@ expect serial "the judge's line is a verdict, not VOID" sh -c "grep -q '^stale: 
 expect serial "with no look, the tick queued the borrower again at its own level and kept none" grep -q "^stale: a level-2 borrower pinned on cpu [0-3], lent level 0 and running at it, a level-1 yielder pinned there; the loan taken back by another thread: the borrower was queued again at its own level ([0-9]* ticks of 20 at the lent level after it; the cpu's kept ticks 0 more; the borrower's qlv 2, its level by its counts 2; .*; the look off, 0 sent)" "$serial"
 expect serial "no panic, exception or halt" no_fault
 end_case
+
+begin_case "selftest=wakepass (a pass a wake enters takes no worse level than the thread running)"
+# The judge of the pick limited by level (Linear PEB-726;
+# arch/x86_64/boot/start.c, "selftest=wakepass"). On another CPU
+# than the judge's, all pinned: a level-1 thread that computes and
+# never yields, a level-2 thread computing behind it, and twelve
+# level-2 threads parked. The judge wakes the parked ones from its
+# own CPU, three ticks apart: each wake is a push and a reschedule
+# interrupt, so each enters a pass on the runner's CPU by its drain,
+# the runner the thread the pass would take the CPU from. No level-2
+# thread may run. Before the limited pick the pass picked before the
+# runner was queued again and took the level-2 head: the case FAILED
+# on the kernel of 2026-12-11 (ae12022), every boot. VOID (the wakes
+# did not all enter passes beside a running runner) fails here.
+fail=0
+settle_max=40; deadline=50
+boot "selftest=wakepass" "^wakepass: \|panic:" || boot_failed
+settle_max=12; deadline=20
+expect serial "banner"           grep -q "$banner" "$serial"
+expect serial "the judge's line is a verdict, not VOID" sh -c "grep -q '^wakepass: ' '$serial' && ! grep -q '^wakepass: .*VOID' '$serial'"
+expect serial "twelve wakes entered passes and no worse-level thread ran" grep -q "^wakepass: a level-1 runner pinned on cpu [0-3], .*: no worse-level thread ran (12 parked, 12 pushed, [0-9]* reschedule interrupts taken there, 12 drained; the level-2 thread's turns 0 more, 0 woken threads ran; 0 of 36 looks found a thread of a worse level or the idle thread current, [0-9]* another thread of the runner's level or a better one; the cpu's passes to a worse level 0 more; " "$serial"
+expect serial "no panic, exception or halt" no_fault
+end_case
+[ -n "${WAKEPASS_ONLY:-}" ] && finish
 
 begin_case "lendback (the requeue's count of loans taken back, on the locks' own loans)"
 # Linear PEB-1099, S6. The requeue counts, under the queue's lock,

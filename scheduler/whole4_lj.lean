@@ -37,19 +37,19 @@ initial state with the lenders at their choice, `R_init`. A step:
 
   - of the loop (`rel_step`): the wake words' invariant takes the
     step with its witness (`JW_stepL`, its hypothesis from
-    `fresh_of_R`), and a cover of the 284 pcs sends the pc to its
+    `fresh_of_R`), and a cover of the 299 pcs sends the pc to its
     case. The cover is DECIDED: `cover_tbl`, by `decide +kernel`,
-    says of every pc below 284 that it is a frame pc or one of the
+    says of every pc below 299 that it is a frame pc or one of the
     ranges and pcs listed; no case theorem carries a hypothesis
     beyond reachability, the wake words' invariant, runqueue3's
     invariant of the related state and R.
-      126 frame pcs            R_frame       whole4_lf.lean
+      141 frame pcs            R_frame       whole4_lf.lean
       the four stretches       R_pick, R_yield, R_arrive, R_drain
                                and each one's _rel; whole4_lc.lean
       their entries            R_*_enter     whole4_le.lean
-      4, 26, 28, 33, 34, 147, 206, 210, 216, 227, 230, 275
+      4, 26, 28, 33, 34, 162, 221, 225, 231, 242, 245, 290
                                R_b…          whole4_lb.lean
-      25, 30, 31, 274          R_b…          whole4_lk.lean
+      25, 30, 31, 289          R_b…          whole4_lk.lean
       78, 91, 94               R_b…          whole4_lg.lean
     A pc past the listing's end is a frame pc (the step is none).
     Off 78 and 91 the case keeps R for the wake lists' set as it
@@ -85,28 +85,28 @@ theorem lender_wake :
 private def coverB (p : Nat) : Bool :=
   framePc p || (decide (40 ≤ p) && decide (p ≤ 72)) || p == 73 ||
   (decide (100 ≤ p) && decide (p ≤ 132)) || p == 133 ||
-  (decide (153 ≤ p) && decide (p ≤ 181)) || p == 182 ||
-  (decide (237 ≤ p) && decide (p ≤ 269)) || p == 270 ||
-  p == 152 || p == 38 || p == 39 || p == 98 || p == 99 || p == 235 || p == 236 ||
-  p == 4 || p == 26 || p == 28 || p == 33 || p == 34 || p == 147 || p == 206 || p == 210 ||
-  p == 216 || p == 227 || p == 230 || p == 275 || p == 30 || p == 25 || p == 31 || p == 274 ||
+  (decide (168 ≤ p) && decide (p ≤ 196)) || p == 197 ||
+  (decide (252 ≤ p) && decide (p ≤ 284)) || p == 285 ||
+  p == 167 || p == 38 || p == 39 || p == 98 || p == 99 || p == 250 || p == 251 ||
+  p == 4 || p == 26 || p == 28 || p == 33 || p == 34 || p == 162 || p == 221 || p == 225 ||
+  p == 231 || p == 242 || p == 245 || p == 290 || p == 30 || p == 25 || p == 31 || p == 289 ||
   p == 78 || p == 91 || p == 94
 
-private theorem cover_tbl : (List.range 284).all coverB = true := by decide +kernel
+private theorem cover_tbl : (List.range 299).all coverB = true := by decide +kernel
 
 /-- Every pc of the loop has its case. -/
-private theorem cover (p : Nat) (hp : p < 284) :
+private theorem cover (p : Nat) (hp : p < 299) :
     framePc p = true ∨ (40 ≤ p ∧ p ≤ 72) ∨ p = 73 ∨ (100 ≤ p ∧ p ≤ 132) ∨ p = 133 ∨
-    (153 ≤ p ∧ p ≤ 181) ∨ p = 182 ∨ (237 ≤ p ∧ p ≤ 269) ∨ p = 270 ∨
-    p = 152 ∨ p = 38 ∨ p = 39 ∨ p = 98 ∨ p = 99 ∨ p = 235 ∨ p = 236 ∨
-    p = 4 ∨ p = 26 ∨ p = 28 ∨ p = 33 ∨ p = 34 ∨ p = 147 ∨ p = 206 ∨ p = 210 ∨ p = 216 ∨
-    p = 227 ∨ p = 230 ∨ p = 275 ∨ p = 30 ∨ p = 25 ∨ p = 31 ∨ p = 274 ∨
+    (168 ≤ p ∧ p ≤ 196) ∨ p = 197 ∨ (252 ≤ p ∧ p ≤ 284) ∨ p = 285 ∨
+    p = 167 ∨ p = 38 ∨ p = 39 ∨ p = 98 ∨ p = 99 ∨ p = 250 ∨ p = 251 ∨
+    p = 4 ∨ p = 26 ∨ p = 28 ∨ p = 33 ∨ p = 34 ∨ p = 162 ∨ p = 221 ∨ p = 225 ∨ p = 231 ∨
+    p = 242 ∨ p = 245 ∨ p = 290 ∨ p = 30 ∨ p = 25 ∨ p = 31 ∨ p = 289 ∨
     p = 78 ∨ p = 91 ∨ p = 94 := by
   have := List.all_eq_true.1 cover_tbl p (List.mem_range.2 hp)
   simpa only [coverB, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
     or_assoc] using this
 
-private theorem frame_high (p : Nat) (h : ¬ p < 284) : framePc p = true := by
+private theorem frame_high (p : Nat) (h : ¬ p < 299) : framePc p = true := by
   have h1 : inStep p = false := by
     simp only [inStep, inStretch, Bool.or_eq_false_iff, Bool.and_eq_false_iff,
       decide_eq_false_iff_not, beq_eq_false_iff_ne]
@@ -149,7 +149,7 @@ theorem rel_step (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x
     by_cases h132 : (x.p.cpu k).pc = 132
     · exact wk_132 k v rel h132 _
     · exact wk_other saved k v rel h78 h91 h132 _
-  by_cases bound : (x.p.cpu k).pc < 284
+  by_cases bound : (x.p.cpu k).pc < 299
   · rcases cover _ bound with c | c | c | c | c | c | c | c | c | c | c | c | c | c | c | c | c |
       c | c | c | c | c | c | c | c | c | c | c | c | c | c | c | c | c | c
     · exact same (fun e => by rw [e] at c; revert c; decide) (fun e => by rw [e] at c; revert c; decide)
@@ -174,17 +174,17 @@ theorem rel_step (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x
     · exact same (by omega) (by omega) ⟨S, inv, R_b28 hn hr hR k v c⟩
     · exact same (by omega) (by omega) ⟨S, inv, R_b33 hn hr hR k v c⟩
     · exact same (by omega) (by omega) ⟨S, inv, R_b34 hn hr hR k v c⟩
-    · exact same (by omega) (by omega) ⟨S, inv, R_b147 hn hr hR k v c⟩
-    · exact same (by omega) (by omega) ⟨S, inv, R_b206 hn hr hR k v c⟩
-    · exact same (by omega) (by omega) ⟨S, inv, R_b210 hn hr hR k v c⟩
-    · exact same (by omega) (by omega) ⟨S, inv, R_b216 hn hr hR k v c⟩
-    · exact same (by omega) (by omega) ⟨S, inv, R_b227 hn hr hR k v c⟩
-    · exact same (by omega) (by omega) ⟨S, inv, R_b230 hn hr hR k v c⟩
-    · exact same (by omega) (by omega) ⟨S, inv, R_b275 hn hr hR k v c⟩
+    · exact same (by omega) (by omega) ⟨S, inv, R_b162 hn hr hR k v c⟩
+    · exact same (by omega) (by omega) ⟨S, inv, R_b221 hn hr hR k v c⟩
+    · exact same (by omega) (by omega) ⟨S, inv, R_b225 hn hr hR k v c⟩
+    · exact same (by omega) (by omega) ⟨S, inv, R_b231 hn hr hR k v c⟩
+    · exact same (by omega) (by omega) ⟨S, inv, R_b242 hn hr hR k v c⟩
+    · exact same (by omega) (by omega) ⟨S, inv, R_b245 hn hr hR k v c⟩
+    · exact same (by omega) (by omega) ⟨S, inv, R_b290 hn hr hR k v c⟩
     · exact same (by omega) (by omega) (R_b30 hn hr inv hR k v c)
     · exact same (by omega) (by omega) (R_b25 hn hr inv hR k v c)
     · exact same (by omega) (by omega) (R_b31 hn hr inv hR k v c)
-    · exact same (by omega) (by omega) (R_b274 hn hr inv hR k v c)
+    · exact same (by omega) (by omega) (R_b289 hn hr inv hR k v c)
     · exact ⟨L', S, jw', mem5', inv, R_b78 hn hr inv jw hR k v rel c⟩
     · exact ⟨L', S, jw', mem5', inv, R_b91 hn hr jw hR k v rel c⟩
     · exact same (by omega) (by omega) ⟨S, inv, R_congr (R_b94 hn hr hR k v rel c) (fun w =>

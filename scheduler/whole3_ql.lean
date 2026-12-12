@@ -262,7 +262,9 @@ theorem rk_dec_P {Q : Nat → List Nat} (hJ : JQF s Q (srcOf ag)) (k : Fin n) (v
   · simp [ltk, lq, hp] at ht; simp [hp] at h1 h2; rk2_k hp   -- 137
   · clear ht; simp [hp] at h1 h2   -- 138
     by_cases hc : (s.cpu k).l "pp" < 4
-    · rk2_k hp
+    · by_cases hw : (s.cpu k).l "pp" < (s.cpu k).l "lw" + 1
+      · rk2_k hp
+      · rk2_k hp
     · rk2_k hp
   · simp [ltk, lq, hp] at ht; simp [hp] at h1 h2; rk2_k hp   -- 139
   · simp [ltk, lq, hp] at ht; simp [hp] at h1 h2; rk2_k hp   -- 140

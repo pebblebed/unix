@@ -67,6 +67,12 @@ struct ccb {
                                                 tools/lendersites.py checks of the source); read by the
                                                 lock-order checker (concurrency/lockorder.c, RQ_UNDER_LENT) */
 
+    uint64_t worse_picks;                    /* passes that switched from a thread that stays runnable to a
+                                                thread popped from a worse level's list than the one the
+                                                outgoing thread was then linked on (sched.c,
+                                                sched_enqueue_home; MEM_GETSCHED); this CPU alone writes
+                                                it, in a pass. Linear PEB-726 */
+
     /* Line 2: remote-written. */
     _Alignas(CACHE_LINE) struct thread *wake_head; /* wakelist.lean */
     struct xcall *xcall_head;                /* the cross-call mailbox (concurrency/xcall.c) */

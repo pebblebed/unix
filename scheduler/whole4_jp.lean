@@ -41,6 +41,16 @@ pop of τ ends it, and SO DOES A LENDER'S UNLINK OF τ. B1 to B3 are
 of one stay on one list, from any state of it: from the last
 enqueue or requeue that put τ there, or from later.
 
+Since the pick is limited by level (Linear PEB-726) the goal pending
+in B1 to B3 is `JPrioDue`: the stay, AND that no selection of `d`
+under way excludes the level: while `d` is between its pass's limit
+and its selection's end, `lvl` is within the limit that pass read.
+A pass whose limit is better than `lvl` (its CPU's running thread
+was read as strictly better and stays runnable) does not serve τ,
+and the count stops for it; scheduler/whole4_jt.lean says why the
+goal is by the limit read and not by the running thread's level. At
+`lvl` 0 the clause is empty: B2 is of the stay alone.
+
 ## The statements
 
 * `LentIsList` (L0): a queued thread in no window, popped by no
@@ -175,6 +185,14 @@ def JQAt (x : Joint n m) (i : Nat) (L : List Nat) : Prop :=
 def JPrioQueued (d : Fin n) (pin : Bool) (lvl τ : Nat) (x : Joint n m) : Prop :=
   ∃ Q : Nat → List Nat, (∀ i, JQAt x i (Q i)) ∧ τ ∈ Q (qOf d pin * 4 + lvl)
 
+/-- The goal pending since the pick is limited by level: the stay,
+and no selection of `d` under way excludes level `lvl` (while `d`
+is between its pass's limit and its selection's end, `lvl` is
+within the limit the pass read). -/
+def JPrioDue (d : Fin n) (pin : Bool) (lvl τ : Nat) (x : Joint n m) : Prop :=
+  JPrioQueued d pin lvl τ x ∧
+    ((157 ≤ (x.p.cpu d).pc ∧ (x.p.cpu d).pc ≤ 206) → lvl ≤ (x.p.cpu d).l "lw")
+
 /-- A lender's link of its thread into list `i`: the store of the
 head of an empty list (runqueue3's 130) or of the last thread's
 link (134). -/
@@ -213,7 +231,7 @@ LIST: a thread that names queue `q`, with no party inside a window
 of it (scheduler/whole4_jn.lean's `jinside`) and popped by no pick,
 whose lent level is `lvl`, is on list (q, lvl). The third
 hypothesis is needed: a thread a pick has popped keeps `qof` until
-the pick clears it (the loop's 174 to 177), is in no window, and
+the pick clears it (the loop's 189 to 192), is in no window, and
 is on no list. -/
 def LentIsList (n m : Nat) : Prop :=
   n ≤ Scheduler.Loop.NCPU → ∀ (x : Joint n m), JReach x →
@@ -241,7 +259,7 @@ def JointPrioBounded (n m : Nat) : Prop :=
     ∀ Q : Nat → List Nat, (∀ i, JQAt x i (Q i)) →
     ∀ (σ : Actors.Trace (Fin n ⊕ Fin m)) (k : Nat),
       Actors.Paced jact (jschedPrio TS d pin lvl) (c, A) x σ →
-      Actors.Awaited jact (JPrioQueued d pin lvl τ) (JAw d) x σ k →
+      Actors.Awaited jact (JPrioDue d pin lvl τ) (JAw d) x σ k →
       k ≤ PRIO_MAX_L (n + m) TS (ahead Q d pin lvl τ) A
 
 /-- B2. AT THE TOP, NO BUDGET: on d's pinned queue at level 0 no
@@ -254,24 +272,26 @@ def JointPrioBoundedTop (n m : Nat) : Prop :=
     Actors.PReach jact (jsched TS) c0 (jinit n m) c x →
     ∀ Q : Nat → List Nat, (∀ i, JQAt x i (Q i)) →
     ∀ (σ : Actors.Trace (Fin n ⊕ Fin m)) (k : Nat), Actors.Paced jact (jsched TS) c x σ →
-      Actors.Awaited jact (JPrioQueued d true 0 τ) (JAw d) x σ k →
+      Actors.Awaited jact (JPrioDue d true 0 τ) (JAw d) x σ k →
       k ≤ (pos τ (Q ((d.val + 8) * 4)) + 2) * (LIVE_MAX_L (n + m) TS + 1)
 
 /-- B3. UNDER A SCHEDULER: if every CPU and every lender moves in
 every `F` consecutive steps of such a schedule, then within `F`
-times B1's bound τ has left the list. -/
+times B1's bound τ has left the list, or a selection of `d` is under
+way whose limit excludes its level. -/
 def JointPrioFair (n m : Nat) : Prop :=
   n ≤ Scheduler.Loop.NCPU → ∀ (d : Fin n) (pin : Bool) (lvl τ : Nat), lvl < 4 →
     ∀ (TS A0 A F : Nat) (c0 c : Clock n) (x : Joint n m),
     Actors.PReach jact (jschedPrio TS d pin lvl) (c0, A0) (jinit n m) (c, A) x →
     ∀ Q : Nat → List Nat, (∀ i, JQAt x i (Q i)) → τ ∈ Q (qOf d pin * 4 + lvl) →
+    ((157 ≤ (x.p.cpu d).pc ∧ (x.p.cpu d).pc ≤ 206) → lvl ≤ (x.p.cpu d).l "lw") →
     ∀ σ : Actors.Trace (Fin n ⊕ Fin m),
       Actors.Paced jact (jschedPrio TS d pin lvl) (c, A) x σ → Actors.Fair F σ →
       F * PRIO_MAX_L (n + m) TS (ahead Q d pin lvl τ) A ≤ σ.length →
-      ∃ ρ r, σ = ρ ++ r ∧ ¬ JPrioQueued d pin lvl τ (Actors.runTrace jact x ρ)
+      ∃ ρ r, σ = ρ ++ r ∧ ¬ JPrioDue d pin lvl τ (Actors.runTrace jact x ρ)
 
 /-- B4. A THREAD LEAVES A LIST ONLY BY A PICK'S POP OF IT OR BY A
-LENDER'S UNLINK OF IT: the pick at its pop of that list (pc 173),
+LENDER'S UNLINK OF IT: the pick at its pop of that list (pc 188),
 the thread in hand; or the lender at one of its unlink's two stores
 (runqueue3's 118, 120), that list its index and the thread its
 own. -/
@@ -279,7 +299,7 @@ def JointLeaves (n m : Nat) : Prop :=
   n ≤ Scheduler.Loop.NCPU → ∀ (x : Joint n m), JReach x → ∀ (b : Fin n ⊕ Fin m) (v : Nat)
     (Q Q' : Nat → List Nat), (∀ i, JQAt x i (Q i)) → (∀ i, JQAt (jact x b v) i (Q' i)) →
     ∀ i τ, τ ∈ Q i → τ ∉ Q' i →
-      (∃ k, b = .inl k ∧ (x.p.cpu k).pc = 173 ∧ (x.p.cpu k).l "pi" = i ∧
+      (∃ k, b = .inl k ∧ (x.p.cpu k).pc = 188 ∧ (x.p.cpu k).l "pi" = i ∧
         (x.p.cpu k).l "next" = τ) ∨
       (∃ j, b = .inr j ∧ ((x.ag j).pc = 118 ∨ (x.ag j).pc = 120) ∧ (x.ag j).l "i" = i ∧
         (x.ag j).l "t" = τ)
@@ -306,7 +326,7 @@ section there (scheduler/whole4_lt.lean's `lenderIn`), and the
 thread names that queue (runqueue3's invariant, `ofRq`). The stores
 of `qlv` are four in all, decided over the two listings: the
 requeue's own at 136, and the enqueue's, the loop's 71, 131 and
-268, each of the storing party's own thread and inside a section of
+283, each of the storing party's own thread and inside a section of
 that thread's queue; the lock excludes a second party there
 (runqueue3's `LockInv.mutex`, read across the relation; the same
 exclusion as whole4_lt.lean's `lenders_exclude` and

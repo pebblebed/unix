@@ -19,9 +19,10 @@ open Model
 variable {n : Nat}
 
 /-- Thread creation supplies a valid base. A context switch saves and
-restores the creator's choice along with its other locals. -/
+restores the creator's choice along with its other locals. The base
+the pick's limit reads (`lbs`; Linear PEB-726) is one too. -/
 private def ValidPriorities (l : String → Nat) : Prop :=
-  l "bp" < RunQueue3.NPRIO ∧ l "ebs" < RunQueue3.NPRIO
+  (l "bp" < RunQueue3.NPRIO ∧ l "lbs" < RunQueue3.NPRIO) ∧ l "ebs" < RunQueue3.NPRIO
 
 structure PriorityInv (s : Sys n) : Prop where
   bases : ∀ t, s.g "prio" t < RunQueue3.NPRIO
@@ -32,7 +33,8 @@ private def priorityOK (i : Instr) : Bool :=
   i == .choose "bp" (.lit RunQueue3.NPRIO) ||
   i == .store (Ref.at "prio" (.var "t")) (.var "bp") ||
   i == .load "ebs" (Ref.at "prio" (.var "et")) ||
-  (i.keepsW "prio" && i.def? != some "bp" && i.def? != some "ebs")
+  i == .load "lbs" (Ref.at "prio" (.var "cur")) ||
+  (i.keepsW "prio" && i.def? != some "bp" && i.def? != some "ebs" && i.def? != some "lbs")
 
 private theorem priorities_checked : prog.all priorityOK = true := by decide
 
@@ -48,25 +50,30 @@ private theorem priority_step (s : Sys n) (k : Fin n) (v : Nat) (h : PriorityInv
       refine ⟨?_, ?_, h.saved⟩
       · intro t
         change (execInstr s.g (s.cpu k) v i).1 "prio" t < _
-        rcases ok with (((rfl | rfl) | rfl) | ⟨⟨hw, _⟩, _⟩)
+        rcases ok with ((((rfl | rfl) | rfl) | rfl) | ⟨⟨⟨hw, _⟩, _⟩, _⟩)
         · exact h.bases t
         · simp [execInstr, Store.set, Ref.at, Ref.eval, Expr.eval]
-          split <;> first | exact (h.cpus k).1 | exact h.bases t
+          split <;> first | exact (h.cpus k).1.1 | exact h.bases t
+        · exact h.bases t
         · exact h.bases t
         · rw [exec_keepsW hw]; exact h.bases t
       · intro j
         change ValidPriorities (upd s.cpu k (execInstr s.g (s.cpu k) v i).2 j).l
         by_cases hj : j = k
         · subst j; rw [upd_same]
-          rcases ok with (((rfl | rfl) | rfl) | ⟨⟨_, bp⟩, bs⟩)
-          · refine ⟨?_, (h.cpus k).2⟩
+          rcases ok with ((((rfl | rfl) | rfl) | rfl) | ⟨⟨⟨_, bp⟩, bs⟩, lbs⟩)
+          · refine ⟨⟨?_, (h.cpus k).1.2⟩, (h.cpus k).2⟩
             simp only [execInstr, Expr.eval, upd_same]
             change (if v < RunQueue3.NPRIO then v else 0) < RunQueue3.NPRIO
             split <;> first | assumption | decide
           · exact h.cpus k
           · exact ⟨(h.cpus k).1, by simpa [execInstr, Ref.at, Ref.eval, Expr.eval] using h.bases ((s.cpu k).l "et")⟩
+          · exact ⟨⟨(h.cpus k).1.1,
+              by simpa [execInstr, Ref.at, Ref.eval, Expr.eval] using h.bases ((s.cpu k).l "cur")⟩,
+              (h.cpus k).2⟩
           · unfold ValidPriorities
-            rw [Wait.exec_keeps _ _ _ bp, Wait.exec_keeps _ _ _ bs]; exact h.cpus k
+            rw [Wait.exec_keeps _ _ _ bp, Wait.exec_keeps _ _ _ bs, Wait.exec_keeps _ _ _ lbs]
+            exact h.cpus k
         · rw [upd_ne _ _ _ _ hj]; exact h.cpus j
     · cases i with
       | switch a b =>
@@ -95,19 +102,28 @@ theorem priorityInv_step (s : Sys n) (k : Fin n) (v : Nat) (h : PriorityInv s) :
 
 theorem priority_reach {s : Sys n} (hr : Reach prog (init n) s) : PriorityInv s := by
   have base : 0 < RunQueue3.NPRIO := by decide
-  exact Reach.inv (P := PriorityInv) ⟨fun _ => base, fun _ => ⟨base, base⟩, fun _ => ⟨base, base⟩⟩
-    priority_step hr
+  exact Reach.inv (P := PriorityInv)
+    ⟨fun _ => base, fun _ => ⟨⟨base, base⟩, base⟩, fun _ => ⟨⟨base, base⟩, base⟩⟩ priority_step hr
 
 /-- The base a scan holds in its local is a level. -/
 theorem scan_base_lt {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n) :
     (s.cpu k).l "ebs" < RunQueue3.NPRIO := ((priority_reach hr).cpus k).2
+
+/-- The base the pick's limit holds in its local is a level (Linear
+PEB-726): its scan ends within the levels. -/
+theorem limit_base_lt {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n) :
+    (s.cpu k).l "lbs" < RunQueue3.NPRIO := ((priority_reach hr).cpus k).1.2
+
+/-- The same of any state with the invariant (the joined system's). -/
+theorem PriorityInv.limit_base {s : Sys n} (h : PriorityInv s) (k : Fin n) :
+    (s.cpu k).l "lbs" < RunQueue3.NPRIO := (h.cpus k).1.2
 
 inductive EnqueueSite where
   | arrival | drain | finish
   deriving DecidableEq
 
 def EnqueueSite.first : EnqueueSite → Nat
-  | .arrival => 47 | .drain => 107 | .finish => 244
+  | .arrival => 47 | .drain => 107 | .finish => 259
 
 /-- The queue exchange through the ticket release. The only operands
 that vary across copies are the targets of local jumps. -/
@@ -235,7 +251,7 @@ theorem enqueue_section_bounded (site : EnqueueSite) (k : Fin n) {s : Sys n}
 
 /-- The first load of the owner word after the fetch of our ticket. -/
 def EnqueueSite.poll : EnqueueSite → Nat
-  | .arrival => 42 | .drain => 102 | .finish => 239
+  | .arrival => 42 | .drain => 102 | .finish => 254
 
 private def pollCode (p : Nat) : List Instr := [
   .load "es" (Ref.at "lk_owner" (.var "eq")),

@@ -136,13 +136,18 @@ structure QC (g : Store) (Q : Nat → List Nat) (c : Cpu) : Prop where
   last : (c.pc = 52 ∨ (56 ≤ c.pc ∧ c.pc ≤ 59) ∨ c.pc = 101 ∨ (105 ≤ c.pc ∧ c.pc ≤ 108) ∨
           c.pc = 227 ∨ (231 ≤ c.pc ∧ c.pc ≤ 234)) →
            (Q (c.l "ei")).getLast? = some (c.l "et")
-  scan : (c.pc = 138 ∨ c.pc = 146 ∨ c.pc = 147) → c.l "next" = 0 ∨ found g c
+  /-- Since Linear PEB-726 the instruction before the scan chooses the
+  pick's limit and no longer clears `next`: at the scan's first test
+  `next` may be what the pass left in it, and the scan, which always
+  looks at level 0, loads it before anything reads it. -/
+  scan : (c.pc = 137 ∨ c.pc = 138 ∨ c.pc = 146 ∨ c.pc = 147) →
+           (c.l "next" = 0 ∨ found g c) ∨ ((c.pc = 137 ∨ c.pc = 138) ∧ c.l "pp" = 0)
   ppLt : (c.pc = 139 ∨ c.pc = 140 ∨ c.pc = 141 ∨ c.pc = 142 ∨ c.pc = 143) → c.l "pp" < 4
   piEq : (c.pc = 140 ∨ c.pc = 141 ∨ c.pc = 142 ∨ c.pc = 143) → c.l "pi" = c.l "q" * 4 + c.l "pp"
   hdEq : (c.pc = 141 ∨ c.pc = 142 ∨ c.pc = 143) → g "qhead" (c.l "pi") = c.l "next"
   nz   : (c.pc = 142 ∨ c.pc = 143 ∨ c.pc = 144 ∨ (148 ≤ c.pc ∧ c.pc ≤ 154) ∨ c.pc = 156) →
            c.l "next" ≠ 0
-  z    : (c.pc = 139 ∨ c.pc = 145) → c.l "next" = 0
+  z    : c.pc = 145 → c.l "next" = 0
   lv   : c.pc = 143 → c.l "lvl" = c.l "pp"
   fpp  : (c.pc = 144 ∨ c.pc = 148 ∨ c.pc = 149) → c.l "pp" = 4
   flv  : (c.pc = 144 ∨ c.pc = 148 ∨ c.pc = 149) → c.l "lvl" < 4
@@ -278,9 +283,10 @@ theorem QC.congr {g g' : Store} {Q Q' : Nat → List Nat} {c : Cpu} (h : QC g Q 
   · intro hp; rw [ht _ (h.cr_ei (by omega))]; exact h.el hp
   · intro hp; rw [hQ _ (h.cr_ei (by omega))]; exact h.last hp
   · intro hp
-    rcases h.scan hp with h0 | hf
-    · exact Or.inl h0
-    · exact Or.inr (hfnd (by omega) hf)
+    rcases h.scan hp with (h0 | hf) | hz
+    · exact Or.inl (Or.inl h0)
+    · exact Or.inl (Or.inr (hfnd (by omega) hf))
+    · exact Or.inr hz
   · intro hp; rw [hh _ (h.cr_pi (by omega))]; exact h.hdEq hp
   · intro hp; rw [hh _ ((h.fnd hp).cr (by omega))]; exact h.fhd hp
   · intro hp; rw [hnx hp]; exact h.nx hp
@@ -516,6 +522,18 @@ macro "j2_branch " hp:ident hc:ident : tactic =>
              simp only [$hc:ident, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false,
                         decide_eq_true_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
                         decide_true, decide_false, bne_self_eq_false, Bool.false_eq_true]
+             j2_rest $hp))
+
+set_option hygiene false in
+/-- A branch on a conjunction, one way: `hc` and `hw` decide its two
+conditions (the scan's test, since Linear PEB-726). -/
+macro "j2_branch2 " hp:ident hc:ident hw:ident : tactic =>
+  `(tactic| (step_simp $hp prog_eq with [progL]
+             simp only [$hc:ident, $hw:ident, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false,
+                        decide_eq_true_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
+                        decide_true, decide_false, bne_self_eq_false, Bool.false_eq_true,
+                        Bool.and_true, Bool.and_false, Bool.true_and, Bool.false_and, and_true, and_false,
+                        true_and, false_and]
              j2_rest $hp))
 
 /-! ## The steps that write a queue word -/
@@ -1012,7 +1030,9 @@ theorem JQ_step_P {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
   · j2_local hp   -- 136
   · j2_local hp   -- 137
   · by_cases hc : (s.cpu k).l "pp" < 4   -- 138
-    · j2_branch hp hc
+    · by_cases hw : (s.cpu k).l "pp" < (s.cpu k).l "lw" + 1
+      · j2_branch2 hp hc hw
+      · j2_branch2 hp hc hw
     · j2_branch hp hc
   · j2_local hp   -- 139
   · j2_local hp   -- 140
@@ -1026,7 +1046,8 @@ theorem JQ_step_P {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
   · j2_local hp   -- 146
   · by_cases hc : (s.cpu k).l "next" = 0   -- 147
     · j2_branch hp hc
-    · obtain ⟨_, hf2, hf3, hf4, hf5⟩ := ((h.cpu k).scan (by omega)).resolve_left hc
+    · obtain ⟨_, hf2, hf3, hf4, hf5⟩ :=
+        (((h.cpu k).scan (by omega)).resolve_right (fun hz => by have := hz.1; omega)).resolve_left hc
       j2_branch hp hc
   · j2_local hp   -- 148
   · exact h.popStep k v hp   -- 149

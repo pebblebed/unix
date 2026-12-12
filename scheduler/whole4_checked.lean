@@ -21,7 +21,7 @@ variable {n : Nat}
 That last PC makes the successor check apply to the release as well. -/
 private def recorded (p : Nat) : Bool :=
   (47 ≤ p && p ≤ 74) || (107 ≤ p && p ≤ 134) ||
-  (160 ≤ p && p ≤ 183) || (244 ≤ p && p ≤ 271)
+  (175 ≤ p && p ≤ 198) || (259 ≤ p && p ≤ 286)
 
 /-- The four edges that can charge recordPath. Instructions in a
 held tenure are plain, so their next PCs are among these successors. -/
@@ -29,19 +29,19 @@ theorem record_edges :
     ((List.range prog.length).flatMap fun p =>
       if recorded p then [] else
         (((prog[p]?).toList.flatMap (fun i => i.succs p)).filter recorded).map (p, ·)) =
-      [(43, 47), (103, 107), (156, 160), (240, 244)] := by decide +kernel
+      [(43, 47), (103, 107), (171, 175), (255, 259)] := by decide +kernel
 
 private def sectionPC (p : Nat) : Bool :=
   (47 ≤ p && p ≤ 73) || (107 ≤ p && p ≤ 133) ||
-  (160 ≤ p && p ≤ 182) || (244 ≤ p && p ≤ 270)
+  (175 ≤ p && p ≤ 197) || (259 ≤ p && p ≤ 285)
 
-private theorem section_edges : allPcs prog 284 (fun p => !sectionPC p)
+private theorem section_edges : allPcs prog 299 (fun p => !sectionPC p)
     (fun p i => i.plain && (i.succs p).all recorded) = true := by decide +kernel
 
 private theorem after_record {s : Sys n} {k : Fin n} {q t : Nat} (v : Nat)
     (held : HoldsTicket (s.cpu k) q t) (done : recorded (s.cpu k).pc = true) :
     recorded ((step prog s k v).cpu k).pc = true := by
-  have inside : sectionPC (s.cpu k).pc = true ∧ (s.cpu k).pc < 284 := by
+  have inside : sectionPC (s.cpu k).pc = true ∧ (s.cpu k).pc < 299 := by
     rcases ticket_site held with ⟨site, win, _, _⟩ | ⟨_, _, _, _⟩
     · cases site <;> simp [enqueueTenure, EnqueueSite.poll] at win
       all_goals simp [recorded] at done; simp [sectionPC]; omega
@@ -53,8 +53,8 @@ private theorem after_record {s : Sys n} {k : Fin n} {q t : Nat} (v : Nat)
 /-- The admission cut is the actual fetch-add in each of the three
 enqueues or the pick. It produces the ticket that the suffix measures. -/
 def Draws (c : Cpu) (q : Nat) : Prop :=
-  ((c.pc = 41 ∨ c.pc = 101 ∨ c.pc = 238) ∧ c.l "eq" = q) ∨
-  (c.pc = 154 ∧ c.l "q" = q)
+  ((c.pc = 41 ∨ c.pc = 101 ∨ c.pc = 253) ∧ c.l "eq" = q) ∨
+  (c.pc = 169 ∧ c.l "q" = q)
 
 private theorem draws_issued {s : Sys n} (k : Fin n) (v : Nat) {q : Nat}
     (fetch : Draws (s.cpu k) q) :
@@ -232,8 +232,8 @@ private theorem issued_bound {s : Sys n} (hr : Reach prog (init n) s)
 
 /-- Entry to the actual acquire at arrival, drain, pick or finish. -/
 def AcquireEntry (c : Cpu) (q : Nat) : Prop :=
-  ((c.pc = 40 ∨ c.pc = 100 ∨ c.pc = 237) ∧ c.l "eq" = q) ∨
-  (c.pc = 153 ∧ c.l "q" = q)
+  ((c.pc = 40 ∨ c.pc = 100 ∨ c.pc = 252) ∧ c.l "eq" = q) ∨
+  (c.pc = 168 ∧ c.l "q" = q)
 
 /-- In Whole4 exactly one local instruction, preempt_disable, precedes
 the fetch. Other CPUs can step anywhere in the caller's admission. -/

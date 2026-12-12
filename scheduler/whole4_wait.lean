@@ -22,43 +22,45 @@ an arbitrary cursor must still have enough rank to finish that trip.
 Setting the cursor to four terminates a successful scan. -/
 def pickRank (c : Cpu) : Nat :=
   match c.pc with
-  | 155 => 49
-  | 156 => 47 + (if c.l "ps" = c.l "pk" then 1 else 5)
-  | 157 => 51
-  | 158 => 50
-  | 159 => 47 + (if c.l "ps" = c.l "pk" then 2 else 6)
-  | 160 => 47
-  | 161 => 14 + 8 * (4 - c.l "pp")
-  | 162 => 13 + 8 * (4 - c.l "pp")
-  | 163 => 2 + max 18 (16 + 8 * (3 - c.l "pp"))
-  | 164 => 1 + max 18 (16 + 8 * (3 - c.l "pp"))
-  | 165 => max 18 (16 + 8 * (3 - c.l "pp"))
-  | 166 => 17
-  | 167 => 16
-  | 168 => 15 + 8 * (4 - c.l "pp")
-  | 169 => 15 + 8 * (3 - c.l "pp")
-  | 170 => 14 + 8 * (4 - c.l "pp")
-  | pc => if 171 ≤ pc ∧ pc ≤ 182 then 183 - pc else 0
+  | 170 => 49
+  | 171 => 47 + (if c.l "ps" = c.l "pk" then 1 else 5)
+  | 172 => 51
+  | 173 => 50
+  | 174 => 47 + (if c.l "ps" = c.l "pk" then 2 else 6)
+  | 175 => 47
+  | 176 => 14 + 8 * (4 - c.l "pp")
+  | 177 => 13 + 8 * (4 - c.l "pp")
+  | 178 => 2 + max 18 (16 + 8 * (3 - c.l "pp"))
+  | 179 => 1 + max 18 (16 + 8 * (3 - c.l "pp"))
+  | 180 => max 18 (16 + 8 * (3 - c.l "pp"))
+  | 181 => 17
+  | 182 => 16
+  | 183 => 15 + 8 * (4 - c.l "pp")
+  | 184 => 15 + 8 * (3 - c.l "pp")
+  | 185 => 14 + 8 * (4 - c.l "pp")
+  | pc => if 186 ≤ pc ∧ pc ≤ 197 then 198 - pc else 0
 
 theorem pickRank_le (c : Cpu) : pickRank c ≤ Whole3.CORE := by
   unfold pickRank Whole3.CORE; split <;> (repeat' split) <;> omega
 
 theorem pickRank_own {s : Sys n} (k : Fin n) (v : Nat)
-    (lo : 155 ≤ (s.cpu k).pc) (hi : (s.cpu k).pc ≤ 182)
+    (lo : 170 ≤ (s.cpu k).pc) (hi : (s.cpu k).pc ≤ 197)
     (served : (s.cpu k).l "pk" = s.g "lk_owner" ((s.cpu k).l "q")) :
     pickRank ((step prog s k v).cpu k) < pickRank (s.cpu k) := by
-  pc_cases (s.cpu k).pc : 155 .. 183 with hp
+  pc_cases (s.cpu k).pc : 170 .. 198 with hp
   all_goals first | omega | skip
   all_goals
     step_simp hp prog_eq with [progL]
     first
-    | (guard_hyp hp : (s.cpu k).pc = 156; by_cases hit : (s.cpu k).l "ps" = (s.cpu k).l "pk")
-    | (guard_hyp hp : (s.cpu k).pc = 159; by_cases hit : (s.cpu k).l "ps" = (s.cpu k).l "pk")
-    | (guard_hyp hp : (s.cpu k).pc = 162; by_cases more : (s.cpu k).l "pp" < 4)
-    | (first | guard_hyp hp : (s.cpu k).pc = 165 | guard_hyp hp : (s.cpu k).pc = 171 |
-           guard_hyp hp : (s.cpu k).pc = 179
+    | (guard_hyp hp : (s.cpu k).pc = 171; by_cases hit : (s.cpu k).l "ps" = (s.cpu k).l "pk")
+    | (guard_hyp hp : (s.cpu k).pc = 174; by_cases hit : (s.cpu k).l "ps" = (s.cpu k).l "pk")
+    | (guard_hyp hp : (s.cpu k).pc = 177
+       by_cases more : (s.cpu k).l "pp" < 4 <;>
+         by_cases within : (s.cpu k).l "pp" < (s.cpu k).l "lw" + 1)
+    | (first | guard_hyp hp : (s.cpu k).pc = 180 | guard_hyp hp : (s.cpu k).pc = 186 |
+           guard_hyp hp : (s.cpu k).pc = 194
        by_cases empty : (s.cpu k).l "next" = 0)
-    | (guard_hyp hp : (s.cpu k).pc = 174; by_cases empty : (s.cpu k).l "nx" = 0)
+    | (guard_hyp hp : (s.cpu k).pc = 189; by_cases empty : (s.cpu k).l "nx" = 0)
     | skip
     all_goals try rw [served] at hit
     all_goals simp [pickRank, hp, upd_apply, *] <;> (repeat' split) <;> omega
@@ -66,7 +68,7 @@ theorem pickRank_own {s : Sys n} (k : Fin n) (v : Nat)
 
 def which (p : Nat) : Option EnqueueSite :=
   if p < 80 then some .arrival else if p < 140 then some .drain
-  else if p < 190 then none else some .finish
+  else if p < 205 then none else some .finish
 
 /-- Steps left in a tenure whose ticket is being served: the enqueue's
 or the pick's, by where the CPU is. -/
@@ -83,7 +85,7 @@ private theorem enqueueWhich (site : EnqueueSite) : ∀ d : Fin 32,
     (which p == some site && (prog[p]?).any (sameBody p)) = true := by
   cases site <;> decide +kernel
 
-private theorem pickWhich : ∀ d : Fin 28, let p := 155 + d.val
+private theorem pickWhich : ∀ d : Fin 28, let p := 170 + d.val
     (which p == none && (prog[p]?).any (sameBody p)) = true := by decide +kernel
 
 private theorem which_step {s : Sys n} {k : Fin n} {body : Option EnqueueSite} (v : Nat)
@@ -113,7 +115,7 @@ theorem owner_work_of {s : Sys n} {k : Fin n} {q : Nat} (v : Nat)
     exact ⟨enqueueRank_pos_any site _ ⟨lo, hi⟩,
       Nat.le_trans (enqueueRank_le_of site _ (hP.cpus k).2) (by decide),
       enqueueRank_own site k v ⟨lo, hi⟩ served hP.bases⟩
-  · have ok := pickWhich ⟨(s.cpu k).pc - 155, by omega⟩
+  · have ok := pickWhich ⟨(s.cpu k).pc - 170, by omega⟩
     simp only [Nat.add_sub_of_le lo] at ok
     obtain ⟨side, after⟩ := which_step v ok
     simp only [ownerRank, side, after]
@@ -130,12 +132,12 @@ theorem owner_work {s : Sys n} {k : Fin n} {q : Nat} (v : Nat)
 
 /-- A tenure still at its poll has at most the section and the spin's
 exit ahead of it once it is served. -/
-def SECM (c : Cpu) : Nat := if 155 ≤ c.pc ∧ c.pc ≤ 182 then 47 else ENQUEUE_MAX
+def SECM (c : Cpu) : Nat := if 170 ≤ c.pc ∧ c.pc ≤ 197 then 47 else ENQUEUE_MAX
 
 theorem ownerRank_poll_le {c : Cpu} (ht : inTenure c.pc) (hs : ¬ inSec c.pc) :
     ownerRank c ≤ SECM c + 6 := by
   unfold inTenure at ht; unfold inSec at hs
-  by_cases hp : 155 ≤ c.pc ∧ c.pc ≤ 182
+  by_cases hp : 170 ≤ c.pc ∧ c.pc ≤ 197
   · have hw : which c.pc = none := by unfold which; (repeat' split) <;> first | rfl | omega
     have := pickRank_le c
     simp only [ownerRank, hw, SECM, hp, and_self, ite_true]
@@ -151,7 +153,7 @@ theorem ownerRank_poll_le {c : Cpu} (ht : inTenure c.pc) (hs : ¬ inSec c.pc) :
         exact enqueueRank_poll_le .drain c (by show c.pc < 107; omega)
       · have hw : which c.pc = some .finish := by unfold which; (repeat' split) <;> first | rfl | omega
         simp only [ownerRank, hw]
-        exact enqueueRank_poll_le .finish c (by show c.pc < 244; omega)
+        exact enqueueRank_poll_le .finish c (by show c.pc < 259; omega)
 
 /-- Count steps of the holder whose ticket the queue is currently serving.
 The trace may interleave any number of steps of other CPUs. -/

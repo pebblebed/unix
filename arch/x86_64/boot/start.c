@@ -527,12 +527,19 @@ static void kthread_busy(void *arg)
  * ticks. One line is printed either way, then the yielders are told
  * to stop, so the boot goes on.
  *
- * Three yielders a CPU, not one: the pass picks before it queues the
- * yielding thread again, so a lone yielder alternates with the worse
- * level (PEB-726) and the waiter would have the lock by that, with
- * no lending. Not pinned: the pick takes the pinned queue first
- * whatever its level, so pinned yielders would keep the holder off
- * the CPU with lending too, and the case could never pass.
+ * Three yielders a CPU, not one. That was needed until the pick was
+ * limited by level (PEB-726, 2026-12-12): the pass picked before it
+ * queued the yielding thread again, so a lone yielder alternated
+ * with the worse level and the waiter would have had the lock by
+ * that, with no lending. Since then a yielder's pass picks at its
+ * own level or better and one yielder a CPU would starve the holder
+ * as well; three are kept, and the VOID below for a CPU with fewer
+ * than two, so that the case judges lending the same on a kernel
+ * with the old pick. Not pinned: the pick takes the pinned queue
+ * first among the levels within its limit, so pinned yielders would
+ * keep the holder off the CPU with lending too (the holder, lent
+ * level 1, stands on a stealable queue behind them), and the case
+ * could never pass.
  *
  * Gated by inv_go rather than a fixed iteration count: a fixed spin
  * finished before the yielders were set up on real hardware (KVM),
@@ -936,6 +943,199 @@ static void kthread_stale(void *arg)
            __atomic_load_n(&stale_spins, __ATOMIC_RELAXED),
            __atomic_load_n(&sched_look_off, __ATOMIC_RELAXED) != 0 ? "off" : "on", sends1 - sends0);
     __atomic_store_n(&stale_stop, 1, __ATOMIC_RELEASE);
+    thread_exit();
+}
+
+/* "selftest=wakepass": the judge of the pick limited by level
+ * (Linear PEB-726), for the pass a wake enters.
+ *
+ * The fault. A pass picks before the thread it takes the CPU from
+ * is queued again (scheduler/loop.c). So a pass entered while that
+ * thread stays runnable, with nothing of its level or better
+ * queued, handed its CPU to a worse level. The tick no longer asks
+ * for such a pass (PEB-1137, sched_tick), but a wake does: the
+ * reschedule interrupt of a wake pushed from another CPU marks the
+ * CPU, the thread running there is preempted, the pass drains the
+ * woken thread onto the queue and picks.
+ *
+ * The case. On another CPU than the judge's, all pinned there: a
+ * level-1 runner that computes and never blocks or yields; a
+ * level-2 thread that computes too and counts its turns, queued
+ * behind it; and WAKEPASS_N level-2 threads parked BLOCKED. The
+ * judge, from its own CPU, wakes the parked threads one at a time,
+ * WAKEPASS_GAP ticks apart: each wake is a push on the runner's
+ * CPU's wake list and a reschedule interrupt, so each enters a pass
+ * there by its drain, the runner the outgoing thread. The judge:
+ * from the first wake to the last gap's end no level-2 thread ran
+ * (the computing one's turns stand, no woken one has run), and
+ * every look found the runner its CPU's current thread. One line
+ * either way; then all are told to stop.
+ *
+ * The controls, VOID if one fails: every wake was pushed, the
+ * runner's CPU took as many reschedule interrupts as there were
+ * wakes or more, every woken thread was drained to a run queue
+ * (RUNNABLE, or has run, on a kernel with the fault), and the
+ * runner computed meanwhile.
+ *
+ * The makers are selftest=stale's, for its reasons: a maker made
+ * on another CPU and not pinned makes the pin thread PINNED where
+ * it then is; the pin thread makes the level-2 threads, sleeps
+ * until every parked one is BLOCKED (they run meanwhile, with the
+ * computing one, as peers), and makes the runner last. */
+#define WAKEPASS_N 12
+#define WAKEPASS_GAP 3
+static bool wakepass_wanted;
+static uint64_t wp_stop, wp_spins, wp_worse_turns, wp_parked_ran;
+static uint64_t wp_ran[WAKEPASS_N];          /* 1 once the parked thread of that index has run after its wake */
+static uint64_t wp_made;                     /* 1 made; 2 the pin thread was on the judge's CPU */
+static uint64_t wp_cpu;                      /* the CPU the case is pinned to, once made */
+static struct thread *wp_runner, *wp_parked[WAKEPASS_N];
+
+static void kthread_wp_runner(void *arg)
+{
+    (void)arg;
+    while (__atomic_load_n(&wp_stop, __ATOMIC_ACQUIRE) == 0)
+        __atomic_fetch_add(&wp_spins, 1, __ATOMIC_RELAXED);
+    thread_exit();
+}
+
+static void kthread_wp_worse(void *arg)
+{
+    (void)arg;
+    while (__atomic_load_n(&wp_stop, __ATOMIC_ACQUIRE) == 0)
+        __atomic_fetch_add(&wp_worse_turns, 1, __ATOMIC_RELAXED);
+    thread_exit();
+}
+
+static void kthread_wp_parked(void *arg)
+{
+    bool was = intr_disable();
+    schedule(SCHED_BLOCK);                    /* parked: BLOCKED until the judge's push */
+    intr_set(was);
+    __atomic_store_n(&wp_ran[(uint64_t)arg], 1, __ATOMIC_RELEASE);
+    __atomic_fetch_add(&wp_parked_ran, 1, __ATOMIC_ACQ_REL);
+    thread_exit();
+}
+
+static void kthread_wp_pin(void *arg)
+{
+    if (cpu_id() == (uint64_t)arg) {
+        __atomic_store_n(&wp_made, 2, __ATOMIC_RELEASE);
+        thread_exit();
+    }
+    for (unsigned i = 0; i < WAKEPASS_N; i++)
+        __atomic_store_n(&wp_parked[i], thread_create_pinned("wp-parked", kthread_wp_parked, (void *)(uint64_t)i, 2),
+                         __ATOMIC_RELEASE);
+    (void)thread_create_pinned("wp-worse", kthread_wp_worse, NULL, 2);
+    for (unsigned w = 0; w < 400; w++) {
+        unsigned parked = 0;
+        for (unsigned i = 0; i < WAKEPASS_N; i++)
+            parked += __atomic_load_n(&wp_parked[i]->state, __ATOMIC_ACQUIRE) == THREAD_BLOCKED;
+        if (parked == WAKEPASS_N)
+            break;
+        sleep_ticks(1);
+    }
+    __atomic_store_n(&wp_runner, thread_create_pinned("wp-runner", kthread_wp_runner, NULL, 1),
+                     __ATOMIC_RELEASE);
+    __atomic_store_n(&wp_cpu, cpu_id(), __ATOMIC_RELEASE);
+    __atomic_store_n(&wp_made, 1, __ATOMIC_RELEASE);
+    thread_exit();
+}
+
+static void kthread_wp_maker(void *arg)
+{
+    (void)thread_create_pinned("wp-pin", kthread_wp_pin, arg, 1);
+    thread_exit();
+}
+
+static void kthread_wakepass(void *arg)
+{
+    (void)arg;
+    boot_creators_wait();
+    uint64_t me_cpu = cpu_id();              /* pinned (kmain makes it so) */
+    if (smp_online() < 2) {
+        printk("wakepass: VOID, one cpu\n");
+        thread_exit();
+    }
+    uint64_t w = 0;
+    for (unsigned tries = 0; tries < 8; tries++) {
+        __atomic_store_n(&wp_made, 0, __ATOMIC_RELEASE);
+        thread_create_on("wp-maker", kthread_wp_maker, (void *)me_cpu, 1,
+                         ccb_at((me_cpu + 1 + tries % (smp_online() - 1)) % smp_online()));
+        for (w = 0; w < 600 && __atomic_load_n(&wp_made, __ATOMIC_ACQUIRE) == 0; w++)
+            sleep_ticks(1);
+        if (__atomic_load_n(&wp_made, __ATOMIC_ACQUIRE) != 2)
+            break;
+    }
+    if (__atomic_load_n(&wp_made, __ATOMIC_ACQUIRE) != 1) {
+        printk("wakepass: VOID, no maker ran on another cpu than the judge's, %lu, in 8 tries\n", me_cpu);
+        __atomic_store_n(&wp_stop, 1, __ATOMIC_RELEASE);
+        thread_exit();
+    }
+    uint64_t x = __atomic_load_n(&wp_cpu, __ATOMIC_ACQUIRE);
+    struct ccb *cx = ccb_at(x);
+    struct thread *r = __atomic_load_n(&wp_runner, __ATOMIC_ACQUIRE);
+    unsigned parked = 0;
+    for (unsigned i = 0; i < WAKEPASS_N; i++)
+        parked += __atomic_load_n(&wp_parked[i]->state, __ATOMIC_ACQUIRE) == THREAD_BLOCKED;
+    for (w = 0; w < 100 && __atomic_load_n(&cx->current, __ATOMIC_ACQUIRE) != r; w++)
+        sleep_ticks(1);
+    sleep_ticks(2);
+    uint64_t worse0 = __atomic_load_n(&wp_worse_turns, __ATOMIC_RELAXED);
+    uint64_t ran0 = __atomic_load_n(&wp_parked_ran, __ATOMIC_ACQUIRE);
+    uint64_t spins0 = __atomic_load_n(&wp_spins, __ATOMIC_RELAXED);
+    uint64_t ipis0 = __atomic_load_n(&cx->resched_ipis, __ATOMIC_RELAXED);
+    uint64_t picks0 = __atomic_load_n(&cx->worse_picks, __ATOMIC_RELAXED);
+    unsigned pushed = 0, looks = 0, away = 0, away_worse = 0;
+    for (unsigned i = 0; i < WAKEPASS_N; i++) {
+        preempt_disable();
+        bool woke = sched_stub_wake(wp_parked[i], cx);
+        preempt_enable();
+        pushed += woke;
+        for (unsigned g = 0; g < WAKEPASS_GAP; g++) {
+            sleep_ticks(1);
+            looks++;
+            /* Another thread than the runner is no fault by itself: a
+             * thread of the runner's level takes its turn at the
+             * slice's end and a better one at once. The fault is a
+             * thread of a worse level, by the level of the list it
+             * was popped from (qlv), or the idle thread. A look, not
+             * a state: the record may be another thread's by now. */
+            struct thread *cu = __atomic_load_n(&cx->current, __ATOMIC_ACQUIRE);
+            away += cu != r;
+            away_worse += cu != r && (cu == __atomic_load_n(&cx->idle, __ATOMIC_ACQUIRE) ||
+                                      __atomic_load_n(&cu->qlv, __ATOMIC_RELAXED) > 1);
+        }
+    }
+    uint64_t worse1 = __atomic_load_n(&wp_worse_turns, __ATOMIC_RELAXED);
+    uint64_t ran1 = __atomic_load_n(&wp_parked_ran, __ATOMIC_ACQUIRE);
+    uint64_t spins1 = __atomic_load_n(&wp_spins, __ATOMIC_RELAXED);
+    uint64_t ipis1 = __atomic_load_n(&cx->resched_ipis, __ATOMIC_RELAXED);
+    uint64_t picks1 = __atomic_load_n(&cx->worse_picks, __ATOMIC_RELAXED);
+    unsigned drained = 0;
+    for (unsigned i = 0; i < WAKEPASS_N; i++) {
+        /* Drained: on a run queue or beyond. One that has run may
+         * have ended, its record another thread's by now. */
+        uint64_t st = __atomic_load_n(&wp_parked[i]->state, __ATOMIC_ACQUIRE);
+        drained += __atomic_load_n(&wp_ran[i], __ATOMIC_ACQUIRE) != 0 || st == THREAD_RUNNABLE ||
+                   st == THREAD_RUNNING;
+    }
+    bool control = parked == WAKEPASS_N && pushed == WAKEPASS_N && ipis1 - ipis0 >= WAKEPASS_N &&
+                   drained == WAKEPASS_N && spins1 != spins0;
+    bool kept = worse1 == worse0 && ran1 == ran0 && away_worse == 0 && picks1 == picks0;
+    printk("wakepass: a level-1 runner pinned on cpu %lu, a level-2 thread computing behind it, %u level-2 "
+           "threads parked there and woken from cpu %lu, %u ticks apart: %s (%u parked, %u pushed, %lu "
+           "reschedule interrupts taken there, %u drained; the level-2 thread's turns %lu more, %lu woken "
+           "threads ran; %u of %u looks found a thread of a worse level or the idle thread current, %u "
+           "another thread of the runner's level or a better one; the cpu's passes to a worse level %lu "
+           "more; the runner's spins %lu more)\n",
+           x, (unsigned)WAKEPASS_N, me_cpu, (unsigned)WAKEPASS_GAP,
+           !control ? "VOID, the wakes did not enter passes beside a running runner"
+           : kept ? "no worse-level thread ran"
+           : "a worse-level thread ran",
+           parked, pushed, ipis1 - ipis0, drained, worse1 - worse0, ran1 - ran0, away_worse, looks,
+           away - away_worse, picks1 - picks0, spins1 - spins0);
+    __atomic_store_n(&wp_stop, 1, __ATOMIC_RELEASE);
     thread_exit();
 }
 
@@ -1986,7 +2186,7 @@ static void kthread_rqx_pin(void *arg)
  * read under that queue's lock, and none of the queue's lists holds
  * the thread (unlisted). qof is written under the lock of the queue
  * it names and nowhere else (the enqueue's exchange, the pop's
- * clear: runqueue.c, runqueue3.c), and inside one tenure of the lock
+ * clear: both runqueue3.c), and inside one tenure of the lock
  * a thread whose qof names the queue is linked before the release
  * (the enqueue; the requeue's unlink and link), so a holder of the
  * lock never sees the two apart in a kernel that keeps the property.
@@ -2367,6 +2567,12 @@ static void selftest(const char *cmdline)
         inversion_wanted = true;             /* its thread is made in kmain, with the exercise's */
     } else if (strncmp(p, "stale", 5) == 0) {
         stale_wanted = true;                 /* likewise */
+        /* Its witness and its busy thread are pinned at levels 1 and 2 (sched.h). */
+        __atomic_store_n(&sched_pins_below_top, 1, __ATOMIC_RELEASE);
+    } else if (strncmp(p, "wakepass", 8) == 0) {
+        wakepass_wanted = true;              /* likewise */
+        /* Its runner and its level-2 threads are pinned (sched.h). */
+        __atomic_store_n(&sched_pins_below_top, 1, __ATOMIC_RELEASE);
     } else if (strncmp(p, "stop", 4) == 0) {
         stop_requested = true;               /* the vmtest thread panics later */
     } else if (strncmp(p, "overrun", 7) == 0) {
@@ -2418,8 +2624,11 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     printk("cmdline: \"%s\"\n", cmdline);
     init_option(cmdline);
     selftest(cmdline);
-    if (strstr(cmdline, "storm") != NULL)
+    if (strstr(cmdline, "storm") != NULL) {
         storm_wanted = mt_skip = true;       /* the boot test's storm case */
+        /* Its stormers are pinned at level 1 (sched.h). */
+        __atomic_store_n(&sched_pins_below_top, 1, __ATOMIC_RELEASE);
+    }
     if (strstr(cmdline, "nolook") != NULL)   /* selftest=stale's second form: the tick's rule alone */
         __atomic_store_n(&sched_look_off, 1, __ATOMIC_RELEASE);
     if (strstr(cmdline, "lendback") != NULL)
@@ -2428,6 +2637,8 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
         rqx_wanted = mt_skip = true;         /* the boot test's requeue case */
         /* Its loans are made by hand: not under the limit (sched.h). */
         __atomic_store_n(&sched_loans_by_hand, 1, __ATOMIC_RELEASE);
+        /* And its movers are pinned at level 1. */
+        __atomic_store_n(&sched_pins_below_top, 1, __ATOMIC_RELEASE);
     }
     if (strstr(cmdline, "fusetest") != NULL)
         fuse_test_enabled = 1;               /* /dev/fuse takes the boot test's ioctl (files/fuse.h) */
@@ -2508,6 +2719,8 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
         thread_create("inversion", kthread_inversion, NULL, 1);
     if (stale_wanted)
         thread_create_pinned("stale", kthread_stale, NULL, 1);
+    if (wakepass_wanted)
+        thread_create_pinned("wakepass", kthread_wakepass, NULL, 1);
     if (lendback_wanted)
         thread_create("lendback", kthread_lendback, NULL, 1);
     if (storm_wanted)

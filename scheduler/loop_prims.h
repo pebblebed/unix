@@ -1,6 +1,7 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* What the generated scheduler loop (loop.c, from loop.lean) calls.
- * The proved modules it composes: sched_pick (runqueue.c),
+ * The proved modules it composes: sched_pick and sched_pick_limit
+ * (runqueue3.c),
  * sched_enqueue_home (sched.c, over runqueue3.c), wakelist_drain
  * (wakelist.c) and corelock_serve (corelock.c); the trusted
  * primitives: cpu_id (threads/thread_prims.h), ctx_switch (axiom in

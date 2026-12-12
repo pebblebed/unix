@@ -17,8 +17,8 @@ is a statement about the kernel.
     state_step   a step leaves a thread's state word, or it is one
                  of the seven, writing the thread in the named
                  local: 3 (`self`, RUNNING), 25 (`t`, over BLOCKED
-                 only), 72, 132, 269 (`et`), 180 (`next`, over
-                 RUNNABLE only, RUNNING), 274 (`p`)
+                 only), 72, 132, 284 (`et`), 195 (`next`, over
+                 RUNNABLE only, RUNNING), 289 (`p`)
     state_cas25  the wake's compare-and-swap that finds BLOCKED
                  stores WAKING
     wake_back    a wake's hand after a step of its CPU was that
@@ -28,12 +28,12 @@ is a statement about the kernel.
     enq_back     an enqueue's hand after a step of its CPU was
                  that hand before, at the same site and not at its
                  store of RUNNABLE; or the step is the choice of
-                 the thread (34, 94, 231)
+                 the thread (34, 94, 246)
     drain_fwd    a drain at a thread stays at it up to its store
                  of RUNNABLE
 
 The three tables (`back_tbl`, `fwd_tbl`, and whole4_lh.lean's
-`loop_state`) are decided over the program's 284 instructions;
+`loop_state`) are decided over the program's 299 instructions;
 eight pcs are left to `back_ex`, which computes the step there.
 -/
 
@@ -51,7 +51,7 @@ variable {n m : Nat}
 /-- Off its seven pcs the loop leaves the state word. -/
 theorem state_same (s : Sys n) (k : Fin n) (v τ : Nat) (hp : (s.cpu k).pc ∉ statePcs) :
     (step prog s k v).g "state" τ = s.g "state" τ := by
-  by_cases bound : (s.cpu k).pc < 284
+  by_cases bound : (s.cpu k).pc < 299
   · obtain ⟨i, hi, chk⟩ := allPcs_get loop_state bound (by simpa using hp)
     exact step_keepsW (fun ins h' => by rw [hi] at h'; cases h'; exact chk) τ
   · have endPC : prog[(s.cpu k).pc]? = none :=
@@ -74,10 +74,10 @@ theorem state_step (s : Sys n) (k : Fin n) (v τ : Nat) :
     (step prog s k v).g "state" τ = s.g "state" τ ∨
     ((s.cpu k).pc = 3 ∧ τ = (s.cpu k).l "self" ∧ (step prog s k v).g "state" τ = 1) ∨
     ((s.cpu k).pc = 25 ∧ τ = (s.cpu k).l "t" ∧ s.g "state" τ = 0) ∨
-    (((s.cpu k).pc = 72 ∨ (s.cpu k).pc = 132 ∨ (s.cpu k).pc = 269) ∧ τ = (s.cpu k).l "et") ∨
-    ((s.cpu k).pc = 180 ∧ τ = (s.cpu k).l "next" ∧ s.g "state" τ = 2 ∧
+    (((s.cpu k).pc = 72 ∨ (s.cpu k).pc = 132 ∨ (s.cpu k).pc = 284) ∧ τ = (s.cpu k).l "et") ∨
+    ((s.cpu k).pc = 195 ∧ τ = (s.cpu k).l "next" ∧ s.g "state" τ = 2 ∧
       (step prog s k v).g "state" τ = 1) ∨
-    ((s.cpu k).pc = 274 ∧ τ = (s.cpu k).l "p") := by
+    ((s.cpu k).pc = 289 ∧ τ = (s.cpu k).l "p") := by
   by_cases hm : (s.cpu k).pc ∈ statePcs
   · simp only [statePcs, List.mem_cons, List.not_mem_nil, or_false] at hm
     rcases hm with hp | hp | hp | hp | hp | hp | hp
@@ -145,7 +145,7 @@ theorem state_step (s : Sys n) (k : Fin n) (v τ : Nat) :
 def hWT (p : Nat) : Bool := (26 ≤ p && p ≤ 39) || (76 ≤ p && p ≤ 78)
 def hEA (p : Nat) : Bool := 35 ≤ p && p ≤ 72
 def hEB (p : Nat) : Bool := 95 ≤ p && p ≤ 132
-def hEC (p : Nat) : Bool := 232 ≤ p && p ≤ 269
+def hEC (p : Nat) : Bool := 247 ≤ p && p ≤ 284
 
 /-- The instruction enters no hand's range from outside it, leaves
 the range's local, does not land on the two pcs a hand is taken at
@@ -157,12 +157,12 @@ private def backChk (p : Nat) (i : Instr) : Bool :=
     (!hWT q || (hWT p && i.def? != some "t")) &&
     (!hEA q || (hEA p && i.def? != some "et" && p != 72)) &&
     (!hEB q || (hEB p && i.def? != some "et" && p != 132)) &&
-    (!hEC q || (hEC p && i.def? != some "et" && p != 269)) &&
+    (!hEC q || (hEC p && i.def? != some "et" && p != 284)) &&
     q != 26 && q != 94 && (!(95 ≤ q && q ≤ 99) || (95 ≤ p && p ≤ 99)))
 
 private theorem back_tbl :
-    allPcs prog 284 (fun p => p == 25 || p == 26 || p == 28 || p == 34 || p == 91 || p == 94 ||
-      p == 216 || p == 231) backChk = true := by
+    allPcs prog 299 (fun p => p == 25 || p == 26 || p == 28 || p == 34 || p == 91 || p == 94 ||
+      p == 231 || p == 246) backChk = true := by
   decide +kernel
 
 /-- The drain's steps up to its store of RUNNABLE stay in the drain
@@ -175,16 +175,16 @@ private theorem fwd_tbl :
   decide +kernel
 
 /-- A step of CPU `k` at a pc the table covers. -/
-private theorem back_gen {s : Sys n} (k : Fin n) (v : Nat) (bound : (s.cpu k).pc < 284)
+private theorem back_gen {s : Sys n} (k : Fin n) (v : Nat) (bound : (s.cpu k).pc < 299)
     (hex : ¬ ((s.cpu k).pc = 25 ∨ (s.cpu k).pc = 26 ∨ (s.cpu k).pc = 28 ∨ (s.cpu k).pc = 34 ∨
-      (s.cpu k).pc = 91 ∨ (s.cpu k).pc = 94 ∨ (s.cpu k).pc = 216 ∨ (s.cpu k).pc = 231)) :
+      (s.cpu k).pc = 91 ∨ (s.cpu k).pc = 94 ∨ (s.cpu k).pc = 231 ∨ (s.cpu k).pc = 246)) :
     (hWT ((step prog s k v).cpu k).pc = true →
       hWT (s.cpu k).pc = true ∧ ((step prog s k v).cpu k).l "t" = (s.cpu k).l "t") ∧
     (hEA ((step prog s k v).cpu k).pc = true → hEA (s.cpu k).pc = true ∧ (s.cpu k).pc ≠ 72 ∧
       ((step prog s k v).cpu k).l "et" = (s.cpu k).l "et") ∧
     (hEB ((step prog s k v).cpu k).pc = true → hEB (s.cpu k).pc = true ∧ (s.cpu k).pc ≠ 132 ∧
       ((step prog s k v).cpu k).l "et" = (s.cpu k).l "et") ∧
-    (hEC ((step prog s k v).cpu k).pc = true → hEC (s.cpu k).pc = true ∧ (s.cpu k).pc ≠ 269 ∧
+    (hEC ((step prog s k v).cpu k).pc = true → hEC (s.cpu k).pc = true ∧ (s.cpu k).pc ≠ 284 ∧
       ((step prog s k v).cpu k).l "et" = (s.cpu k).l "et") ∧
     ((step prog s k v).cpu k).pc ≠ 26 ∧ ((step prog s k v).cpu k).pc ≠ 94 ∧
     (95 ≤ ((step prog s k v).cpu k).pc → ((step prog s k v).cpu k).pc ≤ 99 →
@@ -232,9 +232,9 @@ private theorem back_ex {s : Sys n} (hs : SavedAt s) (k : Fin n) (v : Nat) :
       (((step prog s k v).cpu k).pc = 92 ∨ ((step prog s k v).cpu k).pc = 94)) ∧
     ((s.cpu k).pc = 94 → ((step prog s k v).cpu k).pc = 95 ∧
       ((step prog s k v).cpu k).l "et" = (s.cpu k).l "wc") ∧
-    ((s.cpu k).pc = 216 → ((step prog s k v).cpu k).pc = 0 ∨
+    ((s.cpu k).pc = 231 → ((step prog s k v).cpu k).pc = 0 ∨
       ((step prog s k v).cpu k).pc = ENTRY) ∧
-    ((s.cpu k).pc = 231 → ((step prog s k v).cpu k).pc = 232 ∧
+    ((s.cpu k).pc = 246 → ((step prog s k v).cpu k).pc = 247 ∧
       ((step prog s k v).cpu k).l "et" = (s.cpu k).l "p") := by
   refine ⟨fun hp => ?_, fun hp => ?_, fun hp => ?_, fun hp => ?_, fun hp => ?_, fun hp => ?_,
     fun hp => ?_, fun hp => ?_⟩
@@ -282,12 +282,12 @@ theorem wake_back {s : Sys n} (hs : SavedAt s) (k : Fin n) (v τ : Nat)
     wakeHand (s.cpu k) τ ∨
     ((s.cpu k).pc = 25 ∧ (s.cpu k).l "t" = τ ∧ s.g "state" τ = 0) ∨
     ((s.cpu k).pc = 91 ∧ (s.cpu k).l "wc" = τ) := by
-  by_cases bound : (s.cpu k).pc < 284
-  · obtain ⟨x25, x26, x28, x34, x91, x94, x216, x231⟩ := back_ex hs k v
+  by_cases bound : (s.cpu k).pc < 299
+  · obtain ⟨x25, x26, x28, x34, x91, x94, x231, x246⟩ := back_ex hs k v
     unfold wakeHand at h ⊢
     by_cases hex : (s.cpu k).pc = 25 ∨ (s.cpu k).pc = 26 ∨ (s.cpu k).pc = 28 ∨
-        (s.cpu k).pc = 34 ∨ (s.cpu k).pc = 91 ∨ (s.cpu k).pc = 94 ∨ (s.cpu k).pc = 216 ∨
-        (s.cpu k).pc = 231
+        (s.cpu k).pc = 34 ∨ (s.cpu k).pc = 91 ∨ (s.cpu k).pc = 94 ∨ (s.cpu k).pc = 231 ∨
+        (s.cpu k).pc = 246
     · rcases hex with hp | hp | hp | hp | hp | hp | hp | hp
       · obtain ⟨e1, e2, e3⟩ := x25 hp
         rw [e1, e2, e3] at h
@@ -327,10 +327,10 @@ theorem wake_back {s : Sys n} (hs : SavedAt s) (k : Fin n) (v τ : Nat)
         · omega
         · omega
         · exact Or.inl (Or.inr (Or.inr (Or.inl ⟨hp, a.2.2⟩)))
-      · rcases x216 hp with e | e
+      · rcases x231 hp with e | e
         · rw [e] at h; omega
         · rw [e] at h; simp only [ENTRY] at h; omega
-      · rw [(x231 hp).1] at h; omega
+      · rw [(x246 hp).1] at h; omega
     · obtain ⟨g1, _, g3, _, g5, g6, g7⟩ := back_gen k v bound hex
       simp only [hWT, hEB, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at g1 g3
       rcases h with ⟨a, b, c, _⟩ | ⟨a, b, c⟩ | a | ⟨a, b, c⟩
@@ -359,19 +359,19 @@ at the same site and not at its store of RUNNABLE; or the step is
 the choice of the thread, at one of the three sites. -/
 theorem enq_back {s : Sys n} (hs : SavedAt s) (k : Fin n) (v τ : Nat)
     (h : enqHand ((step prog s k v).cpu k) τ) :
-    (enqHand (s.cpu k) τ ∧ (s.cpu k).pc ≠ 72 ∧ (s.cpu k).pc ≠ 132 ∧ (s.cpu k).pc ≠ 269 ∧
+    (enqHand (s.cpu k) τ ∧ (s.cpu k).pc ≠ 72 ∧ (s.cpu k).pc ≠ 132 ∧ (s.cpu k).pc ≠ 284 ∧
       (enqWoken ((step prog s k v).cpu k) → enqWoken (s.cpu k)) ∧
       (enqYield ((step prog s k v).cpu k) → enqYield (s.cpu k))) ∨
     ((s.cpu k).pc = 34 ∧ (s.cpu k).l "t" = τ ∧ ((step prog s k v).cpu k).pc = 35) ∨
     ((s.cpu k).pc = 94 ∧ (s.cpu k).l "wc" = τ ∧ ((step prog s k v).cpu k).pc = 95) ∨
-    ((s.cpu k).pc = 231 ∧ (s.cpu k).l "p" = τ ∧ ((step prog s k v).cpu k).pc = 232) := by
-  by_cases bound : (s.cpu k).pc < 284
-  · obtain ⟨x25, x26, x28, x34, x91, x94, x216, x231⟩ := back_ex hs k v
+    ((s.cpu k).pc = 246 ∧ (s.cpu k).l "p" = τ ∧ ((step prog s k v).cpu k).pc = 247) := by
+  by_cases bound : (s.cpu k).pc < 299
+  · obtain ⟨x25, x26, x28, x34, x91, x94, x231, x246⟩ := back_ex hs k v
     unfold enqHand at h
     obtain ⟨het, h⟩ := h
     by_cases hex : (s.cpu k).pc = 25 ∨ (s.cpu k).pc = 26 ∨ (s.cpu k).pc = 28 ∨
-        (s.cpu k).pc = 34 ∨ (s.cpu k).pc = 91 ∨ (s.cpu k).pc = 94 ∨ (s.cpu k).pc = 216 ∨
-        (s.cpu k).pc = 231
+        (s.cpu k).pc = 34 ∨ (s.cpu k).pc = 91 ∨ (s.cpu k).pc = 94 ∨ (s.cpu k).pc = 231 ∨
+        (s.cpu k).pc = 246
     · rcases hex with hp | hp | hp | hp | hp | hp | hp | hp
       · rw [(x25 hp).1] at h; omega
       · rcases (x26 hp).2 with e | e
@@ -383,10 +383,10 @@ theorem enq_back {s : Sys n} (hs : SavedAt s) (k : Fin n) (v τ : Nat)
       · rcases (x91 hp).2 with e | e <;> rw [e] at h <;> omega
       · obtain ⟨e1, e2⟩ := x94 hp
         exact Or.inr (Or.inr (Or.inl ⟨hp, e2 ▸ het, e1⟩))
-      · rcases x216 hp with e | e
+      · rcases x231 hp with e | e
         · rw [e] at h; omega
         · rw [e] at h; simp only [ENTRY] at h; omega
-      · obtain ⟨e1, e2⟩ := x231 hp
+      · obtain ⟨e1, e2⟩ := x246 hp
         exact Or.inr (Or.inr (Or.inr ⟨hp, e2 ▸ het, e1⟩))
     · obtain ⟨_, g2, g3, g4, _⟩ := back_gen k v bound hex
       simp only [hEA, hEB, hEC, Bool.and_eq_true, decide_eq_true_eq] at g2 g3 g4
