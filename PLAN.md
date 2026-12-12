@@ -137,6 +137,67 @@ reference kernel line for line; its describe()'s count printer was
 mended on the way (two static buffers for four values in one
 printf, so some lines printed the wrong blocks on both kernels).
 
+**This branch (`peb-1119-tmpstress-frames`, from `ae12022c`)**:
+`t_tmpstress`'s `t: stress frames lost 43` (`[PEB-1119]`, 2026-11-25
+gate run under a proof build) is **thread-unit growth under a lagging
+reaper, not a frame leak**. When exited threads wait for `reaper_main`
+(`REAP_TICKS = 20`) while `four()` and `kthread_spawner`
+(`SPAWN_PER_ROUND = 8` every 30 ticks) draw from `thread_cache_head`,
+`thread_unit_new()` allocates permanent units (`THREAD_UNIT_FRAMES = 6`:
+4 `kstack` + 1 `exec` + 1 `fpu`, plus a 1024-B `struct thread` and a
+128-B `struct turnstile` from the slab), which `thread_free`
+(`threads/thread_alloc.c`) recycles into the cache and never returns to
+the frame allocator (`threads/INVARIANTS.md`). Measured across 80 boots
+(20 boots × 3 rounds each, `test/boot/tmpstress_rate.sh`, 32-core
+host): TCG alone `0/20` >32 raw loss (3-round raw loss 0..22, p50=5,
+p90=21, max=22; `dfpu > 0` in 14/20, max 6 units); KVM alone `0/20` >32
+raw loss (3-round raw loss 14..15, 14:12 / 15:8; exact 3 units in
+20/20); TCG `--load 32` `0/20` >32 raw loss (0..6, p50=0, p90=4, max=6;
+`dfpu > 0` in 6/20, max 2 units); KVM `--load 32` `0/20` >32 raw loss
+(0..27, p50=15, p90=26, max=27; `dfpu > 0` in 15/20, max 8 units).
+Across all 80 boots (240 rounds): `0/80` non-quiet, `0/80` drift on
+`tmpfs`, `tmpfs_index`, `user`, `pt` or other non-slab/non-unit tags,
+`0/80` residue, and `accounted(before) - accounted(after)` equaled
+`dslab` identically (`[-1, +2]` per round, `[0, +3]` over 3 rounds). The
+original `43` was not reproduced (max 3-round raw loss was `27`, 8 units
+with `kstack_nfree` draining 6→0 so the first 6 units cost only 2
+frames each); producing `43` takes 11 new units from `w[16] = 6` (`6*2 +
+5*6 + 1 slab = 43`) or 7 new units from `w[16] = 0` (`7*6 + 1 slab =
+43`) under heavier host oversubscription than 32 busy loops on 32 cores
+(such as a parallel proof build). **Mend**: `user/t_tmpstress.c` takes
+an m2-style quiet read (`user/t_frames.c`, failing loudly with `t:
+stress frames not quiet` if never quiet), compares `accounted = w[0] +
+w[3] + THREAD_UNIT_FRAMES * w[8] + KSTACK_PAGES * w[16]`, requires every
+non-slab, non-unit tag unchanged and checks the unit invariants (`w[8]`
+non-decreasing, `w[7] == w[8]`, `w[5] == KSTACK_PAGES * (w[8] + w[16])`,
+read from `threads/INVARIANTS.md` and `vm/INVARIANTS.md` and observed
+240/240, not proved), and bounds `lost` to `[-SLAB_SLACK, SLAB_SLACK +
+unit_slab]` where `SLAB_SLACK = SLAB_CLASSES + BUSY_SLAB_FRAMES = 9` and
+`unit_slab = ceil(k/4) + ceil(k/32)` for `k = b.w[8] - a.w[8]`, printing
+an uncompared `m:` diagnostic naming the failing tag or bound beside `t:
+stress frames lost N`. **Slab-bound premise (argued, not proved)**:
+`[PEB-1160]` showed the slab's frame count is not a function of its live
+objects in general (a frame stays while one old object sits in it), so
+"at most one empty frame per class" bounds the delta only when the live
+objects after are the live objects before plus the `k` new thread
+records and turnstiles; that holds here because `t_tmpstress` frees
+every slab object it makes before `after` without migrating preexisting
+live objects, and the only background slab churn is `RQX_BUSY = 6`
+`kthread_busy` threads (`arch/x86_64/boot/start.c`, `frame_round`), each
+holding at most one transient 200-byte (256-B class, 16/frame) object in
+a class `t_tmpstress` does not allocate from (`BUSY_SLAB_FRAMES = ceil(6
+/ 16) = 1`). Copied constants are checked at build time by
+`tools/stressconst.py` (`make` target `stressconst`) against kernel
+headers/sources and `_Static_assert`s in `threads/thread_alloc_unit.c`.
+`test/boot/tmpstress_rate.sh` and the multi-round option stay in the
+tree. **Leftover (for a follow-up issue)**: Nothing bounds how many
+permanent thread units a loaded boot creates short of `thread_cap` when
+`kthread_spawner` and user threads outpace `reaper_main`. Because
+`thread_free` (`threads/thread_alloc.c`) never returns a thread unit's 6
+frames or its slab record and turnstile to the allocators
+(`threads/INVARIANTS.md`), transient load spikes permanently shrink free
+memory up to the cap.
+
 **Recent core completions (2026-11-28 to 2026-12-11)**:
 - **Unmasked-lock leftovers (`[PEB-1122]`) — DONE**: closed the four
   items left after `[PEB-1102]`. (1) Added `model/FlagStmt.lean`

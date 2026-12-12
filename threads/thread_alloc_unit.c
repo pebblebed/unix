@@ -69,6 +69,10 @@ uint64_t thread_cap;                                 /* the cap; thread_cap_init
 _Static_assert(THREAD_UNIT_FRAMES == KSTACK_PAGES + 2, "a unit's frames: its stack, a start frame, an fpu frame");
 _Static_assert(THREADS_KERNEL >= THREAD_CACHE_BOOT, "the least cap holds the boot's units");
 _Static_assert(THREADS_KERNEL <= THREADS_MAX, "the margin is within the maximum");
+_Static_assert(sizeof(struct thread) <= 1024 && sizeof(struct thread) > 512,
+               "struct thread sits in the 1024-byte slab class (user/t_tmpstress.c)");
+_Static_assert(sizeof(struct turnstile) <= 128 && sizeof(struct turnstile) > 64,
+               "struct turnstile sits in the 128-byte slab class (user/t_tmpstress.c)");
 
 /* The cap, fixed (thread.h has the rule). Trusted: arch/x86_64/
  * INVARIANTS.md, "threads/thread_alloc_unit.c". What the proofs take

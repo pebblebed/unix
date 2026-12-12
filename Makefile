@@ -186,7 +186,7 @@ LOCKORDER_LDFLAGS := --wrap=adaptive_acquire --wrap=adaptive_release \
 LOCKORDER_GLOBAL := vm/kstack.o
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
-all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck bringupcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck diffcheck
+all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck bringupcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck diffcheck stressconst
 
 build/lockorder/vm/kstack.o: vm/kstack.o
 	@mkdir -p $(dir $@)
@@ -416,6 +416,13 @@ bodycheck: guarantees | contractpin
 diffcheck: | bodycheck
 	python3 -I test/diff/test_filter.py
 
+# Kernel constants copied into user/t_tmpstress.c and
+# test/boot/tmpstress_rate.sh (PEB-1119): verified against the kernel
+# headers/sources and threads/thread_alloc_unit.c's _Static_asserts.
+# Pure Python, so NOCHECK=1 keeps it.
+stressconst: | diffcheck
+	python3 -I tools/stressconst.py
+
 # The user programs (user/Makefile), rebuilt on every make like the
 # generated C, and the initramfs that carries them (user/
 # initramfs.manifest, tools/mkinitrd.py): the multiboot module the
@@ -468,4 +475,4 @@ clean:
 	$(MAKE) -C user clean
 
 FORCE:
-.PHONY: all run run-gui test disasm clean guarantees census stubcheck bringupcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck diffcheck lean user-progs $(GEN_DIRS) FORCE
+.PHONY: all run run-gui test disasm clean guarantees census stubcheck bringupcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck diffcheck stressconst lean user-progs $(GEN_DIRS) FORCE
