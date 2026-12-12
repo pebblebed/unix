@@ -830,6 +830,39 @@ func optArg(opt uint32, val []byte) []byte {
 	return b
 }
 
+func TestDatagramPeek(t *testing.T) {
+	k := newRig(t).k
+	a, b := k.dgram(), k.dgram()
+	if e, _ := k.call(opBind, a, connectArg(lo, 40001)); e != 0 {
+		t.Fatalf("BIND: %d", e)
+	}
+	for _, payload := range []string{"ping", ""} {
+		if e, _ := k.call(opRecvfrom, a, u32s(0, nsRecvPeek)); e != -int32(syscall.EAGAIN) {
+			t.Fatalf("empty queue: %d", e)
+		}
+		if e, _ := k.call(opSendto, b, sendtoArg(lo, 40001, []byte(payload), true)); e != 0 {
+			t.Fatalf("SENDTO: %d", e)
+		}
+		k.waitFor(a, has(evIn))
+		_, src := k.sockname(b, opSockname)
+		if e, _ := k.call(opRecvfrom, a, u32s(2, nsRecvPeek|0x20)); e != -int32(syscall.EINVAL) {
+			t.Fatalf("unknown RECVFROM flag: %d", e)
+		}
+		for _, max := range []uint32{0, 2, 100, 0} {
+			e, r := k.call(opRecvfrom, a, u32s(max, nsRecvPeek))
+			if e != 0 || len(r) < 24 || binary.LittleEndian.Uint32(r) != uint32(len(payload)) ||
+				binary.LittleEndian.Uint32(r[4:]) != nsAddrLen || name(t, r, 8) != netip.AddrPortFrom(netip.AddrFrom4(lo), src.Port()) ||
+				string(r[24:]) != payload[:min(len(payload), int(max))] || k.word[a].mask&evIn == 0 {
+				t.Fatalf("peek %q max %d: %d %x mask %#x", payload, max, e, r, k.word[a].mask)
+			}
+		}
+		if e, r := k.call(opRecvfrom, a, u32s(100, 0)); e != 0 || len(r) < 24 || string(r[24:]) != payload {
+			t.Fatalf("after peeks: %d %x", e, r)
+		}
+		k.waitFor(a, func(m uint32) bool { return m&evIn == 0 })
+	}
+}
+
 func TestDatagrams(t *testing.T) {
 	k := newRig(t).k
 	a, b := k.dgram(), k.dgram()

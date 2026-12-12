@@ -271,7 +271,14 @@ uint64_t fuse_call_room(void)
         return f->rdx;
     if (nr != SYS_readv)
         return ERR(EINVAL);
-    uint64_t p = f->rsi, cnt = f->rdx, sum = 0;
+    return fuse_iov_room(f->rsi, f->rdx);
+}
+
+/* readv and UDP recvmsg share the same bounded iovec layout. */
+uint64_t fuse_iov_room(uint64_t p, uint64_t cnt)
+{
+    struct thread *t = thread_self();
+    uint64_t sum = 0;
     if (cnt > WRITEV_IOV_MAX)
         return ERR(EINVAL);
     if (cnt == 0)

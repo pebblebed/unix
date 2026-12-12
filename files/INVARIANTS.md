@@ -3516,7 +3516,8 @@ file_ops' read and write by the dispatcher's own read and write
 statements, and the family sees the call's flags, control message
 and options through these operations, each called with a reference
 to the file held and no lock of the layer, none blocking but
-send_empty (as the family's write does).
+send_empty (as the family's write does) and UDP's recv_check
+with zero room (as the family's read does).
 
 Implementations:
 
@@ -3528,8 +3529,11 @@ Implementations:
   the daemon's sockets (sock_glue.c, inet_sock_ops; n2c): shutdown,
     getsockopt and setsockopt (SO_TYPE the kernel's; SO_ERROR,
     SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE the daemon's),
-    send_check and recv_check (MSG_OOB and MSG_PEEK refused), the
-    empty datagram, bind and getname, each one request.
+    send_check and recv_check (MSG_OOB refused, MSG_PEEK on UDP
+    only), the empty datagram, bind and getname. UDP with zero
+    receive room stages the reply in recv_check, before name
+    copyout. MSG_TRUNC on input changes only a successful syscall's
+    result, never the chunk counts or the sizes of copies.
 
 From n2c the call's state carries an address both ways (`name`,
 `namelen`): bind's and a send's destination as the dispatcher copied

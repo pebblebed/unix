@@ -2505,11 +2505,16 @@ establishes is taken as an axiom by everything that runs after it.
     destination it sends is the call's state as sys_send_name
     filled it, its first 16 bytes. GETSOCKNAME's and GETPEERNAME's
     replies are taken only at their exact length, 16 address bytes
-    of AF_INET. files/fuse_glue.c gives
-    this file four of its own functions by name and no new code:
-    fuse_conn_new (conn_new), fuse_dev_read (the descriptor's read,
-    its file's O_NONBLOCK passed in), fuse_dev_write (dev_write) and
-    fuse_call_room (call_room).
+    of AF_INET. UDP's recv_check takes recvfrom's room from the
+    saved rdx or recvmsg's from fuse_iov_room (readv's checked
+    chunk copy of at most WRITEV_IOV_MAX entries). This limits
+    staging only. The dispatcher checks the ranges anew for the
+    copies. With zero room recv_check stages the header itself.
+    MSG_TRUNC can return the header's uint32_t length only after
+    the copies, never as a chunk count. files/fuse_glue.c also
+    gives this file fuse_conn_new (conn_new), fuse_dev_read (the
+    descriptor's read, its file's O_NONBLOCK passed in),
+    fuse_dev_write (dev_write) and fuse_call_room (call_room).
   files/fuse_glue.c and files/fuse_prims.h, the trusted half of a
     FUSE connection whose program is the emitted files/fuse.c
     (files/fuse.lean: send, take, reply, abort, poll, mount). The

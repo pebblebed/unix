@@ -73,6 +73,8 @@ struct sock_call {
     uint64_t stop;                      /* the family's: the read is to answer 0 from here on */
     uint64_t wrote;                     /* the family's: a message went */
     uint64_t record;                    /* the family's: the read took a whole record */
+    uint64_t recv_room;                 /* UDP: room across all chunks and iovecs */
+    uint64_t recv_len;                  /* UDP MSG_TRUNC: whole length to report on success */
     uint64_t mflags;                    /* recvmsg's msg_flags, set by the family (MSG_TRUNC,
                                            MSG_CTRUNC), copied out with the msghdr */
     void *out;                          /* the family's: what send_ctl made, until a write takes it */
@@ -135,8 +137,9 @@ struct sock_ops {
      * EOPNOTSUPP, EDESTADDRREQ and the like. NULL: 0. */
     uint64_t (*send_check)(struct file *f, uint64_t flags, bool has_name);
 
-    /* Before a receive's bytes: the flags. Does not block. 0, or
-     * EOPNOTSUPP for a flag not served (MSG_PEEK, MSG_OOB). NULL: 0. */
+    /* Before a receive's bytes: check the flags. With no room the
+     * file layer skips the read, so UDP receives here instead and
+     * may block as its read does. 0 or an error. NULL: 0. */
     uint64_t (*recv_check)(struct file *f, uint64_t flags);
 
     /* sendmsg's control message, len bytes (1..SOCK_CTL_MAX), whole,

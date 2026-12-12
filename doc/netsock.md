@@ -383,12 +383,17 @@ EAFNOSUPPORT, itself). -EAGAIN when it cannot be queued now; the
 kernel waits on OUT, as for SEND. A datagram longer than max_send
 is the kernel's EMSGSIZE, never sent.
 
-RECVFROM removes the oldest datagram and answers it: the source,
-the whole length, and at most max bytes of it; the rest of a longer
-one is gone (the kernel sets MSG_TRUNC). -EAGAIN with none queued;
-a pending error once (-ECONNREFUSED after an ICMP refusal on a
-connected socket, as Linux). On a datagram socket every read(2),
-recv(2) and recvmsg(2) is one RECVFROM.
+RECVFROM answers with the oldest datagram's source, whole length
+and at most max bytes, even when max is zero. With flags zero it
+removes the datagram, discarding any tail. NETSOCK_RECV_PEEK (0x2,
+MSG_PEEK) leaves the whole datagram queued and IN set. Unknown flag
+bits give -EINVAL. The kernel sets MSG_TRUNC in recvmsg's msg_flags
+when the datagram was cut short. With MSG_TRUNC on input it returns
+the whole length after copying the prefix. No wire flag is needed
+for this. A pending error is reported once (-ECONNREFUSED after
+an ICMP refusal on a connected socket, as Linux). With no datagram
+or error queued the answer is -EAGAIN. Each UDP receive stages at
+most one datagram across all chunks and iovecs.
 
 GETSOCKNAME and GETPEERNAME answer the socket's local address and
 its peer's, as Linux's: 0.0.0.0:0 for an unbound socket's own;

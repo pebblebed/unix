@@ -106,6 +106,7 @@ const (
 	soBroadcast = 6
 	soBindToDev = 25
 	nsOptMax    = 16          // a SETSOCKOPT's value, at most
+	nsRecvPeek  = 0x2         // RECVFROM leaves the datagram queued
 	nsAddrLen   = 16          // struct sockaddr_in
 	nsMaxSocks  = 4096        // sockets held at once; the next SOCKET is ENFILE
 	nsSweep     = time.Minute // a socket whose CLOSE was lost lives at most this long
@@ -996,13 +997,14 @@ func (so *sock) sendto(h inHeader, arg []byte) ([]byte, syscall.Errno) {
 }
 
 // recvfrom takes the oldest datagram: its whole length, its source,
-// and at most max of its bytes; the rest is gone.
+// and at most max of its bytes. A peek leaves it queued.
 func (so *sock) recvfrom(arg []byte) ([]byte, syscall.Errno) {
 	if len(arg) < 8 || so.typ != sockDgram {
 		return nil, syscall.EINVAL
 	}
 	max := binary.LittleEndian.Uint32(arg)
-	if max > so.srv.maxRecv {
+	flags := binary.LittleEndian.Uint32(arg[4:8])
+	if max > so.srv.maxRecv || flags&^nsRecvPeek != 0 {
 		return nil, syscall.EINVAL
 	}
 	if so.ep == nil {
@@ -1010,9 +1012,9 @@ func (so *sock) recvfrom(arg []byte) ([]byte, syscall.Errno) {
 	}
 	var buf bytes.Buffer
 	w := tcpip.LimitedWriter{W: &buf, N: int64(max)}
-	res, e := so.ep.Read(&w, tcpip.ReadOptions{NeedRemoteAddr: true})
+	res, e := so.ep.Read(&w, tcpip.ReadOptions{NeedRemoteAddr: true, Peek: flags&nsRecvPeek != 0})
 	if _, bad := e.(*tcpip.ErrBadBuffer); bad && max == 0 {
-		e = nil // a read of no bytes: the datagram is taken all the same
+		e = nil // UDP supplies Total and RemoteAddr even when the writer has no room
 	}
 	if e != nil {
 		return nil, errnoOf(e)

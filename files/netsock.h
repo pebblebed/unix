@@ -172,13 +172,14 @@ struct netsock_sendto_in {              /* SENDTO (1.1): one datagram */
     /* then 0..max_send bytes of payload: header.len - 64 of them, the whole datagram */
 };                                      /* reply: netsock_send_out, count the payload's length */
 
+#define NETSOCK_RECV_PEEK 0x2           /* leave the datagram queued */
 struct netsock_recvfrom_in {            /* RECVFROM (1.1): one datagram */
     uint32_t max;                       /* the most bytes wanted, 0..max_recv */
-    uint32_t flags;                     /* 0 */
+    uint32_t flags;                     /* 0 or NETSOCK_RECV_PEEK */
 };
 struct netsock_recvfrom_out {           /* RECVFROM's reply: 24 bytes, then 0..max payload bytes */
     uint32_t len;                       /* the datagram's whole length; more than the payload's
-                                           when it was cut to max (the rest is gone) */
+                                           when it was cut to max */
     uint32_t addrlen;                   /* 16, or 0 for a source with no address */
     uint8_t addr[NETSOCK_ADDR_MAX];     /* the source, struct sockaddr_in */
 };

@@ -24,6 +24,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "arch/x86_64/hal/trap.h"
+#include "arch/x86_64/hal/user.h"
 #include "files/vfs.h"
 #include "files/fd.h"
 #include "files/fdtab_prims.h"
@@ -37,6 +39,7 @@
 #include "files/unix.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "proc/proc.h"
+#include "syscall/dispatch_prims.h"
 #include "syscall/syscall.h"
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
@@ -505,10 +508,14 @@ struct dg_stage {
 };
 _Static_assert(sizeof(struct dg_stage) <= SOCK_CALL_OFF, "a datagram's stage is before a socket call's state");
 
-/* One datagram of at most max bytes into st: 0, or EAGAIN with none
+/* Stage one datagram of at most max bytes: 0, or EAGAIN with none
  * on a non-blocking call, or an error. Waits on IN, ERR or HUP. */
-static uint64_t dg_recv(struct sock *sk, struct dg_stage *st, uint64_t max, uint64_t nb)
+static uint64_t dg_recv(struct file *f, uint64_t max)
 {
+    struct sock *sk = f->priv;
+    struct sock_call *c = sock_call();
+    struct dg_stage *st = (struct dg_stage *)thread_self()->exec->pack;
+    uint64_t nb = sk_nb(f);
     for (;;) {
         uint64_t w = sk_word(sk);
         if ((w % SOCK_SEQ_STEP & (POLLIN | POLLERR | POLLHUP)) == 0) {
@@ -519,7 +526,10 @@ static uint64_t dg_recv(struct sock *sk, struct dg_stage *st, uint64_t max, uint
                 return r;
             continue;
         }
-        struct netsock_recvfrom_in a = { .max = (uint32_t)max, .flags = 0 };
+        struct netsock_recvfrom_in a = {
+            .max = (uint32_t)max,
+            .flags = (c->flags & MSG_PEEK_) ? NETSOCK_RECV_PEEK : 0,
+        };
         uint64_t got = 0;
         uint64_t r = sk_request(sk, NETSOCK_RECVFROM, &a, sizeof a, &st->o, sizeof st->o + max, &got);
         if (r == 0) {
@@ -528,6 +538,14 @@ static uint64_t dg_recv(struct sock *sk, struct dg_stage *st, uint64_t max, uint
                 return ERR(EIO);
             st->len = got - sizeof st->o;
             st->off = 0;
+            c->began = 1;
+            c->record = 1;
+            c->namelen = st->o.addrlen;
+            memcpy(c->name, st->o.addr, st->o.addrlen);
+            if (c->flags & MSG_TRUNC_)
+                c->recv_len = st->o.len;
+            if (st->o.len > st->len)
+                c->mflags |= MSG_TRUNC_;
             return 0;
         }
         if (r != ERR(EAGAIN) || nb)
@@ -539,29 +557,22 @@ static uint64_t dg_recv(struct sock *sk, struct dg_stage *st, uint64_t max, uint
 }
 
 /* A datagram socket's read: the call's first chunk takes one whole
- * datagram (as much of it as the call has room for, the rest gone)
+ * datagram (up to the call's room, still queued for MSG_PEEK)
  * and its source into the call's state; the chunks after hand it
  * out; 0 ends the call. */
 static uint64_t dg_read_op(struct file *f, void *buf, uint64_t n)
 {
-    struct sock *sk = f->priv;
     struct sock_call *c = sock_call();
     struct dg_stage *st = (struct dg_stage *)thread_self()->exec->pack;
     if (c->began == 0) {
-        uint64_t room = fuse_call_room();
+        uint64_t room = c->ops != NULL ? c->recv_room : fuse_call_room();
         if (IS_ERR(room))
             room = n;
         if (room > NS_STAGE)
             room = NS_STAGE;
-        uint64_t r = dg_recv(sk, st, room, sk_nb(f));
+        uint64_t r = dg_recv(f, room);
         if (r != 0)
             return r;
-        c->began = 1;
-        c->record = 1;
-        c->namelen = st->o.addrlen;
-        memcpy(c->name, st->o.addr, st->o.addrlen);
-        if (st->o.len > st->len)
-            c->mflags |= MSG_TRUNC_;
     }
     uint64_t m = st->len - st->off;
     if (m > n)
@@ -787,11 +798,21 @@ static uint64_t sk_send_check_op(struct file *f, uint64_t flags, bool has_name)
     return (flags & MSG_OOB_) != 0 ? ERR(EOPNOTSUPP) : 0;
 }
 
-/* MSG_PEEK and MSG_OOB are not served (syscall/ABI.md). */
+/* Stream RECV cannot peek and ignores MSG_TRUNC. UDP needs the
+ * whole call's room before the first chunk. With no room rw.c
+ * skips the file entirely: receive now, before source copyout. */
 static uint64_t sk_recv_check_op(struct file *f, uint64_t flags)
 {
-    (void)f;
-    return (flags & (MSG_PEEK_ | MSG_OOB_)) != 0 ? ERR(EOPNOTSUPP) : 0;
+    struct sock *sk = f->priv;
+    if (flags & MSG_OOB_)
+        return ERR(EOPNOTSUPP);
+    if (sk->type != SOCK_DGRAM_)
+        return (flags & MSG_PEEK_) ? ERR(EOPNOTSUPP) : 0;
+    struct sock_call *c = sock_call();
+    c->recv_room = c->recvmsg ? fuse_iov_room(sock_iov(), sock_iovlen()) : user_frame(thread_self())->rdx;
+    if (c->recvmsg && IS_ERR(c->recv_room))
+        return c->recv_room;
+    return c->recv_room == 0 ? dg_recv(f, 0) : 0;
 }
 
 /* A send of no bytes: a datagram socket's empty datagram. */

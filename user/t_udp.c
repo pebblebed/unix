@@ -5,7 +5,8 @@
  * datagram socket, sendmsg and recvmsg with msg_name, getsockname and
  * getpeername before and after bind and connect, INADDR_ANY with a fixed
  * port and with port 0 (PEB-1113), the options
- * SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE, MSG_NOSIGNAL, MSG_DONTWAIT, and
+ * SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE, MSG_NOSIGNAL,
+ * MSG_DONTWAIT, MSG_PEEK and MSG_TRUNC, and
  * every refusal the calls can be brought to: a short or long address,
  * a bad pointer for one, a family not served, an address in use or
  * not local, no destination, a datagram too long. Hosted C against
@@ -626,6 +627,59 @@ static long rmsg(int s, char *b, size_t n, void *name, socklen_t *nl, int *mflag
     return r;
 }
 
+static void peek(void)
+{
+    int srv = (int)sk(SOCK_DGRAM | SOCK_NONBLOCK, 0), cli = (int)sk(SOCK_DGRAM, 0);
+    struct sockaddr_in sa = in4("127.0.0.1", P2), src = {0}, from = {0};
+    socklen_t sl = sizeof src, fl = sizeof from;
+    bind_(srv, &sa, sizeof sa);
+    char buf[16] = {0}, full[16] = {0};
+    printf("t: peek empty %s\n", ans(recvfrom_(srv, buf, sizeof buf, MSG_PEEK, NULL, NULL)));
+    sendto_(cli, "abcdef", 6, 0, &sa, sizeof sa);
+    await(srv);
+    long z = recvfrom_(srv, NULL, 0, MSG_PEEK | MSG_TRUNC, &src, &sl);
+    long t = recvfrom_(srv, buf, 2, MSG_PEEK | MSG_TRUNC, NULL, NULL);
+    printf("t: peek trunc zero %s from %s, two %s [%s], poll %#x\n", ans(z), nm(&src, sl), ans(t), buf, pl(srv, 0));
+    long fault = recvfrom_(srv, buf, 2, MSG_PEEK | MSG_TRUNC, (void *)16, &fl);
+    printf("t: peek trunc bad source %s\n", ans(fault));
+    long p = recvfrom_(srv, buf, 3, MSG_PEEK, NULL, NULL);
+    printf("t: peek short bytes [%s]\n", buf);
+    long q = recvfrom_(srv, buf, sizeof buf, MSG_PEEK, &src, &sl);
+    long r = recvfrom_(srv, full, sizeof full, 0, &from, &fl);
+    printf("t: peek short %s, full %s [%s], recv %s [%s], same source %d\n", ans(p), ans(q), buf, ans(r),
+           full, sl == fl && src.sin_addr.s_addr == from.sin_addr.s_addr && src.sin_port == from.sin_port &&
+           ntohs(from.sin_port) == port_of(cli));
+
+    sendto_(cli, "abcdef", 6, 0, &sa, sizeof sa);
+    await(srv);
+    memset(buf, 0, sizeof buf);
+    struct iovec v[] = {{buf, 1}, {buf + 1, 2}};
+    struct msghdr m = {.msg_name = &from, .msg_namelen = sizeof from, .msg_iov = v};
+    z = SC(SYS_recvmsg, srv, &m, MSG_PEEK | MSG_TRUNC);
+    printf("t: recvmsg peek zero %s flags %#x from %s\n", ans(z), m.msg_flags, nm(&from, m.msg_namelen));
+    m.msg_iovlen = 2;
+    p = SC(SYS_recvmsg, srv, &m, MSG_PEEK);
+    printf("t: recvmsg peek %s [%s] flags %#x\n", ans(p), buf, m.msg_flags);
+    memset(buf, 0, sizeof buf);
+    p = SC(SYS_recvmsg, srv, &m, MSG_PEEK | MSG_TRUNC);
+    printf("t: recvmsg peek trunc %s [%s] flags %#x\n", ans(p), buf, m.msg_flags);
+    memset(buf, 0, sizeof buf);
+    r = SC(SYS_recvmsg, srv, &m, MSG_TRUNC);
+    printf("t: recvmsg trunc %s [%s] flags %#x\n", ans(r), buf, m.msg_flags);
+
+    sendto_(cli, "abcdef", 6, 0, &sa, sizeof sa);
+    await(srv);
+    memset(buf, 0, sizeof buf);
+    t = recvfrom_(srv, buf, 2, MSG_TRUNC, NULL, NULL);
+    sendto_(cli, "abcd", 4, 0, &sa, sizeof sa);
+    await(srv);
+    z = recvfrom_(srv, NULL, 0, MSG_TRUNC, NULL, NULL);
+    printf("t: recvfrom trunc %s [%s], zero %s, after %s\n", ans(t), buf, ans(z),
+           ans(recvfrom_(srv, NULL, 0, MSG_PEEK, NULL, NULL)));
+    close(cli);
+    close(srv);
+}
+
 static void messages(void)
 {
     int srv = (int)sk(SOCK_DGRAM, 0), cli = (int)sk(SOCK_DGRAM, 0);
@@ -723,6 +777,7 @@ int main(void)
     echo();
     connected();
     messages();
+    peek();
     streams();
     others();
     printf("t: done\n");

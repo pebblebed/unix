@@ -1347,9 +1347,14 @@ bodies):
                        SHUT_RD bytes already queued are still read,
                        then 0, as Linux
     sendto       44    write and read with flags: MSG_DONTWAIT and
-    recvfrom     45    MSG_NOSIGNAL are honoured; MSG_PEEK and
-                       MSG_OOB are EOPNOTSUPP (Linux peeks; t_unix's
-                       line says which kernel it is on); other
+    recvfrom     45    MSG_NOSIGNAL are honoured. On UDP recvfrom
+                       and recvmsg, MSG_PEEK leaves the whole datagram
+                       queued and MSG_TRUNC returns its full length
+                       even with zero room. They combine. A short
+                       buffer sets MSG_TRUNC in msg_flags regardless
+                       of the input flags. On TCP and local sockets
+                       MSG_PEEK gives EOPNOTSUPP and input MSG_TRUNC
+                       is ignored. MSG_OOB gives EOPNOTSUPP. Other
                        flags are ignored. The address (n2c, user/
                        t_udp.c compares the AF_INET lines): sendto's
                        is copied in after the socket is looked up,
