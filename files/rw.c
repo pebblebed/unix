@@ -144,7 +144,7 @@ uint64_t vfs_write_user(struct file *f, uint64_t p, uint64_t n)
     struct frame *fr;
     uint64_t st;
     uint64_t k;
-    file_write_begin(f);
+    file_write_begin(f, n);
     i = 0;
     more = 1;
     ret = 0;
@@ -171,7 +171,7 @@ uint64_t vfs_write_user(struct file *f, uint64_t p, uint64_t n)
                 more = 0;
                 ret = file_write_fault(f, n - i);
             } else {
-                got = file_write_stage(f, fr, k, &err);
+                got = file_write_stage(f, fr, k, n, &err);
                 if (err != 0) {
                     more = 0;
                     ret = err;
@@ -211,6 +211,6 @@ uint64_t vfs_write_user(struct file *f, uint64_t p, uint64_t n)
     if (ret == 0 || i != 0) {
         ret = i;
     }
-    file_write_end(f);
+    ret = file_write_end(f, n, ret);
     return ret;
 }

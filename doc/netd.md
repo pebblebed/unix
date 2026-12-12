@@ -231,7 +231,7 @@ wire; doc/sock-survey.md, the design), and netd holds every protocol
 and every policy decision. The C client library of n1a's Q1, which
 this section used to describe, is not needed.
 
-netsock.go, the server (version 1.1 of the wire: AF_INET stream sockets
+netsock.go, the server (version 1.2 of the wire: AF_INET stream sockets
 as a client, and from n2c datagram sockets, bind, the names and the
 options SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE). One goroutine
 reads the device a request at a time and answers each at once: INIT with
@@ -239,9 +239,13 @@ NOTIFY_INIT; SOCKET, CONNECT, GETSOCKOPT SO_ERROR, SEND, RECV and
 SHUTDOWN on gVisor's tcpip.Endpoint, whose calls never block (a connect
 answers -EINPROGRESS, a recv or send that cannot proceed -EAGAIN); from
 1.1 SETSOCKOPT, BIND, SENDTO, RECVFROM, GETSOCKNAME and GETPEERNAME, a
-datagram socket being a UDP endpoint; CLOSE (no reply; an id not held is
-dropped); opcodes 11 and 12 (LISTEN and ACCEPT, n2e's) and any above 16,
--ENOSYS; an id not held, -EBADF. A socket's endpoint is made at its
+datagram socket being a UDP endpoint. Version 1.2 adds DG_SEND,
+DG_RECV and DG_ABORT (doc/netsock.md section 10). netd keeps partial
+datagrams by transfer id under the socket lock and makes one endpoint
+call per datagram. CLOSE and DG_ABORT require no reply and ignore
+unknown ids. Opcodes 11 and 12 (LISTEN and ACCEPT, n2e's) and any
+above 19 get -ENOSYS. Other requests for an unknown id get -EBADF.
+A socket's endpoint is made at its
 first bind, connect or (a datagram socket's) sendto, on the stack the
 rule below picks, with the options set so far (SO_REUSEADDR and
 SO_BROADCAST, kept until then and applied at once after). A datagram

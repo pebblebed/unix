@@ -1,7 +1,7 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The wire between the kernel's socket layer and the network daemon
  * over /dev/netsock (doc/netsock.md is the specification; doc/
- * sock-survey.md the design; PLAN.md, n2b). Version 1.0.
+ * sock-survey.md the design; PLAN.md, n2b). Version 1.2.
  *
  * This header is the protocol and nothing of the kernel's: it
  * includes <stdint.h> alone, so the daemon's side (user/t_netsock.c;
@@ -21,18 +21,20 @@
  * Version 1.1 (PLAN.md, n2c) adds datagram sockets and names: SOCKET
  * of SOCK_DGRAM, BIND, SENDTO, RECVFROM, GETSOCKNAME, GETPEERNAME and
  * SETSOCKOPT, and GETSOCKOPT of SO_REUSEADDR and SO_BROADCAST. No
- * message of 1.0 changed. */
+ * message of 1.0 changed. Version 1.2 adds multipart UDP transfers
+ * without changing any earlier message. */
 #pragma once
 #include <stdint.h>
 
 #define NETSOCK_MAJOR_VERSION 1
-#define NETSOCK_MINOR_VERSION 1
+#define NETSOCK_MINOR_VERSION 2
 
 #define NETSOCK_DEV_MAJOR 10            /* /dev/netsock: the misc major */
 #define NETSOCK_DEV_MINOR 230
 
 /* --- Bounds ----------------------------------------------------------- */
 
+#define NETSOCK_DGRAM_MAX     65507     /* IPv4 less the IP and UDP headers */
 #define NETSOCK_IO_MAX        4096      /* the protocol's most payload bytes in one SEND or one RECV;
                                            a kernel says what it uses in INIT, never more */
 #define NETSOCK_READ_MIN      8192      /* a read of the descriptor into less is EINVAL: every
@@ -88,6 +90,11 @@ _Static_assert(sizeof(struct netsock_in_header) == 40 && sizeof(struct netsock_o
 #define NETSOCK_RECVFROM    14
 #define NETSOCK_GETSOCKNAME 15
 #define NETSOCK_GETPEERNAME 16
+/* 1.2: a transfer id is nonzero, unique across calls. */
+#define NETSOCK_DG_SEND     17
+#define NETSOCK_DG_RECV     18
+#define NETSOCK_DG_ABORT    19          /* no reply; argument: uint64_t id */
+
 /* Reserved for a later grain (n2e); not sent by a 1.1 kernel:
  * 11 LISTEN, 12 ACCEPT. */
 
@@ -183,6 +190,18 @@ struct netsock_recvfrom_out {           /* RECVFROM's reply: 24 bytes, then 0..m
     uint32_t addrlen;                   /* 16, or 0 for a source with no address */
     uint8_t addr[NETSOCK_ADDR_MAX];     /* the source, struct sockaddr_in */
 };
+
+struct netsock_dg_in {                  /* DG_SEND or DG_RECV (1.2) */
+    uint64_t id;
+    uint32_t off;                       /* consecutive payload offset, starting at zero */
+    uint32_t size;                      /* SEND: total length; RECV: room in this reply for data */
+    uint32_t flags;                     /* SEND: 0; RECV: 0 or NETSOCK_RECV_PEEK */
+    uint32_t zero;                      /* 0 */
+    /* SEND: then netsock_sendto_in and data; reply empty until final netsock_send_out.
+       RECV: reply netsock_recvfrom_out and data, same header on every part. */
+};
+
+_Static_assert(sizeof(struct netsock_dg_in) == 24, "1.2 transfer header");
 
 struct netsock_name_out {               /* GETSOCKNAME's and GETPEERNAME's reply (1.1), no
                                            argument: 24 bytes */

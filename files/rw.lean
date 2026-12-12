@@ -108,8 +108,9 @@ What is assumed beyond the model, stated once here:
   and an open piece of this chunk alone checked (a panic outside
   them).
 * `file_read_begin`, `file_read_end`, `file_write_begin` and
-  `file_write_end`, the call's bracket (a pipe's call mutex), answer
-  nothing and change no local; `file_write_fault` answers any value,
+  `file_write_end`, the call's bracket (a pipe's call mutex), change
+  no local except the last, which answers the final result (a large
+  record commits here); `file_write_fault` answers any value,
   which the model draws (`ret`) and the result turns into the count
   when one was written before.
 * `file_is_pipe` answers zero or not; `frame_alloc` answers
@@ -249,12 +250,12 @@ given back, the copy into it and the hand-over of one piece. -/
 def isPipeCall : String := "st = file_is_pipe(f)"
 /-- The texts of the call's bracket (files/vfs.c): a pipe's call mutex
 taken for the whole call, as the reference kernel's pipe mutex, and
-given back; nothing for any other file. Calls with no result, so no
-instruction. -/
+given back. The write bracket also gathers large records. Its end
+answers the final result, the only instruction of the bracket. -/
 def readBeginCall : String := "file_read_begin(f)"
 def readEndCall : String := "file_read_end(f)"
-def writeBeginCall : String := "file_write_begin(f)"
-def writeEndCall : String := "file_write_end(f)"
+def writeBeginCall : String := "file_write_begin(f, n)"
+def writeEndCall : String := "ret = file_write_end(f, n, ret)"
 /-- A copy in that faulted is the file's to answer (files/vfs.c): a
 pipe answers as the reference kernel's pipe_write does a write whose
 copy faults (files/pipe2.lean, `writeFault`: EFAULT, with an empty
@@ -265,7 +266,7 @@ def writeFaultCall : String := "ret = file_write_fault(f, n - i)"
 def takeCall : String := "fr = frame_alloc(FRAME_OWNER_STAGE)"
 def freeCall : String := "frame_free(fr)"
 def stageCopyCall : String := "left = vfs_copy_in_stage(fr, p + i, k)"
-def stageWriteCall : String := "got = file_write_stage(f, fr, k, &err)"
+def stageWriteCall : String := "got = file_write_stage(f, fr, k, n, &err)"
 
 /-- `PIPE_BUF`: the stage's piece, the most bytes one hand-over to a
 pipe moves and the most it keeps whole. -/
@@ -337,7 +338,7 @@ def readUser : Stmt :=
   (.seq (readLoop readPeekCall readKeepCall (.call readCommitCall .skip)) (.call readEndCall .skip))
 def getdentsUser : Stmt := readLoop getdentsChunkCall getdentsKeepCall .skip
 def writeUser : Stmt :=
-  .seq (.call writeBeginCall .skip) (.seq writeLoop (.call writeEndCall .skip))
+  .seq (.call writeBeginCall .skip) (.seq writeLoop (.call writeEndCall (.choose "ret" (.lit (2 ^ 64)))))
 
 /-- What every CPU in the proof runs, forever: any `n`, then a read
 and a write. The text of a chunk call is not an instruction, so
@@ -355,7 +356,7 @@ theorem getdents_eq : compile getdentsUser 0 = compile readUser 0 := by decide
 set_option maxRecDepth 8000 in
 theorem prog_eq : prog =
     [
-      .br .tt 108,   -- 0
+      .br .tt 109,   -- 0
       .choose "n" (.lit 18446744073709551616),   -- 1
       .assign "i" (.lit 0),   -- 2
       .assign "done" (.lit 0),   -- 3
@@ -462,7 +463,8 @@ theorem prog_eq : prog =
       .br (.or (.eq (.var "ret") (.lit 0)) (.ne (.var "i") (.lit 0))) 107,   -- 104
       .assign "ret" (.var "i"),   -- 105
       .jmp 107,   -- 106
-      .jmp 0   -- 107
+      .choose "ret" (.lit 18446744073709551616),   -- 107
+      .jmp 0   -- 108
     ] := by
   decide
 
@@ -597,7 +599,7 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w2 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     (hlo : 75 ≤ (s.cpu c).pc) : InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 75 .. 108 with hp
+  pc_cases (s.cpu c).pc : 75 .. 109 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c

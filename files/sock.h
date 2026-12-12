@@ -66,6 +66,8 @@
  * thread.stage_serial, which sock_call does not touch). */
 struct sock_ops;
 struct sock_call {
+    uint64_t dg_len, dg_off, dg_total;
+    struct dg_pages *pages;             /* large UDP read: owned until the call ends */
     uint64_t flags;                     /* the call's MSG_* as given */
     uint64_t recvmsg;                   /* the call is recvmsg: recv_ctl will run (a family keeps
                                            what it receives beside the bytes only then) */
@@ -100,10 +102,11 @@ struct sock_call {
     uint64_t acx;
     uint8_t name[SOCK_NAME_MAX];
 };
-#define SOCK_CALL_OFF  2096             /* in the pack; netdev_glue.c and sockcall.c assert the room */
+#define SOCK_CALL_OFF  2240             /* in the pack; netdev_glue.c and sockcall.c assert the room */
 
 /* This call's state, emptied at its first use in the call. */
 struct sock_call *sock_call(void);
+void dg_read_done(void);
 
 struct sock_ops {
     /* shutdown(2), how already checked to be 0 (SHUT_RD), 1 or 2.

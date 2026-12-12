@@ -39,6 +39,7 @@
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
 #include "syscall/syscall.h"
+#include "files/sock.h"
 #include "syscall/dispatch_prims.h"
 #include "proc/proc.h"
 #include "concurrency/corelock_prims.h"
@@ -93,7 +94,12 @@ void syscall_glue(struct trap_frame *f)
 {
     thread_self()->sys_nr = f->rax + 1;        /* the number, for a restart (proc/signal.c) */
     thread_self()->sys_serial++;               /* which call: a frame read is one call's (files/netdev_glue.c) */
+    bool reading = f->rax == SYS_read || f->rax == SYS_readv;
     f->rax = syscall_dispatch(f->rax, f->rdi, f->rsi, f->rdx, f->r10, f->r8, f->r9);
+    /* A readv can fault between vectors. Release any retained record
+     * here, after the last vector, even on that path. */
+    if (reading && thread_self()->sock_serial == thread_self()->sys_serial)
+        dg_read_done();
 }
 
 struct trap_frame *user_frame(struct thread *t)

@@ -35,6 +35,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
@@ -721,6 +722,105 @@ static void messages(void)
     close(cli);
 }
 
+/* A datagram crosses the wire, page and iovec boundaries intact. */
+static void large(void)
+{
+    static unsigned char data[65508], got[65508];
+    int srv = (int)sk(SOCK_DGRAM | SOCK_NONBLOCK, 0), cli = (int)sk(SOCK_DGRAM, 0);
+    struct sockaddr_in sa = in4("127.0.0.1", P2);
+    bind_(srv, &sa, sizeof sa);
+    for (size_t i = 0; i < sizeof data; i++)
+        data[i] = (unsigned char)(i * 31 + i / 251);
+    const int sizes[] = { 2024, 2025, 4096, 4097, 16384, 65507 };
+    for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
+        int n = sizes[i];
+        long w = sendto_(cli, data, n, 0, &sa, sizeof sa);
+        if (w == n)
+            await(srv);
+        struct sockaddr_in from = { 0 };
+        socklen_t fl = sizeof from;
+        memset(got, 0, sizeof got);
+        long r = recvfrom_(srv, got, sizeof got, 0, &from, &fl);
+        uint32_t sum = 0;
+        for (long j = 0; j < r; j++)
+            sum = sum * 33 + got[j];
+        printf("t: udp %d: sendto %s, recvfrom %s, source %d, equal %d, sum %u\n",
+               n, ans(w), ans(r), fl == sizeof from && ntohs(from.sin_port) == port_of(cli),
+               r == n && memcmp(data, got, n) == 0, sum);
+    }
+    connect_(cli, &sa, sizeof sa);
+    struct iovec out[] = { { data, 4093 }, { data + 4093, 61414 } };
+    struct iovec in[] = { { got, 111 }, { got + 111, 65396 } };
+    struct msghdr tx = { .msg_iov = out, .msg_iovlen = 2 };
+    struct msghdr rx = { .msg_iov = in, .msg_iovlen = 2 };
+    const char *ops[] = { "write/read", "writev/readv", "sendmsg/recvmsg" };
+    for (int i = 0; i < 3; i++) {
+        memset(got, 0, sizeof got);
+        long w = i == 0 ? E(write(cli, data, 65507)) :
+                 i == 1 ? E(writev(cli, out, 2)) : SC(SYS_sendmsg, cli, &tx, 0);
+        if (w == 65507)
+            await(srv);
+        long r = i == 0 ? E(read(srv, got, sizeof got)) :
+                 i == 1 ? E(readv(srv, in, 2)) : SC(SYS_recvmsg, srv, &rx, 0);
+        printf("t: udp %s: %s, %s, equal %d, flags %#x\n", ops[i], ans(w), ans(r),
+               r == 65507 && memcmp(data, got, 65507) == 0, rx.msg_flags);
+    }
+    long w = E(write(cli, data, 16384));
+    if (w == 16384)
+        await(srv);
+    int flags;
+    socklen_t fl = 0;
+    memset(got, 0, 100);
+    long r = rmsg(srv, (char *)got, 100, NULL, &fl, &flags);
+    long next = E(read(srv, got + 100, 1));
+    printf("t: udp cut: %s, %s, equal %d, flags %#x, next %s\n", ans(w), ans(r),
+           r == 100 && memcmp(data, got, 100) == 0, flags, ans(next));
+    /* MSG_PEEK and MSG_TRUNC across a 65507-byte datagram (zero room,
+     * truncated > 2048 B, multi-iovec recvmsg, then full drain). */
+    long wp = E(write(cli, data, 65507));
+    if (wp == 65507)
+        await(srv);
+    struct sockaddr_in pfrom = { 0 };
+    socklen_t pfl = sizeof pfrom;
+    long p0 = recvfrom_(srv, NULL, 0, MSG_PEEK | MSG_TRUNC, &pfrom, &pfl);
+    memset(got, 0, sizeof got);
+    long p1 = recvfrom_(srv, got, 5000, MSG_PEEK | MSG_TRUNC, NULL, NULL);
+    int p1_ok = memcmp(data, got, 5000) == 0 && got[5000] == 0;
+    struct iovec pin[] = { { got, 2000 }, { got + 2000, 3000 } };
+    struct msghdr pm = { .msg_iov = pin, .msg_iovlen = 2 };
+    memset(got, 0, sizeof got);
+    long p2 = SC(SYS_recvmsg, srv, &pm, MSG_PEEK | MSG_TRUNC);
+    int p2_ok = memcmp(data, got, 5000) == 0 && got[5000] == 0;
+    memset(got, 0, sizeof got);
+    long p3 = recvfrom_(srv, got, sizeof got, 0, NULL, NULL);
+    long p4 = E(read(srv, got, 1));
+    printf("t: udp large peek: send %s, zero %s src %d, cut %s ok %d, msg %s ok %d mf %#x, full %s eq %d, next %s\n",
+           ans(wp), ans(p0), pfl == sizeof pfrom && ntohs(pfrom.sin_port) == port_of(cli),
+           ans(p1), p1_ok, ans(p2), p2_ok, pm.msg_flags,
+           ans(p3), p3 == 65507 && memcmp(data, got, 65507) == 0, ans(p4));
+    /* A good first page and a fault on the second must send nothing. */
+    char *base = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (base == MAP_FAILED || munmap(base + 4096, 4096) != 0) {
+        printf("t: udp late fault setup failed\n");
+    } else {
+        memset(base, 1, 4096);
+        struct iovec fault[] = { { base, 4096 }, { base + 4096, 4096 } };
+        long bad = SC(SYS_write, cli, base, 8192);
+        long badv = SC(SYS_writev, cli, fault, 2);
+        printf("t: udp late fault: write %s, writev %s, next %s\n",
+               ans(bad), ans(badv), ans(E(read(srv, got, 1))));
+        munmap(base, 4096);
+    }
+    out[1].iov_len++;
+    long w1 = E(write(cli, data, sizeof data));
+    long w2 = E(writev(cli, out, 2));
+    long w3 = SC(SYS_sendmsg, cli, &tx, 0);
+    printf("t: udp 65508: write %s, writev %s, sendmsg %s, next %s\n",
+           ans(w1), ans(w2), ans(w3), ans(E(read(srv, got, 1))));
+    close(srv);
+    close(cli);
+}
+
 static void streams(void)
 {
     int s = (int)sk(SOCK_STREAM, 0);
@@ -778,6 +878,7 @@ int main(void)
     connected();
     messages();
     peek();
+    large();
     streams();
     others();
     printf("t: done\n");

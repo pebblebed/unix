@@ -108,6 +108,7 @@ uint64_t sys_shutdown(uint64_t fd, uint64_t how)
 static uint64_t call_end(uint64_t ret)
 {
     struct sock_call *c = sock_call();
+    dg_read_done();
     if (c->ops != NULL && c->ops->call_end != NULL)
         c->ops->call_end(c);
     if (c->cbuf != NULL)

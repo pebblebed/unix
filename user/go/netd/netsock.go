@@ -53,10 +53,10 @@ import (
 	"gvisor.dev/gvisor/pkg/waiter"
 )
 
-// files/netsock.h, version 1.1.
+// files/netsock.h, version 1.2.
 const (
 	nsMajor = 1
-	nsMinor = 1
+	nsMinor = 2
 
 	nsIOMax      = 4096
 	nsReadMin    = 8192
@@ -82,7 +82,11 @@ const (
 	opRecvfrom   = 14
 	opSockname   = 15
 	opPeername   = 16
-	opLast       = 16
+	opDGSend     = 17
+	opDGRecv     = 18
+	opDGAbort    = 19
+	opLast       = opDGAbort
+	nsDgramMax   = 65535 - 20 - 8
 
 	notifyInit  = 1
 	notifyReady = 2
@@ -160,7 +164,7 @@ func (d fdDev) writeMsg(b []byte) error {
 type cred struct{ uid, gid, pid uint32 }
 
 // allow is netd's whole policy (the owner's word of 2026-11-16:
-// "Policy is entirely in-daemon"): every request but INIT and CLOSE
+// "Policy is entirely in-daemon"): every request but INIT, CLOSE and DG_ABORT
 // passes here with its caller and opcode, and the socket's network
 // once chosen (CONNECT asks with it). For now everything is allowed;
 // a refusal returns the errno the caller sees, and serve logs it.
@@ -231,6 +235,8 @@ type sock struct {
 	seq      uint64      // the last sequence number drawn
 	mask     uint32      // the mask it was drawn with
 	closed   bool
+
+	transfers map[uint64]*transfer
 }
 
 // portHold is a port netd reserved on one stack, so that no socket
@@ -345,11 +351,11 @@ func (s *server) write(m []byte) error {
 	return err
 }
 
-func (s *server) reply(h inHeader, errno syscall.Errno, body []byte) {
+func (s *server) reply(h inHeader, errno syscall.Errno, body []byte) error {
 	if errno != 0 {
 		body = nil
 	}
-	s.write(message(-int32(errno), h.unique, body))
+	return s.write(message(-int32(errno), h.unique, body))
 }
 
 // handle answers one request.
@@ -357,7 +363,7 @@ func (s *server) handle(b []byte) {
 	h, ok := parseIn(b)
 	if !ok {
 		s.logf("netsock: a request of %d bytes, its header says %d", len(b), h.len)
-		if len(b) < nsInHdr || h.opcode == opInit || h.opcode == opClose {
+		if len(b) < nsInHdr || h.opcode == opInit || h.opcode == opClose || h.opcode == opDGAbort {
 			return
 		}
 		s.reply(h, syscall.EINVAL, nil)
@@ -375,13 +381,22 @@ func (s *server) handle(b []byte) {
 		s.reply(h, s.socket(h, arg), nil)
 		return
 	}
-	if h.opcode >= opReservedLo && h.opcode <= opReservedHi || h.opcode > opLast {
+	if h.opcode >= opDGSend && s.minor < 2 ||
+		h.opcode >= opReservedLo && h.opcode <= opReservedHi || h.opcode > opLast {
 		s.reply(h, syscall.ENOSYS, nil)
 		return
 	}
 	s.tmu.Lock()
 	so := s.socks[h.id]
 	s.tmu.Unlock()
+	if h.opcode == opDGAbort {
+		if so != nil && len(arg) == 8 {
+			so.mu.Lock()
+			delete(so.transfers, binary.LittleEndian.Uint64(arg))
+			so.mu.Unlock()
+		}
+		return
+	}
 	if so == nil {
 		s.reply(h, syscall.EBADF, nil)
 		return
@@ -414,6 +429,8 @@ func (s *server) handle(b []byte) {
 		body, errno = so.sendto(h, arg)
 	case opRecvfrom:
 		body, errno = so.recvfrom(arg)
+	case opDGSend, opDGRecv:
+		body, errno = so.datagram(h, arg)
 	case opSockname:
 		body, errno = so.name(false)
 	case opPeername:
@@ -423,7 +440,9 @@ func (s *server) handle(b []byte) {
 	}
 	// The notification before the reply (doc/netsock.md, 5's advice).
 	so.notifyLocked()
-	s.reply(h, errno, body)
+	if err := s.reply(h, errno, body); (err != nil || errno != 0) && h.opcode >= opDGSend && len(arg) >= 8 {
+		delete(so.transfers, binary.LittleEndian.Uint64(arg))
+	}
 }
 
 // refused logs a refusal of the policy's; the caller answers it.
@@ -513,6 +532,7 @@ func (so *sock) releaseLocked() {
 		return
 	}
 	so.closed = true
+	so.transfers = nil
 	if so.ep != nil {
 		so.wq.EventUnregister(&so.entry)
 		so.ep.Close()
@@ -966,9 +986,12 @@ func (so *sock) sendto(h inHeader, arg []byte) ([]byte, syscall.Errno) {
 	if len(arg) < 8+nsAddrLen || len(arg)-8-nsAddrLen > int(so.srv.maxSend) || so.typ != sockDgram {
 		return nil, syscall.EINVAL
 	}
+	return so.writeDatagram(h, arg[:24], arg[24:])
+}
+
+func (so *sock) writeDatagram(h inHeader, arg, payload []byte) ([]byte, syscall.Errno) {
 	alen := binary.LittleEndian.Uint32(arg[4:])
 	family, addr, port := sockaddr(arg[8:24])
-	payload := arg[8+nsAddrLen:]
 	var to *tcpip.FullAddress
 	switch {
 	case alen == nsAddrLen && family == afInet:
@@ -1007,6 +1030,10 @@ func (so *sock) recvfrom(arg []byte) ([]byte, syscall.Errno) {
 	if max > so.srv.maxRecv || flags&^nsRecvPeek != 0 {
 		return nil, syscall.EINVAL
 	}
+	return so.readDatagram(max, flags)
+}
+
+func (so *sock) readDatagram(max, flags uint32) ([]byte, syscall.Errno) {
 	if so.ep == nil {
 		return nil, syscall.EAGAIN // nothing can come before a bind or a send
 	}
@@ -1024,6 +1051,82 @@ func (so *sock) recvfrom(arg []byte) ([]byte, syscall.Errno) {
 	binary.LittleEndian.PutUint32(out[4:], nsAddrLen)
 	putSockaddr(out[8:24], res.RemoteAddr)
 	return append(out, buf.Bytes()...), 0
+}
+
+// One entry per incomplete 1.2 call, under so.mu. The device read
+// buffer is reused, so no slice of a request may escape handle.
+type transfer struct {
+	op      uint32
+	flags   uint32
+	header  [24]byte
+	data    []byte
+	off     int
+	touched time.Time
+}
+
+func (so *sock) datagram(h inHeader, arg []byte) ([]byte, syscall.Errno) {
+	if len(arg) < 24 || so.typ != sockDgram {
+		return nil, syscall.EINVAL
+	}
+	le := binary.LittleEndian
+	id := le.Uint64(arg)
+	off, size := int(le.Uint32(arg[8:])), int(le.Uint32(arg[12:]))
+	flags, zero := le.Uint32(arg[16:]), le.Uint32(arg[20:])
+	t := so.transfers[id]
+	if id == 0 || size == 0 || zero != 0 || (t == nil && off != 0) || (t != nil && (t.op != h.opcode || off != t.off)) {
+		return nil, syscall.EINVAL
+	}
+	if t == nil {
+		t = &transfer{op: h.opcode, flags: flags}
+	}
+	var reply []byte
+	switch h.opcode {
+	case opDGSend:
+		if flags != 0 {
+			return nil, syscall.EINVAL
+		}
+		if size > nsDgramMax {
+			return nil, syscall.EMSGSIZE
+		}
+		if len(arg) <= 48 || len(arg)-48 > int(so.srv.maxSend) || len(arg)-48 > size-off {
+			return nil, syscall.EINVAL
+		}
+		if off == 0 {
+			copy(t.header[:], arg[24:48])
+			t.data = make([]byte, size)
+		} else if size != len(t.data) || !bytes.Equal(t.header[:], arg[24:48]) {
+			return nil, syscall.EINVAL
+		}
+		t.off += copy(t.data[off:], arg[48:])
+		if t.off == size {
+			delete(so.transfers, id)
+			return so.writeDatagram(h, t.header[:], t.data)
+		}
+	case opDGRecv:
+		if len(arg) != 24 || flags&^nsRecvPeek != 0 || flags != t.flags || size > int(so.srv.maxRecv) || size+24 > nsIOMax {
+			return nil, syscall.EINVAL
+		}
+		if off == 0 {
+			b, e := so.readDatagram(nsDgramMax, flags)
+			if e != 0 {
+				return nil, e
+			}
+			copy(t.header[:], b[:24])
+			t.data = b[24:]
+		}
+		t.off = min(off+size, len(t.data))
+		reply = append(t.header[:], t.data[off:t.off]...)
+		if t.off == len(t.data) {
+			delete(so.transfers, id)
+			return reply, 0
+		}
+	}
+	if so.transfers == nil {
+		so.transfers = make(map[uint64]*transfer)
+	}
+	t.touched = time.Now()
+	so.transfers[id] = t
+	return reply, 0
 }
 
 // name answers the socket's own address or its peer's.
@@ -1421,6 +1524,12 @@ func (s *server) sweeper() {
 			so.mu.Lock()
 			if !so.closed {
 				so.drawLocked(so.maskLocked())
+				// A dying sender can lose even its no-reply abort.
+				for id, t := range so.transfers {
+					if time.Since(t.touched) > time.Minute {
+						delete(so.transfers, id)
+					}
+				}
 			}
 			so.mu.Unlock()
 		}

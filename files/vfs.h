@@ -325,6 +325,7 @@ struct file_ops {
     void (*release)(struct file *f);
     uint64_t (*gen)(struct file *f);                  /* the event generation (below); NULL: none */
     /* A record file's messages (FILE_RECORD, below). */
+    bool gather_write;                                /* gather plain writes over PIPE_BUF as one record */
     uint64_t msg_max;                                 /* the most bytes of one message: 1..RECORD_MSG_MAX */
     uint64_t msg_toolong;                             /* the answer to a writev that gathers more */
     uint64_t (*write_msg)(struct file *f, const struct record_msg *m);
@@ -358,6 +359,11 @@ struct record_msg {
     uint64_t n;
     const uint8_t *part[RECORD_PARTS];
 };
+/* A multi-piece plain write to a gather_write file (netdev_glue.c). */
+void record_begin(struct file *f, uint64_t n);
+uint64_t record_append(const void *buf, uint64_t k);
+uint64_t record_end(struct file *f, uint64_t n, uint64_t ret);
+
 /* len bytes of m from byte off to dst, off + len <= m->n. */
 static inline void record_msg_copy(void *dst, const struct record_msg *m, uint64_t off, uint64_t len)
 {
@@ -451,7 +457,8 @@ uint64_t vfs_regfile_lseek(struct file *f, uint64_t off, uint64_t whence);
  * file_for_vnode's file gaining its vnode before any descriptor names
  * it), and for a record file (FILE_RECORD), whose writes take the
  * same stage. file_write_stage: file_write_chunk over the bytes of the frame
- * fr, k <= PIPE_BUF, handed to the file's write as one piece; the
+ * fr, k <= PIPE_BUF, handed to the file's write as one piece, or
+ * gathered for a gather_write file when n exceeds PIPE_BUF; the
  * count accepted, at most k, or 0 with *err the error. Neither takes
  * a lock of the files layer before the write itself; the frame is the
  * caller's. vfs_copy_in_stage: k bytes at user address p into the
@@ -465,7 +472,7 @@ uint64_t file_is_pipe(struct file *f);
  * is those three with a release of its own (files/tmpfs.c). False for
  * a filesystem's own (FUSE's reg_fops). */
 bool file_is_regfile(struct file *f);
-uint64_t file_write_stage(struct file *f, struct frame *fr, uint64_t k, uint64_t *err);
+uint64_t file_write_stage(struct file *f, struct frame *fr, uint64_t k, uint64_t n, uint64_t *err);
 uint64_t vfs_copy_in_stage(struct frame *fr, uint64_t p, uint64_t n);
 
 /* --- fs_ops and mounts ---------------------------------------------- */

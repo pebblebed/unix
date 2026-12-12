@@ -2319,7 +2319,7 @@ Map of the source tree:
                          (the descriptor, the requests on a connection
                          of fuse.c's, socket and connect; from n2c
                          datagram sockets, bind, the names and the
-                         options) trusted; netsock.h, the wire (1.1);
+                         options) trusted; netsock.h, the wire (1.2);
                          sock_sim.py, the program on executions with
                          four mutants
       tmpfs_dir.lean     a tmpfs directory (PLAN.md, w2b and w2d): a

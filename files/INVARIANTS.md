@@ -3038,7 +3038,13 @@ Implementations:
     SOCKET; nothing of the emitted program changed for them. A
     datagram socket is a record file (sock_glue.c's dgram_ops): a
     call's bytes are one datagram, and the source and destination
-    pass through the call's state (sockcall.c).
+    pass through the call's state (sockcall.c). With wire 1.2
+    the limit is NETSOCK_DGRAM_MAX. A plain write beyond PIPE_BUF
+    gathers all pieces before the hand-over, just as writev gathers
+    its vectors. A receive validates all parts before the first copy
+    out. Frames for a large record belong to the call and are freed
+    on success, error or interruption. These are trusted glue
+    obligations (arch/x86_64/INVARIANTS.md).
   local socket, AF_UNIX (unix_glue.c, trusted, over pipe.c and
     flight.c, both emitted; sockcall.c, trusted, the calls' bodies
     over sock.h's family operations; PLAN.md, n2f; doc/

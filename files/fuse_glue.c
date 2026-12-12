@@ -80,7 +80,7 @@ _Static_assert(sizeof(struct fuse_in_header) + FUSE_ARG_MAX == FUSE_REQUEST_MAX,
                "a request is its header and its argument");
 _Static_assert(FUSE_REQUEST_MAX <= FUSE_MIN_READ_BUFFER,
                "a request fits the smallest buffer a read may bring");
-_Static_assert(FUSE_REPLY_MAX == RECORD_MSG_MAX, "a reply is the largest message a writev gathers");
+_Static_assert(FUSE_REPLY_MAX <= RECORD_MSG_MAX, "a reply fits the writev gather");
 _Static_assert(FUSE_REPLY_MAX > RECORD_SCRATCH, "a long reply is staged in frames (write_msg)");
 
 static struct fuse_stage *stage(void)

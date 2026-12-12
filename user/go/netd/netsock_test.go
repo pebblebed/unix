@@ -82,6 +82,7 @@ func newRig(t *testing.T) *rig { return newRigPolicy(t, nil) }
 // rigOpts change the server a rig makes.
 type rigOpts struct {
 	noOverlay bool
+	minor     uint32 // zero selects the current kernel
 	policy    func(cred, uint32, netKind, bool) syscall.Errno
 	dev       func(msgDev) msgDev // a wrapper of the fake device
 	sweep     time.Duration
@@ -148,7 +149,10 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 			lb.mu.Unlock()
 		}
 	})
-	k.init()
+	if o.minor == 0 {
+		o.minor = nsMinor
+	}
+	k.init(o.minor)
 	return &rig{k: k, srv: srv, under: under, over: over}
 }
 
@@ -209,7 +213,7 @@ func (k *kernel) next() outMsg {
 	}
 	switch m.errno {
 	case notifyInit:
-		if len(m.body) != 16 || le.Uint32(m.body[0:]) != nsMajor || le.Uint32(m.body[8:]) != 0 {
+		if len(m.body) != 16 || le.Uint32(m.body[0:]) != nsMajor || le.Uint32(m.body[4:]) != nsMinor || le.Uint32(m.body[8:]) != 0 {
 			k.t.Fatalf("NOTIFY_INIT %x", m.body)
 		}
 		k.inits++
@@ -267,11 +271,11 @@ func (k *kernel) waitFor(id uint64, ok func(uint32) bool) uint32 {
 
 func has(bits uint32) func(uint32) bool { return func(m uint32) bool { return m&bits != 0 } }
 
-func (k *kernel) init() {
+func (k *kernel) init(minor uint32) {
 	arg := make([]byte, 32)
 	le := binary.LittleEndian
 	le.PutUint32(arg[0:], nsMajor)
-	le.PutUint32(arg[4:], nsMinor)
+	le.PutUint32(arg[4:], minor)
 	le.PutUint32(arg[8:], kMaxSend)
 	le.PutUint32(arg[12:], kMaxRecv)
 	k.send(opInit, 0, arg)
@@ -1605,4 +1609,130 @@ func TestBindToDevice(t *testing.T) {
 	set(b, "eth0", syscall.EINVAL)
 	set(b, "", 0)
 	checkNIC(b, r.over, 0)
+}
+
+func dgArg(id, off, size int) []byte {
+	return dgArgFlags(id, off, size, 0)
+}
+
+func dgArgFlags(id, off, size, flags int) []byte {
+	return u32s(uint32(id), 0, uint32(off), uint32(size), uint32(flags), 0)
+}
+
+// The version in NOTIFY_INIT is the daemon's. A 1.1 kernel continues
+// to exchange whole datagrams even when the daemon advertises 1.2.
+func TestDatagramsV11(t *testing.T) {
+	k := newRigWith(t, rigOpts{minor: 1}).k
+	a, b := k.dgram(), k.dgram()
+	if e, _ := k.call(opBind, a, connectArg(lo, 40001)); e != 0 {
+		t.Fatalf("BIND: %d", e)
+	}
+	if e, _ := k.call(opDGRecv, a, dgArg(1, 0, 2048)); e != -int32(syscall.ENOSYS) {
+		t.Fatalf("DG_RECV without negotiation: %d", e)
+	}
+	data := bytes.Repeat([]byte{0x61}, 2024)
+	if e, r := k.call(opSendto, b, sendtoArg(lo, 40001, data, true)); e != 0 || !bytes.Equal(r, u32s(2024, 0)) {
+		t.Fatalf("SENDTO: %d %x", e, r)
+	}
+	k.waitFor(a, has(evIn))
+	if e, r := k.call(opRecvfrom, a, u32s(2048, 0)); e != 0 || len(r) != 24+len(data) || !bytes.Equal(r[24:], data) {
+		t.Fatalf("RECVFROM: %d, %d bytes", e, len(r))
+	}
+}
+
+func TestLargeDatagrams(t *testing.T) {
+	k := newRig(t).k
+	a, b := k.dgram(), k.dgram()
+	if e, _ := k.call(opBind, a, connectArg(lo, 40001)); e != 0 {
+		t.Fatalf("BIND: %d", e)
+	}
+	data := make([]byte, nsDgramMax)
+	for i := range data {
+		data[i] = byte(i*31 + i/251)
+	}
+	send := func(id, off, size int, p []byte) (int32, []byte) {
+		t.Helper()
+		return k.call(opDGSend, b, append(dgArg(id, off, size), sendtoArg(lo, 40001, p, true)...))
+	}
+	if e, _ := send(1, 0, 65508, data[:1]); e != -int32(syscall.EMSGSIZE) {
+		t.Fatalf("oversize: %d", e)
+	}
+	// A malformed continuation also releases the prefix.
+	if e, _ := send(20, 0, 2025, data[:2000]); e != 0 {
+		t.Fatalf("prefix: %d", e)
+	}
+	for _, off := range []int{2001, 2000} {
+		if e, _ := send(20, off, 2025, data[off:2025]); e != -int32(syscall.EINVAL) {
+			t.Fatalf("suffix at %d after gap: %d", off, e)
+		}
+	}
+	// Interrupt one of two interleaved sends. Its suffix cannot be
+	// committed, and the other transfer still has its own prefix.
+	for _, id := range []int{2, 3} {
+		if e, r := send(id, 0, 2025, data[:2000]); e != 0 || len(r) != 0 {
+			t.Fatalf("prefix: %d %x", e, r)
+		}
+	}
+	k.send(opDGAbort, b, u32s(2, 0))
+	if e, _ := send(2, 2000, 2025, data[2000:2025]); e != -int32(syscall.EINVAL) {
+		t.Fatalf("aborted send: %d", e)
+	}
+	if e, _ := k.call(opRecvfrom, a, u32s(100, 0)); e != -int32(syscall.EAGAIN) {
+		t.Fatalf("prefix reached peer: %d", e)
+	}
+	for i, size := range []int{2025, 4096, 16384, 65507, 16384} {
+		id := 3 + i
+		off := 0
+		if i == 0 {
+			off = 2000
+		}
+		for off < size {
+			end := min(size, off+2000)
+			e, r := send(id, off, size, data[off:end])
+			if e != 0 || (end < size && len(r) != 0) || (end == size && !bytes.Equal(r, u32s(uint32(size), 0))) {
+				t.Fatalf("send %d at %d: %d %x", size, off, e, r)
+			}
+			off = end
+		}
+		k.waitFor(a, has(evIn))
+		if i == 4 {
+			e, r := k.call(opRecvfrom, a, u32s(100, 0))
+			if e != 0 || len(r) != 124 || binary.LittleEndian.Uint32(r) != uint32(size) || !bytes.Equal(r[24:], data[:100]) {
+				t.Fatalf("truncation: %d %x", e, r)
+			}
+			break
+		}
+		if size == nsDgramMax {
+			// Zero-room peek reports full 65507 length and keeps the datagram queued.
+			if e, r := k.call(opRecvfrom, a, u32s(0, nsRecvPeek)); e != 0 || len(r) != 24 || binary.LittleEndian.Uint32(r) != uint32(size) {
+				t.Fatalf("zero-room peek 65507: %d, %d bytes", e, len(r))
+			}
+			// Full DG_RECV peek delivers all 65507 bytes and leaves the datagram queued.
+			var peeked []byte
+			for len(peeked) < size {
+				e, r := k.call(opDGRecv, a, dgArgFlags(id+50, len(peeked), 2048, nsRecvPeek))
+				if e != 0 || len(r) != 24+min(2048, size-len(peeked)) || binary.LittleEndian.Uint32(r) != uint32(size) {
+					t.Fatalf("dg peek %d at %d: %d, %d bytes", size, len(peeked), e, len(r))
+				}
+				peeked = append(peeked, r[24:]...)
+			}
+			if !bytes.Equal(peeked, data[:size]) {
+				t.Fatalf("peek payload mismatch at size %d", size)
+			}
+		}
+		var got []byte
+		for len(got) < size {
+			e, r := k.call(opDGRecv, a, dgArg(id+10, len(got), 2048))
+			if e != 0 || len(r) != 24+min(2048, size-len(got)) || binary.LittleEndian.Uint32(r) != uint32(size) || name(t, r, 8).Addr() != netip.AddrFrom4(lo) {
+				t.Fatalf("recv %d at %d: %d, %d bytes", size, len(got), e, len(r))
+			}
+			got = append(got, r[24:]...)
+		}
+		if !bytes.Equal(got, data[:size]) {
+			t.Fatalf("payload mismatch at size %d", size)
+		}
+	}
+	if e, _ := k.call(opRecvfrom, a, u32s(1, 0)); e != -int32(syscall.EAGAIN) {
+		t.Fatalf("extra datagram: %d", e)
+	}
 }
