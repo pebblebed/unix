@@ -784,8 +784,8 @@ steps yet and no join (PEB-1192, PEB-1142). What the join's prose
 asked of the kernel since PEB-1137's fix is in the model since
 PEB-726: the bound is of a queued thread only while no thread of a
 strictly better level is RUNNING on the CPU and staying runnable
-(PrioDue, below; still prose in lending_joined, PEB-1138: its
-assumptions do not carry it as a field yet); and for a stealable
+(PrioDue, below; a join made anew takes it from the theorem and
+needs no prose for it); and for a stealable
 thread `ahead` counts all of the CPU's pinned queue, lower levels
 included. NOT in
 any join: the requeue's stretch, from the lender's store of the
@@ -1282,17 +1282,52 @@ of a pinned thread of the running thread's level before the slice's
 end, or of a worse level at all; a pass entered otherwise picks it
 if its level is within the pass's limit, the running thread's level
 or better (before PEB-726: whatever its level, the next tick
-finding the better level queued and asking again). So the two
-orders now differ only among levels the running thread yields to:
-a pinned thread of the running thread's own level is taken before
-a better stealable one, by a pass entered for another reason.
+finding the better level queued and asking again). So the tick
+and the pick agree on WHETHER a pass takes anything (both by the
+running thread's level), and can differ only on WHICH due thread
+goes first: a pinned thread of a level the running thread yields
+to is taken before a strictly better stealable one, and two pinned
+peers taking turns can keep a better stealable thread waiting. A
+pick ordered by level across the two queues is pull by level's to
+design (PEB-726), not done here.
 Policy keeps only interrupt threads, of the best level, pinned,
-where the two orders agree. That policy is NOT a checked fact:
-nothing panics if a pinned thread is at a worse level (the boot's
-exercises pin threads at levels 1 and 2 on purpose: selftest=stale,
-the storm, the requeue's case, selftest=wakepass); a check with an
-exemption for those boots was proposed and is not decided (PEB-726,
-the final report). The running thread's level is ITS LEVEL
+where the two orders agree, and since PEB-726 the policy is a
+CHECKED FACT in every boot but the exercises': thread_create_pinned
+panics on a base level other than 0 unless sched_pins_below_top is
+set, which the boot words "selftest=stale", "selftest=wakepass",
+"storm" and "requeue" alone set, their exercises pinning threads
+at levels 1 and 2 on purpose (scheduler/sched.c, sched.h; trusted,
+read; tools/lendersites.py pins where the word is named; the
+owner's rule, a panic before a state nobody has read). In those
+four boots the two orders can differ as said. NO THEOREM leans on
+the checked fact: prio_bounded's `ahead` counts every thread on
+the pinned queue for a stealable thread, whatever its level (with
+the limit a pass can take only the pinned threads within it, so
+the count is an over-count there; not tightened).
+THE STALE READ OF THE LIMIT (a named residual, PEB-726). The limit
+is read once a pass, with no lock, before the selection; of the
+kernel, where lenders move a running thread's lending counts, it
+can be stale by the time the pick uses it, both ways. (1) A loan
+ARRIVES after the read (the running thread's level gets better):
+that one pass may still switch to a thread of the level read,
+worse than the running thread's new level; the outgoing thread is
+queued at its new level (the enqueue reads it under the queue's
+lock) and nothing asks for a pass on its behalf until the next
+tick finds the better level queued: late by at most T. (2) A loan
+is TAKEN BACK after the read (the level gets worse): the pass may
+take nothing where a thread of the new level's rank was due, and
+the thread runs one pass too long, to the next tick: T. Neither
+is a state of the lists. Of the loop alone neither happens
+(limit_is). With lenders the theorems are of the limit read
+(JStarved, JPrioDue) and do not bound either window; the bounds
+that assume the tick's discipline already have one T in them
+(LIVE_MAX's TS term), but no theorem says the two windows are
+inside it. Whether the lending join's bound and the hand-off
+waiter's absorb it: they do not exist to absorb it. lending_joined
+is deleted and the hand-off lock has no `lent` in steps and no join
+(PEB-1192, PEB-1142; concurrency/INVARIANTS.md, (6) THE JOIN TO
+THE SCHEDULER): a join made anew owes one T for each window, or a
+hypothesis that excludes them. The running thread's level is ITS LEVEL
 NOW, by its base and its lending counts (lend_epri(cur, cur->prio);
 since Linear PEB-1169, 2026-12-04). Until then the tick judged it by
 qlv, the level it was last queued at, and that was a fault of the

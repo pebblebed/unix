@@ -9,11 +9,14 @@ import concurrency.corelock
 
 The run queue with doubly linked lists, and the requeue (PLAN.md,
 "Lending", (d): a RUNNABLE thread whose effective priority changed is
-requeued under its run queue's lock). The source of runqueue.c
-(scheduler/runqueue_gen.lean), which since PEB-1099's S7 has the
-pop and the pick alone: the insert, the remove, the enqueue and the
-requeue below are in the model and its theorems and are not printed,
-the kernel's being runqueue3.lean's. It is the second family: the first,
+requeued under its run queue's lock). IT PRINTS NOTHING and is the
+family before: until the pick limited by level (Linear PEB-726,
+2026-12-12) it was the source of runqueue.c, which since PEB-1099's
+S7 had the pop and the pick alone; the kernel's pop and pick are
+now runqueue3.lean's, limited by level, with its enqueue and
+requeue. The model and its theorems stand, and the loop before
+(scheduler/whole3.lean) has this family's requeue beside it. It is
+the second family: the first,
 runqueue.lean with singly linked FIFOs, stood beside it until the
 modules built on it had moved here, and is deleted (PLAN.md, "In
 flight": expand, port, contract; git has it). Where a module of this

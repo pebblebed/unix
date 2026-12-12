@@ -868,11 +868,17 @@ Map of the source tree:
       whole3_qt.lean     loop_irq3's tick of it: the clock counts
                          the steps of whoever a CPU waits on
       whole3_qv.lean     root_live3's root guarantee of it
+                         (of the loop before, with no limit: the
+                         discipline has its pick's limit the last
+                         level, PEB-726)
       whole3_qf.lean     starvation freedom among peers under
                          requeues: a requeue's step leaves a FIFO
                          as it was, adds at its tail or takes its
                          own thread out (fifo_agent), and
                          root_fair3's bound (peers_bounded)
+                         (of the loop before, with no limit: the
+                         discipline has its pick's limit the last
+                         level, PEB-726)
       whole3_d.lean      what qprev, qof and qlv say of it, in
                          every reachable state (jd_reach): the
                          mirror, a listed thread names its list, a
@@ -1118,7 +1124,10 @@ Map of the source tree:
                          scheduler, of all steps (schedule_fair).
                          SCHED_MAX and DRAIN_MAX are in DRAIN_BATCH
                          and n, THREADS_MAX in neither
-      whole3_pass.lean   how many passes a listed thread waits: it
+      whole3_pass.lean   how many passes a listed thread waits, of
+                         the loop before, with no limit (the
+                         discipline has its pick's limit the last
+                         level, PEB-726): it
                          leaves the list, the remainder and the
                          drainer's chain only RUNNABLE on a run
                          queue (unlisted_runnable), and while listed
@@ -1140,7 +1149,9 @@ Map of the source tree:
                          loop_irq3_sim.py checks the ranking, and
                          the root guarantee's, on executions
       root_live3.lean    the root liveness guarantee, of the loop
-                         before (the kernel's: root_live4.lean):
+                         before (the kernel's: root_live4.lean),
+                         with no limit on its pick (the discipline
+                         has the limit the last level, PEB-726):
                          on those
                          schedules, with an online count of at
                          least 1, a run queue is not left with a
@@ -1151,13 +1162,15 @@ Map of the source tree:
                          thread claimed is RUNNING and the head of
                          its queue's best level (claimed_running,
                          pick_best)
-      root_fair3.lean    starvation freedom among peers: a step
+      root_fair3.lean    starvation freedom among peers, of the
+                         loop before, with no limit (PEB-726): a step
                          pops a FIFO's head or leaves it, or adds
                          at its tail (fifo_step); a thread with p
                          ahead of it and nothing outranking its
                          level is taken within p + 2 rounds of the
                          root guarantee (peers_bounded)
-      loop_ipi3.lean     the reschedule interrupt as a second
+      loop_ipi3.lean     the reschedule interrupt (of the loop
+                         before, with no limit, PEB-726) as a second
                          discipline: a clock that a push onto a
                          CPU's wake list starts, and the CPU's own
                          call for another pass (wakelist_rearm,

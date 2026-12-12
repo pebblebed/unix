@@ -174,6 +174,17 @@ extern uint64_t sched_look_off;
  * exercise makes loans by hand and takes them back thousands of
  * times in one stay, before any thread runs. 0 in every other boot. */
 extern uint64_t sched_loans_by_hand;
+/* A word that sets a boot apart from the rule that a pinned thread is
+ * of the best level (thread_create_pinned panics otherwise): set
+ * only by the boot words of the exercises that pin threads at levels
+ * 1 and 2 on purpose ("selftest=stale", "selftest=wakepass", "storm",
+ * "requeue"), before any thread is made. 0 in every other boot. Why
+ * the rule: the pick takes the pinned queue first among the levels
+ * within its limit and the tick orders a CPU's two queues by level
+ * alone; with every pinned thread at level 0 the two agree
+ * (scheduler/INVARIANTS.md, "Preemption is bounded"). No theorem
+ * reads the rule. */
+extern uint64_t sched_pins_below_top;
 
 /* Called by entry.S after the dispatcher, interrupts masked: preempt
  * if need-resched is set and preemption is enabled. */

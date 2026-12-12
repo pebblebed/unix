@@ -3908,6 +3908,9 @@ establishes is taken as an axiom by everything that runs after it.
     increment of this CPU's ccb.worse_picks. No theorem reads the
     count; the picked thread is this CPU's and on no list, t may by
     then be another CPU's, so the count can be off by such a race.
+    The loads after the call and the increment are AFTER the
+    queue's lock is released (sched_enqueue_lent has returned): in
+    no lock's tenure, and no tenure's count moves by them.
     These are masked steps of a pass that no term of INTR_OFF_MAX
     counts (owed with the pass's term, PEB-726). ASSUMED: t's qof is 0 at the clear, so
     no requeue is writing the word. OF THE MODEL THIS IS A THEOREM
@@ -3965,6 +3968,20 @@ establishes is taken as an axiom by everything that runs after it.
     tools/lendersites.py).
     Checked of the source by every build: one caller each
     (tools/lendersites.py).
+  scheduler/sched.c's thread_create_pinned and the word
+    sched_pins_below_top (Linear PEB-726): a pinned thread is of
+    level 0. The creation panics, naming the thread and its level,
+    if the base asked for is not 0 and the word is 0; the word is
+    set by start.c at four boot words alone, "selftest=stale",
+    "selftest=wakepass", "storm" and "requeue", whose exercises
+    pin threads at levels 1 and 2 on purpose, before any thread
+    is made, and is read here alone (tools/lendersites.py, every
+    build). TRUSTED, read: one load and a compare in thread
+    context, no lock. Why: the pick takes the pinned queue first
+    among the levels within its limit and the tick orders the two
+    queues by level alone; with every pinned thread at level 0
+    they agree (scheduler/INVARIANTS.md, "Preemption is bounded").
+    No theorem reads the word or the rule.
   boot/start.c's wakepass case (kthread_wakepass and the
     kthread_wp_ threads; Linear PEB-726), started only by
     "selftest=wakepass" on the command line (the boot test's case

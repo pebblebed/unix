@@ -98,6 +98,19 @@ thread is switched to within the rest of the pass, which
 (scheduler/loop_irq3.lean), and that `smp_online()` is at least 1
 (arch/x86_64/hal/smp.c counts the CPUs that have come up, the caller
 among them).
+
+## Of the loop before, with no limit (Linear PEB-726)
+
+Since the pick is limited by level this module's theorems are of
+scheduler/whole3.lean's loop under ONE MORE CLAUSE of the schedule's
+discipline: the limit that loop chooses at its pick (pc 137, `choose
+lw`) is the last level, 3 (scheduler/root_live3.lean, `sched`;
+whole3_qv.lean's for the system with requeues). That clause is what
+makes whole3 the old loop, whose pick scans every level; the
+statements are word for word what they were. The kernel's loop is
+scheduler/whole4.lean's, which computes the limit from its running
+thread; its theorems are root_live4.lean's, whole4_prio.lean's and
+the whole4_j family's, and nothing here is of it.
 -/
 
 set_option warningAsError true

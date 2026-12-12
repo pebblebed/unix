@@ -384,10 +384,10 @@ def starvationFreedom : Row where
     ``Scheduler.Whole4.joint_leaves, ``Scheduler.Whole4.joint_move_differs,
     ``Scheduler.Whole4.lent_is_list, ``Scheduler.Whole4.move_stable,
     ``Scheduler.Whole4.requeue_other_list, ``Scheduler.Whole4.moved_on_list]
-  «instance» := [whole3 ++ ", without a requeue",
+  «instance» := [whole3 ++ ", without a requeue; the loop BEFORE, with no limit on its pick: since Linear PEB-726 under one more clause of the discipline, that the limit it chooses is the last level (root_live3.lean, sched). Of the kernel's loop the bound by level is whole4_prio.lean's prio_bounded (the loop alone) and the joint_ theorems below",
     "with lenders (the joint_ theorems and lent_is_list): " ++ whole4L ++ "; on the schedules scheduler/whole4_jp.lean's jschedPrio TS allows: the tick's (jsched TS) on which at most A more links are made into lists strictly better than the thread's, by a CPU's enqueue or a lender's requeue; counting the steps of the CPUs and lenders waited on",
     "on the schedules `sched TS` allows, counting the steps of the CPUs waited on",
-    "under requeues: whole3_qa.lean's joined system, that program on n CPUs and m agents each forever calling runqueue2.lean's sched_requeue on some thread and some level, on one store and the same queue locks, from `jinit n m`; on the schedules `Whole3Q.sched TS` allows, counting the steps of the CPUs and agents waited on; that function is the previous run queue's model: the kernel has no such function (runqueue.c prints the pop and the pick), its requeue being runqueue3.lean's sched_requeue_lent"]
+    "under requeues: whole3_qa.lean's joined system, that program on n CPUs and m agents each forever calling runqueue2.lean's sched_requeue on some thread and some level, on one store and the same queue locks, from `jinit n m`; on the schedules `Whole3Q.sched TS` allows, counting the steps of the CPUs and agents waited on; that function is the previous run queue's model: the kernel has no such function (the second family prints no C), its requeue being runqueue3.lean's sched_requeue_lent"]
   trusted := ["as Liveness: the Tick and need-resched read as `sched TS`",
     "with lenders: what Liveness trusts of the joined system (the tick read as jsched TS; a lender a CPU inside the lender's bracket)",
     "under requeues, also: that a thread inside sched_requeue is run while a CPU spins behind its ticket (an agent's steps are among those counted; the tick's clock counts them) is read, not proved: the requeue's section is entered with preemption off (runqueue2.lean, pc 12), and that this keeps its thread on a CPU is the kernel's, not this model's, where an agent is no CPU's thread"]
@@ -815,7 +815,8 @@ def preemptionBounded : Row where
 > Conservation. The scheduler never duplicates or drops a thread: a
 > thread is on at most one run queue, is running on at most one CPU,
 > and is never both. Proved in runqueue3_thm.lean [...]; the pop is of
-> the oldest thread at the highest non-empty level (take_is_best) and
+> the oldest thread at the highest non-empty level (take_is_best;
+> since Linear PEB-726 among the levels within the pick's limit) and
 > its claim never fails (claim_wins). The lock sections of the rq
 > class are bounded by SECTION_MAX model steps (section_bounded) [...].
 -/

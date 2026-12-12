@@ -759,6 +759,23 @@ the lock's own words and locals) and its one check of the bodies,
       the lending lock's `lent` to the scheduler's `prio_bounded`
       under an assumed interface. With no `lent` of the hand-off
       lock there is nothing to join; model/Join.lean stays for it.
+      OWED BY A JOIN MADE ANEW, since the pick limited by level
+      (Linear PEB-726): THE STALE READ OF THE PASS'S LIMIT. A pass
+      of the scheduler reads its running thread's level once, with
+      no lock (sched_pick_limit: lend_epri of the base and the
+      lending counts), and a lender adds to those counts under a
+      chain lock the pass does not hold. A loan that arrives after
+      the read lets that one pass switch to a thread of a worse
+      level than the borrower's new level, the borrower then
+      queued at its new level with nothing asking for a pass until
+      the next tick; a loan taken back after the read keeps the
+      thread one pass too long. Each is bounded by the tick's
+      period, T, by reading; scheduler/INVARIANTS.md, "Preemption
+      is bounded", has both. No theorem of this directory or of
+      the scheduler's with lenders (which are of the limit the pass
+      read) has that T in it; a waiter's bound through lending is
+      to add one T for each, or carry a hypothesis that excludes
+      them.
   (7) THE TIE OF TEXT TO PROOF is one step looser. gatelock2.c's
       ten functions are each a stretch of gatelock2.lean's `prog`
       (tools/bodycheck.py), as lendlock2.c's were of lendlock2's.

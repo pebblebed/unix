@@ -2567,8 +2567,12 @@ static void selftest(const char *cmdline)
         inversion_wanted = true;             /* its thread is made in kmain, with the exercise's */
     } else if (strncmp(p, "stale", 5) == 0) {
         stale_wanted = true;                 /* likewise */
+        /* Its witness and its busy thread are pinned at levels 1 and 2 (sched.h). */
+        __atomic_store_n(&sched_pins_below_top, 1, __ATOMIC_RELEASE);
     } else if (strncmp(p, "wakepass", 8) == 0) {
         wakepass_wanted = true;              /* likewise */
+        /* Its runner and its level-2 threads are pinned (sched.h). */
+        __atomic_store_n(&sched_pins_below_top, 1, __ATOMIC_RELEASE);
     } else if (strncmp(p, "stop", 4) == 0) {
         stop_requested = true;               /* the vmtest thread panics later */
     } else if (strncmp(p, "overrun", 7) == 0) {
@@ -2620,8 +2624,11 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     printk("cmdline: \"%s\"\n", cmdline);
     init_option(cmdline);
     selftest(cmdline);
-    if (strstr(cmdline, "storm") != NULL)
+    if (strstr(cmdline, "storm") != NULL) {
         storm_wanted = mt_skip = true;       /* the boot test's storm case */
+        /* Its stormers are pinned at level 1 (sched.h). */
+        __atomic_store_n(&sched_pins_below_top, 1, __ATOMIC_RELEASE);
+    }
     if (strstr(cmdline, "nolook") != NULL)   /* selftest=stale's second form: the tick's rule alone */
         __atomic_store_n(&sched_look_off, 1, __ATOMIC_RELEASE);
     if (strstr(cmdline, "lendback") != NULL)
@@ -2630,6 +2637,8 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
         rqx_wanted = mt_skip = true;         /* the boot test's requeue case */
         /* Its loans are made by hand: not under the limit (sched.h). */
         __atomic_store_n(&sched_loans_by_hand, 1, __ATOMIC_RELEASE);
+        /* And its movers are pinned at level 1. */
+        __atomic_store_n(&sched_pins_below_top, 1, __ATOMIC_RELEASE);
     }
     if (strstr(cmdline, "fusetest") != NULL)
         fuse_test_enabled = 1;               /* /dev/fuse takes the boot test's ioctl (files/fuse.h) */

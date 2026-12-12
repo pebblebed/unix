@@ -35,11 +35,14 @@ through the thread state word (HACKING.md, the call-refinement rule):
 
 * `sched_pick(q)`: "choose any thread on any queue and claim it by
   CAS", with queue membership a word `inq[t] = q + 1`. The real pick
-  pops the oldest RUNNABLE member at the best level and its claim
-  never fails (runqueue.lean, take_is_best, claim_wins), one of the
-  behaviours allowed here.
+  pops the head of the best level's list that is not empty among
+  the levels within the pass's limit, or nothing if those are all
+  empty, and its claim never fails (runqueue3_thm.lean,
+  take_is_best, claim_wins, of the run queue's own program; of the
+  kernel's loop root_live4.lean, pick_best, pick_within, pick_none),
+  one of the behaviours allowed here.
 * `sched_enqueue_home(t)`: membership then RUNNABLE, which the C does
-  under the home queue's lock (runqueue.lean, sched_enqueue).
+  under the home queue's lock (runqueue3.lean, sched_enqueue_lent).
 * `wakelist_drain()`: "any number of threads arrive on this CPU's
   queue", each by the wake CAS, a prepared context and the enqueue.
   The real drain moves threads that another CPU woke onto this CPU's
@@ -141,7 +144,7 @@ def blkOf (c : Expr) : Ref := Ref.at "blk" c
 
 /-- `sched_enqueue_home(t)`, abstracted: membership on this CPU's
 queue, then RUNNABLE. The C does this under the home queue's lock
-(scheduler/runqueue.lean). -/
+(scheduler/runqueue3.lean). -/
 def enqueue (t q : String) : Stmt :=
   .seq (.store (inqOf (.var t)) (.add (.var q) (.lit 1)))
        (.store (stateOf (.var t)) (.lit RUNNABLE))

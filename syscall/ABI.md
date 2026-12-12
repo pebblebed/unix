@@ -603,7 +603,15 @@ bodies):
                        end, but another writer's bytes may come
                        between two of them, where Linux's writev
                        is one write
-    sched_yield   24
+    sched_yield   24   gives the CPU to a queued thread of the
+                       caller's priority level or a better one,
+                       and returns at once if there is none: a
+                       thread of a worse level is not run by a
+                       yield (strict priority; Linear PEB-726,
+                       scheduler/INVARIANTS.md, "Liveness").
+                       Linux's SCHED_OTHER yield has no such
+                       line to draw; a program that yields to
+                       let a nicer process run will spin here
     madvise       28   MADV_NORMAL, DONTNEED and FREE accepted;
                        DONTNEED gives a mapped page's contents and
                        its frame up, so it reads zero after with

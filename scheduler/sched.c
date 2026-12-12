@@ -354,6 +354,13 @@ struct thread *thread_create_try(const char *name, void (*entry)(void *), void *
 
 struct thread *thread_create_pinned(const char *name, void (*entry)(void *), void *arg, uint64_t prio)
 {
+    /* A pinned thread is of the best level, but in the exercise boots
+     * that pin below it on purpose (sched.h, sched_pins_below_top;
+     * Linear PEB-726). TRUSTED, read; a panic before a state nobody
+     * has read: a pinned thread at a worse level is served before a
+     * better stealable one the tick asked the pass for. */
+    if (prio != 0 && __atomic_load_n(&sched_pins_below_top, __ATOMIC_RELAXED) == 0)
+        panic("pinned thread \"%s\" at level %lu: a pinned thread is of level 0", name, prio);
     return thread_create_here(name, entry, arg, prio, 1);
 }
 
@@ -536,6 +543,7 @@ uint64_t sched_qback_hw(void)
 
 uint64_t sched_look_off;
 uint64_t sched_loans_by_hand;
+uint64_t sched_pins_below_top;
 
 uint64_t sched_look_sends(void)
 {
