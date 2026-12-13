@@ -231,7 +231,7 @@ wire; doc/sock-survey.md, the design), and netd holds every protocol
 and every policy decision. The C client library of n1a's Q1, which
 this section used to describe, is not needed.
 
-netsock.go, the server (version 1.1 of the wire: AF_INET stream sockets
+netsock.go, the server (version 1.2 of the wire: AF_INET stream sockets
 as a client, and from n2c datagram sockets, bind, the names and the
 options SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE). One goroutine
 reads the device a request at a time and answers each at once: INIT with
@@ -239,9 +239,13 @@ NOTIFY_INIT; SOCKET, CONNECT, GETSOCKOPT SO_ERROR, SEND, RECV and
 SHUTDOWN on gVisor's tcpip.Endpoint, whose calls never block (a connect
 answers -EINPROGRESS, a recv or send that cannot proceed -EAGAIN); from
 1.1 SETSOCKOPT, BIND, SENDTO, RECVFROM, GETSOCKNAME and GETPEERNAME, a
-datagram socket being a UDP endpoint; CLOSE (no reply; an id not held is
-dropped); opcodes 11 and 12 (LISTEN and ACCEPT, n2e's) and any above 16,
--ENOSYS; an id not held, -EBADF. A socket's endpoint is made at its
+datagram socket being a UDP endpoint. Version 1.2 adds DG_SEND,
+DG_RECV and DG_ABORT (doc/netsock.md section 10). netd keeps partial
+datagrams by transfer id under the socket lock and makes one endpoint
+call per datagram. CLOSE and DG_ABORT require no reply and ignore
+unknown ids. Opcodes 11 and 12 (LISTEN and ACCEPT, n2e's) and any
+above 19 get -ENOSYS. Other requests for an unknown id get -EBADF.
+A socket's endpoint is made at its
 first bind, connect or (a datagram socket's) sendto, on the stack the
 rule below picks, with the options set so far (SO_REUSEADDR and
 SO_BROADCAST, kept until then and applied at once after). A datagram
@@ -260,20 +264,39 @@ number with it and writes NOTIFY_READY. An answer that changes the
 mask writes it the same way before the reply. Writes the kernel
 answers ENOENT (a socket closed, a caller killed) are dropped.
 
-Which network (route.go, chooseNetwork, one function with the rule
-written above it): SO_BINDTODEVICE "eth0" or "nebula1" first; then
-an explicitly bound local address picks the network holding it
-(loopback is the outer stack's); a listener on INADDR_ANY or none is
-the overlay's only; a connect goes by destination, the overlay's
-network (the node certificate's, from Nebula's device) to Nebula's
-inside and everything else to the outer stack. From n2c binds and
-SO_BINDTODEVICE reach it too: a bind to an address picks by the
-address, a bind to INADDR_ANY with a port is a listener's (the
-overlay's), and a bind to INADDR_ANY port 0, a client's ephemeral
-bind (musl's resolver makes one), chooses nothing: the socket's
-endpoint is made at its first connect or sendto, by destination, so
-getsockname says 0.0.0.0:0 until then. SO_BINDTODEVICE chooses the
-network and binds no NIC of the stack.
+Which network (route.go, chooseNetwork). SO_BINDTODEVICE selects a
+NIC first. The outer stack always has "lo" (NIC 2) and has "eth0"
+(NIC 1) only with a frame device. For "nebula1" netd looks up the
+NIC holding the certificate's IPv4 address on Nebula's stack. The
+two stacks can use the same NIC number. An absent device gives
+ENODEV and an incompatible local address gives EADDRNOTAVAIL.
+
+netd sets gVisor's device option before binding the endpoint and
+passes the NIC to connect for route selection. UDP registers the
+receive NIC at bind or connect. To change or clear it later, netd
+recreates the UDP endpoint on the same stack and port and reconnects
+the peer if any. Datagrams queued on the old endpoint are lost.
+A request to move an existing endpoint to another stack by device
+name fails with EINVAL if the local address check passed.
+
+Without a device binding an explicit local address selects its
+stack. Listeners default to the overlay. A UDP bind to INADDR_ANY
+with a nonzero port takes one endpoint at bind time (PEB-1113):
+with Nebula up it receives on the overlay alone; with Nebula down
+netd restricts the endpoint to the outer stack's loopback NIC
+before binding (and clearing SO_BINDTODEVICE keeps that loopback
+confinement). A wildcard must never open a service on the
+unauthenticated wire: to serve on eth0 a program must name the
+device or bind its address. To serve locally while Nebula is up,
+bind 127.0.0.1 explicitly.
+
+A client binding INADDR_ANY port 0 (musl's resolver makes one)
+draws a port immediately, with an endpoint on the named device or
+on the overlay if up and allowed. Otherwise a later device binding,
+connect or sendto creates the endpoint. The first connect or sendto
+selects by destination, keeping the port. Destinations in the
+certificate's network use the overlay and all others use the outer
+stack (doc/netsock.md, 9).
 
 Policy (netsock.go, allow): every request but INIT and CLOSE passes
 one function with its caller's uid, gid and pid (the header's), the
@@ -353,12 +376,14 @@ The datagram half (n2c). netsock_test.go's TestDatagrams and
 TestStreamNames: a fresh datagram socket's OUT before the SOCKET's
 reply, its names, RECVFROM and SENDTO unbound (-EAGAIN,
 -EDESTADDRREQ), BIND and its refusals (bound already, in use, not
-local), the ephemeral bind waiting for a destination, a datagram cut
+local), the ephemeral bind keeping its port, a datagram cut
 to the room asked with its whole length and source, an empty
 datagram, CONNECT and the peer's datagrams, AF_UNSPEC forgetting
 the peer, the options and their refusals, SO_REUSEADDR sharing a
 port, a bind on the overlay's address; a stream socket's names
-bound, then connected. user/t_udp.c in test/diff runs netd with
+bound, then connected. TestBindAnyPort checks delivery with and
+without Nebula and excludes traffic on a simulated eth0 in both
+cases. user/t_udp.c in test/diff runs netd with
 -dev none -nebula none on this kernel, the loopback alone, and its
 lines are the reference kernel's; test/netd/run.sh's name probes
 (t_resolv, nslookup, wget by name) run with the forwarder.

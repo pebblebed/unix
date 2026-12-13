@@ -81,9 +81,11 @@ func newRig(t *testing.T) *rig { return newRigPolicy(t, nil) }
 
 // rigOpts change the server a rig makes.
 type rigOpts struct {
-	policy func(cred, uint32, netKind, bool) syscall.Errno
-	dev    func(msgDev) msgDev // a wrapper of the fake device
-	sweep  time.Duration
+	noOverlay bool
+	minor     uint32 // zero selects the current kernel
+	policy    func(cred, uint32, netKind, bool) syscall.Errno
+	dev       func(msgDev) msgDev // a wrapper of the fake device
+	sweep     time.Duration
 }
 
 func newRigPolicy(t *testing.T, policy func(cred, uint32, netKind, bool) syscall.Errno) *rig {
@@ -111,8 +113,11 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 		t.Fatal(e)
 	}
 	over.SetRouteTable([]tcpip.Route{{Destination: ov.Subnet(), NIC: 1}})
-	nets := &networks{under: under, over: over, underLoop: loopNIC}
+	nets := &networks{under: under, over: over}
 	nets.overNet = netip.MustParsePrefix("192.168.100.2/24")
+	if o.noOverlay {
+		nets.over = nil
+	}
 
 	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_SEQPACKET|syscall.SOCK_CLOEXEC, 0)
 	if err != nil {
@@ -144,7 +149,10 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 			lb.mu.Unlock()
 		}
 	})
-	k.init()
+	if o.minor == 0 {
+		o.minor = nsMinor
+	}
+	k.init(o.minor)
 	return &rig{k: k, srv: srv, under: under, over: over}
 }
 
@@ -205,7 +213,7 @@ func (k *kernel) next() outMsg {
 	}
 	switch m.errno {
 	case notifyInit:
-		if len(m.body) != 16 || le.Uint32(m.body[0:]) != nsMajor || le.Uint32(m.body[8:]) != 0 {
+		if len(m.body) != 16 || le.Uint32(m.body[0:]) != nsMajor || le.Uint32(m.body[4:]) != nsMinor || le.Uint32(m.body[8:]) != 0 {
 			k.t.Fatalf("NOTIFY_INIT %x", m.body)
 		}
 		k.inits++
@@ -263,11 +271,11 @@ func (k *kernel) waitFor(id uint64, ok func(uint32) bool) uint32 {
 
 func has(bits uint32) func(uint32) bool { return func(m uint32) bool { return m&bits != 0 } }
 
-func (k *kernel) init() {
+func (k *kernel) init(minor uint32) {
 	arg := make([]byte, 32)
 	le := binary.LittleEndian
 	le.PutUint32(arg[0:], nsMajor)
-	le.PutUint32(arg[4:], nsMinor)
+	le.PutUint32(arg[4:], minor)
 	le.PutUint32(arg[8:], kMaxSend)
 	le.PutUint32(arg[12:], kMaxRecv)
 	k.send(opInit, 0, arg)
@@ -826,6 +834,39 @@ func optArg(opt uint32, val []byte) []byte {
 	return b
 }
 
+func TestDatagramPeek(t *testing.T) {
+	k := newRig(t).k
+	a, b := k.dgram(), k.dgram()
+	if e, _ := k.call(opBind, a, connectArg(lo, 40001)); e != 0 {
+		t.Fatalf("BIND: %d", e)
+	}
+	for _, payload := range []string{"ping", ""} {
+		if e, _ := k.call(opRecvfrom, a, u32s(0, nsRecvPeek)); e != -int32(syscall.EAGAIN) {
+			t.Fatalf("empty queue: %d", e)
+		}
+		if e, _ := k.call(opSendto, b, sendtoArg(lo, 40001, []byte(payload), true)); e != 0 {
+			t.Fatalf("SENDTO: %d", e)
+		}
+		k.waitFor(a, has(evIn))
+		_, src := k.sockname(b, opSockname)
+		if e, _ := k.call(opRecvfrom, a, u32s(2, nsRecvPeek|0x20)); e != -int32(syscall.EINVAL) {
+			t.Fatalf("unknown RECVFROM flag: %d", e)
+		}
+		for _, max := range []uint32{0, 2, 100, 0} {
+			e, r := k.call(opRecvfrom, a, u32s(max, nsRecvPeek))
+			if e != 0 || len(r) < 24 || binary.LittleEndian.Uint32(r) != uint32(len(payload)) ||
+				binary.LittleEndian.Uint32(r[4:]) != nsAddrLen || name(t, r, 8) != netip.AddrPortFrom(netip.AddrFrom4(lo), src.Port()) ||
+				string(r[24:]) != payload[:min(len(payload), int(max))] || k.word[a].mask&evIn == 0 {
+				t.Fatalf("peek %q max %d: %d %x mask %#x", payload, max, e, r, k.word[a].mask)
+			}
+		}
+		if e, r := k.call(opRecvfrom, a, u32s(100, 0)); e != 0 || len(r) < 24 || string(r[24:]) != payload {
+			t.Fatalf("after peeks: %d %x", e, r)
+		}
+		k.waitFor(a, func(m uint32) bool { return m&evIn == 0 })
+	}
+}
+
 func TestDatagrams(t *testing.T) {
 	k := newRig(t).k
 	a, b := k.dgram(), k.dgram()
@@ -929,7 +970,7 @@ func TestDatagrams(t *testing.T) {
 	if e, _ := k.call(opSetsockopt, a, optArg(soBindToDev, []byte("nosuch0"))); e != -int32(syscall.ENODEV) {
 		t.Errorf("SO_BINDTODEVICE nosuch0: %d", e)
 	}
-	for _, d := range []string{"eth0", "nebula1", ""} {
+	for _, d := range []string{"lo", ""} {
 		if e, _ := k.call(opSetsockopt, a, optArg(soBindToDev, []byte(d))); e != 0 {
 			t.Errorf("SO_BINDTODEVICE %q: %d", d, e)
 		}
@@ -958,6 +999,137 @@ func TestDatagrams(t *testing.T) {
 	for _, id := range []uint64{a, b, c, d, o} {
 		k.send(opClose, id, nil)
 	}
+}
+
+// Model eth0 with a separate synchronous link. A successful send to
+// its address has already passed through the receiving NIC when we
+// check the wildcard socket. Prove the link works with an explicit bind.
+func TestBindAnyPort(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		down bool
+	}{
+		{"overlay", false},
+		{"no overlay", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRigWith(t, rigOpts{noOverlay: tc.down})
+			k := r.k
+			const port = 9000
+			any := [4]byte{}
+			wire := [4]byte{10, 0, 2, 15}
+			dst := [4]byte{192, 168, 100, 2}
+			if tc.down {
+				dst = lo
+			}
+			bind := func(id uint64, ip [4]byte, p uint16, want syscall.Errno) {
+				t.Helper()
+				if e, _ := k.call(opBind, id, connectArg(ip, p)); e != -int32(want) {
+					t.Fatalf("bind %v:%d got %d, want %d", ip, p, e, -int32(want))
+				}
+			}
+			send := func(ip [4]byte, p uint16) {
+				t.Helper()
+				id := k.dgram()
+				if e, _ := k.call(opSendto, id, sendtoArg(ip, p, []byte("ping"), true)); e != 0 {
+					t.Fatalf("send to %v:%d got %d", ip, p, e)
+				}
+				k.send(opClose, id, nil)
+			}
+			receive := func(id uint64, ip [4]byte) {
+				t.Helper()
+				k.waitFor(id, has(evIn))
+				if e, b := k.call(opRecvfrom, id, u32s(16, 0)); e != 0 || string(b[24:]) != "ping" || name(t, b, 8).Addr().As4() != ip {
+					t.Fatalf("recv from %v got %d %x", ip, e, b)
+				}
+			}
+			a, b := k.dgram(), k.dgram()
+			bind(a, any, port, 0)
+			bind(b, any, port, syscall.EADDRINUSE)
+			bind(b, dst, port, syscall.EADDRINUSE)
+
+			// Even an eth0 that acquires its address after bind must
+			// stay out of the wildcard's receive set.
+			if e := r.under.CreateNIC(outerNIC, loopback.New()); e != nil {
+				t.Fatal(e)
+			}
+			o := outerNet{Stack: r.under}
+			if err := o.setAddr(netip.PrefixFrom(netip.AddrFrom4(wire), 24), netip.Addr{}); err != nil {
+				t.Fatal(err)
+			}
+			bind(b, wire, port+1, 0)
+			send(wire, port+1)
+			receive(b, wire)
+			send(wire, port)
+			if !tc.down {
+				send(lo, port)
+			}
+			if e, data := k.call(opRecvfrom, a, u32s(16, 0)); e != -int32(syscall.EAGAIN) {
+				t.Fatalf("unexpected delivery to wildcard: %d %x", e, data)
+			}
+			send(dst, port)
+			receive(a, dst)
+			if e, n := k.sockname(a, opSockname); e != 0 || n.String() != "0.0.0.0:9000" {
+				t.Fatalf("wildcard name: %d %v", e, n)
+			}
+			if tc.down {
+				// Clearing SO_BINDTODEVICE on a netLoop wildcard must never
+				// lift loopback confinement onto eth0. Explicitly naming eth0
+				// exposes the wire; clearing it restores loopback confinement.
+				if e, _ := k.call(opSetsockopt, a, optArg(soBindToDev, nil)); e != 0 {
+					t.Fatalf("clear device on netLoop: %d", e)
+				}
+				send(wire, port)
+				if e, data := k.call(opRecvfrom, a, u32s(16, 0)); e != -int32(syscall.EAGAIN) {
+					t.Fatalf("wire leaked after empty SO_BINDTODEVICE: %d %x", e, data)
+				}
+				if e, _ := k.call(opSetsockopt, a, optArg(soBindToDev, []byte("eth0"))); e != 0 {
+					t.Fatalf("bind netLoop to eth0: %d", e)
+				}
+				send(lo, port)
+				if e, data := k.call(opRecvfrom, a, u32s(16, 0)); e != -int32(syscall.EAGAIN) {
+					t.Fatalf("loopback leaked while bound to eth0: %d %x", e, data)
+				}
+				send(wire, port)
+				receive(a, wire)
+				if e, _ := k.call(opSetsockopt, a, optArg(soBindToDev, nil)); e != 0 {
+					t.Fatalf("restore netLoop confinement: %d", e)
+				}
+				send(wire, port)
+				if e, data := k.call(opRecvfrom, a, u32s(16, 0)); e != -int32(syscall.EAGAIN) {
+					t.Fatalf("wire leaked after clearing eth0 on netLoop: %d %x", e, data)
+				}
+				send(lo, port)
+				receive(a, lo)
+			}
+			c, d := k.dgram(), k.dgram()
+			for _, id := range []uint64{c, d} {
+				if e, _ := k.call(opSetsockopt, id, optArg(soReuseaddr, u32s(1))); e != 0 {
+					t.Fatalf("SO_REUSEADDR: %d", e)
+				}
+				bind(id, any, port+2, 0)
+			}
+			for _, id := range []uint64{a, b, c, d} {
+				k.send(opClose, id, nil)
+			}
+		})
+	}
+}
+
+// Losing the NIC must fail the bind, never leave an unrestricted
+// wildcard endpoint behind.
+func TestBindAnyMissingLoopback(t *testing.T) {
+	r := newRigWith(t, rigOpts{noOverlay: true})
+	if e := r.under.RemoveNIC(loopNIC); e != nil {
+		t.Fatal(e)
+	}
+	id := r.k.dgram()
+	for i := 0; i < 2; i++ {
+		if e, _ := r.k.call(opBind, id, connectArg([4]byte{}, 9000)); e != -int32(syscall.ENODEV) {
+			t.Fatalf("bind without loopback: %d, want -ENODEV", e)
+		}
+	}
+	r.k.send(opClose, id, nil)
 }
 
 // A bind to INADDR_ANY port 0 draws a port at the bind (PEB-1113),
@@ -1308,4 +1480,259 @@ func TestStreamNames(t *testing.T) {
 		t.Errorf("GETSOCKNAME connected: %v, bound %v", m, n)
 	}
 	k.send(opClose, id, nil)
+}
+
+// A second loopback link stands in for the wire. Each link delivers
+// synchronously, so a rejected datagram needs no timeout or sleep.
+func TestBindToDevice(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	wire := [4]byte{10, 0, 2, 15}
+	overlay := [4]byte{192, 168, 100, 2}
+	set := func(id uint64, dev string, want syscall.Errno) {
+		t.Helper()
+		if e, _ := k.call(opSetsockopt, id, optArg(soBindToDev, []byte(dev))); e != -int32(want) {
+			t.Fatalf("device %q: %d, want %v", dev, e, want)
+		}
+	}
+	a := k.dgram()
+	set(a, "eth0", syscall.ENODEV)
+	set(a, "nosuchdev0", syscall.ENODEV)
+	if e := r.under.CreateNIC(outerNIC, loopback.New()); e != nil {
+		t.Fatal(e)
+	}
+	o := outerNet{Stack: r.under}
+	if err := o.setAddr(netip.MustParsePrefix("10.0.2.15/24"), netip.Addr{}); err != nil {
+		t.Fatal(err)
+	}
+	const port = 40008
+	bind := func(id uint64, ip [4]byte, want syscall.Errno) {
+		t.Helper()
+		if e, _ := k.call(opBind, id, connectArg(ip, port)); e != -int32(want) {
+			t.Fatalf("bind %v: %d, want %v", ip, e, want)
+		}
+	}
+	checkNIC := func(id uint64, st *stack.Stack, nic tcpip.NICID) {
+		t.Helper()
+		r.srv.tmu.Lock()
+		so := r.srv.socks[id]
+		r.srv.tmu.Unlock()
+		so.mu.Lock()
+		defer so.mu.Unlock()
+		if so.ep == nil || so.srv.nets.stack(so.net) != st || so.ep.SocketOptions().GetBindToDevice() != int32(nic) {
+			t.Fatalf("socket %d: want %s on NIC %d", id, so.device, nic)
+		}
+	}
+	send := func(id uint64, dst [4]byte, payload string) {
+		t.Helper()
+		if e, _ := k.call(opSendto, id, sendtoArg(dst, port, []byte(payload), true)); e != 0 {
+			t.Fatalf("send to %v: %d", dst, e)
+		}
+	}
+	recv := func(id uint64, want string) {
+		t.Helper()
+		e, b := k.call(opRecvfrom, id, u32s(100, 0))
+		if want == "" && e == -int32(syscall.EAGAIN) {
+			return
+		}
+		if e != 0 || len(b) < 24 || string(b[24:]) != want || want == "" {
+			t.Fatalf("recv: %d %x, want %q", e, b, want)
+		}
+	}
+	sender := k.dgram()
+	check := func(dev string, nic tcpip.NICID) {
+		t.Helper()
+		checkNIC(a, r.under, nic)
+		send(sender, lo, "loop")
+		send(sender, wire, "wire")
+		if dev != "eth0" {
+			recv(a, "loop")
+		}
+		if dev != "lo" {
+			recv(a, "wire")
+		}
+		recv(a, "")
+	}
+	set(a, "lo\x00ignored", 0)
+	bind(a, wire, syscall.EADDRNOTAVAIL)
+	bind(a, [4]byte{}, 0)
+	check("lo", loopNIC)
+	set(a, "eth0", 0)
+	set(a, "nebula1", syscall.EINVAL)
+	set(a, "nosuchdev0", syscall.ENODEV)
+	check("eth0", outerNIC)
+	set(a, "", 0)
+	check("", 0)
+	set(a, "lo", 0)
+	check("lo", loopNIC)
+	if e, _ := k.call(opSendto, a, sendtoArg(wire, port, []byte("wrong link"), true)); e == 0 {
+		t.Fatal("lo sent through the wire route")
+	}
+	if e, _ := k.call(opConnect, a, connectArg(wire, port)); e == 0 {
+		t.Fatal("lo connected through the wire route")
+	}
+	// A conflicting registration must leave the old filter intact.
+	c := k.dgram()
+	set(c, "eth0", 0)
+	bind(c, [4]byte{}, 0)
+	set(a, "", syscall.EADDRINUSE)
+	checkNIC(a, r.under, loopNIC)
+	send(sender, lo, "still loop")
+	recv(a, "still loop")
+	send(sender, wire, "still wire")
+	recv(c, "still wire")
+	k.send(opClose, c, nil)
+
+	// The peer and local port survive re-registration.
+	client := k.dgram()
+	if e, _ := k.call(opConnect, client, connectArg(lo, port)); e != 0 {
+		t.Fatalf("connect: %d", e)
+	}
+	_, before := k.sockname(client, opSockname)
+	set(client, "eth0", syscall.EADDRNOTAVAIL)
+	for _, dev := range []string{"lo", ""} {
+		set(client, dev, 0)
+		if e, after := k.sockname(client, opSockname); e != 0 || after != before {
+			t.Fatalf("device %q: local %v became %v (%d)", dev, before, after, e)
+		}
+		if e, _ := k.call(opSendto, client, sendtoArg(lo, 0, []byte("peer"), false)); e != 0 {
+			t.Fatalf("connected send: %d", e)
+		}
+		recv(a, "peer")
+	}
+	b := k.dgram()
+	set(b, "nebula1", 0)
+	bind(b, [4]byte{}, 0)
+	checkNIC(b, r.over, 1)
+	send(k.dgram(), overlay, "overlay")
+	recv(b, "overlay")
+	set(b, "eth0", syscall.EINVAL)
+	set(b, "", 0)
+	checkNIC(b, r.over, 0)
+}
+
+func dgArg(id, off, size int) []byte {
+	return dgArgFlags(id, off, size, 0)
+}
+
+func dgArgFlags(id, off, size, flags int) []byte {
+	return u32s(uint32(id), 0, uint32(off), uint32(size), uint32(flags), 0)
+}
+
+// The version in NOTIFY_INIT is the daemon's. A 1.1 kernel continues
+// to exchange whole datagrams even when the daemon advertises 1.2.
+func TestDatagramsV11(t *testing.T) {
+	k := newRigWith(t, rigOpts{minor: 1}).k
+	a, b := k.dgram(), k.dgram()
+	if e, _ := k.call(opBind, a, connectArg(lo, 40001)); e != 0 {
+		t.Fatalf("BIND: %d", e)
+	}
+	if e, _ := k.call(opDGRecv, a, dgArg(1, 0, 2048)); e != -int32(syscall.ENOSYS) {
+		t.Fatalf("DG_RECV without negotiation: %d", e)
+	}
+	data := bytes.Repeat([]byte{0x61}, 2024)
+	if e, r := k.call(opSendto, b, sendtoArg(lo, 40001, data, true)); e != 0 || !bytes.Equal(r, u32s(2024, 0)) {
+		t.Fatalf("SENDTO: %d %x", e, r)
+	}
+	k.waitFor(a, has(evIn))
+	if e, r := k.call(opRecvfrom, a, u32s(2048, 0)); e != 0 || len(r) != 24+len(data) || !bytes.Equal(r[24:], data) {
+		t.Fatalf("RECVFROM: %d, %d bytes", e, len(r))
+	}
+}
+
+func TestLargeDatagrams(t *testing.T) {
+	k := newRig(t).k
+	a, b := k.dgram(), k.dgram()
+	if e, _ := k.call(opBind, a, connectArg(lo, 40001)); e != 0 {
+		t.Fatalf("BIND: %d", e)
+	}
+	data := make([]byte, nsDgramMax)
+	for i := range data {
+		data[i] = byte(i*31 + i/251)
+	}
+	send := func(id, off, size int, p []byte) (int32, []byte) {
+		t.Helper()
+		return k.call(opDGSend, b, append(dgArg(id, off, size), sendtoArg(lo, 40001, p, true)...))
+	}
+	if e, _ := send(1, 0, 65508, data[:1]); e != -int32(syscall.EMSGSIZE) {
+		t.Fatalf("oversize: %d", e)
+	}
+	// A malformed continuation also releases the prefix.
+	if e, _ := send(20, 0, 2025, data[:2000]); e != 0 {
+		t.Fatalf("prefix: %d", e)
+	}
+	for _, off := range []int{2001, 2000} {
+		if e, _ := send(20, off, 2025, data[off:2025]); e != -int32(syscall.EINVAL) {
+			t.Fatalf("suffix at %d after gap: %d", off, e)
+		}
+	}
+	// Interrupt one of two interleaved sends. Its suffix cannot be
+	// committed, and the other transfer still has its own prefix.
+	for _, id := range []int{2, 3} {
+		if e, r := send(id, 0, 2025, data[:2000]); e != 0 || len(r) != 0 {
+			t.Fatalf("prefix: %d %x", e, r)
+		}
+	}
+	k.send(opDGAbort, b, u32s(2, 0))
+	if e, _ := send(2, 2000, 2025, data[2000:2025]); e != -int32(syscall.EINVAL) {
+		t.Fatalf("aborted send: %d", e)
+	}
+	if e, _ := k.call(opRecvfrom, a, u32s(100, 0)); e != -int32(syscall.EAGAIN) {
+		t.Fatalf("prefix reached peer: %d", e)
+	}
+	for i, size := range []int{2025, 4096, 16384, 65507, 16384} {
+		id := 3 + i
+		off := 0
+		if i == 0 {
+			off = 2000
+		}
+		for off < size {
+			end := min(size, off+2000)
+			e, r := send(id, off, size, data[off:end])
+			if e != 0 || (end < size && len(r) != 0) || (end == size && !bytes.Equal(r, u32s(uint32(size), 0))) {
+				t.Fatalf("send %d at %d: %d %x", size, off, e, r)
+			}
+			off = end
+		}
+		k.waitFor(a, has(evIn))
+		if i == 4 {
+			e, r := k.call(opRecvfrom, a, u32s(100, 0))
+			if e != 0 || len(r) != 124 || binary.LittleEndian.Uint32(r) != uint32(size) || !bytes.Equal(r[24:], data[:100]) {
+				t.Fatalf("truncation: %d %x", e, r)
+			}
+			break
+		}
+		if size == nsDgramMax {
+			// Zero-room peek reports full 65507 length and keeps the datagram queued.
+			if e, r := k.call(opRecvfrom, a, u32s(0, nsRecvPeek)); e != 0 || len(r) != 24 || binary.LittleEndian.Uint32(r) != uint32(size) {
+				t.Fatalf("zero-room peek 65507: %d, %d bytes", e, len(r))
+			}
+			// Full DG_RECV peek delivers all 65507 bytes and leaves the datagram queued.
+			var peeked []byte
+			for len(peeked) < size {
+				e, r := k.call(opDGRecv, a, dgArgFlags(id+50, len(peeked), 2048, nsRecvPeek))
+				if e != 0 || len(r) != 24+min(2048, size-len(peeked)) || binary.LittleEndian.Uint32(r) != uint32(size) {
+					t.Fatalf("dg peek %d at %d: %d, %d bytes", size, len(peeked), e, len(r))
+				}
+				peeked = append(peeked, r[24:]...)
+			}
+			if !bytes.Equal(peeked, data[:size]) {
+				t.Fatalf("peek payload mismatch at size %d", size)
+			}
+		}
+		var got []byte
+		for len(got) < size {
+			e, r := k.call(opDGRecv, a, dgArg(id+10, len(got), 2048))
+			if e != 0 || len(r) != 24+min(2048, size-len(got)) || binary.LittleEndian.Uint32(r) != uint32(size) || name(t, r, 8).Addr() != netip.AddrFrom4(lo) {
+				t.Fatalf("recv %d at %d: %d, %d bytes", size, len(got), e, len(r))
+			}
+			got = append(got, r[24:]...)
+		}
+		if !bytes.Equal(got, data[:size]) {
+			t.Fatalf("payload mismatch at size %d", size)
+		}
+	}
+	if e, _ := k.call(opRecvfrom, a, u32s(1, 0)); e != -int32(syscall.EAGAIN) {
+		t.Fatalf("extra datagram: %d", e)
+	}
 }

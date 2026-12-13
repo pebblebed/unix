@@ -385,10 +385,9 @@ def recordWriteCall : String := "ret = sys_write_record(a0, tot)"
 def recordLongCall : String := "ret = record_too_long()"
 def recordDoneCall : String := "record_done()"
 /-- `RECORD_MSG_MAX`: the most bytes any message device's message has,
-so the most a gathered writev carries: FUSE_REPLY_MAX, a reply's
-16-byte header and FUSE_IO_MAX (4096) bytes of a READ's or a
-READDIR's payload (files/fuse.h). /dev/net0's is NET_FRAME_MAX. -/
-def recordMsgMax : Expr := .sym "RECORD_MSG_MAX" 4112
+so the most a gathered writev carries: an IPv4 UDP payload,
+65535 less the 20-byte IP and 8-byte UDP headers. -/
+def recordMsgMax : Expr := .sym "RECORD_MSG_MAX" 65507
 
 /-- One iovec gathered, `[p, p + n)` after its check and with
 `tot + n ≤ rec`, the stage's room: chunks of at most SYS_WRITE_MAX
@@ -1827,7 +1826,7 @@ theorem prog_eq : prog =
       .assign "ret" (.lit 0),   -- 59
       .jmp 61,   -- 60
       .jmp 116,   -- 61
-      .br (.lt (.sym "RECORD_MSG_MAX" 4112) (.var "rec")) 65,   -- 62
+      .br (.lt (.sym "RECORD_MSG_MAX" 65507) (.var "rec")) 65,   -- 62
       .assign "ret" (.var "rec"),   -- 63
       .jmp 116,   -- 64
       .assign "j" (.lit 0),   -- 65
@@ -3226,7 +3225,7 @@ theorem prog_eq : prog =
       .assign "ret" (.lit 0),   -- 1458
       .jmp 1460,   -- 1459
       .jmp 1515,   -- 1460
-      .br (.lt (.sym "RECORD_MSG_MAX" 4112) (.var "rec")) 1464,   -- 1461
+      .br (.lt (.sym "RECORD_MSG_MAX" 65507) (.var "rec")) 1464,   -- 1461
       .assign "ret" (.var "rec"),   -- 1462
       .jmp 1515,   -- 1463
       .assign "j" (.lit 0),   -- 1464
@@ -4432,7 +4431,7 @@ def InvCpu (c : Cpu) : Prop :=
   (c.pc = siteGIovLen → c.l "v" + 16 * c.l "j" + 16 ≤ T) ∧
   (85 ≤ c.pc ∧ c.pc ≤ 98 → c.l "p" + c.l "n" ≤ T) ∧
   (62 ≤ c.pc ∧ c.pc ≤ 115 → c.l "rec" ≠ 0) ∧
-  (65 ≤ c.pc ∧ c.pc ≤ 115 → c.l "rec" ≤ 4112) ∧
+  (65 ≤ c.pc ∧ c.pc ≤ 115 → c.l "rec" ≤ 65507) ∧
   (86 ≤ c.pc ∧ c.pc ≤ 100 → c.l "tot" + c.l "n" ≤ c.l "rec") ∧
   (67 ≤ c.pc ∧ c.pc ≤ 113 → c.l "tot" ≤ c.l "rec") ∧
   (c.pc = 113 → c.l "ok" = 1 ∧ c.l "tot" ≠ 0 ∧ c.l "tot" ≤ c.l "rec") ∧
@@ -4602,7 +4601,7 @@ def InvCpu (c : Cpu) : Prop :=
   (c.pc = siteSGIovLen → c.l "v" + 16 * c.l "j" + 16 ≤ T) ∧
   (1484 ≤ c.pc ∧ c.pc ≤ 1497 → c.l "p" + c.l "n" ≤ T) ∧
   (1461 ≤ c.pc ∧ c.pc ≤ 1514 → c.l "rec" ≠ 0) ∧
-  (1464 ≤ c.pc ∧ c.pc ≤ 1514 → c.l "rec" ≤ 4112) ∧
+  (1464 ≤ c.pc ∧ c.pc ≤ 1514 → c.l "rec" ≤ 65507) ∧
   (1485 ≤ c.pc ∧ c.pc ≤ 1499 → c.l "tot" + c.l "n" ≤ c.l "rec") ∧
   (1466 ≤ c.pc ∧ c.pc ≤ 1512 → c.l "tot" ≤ c.l "rec") ∧
   (c.pc = 1512 → c.l "ok" = 1 ∧ c.l "tot" ≠ 0 ∧ c.l "tot" ≤ c.l "rec") ∧

@@ -108,6 +108,7 @@ uint64_t sys_shutdown(uint64_t fd, uint64_t how)
 static uint64_t call_end(uint64_t ret)
 {
     struct sock_call *c = sock_call();
+    dg_read_done();
     if (c->ops != NULL && c->ops->call_end != NULL)
         c->ops->call_end(c);
     if (c->cbuf != NULL)
@@ -136,7 +137,9 @@ static uint64_t call_begin(uint64_t fd, uint64_t flags, bool send, bool has_name
     r = 0;
     if (send && ops->send_check != NULL)
         r = ops->send_check(f, c->flags, has_name);
-    if (!send && ops->recv_check != NULL)
+    if (recvmsg && h->name != 0 && (int32_t)h->namelen < 0)
+        r = ERR(EINVAL);               /* before even a zero-room receive */
+    else if (!send && ops->recv_check != NULL)
         r = ops->recv_check(f, c->flags);
     file_put(f);
     return r != 0 ? call_end(r) : 0;
@@ -181,7 +184,10 @@ uint64_t sys_recv_begin(uint64_t fd, uint64_t flags)
 
 uint64_t sys_recv_end(uint64_t ret)
 {
-    return call_end(ret);
+    /* Only the syscall result may exceed the bytes copied. Preserve
+     * errors, including a fault copying the source or msghdr. */
+    uint64_t len = sock_call()->recv_len;
+    return call_end(!IS_ERR(ret) && len > ret ? len : ret);
 }
 
 /* sendmsg's first step: the msghdr the dispatcher copied into the
@@ -276,10 +282,7 @@ uint64_t sys_recvmsg_begin(uint64_t fd, uint64_t flags)
     memcpy(&h, scratch(), sizeof h);
     if (h.control == 0)
         h.controllen = 0;
-    uint64_t r = call_begin(fd, flags, false, false, true, &h);
-    if (r == 0 && h.name != 0 && (int32_t)h.namelen < 0)
-        return call_end(ERR(EINVAL));   /* the reference kernel's, before any byte */
-    return r;
+    return call_begin(fd, flags, false, false, true, &h);
 }
 
 /* recvmsg after its bytes: the family builds the control message in
@@ -321,7 +324,7 @@ uint64_t sys_recvmsg_ctl(uint64_t fd)
 
 uint64_t sys_recvmsg_end(uint64_t ret)
 {
-    return call_end(ret);
+    return sys_recv_end(ret);
 }
 
 /* getsockopt, after the dispatcher copied the caller's length (an

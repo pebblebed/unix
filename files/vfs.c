@@ -810,7 +810,7 @@ uint64_t file_read_keep(struct file *f, uint64_t pend, uint64_t got, uint64_t le
 
 /* A call's bracket (files/rw.lean): a file's call_begin and call_end
  * around the whole read or write (a pipe's call mutex, both ends',
- * as the reference kernel's pipe mutex), nothing for a file without. */
+ * as the reference kernel's pipe mutex), and a large record's gather. */
 void file_read_begin(struct file *f)
 {
     if (f->ops->call_begin != NULL)
@@ -823,16 +823,21 @@ void file_read_end(struct file *f)
         f->ops->call_end(f);
 }
 
-void file_write_begin(struct file *f)
+void file_write_begin(struct file *f, uint64_t n)
 {
+    if (f->ops->gather_write && n > PIPE_BUF)
+        record_begin(f, n);
     if (f->ops->call_begin != NULL)
         f->ops->call_begin(f);
 }
 
-void file_write_end(struct file *f)
+uint64_t file_write_end(struct file *f, uint64_t n, uint64_t ret)
 {
+    if (f->ops->gather_write && n > PIPE_BUF)
+        ret = record_end(f, n, ret);
     if (f->ops->call_end != NULL)
         f->ops->call_end(f);
+    return ret;
 }
 
 /* A write's copy in faulted, `n` bytes of the call not yet written: the
@@ -913,7 +918,7 @@ uint64_t file_write_chunk(struct file *f, uint64_t k, uint64_t *err)
 
 /* --- A pipe write's stage (files/vfs.h; files/rw.lean) -------------- */
 
-_Static_assert(PIPE_BUF <= FRAME_SIZE, "a stage frame holds a piece of PIPE_BUF");
+_Static_assert(PIPE_BUF == RECORD_PART && PIPE_BUF <= FRAME_SIZE, "each full piece fills one record part");
 
 /* A regular file whose reads, writes and seeks are the core's
  * forwarding bodies (vfs_regfile_*): the core's own table, and the
@@ -933,7 +938,7 @@ uint64_t file_is_pipe(struct file *f)
            (f->flags & FILE_RECORD) != 0;
 }
 
-uint64_t file_write_stage(struct file *f, struct frame *fr, uint64_t k, uint64_t *err)
+uint64_t file_write_stage(struct file *f, struct frame *fr, uint64_t k, uint64_t n, uint64_t *err)
 {
     if (k > PIPE_BUF)
         panic("file_write_stage: %lu bytes", k);
@@ -943,7 +948,8 @@ uint64_t file_write_stage(struct file *f, struct frame *fr, uint64_t k, uint64_t
         *err = ERR(EBADF);
         return 0;
     }
-    uint64_t got = f->ops->write(f, frame_virt(fr), k);
+    uint64_t got = f->ops->gather_write && n > PIPE_BUF ? record_append(frame_virt(fr), k)
+                                                        : f->ops->write(f, frame_virt(fr), k);
     if (IS_ERR(got)) {
         *err = got;
         return 0;

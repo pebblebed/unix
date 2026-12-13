@@ -173,7 +173,7 @@ func startNetsock(o *outerNet, control *nebula.Control, svc *service.Service) {
 	if *netsockDev == "" {
 		return
 	}
-	nets := &networks{under: o.Stack, underLoop: loopNIC}
+	nets := &networks{under: o.Stack}
 	if svc != nil {
 		nets.over = svc.Stack()
 		for _, p := range control.Device().Networks() {

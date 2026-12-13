@@ -255,10 +255,10 @@
 /* A gathered writev (a record file's, syscall/dispatch.lean's
  * `gather`): its iovecs together carry at most the device's message
  * size (file_ops.msg_max, files/vfs.h), which is at most
- * RECORD_MSG_MAX: /dev/fuse's FUSE_REPLY_MAX, the largest (files/
- * fuse.h); /dev/net0's is NET_FRAME_MAX. More is the device's own
+ * RECORD_MSG_MAX: an IPv4 UDP payload. /dev/fuse's limit is
+ * FUSE_REPLY_MAX and /dev/net0's NET_FRAME_MAX. More is the device's own
  * refusal (file_ops.msg_toolong). */
-#define RECORD_MSG_MAX   4112
+#define RECORD_MSG_MAX   65507
 
 /* The structures copied whole through the thread's scratch area
  * (proc/sys.c): struct utsname (six fields of 65), struct timespec,

@@ -795,7 +795,7 @@ again against the room, never fails). -/
 theorem record_put_inside (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     (hs : (s.cpu c).pc = 95) :
     (s.cpu c).l "k" ≤ 256 ∧ (s.cpu c).l "tot" + (s.cpu c).l "i" + (s.cpu c).l "k" ≤ (s.cpu c).l "rec" ∧
-      (s.cpu c).l "rec" ≤ 4112 := by
+      (s.cpu c).l "rec" ≤ 65507 := by
   have hc := sites_checked n h c
   at_site hc hs
 
@@ -808,7 +808,7 @@ RECORD_MSG_MAX. -/
 theorem record_write_whole (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     (hs : (s.cpu c).pc = 113) :
     (s.cpu c).l "ok" = 1 ∧ (s.cpu c).l "tot" ≠ 0 ∧ (s.cpu c).l "tot" ≤ (s.cpu c).l "rec" ∧
-      (s.cpu c).l "rec" ≤ 4112 := by
+      (s.cpu c).l "rec" ≤ 65507 := by
   have hc := sites_checked n h c
   at_site hc hs
 
@@ -840,7 +840,7 @@ iovecs of at most RECORD_MSG_MAX bytes) is not proved here. -/
 theorem record_done_once :
     gatherShape prog 0 = true ∧
     prog[20]? = some (.choose "rec" (.lit 18446744073709551616)) ∧
-    prog[62]? = some (.br (.lt (.sym "RECORD_MSG_MAX" 4112) (.var "rec")) 65) := by
+    prog[62]? = some (.br (.lt (.sym "RECORD_MSG_MAX" 65507) (.var "rec")) 65) := by
   rw [prog_eq]; decide +kernel
 
 /-- info: 'Syscall.Dispatch.sites_checked' depends on axioms: [propext, Classical.choice, Quot.sound] -/

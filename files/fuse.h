@@ -108,6 +108,7 @@ struct fuse_conn *fuse_conn_new(void);
 uint64_t fuse_dev_read(struct fuse_conn *c, uint64_t nb, void *buf, uint64_t n);
 uint64_t fuse_dev_write(struct fuse_conn *c, const struct record_msg *m);
 uint64_t fuse_call_room(void);
+uint64_t fuse_iov_room(uint64_t p, uint64_t cnt);
 
 /* The misc major's open, for minor FUSE_MINOR (files/netdev_glue.c
  * owns the major's table entry). */

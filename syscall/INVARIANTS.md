@@ -75,8 +75,9 @@ the same way and each range checked and copied in chunks by the
 file layer's chunk copy, `[p + i, p + i + k)` with `k <=
 SYS_WRITE_MAX` and `i + k <= n`, the chunk's append to the record
 stage inside its room `rec`, which sys_fd_record answered and the
-arm checked at most RECORD_MSG_MAX (`record_put_inside`), the
-stage given back once on every path out of the gather
+arm checked at most RECORD_MSG_MAX (65507, the IPv4 UDP payload
+limit, `record_put_inside`), the stage given back once on every
+path out of the gather
 (`record_done_once`, of the program's text), and the one hand-over
 of the stage reached only when every iovec was copied whole
 (`record_write_whole`), so a fault part-way hands nothing on;

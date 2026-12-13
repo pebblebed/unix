@@ -24,6 +24,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "arch/x86_64/hal/trap.h"
+#include "arch/x86_64/hal/user.h"
 #include "files/vfs.h"
 #include "files/fd.h"
 #include "files/fdtab_prims.h"
@@ -36,7 +38,9 @@
 #include "files/sock_prims.h"
 #include "files/unix.h"
 #include "memory_management/slab_alloc/slab.h"
+#include "memory_management/page_alloc/frame.h"
 #include "proc/proc.h"
+#include "syscall/dispatch_prims.h"
 #include "syscall/syscall.h"
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
@@ -49,7 +53,7 @@ uint64_t netsock_ctr;
 #define NS_MAX_SEND (FUSE_ARG_MAX - sizeof(struct netsock_send_in))    /* INIT's max_send: 2040 */
 #define NS_STAGE    2048                                                /* a read's stage */
 #define NS_MAX_RECV 4080                                                /* INIT's max_recv */
-#define NS_MAX_DGRAM (FUSE_ARG_MAX - sizeof(struct netsock_sendto_in))  /* a datagram's bytes: 2024 */
+#define NS_INLINE (FUSE_ARG_MAX - sizeof(struct netsock_sendto_in))  /* a datagram's bytes: 2024 */
 
 _Static_assert(sizeof(struct netsock_in_header) == sizeof(struct fuse_in_header) &&
                sizeof(struct netsock_out_header) == sizeof(struct fuse_out_header) &&
@@ -63,8 +67,8 @@ _Static_assert(NETSOCK_EV_IN == POLLIN && NETSOCK_EV_OUT == POLLOUT && NETSOCK_E
 _Static_assert(NS_MAX_SEND <= NETSOCK_IO_MAX && NS_MAX_RECV <= NETSOCK_IO_MAX && NS_STAGE <= NS_MAX_RECV &&
                NS_MAX_RECV <= FUSE_REPLY_MAX - sizeof(struct fuse_out_header), "INIT's bounds");
 _Static_assert(sizeof(struct netsock_init_in) <= FUSE_NOREPLY_MAX, "INIT is kept in the connection");
-_Static_assert(NS_MAX_DGRAM <= NS_MAX_SEND && NS_MAX_DGRAM <= NS_STAGE && NS_MAX_DGRAM <= RECORD_SCRATCH,
-               "a datagram is one SENDTO, one stage and one gathered message");
+_Static_assert(NS_INLINE <= NS_MAX_SEND && NS_INLINE <= NS_STAGE && NS_INLINE <= RECORD_SCRATCH,
+               "a 1.1 datagram fits one SENDTO and one stage");
 _Static_assert(SOCK_SLOT_BLK * sizeof(struct sock_slot) <= KMALLOC_MAX && sizeof(struct netsock) <= KMALLOC_MAX,
                "a table is slab objects");
 
@@ -493,22 +497,124 @@ static uint64_t sk_write_op(struct file *f, const void *buf, uint64_t n)
 
 /* --- A datagram socket (n2c) -------------------------------------- */
 
-/* A datagram read's stage, as a stream's (the exec buffer's pack,
- * before the socket call's state): one RECVFROM's reply, its header
- * and the bytes, handed out a chunk at a time. Valid from the call's
- * first chunk (sock_call()->began) to its end. */
+_Static_assert(NETSOCK_DGRAM_MAX == RECORD_MSG_MAX && FRAME_SIZE == RECORD_PART,
+               "a UDP payload fits the record gather");
+static uint64_t dg_next;
+
+static bool ns_v12(const struct netsock *n)
+{
+    return __atomic_load_n(&n->minor, __ATOMIC_RELAXED) >= 2;
+}
+
+/* Independent ids let concurrent calls on one socket interleave.
+ * A failed exchange may have left a prefix at the daemon. */
+static void dg_abort(struct sock *sk, uint64_t id)
+{
+    struct fuse_req q = { .opcode = NETSOCK_DG_ABORT, .nodeid = sk->id,
+                          .arg = &id, .arglen = sizeof id };
+    (void)fuse_request_noreply(sk->n->conn, &q);
+}
+
 struct dg_stage {
-    uint64_t len;
-    uint64_t off;
+    /* Other record readers use the first two words as length and
+     * offset. Leave an empty stage if the fd changes between iovecs. */
+    uint64_t len, off;
     struct netsock_recvfrom_out o;
     uint8_t bytes[NS_STAGE];
 };
-_Static_assert(sizeof(struct dg_stage) <= SOCK_CALL_OFF, "a datagram's stage is before a socket call's state");
+_Static_assert(sizeof(struct dg_stage) <= SOCK_CALL_OFF, "one reply fits before the call state");
 
-/* One datagram of at most max bytes into st: 0, or EAGAIN with none
- * on a non-blocking call, or an error. Waits on IN, ERR or HUP. */
-static uint64_t dg_recv(struct sock *sk, struct dg_stage *st, uint64_t max, uint64_t nb)
+struct dg_pages {
+    struct record_msg msg;
+    struct frame *fr[RECORD_PARTS];
+    uint64_t count;
+};
+
+_Static_assert(sizeof(struct dg_pages) <= KMALLOC_MAX && FUSE_ARG_MAX <= KMALLOC_MAX,
+               "the frame list and the request each fit a slab");
+
+/* The call owns the pages across readv's vectors, even if the file
+ * goes away. Only the call state, never the shared stage, holds pointers. */
+void dg_read_done(void)
 {
+    struct sock_call *c = sock_call();
+    struct dg_pages *p = c->pages;
+    if (p != NULL) {
+        for (uint64_t i = 0; i < p->count; i++)
+            frame_free(p->fr[i]);
+        kfree(p);
+        c->pages = NULL;
+    }
+}
+
+/* Validate the complete datagram before handing a byte to the read
+ * loop. Small or truncated receives stay in the pack, larger ones
+ * use frames. */
+static uint64_t dg_take(struct sock *sk, struct dg_stage *st, uint64_t id, uint64_t room)
+{
+    bool parts = id != 0;
+    struct sock_call *c = sock_call();
+    uint32_t pflag = (c->flags & MSG_PEEK_) ? NETSOCK_RECV_PEEK : 0;
+    uint64_t max = room < NS_STAGE ? room : NS_STAGE;
+    struct netsock_dg_in a = { .id = id, .size = NS_STAGE, .flags = pflag };
+    struct netsock_recvfrom_in old = { .max = (uint32_t)max, .flags = pflag };
+    st->len = st->off = 0;
+    for (;;) {
+        uint64_t got = 0;
+        uint64_t cap = sizeof st->o + (parts ? NS_STAGE : max);
+        uint64_t r = parts ? sk_request(sk, NETSOCK_DG_RECV, &a, sizeof a, &st->o, cap, &got)
+                           : sk_request(sk, NETSOCK_RECVFROM, &old, sizeof old, &st->o, cap, &got);
+        if (r != 0)
+            return a.off && r == ERR(EAGAIN) ? ERR(EIO) : r;
+        uint64_t len = st->o.len;
+        if (got < sizeof st->o || len > NETSOCK_DGRAM_MAX || len < a.off ||
+            (st->o.addrlen != 0 && st->o.addrlen != SOCKADDR_IN_LEN))
+            return ERR(EIO);
+        uint64_t n = got - sizeof st->o;
+        uint64_t want = parts ? (len - a.off < NS_STAGE ? len - a.off : NS_STAGE)
+                              : (len < max ? len : max);
+        if (n != want)
+            return ERR(EIO);
+        if (!a.off) {
+            c->namelen = st->o.addrlen;
+            memcpy(c->name, st->o.addr, c->namelen);
+            c->dg_len = parts ? len : n;
+            c->dg_total = len;
+            if (c->dg_len == n)
+                return 0;
+            c->pages = kmalloc(sizeof *c->pages);
+            if (c->pages == NULL)
+                return ERR(ENOMEM);
+            c->pages->count = 0;
+            c->pages->msg.n = len;
+        } else if (len != c->dg_len || st->o.addrlen != c->namelen ||
+                   memcmp(c->name, st->o.addr, c->namelen) != 0) {
+            return ERR(EIO);
+        }
+        struct dg_pages *p = c->pages;
+        _Static_assert(FRAME_SIZE == 2 * NS_STAGE, "two full replies to a frame");
+        if (a.off % FRAME_SIZE == 0) {
+            struct frame *fr = frame_alloc(FRAME_OWNER_STAGE);
+            if (fr == FRAME_NONE)
+                return ERR(ENOMEM);
+            p->fr[p->count] = fr;
+            p->msg.part[p->count++] = frame_virt(fr);
+        }
+        memcpy((uint8_t *)frame_virt(p->fr[a.off / FRAME_SIZE]) + a.off % FRAME_SIZE, st->bytes, n);
+        a.off += n;
+        if (a.off == len)
+            return 0;
+    }
+}
+
+/* Stage one datagram into the call state: 0, or EAGAIN with none
+ * on a non-blocking call, or an error. Waits on IN, ERR or HUP. */
+static uint64_t dg_recv(struct file *f, uint64_t room)
+{
+    struct sock *sk = f->priv;
+    struct sock_call *c = sock_call();
+    struct dg_stage *st = (struct dg_stage *)thread_self()->exec->pack;
+    uint64_t nb = sk_nb(f);
     for (;;) {
         uint64_t w = sk_word(sk);
         if ((w % SOCK_SEQ_STEP & (POLLIN | POLLERR | POLLHUP)) == 0) {
@@ -519,17 +625,21 @@ static uint64_t dg_recv(struct sock *sk, struct dg_stage *st, uint64_t max, uint
                 return r;
             continue;
         }
-        struct netsock_recvfrom_in a = { .max = (uint32_t)max, .flags = 0 };
-        uint64_t got = 0;
-        uint64_t r = sk_request(sk, NETSOCK_RECVFROM, &a, sizeof a, &st->o, sizeof st->o + max, &got);
+        uint64_t id = (ns_v12(sk->n) && room > NS_STAGE)
+                          ? __atomic_add_fetch(&dg_next, 1, __ATOMIC_RELAXED) : 0;
+        uint64_t r = dg_take(sk, st, id, room);
         if (r == 0) {
-            if (got < sizeof st->o || got - sizeof st->o > max || st->o.len < got - sizeof st->o ||
-                (st->o.addrlen != 0 && st->o.addrlen != SOCKADDR_IN_LEN))
-                return ERR(EIO);
-            st->len = got - sizeof st->o;
-            st->off = 0;
+            c->began = 1;
+            c->record = 1;
+            if (c->flags & MSG_TRUNC_)
+                c->recv_len = c->dg_total;
+            if (room == 0 && c->dg_total > 0)
+                c->mflags |= MSG_TRUNC_;
             return 0;
         }
+        dg_read_done();
+        if (id && r != ERR(EAGAIN))
+            dg_abort(sk, id);
         if (r != ERR(EAGAIN) || nb)
             return r;
         r = sk_wait(sk, w);             /* the bit was stale */
@@ -539,57 +649,81 @@ static uint64_t dg_recv(struct sock *sk, struct dg_stage *st, uint64_t max, uint
 }
 
 /* A datagram socket's read: the call's first chunk takes one whole
- * datagram (as much of it as the call has room for, the rest gone)
+ * datagram (up to the call's room, still queued for MSG_PEEK)
  * and its source into the call's state; the chunks after hand it
  * out; 0 ends the call. */
 static uint64_t dg_read_op(struct file *f, void *buf, uint64_t n)
 {
-    struct sock *sk = f->priv;
     struct sock_call *c = sock_call();
     struct dg_stage *st = (struct dg_stage *)thread_self()->exec->pack;
     if (c->began == 0) {
-        uint64_t room = fuse_call_room();
+        uint64_t room = c->ops != NULL ? c->recv_room : fuse_call_room();
         if (IS_ERR(room))
             room = n;
-        if (room > NS_STAGE)
-            room = NS_STAGE;
-        uint64_t r = dg_recv(sk, st, room, sk_nb(f));
+        uint64_t r = dg_recv(f, room);
         if (r != 0)
             return r;
-        c->began = 1;
-        c->record = 1;
-        c->namelen = st->o.addrlen;
-        memcpy(c->name, st->o.addr, st->o.addrlen);
-        if (st->o.len > st->len)
-            c->mflags |= MSG_TRUNC_;
     }
-    uint64_t m = st->len - st->off;
+    uint64_t m = c->dg_len - c->dg_off;
     if (m > n)
         m = n;
-    memcpy(buf, st->bytes + st->off, m);
-    st->off += m;
+    if (c->pages != NULL)
+        record_msg_copy(buf, &c->pages->msg, c->dg_off, m);
+    else
+        memcpy(buf, st->bytes + c->dg_off, m);
+    c->dg_off += m;
+    if (c->dg_off < c->dg_total)
+        c->mflags |= MSG_TRUNC_;
+    else
+        c->mflags &= ~MSG_TRUNC_;
     return m;
 }
 
-/* One datagram to the call's destination (sock_call()->name, as the
- * dispatcher copied it), or to the peer with none: its count, or an
- * error; EMSGSIZE beyond NS_MAX_DGRAM, never sent. Waits on OUT, ERR
- * or HUP. */
-static uint64_t dg_send(struct file *f, const void *buf, uint64_t n)
+/* Leave room for the transfer header only on a multipart send. */
+static uint64_t dg_submit(struct sock *sk, const struct record_msg *m, uint8_t *arg,
+                          const struct netsock_sendto_in *dest)
+{
+    bool parts = m->n > NS_INLINE;
+    struct netsock_dg_in a = { .size = (uint32_t)m->n };
+    if (parts)
+        a.id = __atomic_add_fetch(&dg_next, 1, __ATOMIC_RELAXED);
+    uint64_t prefix = parts ? sizeof a : 0;
+    uint64_t hdr = prefix + sizeof *dest;
+    memcpy(arg + prefix, dest, sizeof *dest);
+    for (;;) {
+        uint64_t n = m->n - a.off;
+        if (n > FUSE_ARG_MAX - hdr)
+            n = FUSE_ARG_MAX - hdr;
+        bool last = a.off + n == m->n;
+        if (parts)
+            memcpy(arg, &a, sizeof a);
+        record_msg_copy(arg + hdr, m, a.off, n);
+        struct netsock_send_out o;
+        uint64_t got = 0;
+        uint64_t r = sk_request(sk, parts ? NETSOCK_DG_SEND : NETSOCK_SENDTO,
+                                arg, hdr + n, &o, last ? sizeof o : 0, &got);
+        if (!r && last && (got != sizeof o || o.count != m->n || o.zero != 0))
+            r = ERR(EIO);
+        if (r || last) {
+            if (parts && r)
+                dg_abort(sk, a.id);
+            return r;
+        }
+        a.off += n;
+    }
+}
+
+static uint64_t dg_write_msg(struct file *f, const struct record_msg *m)
 {
     struct sock *sk = f->priv;
     struct sock_call *c = sock_call();
     uint64_t nb = sk_nb(f);
-    if (n > NS_MAX_DGRAM)
+    if (m->n > NETSOCK_DGRAM_MAX || (m->n > NS_INLINE && !ns_v12(sk->n)))
         return ERR(EMSGSIZE);
-    struct {
-        struct netsock_sendto_in h;
-        uint8_t data[NS_MAX_DGRAM];
-    } *a = kmalloc(sizeof *a);
-    _Static_assert(sizeof *a == FUSE_ARG_MAX, "a SENDTO is the connection's largest argument");
+    uint8_t *a = kmalloc(FUSE_ARG_MAX);
     if (a == NULL)
         return ERR(ENOMEM);
-    memset(&a->h, 0, sizeof a->h);
+    struct netsock_sendto_in dest = { 0 };
     uint64_t err = 0;
     if (c->namelen != 0) {
         uint16_t family;
@@ -598,13 +732,11 @@ static uint64_t dg_send(struct file *f, const void *buf, uint64_t n)
             err = ERR(EINVAL);
         else if (family != AF_INET_ && family != AF_UNSPEC_)
             err = ERR(EAFNOSUPPORT);
-        a->h.addrlen = SOCKADDR_IN_LEN;
-        memcpy(a->h.addr, c->name, SOCKADDR_IN_LEN);
+        dest.addrlen = SOCKADDR_IN_LEN;
+        memcpy(dest.addr, c->name, SOCKADDR_IN_LEN);
         family = AF_INET_;              /* AF_UNSPEC is AF_INET to UDP, as the reference kernel's */
-        memcpy(a->h.addr, &family, sizeof family);
+        memcpy(dest.addr, &family, sizeof family);
     }
-    if (n != 0)
-        memcpy(a->data, buf, n);
     while (err == 0) {
         uint64_t w = sk_word(sk);
         if ((w % SOCK_SEQ_STEP & (POLLOUT | POLLERR | POLLHUP)) == 0) {
@@ -615,14 +747,7 @@ static uint64_t dg_send(struct file *f, const void *buf, uint64_t n)
             err = sk_wait(sk, w);
             continue;
         }
-        struct netsock_send_out o = { 0, 0 };
-        uint64_t got = 0;
-        err = sk_request(sk, NETSOCK_SENDTO, a, sizeof a->h + n, &o, sizeof o, &got);
-        if (err == 0) {
-            if (got != sizeof o || o.count != n)
-                err = ERR(EIO);
-            break;
-        }
+        err = dg_submit(sk, m, a, &dest);
         if (err != ERR(EAGAIN) || nb)
             break;
         err = sk_wait(sk, w);
@@ -634,14 +759,15 @@ static uint64_t dg_send(struct file *f, const void *buf, uint64_t n)
         return err;
     }
     c->wrote = 1;
-    return n;
+    return m->n;
 }
 
 /* A record file's write: one call's bytes (up to PIPE_BUF in one
  * piece, a writev's gathered message) are one datagram. */
 static uint64_t dg_write_op(struct file *f, const void *buf, uint64_t n)
 {
-    return dg_send(f, buf, n);
+    struct record_msg m = { .n = n, .part = { buf } };
+    return dg_write_msg(f, &m);
 }
 
 /* --- Readiness ------------------------------------------------------- */
@@ -787,11 +913,21 @@ static uint64_t sk_send_check_op(struct file *f, uint64_t flags, bool has_name)
     return (flags & MSG_OOB_) != 0 ? ERR(EOPNOTSUPP) : 0;
 }
 
-/* MSG_PEEK and MSG_OOB are not served (syscall/ABI.md). */
+/* Stream RECV cannot peek and ignores MSG_TRUNC. UDP needs the
+ * whole call's room before the first chunk. With no room rw.c
+ * skips the file entirely: receive now, before source copyout. */
 static uint64_t sk_recv_check_op(struct file *f, uint64_t flags)
 {
-    (void)f;
-    return (flags & (MSG_PEEK_ | MSG_OOB_)) != 0 ? ERR(EOPNOTSUPP) : 0;
+    struct sock *sk = f->priv;
+    if (flags & MSG_OOB_)
+        return ERR(EOPNOTSUPP);
+    if (sk->type != SOCK_DGRAM_)
+        return (flags & MSG_PEEK_) ? ERR(EOPNOTSUPP) : 0;
+    struct sock_call *c = sock_call();
+    c->recv_room = c->recvmsg ? fuse_iov_room(sock_iov(), sock_iovlen()) : user_frame(thread_self())->rdx;
+    if (c->recvmsg && IS_ERR(c->recv_room))
+        return c->recv_room;
+    return c->recv_room == 0 ? dg_recv(f, 0) : 0;
 }
 
 /* A send of no bytes: a datagram socket's empty datagram. */
@@ -800,7 +936,7 @@ static uint64_t sk_send_empty_op(struct file *f)
     struct sock *sk = f->priv;
     if (sk->type != SOCK_DGRAM_)
         return 0;
-    uint64_t r = dg_send(f, NULL, 0);
+    uint64_t r = dg_write_op(f, NULL, 0);
     return IS_ERR(r) ? r : 0;
 }
 
@@ -862,7 +998,8 @@ static const struct file_ops sock_ops = {
 static const struct file_ops dgram_ops = {
     .read = dg_read_op, .write = dg_write_op, .lseek = sk_lseek_op, .poll = sk_poll_op,
     .release = sk_release_op, .gen = sk_gen_op, .sock = &inet_sock_ops,
-    .msg_max = NS_MAX_DGRAM, .msg_toolong = ERR(EMSGSIZE),
+    .gather_write = true, .write_msg = dg_write_msg,
+    .msg_max = NETSOCK_DGRAM_MAX, .msg_toolong = ERR(EMSGSIZE),
 };
 
 bool sock_file_is(struct file *f)

@@ -3,9 +3,10 @@
  * sockets and socket names (PLAN.md, n2c; doc/sock-survey.md): UDP on
  * the loopback, bind, sendto, recvfrom, connect, send and recv on a
  * datagram socket, sendmsg and recvmsg with msg_name, getsockname and
- * getpeername before and after bind and connect, a bind to INADDR_ANY
- * port 0's drawn port (PEB-1113), the options
- * SO_REUSEADDR and SO_BROADCAST, MSG_NOSIGNAL and MSG_DONTWAIT, and
+ * getpeername before and after bind and connect, INADDR_ANY with a fixed
+ * port and with port 0 (PEB-1113), the options
+ * SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE, MSG_NOSIGNAL,
+ * MSG_DONTWAIT, MSG_PEEK and MSG_TRUNC, and
  * every refusal the calls can be brought to: a short or long address,
  * a bad pointer for one, a family not served, an address in use or
  * not local, no destination, a datagram too long. Hosted C against
@@ -34,6 +35,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
@@ -327,6 +329,80 @@ static void binds(void)
     close(s);
 }
 
+/* Bind the receiver to lo before bind and the sender afterwards.
+ * Both retain their ports when the device binding is cleared. */
+static void devices(void)
+{
+    int s = (int)sk(SOCK_DGRAM, 0), t = (int)sk(SOCK_DGRAM, 0);
+    struct sockaddr_in a = in4("127.0.0.1", 0), any = in4("0.0.0.0", 0);
+    long d = SC(SYS_setsockopt, s, SOL_SOCKET, SO_BINDTODEVICE, "lo", 3);
+    long b = bind_(s, &any, sizeof any);
+    long c = bind_(t, &a, sizeof a);
+    long e = SC(SYS_setsockopt, t, SOL_SOCKET, SO_BINDTODEVICE, "lo", 3);
+    printf("t: device lo %s then bind any %s, bind loopback %s then device lo %s\n",
+           ans(d), ans(b), ans(c), ans(e));
+    int sp = port_of(s), tp = port_of(t);
+    a.sin_port = htons((uint16_t)sp);
+    for (int i = 0; i < 2; i++) {
+        if (i) {
+            d = SC(SYS_setsockopt, s, SOL_SOCKET, SO_BINDTODEVICE, "", 1);
+            e = SC(SYS_setsockopt, t, SOL_SOCKET, SO_BINDTODEVICE, "", 0);
+            printf("t: clear devices %s %s, ports kept %d\n", ans(d), ans(e),
+                   sp == port_of(s) && tp == port_of(t));
+        }
+        long w = sendto_(t, "via lo", 6, 0, &a, sizeof a);
+        await(s);
+        char buf[16];
+        long r = recvfrom_(s, buf, sizeof buf, MSG_DONTWAIT, NULL, NULL);
+        printf("t: device %s send %s recv %s '%s'\n", i ? "any" : "lo", ans(w), ans(r), txt(buf, r));
+    }
+
+    /* With no overlay, any:0 has only a port until a device is named. */
+    int u = (int)sk(SOCK_DGRAM, 0);
+    b = bind_(u, &any, sizeof any);
+    int up = port_of(u);
+    d = SC(SYS_setsockopt, u, SOL_SOCKET, SO_BINDTODEVICE, "lo", 3);
+    a.sin_port = htons((uint16_t)up);
+    long w = sendto_(t, "late", 4, 0, &a, sizeof a);
+    await(u);
+    char buf[16];
+    long r = recvfrom_(u, buf, sizeof buf, MSG_DONTWAIT, NULL, NULL);
+    printf("t: bind any %s then device lo %s, port kept %d send %s recv %s '%s'\n",
+           ans(b), ans(d), up == port_of(u), ans(w), ans(r), txt(buf, r));
+    close(u);
+    close(s);
+    close(t);
+}
+
+/* No Nebula here. A wildcard UDP bind receives on loopback and
+ * keeps its wildcard name. */
+static void wildcard(void)
+{
+    int s = (int)sk(SOCK_DGRAM, 0), t = (int)sk(SOCK_DGRAM, 0);
+    struct sockaddr_in any = in4("0.0.0.0", P0), local = in4("127.0.0.1", P0);
+    long b = bind_(s, &any, sizeof any);
+    long dup = bind_(t, &any, sizeof any);
+    long clash = bind_(t, &local, sizeof local);
+    printf("t: any:%d bind %s, name %s, second wildcard %s, loopback %s\n",
+           P0, ans(b), name_of(s, 0), ans(dup), ans(clash));
+    long w = sendto_(t, "local", 5, 0, &local, sizeof local);
+    await(s);
+    char buf[16];
+    long r = recvfrom_(s, buf, sizeof buf, MSG_DONTWAIT, NULL, NULL);
+    printf("t: loopback to wildcard send %s, recv %s \"%s\", name %s\n",
+           ans(w), ans(r), txt(buf, r), name_of(s, 0));
+    close(s);
+    close(t);
+
+    s = (int)sk(SOCK_DGRAM, 0);
+    t = (int)sk(SOCK_DGRAM, 0);
+    long o1 = sso(s, SOL_SOCKET, SO_REUSEADDR, 1), o2 = sso(t, SOL_SOCKET, SO_REUSEADDR, 1);
+    long b1 = bind_(s, &any, sizeof any), b2 = bind_(t, &any, sizeof any);
+    printf("t: wildcard so_reuseaddr %s %s, both bind %s %s\n", ans(o1), ans(o2), ans(b1), ans(b2));
+    close(s);
+    close(t);
+}
+
 /* An ephemeral bind: INADDR_ANY port 0 draws a port at the bind, as
  * Linux does (PEB-1113): getsockname right after it says the drawn
  * port, two sockets differ, and the drawn port is the socket's source
@@ -552,6 +628,59 @@ static long rmsg(int s, char *b, size_t n, void *name, socklen_t *nl, int *mflag
     return r;
 }
 
+static void peek(void)
+{
+    int srv = (int)sk(SOCK_DGRAM | SOCK_NONBLOCK, 0), cli = (int)sk(SOCK_DGRAM, 0);
+    struct sockaddr_in sa = in4("127.0.0.1", P2), src = {0}, from = {0};
+    socklen_t sl = sizeof src, fl = sizeof from;
+    bind_(srv, &sa, sizeof sa);
+    char buf[16] = {0}, full[16] = {0};
+    printf("t: peek empty %s\n", ans(recvfrom_(srv, buf, sizeof buf, MSG_PEEK, NULL, NULL)));
+    sendto_(cli, "abcdef", 6, 0, &sa, sizeof sa);
+    await(srv);
+    long z = recvfrom_(srv, NULL, 0, MSG_PEEK | MSG_TRUNC, &src, &sl);
+    long t = recvfrom_(srv, buf, 2, MSG_PEEK | MSG_TRUNC, NULL, NULL);
+    printf("t: peek trunc zero %s from %s, two %s [%s], poll %#x\n", ans(z), nm(&src, sl), ans(t), buf, pl(srv, 0));
+    long fault = recvfrom_(srv, buf, 2, MSG_PEEK | MSG_TRUNC, (void *)16, &fl);
+    printf("t: peek trunc bad source %s\n", ans(fault));
+    long p = recvfrom_(srv, buf, 3, MSG_PEEK, NULL, NULL);
+    printf("t: peek short bytes [%s]\n", buf);
+    long q = recvfrom_(srv, buf, sizeof buf, MSG_PEEK, &src, &sl);
+    long r = recvfrom_(srv, full, sizeof full, 0, &from, &fl);
+    printf("t: peek short %s, full %s [%s], recv %s [%s], same source %d\n", ans(p), ans(q), buf, ans(r),
+           full, sl == fl && src.sin_addr.s_addr == from.sin_addr.s_addr && src.sin_port == from.sin_port &&
+           ntohs(from.sin_port) == port_of(cli));
+
+    sendto_(cli, "abcdef", 6, 0, &sa, sizeof sa);
+    await(srv);
+    memset(buf, 0, sizeof buf);
+    struct iovec v[] = {{buf, 1}, {buf + 1, 2}};
+    struct msghdr m = {.msg_name = &from, .msg_namelen = sizeof from, .msg_iov = v};
+    z = SC(SYS_recvmsg, srv, &m, MSG_PEEK | MSG_TRUNC);
+    printf("t: recvmsg peek zero %s flags %#x from %s\n", ans(z), m.msg_flags, nm(&from, m.msg_namelen));
+    m.msg_iovlen = 2;
+    p = SC(SYS_recvmsg, srv, &m, MSG_PEEK);
+    printf("t: recvmsg peek %s [%s] flags %#x\n", ans(p), buf, m.msg_flags);
+    memset(buf, 0, sizeof buf);
+    p = SC(SYS_recvmsg, srv, &m, MSG_PEEK | MSG_TRUNC);
+    printf("t: recvmsg peek trunc %s [%s] flags %#x\n", ans(p), buf, m.msg_flags);
+    memset(buf, 0, sizeof buf);
+    r = SC(SYS_recvmsg, srv, &m, MSG_TRUNC);
+    printf("t: recvmsg trunc %s [%s] flags %#x\n", ans(r), buf, m.msg_flags);
+
+    sendto_(cli, "abcdef", 6, 0, &sa, sizeof sa);
+    await(srv);
+    memset(buf, 0, sizeof buf);
+    t = recvfrom_(srv, buf, 2, MSG_TRUNC, NULL, NULL);
+    sendto_(cli, "abcd", 4, 0, &sa, sizeof sa);
+    await(srv);
+    z = recvfrom_(srv, NULL, 0, MSG_TRUNC, NULL, NULL);
+    printf("t: recvfrom trunc %s [%s], zero %s, after %s\n", ans(t), buf, ans(z),
+           ans(recvfrom_(srv, NULL, 0, MSG_PEEK, NULL, NULL)));
+    close(cli);
+    close(srv);
+}
+
 static void messages(void)
 {
     int srv = (int)sk(SOCK_DGRAM, 0), cli = (int)sk(SOCK_DGRAM, 0);
@@ -589,6 +718,105 @@ static void messages(void)
     printf("t: sendmsg short name %s, family 10 %s, bad name %s, no name %s\n", ans(smsg(cli, "x", 1, &sa, 8, 0)),
            ans(smsg(cli, "x", 1, &six, sizeof six, 0)), ans(smsg(cli, "x", 1, (void *)16, sizeof sa, 0)),
            ans(smsg(cli, "x", 1, NULL, 0, 0)));
+    close(srv);
+    close(cli);
+}
+
+/* A datagram crosses the wire, page and iovec boundaries intact. */
+static void large(void)
+{
+    static unsigned char data[65508], got[65508];
+    int srv = (int)sk(SOCK_DGRAM | SOCK_NONBLOCK, 0), cli = (int)sk(SOCK_DGRAM, 0);
+    struct sockaddr_in sa = in4("127.0.0.1", P2);
+    bind_(srv, &sa, sizeof sa);
+    for (size_t i = 0; i < sizeof data; i++)
+        data[i] = (unsigned char)(i * 31 + i / 251);
+    const int sizes[] = { 2024, 2025, 4096, 4097, 16384, 65507 };
+    for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
+        int n = sizes[i];
+        long w = sendto_(cli, data, n, 0, &sa, sizeof sa);
+        if (w == n)
+            await(srv);
+        struct sockaddr_in from = { 0 };
+        socklen_t fl = sizeof from;
+        memset(got, 0, sizeof got);
+        long r = recvfrom_(srv, got, sizeof got, 0, &from, &fl);
+        uint32_t sum = 0;
+        for (long j = 0; j < r; j++)
+            sum = sum * 33 + got[j];
+        printf("t: udp %d: sendto %s, recvfrom %s, source %d, equal %d, sum %u\n",
+               n, ans(w), ans(r), fl == sizeof from && ntohs(from.sin_port) == port_of(cli),
+               r == n && memcmp(data, got, n) == 0, sum);
+    }
+    connect_(cli, &sa, sizeof sa);
+    struct iovec out[] = { { data, 4093 }, { data + 4093, 61414 } };
+    struct iovec in[] = { { got, 111 }, { got + 111, 65396 } };
+    struct msghdr tx = { .msg_iov = out, .msg_iovlen = 2 };
+    struct msghdr rx = { .msg_iov = in, .msg_iovlen = 2 };
+    const char *ops[] = { "write/read", "writev/readv", "sendmsg/recvmsg" };
+    for (int i = 0; i < 3; i++) {
+        memset(got, 0, sizeof got);
+        long w = i == 0 ? E(write(cli, data, 65507)) :
+                 i == 1 ? E(writev(cli, out, 2)) : SC(SYS_sendmsg, cli, &tx, 0);
+        if (w == 65507)
+            await(srv);
+        long r = i == 0 ? E(read(srv, got, sizeof got)) :
+                 i == 1 ? E(readv(srv, in, 2)) : SC(SYS_recvmsg, srv, &rx, 0);
+        printf("t: udp %s: %s, %s, equal %d, flags %#x\n", ops[i], ans(w), ans(r),
+               r == 65507 && memcmp(data, got, 65507) == 0, rx.msg_flags);
+    }
+    long w = E(write(cli, data, 16384));
+    if (w == 16384)
+        await(srv);
+    int flags;
+    socklen_t fl = 0;
+    memset(got, 0, 100);
+    long r = rmsg(srv, (char *)got, 100, NULL, &fl, &flags);
+    long next = E(read(srv, got + 100, 1));
+    printf("t: udp cut: %s, %s, equal %d, flags %#x, next %s\n", ans(w), ans(r),
+           r == 100 && memcmp(data, got, 100) == 0, flags, ans(next));
+    /* MSG_PEEK and MSG_TRUNC across a 65507-byte datagram (zero room,
+     * truncated > 2048 B, multi-iovec recvmsg, then full drain). */
+    long wp = E(write(cli, data, 65507));
+    if (wp == 65507)
+        await(srv);
+    struct sockaddr_in pfrom = { 0 };
+    socklen_t pfl = sizeof pfrom;
+    long p0 = recvfrom_(srv, NULL, 0, MSG_PEEK | MSG_TRUNC, &pfrom, &pfl);
+    memset(got, 0, sizeof got);
+    long p1 = recvfrom_(srv, got, 5000, MSG_PEEK | MSG_TRUNC, NULL, NULL);
+    int p1_ok = memcmp(data, got, 5000) == 0 && got[5000] == 0;
+    struct iovec pin[] = { { got, 2000 }, { got + 2000, 3000 } };
+    struct msghdr pm = { .msg_iov = pin, .msg_iovlen = 2 };
+    memset(got, 0, sizeof got);
+    long p2 = SC(SYS_recvmsg, srv, &pm, MSG_PEEK | MSG_TRUNC);
+    int p2_ok = memcmp(data, got, 5000) == 0 && got[5000] == 0;
+    memset(got, 0, sizeof got);
+    long p3 = recvfrom_(srv, got, sizeof got, 0, NULL, NULL);
+    long p4 = E(read(srv, got, 1));
+    printf("t: udp large peek: send %s, zero %s src %d, cut %s ok %d, msg %s ok %d mf %#x, full %s eq %d, next %s\n",
+           ans(wp), ans(p0), pfl == sizeof pfrom && ntohs(pfrom.sin_port) == port_of(cli),
+           ans(p1), p1_ok, ans(p2), p2_ok, pm.msg_flags,
+           ans(p3), p3 == 65507 && memcmp(data, got, 65507) == 0, ans(p4));
+    /* A good first page and a fault on the second must send nothing. */
+    char *base = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (base == MAP_FAILED || munmap(base + 4096, 4096) != 0) {
+        printf("t: udp late fault setup failed\n");
+    } else {
+        memset(base, 1, 4096);
+        struct iovec fault[] = { { base, 4096 }, { base + 4096, 4096 } };
+        long bad = SC(SYS_write, cli, base, 8192);
+        long badv = SC(SYS_writev, cli, fault, 2);
+        printf("t: udp late fault: write %s, writev %s, next %s\n",
+               ans(bad), ans(badv), ans(E(read(srv, got, 1))));
+        munmap(base, 4096);
+    }
+    out[1].iov_len++;
+    long w1 = E(write(cli, data, sizeof data));
+    long w2 = E(writev(cli, out, 2));
+    long w3 = SC(SYS_sendmsg, cli, &tx, 0);
+    printf("t: udp 65508: write %s, writev %s, sendmsg %s, next %s\n",
+           ans(w1), ans(w2), ans(w3), ans(E(read(srv, got, 1))));
     close(srv);
     close(cli);
 }
@@ -643,10 +871,14 @@ int main(void)
         lo_up();
     creation();
     binds();
+    devices();
+    wildcard();
     ephemeral();
     echo();
     connected();
     messages();
+    peek();
+    large();
     streams();
     others();
     printf("t: done\n");

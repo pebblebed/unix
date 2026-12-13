@@ -123,7 +123,7 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 theorem ledger_step_w1 (s : Sys n) (c : Fin n) (v : Nat) (h : Ledger s)
     (hlo : 59 ≤ (s.cpu c).pc) : LedgerCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 59 .. 108 with hp
+  pc_cases (s.cpu c).pc : 59 .. 109 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
