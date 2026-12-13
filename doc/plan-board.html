@@ -543,21 +543,21 @@ code { font-family: var(--mono); font-size: 0.92em }
       <th scope="col" class="n">Emitted share</th><th scope="col" class="n">Lean</th>
       <th scope="col">Emitted files</th><th scope="col">Largest trusted</th><th scope="col">Row that retires it</th></tr></thead>
     <tbody>
-<tr><th scope="row"><code>arch/x86_64</code></th><td class="n">2,065</td><td class="n">7,044</td><td class="n">23%</td><td class="n">19,662</td><td>entry.S, fpu.c, intr.c, sigframe.c, sigreturn.c, trap.c, uaccess_fixup.c, uaccess_site.S, uaccess_wrap.c</td><td>start.c (the boot exercise), mmu.c, user.c, entry.S</td><td>Hardware facts stay axioms.</td></tr>
+<tr><th scope="row"><code>arch/x86_64</code></th><td class="n">2,065</td><td class="n">7,050</td><td class="n">23%</td><td class="n">19,662</td><td>entry.S, fpu.c, intr.c, sigframe.c, sigreturn.c, trap.c, uaccess_fixup.c, uaccess_site.S, uaccess_wrap.c</td><td>start.c (the boot exercise), mmu.c, user.c, entry.S</td><td>Hardware facts stay axioms.</td></tr>
 <tr><th scope="row"><code>concurrency</code></th><td class="n">669</td><td class="n">1,200</td><td class="n">36%</td><td class="n">104,800</td><td>corelock.c, gatelock2.c, lend.c, xcall.c</td><td>headers, the lock and cross-call primitives, xcall_handlers.c, lockorder.c (the run-time order check)</td><td>I2: the lock-order checker&#x27;s cost in the bounds. The rest is emitted but for primitives and the handlers.</td></tr>
 <tr><th scope="row"><code>threads</code></th><td class="n">233</td><td class="n">677</td><td class="n">26%</td><td class="n">17,693</td><td>thread.c, thread_alloc.c, thread_life.c</td><td>thread_alloc.c (the cache); exit and the reaper are emitted</td><td>No open row.</td></tr>
 <tr><th scope="row"><code>scheduler</code></th><td class="n">698</td><td class="n">1,485</td><td class="n">32%</td><td class="n">97,254</td><td>loop.c, runqueue3.c, sleepq.c, wakelist.c</td><td>sched.c (glue around the loop), pollwait.c</td><td>S1 for the proofs. No row for sched.c.</td></tr>
 <tr><th scope="row"><code>time</code></th><td class="n">410</td><td class="n">291</td><td class="n">58%</td><td class="n">10,913</td><td>callout.c, epoch.c, handoff.c, tick.c</td><td>callout_glue.c and headers; callout.c and tick.c are emitted</td><td>I2 (the timer lock under the checker)</td></tr>
 <tr><th scope="row"><code>memory_management</code></th><td class="n">474</td><td class="n">460</td><td class="n">51%</td><td class="n">13,993</td><td>boot_alloc.c, frame.c, share.c, slab.c</td><td>boot_map.c, the tables, headers; the slab and the boot allocator are emitted</td><td>No open row.</td></tr>
 <tr><th scope="row"><code>vm</code></th><td class="n">547</td><td class="n">1,971</td><td class="n">22%</td><td class="n">28,923</td><td>kva.c, kva_region.c, slot_arena.c, space_switch.c, space_vm.c</td><td>space.c, kstack.c; the region allocator is emitted</td><td>A1 to A3</td></tr>
-<tr><th scope="row"><code>syscall</code></th><td class="n">2,916</td><td class="n">965</td><td class="n">75%</td><td class="n">9,030</td><td>dispatch.c, ucopy.c</td><td>syscall.h, dispatch_prims.h</td><td>No open row.</td></tr>
-<tr><th scope="row"><code>files</code></th><td class="n">6,930</td><td class="n">14,116</td><td class="n">33%</td><td class="n">151,558</td><td>cwdcall.c, epoll.c, eventfd.c, fcntl.c, fd.c, fdcall.c, fdtab.c, flight.c, fscontext.c, fuse.c, fuse_node.c, fuse_opts.c, fuse_reply.c, ifs.c, mem.c, mtab.c, mtabd.c, netdev.c, opencall.c, pack.c, path.c, pipe.c, pipe2call.c, pollscan.c, resolve.c, rw.c, sock.c, tmpfs_dir.c, tmpfs_held.c, tmpfs_opts.c, tmpfs_pages.c, unixname.c, vncall.c, vnode.c</td><td>vfs.c (the path&#x27;s text, the mount table), calls.c, tmpfs.c, fuse.c, sock.c, epoll.c; the pipe, the counts and the name pools are emitted</td><td>F1, F2 and F4; the call layer is PEB-1083 in Linear</td></tr>
+<tr><th scope="row"><code>syscall</code></th><td class="n">2,916</td><td class="n">965</td><td class="n">75%</td><td class="n">9,029</td><td>dispatch.c, ucopy.c</td><td>syscall.h, dispatch_prims.h</td><td>No open row.</td></tr>
+<tr><th scope="row"><code>files</code></th><td class="n">6,930</td><td class="n">14,356</td><td class="n">33%</td><td class="n">151,560</td><td>cwdcall.c, epoll.c, eventfd.c, fcntl.c, fd.c, fdcall.c, fdtab.c, flight.c, fscontext.c, fuse.c, fuse_node.c, fuse_opts.c, fuse_reply.c, ifs.c, mem.c, mtab.c, mtabd.c, netdev.c, opencall.c, pack.c, path.c, pipe.c, pipe2call.c, pollscan.c, resolve.c, rw.c, sock.c, tmpfs_dir.c, tmpfs_held.c, tmpfs_opts.c, tmpfs_pages.c, unixname.c, vncall.c, vnode.c</td><td>vfs.c (the path&#x27;s text, the mount table), calls.c, tmpfs.c, fuse.c, sock.c, epoll.c; the pipe, the counts and the name pools are emitted</td><td>F1, F2 and F4; the call layer is PEB-1083 in Linear</td></tr>
 <tr><th scope="row"><code>proc</code></th><td class="n">992</td><td class="n">4,254</td><td class="n">19%</td><td class="n">20,496</td><td>exec_load.c, exec_stack.c, exitmark.c, mm.c, proc_table.c, proc_tree.c, sigfatal.c, sigmask.c, sigtake.c</td><td>proc.c, sys.c, exec.c, signal.c; the mm&#x27;s count is emitted</td><td>A2, T1, T3, G1</td></tr>
 <tr><th scope="row"><code>devices</code></th><td class="n">870</td><td class="n">2,370</td><td class="n">27%</td><td class="n">15,459</td><td>console_io.c, ldisc.c, pci_cfg.c, tty_io.c, virtq.c</td><td>tty.c, printk.c; tty_write and console_write are emitted</td><td>F3 for the console; the terminal is PEB-714 in Linear</td></tr>
 <tr><th scope="row"><code>lib</code></th><td class="n">122</td><td class="n">61</td><td class="n">67%</td><td class="n">893</td><td>string.c</td><td>strstr.c, panic.c; string.c&#x27;s five functions are emitted</td><td>No row.</td></tr>
     </tbody>
-    <tfoot><tr><th scope="row">All</th><td class="n">16,926</td><td class="n">34,894</td>
-      <td class="n">33%</td><td class="n">490,674</td>
+    <tfoot><tr><th scope="row">All</th><td class="n">16,926</td><td class="n">35,140</td>
+      <td class="n">33%</td><td class="n">490,675</td>
       <td colspan="3">Lines count less than what they guard: the emitted share is the locks, the scheduler, the queues, the shootdown, the cross-call, the allocators of frames and regions, the reference counts of files and vnodes, and every user pointer the dispatcher takes.</td></tr></tfoot>
   </table>
   </div>
@@ -566,7 +566,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (1263 lines)</summary>
+  <details class="archive"><summary>Show the handoff (1275 lines)</summary>
   <pre class="handoff">HANDOFF, 2026-12-02
 -------------------
 
@@ -1828,8 +1828,20 @@ route.go&#x27;s rule 3 the reason). The differential judge (user/t_udp.c,
 which runs netd with no device and no Nebula) judges the no-overlay
 path and fails the new lines without the mend; the overlay-at-bind
 path is judged by netd&#x27;s Go test (test/netd/run.sh), which is outside
-the gate. Items 1, 2, 4 and 5 of `[PEB-1113]` (datagram size,
-INADDR_ANY with a port, SO_BINDTODEVICE, MSG_PEEK) are untouched.</pre>
+the gate.
+
+**Landed `9a01ebea` (pull request 17, the rest of UDP&#x27;s leftovers,
+`[PEB-1113]` items 1, 2, 4 and 5).** SO_BINDTODEVICE binds the
+socket to the named NIC in netd (lo, eth0, nebula1), so receive is
+filtered as on Linux. A UDP bind to INADDR_ANY with a port keeps
+route.go&#x27;s rule 3: on the overlay when Nebula is up, otherwise
+confined to loopback, never the unauthenticated eth0 unless named
+(a decided difference, syscall/ABI.md&#x27;s bind). MSG_PEEK and
+receive&#x27;s MSG_TRUNC are served. Datagrams up to 65507 bytes cross
+netsock wire 1.2&#x27;s multipart DG_SEND/DG_RECV/DG_ABORT (doc/
+netsock.md); 65508 and over answer EMSGSIZE. Gated on the merge&#x27;s
+tree under TCG: make with zero warnings, 285 boot checks, 52 of 52
+differential programs (t_udp 82 lines), netd&#x27;s Go test 32 of 32.</pre>
   </details>
 </section>
 

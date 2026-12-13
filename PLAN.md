@@ -1285,12 +1285,24 @@ route.go's rule 3 the reason). The differential judge (user/t_udp.c,
 which runs netd with no device and no Nebula) judges the no-overlay
 path and fails the new lines without the mend; the overlay-at-bind
 path is judged by netd's Go test (test/netd/run.sh), which is outside
-the gate. Items 1, 2, 4 and 5 of `[PEB-1113]` (datagram size,
-INADDR_ANY with a port, SO_BINDTODEVICE, MSG_PEEK) are untouched.
+the gate.
+
+**Landed `9a01ebea` (pull request 17, the rest of UDP's leftovers,
+`[PEB-1113]` items 1, 2, 4 and 5).** SO_BINDTODEVICE binds the
+socket to the named NIC in netd (lo, eth0, nebula1), so receive is
+filtered as on Linux. A UDP bind to INADDR_ANY with a port keeps
+route.go's rule 3: on the overlay when Nebula is up, otherwise
+confined to loopback, never the unauthenticated eth0 unless named
+(a decided difference, syscall/ABI.md's bind). MSG_PEEK and
+receive's MSG_TRUNC are served. Datagrams up to 65507 bytes cross
+netsock wire 1.2's multipart DG_SEND/DG_RECV/DG_ABORT (doc/
+netsock.md); 65508 and over answer EMSGSIZE. Gated on the merge's
+tree under TCG: make with zero warnings, 285 boot checks, 52 of 52
+differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `7424b2bb`; no
+under QEMU TCG, 4 CPUs, its gate clean at `9a01ebea`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
