@@ -199,7 +199,19 @@ int main(void)
     /* The unmount: the daemon's reads answer ENODEV and it leaves. */
     show("umount2 with the cwd inside", chdir("/mnt/a") != 0 ? -2 : umount2("/mnt/a", 0));
     show("chdir out", chdir("/"));
-    show("umount2", umount2("/mnt/a", 0));
+    /* Each EAGAIN marks the mount for the next operation. */
+    show("MNT_EXPIRE mark", umount2("/mnt/a", MNT_EXPIRE));
+    show("stat root", stat("/mnt/a", &st));
+    show("expire after stat root", umount2("/mnt/a", MNT_EXPIRE));
+    show("stat file", stat("/mnt/a/file.txt", &st));
+    show("expire after stat file", umount2("/mnt/a", MNT_EXPIRE));
+    show("stat missing", stat("/mnt/a/none", &st));
+    show("expire after missing", umount2("/mnt/a", MNT_EXPIRE));
+    fd = open("/mnt/a/file.txt", O_RDONLY);
+    show("open and close", fd < 0 ? -1 : close(fd));
+    show("expire after open", umount2("/mnt/a", MNT_EXPIRE));
+    show("expire untouched", umount2("/mnt/a", MNT_EXPIRE));
+    (void)umount2("/mnt/a", 0);   /* let the daemon exit even if expiry failed */
     int status = 0;
     long w = waitpid(daemon, &status, 0);
     printf("t: the daemon: %s, exited %d, status %d\n", w == daemon ? "reaped" : "not reaped", WIFEXITED(status),

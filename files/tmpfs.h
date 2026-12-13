@@ -96,7 +96,6 @@ struct tmpfs {
                                        mount and by a remount's size=0, after the limit it goes with */
     uint64_t stflags;               /* statfs's f_flags of the mount (ST_*); written at mount and by a
                                        remount (tmpfs_remount, under the mount lock) */
-    uint64_t expire;                /* MNT_EXPIRE's mark: exchange */
     struct tmpfs_node *rootn;       /* the root, from the mount to the unmount's teardown */
 };
 
@@ -125,7 +124,7 @@ uint64_t tmpfs_args_of(const char *s, uint64_t len, uint64_t src0, uint64_t stfl
 /* Whether m is a tmpfs's mount; MNT_EXPIRE of one (umount2): EBUSY
  * while a vnode of it is held beyond the mount's and the caller's
  * reference to its root, else EAGAIN the first time and 0 (unmount)
- * the next. */
+ * the next if unused. */
 bool tmpfs_owns(struct mount *m);
 uint64_t tmpfs_expire(struct mount *m);
 /* A remount of m (mount(2) with MS_REMOUNT, files/mountcall.c): the

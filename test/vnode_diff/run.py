@@ -12,7 +12,7 @@ the kernel runs the C. This check runs both on the same cases:
   the model  .lake/build/bin/vnode_diff (test/vnode_diff/Model.lean):
              the terms, compiled, by model/Sem.lean's `step`
   the C      build/vnode_diff/vnode_host (test/vnode_diff/host.c):
-             vfs.c's vfs_lookup, vfs_lookup_root, vfs_root,
+             vfs.c's lookup_path, vfs_lookup, vfs_lookup_root, vfs_root,
              vfs_path_of, file_new, mount_alloc and mount_free copied
              out unchanged, built for the host
 
@@ -63,7 +63,7 @@ CC = os.environ.get("HOSTCC", "cc")
 M64 = 1 << 64
 
 # Copied out of files/vfs.c unchanged: (function, new name).
-COPIED = [("vfs_lookup", None), ("vfs_lookup_root", None), ("vfs_root", "vfs_root_copied"),
+COPIED = [("lookup_path", None), ("vfs_lookup", None), ("vfs_lookup_root", None), ("vfs_root", "vfs_root_copied"),
           ("vfs_path_of", None), ("file_new", None), ("mount_alloc", None), ("mount_free", None)]
 
 

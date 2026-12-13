@@ -529,6 +529,7 @@ struct mount {
     struct mount *next;             /* the pool's list: written at boot only */
     void *priv;
     uint64_t state;                 /* 0 free, 1 claimed (mount_alloc's compare-and-swap) */
+    uint64_t expire;                /* MNT_EXPIRE mark, cleared by a walk into the mount */
     uint64_t rdonly;                /* not 0: the mount refuses every change, EROFS (MS_RDONLY,
                                        the data's ro); 0 by mount_alloc, written by the
                                        filesystem's mount before the record is published,
@@ -595,10 +596,10 @@ void cdev_register(uint64_t major, const struct file_ops *ops);
  * slash, always; the last one where `follow` says; at most
  * SYMLINK_MAX (40) in one walk, the next is ELOOP. A link's target
  * is read from the root where it is absolute and from the directory
- * the link is in where it is not. */
+ * the link is in where it is not. Only umount2 preserves expiry marks. */
 uint64_t vfs_step(struct vnode *dir, const char *name, uint64_t len, struct vnode *root, struct vnode **out);
 uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow,
-                  struct vnode **out, const char **name, uint64_t *namelen);
+                  struct vnode **out, const char **name, uint64_t *namelen, bool umount);
 
 #define PATH_MAX_KERNEL 256         /* EXEC_STR_MAX: a path the dispatcher copies in; the AT_*
                                        flags are syscall/syscall.h's */
@@ -609,6 +610,8 @@ uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, boo
  * and answered itself when it is false (each call's choice: PLAN.md,
  * F4f); links elsewhere in the path as vfs_walk says. */
 uint64_t vfs_lookup(struct vnode *start, const char *path, bool follow, struct vnode **out);
+/* umount2's walk must leave MNT_EXPIRE's mark alone. */
+uint64_t vfs_lookup_umount(const char *path, bool follow, struct vnode **out);
 /* The same from the namespace's root, for the kernel's own opens at
  * boot (no group). */
 uint64_t vfs_lookup_root(const char *path, bool follow, struct vnode **out);

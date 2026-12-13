@@ -150,9 +150,9 @@ static uint64_t answer(const char *name, struct vnode *in, struct vnode **out)
 }
 
 uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow,
-                  struct vnode **out, const char **name, uint64_t *namelen)
+                  struct vnode **out, const char **name, uint64_t *namelen, bool umount)
 {
-    (void)path; (void)want_last; (void)follow; (void)name; (void)namelen;
+    (void)umount; (void)path; (void)want_last; (void)follow; (void)name; (void)namelen;
     printf("ev call vfs_walk 0:%llu 1:%llu\n", (unsigned long long)vi(start), (unsigned long long)vi(root));
     return answer("vfs_walk", start, out);
 }

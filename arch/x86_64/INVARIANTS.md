@@ -2621,7 +2621,7 @@ establishes is taken as an axiom by everything that runs after it.
     instance's reference and frees the instance. sys_umount2 holds
     the vnode its walk arrived at, so a
     mount rooted there is not unmounted under MNT_FORCE's abort or
-    MNT_EXPIRE's mark (the instance's word, exchanged), and hands the
+    MNT_EXPIRE's mark (the mount record's word, exchanged), and hands the
     reference to vfs_umount, which consumes it. mount_stflags turns
     mount(2)'s flags into statfs's ST_* bits as the reference
     kernel's path_mount and flags_by_mnt do (u1e2), stored once in
@@ -3025,6 +3025,11 @@ establishes is taken as an axiom by everything that runs after it.
     and readv, if the socket state belongs to this call, syscall_glue
     releases its receive frames through dg_read_done. This includes
     a fault reading a later iovec after earlier ones succeeded.
+  files/vfs.c's MNT_EXPIRE mark (PEB-1104). mount_alloc clears it
+    on each claim. walk_init records whether this is vfs_lookup_umount
+    in the walk's own frames. walk_link, with the step's vnode held,
+    clears a set mark on its mount by atomic exchange except on that
+    walk. Neither word affects the walk's answer or references.
   files/vfs.c's mount records, mount lock and mount_busy, and its
     two callers of files/mtabd.c (files/mtabd.lean, the mount table
     after boot; PLAN.md, u1b). The records are a pool of MOUNT_MAX,

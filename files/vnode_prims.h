@@ -180,16 +180,18 @@ struct walk_frame {
 struct walk_frames {
     uint64_t depth;                 /* frames open */
     uint64_t dir;
+    bool umount;                    /* preserve expiry marks for this walk */
     struct walk_frame fr[SYMLINK_MAX];
 };
 /* No frame open. The model: the local zero. */
-void walk_init(struct walk_frames *wf);
+void walk_init(struct walk_frames *wf, bool umount);
 /* want_last for path_component: the caller's, for the path itself; a
  * link's text is walked to its last component whoever asked. The
  * model does not read it. */
 bool walk_last(const struct walk_frames *wf, bool want_last);
 /* After a step found w by the component path_component answered wk
- * for (PATH_STEP or PATH_LAST): whether w is a symbolic link to
+ * for (PATH_STEP or PATH_LAST): clear a mount's expiry mark on entry
+ * unless this is umount2. Answer whether w is a symbolic link to
  * follow here: a link, and not the last component of its text, or
  * the caller follows, or a slash comes after it, or a link's text is
  * being read (its last component is not the lookup's own to leave

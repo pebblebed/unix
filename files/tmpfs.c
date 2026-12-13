@@ -1228,7 +1228,7 @@ uint64_t tmpfs_expire(struct mount *m)
     struct tmpfs *tf = m->priv;
     if (held_beyond(tf))
         return ERR(EBUSY);
-    return __atomic_exchange_n(&tf->expire, 1, __ATOMIC_ACQ_REL) != 0 ? 0 : ERR(EAGAIN);
+    return __atomic_exchange_n(&m->expire, 1, __ATOMIC_ACQ_REL) != 0 ? 0 : ERR(EAGAIN);
 }
 
 /* A remount (mount(2) with MS_REMOUNT, files/mountcall.c): the data's

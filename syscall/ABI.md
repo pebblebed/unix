@@ -1217,9 +1217,12 @@ bodies):
                        connection before the check, as Linux's
                        umount_begin does; MNT_EXPIRE EINVAL with
                        either other, EBUSY when held, else EAGAIN
-                       the first time and an unmount the second (the
-                       mark is never cleared by a use, as Linux's
-                       is); MNT_DETACH unmounts what nothing holds,
+                       on marking an idle mount and an unmount on
+                       the next call if unused. Walking into it
+                       clears the mark, even for stat of its root
+                       or a lookup that later fails. umount2's own
+                       lookup preserves it (t_tmpmount, t_fusemount,
+                       t_fusehello). MNT_DETACH unmounts what nothing holds,
                        and is EBUSY where Linux would detach a held
                        mount lazily (u1h). A tmpfs (w2g): EBUSY
                        while a file (an unlinked one too), a cwd, a

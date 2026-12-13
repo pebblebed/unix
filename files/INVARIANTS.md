@@ -1270,6 +1270,20 @@ takes the words out under the same lock and puts the two references
 after its release. A walk holds the lock for two loads and an
 increment, only at a mount point, never across a lookup or a sleep;
 what it holds across a sleep is a vnode's reference, as before.
+MNT_EXPIRE (tmpfs and FUSE, PEB-1104). The mark belongs to the
+mount record. mount_alloc clears it before publication. With the
+root held, tmpfs_expire or fusefs_expire checks for other holders
+and exchanges the mark for 1 on an idle mount. A previous 0 gives
+EAGAIN. A previous 1 lets the unmount proceed to its usual busy
+check. After each successful vfs_step, walk_link sees the resulting
+vnode with its reference held. On an ordinary walk it clears a set
+mark by exchange, including at the mount root and before a further
+component can fail. The reference keeps the record from being reused.
+Only vfs_lookup_umount sets the walk's umount flag, so looking up
+the target for umount2 leaves the mark alone. The flag and the
+mark are trusted bookkeeping in files/vfs.c outside the walk's
+model of references and names. The judges are t_tmpmount,
+t_fusemount and t_fusehello.
 A mount's lifetime: from mount_add's store of the root to
 mount_remove's clearing of it. mount_add(m, at, root) publishes a
 claimed record: it refuses a mount on a mount's root (EBUSY) and so a

@@ -79,8 +79,8 @@ def walkRunFn : Fn :=
     extraLocals := ["wk", "ws", "dir", "w", "r", "fol", "lnk", "nd"] }
 def walkFn : Fn :=
   { name := "vfs_walk",
-    params := "struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow, struct vnode **out, const char **name, uint64_t *namelen",
-    paramNames := ["start", "root", "path", "want_last", "follow", "out", "name", "namelen"], body := walkLS,
+    params := "struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow, struct vnode **out, const char **name, uint64_t *namelen, bool umount",
+    paramNames := ["start", "root", "path", "want_last", "follow", "out", "name", "namelen", "umount"], body := walkLS,
     retType := "uint64_t", retVal := some (.var "r"), extraLocals := ["wf", "r", "lnk"] }
 
 def header : String :=

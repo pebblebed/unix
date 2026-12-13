@@ -140,7 +140,7 @@ struct mount *__real_mount_rooted_at(struct vnode *dir);
 struct mount *__real_mount_covering(struct vnode *v);
 struct vnode *__real_mount_up(struct mount *m, struct vnode *dir);
 struct vnode *__real_mount_down(struct mount *m, struct vnode *w);
-void __real_walk_init(struct walk_frames *wf);
+void __real_walk_init(struct walk_frames *wf, bool umount);
 uint64_t __real_walk_link(struct walk_frames *wf, const struct path_walk *ws, struct vnode *w, uint64_t wk, bool follow);
 uint64_t __real_walk_push(struct walk_frames *wf, struct path_walk *ws, struct vnode *w);
 struct vnode *__real_walk_drop(struct walk_frames *wf);
@@ -194,10 +194,10 @@ struct vnode *__wrap_mount_down(struct mount *m, struct vnode *w)
     return __real_mount_down(m, w);
 }
 
-void __wrap_walk_init(struct walk_frames *wf)
+void __wrap_walk_init(struct walk_frames *wf, bool umount)
 {
-    printf("ev call walk_init | 0:wf=?\n");
-    __real_walk_init(wf);
+    printf("ev call walk_init | 0:wf=? 1:umount=%d\n", umount);
+    __real_walk_init(wf, umount);
 }
 
 uint64_t __wrap_walk_link(struct walk_frames *wf, const struct path_walk *ws, struct vnode *w, uint64_t wk, bool follow)
@@ -319,7 +319,7 @@ int main(void)
         } else if (!strncmp(line, "end", 3)) {
             struct vnode *out = NULL;
             uint64_t r = vfs_walk(&nodes[start].v, &nodes[root].v, text + path, want_last != 0, follow != 0,
-                                  &out, nmout ? &name_out : NULL, &namelen_out);
+                                  &out, nmout ? &name_out : NULL, &namelen_out, false);
             printf("res %lu %ld %ld %lu\n", (unsigned long)er(r), r == 0 ? vid(out) : -1,
                    tid(name_out), (unsigned long)namelen_out);
             for (uint64_t k = 1; k <= nv; k++)
