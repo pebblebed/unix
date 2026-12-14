@@ -1351,6 +1351,13 @@ Map of the source tree:
                          with the lock's real bodies;
                          mm_calls_two.lean a lock a group, both
                          reached (the kernel before m6)
+      pager_model.lean   file-backed memory's contract (V2.g1,
+                         doc/pager-design.md), proof only and of no
+                         kernel code yet: an mm's mapping records as
+                         an ordered table (lookup, split, protect,
+                         splice, the references they hold), and a
+                         fault that drops the lock, asks for bytes
+                         and rechecks before it installs
       proc_table.lean    the table of groups: every live and zombie
                          group on one list, the pids and thread ids
                          from one counter, the lookup, each called
@@ -2499,7 +2506,11 @@ Map of the source tree:
    doc/                  net-survey.md: what a user-space Go network
                          stack (Nebula over gVisor's netstack) needs of
                          this kernel, measured on the reference kernel
-                         and here; the grains it cut (n1b to n1k)
+                         and here; the grains it cut (n1b to n1k).
+                         pager-design.md: file-backed memory (V2.g1):
+                         which calls copy to user memory under which
+                         locks, the mapping record, the fault's
+                         drop-and-recheck, what each filesystem owes
    devices/              INVARIANTS.md: the console and the terminal
       console/           printk and the console multiplexer
       tty/               the terminal: the line discipline over the
