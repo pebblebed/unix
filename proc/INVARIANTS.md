@@ -247,6 +247,12 @@ table's, dropped by the wait4 that collects it or at once when its
 parent is gone, an exiting last thread's own and a vfork parent's,
 "A group's record outlives every wake of it" below.)
 
+V2.g1 (PEB-1203). pager_model.lean proves ordered VMA edits,
+pin accounting and drop-and-recheck safety in a separate model
+(doc/pager-design.md). V2.g2 will connect it to mm and the fault
+paths. The reservation and locking guarantees below still describe
+the running kernel.
+
 One mm a space (PLAN.md, m6). The address space as clone shares
 it is the mm (proc/mm.h): the space, one lock (class mm) and the
 bookkeeping of the user half (the break, the mmap area's next

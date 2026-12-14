@@ -1415,6 +1415,17 @@ Standing decisions
 - **Autonomous landing & Linear ownership** (2026-11-24..25): gated
   work pushes directly to `origin/main`; agents manage Linear directly.
 
+Row V2, file-backed memory (PEB-1202)
+------------------------------------
+
+V2.g1 (PEB-1203) settles the pager split and mapping records in
+doc/pager-design.md. proc/pager_model.lean proves the abstract
+table and concurrent fault protocol. Kernel behaviour is unchanged.
+Next are private file mmap and SIGBUS (g2, PEB-1204), then demand
+exec (g3, PEB-1206). The remaining cuts (PEB-1205, PEB-1207,
+PEB-1208) cover shared pages and truncate, clean eviction and
+integration. See the design for the user-copy lock audit and tests.
+
 Milestone summary
 -----------------
 

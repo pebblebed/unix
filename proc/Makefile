@@ -64,13 +64,13 @@ NGEN := $(ROOT)/.lake/build/bin/mm_gen
 all: proc_table.o proc_tree.o exec_load.o exec_stack.o sigmask.o sigtake.o sigfatal.o exitmark.o mm.o
 
 $(GEN): proc_table.lean proc_table_inv.lean proc_table_step.lean proc_table_tso.lean proc_table_run.lean \
-        proc_table_gen.lean proc_tree.lean proc_tree_run.lean proc_tree_inv.lean proc_tree_ops.lean proc_tree_frame.lean proc_tree_at.lean proc_tree_step.lean proc_tree_sec.lean proc_tree_exit.lean proc_tree_thm.lean proc_tree_tso.lean mm_calls.lean mm_calls_c.lean mm_calls_two.lean mm_calls_lend.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Run.lean \
+        proc_table_gen.lean proc_tree.lean proc_tree_run.lean proc_tree_inv.lean proc_tree_ops.lean proc_tree_frame.lean proc_tree_at.lean proc_tree_step.lean proc_tree_sec.lean proc_tree_exit.lean proc_tree_thm.lean proc_tree_tso.lean pager_model.lean mm_calls.lean mm_calls_c.lean mm_calls_two.lean mm_calls_lend.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Run.lean \
         $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
         $(ROOT)/model/Tactics.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Refine.lean \
         $(ROOT)/vm/kva_region_list.lean \
         $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
         $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
-	cd $(ROOT) && $(LAKE) build proc_table_gen proc.proc_table_tso proc.proc_tree_tso proc.mm_calls_c proc.mm_calls_two proc.mm_calls_lend
+	cd $(ROOT) && $(LAKE) build proc_table_gen proc.proc_table_tso proc.proc_tree_tso proc.pager_model proc.mm_calls_c proc.mm_calls_two proc.mm_calls_lend
 
 $(PGEN): $(GEN) proc_tree_gen.lean
 	cd $(ROOT) && $(LAKE) build proc_tree_gen
