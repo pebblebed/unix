@@ -2245,10 +2245,17 @@ Guarantees, of one CPU running it alone from its first instruction
 (files/path_run.lean's run), in the form of fuse_opts_run's:
 opts_inside, every byte read is at s + i with i < len (no NUL
 needed, nothing past the string); opts_ends, the run is over within
-(len + 2) * optsW + optsC instructions (762 and 77). Not proved: that
-its answer is the reference kernel's (judged: user/t_tmpmount.c's
-option lines, and the host run of the emitted text on every one of
-them, PLAN.md); that the C's 64-bit words hold the model's numbers
+(len + 2) * optsW + optsC instructions (762 and 77). The answer is
+proved by opts_answer (tmpfs_opts_answer.lean). For every list of
+len bytes at s, err and all fourteen fields at o equal spec src0 bs
+(tmpfs_opts_spec.lean), including the fields kept on the first
+refusal. The grammar accepts size=k as zero and nr_blocks=0 as
+unlimited, refuses an empty nr_blocks=, and accepts and ignores
+the four huge values. Numbers above 2^52 and percentages above
+2^20 are refused. Agreement with the reference kernel is judged
+by user/t_tmpmount.c's option lines and the host run of the emitted
+text on each of them. The proof does not cover that comparison
+or whether the C's 64-bit words hold the model's numbers
 (the parser keeps every number at most TMPFS_OPT_MAX, 2^52, before
 it multiplies by at most 1024, and a percentage at most
 TMPFS_PCT_MAX). Relies on: the caller's length is the string's, and

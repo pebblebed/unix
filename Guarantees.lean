@@ -19,6 +19,7 @@ import files.tmpfs_pages_thm
 import files.tmpfs_path
 import files.tmpfs_held_lend
 import files.walk_run
+import files.tmpfs_opts_answer
 import files.epoll_wake
 import proc.mm_lend
 import vm.space_prot
@@ -663,12 +664,23 @@ theorem walk_climb_needs_mount {n : Nat} {Wk : Fin n → Prop} [DecidablePred Wk
       S (t + 1) = step Files.Mtabd.prog (S t) i v ∧ (S (t + 1)).g "mroot" m2 = d :=
   Files.Walk.climb_again_needs_mount hr hI hab hd hc hroot
 
+open Model Files.TmpfsOpts in
+/-- The tmpfs mount parser has finished by its linear bound and its
+return word and output record agree with the byte grammar. -/
+theorem tmpfs_options_answer (g : Store) (c : Cpu) (bs : List Nat) (hpc : c.pc = 0)
+    (len : c.l "len" = bs.length) (bytes : Bytes g (c.l "s") bs) :
+    let r := Files.Path.run prog ((c.l "len" + 2) * optsW + optsC) (g, c, [])
+    r.2.1.pc = progN ∧ output r.1 (c.l "o") (r.2.1.l "err") = spec (c.l "src0") bs :=
+  Files.TmpfsOpts.opts_answer g c bs hpc len bytes
+
 def kernelEntriesTerminate : Row where
   guarantee := "Kernel entries terminate"
   status := .backedInPart
   theorems := [``Arch.Uaccess.copy_bounded, ``Arch.UaccessWrap.raw_calls_bounded,
-    ``Files.Vn.up_bounded, ``Arch.UaccessWrap.raw_in_calls_bounded, ``Files.Walk.climb_again_needs_mount]
+    ``Files.Vn.up_bounded, ``Arch.UaccessWrap.raw_in_calls_bounded, ``Files.Walk.climb_again_needs_mount,
+    ``Files.TmpfsOpts.opts_answer]
   «instance» := [
+    "opts_answer proves the linear bound and exact result of tmpfs_opts.lean on one CPU alone, for any byte string of the supplied length. The reference kernel comparison remains a judge test.",
     "up_bounded: vnode.lean's prog, any n CPUs, any schedule, from any state; vfs_step's loop at \"..\" in the walk's copy and in vfs_path_of's; it counts the CPU's own steps after mount_up or mount_rooted_at answered NULL, not the passes before that",
     "climb_again_needs_mount: walk.lean's progL on the CPUs of Wk and mtabd.lean's prog on the others, one memory, any interleaving, SC, from a state walk_run.lean's InvC holds of (the mount table's invariant less the count's equation; a walker's lock facts); it is of the records' words at two instants, not of the walk's steps",
     "copy_bounded: the copy machine of uaccess.lean, one CPU, any routine of a complete image, any checked range; k counts the machine's steps (one an instruction or one REP MOVSB iteration)",
@@ -2042,4 +2054,6 @@ def count (st : Status) : Nat := (index.filter (·.status == st)).length
 #guard_msgs in #print axioms path_parent_arrives_run
 /-- info: 'Guarantees.walk_climb_needs_mount' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms walk_climb_needs_mount
+/-- info: 'Guarantees.tmpfs_options_answer' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms tmpfs_options_answer
 end Guarantees
