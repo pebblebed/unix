@@ -2576,6 +2576,10 @@ operation may take frame to allocate). No vm path calls into files
 cycle for now: files above vm, one direction. When a page cache
 arrives, vm asks files for a page by a call that holds no lock of
 files; PLAN.md, decision 16.
+See doc/pager-design.md for the V2.g1 audit of copies under file
+and tmpnode. proc/pager_model.lean proves an unlocked pager call
+in the model. V2.g2 must split the retry paths before enabling
+file faults. No vnode operation changes in g1.
 
 
 fs_ops

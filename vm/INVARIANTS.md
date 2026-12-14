@@ -1347,6 +1347,11 @@ outside a section, inside a lock body included, has nothing buffered,
 `cow_buffers_c_tso`; the owner word, moved by locked instructions
 only, names the holder in memory, `cow_owner_c_tso`).
 
+V2.g1 (doc/pager-design.md) places the file fault above space.
+proc/pager_model.lean proves safe publication to an empty abstract
+entry. The space lock, shootdown and C implementation remain to
+be connected in V2.g2.
+
 Not yet here: copy-on-write's fault and fork steps as emitted
 programs with their theorems (above); memory objects and a pager
 (PLAN.md, "Frame ownership": until then the mappings of a frame are
