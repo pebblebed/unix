@@ -246,14 +246,14 @@ memory up to the cap.
   pass bound (`SCHED_MAX_C 4 = 9,616`, `4,908` of it the scheduler's
   own steps), `INTR_OFF_MAX` (`11,138` at 4 CPUs), liveness,
   tick/IPI, TSO, and doc restatements (`L1`–`L4`) all landed.
-  Since the lending switch (`f9e9edf`) the two bounds are
-  numbers of the kernel before it: a masked pass can wait
-  behind a lender's requeue. The lemma that the lender's
-  steps keep the pass's ranking is proved (`[PEB-1165]`,
-  `joint_pass_bounded`), as is the proof that the lists stay
-  well formed with a lender and the loop together
-  (`[PEB-1171]`, `c575159`); the kernel's figures by it are
-  not committed, held for the owner (see below).
+  Those two figures are of the loop alone. The kernel lends
+  since the lending switch (`f9e9edf`): a masked pass can
+  wait behind a lender's requeue. The kernel's figures, of
+  the loop with a lender for every CPU, are committed
+  (`[PEB-1165]`, 2026-12-14, `d3dcadb7`): the pass 20,264 and
+  `INTR_OFF_MAX` 21,786 at 4 CPUs, a two-fold count (see
+  below). The lists stay well formed with a lender and the
+  loop together (`[PEB-1171]`, `c575159`).
 - **The lock-order checker made constant-time (`[PEB-1129]`)**: a
   lock's class comes from its address and the mixed check is one
   precomputed mask (`concurrency/lockorder.c`, trusted C, counted
@@ -442,9 +442,9 @@ memory up to the cap.
   `stray_never_returns`, `stray_panic_held`, `stray_panic_stays`,
   with `Guarantees.lean`'s `trap_kernel_fault` updated to pc 26 and
   `selftest=stray` via self-IPI on unregistered vector 40 in
-  `test/boot/run.sh`; note `arch/x86_64/hal/intr_off_max.lean:157-163`
-  is left untouched while `[PEB-1165]` is active there and owes a
-  one-line comment cleanup once `[PEB-1165]` lands; not this fault:
+  `test/boot/run.sh`; the comment this left stale in
+  `arch/x86_64/hal/intr_off_max.lean` was brought up with
+  `[PEB-1165]`'s landing (2026-12-14); not this fault:
   the caught log has no such line); the
   timer's period was one measurement against the PIT, and
   one boot on a loaded host ran its whole life with a
@@ -585,7 +585,7 @@ memory up to the cap.
   to 9.5 first sized. Closed; the pages count it and name
   each gap's issue (`5d50994`).
 - **The bounds with a lender beside the loop
-  (`[PEB-1165]`, in flight since 2026-12-05)**: the pass's
+  (`[PEB-1165]`, landed 2026-12-14)**: the pass's
   bound and `INTR_OFF_MAX` restated of the joined system.
   The plan, 6 to 6.5 days: the facts the ranking reads,
   of every reachable joined state (it reads no list word;
@@ -614,18 +614,24 @@ memory up to the cap.
   (`04840ca`): under a fair schedule of the n + m
   parties a pass ends. The model lender's idle call is
   accounted by a reading, said to be one (`c4c8334`).
-  THE NUMBERS ARE WITH THE OWNER, uncommitted, retaken
-  on the loop with the limited pick (25 more each): at
+  THE NUMBERS ARE COMMITTED (2026-12-14, `d3dcadb7`, on the
+  owner's word, the two-fold count taken as it is): at
   n = 4, m = 4 the checked pass 9,616 to 20,264 and
   INTR_OFF_MAX 11,138 to 21,786 model steps; the lend
-  stretch enters INTR_OFF_MAX as a new stretch with no
-  pass, a read bracket of 26 and the lender's call with
+  stretch is in INTR_OFF_MAX as a stretch with no pass,
+  a read bracket of 26 (its line in
+  `arch/x86_64/INVARIANTS.md`) and the lender's call with
   its admission at ADMISSION_MAX (a lender may hold two
   sleep-queue locks), 1,126, far below the pass's term.
-  The question: take the two-fold count now
-  (recommended), or first the system where a lender is
-  its CPU (`[PEB-1188]`, 3 to 4 days, about 12,194, and
-  resting on a reading of the mask). Found by reading
+  The kernel's instance is `whole4_jh.lean`: the
+  checker's steps witnessed at a lender's steps as at a
+  CPU's, which the four theorems above did not have. The
+  loop alone's figures stay as theorems
+  (`intr_off_max_alone_4`). Left: the system where a
+  lender is its CPU (`[PEB-1188]`, 3 to 4 days, about
+  12,194, and resting on a reading of the mask), and
+  what the model's lender and x86-TSO leave unsaid
+  (`[PEB-1187]`, `[PEB-1177]`). Found by reading
   for the prose: the walk's section is bounded with
   `lend_changed` one step where the kernel's is this
   call and a look (`[PEB-1187]`; no pass waits on it).
@@ -662,9 +668,9 @@ memory up to the cap.
   system said once; `7aeecbf`, the reschedule clock's
   step lemmas one text; `669ad2a`, the scheduler's
   page counts the fourteen as proved of the joined
-  system, what is read beside them said, and not yet
-  the place of `[PEB-1165]`'s four in the kernel's
-  stated bounds.
+  system, what is read beside them said; the place of
+  `[PEB-1165]`'s four in the kernel's stated bounds
+  came with its figures (2026-12-14).
   The step lemmas of the loop alone were reused as
   they stand, their facts read through the list
   proof's relation; `pick_best`'s statement carries
@@ -1236,8 +1242,8 @@ Linear and `doc/plan-board.html`):
    `4876f05`, a theorem with `[PEB-1171]`). Done after it:
    the run queue's lists with a lender and the loop
    together (`[PEB-1171]`); the pass's bound with a lender
-   beside (`[PEB-1165]`, proved; its figures held for the
-   owner). The clean-up: helpers merged and ten headers
+   beside (`[PEB-1165]`, proved; its figures committed
+   2026-12-14). The clean-up: helpers merged and ten headers
    reworded (`ccb2fbf`), dead functions removed
    (`277c4a9`), the rest of the stale prose and two more
    helpers (`b553b80`). LEFT, not clean-up (`[PEB-1191]`):
@@ -1250,12 +1256,11 @@ Linear and `doc/plan-board.html`):
    pt. 2); the lock's bounds SC only (`[PEB-1140]`); the join
    (`[PEB-1142]`); a waiter's bound came with the hand-off
    switch (`[PEB-1144]`, W1 to W5');
-   `INTR_OFF_MAX` and the scheduler pass's bound are numbers
-   of the kernel before the switch until the figures by the
-   lemma that a lender's requeue keeps the pass's ranking
-   are committed (`[PEB-1165]`: the lemma is proved, the
-   figures held for the owner, and to be taken on the loop
-   the limited pick leaves). `[PEB-1141]` before its bounds
+   `INTR_OFF_MAX` and the scheduler pass's bound were numbers
+   of the kernel before the switch until 2026-12-14; they
+   are now of the loop with a lender for every CPU, the
+   pass's term an over-count of about two (`[PEB-1165]`;
+   the tighter count `[PEB-1188]`). `[PEB-1141]` before its bounds
    are cited.
 8. **Seal follow-ups (`[PEB-1125]` pt. 2)**: derive client x86-TSO
    proofs from the abstract lock contract rather than inlined listings.
@@ -1309,7 +1314,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `65f05d51`; no
+under QEMU TCG, 4 CPUs, its gate clean at `d3dcadb7`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
@@ -1412,7 +1417,7 @@ Milestone summary
 | --- | --- | --- |
 | Boot, SMP, APIC, interrupts, handoff (M1–M6) | Done | 4-CPU QEMU TCG; `arch/x86_64/` |
 | Scheduler core, wake batching, sleepq, `INTR_OFF_MAX` | Core done | `[PEB-1128]`, `[PEB-1130]`, `[PEB-1143]` |
-| Adaptive lock, contracts & seal, priority lending | Proved with open qualifications | Contract sealed; `[PEB-1098]` proved, joined to the scheduler under an assumed interface (`[PEB-1138]`), nested holders covered (`[PEB-1139]`); open `[PEB-1140]`–`[PEB-1142]`, `[PEB-1144]`; lending switched in at `f9e9edf` (`[PEB-1099]`, 2026-12-04); the hand-off lock switched in 2026-12-09 (`[PEB-1144]`: W1–W5', C1, C3 proved; `LendingOwes` owed, `[PEB-1192]`; the join owed again, `[PEB-1142]`); `[PEB-1125]` pt. 2, `[PEB-1165]` owed |
+| Adaptive lock, contracts & seal, priority lending | Proved with open qualifications | Contract sealed; `[PEB-1098]` proved, joined to the scheduler under an assumed interface (`[PEB-1138]`), nested holders covered (`[PEB-1139]`); open `[PEB-1140]`–`[PEB-1142]`, `[PEB-1144]`; lending switched in at `f9e9edf` (`[PEB-1099]`, 2026-12-04); the hand-off lock switched in 2026-12-09 (`[PEB-1144]`: W1–W5', C1, C3 proved; `LendingOwes` owed, `[PEB-1192]`; the join owed again, `[PEB-1142]`); `[PEB-1125]` pt. 2 owed; `[PEB-1165]`'s figures committed 2026-12-14 (two-fold count; tighter `[PEB-1188]`) |
 | Lock-order checker | Permanent, constant-time | `[PEB-1129]`, `[PEB-1147]` done; `[PEB-1118]` open |
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |
 | Threads, processes, `mm`, exec, signals | Mostly done | `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |
