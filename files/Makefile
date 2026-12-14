@@ -81,7 +81,7 @@
 # for the type "fuse" (fuse_opts.lean with fuse_opts_run.lean, the
 # proof that it reads inside its length and ends -> fuse_opts.c),
 # and for the type "tmpfs" (tmpfs_opts.lean with tmpfs_opts_run.lean,
-# the same two theorems -> tmpfs_opts.c),
+# the same two theorems, plus tmpfs_opts_answer.lean for the result -> tmpfs_opts.c),
 # and a FUSE daemon's replies read (fuse_reply.lean with
 # fuse_reply_run.lean, the proofs that each reader stays inside the
 # reply and the directory walk ends -> fuse_reply.c), and a FUSE
@@ -415,10 +415,11 @@ fuse_opts.c: $(FOGEN)
 	$(FOGEN) > $@.tmp && mv $@.tmp $@
 
 # mount's data string for "tmpfs": the reader, and the proof that it
-# reads inside its length and ends (tmpfs_opts_run.lean, named here)
+# reads inside its length, ends and answers tmpfs_opts_spec.lean
 # -> tmpfs_opts.c; tmpfs_opts.h is trusted.
-$(TOGEN): tmpfs_opts.lean tmpfs_opts_run.lean tmpfs_opts_gen.lean path.lean path_run.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build tmpfs_opts_gen files.tmpfs_opts_run
+$(TOGEN): tmpfs_opts.lean tmpfs_opts_run.lean tmpfs_opts_gen.lean path.lean path_run.lean $(MODEL) \
+          tmpfs_opts_spec.lean tmpfs_opts_proof.lean tmpfs_opts_answer.lean $(ROOT)/model/Seq.lean
+	cd $(ROOT) && $(LAKE) build tmpfs_opts_gen files.tmpfs_opts_run files.tmpfs_opts_spec files.tmpfs_opts_proof files.tmpfs_opts_answer
 
 tmpfs_opts.c: $(TOGEN)
 	$(TOGEN) > $@.tmp && mv $@.tmp $@
