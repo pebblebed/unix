@@ -5,22 +5,20 @@
 # in no program and not here fails the build; so does an entry that
 # matches nothing, or one whose function is found in a program.
 #
-# This file is the survey of 2026-12-03 (PEB-1145): 318 printed
-# functions, 275 found in a program, the 43 below not. A reason
-# says why the body is in no program and what stands for it; a
-# person read it, nothing checks it. Three kinds:
+# After PEB-1150, 282 of 324 printed functions stand in a program.
+# The entries below cover the remaining 42. Each reason records why
+# the body stands in no program and what stands for it. A person
+# reviewed these reasons in PEB-1145. There are two kinds.
 #   sequential  the body runs alone under its caller's lock or none;
 #               its theorems are model/Seq.lean's (`Tr`) and name the
 #               printed statement itself, and no concurrent program
-#               calls it;
+#               calls it.
 #   instance    the printed body and the called one are one Lean
-#               function at two arguments, or one inside a wrapper;
-#   write       no theorem names the body; one is of what it writes.
+#               function at two arguments, or one inside a wrapper.
 
 fpu_gen fpu_sync instance: printed as `sync "t"`; fpu_defer.lean's program calls `sync "self"` and `sync "cur"`, the same function at another local's name
 mem_gen mem_null_read instance: `nullRead`, which files/mem.lean's program calls, behind two prims that print `(void)buf; (void)n;`
 mem_gen mem_write instance: `memWrite`, which files/mem.lean's program calls, behind one prim that prints `(void)buf;`
-fscontext_gen fscontext_umask write: one exchange of a word no clause reads; fscontext_umask.lean's `Inv_umask` is of any such exchange and does not name `umaskS`
 ifs_gen ifs_child_at sequential: files/ifs.lean's `child_at_tr` is of `childAtS`, the printed statement
 mtab_gen mount_link sequential: files/mtab.lean's `link_tr` and mtab_boot.lean's `link_boot` are of `linkS`, the printed statement
 pci_gen * sequential: devices/pci/pci.lean's `addr_tr`, `port_tr`, `kind_tr`, `base_tr` and `size_tr` are of the five printed statements

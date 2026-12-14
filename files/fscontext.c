@@ -24,7 +24,7 @@ void fscontext_put(struct fscontext *fc);
 struct vnode * fscontext_cwd(struct fscontext *fc);
 struct vnode * fscontext_root(struct fscontext *fc);
 void fscontext_set_cwd(struct fscontext *fc, struct vnode *nv);
-uint64_t fscontext_umask(struct fscontext *fc, uint64_t m);
+uint64_t fscontext_umask(struct fscontext *fc, uint64_t mask);
 
 struct fscontext * fscontext_new(struct vnode *root)
 {
@@ -124,9 +124,9 @@ void fscontext_set_cwd(struct fscontext *fc, struct vnode *nv)
     vnode_put(f);
 }
 
-uint64_t fscontext_umask(struct fscontext *fc, uint64_t m)
+uint64_t fscontext_umask(struct fscontext *fc, uint64_t mask)
 {
     uint64_t e;
-    e = __atomic_exchange_n(&fc->umask, m, __ATOMIC_ACQ_REL);
+    e = __atomic_exchange_n(&fc->umask, mask, __ATOMIC_ACQ_REL);
     return e;
 }

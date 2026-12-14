@@ -75,7 +75,7 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step progA
   · exact step_inV h k v (by omega) h3
   by_cases h4 : (s.cpu k).pc = 702
   · exact step_exitV h k v h4
-  by_cases h5 : (s.cpu k).pc ≤ 901
+  by_cases h5 : (s.cpu k).pc ≤ 906
   · obtain ⟨ins, hF, hJ, hok⟩ := f_at (by omega) h5
     exact step_inF h k v 700 ins (Or.inr ⟨by omega, h5⟩) (Or.inr ⟨by omega, rfl⟩) hF hJ hok
   · exact step_glue h k v (by omega)

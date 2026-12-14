@@ -89,7 +89,7 @@ theorem parkF {S : Sys n} (h : Fsc.Inv S) (k : Fin n) (hp : (S.cpu k).pc = 2) (c
 /-- A step that leaves memory and both views of the stepping CPU as
 they were keeps the invariant. -/
 theorem glue_finish {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu)
-    (hv : viewV c' = viewV (s.cpu k)) (hf : viewF c' = viewF (s.cpu k)) (hpc : c'.pc ≤ 902)
+    (hv : viewV c' = viewV (s.cpu k)) (hf : viewF c' = viewF (s.cpu k)) (hpc : c'.pc ≤ 907)
     (hz : (c'.pc = 4 ∨ c'.pc = 5) → c'.l "f" = 0) :
     Inv { s with g := s.g, cpu := upd s.cpu k c' } := by
   have e1 : cvOf ({ s with g := s.g, cpu := upd s.cpu k c' } : Sys n) = cvOf s := by
@@ -126,10 +126,10 @@ theorem keepF_upd (l : String → Nat) (x : String) (a : Nat)
 
 set_option maxRecDepth 8000 in
 theorem step_glue {s : Sys n} (h : Inv s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 2 ∨ (s.cpu k).pc = 3 ∨ (s.cpu k).pc = 4 ∨ (s.cpu k).pc = 902) :
+    (hp : (s.cpu k).pc = 2 ∨ (s.cpu k).pc = 3 ∨ (s.cpu k).pc = 4 ∨ (s.cpu k).pc = 907) :
     Inv (step progA s k v) := by
   rcases hp with hp | hp | hp | hp
-  · have hi : progA[(s.cpu k).pc]? = some (.br .tt 903) := by rw [hp, progA_eq]; rfl
+  · have hi : progA[(s.cpu k).pc]? = some (.br .tt 908) := by rw [hp, progA_eq]; rfl
     rw [step_plain hi rfl]
     exact glue_finish h k _ (by simp [execInstr, Cond.eval, viewV, inV, inF, hp])
       (by simp [execInstr, Cond.eval, viewF, hp]) (by simp [execInstr, Cond.eval, hp])
@@ -164,7 +164,7 @@ theorem piF_upd (s : Sys n) (k : Fin n) (c' : Cpu) (g' : Store) :
   simp only [piF, cfOf_upd]
 
 theorem Inv.after {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
-    (hpc : c'.pc ≤ 902) (hz : c'.pc ≠ 4 ∧ c'.pc ≠ 5)
+    (hpc : c'.pc ≤ 907) (hz : c'.pc ≠ 4 ∧ c'.pc ≠ 5)
     (hvn : Vn.Inv (mkV g' (upd (cvOf s) k (viewV c')) (fside g' (upd (cfOf s) k (viewF c'))) s.ctx))
     (hf : Fsc.Inv (mkF g' (upd (cfOf s) k (viewF c')) s.ctx)) :
     Inv { s with g := g', cpu := upd s.cpu k c' } := by
@@ -191,12 +191,12 @@ theorem count2 (a b x : Nat) : ([a, b] : List Nat).count x = (if a = x then 1 el
 theorem vheld_402 {c : Cpu} (hp : c.pc = 697) : Vn.heldV c = [c.l "hv"] := by
   simp [Vn.heldV, Vn.heldL, Vn.heldW1, Vn.heldW2, Vn.heldP, Vn.heldS, Vn.putHeld, hp]
 
-theorem fheld_top {c : Cpu} (hp : c.pc = 2 ∨ c.pc = 3 ∨ c.pc = 202) : Fsc.heldV c = [c.l "hv", c.l "pv"] := by
+theorem fheld_top {c : Cpu} (hp : c.pc = 2 ∨ c.pc = 3 ∨ c.pc = 207) : Fsc.heldV c = [c.l "hv", c.l "pv"] := by
   rcases hp with hp | hp | hp <;> simp [Fsc.heldV, Fsc.putHeld, Fsc.pvDropped, hp]
 
 /-- vnode's view is at its loop's top with the CPU's hand, at the
 loop's own pcs. -/
-theorem viewV_glue {c : Cpu} (hp : (2 ≤ c.pc ∧ c.pc ≤ 5) ∨ c.pc = 902) :
+theorem viewV_glue {c : Cpu} (hp : (2 ≤ c.pc ∧ c.pc ≤ 5) ∨ c.pc = 907) :
     viewV c = { pc := 0, id := c.id, l := keepV true c.l } := by
   have h1 : ¬ inV c.pc := by unfold inV; omega
   have h2 : ¬ inF c.pc := by unfold inF; omega
@@ -209,19 +209,19 @@ theorem viewV_inF {c : Cpu} (hp : inF c.pc) : viewV c = { pc := 0, id := c.id, l
 theorem viewV_inV {c : Cpu} (hp : inV c.pc) : viewV c = { c with pc := c.pc - 5 } := by
   simp [viewV, hp]
 
-theorem viewF_out {c : Cpu} (hp : 2 ≤ c.pc) (hp' : c.pc ≤ 702 ∨ c.pc = 902) :
+theorem viewF_out {c : Cpu} (hp : 2 ≤ c.pc) (hp' : c.pc ≤ 702 ∨ c.pc = 907) :
     viewF c = { pc := 2, id := c.id, l := keepF c.l } := by
   have h1 : ¬ c.pc ≤ 1 := by omega
-  have h2 : ¬ (703 ≤ c.pc ∧ c.pc ≤ 901) := by omega
+  have h2 : ¬ (703 ≤ c.pc ∧ c.pc ≤ 906) := by omega
   simp [viewF, h1, h2]
 
-theorem viewF_in {c : Cpu} (hp : 703 ≤ c.pc ∧ c.pc ≤ 901) : viewF c = { c with pc := c.pc - 700 } := by
+theorem viewF_in {c : Cpu} (hp : 703 ≤ c.pc ∧ c.pc ≤ 906) : viewF c = { c with pc := c.pc - 700 } := by
   have h1 : ¬ c.pc ≤ 1 := by omega
   simp [viewF, h1, hp]
 
 theorem viewF_lo {c : Cpu} (h : c.pc ≤ 1) : viewF c = c := by simp [viewF, h]
 
-theorem viewF_else {c : Cpu} (h : ¬ c.pc ≤ 1) (h' : ¬ (703 ≤ c.pc ∧ c.pc ≤ 901)) :
+theorem viewF_else {c : Cpu} (h : ¬ c.pc ≤ 1) (h' : ¬ (703 ≤ c.pc ∧ c.pc ≤ 906)) :
     viewF c = { pc := 2, id := c.id, l := keepF c.l } := by simp [viewF, h, h']
 
 theorem keepV_hf (b : Bool) (l : String → Nat) : keepV b l "hf" = l "hf" := by simp [keepV]
@@ -260,12 +260,12 @@ theorem V_finish {S : Sys n} (hS : Vn.Inv S) (g : Store) (cv : Fin n → Cpu) (f
 set_option maxRecDepth 8000 in
 theorem step_exitV {s : Sys n} (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 702) :
     Inv (step progA s k v) := by
-  have hi : progA[(s.cpu k).pc]? = some (.jmp 902) := by rw [hp, progA_eq]; rfl
+  have hi : progA[(s.cpu k).pc]? = some (.jmp 907) := by rw [hp, progA_eq]; rfl
   rw [step_plain hi rfl]
   simp only [execInstr]
   have hvw : viewV (s.cpu k) = { s.cpu k with pc := 697 } := by
     rw [viewV_inV (by unfold inV; omega), hp]
-  have hfw : viewF ({ s.cpu k with pc := 902 } : Cpu) = viewF (s.cpu k) := by
+  have hfw : viewF ({ s.cpu k with pc := 907 } : Cpu) = viewF (s.cpu k) := by
     rw [viewF_out (by simp) (by simp), viewF_out (by omega) (by omega)]
   refine h.after k _ _ (by simp) (by simp) ?_ ?_
   · -- vnode: its own jump to the top, then the park
@@ -389,7 +389,7 @@ theorem step_enter {s : Sys n} (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k)
         (fun w i hw => by simp only [piF, mkF]; rw [over_ne _ _ _ (ctxWord_ne hw)])
       have hC := Fsc.inv_step _ k v hB
       have hiF : Fsc.progA[((mkF s.g (upd (piF s).cpu k ({ pc := 2, id := (s.cpu k).id, l := (s.cpu k).l } : Cpu))
-          (piF s).ctx).cpu k).pc]? = some (.br .tt 203) := by
+          (piF s).ctx).cpu k).pc]? = some (.br .tt 208) := by
         simp only [mkF, upd_same]; rw [Fsc.progA_eq]; rfl
       rw [step_plain hiF rfl] at hC
       have hcpu : upd (upd (piF s).cpu k ({ pc := 2, id := (s.cpu k).id, l := (s.cpu k).l } : Cpu)) k
@@ -624,7 +624,7 @@ theorem step_inV {s : Sys n} (h : Inv s) (k : Fin n) (v : Nat) (hp1 : 6 ≤ (s.c
 theorem fOK_parts {q : Nat} {ins : Instr} (h : fOK q ins = true) :
     ins.plain = true ∧ (∀ w, wordOf ins = some w → vnW w = false ∧ w ≠ "ext") ∧
     (∀ x, localOf ins = some x → x ≠ "hf" ∧ x ≠ "nf" ∧ x ≠ "nm" ∧ x ≠ "m") ∧
-    (∀ t, t ∈ ins.succs q → (q ≤ 1 ∧ t = q + 1) ∨ (3 ≤ q ∧ 3 ≤ t ∧ t ≤ 202)) ∧
+    (∀ t, t ∈ ins.succs q → (q ≤ 1 ∧ t = q + 1) ∨ (3 ≤ q ∧ 3 ≤ t ∧ t ≤ 207)) ∧
     (wordOf ins ≠ some "vcnt" ∨ ins = cntGet "root" ∨ ins = cntGet "f" ∨
       (ins = cntLoad ∧ (q = 149 ∨ q = 175 ∨ q = 183 ∨ q = 194)) ∨
       (ins = cntCas ∧ (q = 150 ∨ q = 153 ∨ q = 176 ∨ q = 179 ∨ q = 184 ∨ q = 187 ∨ q = 195 ∨ q = 198)) ∨
@@ -997,7 +997,7 @@ theorem step_inF {s : Sys n} (h : Inv s) (k : Fin n) (v : Nat) (d : Nat) (ins : 
       · have : c'.pc ≤ 1 := by unfold inF at hstay; omega
         simp only [viewF, this, ite_true]
         exact Cpu.ext' (by omega) (by rw [hid', exec_id, hid0]) hL
-      · have : 703 ≤ c'.pc ∧ c'.pc ≤ 901 := by unfold inF at hstay; omega
+      · have : 703 ≤ c'.pc ∧ c'.pc ≤ 906 := by unfold inF at hstay; omega
         rw [viewF_in this]
         exact Cpu.ext' (by simp only; omega) (by simp only [hid', exec_id, hid0]) hL
     have hvw' : viewV c' = viewV (s.cpu k) := by
@@ -1023,8 +1023,8 @@ theorem step_inF {s : Sys n} (h : Inv s) (k : Fin n) (v : Nat) (d : Nat) (ins : 
     simp only [keepV_hf, keepV_nf, keepV_nm, keepV_m, hl0] at e_hf e_nf e_nm e_m
     have hrid : (execInstr s.g c0 v ins).2.id = (s.cpu k).id := by rw [exec_id, hid0]
     generalize hrr : execInstr s.g c0 v ins = r at *
-    have hr2 : r.2.pc = 2 ∨ r.2.pc = 202 := by unfold inF at hstay hinF; omega
-    have hcpc : c'.pc = 2 ∨ c'.pc = 902 := by unfold inF at hstay hinF; omega
+    have hr2 : r.2.pc = 2 ∨ r.2.pc = 207 := by unfold inF at hstay hinF; omega
+    have hcpc : c'.pc = 2 ∨ c'.pc = 907 := by unfold inF at hstay hinF; omega
     have hSB : Fsc.Inv (mkF r.1 (upd (cfOf s) k ({ pc := 2, id := r.2.id, l := r.2.l } : Cpu)) s.ctx) := by
       rcases hr2 with hr2 | hr2
       · have : ({ pc := 2, id := r.2.id, l := r.2.l } : Cpu) = r.2 := Cpu.ext' hr2.symm rfl rfl

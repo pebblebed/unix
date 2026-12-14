@@ -108,7 +108,7 @@ def rmap : RMap :=
                       x == "r" || x == "x" || x == "mf" || x == "hf" || x == "at" || x == "nm" ||
                       x == "m" || x == "start" || x == "cur" || x == "wk" || x == "w" || x == "dir" ||
                       x == "sk" || x == "c" || x == "nd" || x == "ls" || x == "lk" || x == "nl" ||
-                      x == "fol" || x == "lnk" || x == "sq" || x == "stk"
+                      x == "fol" || x == "lnk" || x == "sq" || x == "stk" || x == "mask"
     φ := vcContract.phiT (test absAcquire absRelease) }
 
 set_option maxRecDepth 100000 in
@@ -127,7 +127,7 @@ theorem test_inline : vcContract.inline (test absAcquire absRelease) = testC := 
   decide +kernel
 /-- The program with the real lock refines the one over its
 specification: by the contract (model/Call.lean,
-`Contract.simOK_inline_of`), with no check of the 1159 instructions
+`Contract.simOK_inline_of`), with no check of the 1164 instructions
 that inline the real bodies. -/
 theorem sim_ok : simOK rmap progC progA = true := by
   have h := vcContract.simOK_inline_of vcContract_ok (test absAcquire absRelease) rmap
@@ -166,17 +166,17 @@ theorem viewV_proj_l (c : Cpu) (x : String) (hx : rmap.keepL x = true) :
   · simp only [viewV, RMap.proj, h, ite_false]; exact keepV_locals _ _ _ e
 
 theorem viewF_proj_pc (c : Cpu) : (viewF (rmap.proj c)).pc = (viewF c).pc := by
-  by_cases h : c.pc ≤ 1 <;> by_cases h' : 703 ≤ c.pc ∧ c.pc ≤ 901 <;> simp [viewF, RMap.proj, h, h']
+  by_cases h : c.pc ≤ 1 <;> by_cases h' : 703 ≤ c.pc ∧ c.pc ≤ 906 <;> simp [viewF, RMap.proj, h, h']
 
 theorem viewF_proj_id (c : Cpu) : (viewF (rmap.proj c)).id = (viewF c).id := by
-  by_cases h : c.pc ≤ 1 <;> by_cases h' : 703 ≤ c.pc ∧ c.pc ≤ 901 <;> simp [viewF, RMap.proj, h, h']
+  by_cases h : c.pc ≤ 1 <;> by_cases h' : 703 ≤ c.pc ∧ c.pc ≤ 906 <;> simp [viewF, RMap.proj, h, h']
 
 theorem viewF_proj_l (c : Cpu) (x : String) (hx : rmap.keepL x = true) :
     (viewF (rmap.proj c)).l x = (viewF c).l x := by
   have e : rmap.locals c.l x = c.l x := by simp [RMap.locals, hx]
   by_cases h : c.pc ≤ 1
   · rw [viewF_lo (c := rmap.proj c) h, viewF_lo h]; exact e
-  · by_cases h' : 703 ≤ c.pc ∧ c.pc ≤ 901
+  · by_cases h' : 703 ≤ c.pc ∧ c.pc ≤ 906
     · rw [viewF_in (c := rmap.proj c) h', viewF_in h']; exact e
     · rw [viewF_else (c := rmap.proj c) h h', viewF_else h h']; exact keepF_locals _ _ e
 

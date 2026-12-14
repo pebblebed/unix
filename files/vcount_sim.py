@@ -92,8 +92,8 @@ class Module:
 
 V_BASE, F_BASE = 5, 700       # a pc of vnode's round, of the contexts' round, plus this
 V_LO, V_HI = 6, 702           # vnode's pcs 1..697
-F_LO, F_HI = 703, 901         # the contexts' pcs 3..201
-TOP = 902                     # the loop's jump back
+F_LO, F_HI = 703, 906         # the contexts' pcs 3..206
+TOP = 907                     # the loop's jump back
 GLUE = (2, 3, 4, 5, TOP)
 
 
@@ -113,7 +113,7 @@ def joined(vprog, fprog):
             ['.br', ['.eq', ['.var', 'side'], ['.lit', 0]], F_LO]]
     prog += [shift(i, V_BASE) for i in vprog[1:697]]
     prog += [['.jmp', TOP]]
-    prog += [shift(i, F_BASE) for i in fprog[3:202]]
+    prog += [shift(i, F_BASE) for i in fprog[3:207]]
     prog += [['.jmp', 2]]
     assert len(prog) == TOP + 1
     return prog
@@ -237,6 +237,7 @@ EVENTS = {
     F_BASE + 23: 'context made from the hand', F_BASE + 57: 'context copied',
     F_BASE + 112: 'cwd into the hand', F_BASE + 130: 'root into the hand',
     F_BASE + 155: 'cwd set from the hand', F_BASE + 189: 'context closed by its last put',
+    F_BASE + 205: "context umask exchanged",
     V_BASE + 43: 'vnode released by vnode.c', V_BASE + 91: 'open', V_BASE + 210: 'mount made',
     V_BASE + 304: 'walk to its end', V_BASE + 27: "a filesystem's own reference taken back",
     V_BASE + 674: 'a path one component up', V_BASE + 465: 'a link followed',

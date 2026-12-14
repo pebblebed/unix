@@ -83,7 +83,7 @@ theorem fillStake_fm (c : Cpu) (t : Nat) : fillStakeF.eval t c = fillStake c t :
 /-! ## The clauses of `LocOK` -/
 
 def L_pcMax : Cl :=
-  ⟨.pc (fun p => ¬ (p ≤ 202)) (fun _ => inferInstance),
+  ⟨.pc (fun p => ¬ (p ≤ 207)) (fun _ => inferInstance),
    [], [], fun _ _ => False,
    fun _ _ _ _ _ _ _ h => h⟩
 
@@ -153,7 +153,7 @@ def L_srcTab : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hl "src" (by simp), hl "tab" (by simp)] using h⟩
 
 def L_fcSh : Cl :=
-  ⟨.pc (fun p => p = 69) (fun _ => inferInstance),
+  ⟨.pc (fun p => (p = 69 ∨ p = 205)) (fun _ => inferInstance),
    ["fc", "tab"], [], fun _ c => c.l "fc" = c.l "tab",
    fun g g' c c' hg hl hid h => by simpa only [hl "fc" (by simp), hl "tab" (by simp)] using h⟩
 
@@ -178,7 +178,7 @@ def L_tabCp : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hl "tab" (by simp)] using h⟩
 
 def L_tabSh : Cl :=
-  ⟨.pc (fun p => (68 ≤ p ∧ p ≤ 74)) (fun _ => inferInstance),
+  ⟨.pc (fun p => ((68 ≤ p ∧ p ≤ 74) ∨ (204 ≤ p ∧ p ≤ 205))) (fun _ => inferInstance),
    ["tab"], [], fun _ c => c.l "tab" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "tab" (by simp)] using h⟩
 
@@ -373,7 +373,7 @@ def locCl : List Cl :=
   [L_pcMax, L_dead, L_bTab, L_bPt, L_bNt, L_bFc, L_bSrc, L_me, L_self, L_lSrc, L_lCw, L_lRt, L_lSc, L_srcTab, L_fcSh, L_fcCw, L_fcRt, L_fcSc, L_tabCp, L_tabSh, L_tabCw, L_tabRt, L_tabSc, L_tabZ, L_fcPt, L_ptNZ, L_ptZ, L_pvZ, L_ntNZ, L_ntZ, L_hvZ, L_rootHv, L_hvNZ, L_fNZ, L_nvHv, L_fPv, L_mvB, L_mvC, L_bxNZ]
 
 theorem L_pcMax_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 0 = (¬ (c.pc ≤ 202) → False) := rfl
+    OblAt g c locCl 0 = (¬ (c.pc ≤ 207) → False) := rfl
 theorem L_dead_at (g : Store) (c : Cpu) :
     OblAt g c locCl 1 = (¬ (c.pc ≠ 17 ∧ c.pc ≠ 39 ∧ c.pc ≠ 47 ∧ c.pc ≠ 107 ∧ c.pc ≠ 125 ∧ c.pc ≠ 144 ∧ c.pc ≠ 172) → False) := rfl
 theorem L_bTab_at (g : Store) (c : Cpu) :
@@ -401,7 +401,7 @@ theorem L_lSc_at (g : Store) (c : Cpu) :
 theorem L_srcTab_at (g : Store) (c : Cpu) :
     OblAt g c locCl 13 = ((29 ≤ c.pc ∧ c.pc ≤ 57) → c.l "src" = c.l "tab") := rfl
 theorem L_fcSh_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 14 = (c.pc = 69 → c.l "fc" = c.l "tab") := rfl
+    OblAt g c locCl 14 = ((c.pc = 69 ∨ c.pc = 205) → c.l "fc" = c.l "tab") := rfl
 theorem L_fcCw_at (g : Store) (c : Cpu) :
     OblAt g c locCl 15 = ((100 ≤ c.pc ∧ c.pc ≤ 111) → c.l "fc" = c.l "tab") := rfl
 theorem L_fcRt_at (g : Store) (c : Cpu) :
@@ -411,7 +411,7 @@ theorem L_fcSc_at (g : Store) (c : Cpu) :
 theorem L_tabCp_at (g : Store) (c : Cpu) :
     OblAt g c locCl 18 = ((28 ≤ c.pc ∧ c.pc ≤ 64) → c.l "tab" ≠ 0) := rfl
 theorem L_tabSh_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 19 = ((68 ≤ c.pc ∧ c.pc ≤ 74) → c.l "tab" ≠ 0) := rfl
+    OblAt g c locCl 19 = (((68 ≤ c.pc ∧ c.pc ≤ 74) ∨ (204 ≤ c.pc ∧ c.pc ≤ 205)) → c.l "tab" ≠ 0) := rfl
 theorem L_tabCw_at (g : Store) (c : Cpu) :
     OblAt g c locCl 20 = ((99 ≤ c.pc ∧ c.pc ≤ 111) → c.l "tab" ≠ 0) := rfl
 theorem L_tabRt_at (g : Store) (c : Cpu) :
@@ -730,7 +730,7 @@ def okAt (p : Nat) : Bool :=
   | none => false
 
 /-- **The neutral instructions.** A CPU at a pc that passes the
-check keeps the invariant: 72 of the 203 pcs, each by `decide` in
+check keeps the invariant: 74 of the 208 pcs, each by `decide` in
 its window. -/
 theorem neutral_pc {s : Sys n} {k : Fin n} {v : Nat} (h : Inv s) {p : Nat} (hp : (s.cpu k).pc = p)
     (hx : okAt p = true) : Inv (step progA s k v) := by

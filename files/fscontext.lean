@@ -17,8 +17,8 @@ to x86-TSO. The module has files/fdg.lean's shape throughout, less its
 storages, and that file's header says how the pieces fit.
 
 A context is a group's root and current directory, each a vnode
-reference, and its umask, under one adaptive lock, with a count of
-the groups sharing it. The model's words: `slot` at `c * 2` (the
+reference under one adaptive lock, an independently exchanged umask,
+and a count of the groups sharing it. The model's words: `slot` at `c * 2` (the
 root) and `c * 2 + 1` (the current directory), `umask` and `refs` per
 context, `vcnt` per vnode (vfs.c's `v->refs`), `clive` per context
 (the allocator's view: 1 while allocated), and the test's `box`.
@@ -43,8 +43,8 @@ its hand (`hv`) as a path walk leaves one; it makes a context from
 the vnode in hand, copies its context and offers the copy in the box,
 offers a share, takes one, leaves, makes a vnode, reads the current
 directory or the root into its hand, sets the current directory from
-its hand, or drops its hand; the round's share and vnode to drop are
-put once at its end. So contexts are shared by any number of CPUs,
+its hand, or drops its hand. After the drops it may exchange its
+context's umask. So contexts are shared by any number of CPUs,
 copied while shared, and closed by whichever put is last.
 
 The invariant (`Inv`): each CPU's facts about its locals (`LocOK`)
@@ -214,6 +214,9 @@ def setCwd (acq rel : Stmt) : Stmt := seqs [
   unlockOn "fc" rel,
   vnodePut "f"]
 
+/-- `e = fscontext_umask(fc, mask)`. -/
+def umaskS : Stmt := .xchg "e" (umaskOf (v "fc")) (v "mask")
+
 /-- An `if` chain on the test's operation. -/
 def opChain : Nat → List Stmt → Stmt
   | _, [] => .skip
@@ -286,6 +289,11 @@ def test (acq rel : Stmt) : Stmt :=
       .skip,
     .ite (.ne (v "pv") (.lit 0))
       (seqs [.assign "f" (v "pv"), vnodePut "f", .assign "pv" (.lit 0)])
+      .skip,
+    -- sys_umask masks to 0777 (files/calls.c). Choice 512 skips the call.
+    .choose "mask" (.lit 513),
+    .ite (.and (.ne (v "tab") (.lit 0)) (.lt (v "mask") (.lit 512)))
+      (.seq (.assign "fc" (v "tab")) (.call "e = fscontext_umask(fc, mask)" umaskS))
       .skip]))
 
 /-- The program the proof is over, the lock's specification inlined. -/
@@ -299,7 +307,7 @@ def progAL : List Instr :=
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 203,   -- 2
+      .br .tt 208,   -- 2
       .choose "op" (.lit 10),   -- 3
       .br (.eq (.var "op") (.lit 0)) 26,   -- 4
       .br (.and (.eq (.var "tab") (.lit 0)) (.ne (.var "hv") (.lit 0))) 25,   -- 5
@@ -499,7 +507,12 @@ def progAL : List Instr :=
       .jmp 196,   -- 199
       .assign "pv" (.lit 0),   -- 200
       .jmp 202,   -- 201
-      .jmp 2   -- 202
+      .choose "mask" (.lit 513),   -- 202
+      .br (.and (.ne (.var "tab") (.lit 0)) (.lt (.var "mask") (.lit 512))) 207,   -- 203
+      .assign "fc" (.var "tab"),   -- 204
+      .xchg "e" (Ref.at "umask" (.var "fc")) (.var "mask"),   -- 205
+      .jmp 207,   -- 206
+      .jmp 2   -- 207
     ]
 
 set_option maxRecDepth 16000 in
@@ -590,7 +603,7 @@ def SB : Nat := (NC + 1) * 2
 
 /-- The per-CPU facts about its own locals, by pc. -/
 structure LocOK (c : Cpu) : Prop where
-  pcMax : c.pc ≤ 202
+  pcMax : c.pc ≤ 207
   dead : c.pc ≠ 17 ∧ c.pc ≠ 39 ∧ c.pc ≠ 47 ∧ c.pc ≠ 107 ∧ c.pc ≠ 125 ∧ c.pc ≠ 144 ∧ c.pc ≠ 172
   bTab : c.l "tab" ≤ NC
   bPt : c.l "pt" ≤ NC
@@ -608,12 +621,12 @@ structure LocOK (c : Cpu) : Prop where
   lSc : (138 ≤ c.pc ∧ c.pc ≤ 148) → c.l "l" = c.l "fc"
   /-- The context an operation is on is the CPU's own, and is one. -/
   srcTab : (29 ≤ c.pc ∧ c.pc ≤ 57) → c.l "src" = c.l "tab"
-  fcSh : c.pc = 69 → c.l "fc" = c.l "tab"
+  fcSh : (c.pc = 69 ∨ c.pc = 205) → c.l "fc" = c.l "tab"
   fcCw : (100 ≤ c.pc ∧ c.pc ≤ 111) → c.l "fc" = c.l "tab"
   fcRt : (118 ≤ c.pc ∧ c.pc ≤ 129) → c.l "fc" = c.l "tab"
   fcSc : (136 ≤ c.pc ∧ c.pc ≤ 148) → c.l "fc" = c.l "tab"
   tabCp : (28 ≤ c.pc ∧ c.pc ≤ 64) → c.l "tab" ≠ 0
-  tabSh : (68 ≤ c.pc ∧ c.pc ≤ 74) → c.l "tab" ≠ 0
+  tabSh : ((68 ≤ c.pc ∧ c.pc ≤ 74) ∨ (204 ≤ c.pc ∧ c.pc ≤ 205)) → c.l "tab" ≠ 0
   tabCw : (99 ≤ c.pc ∧ c.pc ≤ 111) → c.l "tab" ≠ 0
   tabRt : (117 ≤ c.pc ∧ c.pc ≤ 129) → c.l "tab" ≠ 0
   tabSc : (135 ≤ c.pc ∧ c.pc ≤ 148) → c.l "tab" ≠ 0

@@ -4,7 +4,7 @@ import files.fscontext
 /-!
 # files/fscontext_umask.lean
 
-A context's umask set (PLAN.md, w2c): `e = fscontext_umask(fc, m)`,
+A context's umask set (PLAN.md, w2c): `e = fscontext_umask(fc, mask)`,
 one exchange of the context's `umask` word, the old value answered,
 as Linux's umask(2) is `xchg(&current->fs->umask, mask)`. Emitted
 into files/fscontext.c beside the context's other operations
@@ -16,20 +16,17 @@ clone without CLONE_FS inherit it, and exec, which keeps the
 context, keeps it); create and mkdir read it with no lock
 (files/calls.c, trusted: a load of the word, which no clause reads).
 
-What is proved here, of the program files/fscontext.lean proves its
-invariant of: no clause of that invariant reads a context's umask
-(`Inv_umask`): an exchange of a umask, by any CPU at any instant,
-keeps `Inv`. With `inv_step` that is the invariant of the program
-and any number of these exchanges interleaved with it, at every
-instant. That is the abstract program's invariant; carrying it to
-fscontext_inv.lean's program with the lock's real bodies with the
-exchange inside is argued, not restated (the exchange takes no lock
-and writes a word that program's refinement keeps as it is). The exchange is a read-modify-write, so under x86-TSO it is
-ordered with every other access (model/TSO.lean: an RMW drains its
-CPU's buffer); the program's two plain stores of a umask are of a
-context no other CPU can reach yet (fscontext_tso.lean), which no
-exchange can name. That composition is argued here, not stated as a
-theorem of x86-TSO runs.
+The printer and the concurrent test use the same `umaskS`.
+`umask_step` gives its entire effect. The test may call it after
+each round on the CPU's own context (abstract pc 205). The lock's
+private local `m` is distinct from the argument `mask`.
+
+`inv_reach` includes the exchange. `refines` and `refines_lend`
+carry that invariant to the programs with the previous and hand-off
+lock bodies respectively. For the previous lock, `fscontext_tso`
+carries the SC result to the drained view of every x86-TSO run.
+`umask_tso` gives the exchange at that view and excludes a pending
+store by another CPU to the same word.
 -/
 
 set_option warningAsError true
@@ -37,10 +34,38 @@ set_option warningAsError true
 namespace Files.Fsc
 open Model
 
-/-- `e = fscontext_umask(fc, m)`. -/
-def umaskS : Stmt := .xchg "e" (umaskOf (v "fc")) (v "m")
-
 variable {n : Nat}
+
+/-- One SC step of the emitted body, for arbitrary arguments. Only
+the indexed word changes in memory. The caller advances past the
+body with the previous value in `e`. -/
+theorem umask_step (s : Sys n) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 0) :
+    (compile umaskS 0).length = 1 ∧ step (compile umaskS 0) s k v =
+      { s with g := s.g.set "umask" ((s.cpu k).l "fc") ((s.cpu k).l "mask"),
+               cpu := upd s.cpu k { s.cpu k with
+                 pc := (s.cpu k).pc + 1
+                 l := upd (s.cpu k).l "e" (s.g "umask" ((s.cpu k).l "fc")) } } := by
+  refine ⟨rfl, ?_⟩
+  have hi : (compile umaskS 0)[(s.cpu k).pc]? =
+      some (.xchg "e" (umaskOf (.var "fc")) (.var "mask")) := by rw [hp]; rfl
+  rw [step_plain hi rfl]
+  rfl
+
+/-- info: 'Files.Fsc.umask_step' depends on axioms: [propext] -/
+#guard_msgs in #print axioms umask_step
+
+/-- At the exchange the caller has a share of a live context. -/
+theorem Inv.umask_live {s : Sys n} (h : Inv s) (k : Fin n) (hp : (s.cpu k).pc = 205) :
+    s.g "clive" ((s.cpu k).l "fc") = 1 ∧
+    1 ≤ (heldC (s.cpu k)).count ((s.cpu k).l "fc") := by
+  have hl := h.loc k
+  rw [hl.fcSh (.inr hp)]
+  have hn := hl.tabSh (by omega)
+  have hc := count_tab (c := s.cpu k) (by omega)
+  exact ⟨h.live_of_share (by omega) hl.bTab k hc, hc⟩
+
+/-- info: 'Files.Fsc.Inv.umask_live' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Inv.umask_live
 
 /-- An exchange of a context's umask keeps the invariant: no clause
 reads the word. -/
