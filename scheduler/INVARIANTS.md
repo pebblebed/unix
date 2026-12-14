@@ -1562,8 +1562,8 @@ and the pass's own steps between them. Its instances:
   + m) (`joint_checked_pass_bounded`, `sched_max_cl_eq`), 20 264 at n =
   m = 4 (`sched_max_cl_44`), WHICH IS THE KERNEL'S: a lender for every
   CPU. The checker's steps at a lender's are witnessed as a CPU's are
-  (`LenderExtra`: the lent admission at the call's entry, the record at
-  the step into the section, the drop at a release). A pass never waits
+  (`LenderExtra`: the lent admission at its ticket's fetch, the record
+  at the poll that finds the ticket served, the drop at a release). A pass never waits
   on a lender's admission (it awaits a lender only while the lender
   holds a ticket), so the pass keeps ADMISSION_RQ; a lender's own call
   is charged its lent admission, within ADMISSION_MAX = 231 (LEND_K):
