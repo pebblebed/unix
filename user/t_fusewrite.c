@@ -200,6 +200,8 @@ static int stop(void)
 #define MEM_GETFRAMES 0x89f8            /* files/mem.h: this kernel's count of free frames */
 static int frames_fd = -1;
 
+static unsigned long words[19];        /* free_frames' last census */
+
 static long free_frames(void)
 {
     unsigned long a[19], b[19];
@@ -214,7 +216,14 @@ static long free_frames(void)
             break;
         a[0] = b[0];
     }
-    return (long)b[0];
+    /* Free frames and those the thread units hold (frame.h's owners 5,
+     * 7 and 8: kernel stacks, exec buffers, FPU areas). An ended daemon
+     * and its mount's kernel thread keep theirs until the reaper's next
+     * pass (every 200 ms, longer than this settles), and a unit made
+     * meanwhile is kept for reuse, never given back (PEB-1199). */
+    for (int i = 0; i < 19; i++)
+        words[i] = b[i];
+    return (long)(b[0] + b[5] + b[7] + b[8]);
 }
 
 static long result(long r) { return r < 0 ? -errno : r; }
@@ -283,6 +292,8 @@ int main(void)
         printf("t: readonly daemon %d\n", stop());
     }
     long before = ours ? free_frames() : 0;
+    unsigned long was[19];
+    memcpy(was, words, sizeof was);
     const char *names[] = { "short", "long", "excess", "partial", "zero" };
     for (int b = SHORT; b <= ZERO; b++) {
         if (start(b) != 0) {
@@ -296,7 +307,15 @@ int main(void)
         printf("t: %s reply %ld position %ld daemon %d\n", names[b - SHORT], r, pos, stop());
     }
     long after = ours ? free_frames() : 0;
-    /* Allow the same slab and stack cache variation as t_fusebad. */
+    /* Outside the thread units, allow the slab variation t_fusebad
+     * allows; the d: line names the owner that moved. */
+    if (ours) {
+        printf("d: frames by owner, after less before:");
+        for (int i = 0; i < 19; i++)
+            if (words[i] != was[i])
+                printf(" %d:%ld", i, (long)words[i] - (long)was[i]);
+        printf("\n");
+    }
     printf("t: frames preserved %d\n", !ours || (before > 0 && after + 4 >= before));
     printf("t: done\n");
     for (;;) pause();
