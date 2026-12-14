@@ -39,14 +39,20 @@ chosen it is recorded here, with how it was obtained.
                  masked part of a wrapper alone), INTR_OFF_MAX_OF B n
                  and chain_bounded_of are for any `Build`, and
                  INTR_OFF_MAX n is Build.checked's, the kernel's.
-                 The pass (scheduler/whole4_pass.lean,
-                 checked_pass_bounded; scheduler/INVARIANTS.md, "The
-                 scheduler is bounded", has the expression and its
-                 terms): on n <= NCPU CPUs, in steps of the CPUs awaited
-                 plus the checker's source steps charged to them,
-                 SCHED_MAX_C n = DRAIN_BATCH * (60 + 93 n) + 472 + 558
-                 n, 9 616 at n = 4 (4 908 in model steps alone; 25
-                 more since the pick's limit, Linear PEB-726). Nothing
+                 The pass (scheduler/whole4_jh.lean,
+                 joint_checked_pass_bounded, of the loop with m lenders
+                 beside it; whole4_pass.lean, checked_pass_bounded, of
+                 the loop alone; scheduler/INVARIANTS.md, "The scheduler
+                 is bounded", has the expressions and their terms): on n
+                 <= NCPU CPUs, in steps of the parties awaited plus the
+                 checker's source steps charged to them, SCHED_MAX_CL n
+                 m = DRAIN_BATCH * (44 + 109 (n + m)) + 376 + 654 (n +
+                 m), and the kernel's pass is SCHED_MAX_CL n n, 20 264
+                 at n = 4. Of the loop alone, SCHED_MAX_C n =
+                 DRAIN_BATCH * (60 + 93 n) + 472 + 558 n, 9 616 at n = 4
+                 (4 908 in model steps alone; 25 more since the pick's
+                 limit, Linear PEB-726).
+                 Nothing
                  is assumed of what the pass's CPU holds: the checker
                  panics where a run-queue-class lock is taken over more
                  than RQ_UNDER = 1 core lock by a masked caller, as
@@ -80,25 +86,31 @@ chosen it is recorded here, with how it was obtained.
                  functions and slot_arena_free are reached from
                  user_fault and from proc_return_to_user only after
                  their intr_set(true).
-                 THAT WAS WITH LENDING OFF. Since the lending switch
-                 (Linear PEB-1099, 2026-12-04) every blocker on an
-                 adaptive lock calls sched_requeue_lent
-                 (lend_changed, sched_relevel). A Build's sched.core
-                 is the cost of a tenure to those behind it, at least
-                 CORE = 53; with lenders a masked CPU can also wait
-                 behind a requeue's tenure, 69 by its own count
-                 (63 until PEB-1099's S6 put the count of loans
-                 taken back in the section),
-                 taken masked since PEB-1099's S6 (lender_prims.h,
-                 below). That the lender's steps keep the pass's
+                 THE KERNEL LENDS (Linear PEB-1099, 2026-12-04): every
+                 blocker on an adaptive lock calls sched_requeue_lent
+                 (lend_changed, sched_relevel), masked since PEB-1099's
+                 S6 (lender_prims.h, below). A Build's sched.core is the
+                 cost of a tenure to those behind it, at least CORE =
+                 53; with lenders a masked CPU can also wait behind a
+                 requeue's tenure, 69 by its own count (63 until
+                 PEB-1099's S6 put the count of loans taken back in the
+                 section). That the lender's steps keep the pass's
                  ranking is proved in symbolic constants
                  (scheduler/whole4_jl.lean, joint_pass_bounded;
                  PEB-1165; the switch was made without it, on the
-                 owner's word); the kernel's instance and its
-                 numbers are not landed. So SCHED_MAX_C as a
-                 number, and INTR_OFF_MAX
-                 with it, are of the kernel before the switch; the
-                 definition does not change.
+                 owner's word), and since 2026-12-14 the kernel's
+                 instance and its numbers are landed (whole4_jh.lean;
+                 intr_off_max.lean, Build.checked: sched.core = 69 and
+                 lenders n = n, so n + n parties at a run-queue lock).
+                 THE COUNT IS TWO-FOLD: a CPU is a party once for its
+                 pass and once for its lender though it is never both at
+                 once, so the pass's term is about twice what the kernel
+                 can do (the owner, 2026-12-14: taken as it is; the
+                 tighter count is Linear PEB-1188). From the switch
+                 until that day SCHED_MAX_C as a number, and
+                 INTR_OFF_MAX with it, were of the kernel before the
+                 switch; Build.alone keeps them (intr_off_max_alone_4,
+                 pass_alone).
                  Trusted for the checker's terms: the returning C paths
                  in concurrency/lockorder.c and corelock_prims.h have
                  the operations in concurrency/lockorder_cost.lean; the
@@ -131,19 +143,23 @@ chosen it is recorded here, with how it was obtained.
                  R: a count by reading, "Masked stretches with no
                  model" below; O: owed, read off a model, no
                  theorem):
-                   PASS_MAX n = SCHED_MAX_C n + FPU_SYNC_MAX, T
-                   (scheduler/whole4_pass.lean, checked_pass_bounded, of
-                   the loop the kernel runs; hal/fpu_masked.lean),
-                   SCHED_MAX_C n = DRAIN_BATCH * (96 + 93 n) + 663 + 558
-                   n: the pass's drain takes at most DRAIN_BATCH = 16
-                   threads off its wake list (proposed, X12b;
-                   scheduler/wakelist.h) and leaves the rest for the
-                   next pass; each of its DRAIN_BATCH + 6 queue
-                   operations is an admission (90) and at most n tenures
-                   of 93, the loop's own 53 and the checker's record and
-                   drop, 40; for any build, PASS_MAX_OF B n =
-                   SCHED_MAX_OF B.sched n + FPU_SYNC_MAX (pass_of;
-                   whole4_live.lean, pass_bounded)
+                   PASS_MAX n = SCHED_MAX_CL n n + FPU_SYNC_MAX, T
+                   (scheduler/whole4_jh.lean,
+                   joint_checked_pass_bounded, of the loop the kernel
+                   runs and its lenders; hal/fpu_masked.lean),
+                   SCHED_MAX_CL n m = DRAIN_BATCH * (44 + 109 (n + m)) +
+                   376 + 654 (n + m): the pass's drain takes at most
+                   DRAIN_BATCH = 16 threads off its wake list (proposed,
+                   X12b; scheduler/wakelist.h) and leaves the rest for
+                   the next pass; each of its DRAIN_BATCH + 6 queue
+                   operations is an admission (54) and within n + m
+                   tenures of 109, a requeue's 69 (the longest section
+                   of any party) and the checker's record and drop, 40;
+                   for any build, PASS_MAX_OF B n = SCHED_MAX_OF B.sched
+                   (n + B.lenders n) + FPU_SYNC_MAX (pass_of, given
+                   LENDER_TENURE_MAX <= B.sched.core; whole4_jl.lean,
+                   joint_pass_bounded; of the loop alone, pass_alone and
+                   whole4_pass.lean, checked_pass_bounded)
                    heads: an interrupt, ENTRY_ASM_MAX (64, T:
                    hal/entry.lean) + DISPATCH_MAX (7, R) and the
                    dispatch's wrapper (13, R: lockorder_cost.lean,
@@ -157,12 +173,15 @@ chosen it is recorded here, with how it was obtained.
                    the plain callers (the idle loop, the yields and
                    blocks, preempt_enable, the handoff's block),
                    ENDS_MAX (13, T); make_runnable_here,
-                   MAKE_RUNNABLE_MAX (10, T) + WORK_OF K n (T:
-                   scheduler/whole4_live.lean, work_bounded: one enqueue
-                   of the loop the kernel runs with the build's charges,
-                   9 + adm + LKE, 458 at n = 4 in the default build and
-                   208 with no checker; it was loop_irq3's WORK n, of
-                   the enqueue before) + PREEMPT_ENABLE_MAX (13, T); a
+                   MAKE_RUNNABLE_MAX (10, T) + WORK_OF K (n + lenders)
+                   (T: scheduler/whole4_jl.lean, joint_work_bounded, and
+                   whole4_jh.lean, joint_checked_work_bounded: one
+                   enqueue of the loop the kernel runs with the build's
+                   charges and its lenders among those awaited, 9 + adm
+                   + LKE, 906 at n = 4 in the kernel's build, 422 of the
+                   loop alone and 208 with no checker; it was
+                   loop_irq3's WORK n, of the enqueue before) +
+                   PREEMPT_ENABLE_MAX (13, T); a
                    callout's segment, CALLOUT_SEG_MAX n +
                    PREEMPT_ENABLE_MAX; sleep_ticks, that and
                    SLEEP_TICKS_MAX (10, T); thread_exit, EXIT_MAX (12,
@@ -241,7 +260,15 @@ chosen it is recorded here, with how it was obtained.
                    copy's, and the initiator's own run of the eviction's
                    handler; where its caller is masked it is a callee
                    counted in place since L2: its 9 are in
-                   USER_RETURN_MAX's 122)
+                   USER_RETURN_MAX's 122); a
+                   lender's requeue, LEND_BRACKET_MAX (26, R: the
+                   bracket's two ends, lender_prims.h) + LEND_CALL_MAX_C
+                   n n (T: scheduler/whole4_jh.lean,
+                   lender_checked_call_bounded, the call from its entry
+                   to its return: the lent admission, the wait behind
+                   the tenures of the n + n - 1 other parties, the
+                   requeue's section, the record and the drop; 1 126 at
+                   n = 4), the longest of these at n = 4, 1 152
                  Proved of the expression: the sum of the links'
                  constants along every such chain is at most it
                  (chain_bounded), arithmetic. Trusted: that the
@@ -278,15 +305,20 @@ chosen it is recorded here, with how it was obtained.
                  dispatch pair and the checker's counts) are as
                  counted before, a callee one step where their lines
                  say so, and are to be re-derived: PEB-1128.
-                 At n = 4 the expression is 11 138 steps
+                 At n = 4 the expression is 21 786 steps
                  (intr_off_max_4): the head 1 293 (sleep_ticks and a
                  callout segment of 1 270: the wrapper's admission, 94,
                  four tenures of the callout lock, each at most 293, and
-                 the four steps to the ticket), the pass 9 622 (sixteen
-                 trips of the drain at 432, and 2 710), the tail 223
-                 (pass_max_4, head_max_4, tail_max_is). Before the
-                 pick's limit (PEB-726) it was 11 113; before PEB-1129
-                 it was 12 012. Until L2 (2026-11-28) the figure here
+                 the four steps to the ticket), the pass 20 270 (sixteen
+                 trips of the drain at 916, and 5 614), the tail 223
+                 (pass_max_4, head_max_4, tail_max_is); the longest
+                 stretch with no pass is the lender's, 1 152
+                 (alone_max_4). Of the loop alone it is 11 138, the pass
+                 9 622 (sixteen trips at 432, and 2 710;
+                 intr_off_max_alone_4, pass_max_alone_4): the figure
+                 stated here until 2026-12-14. Before the pick's limit
+                 (PEB-726) that was 11 113; before PEB-1129 it was
+                 12 012. Until L2 (2026-11-28) the figure here
                  was 6 924, of the enqueue before 2026-11-16 and of no
                  checker.
                  Before X12b it was 260 915, the pass 259 745 of it, a
@@ -296,8 +328,9 @@ chosen it is recorded here, with how it was obtained.
                  591, the head 16 079 715 of it: the callout lock's wait
                  behind kicks, n * KICK_ROUNDS_MAX * (n - 1) *
                  SLEEPQ_TENURE_MAX n. The largest term is the pass, and
-                 of it the drain's batch, DRAIN_BATCH * (96 + 93 n): 7
-                 488 at n = 4. No term grows with THREADS_MAX since X12b
+                 of it the drain's batch, DRAIN_BATCH * (44 + 109 (n +
+                 n)): 14 656 at n = 4. No term grows with THREADS_MAX
+                 since X12b
                  (the drain in batches) or with CALLOUTS_MAX since X12c.
   STUB_MAX       167 model steps of the stub's own CPU
                  (hal/stub_max.lean, stubs_bounded): the largest of
@@ -589,10 +622,14 @@ chosen it is recorded here, with how it was obtained.
                  runs (scheduler/whole4_live.lean,
                  whole4_pass.lean; G8p, 2026-11-28): SCHED_MAX n =
                  DRAIN_BATCH * (6 + 53 n) + 123 + 318 n with no
-                 checker (schedule_bounded), and SCHED_MAX_C n =
-                 DRAIN_BATCH * (96 + 93 n) + 663 + 558 n in the
-                 default build (checked_pass_bounded; INTR_OFF_MAX
-                 above). Of the loop before, whose enqueue the
+                 checker (schedule_bounded), SCHED_MAX_C n =
+                 DRAIN_BATCH * (60 + 93 n) + 472 + 558 n with the
+                 checker (checked_pass_bounded), and SCHED_MAX_CL n
+                 n = DRAIN_BATCH * (44 + 109 (n + n)) + 376 + 654
+                 (n + n) with the checker and the kernel's lenders
+                 (whole4_jh.lean, joint_checked_pass_bounded;
+                 INTR_OFF_MAX above). Of the loop before, whose
+                 enqueue the
                  kernel no longer calls: DRAIN_BATCH * (41 + 53 n)
                  + 428 + 318 n (scheduler/whole3_live.lean;
                  THREADS_MAX * (40 + 53 n) + 419 + 318 n until
@@ -772,6 +809,17 @@ it. A stretch not listed has a model and a theorem (above).
     the CPU, preempt_disable, the fetch-and-add;
     time/callout.lean has them, pcs 91 to 94; the spin that
     follows is in callout_wait.lean's theorem).   CALLOUT_ENTER_MAX
+  the lender's bracket around its requeue (scheduler/
+    lender_prims.h: lender_enter, lender_leave; hal/intr.h's
+    intr_disable and intr_set), read 2026-12-14 from
+    build/kernel.elf's sched_relevel, where lender_requeue is
+    inlined: twelve instructions from intr_disable's cli to the
+    call of sched_requeue_lent (the return, the CPU's word's
+    address, its test, its store, the argument) and fourteen
+    from that call's return to intr_set's sti (the word's test
+    and its clearing, the flag, the call and its test). The
+    two panics' arms do not return. The call between is a
+    theorem (scheduler/whole4_jh.lean).           LEND_BRACKET_MAX
   the reschedule and spurious handlers, the stubs' trusted
     bodies.                                       STUB_MAX, above
   ctx_switch, FXSAVE and FXRSTOR, wrmsr, the EOI, space_switch,
@@ -4343,8 +4391,13 @@ establishes is taken as an axiom by everything that runs after it.
     scheduler/INVARIANTS.md), the record and the drop
     (recordPath, which has no loop; QUEUE_DROP_MAX, by rq_drop,
     the run-queue lock being the newest entry at a lender's depth
-    too). It is in no figure of INTR_OFF_MAX yet: the figure is
-    owed again with PEB-1165. The lender's two sleep-queue drops
+    too). It is a stretch with no pass in INTR_OFF_MAX since 2026-12-14
+    (Linear PEB-1165; hal/intr_off_max.lean, Alone.lend and lend_call):
+    LEND_BRACKET_MAX + LEND_CALL_MAX_C n n, 26 + 1 126 at n = 4, the
+    call a theorem (scheduler/whole4_jh.lean,
+    lender_checked_call_bounded) and the bracket a count by reading
+    ("Masked stretches with no model", above). The lender's two
+    sleep-queue drops
     after it are unmasked and in no bound. What reaches
     the allowance since the lending switch: every block on an
     adaptive lock (turnstile_block's lend_walk, one chain lock at

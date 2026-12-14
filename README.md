@@ -1055,10 +1055,11 @@ Map of the source tree:
                          (pass_bounded) and with none
                          (schedule_bounded); one enqueue outside
                          a pass (work_bounded)
-      whole4_pass.lean   the whole checked pass: SCHED_MAX of the
-                         running text (checked_pass_bounded), 9 616
-                         at four CPUs; what it needs of the locks held
-                         the checker asserts
+      whole4_pass.lean   the whole checked pass of the loop alone:
+                         SCHED_MAX of the running text
+                         (checked_pass_bounded), 9 616 at four
+                         CPUs; what it needs of the locks held the
+                         checker asserts
       whole4_fair.lean   the pass's ranking as a Ranked; the
                          drain's and a tenure's bounds; someone is
                          always waited on, so the pass under a
@@ -1080,6 +1081,12 @@ Map of the source tree:
                          (PEB-1201): a level lent at some instant
                          of the scan, or the base (joint_limit,
                          joint_limit_base, joint_limit_covers)
+      whole4_jh.lean     the kernel's figures with lenders beside
+                         the loop (PEB-1165): the checked pass,
+                         the enqueue outside a pass and a
+                         lender's call, the checker's steps
+                         witnessed at a lender's too; 20 264 at
+                         four CPUs and four lenders
       root_live4.lean    the root liveness guarantee of this loop,
                          by the level the running thread yields to
                          (claim_bounded, pick_best, pick_within,
@@ -2703,15 +2710,22 @@ Interrupt latency. INTR_OFF_MAX's chain theorem
 thread_exit's push is an exchange, exit_losses struck). Since
 2026-11-28 (PLAN.md, G8p, Part 2) it is of the text the kernel runs
 in the build the kernel is: the pass is the loop's whose enqueue
-reads a thread's level under the queue's lock
-(scheduler/whole4_pass.lean), and the default build's lock-order
-checker is counted in every link where its wrappers run masked. The
-figure at four CPUs is 11 138 steps (`intr_off_max_4`; 11 113 before
-the pick's limit, Linear PEB-726, and down from
-12 012 after PEB-1129 made the lock-order checker's class lookup and
-mixed check constant-time and removed `LOCKORDER_CHECK=0`), its largest
-term the pass (9 622, `pass_max_4`), whose drain is a batch of
-DRAIN_BATCH = 16: no term has THREADS_MAX or ADAPTIVE_NCLASS. The 6 924 this
+reads a thread's level under the queue's lock, with the lenders
+the kernel has beside it since the lending switch
+(scheduler/whole4_jh.lean; Linear PEB-1165, 2026-12-14), and the
+default build's lock-order checker is counted in every link where
+its wrappers run masked. The figure at four CPUs is 21 786 steps
+(`intr_off_max_4`), its largest term the pass (20 270,
+`pass_max_4`), whose drain is a batch of DRAIN_BATCH = 16: no term
+has THREADS_MAX or ADAPTIVE_NCLASS. The pass's term is an over-count
+of about two: it counts a lender for every CPU as one more party at
+a run-queue lock, each CPU once in its pass and once lending though
+it is never both (the tighter count is Linear PEB-1188). Of the
+loop alone, a kernel that does not lend, the figure is 11 138
+(`intr_off_max_alone_4`; 11 113 before the pick's limit, Linear
+PEB-726, and down from 12 012 after PEB-1129 made the lock-order
+checker's class lookup and mixed check constant-time and removed
+`LOCKORDER_CHECK=0`), the pass 9 622 of it. The 6 924 this
 note carried was of the enqueue before 2026-11-16 and of no checker.
 The scheduler's liveness family is of the same loop since that day
 (G8p's L3), but for starvation freedom among peers and the wake

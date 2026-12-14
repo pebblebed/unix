@@ -6,6 +6,7 @@ import arch.x86_64.hal.entry
 import concurrency.xcall2_masked
 import concurrency.lockorder_cost
 import scheduler.whole4_pass
+import scheduler.whole4_jh
 import time.callout_wait_c
 import vm.space_switch_masked
 
@@ -37,14 +38,39 @@ paths).
 
 What a build charges is a parameter, `Build`: the scheduler's
 `Costs` (its `core`, the cost of a tenure to those behind it, at
-least CORE: the lending switch changes an instance, not a
-definition), the callout lock's admission and its record and drop,
-the two entry wrappers, and the longest masked part of a wrapper
-alone. `INTR_OFF_MAX_OF B n` and `chain_bounded_of` are for any
-`Build`; `INTR_OFF_MAX n` is the kernel's (`Build.checked`), with the
-permanent lock-order checker (owner decision, 2026-11-28; PEB-1129
-removed `LOCKORDER_CHECK=0` and made `core_class` and `mixed_check`
-constant-time).
+least CORE), the lenders beside the loop at a run-queue lock and
+their call's costs and bracket, the callout lock's admission and its
+record and drop, the two entry wrappers, and the longest masked part
+of a wrapper alone. `INTR_OFF_MAX_OF B n` and `chain_bounded_of` are
+for any `Build`; `INTR_OFF_MAX n` is the kernel's (`Build.checked`),
+with the permanent lock-order checker (owner decision, 2026-11-28;
+PEB-1129 removed `LOCKORDER_CHECK=0` and made `core_class` and
+`mixed_check` constant-time) and with priority lending.
+
+## The kernel lends (Linear PEB-1165)
+
+Since the lending switch (PEB-1099, 2026-12-04) a thread that lends
+priority requeues the thread it lends to under that thread's
+run-queue lock, masked (scheduler/lender_prims.h), and a masked pass
+or enqueue can wait behind that tenure. From 2026-12-04 to
+2026-12-14 this module's figures were of the loop alone and were
+numbers of the kernel before the switch. Since 2026-12-14
+`Build.checked` is the lending kernel's:
+
+* its scheduler costs are scheduler/whole4_jh.lean's `CHECKED_L`, a
+  tenure's `core` the lender's 69 where the loop's is 53;
+* a run-queue lock has `n + lenders n` parties where it had `n`, and
+  the kernel is read at `lenders n = n`: each CPU once in its pass
+  and once lending, though it is never both. THE PASS'S AND THE
+  ENQUEUE'S TERMS ARE AN OVER-COUNT OF ABOUT TWO (the owner,
+  2026-12-14: taken as it is; the system with one party a CPU is
+  Linear PEB-1188);
+* the lender's own masked stretch is a new stretch with no pass,
+  `Alone.lend`: its bracket and its call.
+
+`Build.alone` is the build before: the loop alone, no lender. Its
+figure is kept as a theorem (`intr_off_max_alone_4`) for comparison
+and is a bound on nothing the kernel runs.
 
 The scope and the unit, as the owner ruled (2026-11-15): from a
 CPU's first unmask after boot; panic and halt excepted (they never
@@ -61,7 +87,8 @@ one of two shapes (`Shape`):
   between (`Alone`: the system call's entry, a ring-3 fault to its
   unmask, the cross-call's push window and poll, fpu_sync,
   thread_self, the short masks, the lock-order check, user_enter,
-  the address-space switch where its caller is not masked);
+  the address-space switch where its caller is not masked, a
+  lender's requeue);
 * `through h t`: a head (`Head`), from the mask to the scheduler's
   entry; a pass; and a tail (`Tail`), from the pass's return in the
   thread switched to, to its unmask. A head whose pass is not taken
@@ -154,16 +181,13 @@ X11d left two masked loops as hypotheses of the theorem by name
   `chain_bounded_but_exit`) are deleted: `chain_bounded` is the one
   statement.
 
-Not in the theorem at all: a stretch that never unmasks (panic, the
-stop stub, boot.S's halt); boot, before a CPU's first unmask; and
-the one stretch that waits on a device, the message for an
-unexpected vector (hal/trap.c: a printk, masked, behind the console
-lock and the UART), which no constant here bounds: that no vector
-arrives but those with handlers is a line of arch/x86_64/
-INVARIANTS.md.
+Not in the theorem at all: a stretch that never unmasks (panic, an
+unexpected vector's among them since Linear PEB-1172, hal/trap.c;
+the stop stub; boot.S's halt); and boot, before a CPU's first
+unmask.
 
-The pass's theorem is of at most NCPU = 4 CPUs (whole4_live.lean);
-the definition is written for any `n`.
+The pass's theorem is of at most NCPU = 4 CPUs (whole4_live.lean,
+whole4_jl.lean); the definition is written for any `n`.
 -/
 
 set_option warningAsError true
@@ -176,6 +200,7 @@ open Model
 Proved, in their own modules: `Arch.Stub.STUB_MAX`,
 `Concurrency.XCall2.XCALL_STUB_MAX`, `XCALL_PUSH_MAX`,
 `XCALL_POLL_MAX`, `Scheduler.Whole4.SCHED_MAX_OF`, `WORK_OF`,
+`LEND_CALL_MAX_OF`,
 `Arch.FpuDefer.FPU_SYNC_MAX`, `THREAD_SELF_MAX`,
 `Time.Callout.CALLOUT_SECTION_MAX`, `CALLOUT_WAIT_OF`,
 `Arch.Masked.ENDS_MAX` and its
@@ -236,6 +261,19 @@ of them (hal/uaccess_table.lean, `image_sites`), a trip three
 instructions (hal/uaccess_fixup.lean has the program; read). -/
 def UACCESS_FIX_MAX : Nat := 12
 
+/-- The lender's bracket around its requeue (scheduler/lender_prims.h,
+`lender_requeue`, inlined in the emitted `sched_relevel`), masked,
+without the call it brackets: from `intr_disable`'s `cli` to the call
+of `sched_requeue_lent`, 12 instructions (the helper's `cli`, `pop`,
+`ret`; the flag kept, this CPU's ccb, the test of its lender word,
+its store, the argument, the call), and from that call's return to
+`intr_set`'s `sti`, 14 (the answer kept, the ccb, the test, the
+store, the flag, the call; the helper's `push`, `mov`, `test`, `je`,
+`sti`). Read from build/kernel.elf's disassembly, 2026-12-05 and
+again 2026-12-14: trusted C in no listing, so a count by reading, an
+axiom line of arch/x86_64/INVARIANTS.md. -/
+def LEND_BRACKET_MAX : Nat := 26
+
 /-- The most core locks a CPU holds (concurrency/lockorder.c). -/
 abbrev CORE_DEPTH : Nat := Concurrency.LockOrder.CORE_DEPTH
 
@@ -246,6 +284,14 @@ structure Build where
   /-- A pass's and an enqueue's charges, and a tenure's cost to those
   behind it (scheduler/whole4_live.lean). -/
   sched : Scheduler.Whole4.Costs
+  /-- The lenders beside `n` CPUs at a run-queue lock: none in a
+  build that does not lend. -/
+  lenders : Nat → Nat
+  /-- A lender's own call's costs: its admission is the lent one's
+  (scheduler/whole4_jh.lean). -/
+  lend : Scheduler.Whole4.Costs
+  /-- The masked bracket around a lender's call. -/
+  lendBracket : Nat
   /-- The callout lock's admission, wrapper entry to the ticket. -/
   calloutAdm : Nat
   /-- The record and the drop in each tenure of a callout lock. -/
@@ -259,15 +305,30 @@ structure Build where
   wrapper : Nat
 
 open Concurrency.LockOrder in
-/-- The kernel's build (permanent lock-order checker; PEB-1129):
+/-- The build before the lending switch, kept for comparison: the
+loop alone (permanent lock-order checker; PEB-1129),
 concurrency/lockorder_cost.lean's counts. A callout lock's drop is the
 newest entry's (the segment is masked and takes no other lock; by
 reading). -/
-def Build.checked : Build :=
-  { sched := Scheduler.Whole4.CHECKED, calloutAdm := ADMISSION_CALLOUT,
+def Build.alone : Build :=
+  { sched := Scheduler.Whole4.CHECKED, lenders := fun _ => 0,
+    lend := Scheduler.Whole4.CHECKED, lendBracket := 0,
+    calloutAdm := ADMISSION_CALLOUT,
     callout := ⟨recordPath.length, dropCost 1 0⟩, dispatch := dispatchWrapIn.length,
     dispatchBack := dispatchWrapBack.length, userReturn := userReturnWrap.length,
     wrapper := WRAPPER_MASKED_MAX }
+
+/-- The kernel's build: the same checker, and priority lending
+(Linear PEB-1099, PEB-1165). A tenure of a run-queue lock is the
+lender's requeue's, and beside `n` CPUs are `n` lenders: a CPU is in
+its pass or lending and never both, and is counted as both. -/
+def Build.checked : Build :=
+  { Build.alone with
+    sched := Scheduler.Whole4.CHECKED_L, lenders := fun n => n,
+    lend := Scheduler.Whole4.LEND_K, lendBracket := LEND_BRACKET_MAX }
+
+/-- The parties at a run-queue lock: the CPUs and the lenders. -/
+def Build.parties (B : Build) (n : Nat) : Nat := n + B.lenders n
 
 /-- A masked part of the lock-order check in a caller that is not
 masked, in the default build: the order check over a full record, the
@@ -286,10 +347,22 @@ def SHORT_MAX : Nat := 9
 def STUB_ANY_MAX (n : Nat) : Nat := max Arch.Stub.STUB_MAX (Concurrency.XCall2.XCALL_STUB_MAX n)
 
 /-- A pass: `schedule` to `sched_finish`'s return in the thread
-switched to, with what the build charges its steps and with
-fpu_sync's body where the pass's program has one step for it. -/
+switched to, with what the build charges its steps, behind every
+party at a run-queue lock, and with fpu_sync's body where the pass's
+program has one step for it. -/
 def PASS_MAX_OF (B : Build) (n : Nat) : Nat :=
-  Scheduler.Whole4.SCHED_MAX_OF B.sched n + Arch.FpuDefer.FPU_SYNC_MAX
+  Scheduler.Whole4.SCHED_MAX_OF B.sched (B.parties n) + Arch.FpuDefer.FPU_SYNC_MAX
+
+/-- A lender's requeue, mask to unmask: its bracket and its call
+(scheduler/whole4_jq.lean, `LEND_CALL_MAX_OF`: its way to the lock,
+its lent admission, the tenures of every other party, its own, its
+way back). The model's call begins at relevel's choice of a thread
+and moves a lending count before the requeue, which the kernel does
+before the mask: the term is of more than the masked text has. No
+stretch in a build with no lender. -/
+def LEND_MAX_OF (B : Build) (n : Nat) : Nat :=
+  if B.lenders n = 0 then 0
+  else B.lendBracket + Scheduler.Whole4.LEND_CALL_MAX_OF B.lend (B.parties n)
 
 /-! ### The callout lock -/
 
@@ -334,6 +407,7 @@ inductive Tail where
 /-- Masked and unmasked with no pass between. -/
 inductive Alone where
   | sysentry | userfault | push | poll | fpu | self | short | lockorder | userenter | switch
+  | lend
   deriving DecidableEq
 
 def Head.cost (B : Build) (n : Nat) : Head → Nat
@@ -343,8 +417,8 @@ def Head.cost (B : Build) (n : Nat) : Head → Nat
       (UACCESS_FIX_MAX + USER_FAULT_MAX) + Arch.Masked.IRQ_EXIT_MAX
   | .sysexit => SYSCALL_EDGE_MAX + Arch.Masked.IRQ_EXIT_MAX
   | .plain => Arch.Masked.ENDS_MAX
-  | .runnable => Arch.Masked.MAKE_RUNNABLE_MAX + Scheduler.Whole4.WORK_OF B.sched n +
-      Arch.Masked.PREEMPT_ENABLE_MAX
+  | .runnable => Arch.Masked.MAKE_RUNNABLE_MAX +
+      Scheduler.Whole4.WORK_OF B.sched (B.parties n) + Arch.Masked.PREEMPT_ENABLE_MAX
   | .callout => CALLOUT_SEG_OF B n + Arch.Masked.PREEMPT_ENABLE_MAX
   | .sleep => Arch.Masked.SLEEP_TICKS_MAX + CALLOUT_SEG_OF B n +
       Arch.Masked.PREEMPT_ENABLE_MAX
@@ -371,12 +445,14 @@ def Alone.cost (B : Build) (n : Nat) : Alone → Nat
   | .lockorder => B.wrapper
   | .userenter => SYSCALL_EDGE_MAX + (USER_RETURN_MAX + B.userReturn) + ENTRY_ASM_MAX
   | .switch => VM.Switch.SPACE_SWITCH_MAX
+  | .lend => LEND_MAX_OF B n
 
 def Head.all : List Head :=
   [.interrupt, .fault, .sysexit, .plain, .runnable, .callout, .sleep, .exit]
 def Tail.all : List Tail := [.interrupt, .syscall, .plain, .start]
 def Alone.all : List Alone :=
-  [.sysentry, .userfault, .push, .poll, .fpu, .self, .short, .lockorder, .userenter, .switch]
+  [.sysentry, .userfault, .push, .poll, .fpu, .self, .short, .lockorder, .userenter, .switch,
+    .lend]
 
 theorem Head.mem_all (h : Head) : h ∈ Head.all := by cases h <;> decide
 theorem Tail.mem_all (t : Tail) : t ∈ Tail.all := by cases t <;> decide
@@ -418,7 +494,7 @@ longest head, a pass and the longest tail. -/
 def INTR_OFF_MAX_OF (B : Build) (n : Nat) : Nat :=
   max (ALONE_MAX_OF B n) (HEAD_MAX_OF B n + PASS_MAX_OF B n + TAIL_MAX_OF B)
 
-/-- The default build's terms. -/
+/-- The kernel's build's terms. -/
 def PASS_MAX (n : Nat) : Nat := PASS_MAX_OF Build.checked n
 def CALLOUT_SEG_MAX (n : Nat) : Nat := CALLOUT_SEG_OF Build.checked n
 def HEAD_MAX (n : Nat) : Nat := HEAD_MAX_OF Build.checked n
@@ -427,10 +503,10 @@ def ALONE_MAX (n : Nat) : Nat := ALONE_MAX_OF Build.checked n
 
 /-- **INTR_OFF_MAX**: the longest a CPU runs masked, from its first
 unmask after boot, panic and halt excepted, in model steps of the
-CPU and of the CPUs it waits on and the lock-order checker's source
-steps charged to them, on `n` CPUs, of the text the kernel runs: the
-longest stretch with no pass, or the longest head, a pass and the
-longest tail. -/
+CPU and of the CPUs and lenders it waits on and the lock-order
+checker's source steps charged to them, on `n` CPUs, of the text the
+kernel runs, lending included: the longest stretch with no pass, or
+the longest head, a pass and the longest tail. -/
 def INTR_OFF_MAX (n : Nat) : Nat := INTR_OFF_MAX_OF Build.checked n
 
 theorem intr_off_max_def (n : Nat) :
@@ -463,27 +539,42 @@ theorem chain_bounded (n : Nat) (c : Shape) : c.cost Build.checked n ≤ INTR_OF
   chain_bounded_of Build.checked n c
 
 /-- The figure at four CPUs, in model steps and the checker's source
-steps: the pass is 9 622 of it, sixteen trips of the drain, the
-pick's limit (25 of it since Linear PEB-726) and the pick with the constant-time checker inside each queue operation and
-inside every tenure waited behind (`pass_max_4`); the head 1 293,
+steps: the pass is 20 270 of it, sixteen trips of the drain, the
+pick's limit (25 of it since Linear PEB-726) and the pick with the
+constant-time checker inside each queue operation and inside every
+tenure waited behind, of eight parties, four CPUs and four lenders,
+at a tenure of the lender's 69 (`pass_max_4`); the head 1 293,
 sleep_ticks behind four tenures of a callout lock, its admission 94 of
 that (`head_max_4`); the tail 223, the system call's, 122 of it the
-return to ring 3 with its callees counted. Before the pick's limit
-(PEB-726) this was 11 113. Before PEB-1129 (constant-
+return to ring 3 with its callees counted. The pass's term counts
+each CPU twice, once in its pass and once lending (Linear PEB-1165,
+the owner, 2026-12-14; the tighter count is PEB-1188). Of the loop
+alone, the figure stated from 2026-12-12 until then and a number of
+the kernel before the lending switch, it is 11 138
+(`intr_off_max_alone_4`). Before the pick's limit
+(PEB-726) that was 11 113. Before PEB-1129 (constant-
 time `core_class` and `mixed_check`) it was 12 012. Until L2
 (2026-11-28) the figure here was 6 924, of the enqueue before
 2026-11-16 and of no checker, and was not a bound on what the kernel
 ran. Before X12a (i) it was 16 339 591, the callout lock's wait behind
 kicks 16 079 715 of that; before X12c 309 183; before X12b 260 915. No
 term has the number of callouts, threads, or adaptive lock classes. -/
-theorem intr_off_max_4 : INTR_OFF_MAX 4 = 11138 := by decide +kernel
+theorem intr_off_max_4 : INTR_OFF_MAX 4 = 21786 := by decide +kernel
 
 /-- Its terms at four CPUs: the pass, the largest; the head; the
-tail. -/
-theorem pass_max_4 : PASS_MAX 4 = 9622 := by decide +kernel
+tail; the longest stretch with no pass, the lender's requeue (its
+bracket, 26, and its call, 1 126). -/
+theorem pass_max_4 : PASS_MAX 4 = 20270 := by decide +kernel
 theorem head_max_4 : HEAD_MAX 4 = 1293 := by decide +kernel
 theorem tail_max_is : TAIL_MAX = 223 := by decide +kernel
+theorem alone_max_4 : ALONE_MAX 4 = 1152 := by decide +kernel
+theorem lend_max_4 : (Alone.lend).cost Build.checked 4 = 1152 := by decide +kernel
 theorem exit_max_is : (Head.exit).cost Build.checked 4 = 12 := by decide +kernel
+
+/-- The loop alone at four CPUs: the figures before the lending
+switch's were committed. Bounds on nothing the kernel runs. -/
+theorem intr_off_max_alone_4 : INTR_OFF_MAX_OF Build.alone 4 = 11138 := by decide +kernel
+theorem pass_max_alone_4 : PASS_MAX_OF Build.alone 4 = 9622 := by decide +kernel
 
 /-! ## The links, each with its theorem
 
@@ -491,51 +582,103 @@ The constants above that are theorems elsewhere, restated or
 exported here so that this module fails to build if one is renamed
 or its constant changes. -/
 
-/-- The pass (X10's row 15) in the default build:
-scheduler/whole4_pass.lean's `checked_pass_bounded`, of the loop the
-kernel runs, in steps of the CPUs awaited and the checker's source
-steps at them, for at most NCPU CPUs. Nothing is assumed of what the
-CPU holds: the checker panics where the count needs it shallow. -/
-theorem pass {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
+/-- The pass (X10's row 15) in the kernel's build:
+scheduler/whole4_jh.lean's `joint_checked_pass_bounded`, of the loop
+the kernel runs with `n` lenders beside its `n` CPUs, in steps of
+the CPUs and lenders awaited and the checker's source steps at them,
+for at most NCPU CPUs. Nothing is assumed of what the CPU holds: the
+checker panics where the count needs it shallow. -/
+theorem pass {n : Nat} {x : Scheduler.Whole4.Joint n n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (d : Fin n) (hr : Scheduler.Whole4.JReach x) (hp : (x.p.cpu d).pc = 83)
+    {σ : List ((Fin n ⊕ Fin n) × Nat)} {base extra : Nat}
+    (h : Scheduler.Whole4.JChecked (fun y => Scheduler.Whole4.inSched (y.p.cpu d).pc)
+      (Scheduler.Whole4.JAw d) x σ base extra) :
+    base + extra ≤ PASS_MAX n :=
+  Nat.le_trans (Scheduler.Whole4.joint_checked_pass_bounded hn d hr hp h) (Nat.le_add_right _ _)
+
+/-- The pass of the loop alone, in the build before the lending
+switch: scheduler/whole4_pass.lean's `checked_pass_bounded`. -/
+theorem pass_alone {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
     (hr : Reach Scheduler.Whole4.prog (init n) s)
     (hp : (s.cpu d).pc = 83) {σ : Trace n} {base extra : Nat}
     (h : Scheduler.Whole4.CheckedPass d s σ base extra) :
-    base + extra ≤ PASS_MAX n :=
+    base + extra ≤ PASS_MAX_OF Build.alone n :=
   Nat.le_trans (Scheduler.Whole4.checked_pass_bounded hn d hr hp h) (Nat.le_add_right _ _)
 
 /-- The pass for any build whose costs the ranking admits (a tenure
-at least CORE; the serve no longer than the yielding arm):
-whole4_live.lean's `pass_bounded`. With a lender in the tree `core`
-is the requeue's tenure and the instance changes; this statement does
-not. -/
-theorem pass_of (B : Build) (hK : B.sched.OK) {n : Nat} {s : Sys n}
-    (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n) (hr : Reach Scheduler.Whole4.prog (init n) s)
-    (hp : (s.cpu d).pc = 83) {σ : Trace n} {c : Nat}
-    (ha : Scheduler.Whole4.Charged B.sched (Scheduler.Whole4.InSched d) (Scheduler.Whole4.Aw d)
-      s σ c) : c ≤ PASS_MAX_OF B n :=
-  Nat.le_trans (Scheduler.Whole4.pass_bounded hK hn d hr hp ha) (Nat.le_add_right _ _)
+at least the lender's; the serve no longer than the yielding arm),
+with that build's lenders beside the loop: whole4_jl.lean's
+`joint_pass_bounded`. -/
+theorem pass_of (B : Build) (hK : B.sched.OK)
+    (hL : Scheduler.Whole4.LENDER_TENURE_MAX ≤ B.sched.core) {n : Nat}
+    {x : Scheduler.Whole4.Joint n (B.lenders n)} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
+    (hr : Scheduler.Whole4.JReach x) (hp : (x.p.cpu d).pc = 83)
+    {σ : List ((Fin n ⊕ Fin (B.lenders n)) × Nat)} {c : Nat}
+    (ha : Scheduler.Whole4.JCharged B.sched (fun y => Scheduler.Whole4.inSched (y.p.cpu d).pc)
+      (Scheduler.Whole4.JAw d) x σ c) : c ≤ PASS_MAX_OF B n :=
+  Nat.le_trans (Scheduler.Whole4.joint_pass_bounded B.sched hK hL hn d x hr hp σ c ha)
+    (Nat.le_add_right _ _)
 
-/-- The kernel's pass is an expression in `n` and DRAIN_BATCH:
-the cap on threads is not in it. -/
+/-- The kernel's pass is an expression in `n` and DRAIN_BATCH, of
+`n + n` parties: the cap on threads is not in it. -/
 theorem pass_eq (n : Nat) (hn : 0 < n) : PASS_MAX n =
-    Scheduler.WakeBatch.DRAIN_BATCH * (60 + 93 * n) + 472 + 558 * n +
+    Scheduler.WakeBatch.DRAIN_BATCH * (44 + 109 * (n + n)) + 376 + 654 * (n + n) +
       Arch.FpuDefer.FPU_SYNC_MAX := by
   unfold PASS_MAX PASS_MAX_OF
-  rw [show Scheduler.Whole4.SCHED_MAX_OF Build.checked.sched n = Scheduler.Whole4.SCHED_MAX_C n
-    from rfl, Scheduler.Whole4.sched_max_c_eq n hn]
+  rw [show Scheduler.Whole4.SCHED_MAX_OF Build.checked.sched (Build.checked.parties n) =
+    Scheduler.Whole4.SCHED_MAX_OF Scheduler.Whole4.CHECKED_L (n + n) from rfl,
+    Scheduler.Whole4.sched_max_cl_eq (n + n) (by omega)]
 
 /-- make_runnable_here's enqueue (the head `runnable`), for any build
-the ranking admits: whole4_live.lean's `work_bounded`, from the
-thread's assignment to past the preempt_enable after the release. -/
-theorem runnable_work (B : Build) (hK : B.sched.OK) {n : Nat} {s : Sys n} (d : Fin n)
-    (hr : Reach Scheduler.Whole4.prog (init n) s) (hp : (s.cpu d).pc = 34) {σ : Trace n} {c : Nat}
-    (ha : Scheduler.Whole4.Charged B.sched (Scheduler.Whole4.InWork d) (Scheduler.Whole4.AwW d)
-      s σ c) : c ≤ Scheduler.Whole4.WORK_OF B.sched n :=
-  Scheduler.Whole4.work_bounded hK d hr hp ha
+the ranking admits, with that build's lenders beside the loop:
+whole4_jl.lean's `joint_work_bounded`, from the thread's assignment
+to past the preempt_enable after the release. -/
+theorem runnable_work (B : Build) (hK : B.sched.OK)
+    (hL : Scheduler.Whole4.LENDER_TENURE_MAX ≤ B.sched.core) {n : Nat}
+    {x : Scheduler.Whole4.Joint n (B.lenders n)} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
+    (hr : Scheduler.Whole4.JReach x) (hp : (x.p.cpu d).pc = 34)
+    {σ : List ((Fin n ⊕ Fin (B.lenders n)) × Nat)} {c : Nat}
+    (ha : Scheduler.Whole4.JCharged B.sched (fun y => Scheduler.Whole4.inWork (y.p.cpu d).pc)
+      (Scheduler.Whole4.JAwW d) x σ c) :
+    c ≤ Scheduler.Whole4.WORK_OF B.sched (B.parties n) :=
+  Scheduler.Whole4.joint_work_bounded B.sched hK hL hn d x hr hp σ c ha
+
+/-- The same in the kernel's build, the checker's steps witnessed
+(scheduler/whole4_jh.lean, `joint_checked_work_bounded`). -/
+theorem runnable_work_checked {n : Nat} {x : Scheduler.Whole4.Joint n n}
+    (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n) (hr : Scheduler.Whole4.JReach x)
+    (hp : (x.p.cpu d).pc = 34) {σ : List ((Fin n ⊕ Fin n) × Nat)} {base extra : Nat}
+    (h : Scheduler.Whole4.JChecked (fun y => Scheduler.Whole4.inWork (y.p.cpu d).pc)
+      (Scheduler.Whole4.JAwW d) x σ base extra) :
+    base + extra ≤ Scheduler.Whole4.WORK_OF Build.checked.sched (Build.checked.parties n) :=
+  Scheduler.Whole4.joint_checked_work_bounded hn d hr hp h
+
+/-- A lender's requeue (the stretch `lend`) in the kernel's build:
+scheduler/whole4_jh.lean's `lender_checked_call_bounded`, the call
+from its entry to its return in steps of the lender and of those it
+waits on with the checker's source steps at them, its own lent
+admission among them; and the bracket's count beside it. -/
+theorem lend_call {n : Nat} {x : Scheduler.Whole4.Joint n n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (j : Fin n) (hr : Scheduler.Whole4.JReach x) (hp : (x.ag j).pc = 3)
+    {σ : List ((Fin n ⊕ Fin n) × Nat)} {base extra : Nat}
+    (h : Scheduler.Whole4.JChecked (fun y => Scheduler.Whole4.inCall (y.ag j))
+      (Scheduler.Whole4.LAw j) x σ base extra) :
+    LEND_BRACKET_MAX + (base + extra) ≤ (Alone.lend).cost Build.checked n := by
+  have h0 : n ≠ 0 := fun e => by subst e; exact j.elim0
+  have hb := Scheduler.Whole4.lender_checked_call_bounded hn j hr hp h
+  show _ ≤ LEND_MAX_OF Build.checked n
+  unfold LEND_MAX_OF
+  rw [ite_eq_right (show ¬ Build.checked.lenders n = 0 from h0)]
+  exact Nat.add_le_add_left hb _
+
+/-- The kernel's build's costs are ones the ranking admits, a
+lender's tenure within them. -/
+theorem checked_build_core :
+    Scheduler.Whole4.LENDER_TENURE_MAX ≤ Build.checked.sched.core := Nat.le_refl _
 
 /-- The kernel build's costs are ones the ranking admits. -/
 theorem checked_build_ok : Build.checked.sched.OK :=
-  Scheduler.Whole4.checked_ok
+  Scheduler.Whole4.checked_l_ok
 
 /-- The address-space switch's masked stretch, a stretch of its own
 where the switch is entered unmasked (the copy's, hal/user.c's
@@ -657,5 +800,8 @@ export Arch.Entry (user_path)
 
 /-- info: 'Arch.IntrOff.pass' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms pass
+
+/-- info: 'Arch.IntrOff.lend_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms lend_call
 
 end Arch.IntrOff

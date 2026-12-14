@@ -1574,7 +1574,9 @@ the lock's own words and locals) and its one check of the bodies,
     long a walker holds its chain locks in the kernel; it is of
     the listing's steps. The requeue's call alone has a bound
     beside the scheduler's loop (scheduler/whole4_jq.lean,
-    LEND_CALL_MAX_OF; PEB-1165); the weighted count that puts it
+    LEND_CALL_MAX_OF; PEB-1165; in the kernel's figures since
+    2026-12-14, whole4_jh.lean: 1 126 steps at four CPUs and four
+    lenders, checker counted); the weighted count that puts it
     and the look's loads into the section is owed, and no figure
     for it is written before its theorem.
   - The bound's size (PEB-1141): LEND_SECTION_MAX is exponential in

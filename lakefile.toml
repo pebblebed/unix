@@ -550,6 +550,7 @@ roots = [
   "scheduler.whole4_thm",
   "scheduler.whole4_limit",
   "scheduler.whole4_jm",
+  "scheduler.whole4_jh",
   "scheduler.whole4_live",
   "scheduler.whole4_fair",
   "scheduler.whole4_pass",

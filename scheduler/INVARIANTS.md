@@ -161,10 +161,9 @@ THEOREM OF THE TWO TOGETHER, at no more than NCPU = 4 CPUs, NWORK
 (whole4_lh.lean, queues_sound; the paragraphs below say how). What
 remains unproved of the two together: more than four CPUs (the
 kernel's MAX_CPUS is 8; PEB-1177); what the six do not say at an
-enqueue's release (below); the kernel's figures with a lender
-(PEB-1165); and the
-bounds and liveness theorems listed below as "of the loop alone",
-each with its issue.
+enqueue's release (below); and the bounds and liveness theorems listed
+below as "of the loop alone", each with its issue. (The kernel's figures
+with a lender are landed, 2026-12-14: PEB-1165, below.)
 The joint system is scheduler/whole4_la.lean (n CPUs of the loop,
 m lenders on the requeue's path, one store). Proved of it so far:
 a lender stays on that path (lpath_reach); and the queues' LOCKS
@@ -187,11 +186,20 @@ whole4_jw.lean's lender_call_bounded, and that a pass ends under a
 fair schedule of CPUs and lenders (whole4_jy.lean's
 joint_schedule_fair, in SCHED_MAX_L, a lender's tenure and nothing
 charged), and that the drain is over within DRAIN_MAX_L (n + m)
-(joint_drain_bounded; PEB-1183). NOT COUNTED YET: their place in the kernel's stated
-bounds. INTR_OFF_MAX, the pass's bound and their figures
-(arch/x86_64/hal/intr_off_max.lean; "Bounds", below) are still
-those of the loop alone until the kernel's instance and its
-numbers land (PEB-1165's last piece, held for the owner).
+(joint_drain_bounded; PEB-1183). COUNTED IN THE KERNEL'S STATED BOUNDS
+SINCE 2026-12-14 (PEB-1165). The kernel's instance is whole4_jh.lean:
+the pass, the enqueue outside a pass and a lender's call with the
+lock-order checker's steps witnessed at a CPU's steps and at a lender's
+(joint_checked_pass_bounded, joint_checked_work_bounded,
+lender_checked_call_bounded), in the checked build's costs with a
+tenure's `core` 69 (CHECKED_L) and, for a lender's own lent admission,
+LEND_K. INTR_OFF_MAX, the pass's bound and their figures
+(arch/x86_64/hal/intr_off_max.lean; "Bounds", below) are of the loop
+with a lender for every CPU, n + n parties at a queue's lock. THAT COUNT
+IS TWO-FOLD: a CPU is a party once in its pass and once lending though
+it is never both at once, so the pass's figure is about twice what the
+kernel can do. It is taken as it is (the owner, 2026-12-14); the tighter
+count is PEB-1188.
 PROVED of the loop with lenders, at the same four numbers, in the
 plain lock's constants with a lender's tenure for a ticket's
 (LPLAIN) and nothing charged for the lock-order checker, each on
@@ -299,10 +307,9 @@ one. Not "exactly one". That a drain's wait on a pending wake link
 ends is not part of this (wakebatch_irq.lean, spin_awaits; "Stub
 wake is safe and bounded" below; PEB-1174).
 Also of the loop alone, each one:
-the checked pass's bound as the kernel states it, SCHED_MAX_C and
-INTR_OFF_MAX with it, and a ticket's tenure (PEB-1165: the
-theorems with lenders are above; the kernel's instance and figures
-are not landed);
+(not the checked pass's bound as the kernel states it, nor INTR_OFF_MAX,
+nor a ticket's tenure: those are of the loop with lenders since
+2026-12-14, PEB-1165, above;)
 the drain's takes and the count of passes a listed thread waits
 through (PEB-1183; the drain's own bound with lenders is
 whole4_jy.lean's joint_drain_bounded, DRAIN_MAX_L (n + m));
@@ -333,10 +340,12 @@ Not a seal: nothing here hides the program from a proof above it.
 
 Bounds, by their symbolic names.
   S       a whole pass, drain to return. SCHED_MAX n in the model's
-          own steps (whole4_live.lean, schedule_bounded); SCHED_MAX_C
-          n in the default build, the lock-order checker's work
-          counted, of a kernel that has not panicked
-          (whole4_pass.lean, checked_pass_bounded). For any build's
+          own steps (whole4_live.lean, schedule_bounded); SCHED_MAX_CL n
+          n in the kernel's build, the lock-order checker's work counted
+          and a lender beside every CPU, of a kernel that has not
+          panicked (whole4_jh.lean, joint_checked_pass_bounded);
+          SCHED_MAX_C n of the loop alone (whole4_pass.lean,
+          checked_pass_bounded). For any build's
           charges with a tenure's cost `core` a parameter:
           SCHED_MAX_OF K n (pass_bounded).
   CORE    a run-queue lock's tenure as those behind see it; a ticket
@@ -451,7 +460,8 @@ Who takes what from here.
   runqueue2.lean's sched_requeue, a model's: no C is printed from
   it): that lemma was the lending
   switch's to bring and the switch (PEB-1099, 2026-12-04) was made
-  WITHOUT it, on the owner's word; it is owed. RQ_UNDER is re-stated for a lender (PEB-1099,
+  WITHOUT it, on the owner's word; it is proved since
+  (whole4_jl.lean, below). RQ_UNDER is re-stated for a lender (PEB-1099,
   2026-12-04; concurrency/LOCKORDER, "Lending"): a lender, inside
   its bracket (scheduler/lender_prims.h: masked, ccb.lender set;
   S6), may take a queue's lock over RQ_UNDER_LENT = 2 sleep-queue
@@ -460,7 +470,8 @@ Who takes what from here.
   section (requeue_section_bounded) and the checker's steps and no
   stub's; a pass's wait for a queue lock a lender holds is in
   whole4_jl.lean's joint_pass_bounded, in symbolic constants, and
-  in no figure of the kernel's yet (PEB-1165).
+  in the kernel's figures since 2026-12-14 (whole4_jh.lean;
+  PEB-1165).
 
 WHAT THE KERNEL RUNS, AND WHAT THE LOOP'S THEOREMS ARE OF (PLAN.md,
 G8p). Since 2026-11-16 the kernel's home enqueue is
@@ -555,19 +566,20 @@ its own steps is whole4_jf.lean's lender_work, the rank falling at
 each step; core_lt_lender, that the ceiling is above CORE,
 shows the pass's bound as proved is not of the joined system, not
 that it is false of it; 63 until the count
-of loans taken back came into the section, PEB-1099's S6: a hand
-figure that PEB-1165's lemma must take as it now is), taken MASKED
-since PEB-1099's S6 (the lender's bracket, scheduler/lender_prims.h, trusted), so no
-interrupt lengthens it. PROVED IN SYMBOLIC CONSTANTS, NOT YET IN
-THE KERNEL'S FIGURES (PEB-1165), and (3) and (4) are of the
-kernel only with it: that a lender's steps keep the pass's
-ranking, with `core` at least the requeue's tenure
-(whole4_jl.lean, joint_pass_bounded and joint_work_bounded, for
-any costs with `core` at least LENDER_TENURE_MAX). The switch was to change `core`
-and prove the lender's steps; it changed neither (PEB-1098,
-PEB-1099), so the pass's bound as a NUMBER is of the kernel
-before the switch (the root INVARIANTS.md, "Stubs are bounded",
-says the same of INTR_OFF_MAX).
+of loans taken back came into the section, PEB-1099's S6), taken MASKED
+since PEB-1099's S6 (the lender's bracket, scheduler/lender_prims.h,
+trusted), so no interrupt lengthens it. PROVED IN SYMBOLIC CONSTANTS
+AND, SINCE 2026-12-14, IN THE KERNEL'S FIGURES (PEB-1165), and (3) and
+(4) are of the kernel with it: that a lender's steps keep the pass's
+ranking, with `core` at least the requeue's tenure (whole4_jl.lean,
+joint_pass_bounded and joint_work_bounded, for any costs with `core` at
+least LENDER_TENURE_MAX; whole4_jh.lean, the kernel's instance, `core`
+69 and the checker's steps witnessed). The switch was to change `core`
+and prove the lender's steps; it changed neither (PEB-1098, PEB-1099),
+so from the switch until that day the pass's bound as a NUMBER was of
+the kernel before the switch. The number now is of the loop with a
+lender for every CPU, a two-fold count ("Bounds", below; the root
+INVARIANTS.md, "Stubs are bounded").
 
 The loop refines the loop before it. whole4.lean's program is
 whole3.lean's with 41 instructions that write only what whole3 does
@@ -1542,6 +1554,24 @@ and the pass's own steps between them. Its instances:
   (whole4_checked.lean, `Admission.gate`). Were a trip charged for
   every entry of the record, 16, the same pass would be 13 576
   (`sched_max_unasserted_four`).
+  with the checker's counts and m lenders beside the n CPUs
+  (whole4_jh.lean; PEB-1165, 2026-12-14): the costs are the same but for
+  a tenure's `core`, 69, a lender's requeue being the longest section of
+  any party (CHECKED_L), and the parties at a queue's lock are n + m:
+  SCHED_MAX_CL n m = DRAIN_BATCH * (44 + 109 * (n + m)) + 376 + 654 * (n
+  + m) (`joint_checked_pass_bounded`, `sched_max_cl_eq`), 20 264 at n =
+  m = 4 (`sched_max_cl_44`), WHICH IS THE KERNEL'S: a lender for every
+  CPU. The checker's steps at a lender's are witnessed as a CPU's are
+  (`LenderExtra`: the lent admission at the call's entry, the record at
+  the step into the section, the drop at a release). A pass never waits
+  on a lender's admission (it awaits a lender only while the lender
+  holds a ticket), so the pass keeps ADMISSION_RQ; a lender's own call
+  is charged its lent admission, within ADMISSION_MAX = 231 (LEND_K):
+  LEND_CALL_MAX_C n m, 1 126 at n = m = 4
+  (`lender_checked_call_bounded`, `lend_call_max_c_44`). The count of
+  parties is two-fold where m = n (each CPU once in its pass, once
+  lending, never both): sound, and about twice what the kernel can do;
+  the tighter system is PEB-1188.
 The finish's corelock_serve is the wrapper's and then the real serve,
 one `prim` step of the program. The wrapper panics unless the lock is
 the one core lock the CPU holds, and empties the record: no search
@@ -1549,8 +1579,9 @@ and no copy, 13 steps (`servePath`), charged `serve` on the finish's
 blocked arm, which is shorter than the yielding arm's enqueue, so it
 is in no figure. One enqueue outside a pass, from the thread's
 assignment through the preempt_enable after its release: WORK_OF K n
-= 9 + adm + LKE (`work_bounded`), 208 at n = 4 with nothing charged
-and 458 in the default build. On executions (whole4_sim.py: 3 529
+= 9 + adm + LKE (`work_bounded`), 208 at n = 4 with nothing charged,
+422 with the checker's counts and 906 with the kernel's lenders too
+(WORK_CL 4 4, `joint_checked_work_bounded`, `work_cl_44`). On executions (whole4_sim.py: 3 529
 passes of one to four CPUs, both builds ranked at every step): the
 ranking never rose; the longest pass seen was 1 077 of the 3 831 the
 bound is at the program's own batch of two and n = 4 (1 108 of 2 343

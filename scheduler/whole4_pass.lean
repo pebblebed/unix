@@ -143,8 +143,10 @@ private theorem into_tbl : allPcs prog 299 (fun p => decide (inSec p) || polls.c
   decide +kernel
 
 /-- A section is entered by the poll's branch that finds the ticket
-served, and by nothing else. -/
-theorem record_edge (hr : Reach prog (init n) s) (k : Fin n) (v : Nat)
+served, and by nothing else: of any state whose saved contexts
+resume at the entry, so of the loop's states with lenders beside it
+too (scheduler/whole4_jf.lean, `jsaved`). -/
+theorem record_edge_of (hsv : SavedAt s) (k : Fin n) (v : Nat)
     (out : ¬ inSec (s.cpu k).pc) (into : inSec ((step prog s k v).cpu k).pc) :
     (((s.cpu k).pc = 43 ∨ (s.cpu k).pc = 103 ∨ (s.cpu k).pc = 255) ∧
         (s.cpu k).l "es" = (s.cpu k).l "ek") ∨
@@ -157,7 +159,6 @@ theorem record_edge (hr : Reach prog (init n) s) (k : Fin n) (v : Nat)
         step_simp hp prog_eq with [progL]
         simp [inSec, upd_same]
       · exfalso; revert into
-        have hsv := saved_reach hr
         step_simp hp prog_eq with [progL]
         simp only [upd_same, upd_apply]
         intro hb
@@ -196,8 +197,16 @@ theorem record_edge (hr : Reach prog (init n) s) (k : Fin n) (v : Nat)
     rw [step_none off] at into
     exact absurd into out
 
-/-- What the witnesses allow is within what the ranking charges. -/
-theorem extra_le_charge (hr : Reach prog (init n) s) {k : Fin n} {v x : Nat}
+theorem record_edge (hr : Reach prog (init n) s) (k : Fin n) (v : Nat)
+    (out : ¬ inSec (s.cpu k).pc) (into : inSec ((step prog s k v).cpu k).pc) :
+    (((s.cpu k).pc = 43 ∨ (s.cpu k).pc = 103 ∨ (s.cpu k).pc = 255) ∧
+        (s.cpu k).l "es" = (s.cpu k).l "ek") ∨
+      ((s.cpu k).pc = 171 ∧ (s.cpu k).l "ps" = (s.cpu k).l "pk") :=
+  record_edge_of (saved_reach hr) k v out into
+
+/-- What the witnesses allow is within what the ranking charges, of
+any state whose saved contexts resume at the entry. -/
+theorem extra_le_charge_of (hsv : SavedAt s) {k : Fin n} {v x : Nat}
     (h : PassExtra s k v x) : x ≤ charge CHECKED (s.cpu k) := by
   cases h with
   | none => exact Nat.zero_le _
@@ -209,7 +218,7 @@ theorem extra_le_charge (hr : Reach prog (init n) s) {k : Fin n} {v x : Nat}
     exact admission_le_rq a.lookup a.checks a.gate
   | record out into =>
     have hc := charge_poll (K := CHECKED) (c := s.cpu k)
-    rcases record_edge hr k v out into with ⟨hp, he⟩ | ⟨hp, he⟩
+    rcases record_edge_of hsv k v out into with ⟨hp, he⟩ | ⟨hp, he⟩
     · rw [hc (by unfold inTenure; omega) out, ite_eq_left (Or.inl ⟨hp, he⟩)]
       exact Nat.le_refl _
     · rw [hc (by unfold inTenure; omega) out, ite_eq_left (Or.inr ⟨hp, he⟩)]
@@ -227,6 +236,11 @@ theorem extra_le_charge (hr : Reach prog (init n) s) {k : Fin n} {v x : Nat}
     unfold charge
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left here]
     exact Nat.le_refl _
+
+/-- What the witnesses allow is within what the ranking charges. -/
+theorem extra_le_charge (hr : Reach prog (init n) s) {k : Fin n} {v x : Nat}
+    (h : PassExtra s k v x) : x ≤ charge CHECKED (s.cpu k) :=
+  extra_le_charge_of (saved_reach hr) h
 
 /-! ## The checked pass -/
 

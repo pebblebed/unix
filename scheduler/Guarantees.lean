@@ -19,6 +19,7 @@ import scheduler.whole4_live_tso
 import scheduler.whole4_jz
 import scheduler.whole4_jo
 import scheduler.whole4_jk
+import scheduler.whole4_jh
 
 /-!
 # scheduler/Guarantees.lean
@@ -962,20 +963,67 @@ theorem bounded_pass_checked {n : Nat} {s : Sys n}
     base + extra ≤ Scheduler.Whole4.SCHED_MAX_C n :=
   Scheduler.Whole4.checked_pass_bounded hn d hr hp h
 
+open Scheduler.Whole4 in
+/-- whole4_jh.lean, `joint_checked_pass_bounded` (whole4_jl.lean's
+`joint_pass_bounded` at the kernel's costs): the checked pass with
+`m` lenders beside the loop's `n` CPUs, a lender that holds the
+ticket being served among those waited on, at most SCHED_MAX_CL n m
+= SCHED_MAX_OF CHECKED_L (n + m). -/
+theorem bounded_pass_checked_lenders {n m : Nat} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
+    {x : Joint n m} (hr : JReach x) (hp : (x.p.cpu d).pc = 83)
+    {σ : List ((Fin n ⊕ Fin m) × Nat)} {base extra : Nat}
+    (h : JChecked (fun y => inSched (y.p.cpu d).pc) (JAw d) x σ base extra) :
+    base + extra ≤ SCHED_MAX_CL n m :=
+  joint_checked_pass_bounded hn d hr hp h
+
+open Scheduler.Whole4 in
+/-- whole4_jh.lean, `joint_checked_work_bounded`: one checked enqueue
+outside a pass, with lenders, at most WORK_CL n m. -/
+theorem bounded_work_checked_lenders {n m : Nat} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
+    {x : Joint n m} (hr : JReach x) (hp : (x.p.cpu d).pc = 34)
+    {σ : List ((Fin n ⊕ Fin m) × Nat)} {base extra : Nat}
+    (h : JChecked (fun y => inWork (y.p.cpu d).pc) (JAwW d) x σ base extra) :
+    base + extra ≤ WORK_CL n m :=
+  joint_checked_work_bounded hn d hr hp h
+
+open Scheduler.Whole4 in
+/-- whole4_jh.lean, `lender_checked_call_bounded`: a lender's checked
+call, entry to return, at most LEND_CALL_MAX_C n m. -/
+theorem bounded_lender_call_checked {n m : Nat} (hn : n ≤ Scheduler.Loop.NCPU) (j : Fin m)
+    {x : Joint n m} (hr : JReach x) (hp : (x.ag j).pc = 3)
+    {σ : List ((Fin n ⊕ Fin m) × Nat)} {base extra : Nat}
+    (h : JChecked (fun y => inCall (y.ag j)) (LAw j) x σ base extra) :
+    base + extra ≤ LEND_CALL_MAX_C n m :=
+  lender_checked_call_bounded hn j hr hp h
+
+/-- whole4_jy.lean, `joint_schedule_fair`: under a schedule that
+moves every CPU and every lender in every F steps, a pass is over
+within F * SCHED_MAX_L (n + m) steps of all parties. -/
+theorem bounded_schedule_fair_lenders {n m : Nat} : Scheduler.Whole4.JointScheduleFair n m :=
+  Scheduler.Whole4.joint_schedule_fair
+
 def schedulerBounded : Row where
   guarantee := "The scheduler is bounded"
   status := .backedInPart
   theorems := [``Scheduler.Whole4.tenure_bounded, ``Scheduler.Whole4.drain_bounded,
     ``Scheduler.Whole4.schedule_fair, ``Scheduler.Whole4.pass_bounded,
     ``Scheduler.Whole4.schedule_bounded, ``Scheduler.Whole4.checked_pass_bounded,
-    ``Scheduler.Whole4.work_bounded, ``Scheduler.Whole4.sched_max_c_four]
+    ``Scheduler.Whole4.work_bounded, ``Scheduler.Whole4.sched_max_c_four,
+    ``Scheduler.Whole4.joint_pass_bounded, ``Scheduler.Whole4.joint_work_bounded,
+    ``Scheduler.Whole4.lender_call_bounded, ``Scheduler.Whole4.joint_schedule_fair,
+    ``Scheduler.Whole4.joint_checked_pass_bounded,
+    ``Scheduler.Whole4.joint_checked_work_bounded,
+    ``Scheduler.Whole4.lender_checked_call_bounded, ``Scheduler.Whole4.sched_max_cl_44]
   «instance» := [whole4, "on every schedule, counting the steps of the CPU waited on",
-    "the checked pass: a `CheckedPass` trace of whole4's prog, each awaited step counted once and with the checker's work at it by a `PassExtra` witness (concurrency/lockorder_cost.lean's counts of the returning C paths); SCHED_MAX_C 4 = 9616 (SCHED_MAX 4 = 4908 in model steps alone); of a kernel that has not panicked: that a run-queue-class lock is taken over at most one core lock, and that the lock served at a finish is the one held, are the checker's own assertions (concurrency/lockorder.c, RQ_UNDER and __wrap_corelock_serve), and a returning path's witness carries the test passed"]
-  trusted := ["scheduler/loop_prims.h, runqueue_prims.h, wakelist_prims.h: the primitives the emitted C calls"]
+    "the checked pass: a `CheckedPass` trace of whole4's prog, each awaited step counted once and with the checker's work at it by a `PassExtra` witness (concurrency/lockorder_cost.lean's counts of the returning C paths); SCHED_MAX_C 4 = 9616 (SCHED_MAX 4 = 4908 in model steps alone); of a kernel that has not panicked: that a run-queue-class lock is taken over at most one core lock, and that the lock served at a finish is the one held, are the checker's own assertions (concurrency/lockorder.c, RQ_UNDER and __wrap_corelock_serve), and a returning path's witness carries the test passed",
+    "the kernel's figures, with lenders beside the loop (whole4_jh.lean; Linear PEB-1165, committed 2026-12-14): whole4_la.lean's joined system on n ≤ NCPU CPUs and m lenders, a `JChecked` trace, a CPU's witnesses as above and a lender's by `LenderExtra` (a lent admission at its fetch, the record at the poll that finds its ticket served, a drop at a release); costs CHECKED_L, a tenure's core the lender's LENDER_TENURE_MAX = 69 where the loop's is 53; SCHED_MAX_CL n m = SCHED_MAX_OF CHECKED_L (n + m) = DRAIN_BATCH * (44 + 109 N) + 376 + 654 N at N = n + m parties, SCHED_MAX_CL 4 4 = 20264; an enqueue outside a pass WORK_CL 4 4 = 906; a lender's own call, its admission the lent one's (ADMISSION_MAX), LEND_CALL_MAX_C 4 4 = 1126"]
+  trusted := ["scheduler/loop_prims.h, runqueue_prims.h, wakelist_prims.h: the primitives the emitted C calls",
+    "with lenders: that a lender's witness is the wrapper's work at that pc (placed by the listing's pc, read from scheduler/runqueue3.c's sched_requeue_lent: one corelock_acquire, three corelock_release), and that the kernel is the joined system at m = n (a CPU is in its pass or lending, never both; by reading)"]
   notCovered := [
     "Steps are model steps of the CPU waited on at the time; the all-CPU form (schedule_fair) needs F, which no theorem bounds of the hardware.",
     "sched_finish's serve of a blocker's sleep-queue lock is one `prim` step of the program; its checker's drop is charged (`serve`) and the real serve's effect on the sleep queue's lock is not modelled.",
-    "Every theorem of this row is of the loop the kernel runs since G8p's L3 (2026-11-28); whole3_live.lean's schedule_bounded, tenure_bounded and drain_bounded, of the loop before, stand and are no longer cited. The tenure and the drain are in the model's own steps (nothing charged for the checker); the checked pass has them inside it."]
+    "Every theorem of this row is of the loop the kernel runs since G8p's L3 (2026-11-28); whole3_live.lean's schedule_bounded, tenure_bounded and drain_bounded, of the loop before, stand and are no longer cited. The tenure and the drain are in the model's own steps (nothing charged for the checker); the checked pass has them inside it.",
+    "The kernel lends (PEB-1099, 2026-12-04), so its pass is the joined system's and its figure SCHED_MAX_CL, not SCHED_MAX_C: the loop alone's theorems stand and bound a kernel that does not lend. SCHED_MAX_CL counts every lender as one more party at every lock; read at m = n it counts each CPU twice, once in its pass and once lending, though it is never both: sound, and about twice what a system with one party a CPU would give, which is not built (PEB-1188; the owner took the two-fold count, 2026-12-14). Of the growth from 9616 to 20264 only the tenure's 53 to 69 is real."]
 
 /-! ## 15. The tick brings a CPU to the scheduler
 
