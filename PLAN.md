@@ -124,8 +124,9 @@ promoted from `d:` to `t:`. ETXTBSY (write-open/truncate of a running
 program's file and execve of a file open for writing) is deferred to a
 follow-up grain and kept as `d:` lines in `user/t_execimg.c`.
 
-**The preceding remount work (`peb-1109-tmpfs-remount`, from `868a1952`)**: mount(2)
-with MS_REMOUNT on a tmpfs (`[PEB-1109]`) — a filled tmpfs made
+**The preceding remount work (`peb-1109-tmpfs-remount`, from
+`868a1952`)**: mount(2) with MS_REMOUNT on a tmpfs (`[PEB-1109]`)
+— a filled tmpfs made
 read-only and back. The EBUSY of a writer open is kept by a count on
 the mount (`wopen`, files/tmpfs.h) under the store-then-read protocol
 of files/INVARIANTS.md, "A tmpfs's remount": the open raises the
@@ -851,8 +852,14 @@ Linear and `doc/plan-board.html`):
    still trusted C. A pinned thread below the top level panics at
    creation, save in the exercise boots that say so. Left: pull
    by level; a level-ordered pick across a CPU's two queues; the
-   stale read of the limit beside lenders (`[PEB-1201]`, within
-   `T`, by reading); the bound by level's `ahead` still counts
+   stale read of the limit beside lenders (`[PEB-1201]`): what
+   the limit is there is proved (2026-12-14, `65f05d51`,
+   `whole4_jm.lean`, `joint_limit`: at most the base, a loan
+   seen at the level it names, the base never stale; that no
+   better level is missed only under `back <= lent`, a
+   hypothesis on the run), the two windows after the limit
+   still within `T` by reading, not by theorem, and nothing
+   under x86-TSO; the bound by level's `ahead` still counts
    every pinned thread; the worse-picks counter's masked steps
    are in no term of `INTR_OFF_MAX`.
 2. **After the KVM/AMD failures (`[PEB-1134]`–`[PEB-1136]`,
@@ -1302,7 +1309,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `9a01ebea`; no
+under QEMU TCG, 4 CPUs, its gate clean at `65f05d51`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
