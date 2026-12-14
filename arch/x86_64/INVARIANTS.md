@@ -2670,7 +2670,8 @@ establishes is taken as an axiom by everything that runs after it.
     instance's reference and frees the instance. sys_umount2 holds
     the vnode its walk arrived at, so a
     mount rooted there is not unmounted under MNT_FORCE's abort or
-    MNT_EXPIRE's mark (the mount record's word, exchanged), and hands the
+    MNT_EXPIRE's mark (the mount record's word, exchanged), and
+    hands the
     reference to vfs_umount, which consumes it. mount_stflags turns
     mount(2)'s flags into statfs's ST_* bits as the reference
     kernel's path_mount and flags_by_mnt do (u1e2), stored once in
@@ -2688,7 +2689,8 @@ establishes is taken as an axiom by everything that runs after it.
     filesystem "fuse" (PLAN.md, u1e; files/INVARIANTS.md, vnode_ops,
     file_ops). Each operation builds its argument on its stack or,
     for WRITE, in one allocation of at most FUSE_ARG_MAX bytes freed
-    before return, as Linux 6.12's fuse.h lays it out (static asserts where a
+    before return, as Linux 6.12's fuse.h lays it out (static
+    asserts where a
     structure has padding), calls fuse_request holding no lock, and
     hands the reply's buffer and the count fuse_request gave, and
     nothing else, to fuse_reply.c's reader of that shape; a READ's

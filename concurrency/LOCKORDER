@@ -468,7 +468,8 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             fixed work and at most two
                                             vnode_get calls. Other name
                                             operations search at most
-                                            one list. In each case nothing
+                                            one list. In each case
+                                            nothing
                                             taken under it and never
                                             held across a block: a
                                             record's kmalloc and

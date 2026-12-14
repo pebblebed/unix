@@ -1257,7 +1257,8 @@ bodies):
                        clears the mark, even for stat of its root
                        or a lookup that later fails. umount2's own
                        lookup preserves it (t_tmpmount, t_fusemount,
-                       t_fusehello). MNT_DETACH unmounts what nothing holds,
+                       t_fusehello). MNT_DETACH unmounts what nothing
+                       holds,
                        and is EBUSY where Linux would detach a held
                        mount lazily (u1h). A tmpfs (w2g): EBUSY
                        while a file (an unlinked one too), a cwd, a

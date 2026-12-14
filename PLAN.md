@@ -340,7 +340,8 @@ memory up to the cap.
   the count and addition are proved of the drained view
   (`count_moved_tso`, `count_added_tso`). The counting CPU's buffer
   is empty (`count_buf_empty`) and memory agrees with that view on
-  the words scanned (`count_bucket_tso`). Not stated: a trace theorem from
+  the words scanned (`count_bucket_tso`). Not stated: a trace
+  theorem from
   the count's first instruction to its last, and any bound on the
   scan as a preemption-off run (CORE_MAX is unbound,
   `[PEB-1148]`). Open: `fscontext_umask` is an

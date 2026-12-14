@@ -2352,7 +2352,13 @@ Map of the source tree:
                          unlink by path, joined to the walk to the
                          parent (parent_inv.lean's parent_arrives),
                          and a hard link's (w2f: its count the
-                         records naming the node)
+                         records naming the node).
+                         tmpfs_dir_rename.lean: rename (w2e), one
+                         section of the name lock, printed into
+                         tmpfs_dir.c; tmpfs_dir_rename_thm.lean and
+                         _check.lean: the section, run alone,
+                         refuses with the store unchanged or makes
+                         one replacement and keeps the tree
       tmpfs_dir.c        generated
       tmpfs_pages.lean   a tmpfs file's pages: an index of two levels
                          of frames under the node's data lock, the
@@ -2411,7 +2417,12 @@ Map of the source tree:
                          tmpfs_opts_run.lean: no byte read at or past
                          the length given, done within (len + 2) * 762
                          + 77 instructions; tmpfs_opts_gen.lean prints
-                         tmpfs_opts.c; tmpfs_opts.h trusted
+                         tmpfs_opts.c; tmpfs_opts.h trusted.
+                         tmpfs_opts_spec.lean: the grammar, a
+                         function of the bytes; tmpfs_opts_proof.lean
+                         and tmpfs_opts_answer.lean: the program's
+                         answer is the grammar's for every byte
+                         string (opts_answer)
       fuse_opts.lean     mount(2)'s data string for the type "fuse",
                          read a byte at a time as the reference kernel
                          reads it (fd=, rootmode=, user_id=, ...);
