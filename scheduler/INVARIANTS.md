@@ -1643,7 +1643,13 @@ masked stretches' bounds on them):
     for, both words, capped at the move budget (`count_moved`,
     `count_added`), and `count_same`'s hypothesis holds where the
     count begins, of a list at most THREADS_MAX long
-    (`count_same_held`). A thread whose kick is in flight is counted
+    (`count_same_held`). Under x86-TSO the counting CPU's store
+    buffer is empty throughout the scan (`count_buf_empty`). Memory
+    and the drained view agree on the held list's head, links and
+    channel words (`count_bucket_tso`). The count and the addition
+    use that list in the drained view (`count_moved_tso`,
+    `count_added_tso`), as does the run alone at entry
+    (`count_same_held_tso`). A thread whose kick is in flight is counted
     if its channel still matches: it is still queued, as Linux
     counts it. The trusted syscall gives this scan its move budget
     once, in the last wake batch.

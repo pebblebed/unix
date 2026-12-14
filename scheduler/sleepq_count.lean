@@ -51,10 +51,12 @@ a clause a pc). A step of another CPU keeps it by `bucket_stable`;
 the counting CPU's ten steps keep it by their text; no instruction
 outside the count enters it but its first (`enter_tbl`).
 
-Sequential consistency. Under x86-TSO the count's four plain loads
-are made with nothing pending (sleepq_tso.lean), and the theorems
-here hold of the drained view by `sleepq_tso`; they are not
-restated for it.
+Under x86-TSO (PEB-1152), `count_buf_empty` covers the whole count,
+including its four plain loads. `count_bucket_tso` gives agreement
+between memory and the drained view on the held list's head, links
+and channel words. `count_moved_tso` gives the capped count in that
+view, `count_added_tso` the TSO step's sum, and `count_same_held_tso`
+the run alone on the drained view at entry.
 -/
 
 set_option warningAsError true
@@ -563,6 +565,125 @@ theorem count_same_held {s : Sys n} (hn : n ≤ NTH) (h : Reach prog (init n) s)
   obtain ⟨o, ho, hg, -, hn', hd⟩ := count_same (s.cpu c).id s.g (s.cpu c).l hch
   exact ⟨_, o, hch, queue_capped hn h hr hch, ho, hg, hn', hd⟩
 
+/-! ## The same-channel count under x86-TSO -/
+
+section tso
+variable {T : SysT n}
+
+/-- The counting CPU has nothing pending from the head load through
+the add, including the channel loads (228, 229) and the link (233). -/
+theorem count_buf_empty (hn : n ≤ NTH) (h : ReachT prog (initT n) T) (c : Fin n)
+    (hp : 225 ≤ (T.cpu c).pc ∧ (T.cpu c).pc ≤ 235) : T.buf c = [] := by
+  apply sleepq_buffers_tso hn h c
+  simp only [Wsq, decide_eq_false_iff_not]
+  omega
+
+/-- Replay one other CPU's pending stores in the lagging SC state.
+Any memory predicate preserved by its steps survives the drain. -/
+private theorem drain_preserves {j : Fin n} {P : Store → Prop} {g : Store} {a z : Cpu} {b : Buf}
+    (run : Model.Run prog (fun pc => Wsq pc = true) g a b z)
+    (k : Fin n) (u : Cpu) (hne : k ≠ j)
+    (keep : ∀ s : Sys n, Reach prog (init n) s → s.cpu k = u → P s.g →
+      ∀ v, P (step prog s j v).g) :
+    ∀ s : Sys n, Reach prog (init n) s → s.cpu k = u → s.cpu j = a → s.g = g →
+      P g → P (bufDrain g b) := by
+  induction run with
+  | done => exact fun _ _ _ _ _ h => h
+  | loc v ins _ hins hl _ ih =>
+    intro s hr hk hj hg h
+    subst hj; subst hg
+    have hs := step_local (prog := prog) s j v hins hl
+    exact ih _ (.next j v hr) ((step_cpu_ne s j k v hne).trans hk)
+      (by rw [hs]; simp) (by rw [hs]) h
+  | st r e _ hins _ ih =>
+    intro s hr hk hj hg h
+    subst hj; subst hg
+    have hs := step_store (prog := prog) s j 0 hins
+    rw [bufDrain_cons]
+    exact ih _ (.next j 0 hr) ((step_cpu_ne s j k 0 hne).trans hk)
+      (by rw [hs]; simp) (by rw [hs]) (by simpa only [hs] using keep s hr hk h 0)
+
+/-- During the count, memory and the drained view agree on the head,
+links and channel words of the held list, even with other CPUs' stores
+pending. -/
+theorem count_bucket_tso (hn : n ≤ NTH) (h : ReachT prog (initT n) T) (c : Fin n)
+    (hp : 225 ≤ (T.cpu c).pc ∧ (T.cpu c).pc ≤ 235) {l : List Nat}
+    (hl : Chain (Nxt T.g) (T.g "head" ((T.cpu c).l "i")) l) :
+    T.view.g "head" ((T.cpu c).l "i") = T.g "head" ((T.cpu c).l "i") ∧
+    ∀ τ ∈ l, T.view.g "nxt" τ = T.g "nxt" τ ∧ T.view.g "wca" τ = T.g "wca" τ ∧
+      T.view.g "wcb" τ = T.g "wcb" τ := by
+  let q := (T.cpu c).l "i"
+  let P := fun g : Store => g "head" q = T.g "head" q ∧
+    ∀ τ ∈ l, g "nxt" τ = T.g "nxt" τ ∧ g "wca" τ = T.g "wca" τ ∧ g "wcb" τ = T.g "wcb" τ
+  have base : P T.g := ⟨rfl, fun _ _ => ⟨rfl, rfl, rfl⟩⟩
+  obtain ⟨s, hs⟩ := lag_tso windows (stable hn) h
+  have hb := count_buf_empty hn h c hp
+  have hc : s.cpu c = T.cpu c := ((hs.cpu c).resolve_right fun x => x.1 hb).2
+  have one : ∀ j, P (bufDrain T.g (T.buf j)) := by
+    intro j
+    by_cases e : c = j
+    · rw [← e, hb]; exact base
+    refine drain_preserves (hs.cpu j).run c (T.cpu c) e ?_ s hs.reach hc rfl hs.g base
+    intro t hr ht hag v
+    have hi := inv_reach hn hr
+    obtain ⟨L, hL, -⟩ := hi.lists
+    obtain ⟨ho, hz⟩ := counting_owns (hi.loc c) (by rw [ht]; exact hp)
+    have hq : ownsQ (t.cpu c) q := by rw [ht] at ho ⊢; exact ho
+    have hrq := owns_range (hi.loc c) hq
+    have he : l = L q := by
+      refine Chain.unique (nxt_fun _) ?_ (hL.ls.chain q hrq.1 hrq.2)
+      rw [hag.1]
+      exact hl.congr_on fun a ha b => by unfold Nxt; rw [(hag.2 a ha).1]
+    obtain ⟨head, node⟩ := bucket_stable hi hL (Ne.symm e) v hq hz
+    refine ⟨head.trans hag.1, fun τ hτ => ?_⟩
+    obtain ⟨x, y, z⟩ := node τ (he ▸ hτ)
+    obtain ⟨x', y', z'⟩ := hag.2 τ hτ
+    exact ⟨x.trans x', y.trans y', z.trans z'⟩
+  have all : ∀ (js : List (Fin n)) (g : Store), P g →
+      P (js.foldl (fun m j => bufDrain m (T.buf j)) g) := by
+    intro js
+    induction js with
+    | nil => exact fun _ hg => hg
+    | cons j js ih =>
+      intro g hg
+      apply ih
+      have eq := bufDrain_agree (T.buf j) g T.g
+      refine ⟨(eq _ _ hg.1).trans (one j).1, fun τ hτ => ?_⟩
+      obtain ⟨x, y, z⟩ := hg.2 τ hτ
+      obtain ⟨x', y', z'⟩ := (one j).2 τ hτ
+      exact ⟨(eq _ _ x).trans x', (eq _ _ y).trans y', (eq _ _ z).trans z'⟩
+  exact all (List.finRange n) T.g base
+
+/-- At the add, the count is of the held bucket in drained memory. -/
+theorem count_moved_tso (hn : n ≤ NTH) (h : ReachT prog (initT n) T) (c : Fin n)
+    (hp : (T.cpu c).pc = 235) {l : List Nat}
+    (hl : Chain (Nxt T.view.g) (T.view.g "head" ((T.cpu c).l "i")) l) :
+    ownsQ (T.cpu c) ((T.cpu c).l "i") ∧ (T.cpu c).l "i" = (T.cpu c).l "c.a" % 2 + 1 ∧
+    (T.cpu c).l "moved" = min ((T.cpu c).l "nmove")
+      (l.countP (matchesChannel T.view.g ((T.cpu c).l "c.a") ((T.cpu c).l "c.b"))) :=
+  count_moved hn (sleepq_tso hn h) c hp hl
+
+/-- The TSO instruction adds that count to the wake share. -/
+theorem count_added_tso (hn : n ≤ NTH) (h : ReachT prog (initT n) T) (c : Fin n) (v : Nat)
+    (hp : (T.cpu c).pc = 235) {l : List Nat}
+    (hl : Chain (Nxt T.view.g) (T.view.g "head" ((T.cpu c).l "i")) l) :
+    ((stepT prog T c v).cpu c).l "done" = (T.cpu c).l "done" + min ((T.cpu c).l "nmove")
+      (l.countP (matchesChannel T.view.g ((T.cpu c).l "c.a") ((T.cpu c).l "c.b"))) := by
+  rw [← (count_moved_tso hn h c hp hl).2.2]
+  simp only [stepT, hp, i235, execT, upd_same, Expr.eval]
+
+/-- At entry the count run alone on the drained view has its bound. -/
+theorem count_same_held_tso (hn : n ≤ NTH) (h : ReachT prog (initT n) T) (c : Fin n)
+    (hp : (T.cpu c).pc = 225) :
+    ∃ xs o, Chain (Nxt T.view.g) (T.view.g "head" ((T.cpu c).l "i")) xs ∧
+      xs.length ≤ Threads.THREADS_MAX ∧ Run.Ev (T.cpu c).id countSame T.view.g (T.cpu c).l o ∧
+      o.g = T.view.g ∧ o.n ≤ 8 * xs.length + 4 ∧
+      o.l "done" = (T.cpu c).l "done" + min ((T.cpu c).l "nmove")
+        (xs.countP (matchesChannel T.view.g ((T.cpu c).l "c.a") ((T.cpu c).l "c.b"))) :=
+  count_same_held hn (sleepq_tso hn h) c hp
+
+end tso
+
 /-- info: 'Scheduler.Sleepq.bucket_stable' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms bucket_stable
 /-- info: 'Scheduler.Sleepq.count_moved' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -573,5 +694,17 @@ theorem count_same_held {s : Sys n} (hn : n ≤ NTH) (h : Reach prog (init n) s)
 #guard_msgs in #print axioms count_added
 /-- info: 'Scheduler.Sleepq.count_same_held' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms count_same_held
+/-- info: 'Scheduler.Sleepq.count_buf_empty' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms count_buf_empty
+/-- info: '_private.scheduler.sleepq_count.0.Scheduler.Sleepq.drain_preserves' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms drain_preserves
+/-- info: 'Scheduler.Sleepq.count_bucket_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms count_bucket_tso
+/-- info: 'Scheduler.Sleepq.count_moved_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms count_moved_tso
+/-- info: 'Scheduler.Sleepq.count_added_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms count_added_tso
+/-- info: 'Scheduler.Sleepq.count_same_held_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms count_same_held_tso
 
 end Scheduler.Sleepq
