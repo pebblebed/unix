@@ -336,11 +336,14 @@ memory up to the cap.
   requeue adds to its answer is the number of threads on the locked
   list whose channel is the one asked for, capped at `nmove`
   (`count_moved`, `count_added`); `count_same`'s assumption is
-  discharged (`count_same_held`). Not stated: a trace theorem from
+  discharged (`count_same_held`). Under x86-TSO (`[PEB-1152]`),
+  the count and addition are proved of the drained view
+  (`count_moved_tso`, `count_added_tso`). The counting CPU's buffer
+  is empty (`count_buf_empty`) and memory agrees with that view on
+  the words scanned (`count_bucket_tso`). Not stated: a trace theorem from
   the count's first instruction to its last, and any bound on the
   scan as a preemption-off run (CORE_MAX is unbound,
-  `[PEB-1148]`). Open: the count is stated under SC only, its
-  x86-TSO form argued (`[PEB-1152]`); `fscontext_umask` is an
+  `[PEB-1148]`). Open: `fscontext_umask` is an
   emitted write no theorem names (`[PEB-1150]`); `bodycheck`
   does not read three generators (`[PEB-1153]`).
 - **musl's source pinned (`[PEB-1154]`)**: `tools/musl-build.sh`
