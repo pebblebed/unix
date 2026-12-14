@@ -245,7 +245,9 @@ LANES = [
         [("Feature", "The network through the daemon (PEB-1113, PEB-1064, PEB-1065)",
           "What UDP left; Go's net/http client; servers: listen and accept.", None, "the core")],
         [("Feature", "FUSE writes, directory changes and unmount proper (PEB-1057 to PEB-1059)",
-          "LANDED 14 December in the main (pull request 19, commit 5ae0d5ef): a FUSE mount is writable. Writes, flush and sync, attribute changes, and making and removing files, directories, hard links and symbolic links all reach the daemon; the reply to a write is read by a proved reader. Three new differential programs (39, 95 and 70 lines) agree with Linux. LEFT: rename on FUSE (the remainder of PEB-1058) and unmount proper (PEB-1059).", None, "the core")],
+          "LANDED 14 December in the main (pull request 19, commit 5ae0d5ef): a FUSE mount is writable. Writes, flush and sync, attribute changes, and making and removing files, directories, hard links and symbolic links all reach the daemon; the reply to a write is read by a proved reader. Three new differential programs (39, 95 and 70 lines) agree with Linux. FOUND AND MENDED the same day: the write program's last check, that no frames were lost, failed 13 runs in 16 when run nearly alone; the batch's gate had happened to pass it. It was the check, not a leak: ended daemons keep their kernel stacks until the reaper's next pass, 200 ms away, and the check waited 20. It now counts what threads hold and passed 24 runs in 24, then the whole test set (commit f0c3dbe5). LEFT: rename on FUSE (the remainder of PEB-1058) and unmount proper (PEB-1059).", None, "the core")],
+        [("Feature", "File-backed memory: mapping a file, and exec that pages in on demand (V2, PEB-1202)",
+          "Opened by the owner on 14 December and worked by a session of its own. Six pieces: the design; private mappings of a file; exec that maps its program instead of copying it; shared mappings; giving clean pages back under memory pressure; and moving the copy-on-write mark into the mapping record. LANDED 14 December, the first (PEB-1203, pull request 24, commit 6e08f07e): the design page and a proved model of the mapping records and of the page fault, which drops the address-space lock, asks the filesystem for the bytes, then rechecks before it installs. The model is of no kernel code yet and nothing the kernel runs changed. NEXT: private mappings of a file (PEB-1204), then exec on demand (PEB-1206).", None, "the core")],
     ]),
 ]
 
@@ -751,7 +753,7 @@ code {{ font-family: var(--mono); font-size: 0.92em }}
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-12-14, 20:29 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-12-14, 21:58 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>{len(ROAD)}</b><span>items built, {sum(1 for r in ROAD if r[3] == "part")} with open parts</span></div>
     <div class="stat"><b>{len(FLYING)}</b><span>rows in flight, of {rows_total} open ({cards_total} pieces of work)</span></div>
