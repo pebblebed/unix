@@ -42,7 +42,7 @@ theorem step_200 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 200 ≤ (s
     have hY := (h.cpu k).rmY (by omega)
     have hX := (h.cpu k).rmX (by omega)
     have hV := (h.cpu k).rmV hp
-    obtain ⟨L', hT', hcL, hfree, hsub, hcm, hoth⟩ := hT.unlink hS.1 hS.2 hY "dhead" ((s.cpu k).l "d") (Or.inl ⟨hV, rfl, rfl⟩)
+    obtain ⟨L', hT', hcL, hfree, hsub, hcm, hoth, _⟩ := hT.unlink hS.1 hS.2 hY "dhead" ((s.cpu k).l "d") (Or.inl ⟨hV, rfl, rfl⟩)
     have hst := (hT.lok _).st _ hcm
     have hrg := (hT.lok _).rng _ hcm
     have hlv := (hT.lok _).live _ hcm
@@ -72,7 +72,7 @@ theorem step_200 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 200 ≤ (s
     have hY := (h.cpu k).rmY (by omega)
     have hX := (h.cpu k).rmX (by omega)
     have hV := (h.cpu k).rmW hp
-    obtain ⟨L', hT', hcL, hfree, hsub, hcm, hoth⟩ := hT.unlink hS.1 hS.2 hY "enext" ((s.cpu k).l "prev") (Or.inr ⟨hV, rfl, rfl⟩)
+    obtain ⟨L', hT', hcL, hfree, hsub, hcm, hoth, _⟩ := hT.unlink hS.1 hS.2 hY "enext" ((s.cpu k).l "prev") (Or.inr ⟨hV, rfl, rfl⟩)
     have hst := (hT.lok _).st _ hcm
     have hrg := (hT.lok _).rng _ hcm
     have hlv := (hT.lok _).live _ hcm

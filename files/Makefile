@@ -295,7 +295,8 @@ mtabd.c: $(MDGEN)
 TMPDEPS := $(MODEL) $(ROOT)/model/Cut.lean $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean \
            $(ROOT)/model/Chain.lean $(ROOT)/concurrency/adaptive_spec.lean
 $(TDGEN): tmpfs_dir.lean tmpfs_dir_inv.lean tmpfs_dir_w1.lean tmpfs_dir_w2.lean tmpfs_dir_w3.lean tmpfs_dir_w4.lean \
-          tmpfs_dir_step.lean tmpfs_dir_thm.lean tmpfs_dir_gen.lean \
+          tmpfs_dir_step.lean tmpfs_dir_thm.lean tmpfs_dir_rename.lean tmpfs_dir_rename_thm.lean \
+          tmpfs_dir_rename_check.lean tmpfs_dir_gen.lean \
           tmpfs_path.lean parent.lean parent_inv.lean $(TMPDEPS)
 	cd $(ROOT) && $(LAKE) build tmpfs_dir_gen files.tmpfs_path
 

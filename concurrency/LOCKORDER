@@ -460,11 +460,15 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             still panics): every
                                             directory's list of
                                             records, their words and
-                                            cookies; one search of a
-                                            directory's list and at
-                                            most ten loads and
-                                            exchanges a section, and
-                                            a vnode_get; nothing
+                                            cookies. Rename searches
+                                            three lists (the source
+                                            twice) and climbs at most
+                                            two parent chains, bounded
+                                            by the mount's nodes, plus
+                                            fixed work and at most two
+                                            vnode_get calls. Other name
+                                            operations search at most
+                                            one list. In each case nothing
                                             taken under it and never
                                             held across a block: a
                                             record's kmalloc and

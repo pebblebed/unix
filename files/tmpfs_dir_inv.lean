@@ -1510,7 +1510,8 @@ theorem LOK.unlink {g : Store} {d : Nat} {L : List Nat} {cur nm prev : Nat} (hL 
     (hs : ScanP g L cur nm prev) (hc : cur ≠ 0) (hn : g "ename" cur = nm) (w : String) (i : Nat)
     (hwi : (prev = 0 ∧ w = "dhead" ∧ i = d) ∨ (prev ≠ 0 ∧ w = "enext" ∧ i = prev)) :
     ∃ L', LOK (g.set w i (g "enext" cur)) d L' ∧ cur ∉ L' ∧ Free (g.set w i (g "enext" cur)) L' nm ∧
-      (∀ a, a ∈ L' → a ∈ L) ∧ cur ∈ L ∧ (prev ≠ 0 → prev ∈ L) := by
+      (∀ a, a ∈ L' → a ∈ L) ∧ cur ∈ L ∧ (prev ≠ 0 → prev ∈ L) ∧
+      (∀ a, a ∈ L → a ≠ cur → a ∈ L') := by
   obtain ⟨pre, post, e, hch, hp, hl⟩ := hs
   obtain ⟨h', post', e', hr, hch'⟩ := hch.uncons hc
   have hx : g "enext" cur = h' := hr
@@ -1542,7 +1543,7 @@ theorem LOK.unlink {g : Store} {d : Nat} {L : List Nat} {cur nm prev : Nat} (hL 
     intro e3
     exact hcur (hL.uq a (hsub a ha) cur hcm (e3.trans hn.symm) ▸ ha)
   refine ⟨pre ++ post', ⟨?_, ?_, fun a ha => hL.rng a (hsub a ha), fun a ha => ?_, fun a ha => ?_,
-    fun a ha b hb => ?_⟩, hcur, hfree, hsub, hcm, hpm⟩
+    fun a ha b hb => ?_⟩, hcur, hfree, hsub, hcm, hpm, ?_⟩
   · rcases hwi with ⟨hp0, rfl, rfl⟩ | ⟨hp0, rfl, hi⟩
     · have hpre : pre = [] := by
         rcases hl with ⟨_, hl⟩ | hl
@@ -1577,6 +1578,9 @@ theorem LOK.unlink {g : Store} {d : Nat} {L : List Nat} {cur nm prev : Nat} (hL 
   · rw [pt _ _ (by decide) (by decide), pt _ _ (by decide) (by decide)]
     exact hL.uq a (hsub a ha) b (hsub b hb)
 
+  · intro a ha hne
+    simpa [e, hne] using ha
+
 /-- The unlink, of the directories' lists: the others are as they
 were. -/
 theorem TOK.unlink {g : Store} {L : Nat → List Nat} {d cur nm prev : Nat} (hT : TOK g L)
@@ -1584,8 +1588,8 @@ theorem TOK.unlink {g : Store} {L : Nat → List Nat} {d cur nm prev : Nat} (hT 
     (hwi : (prev = 0 ∧ w = "dhead" ∧ i = d) ∨ (prev ≠ 0 ∧ w = "enext" ∧ i = prev)) :
     ∃ L', TOK (g.set w i (g "enext" cur)) L' ∧ (∀ d', cur ∉ L' d') ∧
       Free (g.set w i (g "enext" cur)) (L' d) nm ∧ (∀ d' a, a ∈ L' d' → a ∈ L d') ∧ cur ∈ L d ∧
-      (∀ d', d' ≠ d → L' d' = L d') := by
-  obtain ⟨M, hM, hcM, hfree, hsub, hcm, hpm⟩ := (hT.lok d).unlink hs hc hn w i hwi
+      (∀ d', d' ≠ d → L' d' = L d') ∧ (∀ a, a ∈ L d → a ≠ cur → a ∈ L' d) := by
+  obtain ⟨M, hM, hcM, hfree, hsub, hcm, hpm, keep⟩ := (hT.lok d).unlink hs hc hn w i hwi
   have hsub' : ∀ d' a, a ∈ upd L d M d' → a ∈ L d' := by
     intro d' a ha
     by_cases hdd : d' = d
@@ -1593,7 +1597,7 @@ theorem TOK.unlink {g : Store} {L : Nat → List Nat} {d cur nm prev : Nat} (hT 
     · rw [upd_ne _ _ _ _ hdd] at ha; exact ha
   refine ⟨upd L d M, ⟨fun d' => ?_, fun d1 d2 a h1 h2 => hT.dj d1 d2 a (hsub' _ _ h1) (hsub' _ _ h2),
     fun d' hd => ?_⟩, fun d' hm => ?_, by rw [upd_same]; exact hfree, hsub', hcm,
-    fun d' hdd => upd_ne _ _ _ _ hdd⟩
+    (fun d' hdd => upd_ne _ _ _ _ hdd), by rw [upd_same]; exact keep⟩
   · by_cases hdd : d' = d
     · subst hdd; rw [upd_same]; exact hM
     · rw [upd_ne _ _ _ _ hdd]

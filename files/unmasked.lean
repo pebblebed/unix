@@ -6,6 +6,7 @@ import concurrency.adaptive_present
 import concurrency.xcall
 import vm.space_switch
 import files.tmpfs_dir
+import files.tmpfs_dir_rename
 import files.tmpfs_pages
 import files.mtabd
 import files.fuse_node
@@ -58,7 +59,7 @@ clause of what any bodies owe to stand behind the lock's contract
 `FlagRun`, `never_masks`, `Unmasked`) is model/Flag.lean's, in this
 namespace as it was:
 
-    tmpfs_dir      a tmpfs's name lock: the seven directory
+    tmpfs_dir      a tmpfs's name lock: the eight directory
                    operations (files/tmpfs_dir.c)
     tmpfs_pages    a tmpfs file's index, run under its node's lock
                    (files/tmpfs_pages.c)
@@ -115,6 +116,9 @@ open Model
 /-- A tmpfs's name lock: lookup, insert, remove, next, root, parent
 and orphan, each one section of it. -/
 theorem tmpfs_dir_unmasked : Unmasked Files.TmpfsDir.prog :=
+  unmasked_of_free (by decide +kernel)
+
+theorem tmpfs_rename_unmasked : Unmasked Files.TmpfsDir.Rename.prog :=
   unmasked_of_free (by decide +kernel)
 
 /-- A tmpfs file's index of frames, run under its node's lock. -/

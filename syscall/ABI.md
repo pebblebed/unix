@@ -1227,6 +1227,28 @@ bodies):
                        node of it; then 0, every node and page of it
                        freed; MNT_EXPIRE as for FUSE, MNT_FORCE an
                        unmount
+    rename        82   renameat with both dirfds AT_FDCWD
+    renameat     264   renameat2 with flags 0
+    renameat2    316   move a tmpfs name, replacing any target in
+                       one name-lock section. RENAME_NOREPLACE (1)
+                       refuses an existing target with EEXIST, even
+                       the same inode. With flags 0 two names of one
+                       node succeed unchanged. RENAME_EXCHANGE and
+                       RENAME_WHITEOUT return EINVAL here (both work
+                       on Linux tmpfs), as do other unsupported flags,
+                       before the path copies. Both parents walked
+                       from their dirfds as for mkdirat. EXDEV across
+                       mounts, then EBUSY for a final dot, dot-dot
+                       or root (EEXIST for such a destination with
+                       NOREPLACE), then EROFS on a read-only mount
+                       or filesystem without rename, before either
+                       final lookup. Final symlinks never followed.
+                       Missing source ENOENT, slash on either path
+                       with a non-directory source ENOTDIR. A move
+                       below oneself EINVAL, over an ancestor or a
+                       non-empty directory ENOTEMPTY, file over
+                       directory EISDIR, directory over file ENOTDIR,
+                       mount point EBUSY (user/t_tmprename.c)
     unlink        87   see unlinkat, with AT_FDCWD and no flag
     mkdir         83   see mkdirat, with AT_FDCWD
     mkdirat      258   a new directory on tmpfs, mode masked by umask;
@@ -1668,7 +1690,7 @@ tmpfs is mounted at boot (files/tmpfs.c: files in one directory,
 created, written, truncated and unlinked, their attributes set
 (times from the wall clock, a read's atime by relatime's rule as
 Linux's default mount, owner, group, mode, st_blocks the pages held);
-directories inside it, hard and symbolic links, no rename yet; mmap
+directories inside it, hard and symbolic links, rename; mmap
 of its files EBADF, as of every file); init starts with
 argv {its path} and the environment the reference kernel gives its
 init, HOME=/ and TERM=linux; init's descriptors

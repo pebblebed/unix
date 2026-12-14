@@ -1,6 +1,6 @@
 /* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from files/tmpfs_dir.lean by `lake build tmpfs_dir_gen`.
- * Do not edit. The Lean files hold a tmpfs directory's seven
+ * Do not edit. The Lean files hold a tmpfs directory's eight
  * operations, each one section of the tmpfs's name lock: a name
  * looked up, with the reference taken inside the section; a record
  * put at the list's head under a name no record has, with the name's
@@ -8,7 +8,8 @@
  * its reference put through tmpfs_unlinked after the release (the
  * wrapper sets the exact removed node's ctime, outside the model);
  * the record of the greatest cookie below a position; the root,
- * parent and orphan; the proofs (tmpfs_dir_inv, tmpfs_dir_step,
+ * parent and orphan; rename (tmpfs_dir_rename.lean, locked_safe
+ * in tmpfs_dir_rename_check); the proofs (tmpfs_dir_inv, tmpfs_dir_step,
  * tmpfs_dir_thm: name_mutex, dir_list, vnode_count, named_live,
  * get_live, lookup_sees, insert_sees, link_unnamed, remove_sees,
  * link_count, record_once, freed_unnamed, and tmpfs_dir_tso, the same under
@@ -31,6 +32,7 @@ uint64_t tmpfs_dir_next(struct tmpfs *tf, struct vnode *d, uint64_t pos, struct 
 void tmpfs_dir_root(struct tmpfs *tf, struct vnode *x);
 struct vnode * tmpfs_dir_parent(struct tmpfs *tf, struct vnode *x);
 struct vnode * tmpfs_dir_orphan(struct tmpfs *tf, struct vnode *x);
+uint64_t tmpfs_dir_rename(struct tmpfs *tf, struct vnode *sd, const char *sn, uint64_t sl, struct vnode *dd, const char *dn, uint64_t dl, uint64_t noreplace, uint64_t slash);
 
 struct vnode * tmpfs_dir_lookup(struct tmpfs *tf, struct vnode *d, const char *name, uint64_t len)
 {
@@ -257,4 +259,201 @@ struct vnode * tmpfs_dir_orphan(struct tmpfs *tf, struct vnode *x)
     }
     adaptive_release(&tf->lock);
     return p;
+}
+
+uint64_t tmpfs_dir_rename(struct tmpfs *tf, struct vnode *sd, const char *sn, uint64_t sl, struct vnode *dd, const char *dn, uint64_t dl, uint64_t noreplace, uint64_t slash)
+{
+    uint64_t er;
+    struct vnode *nd;
+    struct vnode *moved;
+    struct vnode *drop;
+    struct tmpfs_ent *removed;
+    struct tmpfs_ent *prev;
+    uint64_t ok;
+    struct tmpfs_ent *cur;
+    struct vnode *x;
+    uint64_t ds;
+    uint64_t state;
+    struct vnode *p;
+    struct vnode *stop;
+    struct vnode *q;
+    uint64_t busy;
+    uint64_t covered;
+    struct tmpfs_ent *nx;
+    struct vnode *d;
+    uint64_t c;
+    er = 0;
+    nd = NULL;
+    moved = NULL;
+    drop = NULL;
+    removed = NULL;
+    adaptive_acquire(&tf->lock);
+    prev = NULL;
+    ok = 0;
+    cur = __atomic_load_n(&tmpfs_nd(sd)->dir.head, __ATOMIC_ACQUIRE);
+    while (cur != NULL && ok == 0) {
+        ok = tmpfs_name_eq(cur, sn, sl);
+        if (ok == 0) {
+            prev = cur;
+            cur = __atomic_load_n(&cur->next, __ATOMIC_ACQUIRE);
+        }
+    }
+    if (cur == NULL) {
+        er = ERR(ENOENT);
+    } else {
+        x = __atomic_load_n(&cur->node, __ATOMIC_ACQUIRE);
+        ds = __atomic_load_n(&tmpfs_nd(x)->state, __ATOMIC_ACQUIRE);
+        state = __atomic_load_n(&tmpfs_nd(dd)->state, __ATOMIC_ACQUIRE);
+        if (state != TMPFS_LIVE) {
+            er = ERR(ENOENT);
+        } else {
+            prev = NULL;
+            ok = 0;
+            cur = __atomic_load_n(&tmpfs_nd(dd)->dir.head, __ATOMIC_ACQUIRE);
+            while (cur != NULL && ok == 0) {
+                ok = tmpfs_name_eq(cur, dn, dl);
+                if (ok == 0) {
+                    prev = cur;
+                    cur = __atomic_load_n(&cur->next, __ATOMIC_ACQUIRE);
+                }
+            }
+            if (cur != NULL) {
+                nd = __atomic_load_n(&cur->node, __ATOMIC_ACQUIRE);
+            }
+            if (cur != NULL && noreplace != 0) {
+                er = ERR(EEXIST);
+            } else {
+                if (ds == 0 && slash != 0) {
+                    er = ERR(ENOTDIR);
+                } else {
+                    if (x != nd) {
+                        if (ds == TMPFS_LIVE) {
+                            p = dd;
+                            stop = x;
+                            while (p != NULL && p != stop) {
+                                q = __atomic_load_n(&tmpfs_nd(p)->parent, __ATOMIC_ACQUIRE);
+                                if (q == p) {
+                                    p = NULL;
+                                } else {
+                                    p = q;
+                                }
+                            }
+                            if (p != NULL) {
+                                er = ERR(EINVAL);
+                            }
+                        }
+                        if (er == 0) {
+                            busy = __atomic_load_n(&tmpfs_nd(x)->v.mounted, __ATOMIC_ACQUIRE);
+                            state = 0;
+                            covered = 0;
+                            nx = NULL;
+                            if (nd != NULL) {
+                                state = __atomic_load_n(&tmpfs_nd(nd)->state, __ATOMIC_ACQUIRE);
+                                covered = __atomic_load_n(&tmpfs_nd(nd)->v.mounted, __ATOMIC_ACQUIRE);
+                                nx = __atomic_load_n(&tmpfs_nd(nd)->dir.head, __ATOMIC_ACQUIRE);
+                            }
+                            if (state == TMPFS_LIVE) {
+                                p = sd;
+                                stop = nd;
+                                while (p != NULL && p != stop) {
+                                    q = __atomic_load_n(&tmpfs_nd(p)->parent, __ATOMIC_ACQUIRE);
+                                    if (q == p) {
+                                        p = NULL;
+                                    } else {
+                                        p = q;
+                                    }
+                                }
+                                if (p != NULL) {
+                                    er = ERR(ENOTEMPTY);
+                                }
+                            }
+                            if (er == 0) {
+                                if (nd != NULL && ds < state) {
+                                    er = ERR(EISDIR);
+                                } else {
+                                    if (nd != NULL && state < ds) {
+                                        er = ERR(ENOTDIR);
+                                    } else {
+                                        if (busy != 0 || covered != 0) {
+                                            er = ERR(EBUSY);
+                                        } else {
+                                            if (nx != NULL) {
+                                                er = ERR(ENOTEMPTY);
+                                            } else {
+                                                removed = cur;
+                                                if (cur != NULL) {
+                                                    d = dd;
+                                                    nx = __atomic_load_n(&cur->next, __ATOMIC_ACQUIRE);
+                                                    if (prev == NULL) {
+                                                        (void)__atomic_exchange_n(&tmpfs_nd(d)->dir.head, nx, __ATOMIC_ACQ_REL);
+                                                    } else {
+                                                        (void)__atomic_exchange_n(&prev->next, nx, __ATOMIC_ACQ_REL);
+                                                    }
+                                                }
+                                                d = sd;
+                                                prev = NULL;
+                                                ok = 0;
+                                                cur = __atomic_load_n(&tmpfs_nd(sd)->dir.head, __ATOMIC_ACQUIRE);
+                                                while (cur != NULL && ok == 0) {
+                                                    ok = tmpfs_name_eq(cur, sn, sl);
+                                                    if (ok == 0) {
+                                                        prev = cur;
+                                                        cur = __atomic_load_n(&cur->next, __ATOMIC_ACQUIRE);
+                                                    }
+                                                }
+                                                nx = __atomic_load_n(&cur->next, __ATOMIC_ACQUIRE);
+                                                if (prev == NULL) {
+                                                    (void)__atomic_exchange_n(&tmpfs_nd(d)->dir.head, nx, __ATOMIC_ACQ_REL);
+                                                } else {
+                                                    (void)__atomic_exchange_n(&prev->next, nx, __ATOMIC_ACQ_REL);
+                                                }
+                                                tmpfs_ent_name(cur, dn, dl);
+                                                c = __atomic_load_n(&tmpfs_nd(dd)->dir.nextc, __ATOMIC_ACQUIRE);
+                                                (void)__atomic_exchange_n(&tmpfs_nd(dd)->dir.nextc, c + 1, __ATOMIC_ACQ_REL);
+                                                (void)__atomic_exchange_n(&cur->cookie, c, __ATOMIC_ACQ_REL);
+                                                nx = __atomic_load_n(&tmpfs_nd(dd)->dir.head, __ATOMIC_ACQUIRE);
+                                                (void)__atomic_exchange_n(&cur->next, nx, __ATOMIC_ACQ_REL);
+                                                (void)__atomic_exchange_n(&tmpfs_nd(dd)->dir.head, cur, __ATOMIC_ACQ_REL);
+                                                if (removed != NULL) {
+                                                    (void)__atomic_exchange_n(&removed->node, NULL, __ATOMIC_ACQ_REL);
+                                                    c = __atomic_load_n(&nd->nlink, __ATOMIC_ACQUIRE);
+                                                    (void)__atomic_exchange_n(&nd->nlink, c - 1, __ATOMIC_ACQ_REL);
+                                                    if (ds == TMPFS_LIVE) {
+                                                        (void)__atomic_exchange_n(&tmpfs_nd(nd)->state, TMPFS_DEAD, __ATOMIC_ACQ_REL);
+                                                        c = __atomic_load_n(&nd->nlink, __ATOMIC_ACQUIRE);
+                                                        (void)__atomic_exchange_n(&nd->nlink, c - 1, __ATOMIC_ACQ_REL);
+                                                        c = __atomic_load_n(&dd->nlink, __ATOMIC_ACQUIRE);
+                                                        (void)__atomic_exchange_n(&dd->nlink, c - 1, __ATOMIC_ACQ_REL);
+                                                    }
+                                                }
+                                                if (ds == TMPFS_LIVE && sd != dd) {
+                                                    vnode_get(dd);
+                                                    c = __atomic_load_n(&dd->nlink, __ATOMIC_ACQUIRE);
+                                                    (void)__atomic_exchange_n(&dd->nlink, c + 1, __ATOMIC_ACQ_REL);
+                                                    (void)__atomic_exchange_n(&tmpfs_nd(x)->parent, dd, __ATOMIC_ACQ_REL);
+                                                    c = __atomic_load_n(&sd->nlink, __ATOMIC_ACQUIRE);
+                                                    (void)__atomic_exchange_n(&sd->nlink, c - 1, __ATOMIC_ACQ_REL);
+                                                    drop = sd;
+                                                }
+                                                vnode_get(x);
+                                                moved = x;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    adaptive_release(&tf->lock);
+    if (drop != NULL) {
+        vnode_put(drop);
+    }
+    if (moved != NULL) {
+        tmpfs_renamed(sd, dd, moved, removed, nd);
+    }
+    return er;
 }

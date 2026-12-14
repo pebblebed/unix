@@ -165,18 +165,18 @@ static bool creating(uint64_t flags) { return (flags & O_CREAT) && !(flags & O_P
  * path's last name (vfs_lookup_parent, from dirfd as resolve's
  * relative lookup is): 0 with *dir a directory and a reference, the
  * caller's, and the name in the buffer; an error and no reference. */
-static uint64_t parent_of(uint64_t dirfd, struct vnode **dir, const char **name, uint64_t *namelen)
+static uint64_t parent_at(uint64_t dirfd, const char *p, struct vnode **dir, const char **name, uint64_t *namelen)
 {
     dirfd = (uint64_t)(int64_t)(int32_t)dirfd;        /* Linux's int, including zero-extended AT_FDCWD */
     struct vnode *start = NULL;
-    if (path()[0] == 0)
+    if (p[0] == 0)
         return ERR(ENOENT);
-    if (path()[0] != '/') {
+    if (p[0] != '/') {
         uint64_t r = start_dir(dirfd, &start);
         if (r != 0)
             return r;
     }
-    uint64_t r = vfs_lookup_parent(start, path(), dir, name, namelen);
+    uint64_t r = vfs_lookup_parent(start, p, dir, name, namelen);
     if (start != NULL)
         vnode_put(start);
     if (r == 0 && *namelen != 0 && !S_ISDIR((*dir)->mode)) {
@@ -184,6 +184,11 @@ static uint64_t parent_of(uint64_t dirfd, struct vnode **dir, const char **name,
         r = ERR(ENOTDIR);
     }
     return r;
+}
+
+static uint64_t parent_of(uint64_t dirfd, struct vnode **dir, const char **name, uint64_t *namelen)
+{
+    return parent_at(dirfd, path(), dir, name, namelen);
 }
 
 static bool dots(const char *name, uint64_t len)
@@ -422,9 +427,9 @@ uint64_t sys_mkdirat(uint64_t dirfd, uint64_t mode)
 
 uint64_t sys_mkdir(uint64_t mode) { return sys_mkdirat(AT_FDCWD, mode); }
 
-/* --- Links: link, linkat, symlink, symlinkat (PLAN.md, w2f) --------- */
+/* --- Rename and links (PLAN.md, w2e and w2f) ------------------------ */
 
-/* The first path of link and linkat, and symlink's target: into the
+/* The first path of rename or link, and symlink's target: into the
  * thread's chunk buffer, as mount's type (files/mountcall.c), by the
  * emitted copy_in_str with EXEC_STR_MAX; the second path follows it
  * into the path buffer, so the two are copied before either is read.
@@ -437,6 +442,42 @@ uint64_t vfs_path2_in(uint64_t p)
 }
 
 static const char *path2(void) { return (const char *)ucopy_chunk(); }
+
+/* The dispatcher checks flags before either path copy. */
+uint64_t sys_rename_flags(uint64_t flags)
+{
+    return ((uint32_t)flags & ~RENAME_NOREPLACE) ? ERR(EINVAL) : 0;
+}
+
+/* do_renameat2's order, measured by t_tmprename. Walk both parents
+ * before comparing mounts. The filesystem gets the two final names
+ * unfollowed, still in their separate buffers, slash suffixes intact. */
+uint64_t sys_renameat2(uint64_t olddirfd, uint64_t newdirfd, uint64_t flags)
+{
+    struct vnode *sd, *dd;
+    const char *sn, *dn;
+    uint64_t sl, dl;
+    flags = (uint32_t)flags;
+    uint64_t r = parent_at(olddirfd, path2(), &sd, &sn, &sl);
+    if (r != 0)
+        return r;
+    r = parent_of(newdirfd, &dd, &dn, &dl);
+    if (r == 0) {
+        if (sd->mnt != dd->mnt)
+            r = ERR(EXDEV);
+        else if (sl == 0 || dots(sn, sl))
+            r = ERR(EBUSY);
+        else if (dl == 0 || dots(dn, dl))
+            r = flags & RENAME_NOREPLACE ? ERR(EEXIST) : ERR(EBUSY);
+        else if (vnode_rdonly(sd) || sd->ops->rename == NULL)
+            r = ERR(EROFS);
+        else
+            r = sd->ops->rename(sd, sn, sl, dd, dn, dl, flags);
+        vnode_put(dd);
+    }
+    vnode_put(sd);
+    return r;
+}
 
 /* The vnode a path names from dirfd (sign-extended, as parent_of's),
  * its last link followed or not: an empty path ENOENT. */
