@@ -2434,10 +2434,9 @@ Map of the source tree:
                          the count owed, an evicted vnode held by
                          nothing, under SC and x86-TSO;
                          fuse_node_gen.lean prints fuse_node.c.
-                         fuse_vnops.c and fuse_fs.h (the read-only
-                         operations: every lookup, stat and read a
-                         request, the position lock released across
-                         it) trusted
+                         fuse_vnops.c and fuse_fs.h (lookup, stat,
+                         read, directory and link changes, with no
+                         lock held across a daemon request) trusted
       pipe2_lock.lean    the first layer of its invariant, proved:
                          two CPUs in sections of one pipe's lock, or
                          holding its call mutex, are one CPU (a table

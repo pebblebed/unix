@@ -2628,8 +2628,10 @@ Implementations:
     optsW + optsC instructions). The instance is its root (node 1, a
     directory, rootmode's permission bits), a node table for every
     other vnode (fuse_node.c, below) and one reference to the
-    connection, taken at the mount and put at the unmount. mount
-    does not wait for the daemon, which is its caller: INIT (7.31,
+    connection, taken at the mount and put at the unmount. Before
+    publication, mount sets rdonly from ST_RDONLY. The VFS refuses
+    changes on such a mount with EROFS. The mount does not wait
+    for the daemon, which is its caller. INIT (7.31,
     max_readahead one page, no flag) is sent by a kernel thread the
     mount starts, and every other request waits for its answer
     (fusefs_ready: killable). An answer that fuse_reply_init refuses
@@ -2773,12 +2775,24 @@ Implementations:
     up in, from its making to its release; the root is its own
     parent) and sends the name otherwise; a reply's node id 0 is
     ENOENT, the root's id EIO; the vnode is the node table's
-    (fnode_get: one vnode a node id, its count the LOOKUP answers
-    owed). A table with FUSE_NODES_MAX vnodes held is ENFILE, after
+    (fnode_get: one vnode a node id, its count the entry replies
+    taken). A table with FUSE_NODES_MAX vnodes held is ENFILE, after
     one eviction is tried (fnode_evict, then FORGET with the count
     owed and the vnode's put, whose release frees it and puts its
     parent). A lookup the daemon counted and no vnode came of (no
     memory, a full table, a link unread) is given back by FORGET(1).
+    create uses MKNOD for a regular file, with OPEN later by the
+    file layer. Without O_EXCL it tries lookup first and again once
+    if MKNOD answers EEXIST. The daemon arbitrates competing creates.
+    MKNOD and MKDIR take modes masked by the VFS. SYMLINK sends the
+    name and target with both NULs within FUSE_ARG_MAX. LINK sends
+    the old node id and returns the temporary vnode reference by put.
+    All four use fuse_reply_entry and require a positive entry of
+    the requested type (the old vnode's for LINK). A refused full
+    entry with a non-root, nonzero node id owes FORGET(1).
+    Failure to take the entry is EIO.
+    UNLINK and RMDIR accept only an empty success reply and leave
+    the node table and open references intact (user/t_fusedir.c).
     A symbolic link's target is asked once, by READLINK when its
     vnode is made, since the walk reads vnode.link with no lock: at
     most PATH_MAX_KERNEL - 1 bytes (more is EIO), ended at its first
@@ -3511,7 +3525,7 @@ over; `read_ok`: fuse_reply_read answers 0 exactly when len <= n.
 size and succeeds, and every other reply returns 1.
 What a reply is checked for beyond its length (fuse_reply.lean's
 text, judged by user/t_fusebad.c, not proved against a
-specification): a LOOKUP's node id not the root's; a mode whose file
+specification): an entry's node id not the root's; a mode whose file
 type is one of the seven and a size at most INT64_MAX (the reference
 kernel's fuse_invalid_attr); INIT's major 7 and minor at least 23; a
 directory record's name of 1 to NAME_MAX bytes with no '/' and no
@@ -3555,15 +3569,21 @@ taken for the node id since it came into the table), and a slot
 with a vnode has a node id; `evict_count`, the count an eviction
 hands on is that number, for a node id that is not 0;
 `evict_idle`, the vnode an eviction takes out has, at its first
-write, no reference kept elsewhere and no CPU holding one: a node
-is forgotten only when nothing holds its vnode, and since a
+write, no reference kept elsewhere and no CPU holding one. An
+eviction forgets only a vnode nothing holds, and since a
 reference is taken only from one held or under this lock, nothing
 comes to; `insert_new`, the vnode fnode_get puts in is in no slot
 before. Not proved: that fnode_get's caller's nv is its own
 (fuse_vnops.c's node_for: kmalloc'd, one reference, known to
-nobody); that the FORGET sent carries what evict handed over, and
-is sent (fuse_request_noreply: lost with a connection that has
-ended, whose daemon's count ends with it); a bound on a section in
+nobody). A hit that changes the file type has already incremented
+the table count. node_for increments the vnode's atomic forgotten
+word once and sends FORGET(1) before putting its reference. Only
+hits can be rejected this way, so forgotten is strictly below the
+table count. An eviction takes a vnode with no such reference left.
+Its FORGET carries the table count less forgotten. This subtraction
+and the sending are trusted (fuse_request_noreply can lose the
+request when the connection ends, ending the daemon's count too).
+Also unproved are a bound on a section in
 steps beyond the scan's FUSE_NODES_MAX rounds; the link of this
 program's `vcnt` and `ext` to vnode.lean's own count (the two are
 the same word, struct vnode's refs, and each module's theorem is

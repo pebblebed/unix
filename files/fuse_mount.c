@@ -143,6 +143,7 @@ static uint64_t ff_mount(struct mount *m, const void *source, uint64_t len, stru
         kfree(f);
         return ERR(ENOMEM);
     }
+    m->rdonly = (a->stflags & ST_RDONLY) != 0;
     m->priv = f;
     *root = &f->root.v;
     return 0;

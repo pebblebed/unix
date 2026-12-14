@@ -1043,20 +1043,31 @@ bodies):
                        O_RDWR unless MS_RDONLY. On a writable mount
                        truncate, ftruncate, chmod, chown and
                        utimensat use SETATTR, as do fchmod, fchown
-                       and the *at forms (t_fusesetattr). MS_RDONLY
-                       refuses changes with EROFS. O_TRUNC sends
-                       SETATTR size zero before OPEN (Linux sends
-                       OPEN first, so a refused OPEN here may have
-                       already truncated the file). ftruncate sends
-                       FATTR_FH with the open handle; path SETATTR
-                       and O_TRUNC omit it. The daemon
+                       and the *at forms (t_fusesetattr). O_TRUNC
+                       sends SETATTR size zero before OPEN (Linux
+                       sends OPEN first, so a refused OPEN here may
+                       have already truncated the file). ftruncate
+                       sends FATTR_FH with the open handle; path
+                       SETATTR and O_TRUNC omit it. The daemon
                        maintains ctime and the mtime of a
                        truncation. NOW includes the time and its
                        NOW bit. A chown of a non-directory asks
                        GETATTR first to clear set-id bits by mode
-                       where needed. No data or attribute cache.
-                       Each path component needs a LOOKUP, each stat
-                       a GETATTR (the daemon's attributes
+                       where needed. Unless MS_RDONLY, the daemon
+                       also handles new names and removals
+                       (user/t_fusedir.c): O_CREAT of a missing file
+                       sends MKNOD with S_IFREG, then OPEN (retrying
+                       LOOKUP once on EEXIST without O_EXCL); MKNOD
+                       and MKDIR get the masked mode and zero umask;
+                       LINK names the old node in the new directory;
+                       SYMLINK sends the name then target, both NUL
+                       terminated (ENAMETOOLONG beyond FUSE_ARG_MAX);
+                       UNLINK and RMDIR require empty replies, and
+                       an open file survives unlink. MS_RDONLY
+                       refuses changes with EROFS. Names, data and
+                       attributes are uncached. Each path component
+                       needs a LOOKUP, each stat a GETATTR (the
+                       daemon's attributes
                        whole, the root's too), an open OPEN or
                        OPENDIR, a read READ, a getdents64 READDIR
                        (the daemon's records passed through, "."

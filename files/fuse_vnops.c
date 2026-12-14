@@ -171,7 +171,7 @@ static uint64_t node_readlink(struct fusefs *fs, struct fuse_node *n)
     return 0;
 }
 
-/* The vnode of the node a LOOKUP in `dir` answered, with a reference
+/* The vnode named by an entry in `dir`, with a reference
  * for the caller. The daemon has counted the lookup; where no vnode
  * comes of it, the count is given back by a FORGET. */
 static uint64_t node_for(struct fuse_node *dir, const struct fuse_rattr *a, struct vnode **out)
@@ -208,7 +208,10 @@ static uint64_t node_for(struct fuse_node *dir, const struct fuse_rattr *a, stru
         struct fuse_evicted ev;
         struct vnode *old = fnode_evict(fs->nodes, &ev);
         if (old != NULL) {
-            forget(fs, ev.nodeid, ev.count);
+            /* Only the table held old. Every rejected hit has
+             * recorded its FORGET before dropping its reference. */
+            uint64_t sent = __atomic_load_n(&fuse_node_of(old)->forgotten, __ATOMIC_ACQUIRE);
+            forget(fs, ev.nodeid, ev.count - sent);
             vnode_put(old);
             v = fnode_get(fs->nodes, a->nodeid, &n->v);
         }
@@ -221,6 +224,10 @@ static uint64_t node_for(struct fuse_node *dir, const struct fuse_rattr *a, stru
     if (v != &n->v) {                   /* known already: its count is one more */
         node_free(n);
         if (!same_type(v, a->mode)) {
+            /* fnode_get counted this reply. Give it back now and
+             * exclude it from the eventual eviction's FORGET. */
+            (void)__atomic_fetch_add(&fuse_node_of(v)->forgotten, 1, __ATOMIC_ACQ_REL);
+            forget(fs, a->nodeid, 1);
             vnode_put(v);
             return ERR(EIO);
         }
@@ -262,6 +269,117 @@ static uint64_t ff_lookup(struct vnode *dv, const char *name, uint64_t len, stru
     if (a.nodeid == 0)
         return ERR(ENOENT);
     return node_for(dir, &a, out);
+}
+
+/* An entry made by the daemon counts as one lookup. Unlike LOOKUP,
+ * none of these operations can succeed with a negative entry. */
+static uint64_t make_entry(struct vnode *dv, uint32_t op, const void *arg, uint64_t n,
+                           const struct vnode *old, struct vnode **out)
+{
+    struct fuse_node *dir = fuse_node_of(dv);
+    uint8_t reply[FUSE_ENTRY_OUT_SIZE];
+    uint64_t rlen = 0;
+    uint64_t r = call(dir->fs, op, dir->nodeid, arg, n, reply, sizeof reply, &rlen);
+    if (r != 0)
+        return r;
+    struct fuse_rattr a = { 0 };
+    if (fuse_reply_entry(reply, rlen, &a) != 0 || a.nodeid == 0 ||
+        (op == FUSE_MKNOD && !S_ISREG(a.mode)) ||
+        (op == FUSE_MKDIR && !S_ISDIR(a.mode)) ||
+        (op == FUSE_SYMLINK && !S_ISLNK(a.mode)) ||
+        (op == FUSE_LINK && !same_type(old, a.mode))) {
+        /* The reader sets nodeid before checking the attributes
+         * of a full entry. Neither a negative nor the root counts. */
+        if (a.nodeid > FUSE_ROOT_ID)
+            forget(dir->fs, a.nodeid, 1);
+        return ERR(EIO);
+    }
+    return node_for(dir, &a, out);
+}
+
+/* A fixed header and the new name. The VFS has applied the
+ * caller's umask already. */
+static uint64_t make_name(struct vnode *dv, uint32_t op, const void *in, uint64_t size,
+                          const char *name, uint64_t len, const struct vnode *old, struct vnode **out)
+{
+    char arg[sizeof(struct fuse_mknod_in) + NAME_MAX + 1];
+    _Static_assert(sizeof arg <= FUSE_ARG_MAX, "a node request fits");
+    if (len > NAME_MAX || size > sizeof arg - len - 1)
+        return ERR(ENAMETOOLONG);
+    memcpy(arg, in, size);
+    memcpy(arg + size, name, len);
+    arg[size + len] = 0;
+    return make_entry(dv, op, arg, size + len + 1, old, out);
+}
+
+/* open_resolve gets a vnode here. The file layer opens it separately
+ * (ff_open), as on Linux after CREATE returns ENOSYS. */
+static uint64_t ff_create(struct vnode *dir, const char *name, uint64_t len, uint32_t mode, bool excl,
+                          struct vnode **out)
+{
+    if (!excl) {
+        uint64_t r = ff_lookup(dir, name, len, out);
+        if (r != ERR(ENOENT))
+            return r;
+    }
+    struct fuse_mknod_in in = { .mode = S_IFREG | (mode & 07777) };
+    uint64_t r = make_name(dir, FUSE_MKNOD, &in, sizeof in, name, len, NULL, out);
+    if (!excl && r == ERR(EEXIST))
+        return ff_lookup(dir, name, len, out);
+    return r;
+}
+
+static uint64_t ff_mkdir(struct vnode *dir, const char *name, uint64_t len, uint32_t mode, struct vnode **out)
+{
+    struct fuse_mkdir_in in = { .mode = mode & 07777 };
+    return make_name(dir, FUSE_MKDIR, &in, sizeof in, name, len, NULL, out);
+}
+
+static uint64_t ff_link(struct vnode *v, struct vnode *dir, const char *name, uint64_t len)
+{
+    struct fuse_link_in in = { .oldnodeid = fuse_node_of(v)->nodeid };
+    struct vnode *tmp;
+    uint64_t r = make_name(dir, FUSE_LINK, &in, sizeof in, name, len, v, &tmp);
+    if (r == 0)
+        vnode_put(tmp);
+    return r;
+}
+
+static uint64_t ff_symlink(struct vnode *dir, const char *name, uint64_t len, const char *text, uint64_t tlen,
+                           struct vnode **out)
+{
+    char arg[NAME_MAX + 1 + PATH_MAX_KERNEL];
+    if (len > NAME_MAX || tlen >= PATH_MAX_KERNEL || len + 1 + tlen + 1 > FUSE_ARG_MAX)
+        return ERR(ENAMETOOLONG);
+    memcpy(arg, name, len);
+    arg[len] = 0;
+    memcpy(arg + len + 1, text, tlen);
+    arg[len + 1 + tlen] = 0;
+    return make_entry(dir, FUSE_SYMLINK, arg, len + 1 + tlen + 1, NULL, out);
+}
+
+/* Only the name goes away. Open files still hold the vnode. */
+static uint64_t remove_name(struct vnode *dv, uint32_t op, const char *name, uint64_t len)
+{
+    struct fuse_node *dir = fuse_node_of(dv);
+    char arg[NAME_MAX + 1];
+    if (len > NAME_MAX)
+        return ERR(ENAMETOOLONG);
+    memcpy(arg, name, len);
+    arg[len] = 0;
+    uint64_t rlen = 0;
+    uint64_t r = call(dir->fs, op, dir->nodeid, arg, len + 1, NULL, 0, &rlen);
+    return rlen == 0 ? r : ERR(EIO);
+}
+
+static uint64_t ff_unlink(struct vnode *dir, const char *name, uint64_t len)
+{
+    return remove_name(dir, FUSE_UNLINK, name, len);
+}
+
+static uint64_t ff_rmdir(struct vnode *dir, const char *name, uint64_t len)
+{
+    return remove_name(dir, FUSE_RMDIR, name, len);
 }
 
 /* GETATTR and SETATTR have the same reply. Neither changes the
@@ -695,6 +813,8 @@ static const struct file_ops fusefs_dir_ops = {
 };
 
 const struct vnode_ops fusefs_vops = {
+    .create = ff_create, .mkdir = ff_mkdir, .unlink = ff_unlink, .rmdir = ff_rmdir,
+    .link = ff_link, .symlink = ff_symlink,
     .lookup = ff_lookup, .getattr = ff_getattr, .readlink = ff_readlink, .release = ff_release,
     .open = ff_open_vnode, .setattr = ff_setattr,
     .reg_fops = &fusefs_file_ops, .dir_fops = &fusefs_dir_ops, .nodev = true,

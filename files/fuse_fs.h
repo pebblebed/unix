@@ -11,7 +11,7 @@
 #include "files/fuse_reply.h"
 
 /* The opcodes this kernel sends (Linux 6.12's include/uapi/linux/
- * fuse.h). No other is sent: no INTERRUPT or POLL.
+ * fuse.h). No other is sent: no INTERRUPT, POLL or RENAME.
  * DESTROY is sent at an unmount (u1e2), where the
  * reference kernel sends it for fuseblk only. */
 #define FUSE_LOOKUP     1
@@ -19,6 +19,12 @@
 #define FUSE_GETATTR    3
 #define FUSE_SETATTR    4
 #define FUSE_READLINK   5
+#define FUSE_SYMLINK    6
+#define FUSE_MKNOD      8
+#define FUSE_MKDIR      9
+#define FUSE_UNLINK     10
+#define FUSE_RMDIR      11
+#define FUSE_LINK       13
 #define FUSE_OPEN       14
 #define FUSE_READ       15
 #define FUSE_WRITE      16
@@ -33,6 +39,13 @@
 #define FUSE_FSYNCDIR   30
 #define FUSE_DESTROY    38
 
+struct fuse_mknod_in { uint32_t mode, rdev, umask, padding; };
+struct fuse_mkdir_in { uint32_t mode, umask; };
+struct fuse_link_in { uint64_t oldnodeid; };
+_Static_assert(sizeof(struct fuse_mknod_in) == 16, "struct fuse_mknod_in");
+_Static_assert(sizeof(struct fuse_mkdir_in) == 8, "struct fuse_mkdir_in");
+_Static_assert(sizeof(struct fuse_link_in) == 8, "struct fuse_link_in");
+
 #define FUSE_MINOR_OFFERED 31           /* INIT offers 7.31, and no flag */
 #define FUSE_NODES_MAX  64              /* the vnodes of one mount besides its root, at one time */
 #define FUSE_DIR_BUF    2048            /* a READDIR's size: KMALLOC_MAX, at most FUSE_IO_MAX */
@@ -45,13 +58,15 @@ struct fuse_node {
     struct vnode v;
     struct fusefs *fs;
     uint64_t nodeid;
+    uint64_t forgotten;                 /* rejected table hits already given back, atomic */
     struct fuse_node *parent;
     char *text;                         /* a symbolic link's target (v.link), kmalloc'd */
 };
 
 /* The node table: which vnode is the daemon's node `nid[i]`, and how
- * many LOOKUP replies have named it since (`cnt[i]`, the nlookup a
- * FORGET owes). nvn[i] NULL: a free slot. Every word under `lock`
+ * many entry replies it has counted (`cnt[i]`, including rejected
+ * hits already returned in fuse_node.forgotten). nvn[i] NULL: a free
+ * slot. Every word under `lock`
  * (class fuse, files 6), read and written by files/fuse_node.c,
  * emitted from files/fuse_node.lean; read under it by
  * files/fuse_vnops.c's fusefs_held. The table holds one reference to
@@ -90,8 +105,8 @@ extern const struct vnode_ops fusefs_vops;
 
 static inline struct fuse_node *fuse_node_of(const struct vnode *v) { return v->priv; }
 
-/* What an eviction hands its caller for the FORGET: the node id,
- * which is not 0, and the count owed for it. */
+/* An eviction returns the nonzero node id and the count taken
+ * by fnode_get. Subtract the vnode's forgotten count for FORGET. */
 struct fuse_evicted {
     uint64_t nodeid, count;
 };
@@ -106,7 +121,7 @@ struct fuse_evicted {
  * full and nodeid is not in it. */
 struct vnode *fnode_get(struct fuse_nodes *t, uint64_t nodeid, struct vnode *nv);
 /* A vnode nothing holds but the table, taken out of it: the table's
- * reference is the caller's, *o what a FORGET owes. NULL when every
+ * reference is the caller's, *o its id and entry count. NULL when every
  * vnode in the table is held. */
 struct vnode *fnode_evict(struct fuse_nodes *t, struct fuse_evicted *o);
 /* files/fuse_vnops.c. */

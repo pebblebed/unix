@@ -5,7 +5,8 @@
  * these functions, each given the buffer the connection copied the
  * reply into and the count it gave (files/fuse.h, fuse_req.rlen).
  * Each answers 0, the reply taken into *o, or 1, the reply refused
- * (EIO to the caller; *o is then meaningless). None reads outside
+ * (EIO to the caller). On refusal only an exact-length entry's
+ * nodeid is defined, for FORGET. None reads outside
  * the len bytes at p, takes a lock or touches anything but *o (and,
  * the directory walk, the caller's getdents64 buffer through
  * dirent_pack). */

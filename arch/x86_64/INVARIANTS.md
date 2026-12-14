@@ -2602,7 +2602,8 @@ establishes is taken as an axiom by everything that runs after it.
     return and the connection's reference from fuse_file_conn to its
     return, and claims the connection (fuse_mount) only when nothing
     but vfs_mount's own refusals is left to answer, aborting it when
-    vfs_mount then refuses. The filesystem's mount takes a reference
+    vfs_mount then refuses. The filesystem's mount sets rdonly from
+    ST_RDONLY before publication. It takes a reference
     to the connection for the instance, makes the root with the
     filesystem's and the mount's references, and starts the kernel
     thread that sends INIT and stores its outcome once (fuse_mount.c,
@@ -2646,8 +2647,15 @@ establishes is taken as an axiom by everything that runs after it.
     reply goes into the file layer's chunk with cap its length, a
     READDIR's into the open file's FUSE_DIR_BUF bytes with that cap,
     a READLINK's into PATH_MAX_KERNEL bytes with cap one fewer and a
-    NUL stored after the count. node_for makes a vnode with one
-    reference that nothing else names and gives it to fnode_get;
+    NUL stored after the count. MKNOD, MKDIR, LINK and SYMLINK use
+    the entry reader and check the type. A full entry's node id is
+    available for FORGET even when the reader rejects its attributes.
+    UNLINK and RMDIR set the reply cap to zero. A hit rejected for
+    a type change records its immediate FORGET in the vnode's atomic
+    forgotten count while holding a reference. Eviction subtracts
+    that count from the entries fnode_get took, once only the table
+    holds the vnode. node_for makes a vnode with one reference
+    that nothing else names and gives it to fnode_get;
     what fnode_get does not keep it frees unreferenced; a child
     takes its reference to its parent after it is in the table, the
     caller's walk holding the parent meanwhile. ff_release runs for
