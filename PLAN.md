@@ -30,8 +30,9 @@ HANDOFF, 2026-12-02
 **Focus (owner direction, 2026-11-25)**: nail the **core**—
 synchronisation, scheduling, interrupt delivery, address spaces,
 threads, processes, signals, and the file abstraction—before starting
-new work above it. Higher-level features (FUSE writes,
-local socket paths, more networking) are filed in Linear and held.
+new work above it. Higher-level features (local socket paths, more
+networking) are filed in Linear and held; tmpfs rename and FUSE
+writes were released by the owner and landed 2026-12-14.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
@@ -64,7 +65,7 @@ gate from the root:
    `bodycheck`, `diffcheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 285 boot checks across SMP
    QEMU boots.
-3. `test/diff/run.sh build/kernel.bin` — 53 differential programs
+3. `test/diff/run.sh build/kernel.bin` — 56 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
 
 Work that passes the gate is committed and pushed directly to
@@ -344,8 +345,8 @@ memory up to the cap.
   theorem from
   the count's first instruction to its last, and any bound on the
   scan as a preemption-off run (CORE_MAX is unbound,
-  `[PEB-1148]`). Open: `fscontext_umask` is an
-  emitted write no theorem names (`[PEB-1150]`); `bodycheck`
+  `[PEB-1148]`). `fscontext_umask`'s exchange is proved, SC and
+  x86-TSO (`[PEB-1150]`, 2026-12-14). Open: `bodycheck`
   does not read three generators (`[PEB-1153]`).
 - **musl's source pinned (`[PEB-1154]`)**: `tools/musl-build.sh`
   fetches the release tarball by SHA-256, else the git tag by
@@ -1318,7 +1319,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `d3dcadb7`; no
+under QEMU TCG, 4 CPUs, its gate clean at `5ae0d5ef`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
