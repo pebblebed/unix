@@ -638,8 +638,12 @@ a running one (whole4_limit.lean, limit_is, limit_yields). Beside
 lenders it is not exact: a lender adds to the running thread's
 counts under a chain lock the pass does not hold, and the scan
 returns the base or a level lent at some instant of it
-(concurrency/lend_scan.lean; no theorem ties that module's scan to
-the loop's fifteen instructions yet). A limit read too strict costs
+(concurrency/lend_scan.lean, of lend_epri in its own test; of the
+loop's fifteen instructions with lenders beside them,
+whole4_jm.lean: joint_limit, and joint_limit_base, the base read is
+the thread's base throughout; that no better level had a loan
+throughout is joint_limit_covers, on runs where what is given back
+was lent, a hypothesis there). A limit read too strict costs
 the pass (it takes nothing and its thread runs on to the next
 tick); one read too lax lets one pass pick a level the thread no
 longer yields to; neither is a state of the lists. So the theorems

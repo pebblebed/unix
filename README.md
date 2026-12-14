@@ -1076,6 +1076,10 @@ Map of the source tree:
                          pass may pick at is its running thread's
                          level, or any level for an idle or a
                          blocking thread (limit_is, limit_yields)
+      whole4_jm.lean     that limit with lenders beside the loop
+                         (PEB-1201): a level lent at some instant
+                         of the scan, or the base (joint_limit,
+                         joint_limit_base, joint_limit_covers)
       root_live4.lean    the root liveness guarantee of this loop,
                          by the level the running thread yields to
                          (claim_bounded, pick_best, pick_within,

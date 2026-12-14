@@ -99,9 +99,10 @@ of the thread the CPU runs, or the last level for an idle or a
 blocking thread (`limit_is`). Beside lenders that is not proved and
 is not true at every instant: the limit's scan reads two counts a
 level with no lock while a lender adds to them. What the scan
-returns is concurrency/lend_scan.lean's to say (the base, or a level
-at which a loan stood at some instant of the scan); no theorem ties
-that module's scan to this listing's fifteen instructions yet.
+returns (the base, or a level at which a loan stood at some instant
+of the scan) is concurrency/lend_scan.lean's to say of `lend_epri`
+in its own test, and scheduler/whole4_jm.lean's of this listing's
+fifteen instructions (`joint_limit`).
 
 Nothing of more than NCPU = 4 CPUs (Linear PEB-1177) or of x86-TSO
 (PEB-1182). Not the bound by level nor fairness among peers:

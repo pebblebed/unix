@@ -772,9 +772,12 @@ the lock's own words and locals) and its one check of the bodies,
       the next tick; a loan taken back after the read keeps the
       thread one pass too long. Each is bounded by the tick's
       period, T, by reading; scheduler/INVARIANTS.md, "Preemption
-      is bounded", has both. No theorem of this directory or of
-      the scheduler's with lenders (which are of the limit the pass
-      read) has that T in it; a waiter's bound through lending is
+      is bounded", has both. What the read returns with lenders
+      beside it is proved (scheduler/whole4_jm.lean, joint_limit:
+      this directory's lend_scan.lean, of the loop's own
+      instructions); what follows the read is not. No theorem of
+      this directory or of the scheduler's with lenders (which are
+      of the limit the pass read) has that T in it; a waiter's bound through lending is
       to add one T for each, or carry a hypothesis that excludes
       them.
   (7) THE TIE OF TEXT TO PROOF is one step looser. gatelock2.c's

@@ -43,6 +43,14 @@ those levels at which `t`'s counts differ, or the base read: the
 level `limit_is` concludes (`RunQueue3.Lvl`), of that pass and with
 the base as read.
 
+And (`joint_limit_base`) for such a pass the base read IS the
+base: `prio[t]` is one number at every instant of the run and `lbs`
+is it. No step of the joined system writes the base of a thread a
+pass holds (`base_kept`): the one store of `prio` is the wake's, to
+the thread in its hand, and a held thread is in no wake's hand
+(scheduler/whole4_lm.lean, `placed_all`). So the only reads of the
+limit that can be stale are of the two counts.
+
 ## What is assumed: `Ordered`
 
 "What is given back was lent": at every instant of the run,
@@ -60,11 +68,9 @@ run.
 
 Not a bound on the stale read's two windows (PEB-1201: a loan that
 arrives or is taken back between the limit's end and the pick),
-which are after the run these statements are of. Not that `lbs` is
-the base NOW: it was `prio[t]` when the pass loaded it; that a
-running thread's base is not written is of the loop alone here
-(whole4_limit.lean), not carried to the joined system. Nothing of
-more than NCPU = 4 CPUs or of x86-TSO.
+which are after the run these statements are of. Not that the
+joined system's lenders keep `Ordered`. Nothing of more than
+NCPU = 4 CPUs or of x86-TSO.
 -/
 
 set_option warningAsError true
@@ -610,6 +616,115 @@ theorem joint_limit_quiet (hn : n ≤ Scheduler.Loop.NCPU) {x0 : Joint n m} (hr0
   · obtain ⟨τ, hτ, hne⟩ := hR.upper hlt
     exact fun he => hne ((hquiet τ hτ _ hlt).2 he)
 
+/-! ## The base read is the thread's base -/
+
+/-- Of the loop's instructions only the wake's store, at pc 31. -/
+theorem loop_prio :
+    allPcs prog 299 (fun p => p == 31) (fun _ i => i.keepsW "prio") = true := by
+  decide +kernel
+
+/-- **No step writes the base of a thread a pass holds.** A CPU of
+the loop between its load of `idl` and its switch, its `cur` not
+its idle thread: no step of the joined system, of a CPU or of a
+lender, changes `prio[cur]`. The one store of `prio` is the wake's,
+to the thread in its hand, and a thread a CPU holds is in no wake's
+hand (scheduler/whole4_lm.lean, `placed_all`, P3). -/
+theorem base_kept (hn : n ≤ Scheduler.Loop.NCPU) {x : Joint n m} (hr : JReach x) (d : Fin n)
+    (hp : 21 ≤ (x.p.cpu d).pc ∧ (x.p.cpu d).pc ≤ 231)
+    (hne : (x.p.cpu d).l "cur" ≠ (x.p.cpu d).l "idl") (a : Fin n ⊕ Fin m) (v : Nat) :
+    (jact x a v).p.g "prio" ((x.p.cpu d).l "cur") = x.p.g "prio" ((x.p.cpu d).l "cur") := by
+  cases a with
+  | inl k =>
+    show (step prog x.p k v).g "prio" _ = _
+    by_cases h31 : (x.p.cpu k).pc = 31
+    · have own := own_jreach hr d
+      have hcur : (x.p.cpu d).l "cur" = x.p.g "current" (x.p.cpu d).id :=
+        own.cur (by simp [curR]; omega)
+      have hidl : (x.p.cpu d).l "idl" = (x.p.cpu d).id + 1 := own.idl (by simp [idlR]; omega)
+      have h0 : x.p.g "current" (x.p.cpu d).id ≠ 0 :=
+        (more_jreach hn hr d).cur (by simp [rCur]; omega)
+      have hold : cpuHolds x.p.g (x.p.cpu d) ((x.p.cpu d).l "cur") :=
+        ⟨by rw [hcur]; exact h0, by rw [← hidl]; exact hne, Or.inl ⟨hcur.symm, Or.inl hp.2⟩⟩
+      obtain ⟨Q, L, -, -, -, -, hheld, -⟩ := placed_all hn hr
+      have ht : (x.p.cpu k).l "t" ≠ (x.p.cpu d).l "cur" := fun e =>
+        ((hheld d _ hold).2.2.2.1 k).2 (Or.inl ⟨by omega, by omega, e, by omega⟩)
+      have hi : prog[(x.p.cpu k).pc]? = some (.store (Ref.at "prio" (.var "t")) (.var "bp")) := by
+        rw [h31, prog_eq]; rfl
+      rw [step_plain hi rfl]
+      simp [execInstr, Ref.eval, Ref.at, Expr.eval, upd_apply, Ne.symm ht]
+    · obtain ⟨i, hi, chk⟩ := allPcs_get loop_prio (jpc_lt hn hr k) (by simp [h31])
+      exact step_keepsW (fun ins h => by rw [hi] at h; cases h; exact chk) _
+  | inr j =>
+    show (if (x.ag j).pc = LRET then lcall x j else lstep x j v).p.g "prio" _ = _
+    by_cases hq : (x.ag j).pc = LRET
+    · rw [ite_eq_left hq]; rfl
+    · rw [ite_eq_right hq]
+      have hl := lpath_pc (lpath_reach hr j)
+      obtain ⟨i, hi, chk⟩ := allPcs_get lender_prio hl.2 (by simp [hl.1])
+      have hi' : RunQueue3.prog[(x.sa.cpu j).pc]? = some i := hi
+      exact step_keepsW (prog := RunQueue3.prog) (s := x.sa) (k := j) (v := v)
+        (fun ins h => by rw [hi'] at h; cases h; exact chk) _
+
+/-- **The base the limit read is the thread's base, at every
+instant of the limit.** Of the pass `joint_limit` speaks of, entered
+with SCHED_YIELD and not of the idle thread: `prio[t]` is one number
+from the limit's first instruction to its last, and `lbs` is it. So
+`Res`'s "the base the pass read" is the base, not a stale read: the
+limit's only reads that can be stale are of the two counts. -/
+theorem joint_limit_base (hn : n ≤ Scheduler.Loop.NCPU) {x0 : Joint n m} (hr0 : JReach x0)
+    (d : Fin n) (hp0 : (x0.p.cpu d).pc = 142) (σ : Actors.Trace (Fin n ⊕ Fin m))
+    (hin : ∀ τ, τ <+: σ → τ ≠ σ → ((jrun x0 τ).p.cpu d).pc ≤ 156)
+    (hend : ((jrun x0 σ).p.cpu d).pc = 157)
+    (hy : ((jrun x0 σ).p.cpu d).l "cur" ≠ ((jrun x0 σ).p.cpu d).l "idl" ∧
+      ((jrun x0 σ).p.cpu d).l "st" = 1) :
+    (∀ τ, τ <+: σ →
+      (jrun x0 τ).p.g "prio" ((x0.p.cpu d).l "cur") = x0.p.g "prio" ((x0.p.cpu d).l "cur")) ∧
+    ((jrun x0 σ).p.cpu d).l "lbs" = x0.p.g "prio" ((x0.p.cpu d).l "cur") := by
+  have h0 : JL x0 ((x0.p.cpu d).l "cur") [] ((jrun x0 []).p.cpu d) := by
+    constructor <;> simp [hp0]
+  have hJ : ∀ τ, τ <+: σ → JL x0 ((x0.p.cpu d).l "cur") τ ((jrun x0 τ).p.cpu d) := by
+    intro τ hτ
+    have := limit_JL hn hr0 d τ [] h0 (fun τ' hτ' hne' => by
+      have hlt : τ' ≠ σ := fun e => hne' (List.IsPrefix.eq_of_length_le hτ' (by
+        rw [e]; exact hτ.length_le))
+      simpa using hin τ' (hτ'.trans hτ) hlt)
+    simpa using this
+  have hidl : ∀ τ, τ <+: σ → ((jrun x0 τ).p.cpu d).l "idl" = d.val + 1 := by
+    intro τ hτ
+    have hr := jrun_reach hr0 τ
+    rw [← (boot_jreach hr).1 d]
+    exact (own_jreach hr d).idl (by have := (hJ τ hτ).lo; have := (hJ τ hτ).hi; simp [idlR]; omega)
+  have hne : (x0.p.cpu d).l "cur" ≠ d.val + 1 := by
+    rw [← hidl σ (List.prefix_refl _), ← (hJ σ (List.prefix_refl _)).cE]; exact hy.1
+  have hkeep : ∀ τ, τ <+: σ →
+      (jrun x0 τ).p.g "prio" ((x0.p.cpu d).l "cur") = x0.p.g "prio" ((x0.p.cpu d).l "cur") := by
+    have go : ∀ (ρ τ : Actors.Trace (Fin n ⊕ Fin m)), τ ++ ρ <+: σ →
+        (jrun x0 (τ ++ ρ)).p.g "prio" ((x0.p.cpu d).l "cur") =
+          (jrun x0 τ).p.g "prio" ((x0.p.cpu d).l "cur") := by
+      intro ρ
+      induction ρ with
+      | nil => intro τ _; simp
+      | cons e ρ ih =>
+        intro τ hτ
+        have hpre : τ <+: σ := (List.prefix_append τ (e :: ρ)).trans hτ
+        have hJτ := hJ τ hpre
+        have hpc : ((jrun x0 τ).p.cpu d).pc ≤ 156 := hin τ hpre (fun e' => by
+          have := hτ.length_le; rw [e'] at this; simp at this; omega)
+        have h1 := ih (τ ++ [e]) (by simpa [List.append_assoc] using hτ)
+        simp only [List.append_assoc, List.singleton_append] at h1
+        rw [h1]
+        show (Actors.runTrace jact x0 (τ ++ [e])).p.g "prio" _ = _
+        rw [Actors.runTrace_append]
+        have := base_kept hn (jrun_reach hr0 τ) d (by have := hJτ.lo; omega)
+          (by rw [hJτ.cE, hidl τ hpre]; exact hne) e.1 e.2
+        rw [hJτ.cE] at this
+        exact this
+    intro τ hτ
+    simpa using go τ [] (by simpa using hτ)
+  refine ⟨hkeep, ?_⟩
+  obtain ⟨τ, hτ, hb⟩ := ((hJ σ (List.prefix_refl _)).fin hend).2 hy |>.base
+  rw [hb, hkeep τ hτ]
+
 /-! No `sorry` beneath the theorems. -/
 
 /-- info: 'Scheduler.Whole4.joint_limit' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -620,5 +735,8 @@ theorem joint_limit_quiet (hn : n ≤ Scheduler.Loop.NCPU) {x0 : Joint n m} (hr0
 
 /-- info: 'Scheduler.Whole4.joint_limit_quiet' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms joint_limit_quiet
+
+/-- info: 'Scheduler.Whole4.joint_limit_base' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms joint_limit_base
 
 end Scheduler.Whole4
