@@ -241,7 +241,7 @@ masked", has the lock's half and all that is read):
     `.call ... .skip` hole that compiled instructions alone cannot
     see), so a CPU that enters one unmasked is unmasked at every
     acquire of its lock, through the section and at the release:
-    tmpfs_dir_unmasked (a tmpfs's name lock), tmpfs_held_unmasked
+    tmpfs_dir_unmasked and tmpfs_rename_unmasked (a tmpfs's name lock), tmpfs_held_unmasked
     and tmpfs_held_unmasked_lend (a tmpfs's held count, abstract and
     hand-off), tmpfs_pages_unmasked (a tmpfs file's index, under its
     node's lock), mtabd_unmasked (the mount lock), fuse_node_unmasked,
@@ -1486,11 +1486,11 @@ whose names and bytes are kernel memory, mounted on /tmp at boot
 (arch/x86_64/boot/start.c) and by mount(2) with its options (w2g;
 files/tmpfs_opts.lean, below): files and nested directories, create,
 write, read, O_TRUNC, O_APPEND, holes, unlink, mkdir, rmdir, the
-attribute calls, hard and symbolic links (w2f, "Links" below) and
-the unmount. Rename is w2e's.
+attribute calls, hard and symbolic links (w2f, "Links" below),
+rename (w2e) and the unmount.
 The design. One name lock per mount (struct tmpfs::lock, class
 tmpfs): every search of a directory's list and every change of it is
-one section of it, in the seven emitted functions and nowhere else.
+one section of it, in the eight emitted functions and nowhere else.
 A directory is a list of records, newest first, each a name, the
 node it names and a cookie from the directory's counter, never
 reused. A name is the filesystem's reference to its node: the insert
@@ -1556,7 +1556,7 @@ A read-only tmpfs (PLAN.md, x-tmpfs-rdonly; files/calls.c,
 files/vfs.c, files/tmpfs.c, trusted). A mount with MS_RDONLY, or
 with ro last of ro and rw in its data, has rdonly set and ST_RDONLY
 in its f_flags. Guarantees: no operation of its tmpfs that changes
-it is called (create, mkdir, unlink, rmdir, link, symlink, setattr,
+it is called (create, mkdir, unlink, rmdir, rename, link, symlink, setattr,
 an open for writing or truncating, and so write), so no node, name,
 attribute or byte of it changes from the mount to the unmount; each
 call answers EROFS where the reference kernel's mnt_want_write or
@@ -1564,7 +1564,8 @@ sb_rdonly would, in that kernel's order against EEXIST, EISDIR,
 ENOENT, EINVAL and EBUSY (user/t_tmpmount.c): an O_CREAT open, a
 mkdir, a link and a symlink after the name's lookup (EEXIST first; a
 link's EROFS before its EXDEV and EPERM), an unlink and an rmdir
-before it (after the path's dots), chmod, chown, utimensat and
+before it (after the path's dots), rename after both parents,
+EXDEV and the dots but before either final lookup, chmod, chown, utimensat and
 truncate after the path's walk and truncate's EISDIR, a writing
 open after the directory's EISDIR, access's W_OK. Reads, lookups,
 readdir, stat and statfs are as on any tmpfs. A fresh mount holds
@@ -1926,13 +1927,56 @@ answers the greatest below its bound (files/tmpfs_dir_sim.py checks
 both on executions); that a hole reads as zeros and a read returns
 the bytes written (tmpfs.c's copies; user/t_tmpfs.c judges them);
 a bound on the name lock's section (a directory's length, at most
-the mount's node limit where it has one: one search a section,
+the mount's node limit where it has one, with hard links also
+charged: one search a section except for rename, described below,
 an unmount's busy answer among them since x-tmpfs-busy) or the
 node lock's (the call's count); that busy is exact (below: a
 count, its invariant run on executions and judged, not proved);
 the frames of bytes as a bound on memory beyond `limit` (index
 frames are not charged: at most one for each TMPFS_SLOTS pages and
 one root a file).
+Rename (w2e, PEB-1060). The core (calls.c, trusted) holds both
+parent references through the operation. The two names point into
+the thread's two path copies. Final symlinks are names like any
+file's. The mount comparison and the checks for dots, root and
+read-only come before tmpfs sees the names (syscall/ABI.md).
+tmpfs_dir_rename.lean emits one section of the same name lock.
+Two final searches, the parent walks and all refusals precede any
+change. A walk from the destination parent prevents a cycle. The
+reverse walk detects replacement of an ancestor (ENOTEMPTY).
+NOREPLACE tests for an existing name before the same-node no-op.
+The move detaches any victim, searches again for the source (its
+predecessor can have been the victim), detaches it and puts the
+same record at the new head with a new cookie. No allocation and
+no charge for moving a name. The victim loses a link, an empty
+directory also its dot and the parent's subdirectory count. The
+moved directory exchanges parent references across directories
+and transfers the subdirectory count. A removed directory keeps
+its parent until its last release, as for rmdir.
+
+The sequential proof (tmpfs_dir_rename_thm.lean, Model.Run.Ev,
+under the name lock) uses the directory invariant's TOK with
+the same three-record bound. scan_run proves the two searches
+and rescan, climb_run the parent loop. rename_atomic proves the
+emitted splice changes exactly the two bindings. rename_tree
+proves the emitted move from Ready preserves TOK and Forest and
+has those same bindings, including after retiring the victim.
+Forest ranks every non-root parent edge without a node bound.
+tmpfs_dir_rename_check.lean's locked_safe joins them from arbitrary
+names, including all refusal branches. Either the store is unchanged
+or exactly the requested name is moved over a different node or
+an absent name. same_inode and noreplace give the decision at the
+two final nodes. file_counts gives a file replacement's link-count
+delta. The exact errno order is judged.
+These are section results separate from the seven-operation
+interleaving proof above. The combined concurrent reference and
+link count equations including rename are outside the proof.
+After release, tmpfs_renamed (tmpfs.c, trusted) stamps the exact
+pinned node's ctime and both parents' mtime and ctime, puts the
+temporary pin, and passes the victim to tmpfs_unlinked for its
+ctime, charge and put. The detached record alone is freed here.
+Judged against Linux by user/t_tmprename.c.
+
 Links (PLAN.md, w2f; PEB-1105; files/tmpfs.c and files/calls.c,
 trusted; the proved part files/tmpfs_dir_thm.lean's link_unnamed and
 files/tmpfs_path.lean's link_names). A hard link is one more record
@@ -2844,8 +2888,8 @@ Implementations:
     and unlink (each one section), open (O_TRUNC), lock and unlock
     (the node's lock), release (the index's frames, a link's text
     and the record freed), setattr, fsync, mkdir and rmdir (w2c,
-    w2d), link, symlink and readlink (w2f: "Links", above). No
-    rename yet (w2e). A node is made with one reference, its
+    w2d), link, symlink and readlink (w2f: "Links", above),
+    rename (w2e). A node is made with one reference, its
     maker's; a name is one more; the root's is the mount's until
     the unmount, which busy guards (w2g).
 

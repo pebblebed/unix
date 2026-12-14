@@ -45,7 +45,7 @@
  * its making to its rmdir), one removed (TMPFS_DEAD: it lists
  * nothing and takes no name, while a cwd or an open file may still
  * hold it) or neither (0: a file, or a directory not yet made one),
- * and `parent` is the directory it was made in, a root's its own:
+ * and `parent` is its current directory, a root's its own:
  * what ".." answers, with a reference the word holds from the
  * directory's making until tmpfs_dir_orphan takes it, after the last
  * reference to the node is gone. Both are written under the tmpfs's
@@ -146,7 +146,7 @@ struct tmpfs_dir {
 };
 
 /* One name. `next`, `node` and `cookie` are written under the
- * tmpfs's lock (tmpfs_dir.c); the name's bytes are written once, by
+ * tmpfs's lock (tmpfs_dir.c); the name's bytes are written by
  * tmpfs_ent_name under that lock, before the record is in the list. */
 struct tmpfs_ent {
     struct tmpfs_ent *next;
@@ -246,6 +246,9 @@ uint64_t tmpfs_held_busy(struct tmpfs *tf);
  *   section, its nlink and its parent's one fewer each. NULL and the
  *   error with nothing changed; NULL and *err 0 when no record has
  *   the name.
+ * tmpfs_dir_rename: move sn to dn, replacing at most one record.
+ *   Both names are checked under the lock, slash set if either path
+ *   has trailing slashes. No extra references passed to the caller.
  * tmpfs_dir_next: the record of d with the greatest cookie below
  *   pos, reported into *out inside the section: its cookie. 0 when
  *   there is none.
@@ -264,6 +267,8 @@ struct vnode *tmpfs_dir_insert(struct tmpfs *tf, struct vnode *d, struct tmpfs_e
                                uint64_t nw, const char *name, uint64_t len, uint64_t *err);
 struct tmpfs_ent *tmpfs_dir_remove(struct tmpfs *tf, struct vnode *d, uint64_t wd, const char *name, uint64_t len,
                                    uint64_t *err);
+uint64_t tmpfs_dir_rename(struct tmpfs *tf, struct vnode *sd, const char *sn, uint64_t sl,
+                          struct vnode *dd, const char *dn, uint64_t dl, uint64_t noreplace, uint64_t slash);
 uint64_t tmpfs_dir_next(struct tmpfs *tf, struct vnode *d, uint64_t pos, struct kdirent *out);
 void tmpfs_dir_root(struct tmpfs *tf, struct vnode *x);
 struct vnode *tmpfs_dir_parent(struct tmpfs *tf, struct vnode *x);

@@ -15,6 +15,7 @@ import files.vnode_inv
 import files.vnode_path
 import files.parent_inv
 import files.tmpfs_dir_thm
+import files.tmpfs_dir_rename_check
 import files.tmpfs_pages_thm
 import files.tmpfs_path
 import files.tmpfs_held_lend
@@ -334,6 +335,22 @@ theorem mm_lock_outlives_c {n : Nat} {s : Sys n} (h : Reach progLend (init n) s)
     (hc : inLockL (s.cpu c).pc = true) : s.g "mlive" ((s.cpu c).l "l") = 1 :=
   Proc.Mm.lock_outlives_lend h c hc
 
+open Model Files.TmpfsDir Files.TmpfsDir.Rename in
+/-- From either pair of names, the section leaves the store unchanged
+or performs one replacement while preserving the tree. -/
+theorem tmpfs_rename_locked (id : Nat) {g : Store} {L : Nat → List Nat}
+    (ht : TOK g L) (hf : Forest g) (l : Rename.Loc) :
+    Rename.Safe id g L (src l) (dst l) l Rename.locked :=
+  Rename.locked_safe id ht hf l
+
+open Model Files.TmpfsDir Files.TmpfsDir.Rename in
+/-- The validated rename commit under the name lock. -/
+theorem tmpfs_rename_tree (id : Nat) {g : Store} {L : Nat → List Nat} {l : Rename.Loc}
+    (ht : TOK g L) (hf : Forest g) (h : Ready g L l) :
+    ∃ o M, Model.Run.Ev id Rename.move g l o ∧ o.ret = false ∧ TOK o.g M ∧ Forest o.g ∧
+      Replaced g L (src l) (dst l) (l "x") o.g M :=
+  Rename.rename_tree id ht hf h
+
 open Model Files.TmpfsHeld in
 /-- files/tmpfs_held_thm.lean, `in_use_live`: a tmpfs vnode in use (its
 count not zero) has its storage node, counted, allocated and in no
@@ -380,6 +397,8 @@ def memorySafety : Row where
     ``Files.CallsVn.freed_unnamed_tso, ``Files.CallsVn.use_live_tso,
     ``Files.CallsVn.path_live, ``Files.CallsVn.path_live_tso,
     ``Files.TmpfsDir.freed_unnamed, ``Files.TmpfsDir.named_live, ``Files.TmpfsDir.get_live,
+    ``Files.TmpfsDir.Rename.noreplace, ``Files.TmpfsDir.Rename.same_inode, ``Files.TmpfsDir.Rename.file_counts,
+    ``Files.TmpfsDir.Rename.locked_safe, ``Files.TmpfsDir.Rename.rename_tree, ``Files.TmpfsDir.Rename.climb_run,
     ``Files.TmpfsDir.record_once, ``Files.TmpfsDir.freed_unnamed_tso, ``Files.TmpfsDir.get_live_tso,
     ``Files.TmpfsPages.frame_once, ``Files.TmpfsPages.free_clean, ``Files.TmpfsPages.frame_once_tso,
     ``Files.TmpfsPages.free_clean_tso, ``Files.TmpfsPages.charge_le, ``Files.TmpfsPages.charge_le_tso,
@@ -403,6 +422,7 @@ def memorySafety : Row where
     "a tmpfs's names: tmpfs_dir.lean's prog (lookup, insert, remove, the next record below a cookie, root, parent and orphan as emitted, over the adaptive lock's specification, and a test that calls them with any name and any node), any n CPUs, SC and x86-TSO, NV := 3 nodes, NE := 3 records, NN := 2 names; a name and a directory's parent word each hold a reference to their node, so a node is released only when no name, parent word or other holder references it; the kernel's mkdir, rmdir and final release call the directory paths (w2d)",
     "a tmpfs file's frames: tmpfs_pages.lean's prog (find, make, detach, zero, cut, free and resize as emitted, each node's lock by its specification, and a test over any node and any page), any n CPUs, SC and x86-TSO, NF := 4 frames, NN := 2 nodes, TMPFS_SLOTS symbolic; a frame is in at most one slot, root word or hand, and a freed index leaves none of its frames in a slot. Used, room and private reservations sum to the changing limit, even with concurrent resizes. A one-CPU TSO run grows, charges and shrinks",
     "the mm's record: mm.lean's prog (mm_new, mm_fork, mm_get and mm_put as emitted, the mm's lock by the adaptive lock's specification, and a test that stands for the callers: init, a thread taken up, a memory call, clone of each kind and a clone that fails, exec's switch, the exit), any n CPUs, SC and x86-TSO (the program has no plain store), NM := 3 mms, NS := 3 spaces, NG := 3 groups; lock_outlives_lend is of mm_lend.lean's progLend, the same with the hand-off lock's bodies inlined, SC",
+    "tmpfs rename: the sequential section under the name lock (tmpfs_dir_rename_check.lean), from TOK and Forest, the same three-record bound as tmpfs_dir. The exact errno, concurrent reference counts and lock composition are outside this theorem.",
     "a tmpfs's nodes in use: tmpfs_held.lean's prog (tmpfs_hand_out, tmpfs_held_release and tmpfs_held_busy as emitted, the name lock and the mount lock by the adaptive lock's specification, vnode_put of a storage node by its body, and a test that stands for the callers: the mount made and published or refused, a walk's crossing, lookup, create, link, unlink, duplicate, the puts, an unmount to its answer and the teardown), any n CPUs, SC and x86-TSO (the program has no plain store), NV := 3 nodes, one mount at a time; name_lock_outlives_lend is of tmpfs_held_lend.lean's progLend, the same with the hand-off lock's bodies inlined, SC"]
   trusted := [
     "memory_management/page_alloc/frame_prims.h (frame_bad_free panics on a second free)",
@@ -1177,13 +1197,15 @@ through each section, at each release. -/
 theorem locks_never_masked :
     Unmasked (compile Concurrency.Adaptive.Spec.gate2Acquire 0) ∧
     Unmasked (compile Concurrency.Adaptive.Spec.gate2Release 0) ∧
-    Unmasked Files.TmpfsDir.prog ∧ Unmasked Files.TmpfsPages.prog ∧ Unmasked Files.Mtabd.prog ∧
+    Unmasked Files.TmpfsDir.prog ∧ Unmasked Files.TmpfsDir.Rename.prog ∧
+    Unmasked Files.TmpfsPages.prog ∧ Unmasked Files.Mtabd.prog ∧
     Unmasked Files.FuseNode.prog ∧ Unmasked Files.Epoll.prog ∧ Unmasked Files.Pipe2.prog ∧
     (Unmasked Files.Fsc.progA ∧ Unmasked Files.Fsc.progLend) ∧
     (Unmasked Files.Fdg.progA ∧ Unmasked Files.Fdg.progLend) ∧ Unmasked Files.Unixname.prog ∧
     Unmasked Files.Vn.prog :=
   ⟨Concurrency.Adaptive.Spec.gate2_acquire_unmasked,
-   Concurrency.Adaptive.Spec.gate2_release_unmasked, tmpfs_dir_unmasked, tmpfs_pages_unmasked,
+   Concurrency.Adaptive.Spec.gate2_release_unmasked, tmpfs_dir_unmasked, tmpfs_rename_unmasked,
+   tmpfs_pages_unmasked,
    mtabd_unmasked, fuse_node_unmasked, epoll_unmasked, pipe2_unmasked,
    ⟨fscontext_unmasked.1, fscontext_unmasked_lend⟩,
    ⟨fdg_unmasked.1, fdg_unmasked_lend⟩, unixname_unmasked, vnode_unmasked⟩
@@ -1258,7 +1280,7 @@ def stubsAreBounded : Row where
   theorems := [``Files.Unmasked.never_masks, ``Files.Unmasked.stmtFlagFree_compile,
     ``Concurrency.Adaptive.Spec.gate2_acquire_unmasked,
     ``Concurrency.Adaptive.Spec.gate2_release_unmasked, ``Files.Unmasked.tmpfs_dir_unmasked,
-    ``Files.Unmasked.tmpfs_pages_unmasked, ``Files.Unmasked.mtabd_unmasked,
+    ``Files.Unmasked.tmpfs_rename_unmasked, ``Files.Unmasked.tmpfs_pages_unmasked, ``Files.Unmasked.mtabd_unmasked,
     ``Files.Unmasked.fuse_node_unmasked, ``Files.Unmasked.epoll_unmasked,
     ``Files.Unmasked.pipe2_unmasked, ``Files.Unmasked.fscontext_unmasked,
     ``Files.Unmasked.fscontext_unmasked_lend,

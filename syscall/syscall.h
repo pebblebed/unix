@@ -99,6 +99,9 @@
 #define SYS_mkdir           83
 #define SYS_rmdir           84
 #define SYS_mkdirat         258
+#define SYS_rename          82
+#define SYS_renameat        264
+#define SYS_renameat2       316
 #define SYS_link            86       /* the links (files/calls.c, PLAN.md w2f) */
 #define SYS_symlink         88
 #define SYS_linkat          265
@@ -242,6 +245,7 @@
 #define EPOLL_WATCH_MAX 64                /* an epoll's registrations: one frame of slots (files/epoll_prims.h) */
 #define EPOLL_MAXEVENTS (0x7fffffff / 16) /* Linux's EP_MAX_EVENTS: INT_MAX over its unpacked event */
 #define POLL_MAX_FDS 1024                 /* a poll's pollfds: RLIMIT_NOFILE, FD_MAX (files/fd.h) */
+#define RENAME_NOREPLACE    1u
 #define AT_FDCWD            ((uint64_t)-100)   /* the at-calls' "relative to the cwd" */
 #define AT_SYMLINK_NOFOLLOW 0x100
 #define AT_REMOVEDIR        0x200

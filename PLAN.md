@@ -30,7 +30,7 @@ HANDOFF, 2026-12-02
 **Focus (owner direction, 2026-11-25)**: nail the **core**—
 synchronisation, scheduling, interrupt delivery, address spaces,
 threads, processes, signals, and the file abstraction—before starting
-new work above it. Higher-level features (`tmpfs` rename, FUSE writes,
+new work above it. Higher-level features (FUSE writes,
 local socket paths, more networking) are filed in Linear and held.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
@@ -64,7 +64,7 @@ gate from the root:
    `bodycheck`, `diffcheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 285 boot checks across SMP
    QEMU boots.
-3. `test/diff/run.sh build/kernel.bin` — 52 differential programs
+3. `test/diff/run.sh build/kernel.bin` — 53 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
 
 Work that passes the gate is committed and pushed directly to
@@ -1425,7 +1425,7 @@ Milestone summary
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |
 | Threads, processes, `mm`, exec, signals | Mostly done | `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |
 | VFS, fd tables, vnodes, pipes, `epoll`/`poll`, TTY | Mostly done | Contracts & joins: `[PEB-1123]`/`[PEB-1078]` |
-| `tmpfs`, `mount`/`umount`, FUSE | Core done | Writable FUSE (regular writes, sync, metadata/SETATTR, directory and link changes: `[PEB-1057]`, `[PEB-1058]` minus rename); rename held (`[PEB-1060]`/`[PEB-1058]`); tmpfs remount done (`[PEB-1109]`) |
+| `tmpfs`, `mount`/`umount`, FUSE | Core done | Writable FUSE (regular writes, sync, metadata/SETATTR, directory and link changes: `[PEB-1057]`, `[PEB-1058]` minus rename); tmpfs rename family done (w2e, `[PEB-1060]`), FUSE rename held (`[PEB-1058]`); tmpfs remount done (`[PEB-1109]`) |
 | Userspace (musl, busybox, Go, `netd`, `AF_UNIX`) | Working | Further net/socket work held (lanes X2/X4) |
 
 For the full lane map, module conflict tags, per-directory census,

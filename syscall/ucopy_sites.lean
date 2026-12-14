@@ -262,7 +262,13 @@ def rows : List (Nat × Nat) := [
   (Dispatch.siteAccept4LenIn, Ucopy.siteScratchIn),
   (Dispatch.siteAccept4Out, Ucopy.siteScratchOut),
   (Dispatch.siteAccept4LenOut, Ucopy.siteScratchOut),
-  (Dispatch.siteConnNameIn, Ucopy.siteScratchIn)
+  (Dispatch.siteConnNameIn, Ucopy.siteScratchIn),
+  (Dispatch.sitePath2Rename, Ucopy.siteStr),
+  (Dispatch.sitePathRename, Ucopy.sitePath),
+  (Dispatch.sitePath2Renameat, Ucopy.siteStr),
+  (Dispatch.sitePathRenameat, Ucopy.sitePath),
+  (Dispatch.sitePath2Renameat2, Ucopy.siteStr),
+  (Dispatch.sitePathRenameat2, Ucopy.sitePath)
 ]
 
 /-- The sites whose range goes to the file layer, with the chunk
@@ -309,7 +315,7 @@ theorem rows_cover :
   decide
 
 set_option maxRecDepth 100000 in
-theorem rows_count : rows.length = 143 ∧ chunkRows.length = 13 ∧ scanRows.length = 2 ∧
+theorem rows_count : rows.length = 149 ∧ chunkRows.length = 13 ∧ scanRows.length = 2 ∧
     outside.length = 3 := by decide
 
 def dirOf (d : DispatchCopy.Dir) : Ucopy.Dir :=
@@ -519,7 +525,13 @@ theorem site_calls :
   (2182, "left = copy_in_scratch(p, 4)"),
   (2193, "left = copy_out_scratch(p, n)"),
   (2199, "left = copy_out_scratch(q, 4)"),
-  (2226, "left = copy_in_scratch(p, n)")] := by
+  (2226, "left = copy_in_scratch(p, n)"),
+  (2240, "left = vfs_path2_in(p)"),
+  (2246, "left = vfs_path_in(p)"),
+  (2259, "left = vfs_path2_in(p)"),
+  (2265, "left = vfs_path_in(p)"),
+  (2280, "left = vfs_path2_in(p)"),
+  (2286, "left = vfs_path_in(p)")] := by
   decide +kernel
 
 /-- The bodies' call at each of their sites: a copy routine, given

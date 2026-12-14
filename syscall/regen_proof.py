@@ -40,7 +40,7 @@ site_list = ', '.join(sites)
 # quiet: one conjunct a clause, in the clauses' order, nested to the
 # right as the invariant is (InvCpu_quiet walks the two together).
 a = s.index('def InvCpu (c : Cpu) : Prop :=')
-b = s.index('def Inv (s : Sys n)')
+b = s.index('variable {n : Nat}', a)
 ants = []
 for line in s[a:b].split('\n')[1:]:
     line = line.strip()

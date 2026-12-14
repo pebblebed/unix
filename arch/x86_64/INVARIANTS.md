@@ -2962,6 +2962,15 @@ establishes is taken as an axiom by everything that runs after it.
     unmount frees a file at its last record (its nlink counted down,
     nothing else reaching the mount) and panics where `charged` is
     not 0 too. statfs's free nodes are `nlimit` less `charged`, floored at zero.
+    Rename (PEB-1060). calls.c checks the low 32 flag bits and
+    walks each copied path to its parent, keeping both references
+    through the operation. It refuses cross-mount, dot, root and
+    read-only cases before dispatch to the filesystem. tmpfs.c
+    passes the storage nodes, actual slash suffixes and no-replace
+    bit to tmpfs_dir_rename. The mounted word is that of the public
+    vnode. After the name lock is released tmpfs_renamed stamps the
+    parents and pinned source and puts the temporary reference. It
+    calls tmpfs_unlinked for a replaced name and frees its record.
     calls.c: vfs_path2_in hands copy_in_str the chunk buffer and
     EXEC_STR_MAX (E2BIG answered ENAMETOOLONG); sys_linkat and
     sys_symlinkat read link's old path and symlink's text there and

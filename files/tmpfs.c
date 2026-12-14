@@ -28,8 +28,8 @@
  * vnode-like layout) and in regular, in-memory vnode that represents
  * a file in active use"). The storage node (`own`) is the
  * filesystem's record: a node is made with one reference on it, its
- * maker's; a name is one more, taken and put by tmpfs_dir.c inside
- * the name lock's section, so a lookup, whose get is inside a section
+ * maker's; a name is one more, taken under the name lock and put
+ * after the release, so a lookup, whose get is inside a section
  * too, never finds a node whose count can reach zero
  * (files/tmpfs_dir_thm.lean, get_live); a directory's parent word is
  * one on its parent's. The vnode (`v`) is the rest of the kernel's:
@@ -65,7 +65,7 @@
  * record naming a node, by the insert that names a new file.
  *
  * Locks. The name lock (class tmpfs) is taken and released inside
- * tmpfs_dir.c's seven operations and by the emitted tmpfs_hand_out,
+ * tmpfs_dir.c's eight operations and by the emitted tmpfs_hand_out,
  * where a vnode's count leaves zero, and tmpfs_held_busy (an
  * unmount's busy, under the mount lock, and MNT_EXPIRE's test): three
  * and two loads and exchanges, no walk. The same name lock protects
@@ -73,7 +73,7 @@
  * node's lock (the same class: no two locks of a tmpfs are held
  * together) by `lock` and `unlock` for the core, and here around an
  * open's truncation, a release's, getattr's read of the size and the
- * attributes, setattr, the times a create or an unlink sets on its
+ * attributes, setattr, the times a create, unlink or rename sets on its
  * directory and its node, and an unmount's detach of each index.
  * Frames are taken under a node's lock; the name lock is never held
  * across kmalloc or kfree: a record is made before the section and
@@ -675,6 +675,37 @@ static uint64_t tmpfs_remove(struct vnode *dir, const char *name, uint64_t len, 
     return 0;
 }
 
+/* The name lock has been released. A temporary storage reference
+ * pins the moved node through the time update. The victim still has
+ * its detached name's reference, as in remove. */
+void tmpfs_renamed(struct vnode *sd, struct vnode *dd, struct vnode *x, struct tmpfs_ent *victim, struct vnode *nd)
+{
+    struct tmpfs_node *n = node_own(x);
+    adaptive_acquire(&n->lock);
+    now(n->ctime);
+    adaptive_release(&n->lock);
+    dir_changed(node_own(sd));
+    if (sd != dd)
+        dir_changed(node_own(dd));
+    vnode_put(x);
+    if (victim != NULL) {
+        tmpfs_unlinked(nd);
+        kfree(victim);
+    }
+}
+
+static uint64_t tmpfs_rename(struct vnode *sd, const char *sn, uint64_t sl,
+                             struct vnode *dd, const char *dn, uint64_t dl, uint64_t flags)
+{
+    if (sd->mnt != dd->mnt)
+        return ERR(EXDEV);
+    if (sl > NAME_MAX || dl > NAME_MAX)
+        return ERR(ENAMETOOLONG);
+    struct tmpfs_node *s = node_of(sd), *d = node_of(dd);
+    return tmpfs_dir_rename(s->tf, own_of(s), sn, sl, own_of(d), dn, dl,
+                            flags & RENAME_NOREPLACE, sn[sl] == '/' || dn[dl] == '/');
+}
+
 static uint64_t tmpfs_unlink(struct vnode *dir, const char *name, uint64_t len)
 {
     return tmpfs_remove(dir, name, len, false);
@@ -963,7 +994,7 @@ static const struct vnode_ops tmpfs_vops = {
     .lookup = tmpfs_lookup, .getattr = tmpfs_getattr, .read = tmpfs_read, .readdir = tmpfs_readdir,
     .release = tmpfs_vnode_release, .create = tmpfs_create, .unlink = tmpfs_unlink, .write = tmpfs_write,
     .open = tmpfs_open, .lock = tmpfs_lock, .unlock = tmpfs_unlock, .setattr = tmpfs_setattr,
-    .fsync = tmpfs_fsync, .mkdir = tmpfs_mkdir, .rmdir = tmpfs_rmdir, .link = tmpfs_link,
+    .fsync = tmpfs_fsync, .mkdir = tmpfs_mkdir, .rmdir = tmpfs_rmdir, .rename = tmpfs_rename, .link = tmpfs_link,
     .symlink = tmpfs_symlink, .readlink = tmpfs_readlink, .reg_fops = &tmpfs_regfile_ops,
 };
 

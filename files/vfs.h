@@ -135,7 +135,7 @@ struct kdirent {
  * tmpfs mounted with MS_RDONLY or ro, PLAN.md x-tmpfs-rdonly), and
  * the core then answers EROFS where it answers it for a filesystem
  * with none, and where the reference kernel answers it before the
- * name is looked up (unlink, rmdir), before the lookup too.
+ * name is looked up (unlink, rmdir, rename), before the lookup too.
  *
  * `create(dir, name, len, mode, excl, &out)`: the regular file
  *   `name` in dir, made with permission bits `mode` where no name
@@ -151,7 +151,8 @@ struct kdirent {
  *   bytes are given back by `release`.
  * `rmdir(dir, name, len)`: an empty directory's name out of dir.
  * `rename(sdir, sname, slen, ddir, dname, dlen, flags)`: the name
- *   moved, the target replaced in one step; flags renameat2's.
+ *   moved, the target replaced in one step; flags 0 or RENAME_NOREPLACE.
+ *   Each name is followed by its path's slash or NUL.
  * `link(v, dir, name, len)`: one more name for v; ERR(EEXIST).
  * `symlink(dir, name, len, text, tlen, &out)`: a new symbolic link
  *   whose target is the tlen bytes at text.
@@ -184,10 +185,10 @@ struct kdirent {
  * unlock, setattr, fsync, mkdir, rmdir, link and symlink (PLAN.md,
  * w2f: the core has refused a directory, EPERM, and two mounts,
  * EXDEV, before it asks link; a symlink's text is written before its
- * name, the rule for `link` below); rename by no filesystem yet
- * (w2e, u1f, u1g), and no core path calls it. For a regular file or directory,
- * files/calls.c uses file_ops.fsync first, then vnode_ops.fsync,
- * then success for a memory filesystem with neither. */
+ * name, the rule for `link` below); rename on tmpfs (w2e). For a
+ * regular file or directory, files/calls.c uses file_ops.fsync
+ * first, then vnode_ops.fsync, then success for a memory filesystem
+ * with neither. */
 struct kattr;
 struct vnode_ops {
     uint64_t (*lookup)(struct vnode *dir, const char *name, uint64_t len, struct vnode **out);

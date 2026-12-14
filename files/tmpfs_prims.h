@@ -47,6 +47,10 @@ struct frame *tmpfs_frame_new(uint64_t tag);
  * (attributes outside the directory model), then vnode_put its
  * name's reference. That reference keeps this exact node alive. */
 void tmpfs_unlinked(struct vnode *v);
+/* After rename releases the lock, stamp the parents and moved node,
+ * put its temporary reference and dispose of any replaced name. */
+void tmpfs_renamed(struct vnode *sd, struct vnode *dd, struct vnode *x,
+                   struct tmpfs_ent *victim, struct vnode *nd);
 void tmpfs_frame_free(struct frame *f);
 void tmpfs_frame_zero(struct frame *f, uint64_t z);
 static inline struct frame **tmpfs_slots(struct frame *f) { return (struct frame **)frame_virt(f); }
