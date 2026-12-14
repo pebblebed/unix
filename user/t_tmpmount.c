@@ -416,6 +416,21 @@ static void holds(void)
     unlink("/tmp/into");
     printf("t: closed: umount %s\n", res(umount2(D, 0)));
 
+    /* Each EAGAIN marks the mount for the next operation. */
+    held_fd();
+    struct stat st;
+    printf("t: MNT_EXPIRE mark %s\n", res(umount2(D, MNT_EXPIRE)));
+    printf("t: stat root %s\n", res(stat(D, &st)));
+    printf("t: expire after stat root %s\n", res(umount2(D, MNT_EXPIRE)));
+    printf("t: stat file %s\n", res(stat(D "/a/f", &st)));
+    printf("t: expire after stat file %s\n", res(umount2(D, MNT_EXPIRE)));
+    printf("t: stat missing %s\n", res(stat(D "/missing", &st)));
+    printf("t: expire after missing %s\n", res(umount2(D, MNT_EXPIRE)));
+    fd = open(D "/a/f", O_RDONLY);
+    printf("t: open and close %s\n", fd < 0 ? en(errno) : res(close(fd)));
+    printf("t: expire after open %s\n", res(umount2(D, MNT_EXPIRE)));
+    printf("t: expire untouched %s\n", res(umount2(D, MNT_EXPIRE)));
+
     /* Descriptors: O_PATH, a duplicate, one a child inherited, one in
      * flight over an AF_UNIX socket. */
     held_fd();

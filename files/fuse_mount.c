@@ -203,5 +203,5 @@ uint64_t fusefs_expire(struct mount *m)
     struct fusefs *f = m->priv;
     if (fusefs_held(f, 3))
         return ERR(EBUSY);
-    return __atomic_exchange_n(&f->expire, 1, __ATOMIC_ACQ_REL) != 0 ? 0 : ERR(EAGAIN);
+    return __atomic_exchange_n(&m->expire, 1, __ATOMIC_ACQ_REL) != 0 ? 0 : ERR(EAGAIN);
 }

@@ -513,14 +513,15 @@ def walkRunS : Stmt := .block (seqs [
           (seqs [vnodePut "cur", .assign "cur" (v "w")])])])])
 
 /-- `r = vfs_walk(start, root, path, want_last, follow, out, name,
-namelen)`: resolve `path` from `start`, whose reference is consumed,
+namelen, umount)`: resolve `path` from `start`, whose reference is consumed,
 to a vnode with one reference, or to an error with none; `root` is
 the caller's, borrowed; `follow` says whether a link that is the last
-component is followed. The frames are made here, on this function's
-stack, and every one an error left open is closed here and its link
-put. -/
+component is followed. `umount` is passed to the trusted frames for
+expiry marks only, outside the reference model. The frames are made
+here, on this function's stack, and every one an error left open is
+closed here and its link put. -/
 def walkLS : Stmt := .block (seqs [
-  .call "walk_init(&wf)" (.assign "stk" (.lit 0)),
+  .call "walk_init(&wf, umount)" (.assign "stk" (.lit 0)),
   .call "r = vfs_walk_run(start, root, path, want_last, follow, &wf, out, name, namelen)" walkRunS,
   .«while» .tt (seqs [
     .call "lnk = walk_drop(&wf)" popS,
@@ -582,7 +583,7 @@ def lkHead (pick : Stmt) : Stmt := seqs [
              (.call "start = vnode_get(root)" (.seq (.assign "start" (v "root")) (vnodeGetS "start")))
              .skip]),
   .ite (.ne (v "root") NONE)
-    (seqs [.call "r = vfs_walk(start, root, path, want_last, follow, &w, name, namelen)" walkLS,
+    (seqs [.call "r = vfs_walk(start, root, path, want_last, follow, &w, name, namelen, false)" walkLS,
            vnodePut "root"])
     (.assign "r" EPERM)]
 

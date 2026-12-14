@@ -344,6 +344,7 @@ struct mount *mount_alloc(const struct fs_type *fs, uint64_t *err)
         if (__atomic_compare_exchange_n(&m->state, &free, 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
             m->fs = fs;
             m->priv = NULL;
+            m->expire = 0;
             m->rdonly = 0;                           /* the filesystem's mount may set it */
             m->dev = __atomic_fetch_add(&next_dev, 1, __ATOMIC_ACQ_REL);
             return m;
@@ -444,8 +445,9 @@ struct vnode *vfs_root(void)
 /* The walk's frames (files/vnode_prims.h has each contract; vnode.c's
  * vfs_walk makes them on its stack and vfs_walk_run pushes and pops).
  * Trusted: the model has the links as a list and not the texts. */
-void walk_init(struct walk_frames *wf)
+void walk_init(struct walk_frames *wf, bool umount)
 {
+    wf->umount = umount;
     wf->depth = 0;
     wf->dir = 0;
 }
@@ -457,6 +459,12 @@ bool walk_last(const struct walk_frames *wf, bool want_last)
 
 uint64_t walk_link(struct walk_frames *wf, const struct path_walk *ws, struct vnode *w, uint64_t wk, bool follow)
 {
+    /* vfs_step has crossed any covering mount and holds w. Clear
+     * before the next component, even if that lookup will fail. */
+    struct mount *m = w->mnt;
+    if (!wf->umount && m != NULL && __atomic_load_n(&m->expire, __ATOMIC_ACQUIRE))
+        (void)__atomic_exchange_n(&m->expire, 0, __ATOMIC_ACQ_REL);
+
     bool slash = wk == PATH_LAST && *ws->end == '/';
     /* A component of a text below the one whose last component asked
      * for a directory: that text is read out, and with it the asking. */
@@ -524,7 +532,7 @@ static void resolves_unmasked(const char *what)
         panic("vfs: %s with interrupts masked", what);
 }
 
-uint64_t vfs_lookup(struct vnode *start, const char *path, bool follow, struct vnode **out)
+static uint64_t lookup_path(struct vnode *start, const char *path, bool follow, struct vnode **out, bool umount)
 {
     resolves_unmasked("vfs_lookup");
     struct proc *pr = me()->proc;
@@ -532,9 +540,19 @@ uint64_t vfs_lookup(struct vnode *start, const char *path, bool follow, struct v
         return ERR(EPERM);
     struct vnode *root = fscontext_root(pr->fs);
     struct vnode *cur = start != NULL ? vnode_get(start) : fscontext_cwd(pr->fs);
-    uint64_t r = vfs_walk(cur, root, path, true, follow, out, NULL, NULL);
+    uint64_t r = vfs_walk(cur, root, path, true, follow, out, NULL, NULL, umount);
     vnode_put(root);
     return r;
+}
+
+uint64_t vfs_lookup(struct vnode *start, const char *path, bool follow, struct vnode **out)
+{
+    return lookup_path(start, path, follow, out, false);
+}
+
+uint64_t vfs_lookup_umount(const char *path, bool follow, struct vnode **out)
+{
+    return lookup_path(NULL, path, follow, out, true);
 }
 
 /* The kernel's own lookup, from the namespace's root, for a caller
@@ -543,7 +561,7 @@ uint64_t vfs_lookup_root(const char *path, bool follow, struct vnode **out)
 {
     resolves_unmasked("vfs_lookup_root");
     struct vnode *root = vfs_root();
-    uint64_t r = vfs_walk(vnode_get(root), root, path, true, follow, out, NULL, NULL);
+    uint64_t r = vfs_walk(vnode_get(root), root, path, true, follow, out, NULL, NULL, false);
     vnode_put(root);
     return r;
 }
@@ -557,7 +575,7 @@ uint64_t vfs_lookup_parent(struct vnode *start, const char *path, struct vnode *
         return ERR(EPERM);
     struct vnode *root = fscontext_root(pr->fs);
     struct vnode *cur = start != NULL ? vnode_get(start) : fscontext_cwd(pr->fs);
-    uint64_t r = vfs_walk(cur, root, path, false, false, dir, name, namelen);
+    uint64_t r = vfs_walk(cur, root, path, false, false, dir, name, namelen, false);
     vnode_put(root);
     return r;
 }

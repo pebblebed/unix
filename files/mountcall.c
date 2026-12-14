@@ -235,7 +235,7 @@ uint64_t sys_umount2_flags(uint64_t flags)
 uint64_t sys_umount2(uint64_t flags)
 {
     struct vnode *v = NULL;
-    uint64_t r = vfs_lookup(NULL, ucopy_path(), (flags & UMOUNT_NOFOLLOW) == 0, &v);
+    uint64_t r = vfs_lookup_umount(ucopy_path(), (flags & UMOUNT_NOFOLLOW) == 0, &v);
     if (IS_ERR(r))
         return r;
     struct mount *m = mount_rooted_at(v);    /* the walk holds v, so a mount rooted at it stays */

@@ -162,7 +162,8 @@ filesystem makes the vnode and never again), and where its text is
 def islnkOf (x : Expr) : Ref := Ref.at "islnk" x
 def vlinkOf (x : Expr) : Ref := Ref.at "vlink" x
 
-/-- `walk_init(wf)`. -/
+/-- `walk_init(wf, umount)`. The flag and `walk_link`'s update of the
+expiry mark do not affect path resolution and are outside this model. -/
 def initB : Stmt := Path.seqs [
   .assign "wfd" (.lit 0), .assign "wfdir" (.lit 0), .assign "wfr" (.lit 0), .assign "wfl" (.lit 0)]
 
@@ -256,7 +257,7 @@ def relink : Stmt → Stmt
 
 def walkW : Stmt := relink Vn.walkLS
 
-def test : Stmt := .call "r = vfs_walk(start, root, path, want_last, follow, &w, name, namelen)" walkW
+def test : Stmt := .call "r = vfs_walk(start, root, path, want_last, follow, &w, name, namelen, false)" walkW
 
 def prog : List Instr := compile test 0
 

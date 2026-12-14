@@ -33,7 +33,7 @@ struct vnode * mount_root_get(struct mount *m);
 struct vnode * mount_covered_get(struct mount *m);
 uint64_t vfs_step(struct vnode *dir, const char *name, uint64_t len, struct vnode *root, struct vnode **out);
 uint64_t vfs_walk_run(struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow, struct walk_frames *wf, struct vnode **out, const char **name, uint64_t *namelen);
-uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow, struct vnode **out, const char **name, uint64_t *namelen);
+uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow, struct vnode **out, const char **name, uint64_t *namelen, bool umount);
 
 struct vnode * vnode_get(struct vnode *v)
 {
@@ -291,12 +291,12 @@ uint64_t vfs_walk_run(struct vnode *start, struct vnode *root, const char *path,
     return r;
 }
 
-uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow, struct vnode **out, const char **name, uint64_t *namelen)
+uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow, struct vnode **out, const char **name, uint64_t *namelen, bool umount)
 {
     struct walk_frames wf;
     uint64_t r;
     struct vnode *lnk;
-    walk_init(&wf);
+    walk_init(&wf, umount);
     r = vfs_walk_run(start, root, path, want_last, follow, &wf, out, name, namelen);
     while (1) {
         lnk = walk_drop(&wf);

@@ -94,10 +94,11 @@ the build until its binding is read again (PLAN.md, g6, the walk's:
 `path_component`'s third argument was read as `want_last` until
 then).
 
-* `walk_init(&wf)`, `walk_drop(&wf)`, `walk_pop(wf, &ws)`,
+* `walk_init(&wf, umount)`, `walk_drop(&wf)`, `walk_pop(wf, &ws)`,
   `walk_wants_dir(wf, cur)`, `walk_link(wf, &ws, w, wk, follow)`,
   `walk_push(wf, &ws, w)`: files/walk.lean's bodies, which read the
   frames' locals and `ws`, `cur`, `w`, `wk`, `follow` by those names.
+  The `umount` argument only controls expiry marks, outside this model.
   `walk_push`'s `path_begin(ws, w->link)` loads `path` from the
   link's text address first.
 * `path_begin(&ws, path)`, `step_kind(dir, name, len, root)`,
@@ -118,7 +119,7 @@ then).
   itself, on the local named (`vnode_get(x)` is inside a crossing,
   on the word it loaded). -/
 theorem walk_calls : (callsOf Vn.walkLS).eraseDups =
-    ["walk_init(&wf)", "r = vfs_walk_run(start, root, path, want_last, follow, &wf, out, name, namelen)",
+    ["walk_init(&wf, umount)", "r = vfs_walk_run(start, root, path, want_last, follow, &wf, out, name, namelen)",
      "wk = path_begin(&ws, path)", "vnode_put(cur)", "vnode_get(root)",
      "wk = path_component(&ws, cur, walk_last(wf, want_last), name, namelen)", "lnk = walk_pop(wf, &ws)",
      "nd = walk_wants_dir(wf, cur)", "*out = cur", "vnode_put(lnk)", "dir = vnode_get(cur)",

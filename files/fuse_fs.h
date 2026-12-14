@@ -71,7 +71,6 @@ struct fusefs {
     struct fuse_nodes *nodes;
     uint32_t uid, gid;
     uint64_t max_read, flags;
-    uint64_t expire;                    /* MNT_EXPIRE's mark: 0, then 1; exchanged */
     uint64_t init;                      /* FF_INIT_*: stored once by the INIT thread, release */
     uint64_t init_gone;                 /* 1 when the INIT thread will touch the instance no more */
     uint64_t minor, max_write;          /* INIT's answer */
