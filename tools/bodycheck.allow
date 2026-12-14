@@ -5,7 +5,8 @@
 # in no program and not here fails the build; so does an entry that
 # matches nothing, or one whose function is found in a program.
 #
-# After PEB-1150, 282 of 324 printed functions stand in a program.
+# After PEB-1150, PEB-1057 and PEB-1060, 284 of 326 printed functions
+# stand in a program.
 # The entries below cover the remaining 42. Each reason records why
 # the body stands in no program and what stands for it. A person
 # reviewed these reasons in PEB-1145. There are two kinds.
