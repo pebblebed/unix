@@ -36,6 +36,7 @@ INIT offers it; the offsets are that header's):
   frsize, taken as they are (the reference kernel copies them
   unchecked: they are numbers the caller reads, not sizes the kernel
   uses).
+* `fuse_reply_write`: WRITE's 8 bytes, a count at most the payload and padding.
 * `fuse_reply_read`: READ's bytes: no more than were asked for.
 * `fuse_reply_dirents`: READDIR's stream of struct fuse_dirent, each
   24 bytes, a name of 1 to NAME_MAX bytes with no '/' and no NUL,
@@ -152,6 +153,11 @@ def statfsFlds : List Fld := [
   ⟨"bsize", 40, 4⟩, ⟨"namelen", 44, 4⟩, ⟨"frsize", 48, 4⟩]
 
 def statfsS : Stmt := shape "FUSE_STATFS_OUT_SIZE" 80 (statfsFlds.map (ld 0) ++ statfsFlds.map st)
+
+def writeS : Stmt := shape "FUSE_WRITE_OUT_SIZE" 8 [
+  ld 0 ⟨"size", 0, 4⟩,
+  .ite (.lt (v "n") (v "size")) refuse .skip,
+  .store (Ref.at "written" (v "written")) (v "size")]
 
 /-- READ's reply: `len` bytes for `n` asked. -/
 def readS : Stmt :=

@@ -11,8 +11,8 @@
 #include "files/fuse_reply.h"
 
 /* The opcodes this kernel sends (Linux 6.12's include/uapi/linux/
- * fuse.h). No other is sent: no INTERRUPT, POLL, FLUSH or any that
- * changes a file. DESTROY is sent at an unmount (u1e2), where the
+ * fuse.h). No other is sent: no INTERRUPT, POLL or SETATTR.
+ * DESTROY is sent at an unmount (u1e2), where the
  * reference kernel sends it for fuseblk only. */
 #define FUSE_LOOKUP     1
 #define FUSE_FORGET     2
@@ -20,12 +20,16 @@
 #define FUSE_READLINK   5
 #define FUSE_OPEN       14
 #define FUSE_READ       15
+#define FUSE_WRITE      16
 #define FUSE_STATFS     17
 #define FUSE_RELEASE    18
+#define FUSE_FSYNC      20
+#define FUSE_FLUSH      25
 #define FUSE_INIT       26
 #define FUSE_OPENDIR    27
 #define FUSE_READDIR    28
 #define FUSE_RELEASEDIR 29
+#define FUSE_FSYNCDIR   30
 #define FUSE_DESTROY    38
 
 #define FUSE_MINOR_OFFERED 31           /* INIT offers 7.31, and no flag */
@@ -75,6 +79,7 @@ struct fusefs {
     uint64_t init;                      /* FF_INIT_*: stored once by the INIT thread, release */
     uint64_t init_gone;                 /* 1 when the INIT thread will touch the instance no more */
     uint64_t minor, max_write;          /* INIT's answer */
+    uint64_t no_flush, no_fsync, no_fsyncdir;  /* atomic, set once on ENOSYS */
     uint64_t stflags;                   /* statfs's f_flags of the mount (ST_*), from mount(2)'s */
     uint64_t destroy;                   /* 1 once busy has said 0: the unmount is an unmount, so
                                            DESTROY is sent (vfs_mount's refusal sends none) */

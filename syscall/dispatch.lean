@@ -1720,7 +1720,7 @@ def cases : List (Cond × Stmt) :=
    (on sysFtruncate, plain "ret = sys_ftruncate(a0, a1)"),
    (on sysPread64, pread64),
    (on sysPwrite64, pwrite64),
-   (.or (on sysFsync) (on sysFdatasync), plain "ret = sys_fsync(a0)"),
+   (.or (on sysFsync) (on sysFdatasync), plain "ret = sys_fsync(a0, nr == SYS_fdatasync)"),
    (on sysMkdir, mkdir),
    (on sysRmdir, rmdir),
    (on sysMkdirat, mkdirat),

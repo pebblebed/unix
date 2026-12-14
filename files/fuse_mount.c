@@ -71,7 +71,7 @@ static void init_thread(void *arg)
     uint64_t r = fuse_request(f->conn, &q);
     if (r == 0 && fuse_reply_init(out, q.rlen, &ri) == 0) {
         f->minor = ri.minor;
-        f->max_write = ri.max_write < FUSE_IO_MAX ? ri.max_write : FUSE_IO_MAX;
+        f->max_write = ri.max_write != 0 && ri.max_write < FUSE_IO_MAX ? ri.max_write : FUSE_IO_MAX;
         s = FF_INIT_OK;
     } else {
         if (r != ERR(ENOTCONN))
@@ -127,6 +127,7 @@ static uint64_t ff_mount(struct mount *m, const void *source, uint64_t len, stru
     f->max_read = a->max_read;
     f->flags = a->flags;
     f->stflags = a->stflags;
+    m->rdonly = (a->stflags & ST_RDONLY) != 0;
     f->root.fs = f;
     f->root.nodeid = FUSE_ROOT_ID;
     f->root.v.ops = &fusefs_vops;

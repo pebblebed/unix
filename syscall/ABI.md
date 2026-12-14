@@ -276,7 +276,8 @@ bodies):
                        target of an O_PATH|O_NOFOLLOW descriptor of a
                        link, else ENOENT
     faccessat    269   F_OK, R_OK (every file), W_OK (EROFS but on a
-                       device or a tmpfs), X_OK (a directory, as
+                       device, writable tmpfs or regular file on
+                       writable FUSE), X_OK (a directory, as
                        root on Linux,
                        or some execute bit); the flags are not read
                        (faccessat2 is ENOSYS)
@@ -1038,18 +1039,26 @@ bodies):
                        the daemon, and every operation on the mount
                        waits for its answer, as on the reference
                        kernel (PLAN.md, u1e; files/fuse_vnops.c).
-                       The mount is read-only and nothing of it is
-                       cached: a path's component is a LOOKUP, a
+                       Existing regular files allow O_WRONLY and
+                       O_RDWR unless MS_RDONLY. No data or attribute
+                       cache. A path's component is a LOOKUP, a
                        stat a GETATTR (the daemon's attributes
                        whole, the root's too), an open OPEN or
                        OPENDIR, a read READ, a getdents64 READDIR
                        (the daemon's records passed through, "."
-                       and ".." only if it gives them), a close
-                       RELEASE or RELEASEDIR, a link's target
+                       and ".." only if it gives them). WRITE uses
+                       at most 2008 payload bytes and respects a
+                       smaller nonzero max_write. O_APPEND gets EOF
+                       by GETATTR per chunk, including for pwrite64.
+                       Concurrent appends can race across opens.
+                       Last put sends FLUSH before RELEASE for a
+                       regular file (FLUSH errors ignored, ENOSYS
+                       suppresses later FLUSH on that mount). A
+                       directory gets RELEASEDIR, a link's target
                        READLINK; FORGET when a vnode nothing holds
                        makes room; a statfs STATFS (statfs, below);
                        DESTROY at the unmount (umount2, below); no
-                       FLUSH, POLL or INTERRUPT is sent. Errors: the
+                       POLL or INTERRUPT is sent. Errors: the
                        daemon's own; EIO for a reply the kernel
                        refuses (of another length than its
                        structure's, a child with the root's node
@@ -1057,9 +1066,10 @@ bodies):
                        INT64_MAX, a node that changed its type, a
                        directory record with no name, a name over
                        NAME_MAX or with a '/' or a NUL, cut short,
-                       or with bytes left over, a READ of more than
-                       asked); ENOTCONN once the daemon's descriptor
-                       is closed, for a call waiting and for every
+                       or with bytes left over, a READ or WRITE
+                       reporting more than asked); ENOTCONN once
+                       the daemon's descriptor is closed, for a
+                       call waiting and for every
                        later one (the reference kernel: ECONNABORTED
                        for a request the daemon had read);
                        ECONNREFUSED after an INIT answered with an
@@ -1067,8 +1077,8 @@ bodies):
                        not 64 bytes (the reference kernel takes
                        older minors and shorter answers); ENFILE
                        with FUSE_NODES_MAX (64) vnodes of the mount
-                       held; EROFS for an open for writing (the
-                       daemon is not asked: u1f); EACCES for an
+                       held; EROFS for a write open on MS_RDONLY
+                       or O_TRUNC on a regular file; EACCES for an
                        open of a device node and for an exec of a
                        file of the mount. A thread killed while it
                        waits for the daemon leaves at once (the
@@ -1650,16 +1660,18 @@ bodies):
                        no descriptor EBADF, a pipe or a socket
                        ESPIPE, not open for reading EBADF, a
                        directory EISDIR; /dev/null and /dev/zero
-                       their own read. Another device, and a FUSE
-                       file, ESPIPE (Linux reads a FUSE file at off:
-                       u1f)
+                       their own read. Another device ESPIPE. FUSE
+                       regular files send READ at off.
     pwrite64      18   as pread64, writing; an O_APPEND file at its
                        end, as Linux's
-    fsync         74   0 for a regular file or a directory (memory
-                       backs them); EINVAL for a pipe, a socket and
-                       a device, as Linux's; EBADF for no descriptor
+    fsync         74   FUSE sends FSYNC or FSYNCDIR with the open
+                       handle, returning the daemon's error except
+                       ENOSYS, which succeeds and suppresses that
+                       opcode on the mount. Other regular files
+                       and directories return 0. EINVAL for a pipe,
+                       a socket or a device. EBADF for no descriptor
                        and an O_PATH one
-    fdatasync     75   as fsync
+    fdatasync     75   as fsync, with FUSE fsync_flags set to 1
 
 Everything else is ENOSYS. Files: the root is the initramfs the
 boot loader placed in memory, the same archive the reference kernel

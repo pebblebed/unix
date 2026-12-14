@@ -13,8 +13,8 @@ buffer (files/fuse_node_glue.c), and writes only the caller's result
 structure, so alone is how it runs.
 
 The fixed shapes (`fuse_reply_entry`, `_attr`, `_open`, `_init`,
-`_statfs`), by
-one argument over a table decided on each listing (`okF`: the first
+`_statfs`, `_write`), by one argument over a table decided on each
+listing (`okF`: the first
 instruction is `err = 1`, the second the test of the length against
 the shape's size, every read after it at `p + k` with `k` and its
 width inside the size, no instruction writes `p` or `len`, every
@@ -25,6 +25,9 @@ move goes forward):
 * `*_ends`: the run is over within the listing's length.
 * `*_whole`: an answer of `err = 0` is of a reply whose length is
   the shape's: one of another length is refused, none of it read.
+
+`write_ok` also proves the exact return code and the stored count
+for a well-sized reply reporting at most the requested size.
 
 `fuse_reply_read`: `read_ok`, `err = 0` exactly when `len ≤ n`.
 
@@ -313,6 +316,42 @@ theorem statfs_ends (g : Store) (c : Cpu) (hpc : c.pc = 0) : (run statfsP 20 (g,
 theorem statfs_whole (g : Store) (c : Cpu) (hpc : c.pc = 0) :
     (run statfsP 20 (g, c, [])).2.1.l "err" = 0 → c.l "len" = 80 :=
   (fixed statfs_len statfs_table (by decide) g c hpc).2.2
+
+/-! ## WRITE's count -/
+
+def writeP : List Instr := compile writeS 0
+
+theorem write_len : writeP.length = 9 := by decide +kernel
+theorem write_table : ∀ p, p < 9 → okF "FUSE_WRITE_OUT_SIZE" 8 9 p (writeP[p]?.getD .fence) = true := by
+  decide +kernel
+theorem write_inside (g : Store) (c : Cpu) (hpc : c.pc = 0) (k : Nat) :
+    Inside (c.l "p") (c.l "len") (run writeP k (g, c, [])).2.2 :=
+  (fixed write_len write_table (by decide) g c hpc).1 k
+theorem write_ends (g : Store) (c : Cpu) (hpc : c.pc = 0) : (run writeP 9 (g, c, [])).2.1.pc = 9 :=
+  (fixed write_len write_table (by decide) g c hpc).2.1
+
+theorem write_whole (g : Store) (c : Cpu) (hpc : c.pc = 0) :
+    (run writeP 9 (g, c, [])).2.1.l "err" = 0 → c.l "len" = 8 :=
+  (fixed write_len write_table (by decide) g c hpc).2.2
+
+theorem write_ok (g : Store) (c : Cpu) (hpc : c.pc = 0) :
+    let s := run writeP 9 (g, c, [])
+    let size := g "r32" (c.l "p")
+    if c.l "len" = 8 ∧ size ≤ c.l "n" then
+      s.2.1.l "err" = 0 ∧ s.1 "written" (c.l "written") = size
+    else s.2.1.l "err" = 1 := by
+  have code : writeP = [
+    .assign "err" (.lit 1), .br (.eq (.var "len") (.sym "FUSE_WRITE_OUT_SIZE" 8)) 9,
+    .load "size" (Ref.at "r32" (.add (.var "p") (.lit 0))),
+    .br (.lt (.var "n") (.var "size")) 6, .jmp 9, .jmp 6,
+    .store (Ref.at "written" (.var "written")) (.var "size"),
+    .assign "err" (.lit 0), .jmp 9] := by decide
+  rw [code]
+  by_cases hl : c.l "len" = 8
+  · by_cases hs : c.l "n" < g "r32" (c.l "p") <;>
+      simp [run, step1, hpc, execInstr, Cond.eval, Expr.eval, Ref.eval, Ref.at,
+        hl, hs, ← Nat.not_lt, Store.set, upd_apply]
+  · simp [run, step1, hpc, execInstr, Cond.eval, Expr.eval, hl, upd_apply]
 
 /-! ## READ's bytes -/
 
@@ -973,5 +1012,9 @@ theorem dir_whole (g : Store) (c : Cpu) (hpc : c.pc = 0) :
 #guard_msgs in #print axioms entry_whole
 /-- info: 'Files.FuseReply.statfs_whole' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms statfs_whole
+/-- info: 'Files.FuseReply.write_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms write_ok
+/-- info: 'Files.FuseReply.write_inside' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms write_inside
 
 end Files.FuseReply

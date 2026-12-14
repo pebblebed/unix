@@ -2637,8 +2637,9 @@ establishes is taken as an axiom by everything that runs after it.
     vnode its walk arrived at.
   files/fuse_vnops.c and files/fuse_fs.h, the operations of the
     filesystem "fuse" (PLAN.md, u1e; files/INVARIANTS.md, vnode_ops,
-    file_ops). Each operation builds its request's argument on its
-    stack as Linux 6.12's fuse.h lays it out (static asserts where a
+    file_ops). Each operation builds its argument on its stack or,
+    for WRITE, in one allocation of at most FUSE_ARG_MAX bytes freed
+    before return, as Linux 6.12's fuse.h lays it out (static asserts where a
     structure has padding), calls fuse_request holding no lock, and
     hands the reply's buffer and the count fuse_request gave, and
     nothing else, to fuse_reply.c's reader of that shape; a READ's
@@ -2664,7 +2665,10 @@ establishes is taken as an axiom by everything that runs after it.
     which is what fuse_reply_run.lean's trace records of each read.
     fusefs_statfs (u1e2) sends STATFS with no argument for the
     held vnode's node into an 80-byte buffer with that cap, and
-    copies only what fuse_reply_statfs took.
+    copies only what fuse_reply_statfs took. WRITE uses only the
+    count accepted by fuse_reply_write. FLUSH, FSYNC and FSYNCDIR
+    take no reply bytes and cache ENOSYS by atomic stores. The mount
+    copies ST_RDONLY into m->rdonly before publication.
   files/vfs.c's vfs_statfs, files/calls.c's statfs_of, vn_statfs and
     file_statfs, files/initramfs.c's ifs_statfs (u1e2): the struct
     statfs zeroed, the filesystem's fs_ops.statfs called on a vnode
@@ -2860,13 +2864,13 @@ establishes is taken as an axiom by everything that runs after it.
     reference still holds it, after the name lock is released);
     a time is clock_ns's
     CLOCK_REALTIME or one utimensat gave. vfs.c: a regular file's
-    read and write go through pos_word, the calling thread's
+    read and write go through file_pos_word, the calling thread's
     pread64 or pwrite64 offset while exec_buf::pio_on, else the
     file's position. calls.c: the attribute calls hand the
     filesystem's setattr a vnode they hold a reference to and put it
     on every path; ftruncate only of a regular file open for
     writing; pread64 and pwrite64 set pio_on and pio_off around one
-    emitted copy (rw.c), holding the vnode's data lock alone, and
+    emitted copy (rw.c), holding only the data lock if present, and
     clear pio_on before the put, on every path; open_resolve masks a
     create's mode by the context's umask word, read with one load.
     proc/sys.c's clock_ns is exported (proc/proc.h).
@@ -2986,8 +2990,8 @@ establishes is taken as an axiom by everything that runs after it.
     table (tmpfs_vops's reg_fops), called by files/vnode.c's file_put
     at the file's last reference. vfs.c: the core's regular file's
     read, write and lseek exported as vfs_regfile_* for that table;
-    file_is_regfile asks those three bodies, the tmpfs's table among
-    them. What is read, not proved: that the locked add and exchange
+    FUSE uses file_pos_word directly. What is read, not proved:
+    that the locked add and exchange
     are the full barriers the protocol's argument needs (x86's locked
     instructions are), that every failure after a raise meets the
     release or an explicit undo (files/INVARIANTS.md enumerates them),

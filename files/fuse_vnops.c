@@ -5,7 +5,7 @@
  * (files/fuse.h) and its reply, read by files/fuse_reply.c. Trusted C
  * (arch/x86_64/INVARIANTS.md has its line).
  *
- * Nothing is cached: every lookup is a LOOKUP, every stat a GETATTR,
+ * No data or attributes are cached: every lookup is a LOOKUP, every stat a GETATTR,
  * every read a READ, the daemon's timeouts are not read. What is
  * kept of a node is what cannot change while its vnode lives: its
  * node id, its file type (an answer that gives a node another type
@@ -19,15 +19,16 @@
  * request: a daemon that never answers holds its callers, each
  * killable, and nothing else.
  *
- * The position lock. The file layer calls read, readdir and lseek
- * holding the file's pos_lock (files/calls.c). An operation here
+ * Positioned I/O uses the calling thread's offset. The file layer
+ * calls ordinary read, write, readdir and lseek holding the file's
+ * pos_lock (files/calls.c). An operation here
  * marks the file busy under that lock, releases it for the request,
  * and takes it again to move the position and clear the mark, so the
  * lock is never held across a daemon's answer and FILE_MAX stays its
  * bound; a second caller on the same open file sleeps on the mark,
  * the lock released, and a dying one leaves. One call's chunks
- * (SYS_WRITE_MAX bytes each: files/rw.c) are each a request, so two
- * threads reading one open file at once may interleave by chunk,
+ * (SYS_WRITE_MAX bytes each: files/rw.c) may take several requests. Two
+ * threads using one open file at once may interleave by chunk,
  * where the reference kernel serialises whole calls. */
 #include <stdbool.h>
 #include <stdint.h>
@@ -379,6 +380,31 @@ static uint64_t ff_open(struct file *f)
     return 0;
 }
 
+/* Empty replies only (cap 0). ENOSYS disables just this opcode on
+ * this mount. Concurrent requests already in flight may still finish. */
+static uint64_t optional_call(struct fuse_node *n, uint32_t op, uint64_t *disabled,
+                              const void *in, uint64_t len)
+{
+    if (__atomic_load_n(disabled, __ATOMIC_RELAXED))
+        return 0;
+    uint64_t rlen = 0;
+    uint64_t r = call(n->fs, op, n->nodeid, in, len, NULL, 0, &rlen);
+    if (r != ERR(ENOSYS))
+        return r;
+    __atomic_store_n(disabled, 1, __ATOMIC_RELAXED);
+    return 0;
+}
+
+static uint64_t ff_fsync(struct file *f, bool datasync)
+{
+    struct ffile *h = f->priv;
+    struct fuse_node *n = fuse_node_of(f->v);
+    struct { uint64_t fh; uint32_t fsync_flags, padding; } in = { h->fh, datasync, 0 };
+    if (S_ISDIR(f->v->mode))
+        return optional_call(n, FUSE_FSYNCDIR, &n->fs->no_fsyncdir, &in, sizeof in);
+    return optional_call(n, FUSE_FSYNC, &n->fs->no_fsync, &in, sizeof in);
+}
+
 /* The last reference to the open file: RELEASE, waited for unless
  * the thread is dying (then queued with no reply expected, and the
  * daemon's answer to it refused). */
@@ -388,6 +414,11 @@ static void ff_close(struct file *f)
     if (h == NULL)
         return;
     struct fuse_node *n = fuse_node_of(f->v);
+    if (S_ISREG(f->v->mode)) {
+        struct { uint64_t fh; uint32_t unused, padding; uint64_t lock_owner; } flush = { h->fh, 0, 0, 0 };
+        /* Even an interrupted FLUSH must leave the handle to RELEASE. */
+        (void)optional_call(n, FUSE_FLUSH, &n->fs->no_flush, &flush, sizeof flush);
+    }
     struct { uint64_t fh; uint32_t flags, release_flags; uint64_t lock_owner; } in = { h->fh, OPEN_FLAGS(f), 0, 0 };
     uint32_t op = S_ISDIR(f->v->mode) ? FUSE_RELEASEDIR : FUSE_RELEASE;
     uint64_t rlen = 0;
@@ -415,19 +446,95 @@ static uint64_t ff_read(struct file *f, void *buf, uint64_t n)
     struct fuse_node *nd = fuse_node_of(f->v);
     if (n > FUSE_IO_MAX)
         n = FUSE_IO_MAX;
-    uint64_t r = pos_begin(f, h);
+    uint64_t *pos = file_pos_word(f);
+    uint64_t r = pos == &f->pos ? pos_begin(f, h) : 0;
     if (r != 0)
         return r;
-    struct fuse_read_in in = { .fh = h->fh, .offset = f->pos, .size = (uint32_t)n, .flags = OPEN_FLAGS(f) };
+    struct fuse_read_in in = { .fh = h->fh, .offset = *pos, .size = (uint32_t)n, .flags = OPEN_FLAGS(f) };
     uint64_t rlen = 0;
     r = call(nd->fs, FUSE_READ, nd->nodeid, &in, sizeof in, buf, n, &rlen);
     if (r == 0 && fuse_reply_read(rlen, n) != 0)
         r = ERR(EIO);
-    pos_end(f, h);
+    if (pos == &f->pos)
+        pos_end(f, h);
     if (r != 0)
         return r;
-    f->pos += rlen;
+    *pos += rlen;
     return rlen;
+}
+
+struct fuse_write_in {
+    uint64_t fh, offset;
+    uint32_t size, write_flags;
+    uint64_t lock_owner;
+    uint32_t flags, padding;
+    uint8_t data[];
+};
+_Static_assert(sizeof(struct fuse_write_in) == 40, "struct fuse_write_in");
+_Static_assert(sizeof(struct fuse_write_in) < FUSE_ARG_MAX && FUSE_ARG_MAX <= KMALLOC_MAX, "WRITE fits");
+
+/* rw.c stops at a short transfer. Split at the negotiated and transport
+ * limits here, stopping at the first short daemon answer (including 0). */
+static uint64_t write_chunk(struct file *f, const void *buf, uint64_t n, uint64_t *offset)
+{
+    struct ffile *h = f->priv;
+    struct fuse_node *nd = fuse_node_of(f->v);
+    uint32_t flags = OPEN_FLAGS(f);
+    if (flags & O_APPEND) {
+        struct fuse_rattr a;
+        uint64_t r = node_getattr(nd, &a);
+        if (r != 0)
+            return r;
+        *offset = a.size;
+    }
+    if (*offset >= INT64_MAX)
+        return ERR(EFBIG);
+    if (n > INT64_MAX - *offset)
+        n = INT64_MAX - *offset;
+    uint64_t limit = FUSE_ARG_MAX - sizeof(struct fuse_write_in);
+    if (limit > nd->fs->max_write)
+        limit = nd->fs->max_write;
+    if (limit > n)
+        limit = n;
+    struct fuse_write_in *in = kmalloc(sizeof *in + limit);
+    if (in == NULL)
+        return ERR(ENOMEM);
+    uint64_t done = 0, r = 0;
+    while (done < n) {
+        uint64_t k = n - done < limit ? n - done : limit;
+        *in = (struct fuse_write_in){ .fh = h->fh, .offset = *offset + done, .size = (uint32_t)k, .flags = flags };
+        memcpy(in->data, (const uint8_t *)buf + done, k);
+        uint8_t reply[FUSE_WRITE_OUT_SIZE];
+        uint64_t len = 0, written;
+        r = call(nd->fs, FUSE_WRITE, nd->nodeid, in, sizeof *in + k, reply, sizeof reply, &len);
+        if (r != 0)
+            break;
+        if (fuse_reply_write(reply, len, k, &written) != 0) {
+            r = ERR(EIO);
+            break;
+        }
+        done += written;
+        if (written < k)
+            break;
+    }
+    kfree(in);
+    return done != 0 ? done : r;
+}
+
+static uint64_t ff_write(struct file *f, const void *buf, uint64_t n)
+{
+    struct ffile *h = f->priv;
+    uint64_t *pos = file_pos_word(f);
+    uint64_t r = pos == &f->pos ? pos_begin(f, h) : 0;
+    if (r != 0)
+        return r;
+    uint64_t offset = *pos;
+    r = write_chunk(f, buf, n, &offset);
+    if (pos == &f->pos)
+        pos_end(f, h);
+    if (!IS_ERR(r) && r != 0)
+        *pos = offset + r;
+    return r;
 }
 
 static uint64_t ff_readdir(struct file *f, void *buf, uint64_t n)
@@ -487,10 +594,10 @@ static uint64_t ff_read_dir(struct file *f, void *buf, uint64_t n)
 }
 
 static const struct file_ops fusefs_file_ops = {
-    .open = ff_open, .read = ff_read, .lseek = ff_lseek, .release = ff_close,
+    .open = ff_open, .read = ff_read, .write = ff_write, .lseek = ff_lseek, .release = ff_close, .fsync = ff_fsync,
 };
 static const struct file_ops fusefs_dir_ops = {
-    .open = ff_open, .read = ff_read_dir, .readdir = ff_readdir, .lseek = ff_lseek, .release = ff_close,
+    .open = ff_open, .read = ff_read_dir, .readdir = ff_readdir, .lseek = ff_lseek, .release = ff_close, .fsync = ff_fsync,
 };
 
 const struct vnode_ops fusefs_vops = {

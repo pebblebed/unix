@@ -1417,7 +1417,7 @@ Milestone summary
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |
 | Threads, processes, `mm`, exec, signals | Mostly done | `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |
 | VFS, fd tables, vnodes, pipes, `epoll`/`poll`, TTY | Mostly done | Contracts & joins: `[PEB-1123]`/`[PEB-1078]` |
-| `tmpfs`, `mount`/`umount`, read-only FUSE | Core done | Writes/rename held (lanes X1/X3); a tmpfs's remount done (`[PEB-1109]`, this branch) |
+| `tmpfs`, `mount`/`umount`, FUSE | Core done | FUSE regular writes and sync (PEB-1057 u1f part 1), metadata and directory changes pending; a tmpfs's remount done (`[PEB-1109]`, this branch) |
 | Userspace (musl, busybox, Go, `netd`, `AF_UNIX`) | Working | Further net/socket work held (lanes X2/X4) |
 
 For the full lane map, module conflict tags, per-directory census,
