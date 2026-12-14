@@ -108,7 +108,7 @@ void file_free(struct file *f)
  * calling thread's pread64 or pwrite64 offset while it has one
  * (threads/thread.h, exec_buf::pio_on; files/calls.c), else the open
  * file's position, which the caller then holds the position lock of. */
-static uint64_t *pos_word(struct file *f)
+uint64_t *file_pos_word(struct file *f)
 {
     struct exec_buf *e = me()->exec;
     return e != NULL && e->pio_on ? &e->pio_off : &f->pos;
@@ -123,7 +123,7 @@ uint64_t vfs_regfile_read(struct file *f, void *buf, uint64_t n)
     struct vnode *v = f->v;
     if (v->ops->read == NULL)
         return ERR(EINVAL);
-    uint64_t *pos = pos_word(f);
+    uint64_t *pos = file_pos_word(f);
     uint64_t got = v->ops->read(v, *pos, buf, n);
     if (IS_ERR(got))
         return got;
@@ -140,14 +140,14 @@ uint64_t vfs_regfile_read(struct file *f, void *buf, uint64_t n)
  * write call land one after the other with no other write between,
  * and an O_APPEND write's first chunk finds the end and its later
  * ones the end it made. A pwrite64 holds the data lock alone and
- * writes at its own offset (pos_word). */
+ * writes at its own offset (file_pos_word). */
 uint64_t vfs_regfile_write(struct file *f, const void *buf, uint64_t n)
 {
     struct vnode *v = f->v;
     if (v->ops->write == NULL)
         return ERR(EBADF);                           /* a read-only filesystem: the open refused writing,
                                                         so this is unreachable: the default */
-    uint64_t *pos = pos_word(f);
+    uint64_t *pos = file_pos_word(f);
     uint64_t np = *pos;
     uint64_t got = v->ops->write(v, *pos, buf, n, (f->flags & O_APPEND) != 0, &np);
     if (IS_ERR(got))
@@ -273,7 +273,7 @@ struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
         }
         ops = v->ops->dir_fops != NULL ? v->ops->dir_fops : &dir_ops;
     } else if (S_ISREG(v->mode)) {
-        if (writes && (v->ops->write == NULL || vnode_rdonly(v))) {
+        if (writes && (!vnode_can_write(v) || vnode_rdonly(v))) {
             *err = ERR(EROFS);                       /* a filesystem with no write is read-only
                                                         (syscall/ABI.md): the initramfs; and a
                                                         read-only mount (vfs.h, vnode_rdonly) */
@@ -937,18 +937,6 @@ uint64_t file_write_chunk(struct file *f, uint64_t k, uint64_t *err)
 /* --- A pipe write's stage (files/vfs.h; files/rw.lean) -------------- */
 
 _Static_assert(PIPE_BUF == RECORD_PART && PIPE_BUF <= FRAME_SIZE, "each full piece fills one record part");
-
-/* A regular file whose reads, writes and seeks are the core's
- * forwarding bodies (vfs_regfile_*): the core's own table, and the
- * tmpfs's, which is the same three with a release of its own (the
- * writer open's count, files/tmpfs.c). A filesystem whose open files
- * are its own (FUSE's) has its own bodies and is not one (pio answers
- * them ESPIPE, files/calls.c). */
-bool file_is_regfile(struct file *f)
-{
-    return f->ops->read == vfs_regfile_read && f->ops->write == vfs_regfile_write
-           && f->ops->lseek == vfs_regfile_lseek;
-}
 
 uint64_t file_is_pipe(struct file *f)
 {

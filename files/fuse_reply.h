@@ -5,7 +5,8 @@
  * these functions, each given the buffer the connection copied the
  * reply into and the count it gave (files/fuse.h, fuse_req.rlen).
  * Each answers 0, the reply taken into *o, or 1, the reply refused
- * (EIO to the caller; *o is then meaningless). None reads outside
+ * (EIO to the caller). On refusal only an exact-length entry's
+ * nodeid is defined, for FORGET. None reads outside
  * the len bytes at p, takes a lock or touches anything but *o (and,
  * the directory walk, the caller's getdents64 buffer through
  * dirent_pack). */
@@ -16,6 +17,7 @@
  * 7.31: the Lean file's offsets are these structures'. */
 #define FUSE_ENTRY_OUT_SIZE 128         /* struct fuse_entry_out */
 #define FUSE_ATTR_OUT_SIZE  104         /* struct fuse_attr_out */
+#define FUSE_WRITE_OUT_SIZE 8           /* struct fuse_write_out */
 #define FUSE_OPEN_OUT_SIZE  16          /* struct fuse_open_out */
 #define FUSE_INIT_OUT_SIZE  64          /* struct fuse_init_out, minor 23 and later */
 #define FUSE_STATFS_OUT_SIZE 80         /* struct fuse_statfs_out */
@@ -69,6 +71,8 @@ uint64_t fuse_reply_open(const uint8_t *p, uint64_t len, struct fuse_ropen *o);
 uint64_t fuse_reply_init(const uint8_t *p, uint64_t len, struct fuse_rinit *o);
 /* STATFS: 80 bytes, every number taken as it is. */
 uint64_t fuse_reply_statfs(const uint8_t *p, uint64_t len, struct fuse_rstatfs *o);
+/* WRITE: 8 bytes, *written no more than the n sent. */
+uint64_t fuse_reply_write(const uint8_t *p, uint64_t len, uint64_t n, uint64_t *written);
 /* READ: len bytes came for n asked: 0 exactly when len <= n. */
 uint64_t fuse_reply_read(uint64_t len, uint64_t n);
 /* READDIR: the len bytes at p are whole struct fuse_dirent records,

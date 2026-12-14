@@ -8,9 +8,7 @@
  * In test/diff's list: on the reference kernel it loads /lib/fuse.ko
  * first (this kernel's finit_module is ENOSYS and nothing needs
  * loading), and the lines that begin "t: " are the same on both
- * kernels. What differs by design is on lines that begin "d: ",
- * which test/diff does not compare (an open for writing: EROFS here
- * until u1f, where the daemon's file takes writes). */
+ * kernels, including the daemon's answer to a write open. */
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -189,9 +187,9 @@ int main(void)
     {
         int w = open("/mnt/a/file.txt", O_WRONLY);
         if (w < 0)
-            printf("d: open for writing: -1 %s\n", strerror(errno));
+            printf("t: open for writing: -1 %s\n", strerror(errno));
         else
-            printf("d: open for writing: 0\n");
+            printf("t: open for writing: 0\n");
         if (w >= 0)
             close(w);
     }

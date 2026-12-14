@@ -587,7 +587,7 @@ resolve.o: resolve.c vfs.h resolve_prims.h fdcall_prims.h cwdcall_prims.h $(ROOT
 	$(CC) $(CFLAGS) -c $< -o $@
 
 check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(IGEN) $(PIGEN) $(EFGEN) $(SKGEN) $(EPGEN) $(FCGEN) $(VCGEN) $(FTGEN) $(CWGEN) $(FNGEN) \
-       $(OCGEN) $(P2GEN) $(RSGEN) $(PSGEN) $(FUGEN) $(TDGEN) $(TPGEN) $(WDIFF) $(VDIFF)
+       $(OCGEN) $(P2GEN) $(RSGEN) $(PSGEN) $(FUGEN) $(FRPGEN) $(TDGEN) $(TPGEN) $(WDIFF) $(VDIFF)
 	$(RWGEN) | diff -u rw.c -
 	@echo "rw.c matches rw.lean"
 	$(MEMGEN) | diff -u mem.c -

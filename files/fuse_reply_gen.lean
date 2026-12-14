@@ -3,7 +3,7 @@ import model.Print
 import files.fuse_reply_run
 
 /-! The generator for files/fuse_reply.c: the printer's context and
-files/fuse_reply.lean's seven functions. It imports the proofs, so the
+files/fuse_reply.lean's eight functions. It imports the proofs, so the
 C is never emitted from a listing whose theorems fail. -/
 
 namespace Files.FuseReply
@@ -16,6 +16,7 @@ def ctxFor (out : String) : Ctx where
     if g = "r8" then s!"fuse_rd8({i})"
     else if g = "r32" then s!"fuse_rd32({i})"
     else if g = "r64" then s!"fuse_rd64({i})"
+    else if g = "written" then s!"*{i}"
     else if g.startsWith "o_" then s!"{i}->{g.drop 2}"
     else s!"{g}[{i}]"
   prim    := fun p => p
@@ -29,6 +30,10 @@ def ctxFor (out : String) : Ctx where
 def fixedFn (name out : String) (body : Stmt) : Fn :=
   { name := name, params := s!"const uint8_t *p, uint64_t len, struct {out} *o",
     paramNames := ["p", "len", "o"], body := body, retType := "uint64_t", retVal := some (.var "err") }
+
+def writeFn : Fn :=
+  { name := "fuse_reply_write", params := "const uint8_t *p, uint64_t len, uint64_t n, uint64_t *written",
+    paramNames := ["p", "len", "n", "written"], body := writeS, retType := "uint64_t", retVal := some (.var "err") }
 
 def readFn : Fn :=
   { name := "fuse_reply_read", params := "uint64_t len, uint64_t n", paramNames := ["len", "n"],
@@ -70,6 +75,7 @@ def main : IO Unit := do
     ("fuse_ropen", fixedFn "fuse_reply_open" "fuse_ropen" openS),
     ("fuse_rinit", fixedFn "fuse_reply_init" "fuse_rinit" initS),
     ("fuse_rstatfs", fixedFn "fuse_reply_statfs" "fuse_rstatfs" statfsS),
+    ("fuse_rattr", writeFn),
     ("fuse_rattr", readFn),
     ("fuse_rdir", dirFn)]
   IO.print header

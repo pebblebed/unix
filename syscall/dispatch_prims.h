@@ -206,7 +206,7 @@ uint64_t sys_fchown(uint64_t fd, uint64_t uid, uint64_t gid);
 uint64_t sys_utimensat(uint64_t dirfd, bool has_path, bool has_times, uint64_t flags);
 uint64_t sys_truncate(uint64_t len);
 uint64_t sys_ftruncate(uint64_t fd, uint64_t len);
-uint64_t sys_fsync(uint64_t fd);
+uint64_t sys_fsync(uint64_t fd, bool datasync);
 uint64_t sys_umask(uint64_t mask);
 /* files/calls.c: pread64 and pwrite64, the range [p, p + n) checked
  * whole as read's and write's, at off, the position untouched. */

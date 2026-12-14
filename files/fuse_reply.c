@@ -19,6 +19,7 @@ uint64_t fuse_reply_attr(const uint8_t *p, uint64_t len, struct fuse_rattr *o);
 uint64_t fuse_reply_open(const uint8_t *p, uint64_t len, struct fuse_ropen *o);
 uint64_t fuse_reply_init(const uint8_t *p, uint64_t len, struct fuse_rinit *o);
 uint64_t fuse_reply_statfs(const uint8_t *p, uint64_t len, struct fuse_rstatfs *o);
+uint64_t fuse_reply_write(const uint8_t *p, uint64_t len, uint64_t n, uint64_t *written);
 uint64_t fuse_reply_read(uint64_t len, uint64_t n);
 uint64_t fuse_reply_dirents(const uint8_t *p, uint64_t len, void *buf, uint64_t n, uint64_t pos, struct fuse_rdir *o);
 
@@ -227,6 +228,22 @@ uint64_t fuse_reply_statfs(const uint8_t *p, uint64_t len, struct fuse_rstatfs *
         o->bsize = bsize;
         o->namelen = namelen;
         o->frsize = frsize;
+        err = 0;
+    }
+    return err;
+}
+
+uint64_t fuse_reply_write(const uint8_t *p, uint64_t len, uint64_t n, uint64_t *written)
+{
+    uint64_t err;
+    uint64_t size;
+    err = 1;
+    if (len == FUSE_WRITE_OUT_SIZE) {
+        size = fuse_rd32(p + 0);
+        if (n < size) {
+            return err;
+        }
+        *written = size;
         err = 0;
     }
     return err;

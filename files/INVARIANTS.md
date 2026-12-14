@@ -70,7 +70,7 @@ vnode (one reference), the vnode it covers (one reference; none for
 the root mount), its device number, and whether it is read-only
 (rdonly: 0 from mount_alloc, written by the filesystem's mount
 before the record is published, and after that only by a remount
-under the mount lock — a tmpfs's by MS_RDONLY or the data's ro, and
+under the mount lock — FUSE by MS_RDONLY, tmpfs by MS_RDONLY or ro, and
 by its remount, "A tmpfs's remount", below). The records are a pool
 of MOUNT_MAX, linked into one list at boot for good; a record is
 free, claimed, or published (its root set). The root mount's two
@@ -1767,7 +1767,7 @@ tmpfs_pages.lean with the index's other four; what is proved of
 them is that program's (below). pread64 and pwrite64 take the
 node's lock alone, not the position lock, across one call, and
 move bytes at their own offset (files/calls.c, pio; files/vfs.c,
-pos_word), so the position is neither read nor written.
+file_pos_word), so the position is neither read nor written.
 What a racing lookup is promised, in the form of "The mount table
 after boot" above. Each of the four operations answers for the
 directory as it is at one instant, its release: a lookup's answer is
@@ -2642,8 +2642,10 @@ Implementations:
     optsW + optsC instructions). The instance is its root (node 1, a
     directory, rootmode's permission bits), a node table for every
     other vnode (fuse_node.c, below) and one reference to the
-    connection, taken at the mount and put at the unmount. mount
-    does not wait for the daemon, which is its caller: INIT (7.31,
+    connection, taken at the mount and put at the unmount. Before
+    publication, mount sets rdonly from ST_RDONLY. The VFS refuses
+    changes on such a mount with EROFS. The mount does not wait
+    for the daemon, which is its caller. INIT (7.31,
     max_readahead one page, no flag) is sent by a kernel thread the
     mount starts, and every other request waits for its answer
     (fusefs_ready: killable). An answer that fuse_reply_init refuses
@@ -2715,7 +2717,8 @@ regular file once the open file is made, and empties the file for
 O_TRUNC. `lock(v)` and `unlock(v)` are a regular file's data lock,
 which the core holds across one whole read, write or lseek of an
 open file, under its position lock; read and write are called with
-it held. A filesystem that fills none of them is read-only, and the
+it held. A filesystem with none of these operations and no write
+through reg_fops is read-only, and the
 core answers for it: EROFS for a create, an unlink, a writing open
 and a truncating one, a link and a symlink (after the new name's
 EEXIST and ENOENT, as Linux's filename_create orders them). So does
@@ -2769,17 +2772,41 @@ Implementations:
     reply read by fuse_reply.c (below). Nothing is cached: lookup is
     LOOKUP, getattr GETATTR (the whole struct stat from the reply;
     an answer of another file type than the vnode's is EIO), and the
-    daemon's timeouts are not read. lookup answers "." and ".."
+    daemon's timeouts are not read. setattr sends an 88-byte SETATTR
+    with no handle. The mask uses KATTR_* numbers. Each NOW sets the
+    corresponding time bit too, both from one CLOCK_REALTIME sample.
+    A change of mode includes the vnode's type. For KILL_SUIDGID a
+    GETATTR supplies the mode to clear set-id bits from, since INIT
+    negotiated no privilege handling. The two requests can interleave
+    with other changes. Both use fuse_reply_attr (104 bytes) and
+    check the file type before using the answer. Neither updates the
+    vnode's lookup snapshot, in particular a link's stored length.
+    The regular file's vnode open sends SETATTR size zero for O_TRUNC
+    before file_ops.open. MS_RDONLY sets mount.rdonly at mount time
+    so the core refuses both changes before any SETATTR.
+    lookup answers "." and ".."
     itself (a vnode holds a reference to the directory it was looked
     up in, from its making to its release; the root is its own
     parent) and sends the name otherwise; a reply's node id 0 is
     ENOENT, the root's id EIO; the vnode is the node table's
-    (fnode_get: one vnode a node id, its count the LOOKUP answers
-    owed). A table with FUSE_NODES_MAX vnodes held is ENFILE, after
+    (fnode_get: one vnode a node id, its count the entry replies
+    taken). A table with FUSE_NODES_MAX vnodes held is ENFILE, after
     one eviction is tried (fnode_evict, then FORGET with the count
     owed and the vnode's put, whose release frees it and puts its
     parent). A lookup the daemon counted and no vnode came of (no
     memory, a full table, a link unread) is given back by FORGET(1).
+    create uses MKNOD for a regular file, with OPEN later by the
+    file layer. Without O_EXCL it tries lookup first and again once
+    if MKNOD answers EEXIST. The daemon arbitrates competing creates.
+    MKNOD and MKDIR take modes masked by the VFS. SYMLINK sends the
+    name and target with both NULs within FUSE_ARG_MAX. LINK sends
+    the old node id and returns the temporary vnode reference by put.
+    All four use fuse_reply_entry and require a positive entry of
+    the requested type (the old vnode's for LINK). A refused full
+    entry with a non-root, nonzero node id owes FORGET(1).
+    Failure to take the entry is EIO.
+    UNLINK and RMDIR accept only an empty success reply and leave
+    the node table and open references intact (user/t_fusedir.c).
     A symbolic link's target is asked once, by READLINK when its
     vnode is made, since the walk reads vnode.link with no lock: at
     most PATH_MAX_KERNEL - 1 bytes (more is EIO), ended at its first
@@ -2846,15 +2873,11 @@ Implementations:
     vfs_regfile_write, vfs_regfile_lseek, files/vfs.h) for a
     filesystem that fills reg_fops to add a release of its own (the
     tmpfs's, "A tmpfs's remount", above), which is those three and
-    the release. file_is_regfile (files/vfs.c) asks those three
-    bodies, not the table's identity, and has one caller: calls.c's
-    pio, pread64 and pwrite64 (files/calls.c:863-864, the test at
-    :845), which answers ESPIPE for a file that is not one. A
-    filesystem's own reg_fops table must keep the three bodies the
-    core's to be one; FUSE's does not (fuse_vnops.c's
-    fusefs_file_ops: ff_read, ff_lseek, no write), and pio answers
-    ESPIPE for it before and after (the recorded difference,
-    files/calls.c; files/fuse_vnops.c).
+    the release. All regular file tables, including FUSE's, use
+    file_pos_word for read and write. During calls.c's pio it selects
+    the calling thread's pio_off. No position lock or busy mark is
+    needed for that word. A write open requires a writable mount and
+    a write operation on the vnode or its reg_fops.
   directory (vfs.c, dir_ops): read EISDIR; readdir packing the
     vnode's entries; lseek SEEK_SET and SEEK_CUR on the entry index.
   O_PATH (vfs.c, path_ops): nothing; a handle on the vnode for
@@ -3449,7 +3472,9 @@ Implementations:
     u1e): vnode_ops' reg_fops and dir_fops. open is OPEN or OPENDIR
     and keeps the daemon's handle (fuse_reply_open: 16 bytes); a
     refused open leaves priv NULL and its put's release sends
-    nothing. release is RELEASE or RELEASEDIR, waited for unless the
+    nothing. At the last put a regular file sends FLUSH, even for a
+    read-only open. Regardless of its result, release sends RELEASE
+    or RELEASEDIR, waited for unless the
     thread is dying, when it is queued with no reply expected. read
     is one READ of the chunk's size at the position (at most
     SYS_WRITE_MAX bytes a chunk: rw.c), the reply's bytes copied by
@@ -3463,30 +3488,40 @@ Implementations:
     answers them, and the malformed one is EIO to the next call. A
     name is passed through as the daemon gave it ("." and ".." too:
     the core adds none). lseek: SEEK_END asks GETATTR for the size.
-    The position lock: the file layer calls read, readdir and lseek
+    WRITE carries the handle and offset in a 40-byte header. Each
+    payload fits both INIT's max_write (zero or above FUSE_IO_MAX
+    means FUSE_IO_MAX) and FUSE_ARG_MAX less that header. The whole
+    argument fits KMALLOC_MAX. A chunk can need several requests,
+    each advancing by the count fuse_reply_write accepted. A short
+    count ends the chunk, including zero. An error after progress
+    returns the progress. O_APPEND asks GETATTR for the chunk's
+    starting offset, including on pwrite64. This pair of requests
+    is not atomic against another open or positioned I/O.
+    file_ops.fsync sends FSYNC or FSYNCDIR with the open handle and
+    the fdatasync bit. These and FLUSH have reply cap zero. ENOSYS
+    succeeds and sets an atomic bit per mount and opcode, suppressing
+    later calls. No other state depends on these bits.
+    The file layer calls ordinary read, write, readdir and lseek
     holding the file's pos_lock; each marks the file busy under it,
     releases it for the request and takes it again to move the
     position and clear the mark, so the lock is never held across a
     daemon's answer (FILE_MAX stays its bound, concurrency/
     LOCKORDER), and a second caller on the same open file sleeps on
-    the mark with the lock released, killable. A call's chunks are
-    each a request, so two threads reading one open file at once may
-    interleave by chunk where the reference kernel serialises whole
-    calls. No write: an open for writing is EROFS from the core
-    (u1f).
+    the mark with the lock released, killable. Concurrent reads and
+    writes on a shared open file may interleave by chunk.
 
 A FUSE daemon's replies (files/fuse_reply.lean -> fuse_reply.c, with
 fuse_reply_run.lean; fuse_reply.h and fuse_reply_prims.h trusted;
 PLAN.md, u1e). The daemon is not trusted: the connection hands the
 filesystem a reply's bytes in the caller's own buffer and their
 count, never more than the buffer (fuse.h), and every byte of a
-reply the kernel interprets is read by one of six emitted functions,
+reply the kernel interprets is read by one of eight emitted functions,
 each given that buffer and that count. A READ's bytes and a link's
 text are copied, not interpreted. Proved, of one CPU running each
 function alone from its first instruction (the buffer and the result
 are the calling thread's own; no sorry; propext, Classical.choice,
 Quot.sound): `entry_inside`, `attr_inside`, `open_inside`,
-`init_inside`, `dir_inside`: every read is of w bytes at an address
+`init_inside`, `statfs_inside`, `write_inside`, `dir_inside`: every read is of w bytes at an address
 a with p <= a and a + w <= p + len (the trace has each read's
 address and width; the three widths are fuse_reply_prims.h's
 fuse_rd8, fuse_rd32, fuse_rd64); `*_ends`: each fixed shape is over
@@ -3500,9 +3535,11 @@ reply of another length is refused whole, none of it read;
 `dir_whole`: an answer of 0 with no record refused by the packer has
 walked exactly len bytes, so no record is cut short and no byte left
 over; `read_ok`: fuse_reply_read answers 0 exactly when len <= n.
+`write_ok` proves that an 8-byte reply with size <= n stores that
+size and succeeds, and every other reply returns 1.
 What a reply is checked for beyond its length (fuse_reply.lean's
 text, judged by user/t_fusebad.c, not proved against a
-specification): a LOOKUP's node id not the root's; a mode whose file
+specification): an entry's node id not the root's; a mode whose file
 type is one of the seven and a size at most INT64_MAX (the reference
 kernel's fuse_invalid_attr); INIT's major 7 and minor at least 23; a
 directory record's name of 1 to NAME_MAX bytes with no '/' and no
@@ -3546,15 +3583,21 @@ taken for the node id since it came into the table), and a slot
 with a vnode has a node id; `evict_count`, the count an eviction
 hands on is that number, for a node id that is not 0;
 `evict_idle`, the vnode an eviction takes out has, at its first
-write, no reference kept elsewhere and no CPU holding one: a node
-is forgotten only when nothing holds its vnode, and since a
+write, no reference kept elsewhere and no CPU holding one. An
+eviction forgets only a vnode nothing holds, and since a
 reference is taken only from one held or under this lock, nothing
 comes to; `insert_new`, the vnode fnode_get puts in is in no slot
 before. Not proved: that fnode_get's caller's nv is its own
 (fuse_vnops.c's node_for: kmalloc'd, one reference, known to
-nobody); that the FORGET sent carries what evict handed over, and
-is sent (fuse_request_noreply: lost with a connection that has
-ended, whose daemon's count ends with it); a bound on a section in
+nobody). A hit that changes the file type has already incremented
+the table count. node_for increments the vnode's atomic forgotten
+word once and sends FORGET(1) before putting its reference. Only
+hits can be rejected this way, so forgotten is strictly below the
+table count. An eviction takes a vnode with no such reference left.
+Its FORGET carries the table count less forgotten. This subtraction
+and the sending are trusted (fuse_request_noreply can lose the
+request when the connection ends, ending the daemon's count too).
+Also unproved are a bound on a section in
 steps beyond the scan's FUSE_NODES_MAX rounds; the link of this
 program's `vcnt` and `ext` to vnode.lean's own count (the two are
 the same word, struct vnode's refs, and each module's theorem is

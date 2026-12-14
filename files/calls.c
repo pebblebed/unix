@@ -760,6 +760,10 @@ uint64_t sys_ftruncate(uint64_t fd, uint64_t len)
         r = ERR(EBADF);
     else if (f->v == NULL || !S_ISREG(f->v->mode) || !writable(f))
         r = ERR(EINVAL);
+    else if (vnode_rdonly(f->v))
+        r = ERR(EROFS);
+    else if (f->ops->truncate != NULL)
+        r = f->ops->truncate(f, len);
     else
         r = truncate_of(f->v, len);
     file_put(f);
@@ -771,7 +775,7 @@ uint64_t sys_ftruncate(uint64_t fd, uint64_t len)
  * Linux's noop_fsync), EINVAL for any other file (a pipe, a socket, a
  * device: Linux's, which has no fsync for them), EBADF for no
  * descriptor or an O_PATH one. */
-uint64_t sys_fsync(uint64_t fd)
+uint64_t sys_fsync(uint64_t fd, bool datasync)
 {
     struct file *f = get(fd);
     if (f == NULL)
@@ -782,6 +786,8 @@ uint64_t sys_fsync(uint64_t fd)
         r = ERR(EBADF);
     else if (v == NULL || (!S_ISREG(v->mode) && !S_ISDIR(v->mode)))
         r = ERR(EINVAL);
+    else if (f->ops->fsync != NULL)
+        r = f->ops->fsync(f, datasync);
     else
         r = v->ops->fsync != NULL ? v->ops->fsync(v) : 0;
     file_put(f);
@@ -805,7 +811,7 @@ uint64_t sys_umask(uint64_t mask)
  * vfs_read_user and vfs_write_user, over the range the dispatcher
  * checked), with the file's position neither read nor moved: the
  * thread's own offset stands in for it while the call runs
- * (threads/thread.h, exec_buf::pio_on; files/vfs.c, pos_word).
+ * (threads/thread.h, exec_buf::pio_on; files/vfs.c, file_pos_word).
  * The position lock is not taken, since the position is not used,
  * so another thread's read or lseek that holds it does not hold this
  * call up. The vnode's data lock (vnode_ops.lock, the tmpfs's node
@@ -819,9 +825,8 @@ uint64_t sys_umask(uint64_t mask)
  * position, ESPIPE; not open for the transfer's direction EBADF; a
  * directory EISDIR (pread) or EBADF (pwrite: never open for writing).
  * /dev/null and /dev/zero (major 1) have no position to keep: their
- * own read and write. Another device, and a file whose filesystem's
- * open files are its own (FUSE's), ESPIPE: a recorded difference
- * (syscall/ABI.md; a FUSE file's is u1f's). */
+ * own read and write. Another device answers ESPIPE.
+ * FUSE uses file_pos_word too and has no vnode data lock. */
 static uint64_t pio(uint64_t fd, uint64_t p, uint64_t n, uint64_t off, bool wr)
 {
     if ((int64_t)off < 0)
@@ -842,7 +847,7 @@ static uint64_t pio(uint64_t fd, uint64_t p, uint64_t n, uint64_t off, bool wr)
         r = ERR(EISDIR);
     else if (memdev)
         r = wr ? vfs_write_user(f, p, n) : vfs_read_user(f, p, n);
-    else if (!file_is_regfile(f))
+    else if (!S_ISREG(v->mode))
         r = ERR(ESPIPE);
     else {
         struct exec_buf *e = me()->exec;
@@ -989,6 +994,8 @@ static bool read_only(struct vnode *v)
         return true;
     if (S_ISDIR(v->mode))
         return v->ops->create == NULL;
+    if (S_ISREG(v->mode))
+        return !vnode_can_write(v);
     return v->ops->write == NULL;
 }
 

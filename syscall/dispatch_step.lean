@@ -978,7 +978,7 @@ theorem calls_eq : callTexts dispatch =
     "ret = sys_utimensat(a0, 0, q != 0, a3)", "left = vfs_path_in(p)",
     "ret = sys_utimensat(a0, 1, q != 0, a3)", "ret = sys_umask(a0)", "left = vfs_path_in(p)",
     "ret = sys_truncate(a1)", "ret = sys_ftruncate(a0, a1)", "ret = sys_pread64(a0, p, n, a3)",
-    "ret = sys_pwrite64(a0, p, n, a3)", "ret = sys_fsync(a0)", "left = vfs_path_in(p)",
+    "ret = sys_pwrite64(a0, p, n, a3)", "ret = sys_fsync(a0, nr == SYS_fdatasync)", "left = vfs_path_in(p)",
     "ret = sys_mkdir(a1)", "left = vfs_path_in(p)", "ret = sys_rmdir()", "left = vfs_path_in(p)",
     "ret = sys_mkdirat(a0, a2)", "left = vfs_path2_in(p)", "left = vfs_path_in(p)", "ret = sys_link()",
     "left = vfs_path2_in(p)", "left = vfs_path_in(p)", "ret = sys_symlink()", "ret = sys_linkat_flags(a4)",

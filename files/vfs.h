@@ -185,8 +185,9 @@ struct kdirent {
  * w2f: the core has refused a directory, EPERM, and two mounts,
  * EXDEV, before it asks link; a symlink's text is written before its
  * name, the rule for `link` below); rename by no filesystem yet
- * (w2e, u1f, u1g), and no core path calls it. `fsync` NULL is 0 for a regular file or a
- * directory: nothing backs the bytes but memory (files/calls.c). */
+ * (w2e, u1f, u1g), and no core path calls it. For a regular file or directory,
+ * files/calls.c uses file_ops.fsync first, then vnode_ops.fsync,
+ * then success for a memory filesystem with neither. */
 struct kattr;
 struct vnode_ops {
     uint64_t (*lookup)(struct vnode *dir, const char *name, uint64_t len, struct vnode **out);
@@ -318,6 +319,8 @@ struct file_ops {
     uint64_t (*open)(struct file *f);                 /* after the object is made; may refuse */
     uint64_t (*read)(struct file *f, void *buf, uint64_t n);
     uint64_t (*write)(struct file *f, const void *buf, uint64_t n);
+    uint64_t (*fsync)(struct file *f, bool datasync); /* when sync needs the open handle */
+    uint64_t (*truncate)(struct file *f, uint64_t len); /* when ftruncate carries the open handle */
     uint64_t (*readdir)(struct file *f, void *buf, uint64_t n);
     uint64_t (*lseek)(struct file *f, uint64_t off, uint64_t whence);
     uint64_t (*ioctl)(struct file *f, uint64_t req, uint64_t arg, void *buf);
@@ -465,13 +468,9 @@ uint64_t vfs_regfile_lseek(struct file *f, uint64_t off, uint64_t whence);
  * frame's first k, k <= PIPE_BUF; the bytes not copied. */
 struct frame;
 uint64_t file_is_pipe(struct file *f);
-/* Whether f's reads, writes and seeks are the core's for a regular
- * file (vfs.c's vfs_regfile_*, which read and write at the position,
- * or at the calling thread's pread64 or pwrite64 offset while it has
- * one: files/calls.c): the core's own table, and the tmpfs's, which
- * is those three with a release of its own (files/tmpfs.c). False for
- * a filesystem's own (FUSE's reg_fops). */
-bool file_is_regfile(struct file *f);
+/* All regular file operations use this offset for reads and writes.
+ * The thread's own offset for positioned I/O, else &f->pos under pos_lock. */
+uint64_t *file_pos_word(struct file *f);
 uint64_t file_write_stage(struct file *f, struct frame *fr, uint64_t k, uint64_t n, uint64_t *err);
 uint64_t vfs_copy_in_stage(struct frame *fr, uint64_t p, uint64_t n);
 
@@ -546,6 +545,12 @@ struct mount {
 static inline bool vnode_rdonly(const struct vnode *v)
 {
     return v->mnt != NULL && v->mnt->rdonly != 0;
+}
+
+/* A regular file can implement write through its open handle. */
+static inline bool vnode_can_write(const struct vnode *v)
+{
+    return v->ops->write != NULL || (v->ops->reg_fops != NULL && v->ops->reg_fops->write != NULL);
 }
 
 void fs_register(struct fs_type *fs);
