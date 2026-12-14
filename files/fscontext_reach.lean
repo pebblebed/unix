@@ -41,4 +41,6 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step progA
 theorem inv_reach {s : Sys n} (h : Reach progA (init n) s) : Inv s :=
   Reach.inv inv_init (fun s k v hs => inv_step s k v hs) h
 
+/-- info: 'Files.Fsc.inv_reach' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms inv_reach
 end Files.Fsc

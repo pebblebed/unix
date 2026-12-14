@@ -444,7 +444,7 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w6 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 180 ≤ (s.cpu k).pc) :
     Inv (step progA s k v) := by
-  pc_cases (s.cpu k).pc : 180 .. 203 with hp
+  pc_cases (s.cpu k).pc : 180 .. 208 with hp
   · omega
   · exact neutral_pc h hp (by decide +kernel)   -- 180
   · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFc := (h.loc k).bFc; have l_bSrc := (h.loc k).bSrc; have l_fcPt := (h.loc k).fcPt; have l_ptNZ := (h.loc k).ptNZ; have g_cur := (h.glob k).cur; have g_tdTop := (h.glob k).tdTop; have g_tdZ0 := (h.glob k).tdZ0   -- 181
@@ -601,6 +601,41 @@ theorem inv_step_w6 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 180 ≤
     fs_local hp
   · exact neutral_pc h hp (by decide +kernel)   -- 201
   · exact neutral_pc h hp (by decide +kernel)   -- 202
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFc := (h.loc k).bFc; have l_bSrc := (h.loc k).bSrc; have l_ptZ := (h.loc k).ptZ; have l_pvZ := (h.loc k).pvZ; have g_cur := (h.glob k).cur   -- 203
+    cut_at hp l_bTab l_bPt l_bNt l_bFc l_bSrc l_ptZ l_pvZ g_cur
+    have hLC : carryOK 203 204 none none [19] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 203 204 none none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 203 204 none = true := by decide +kernel
+    have hFK : fillStakeF.imp 204 203 none = true := by decide +kernel
+    have hHV0 : keepOK 203 204 none [] 0 heldVE = true := by decide +kernel
+    have hHC0 : keepOK 203 204 none [] 0 heldCE = true := by decide +kernel
+    have hLC2 : carryOK 203 207 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 203 207 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : stakeF.imp 203 207 none = true := by decide +kernel
+    have hFK2 : fillStakeF.imp 207 203 none = true := by decide +kernel
+    have hHV02 : keepOK 203 207 none [] 0 heldVE = true := by decide +kernel
+    have hHC02 : keepOK 203 207 none [] 0 heldCE = true := by decide +kernel
+    fs_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFc := (h.loc k).bFc; have l_bSrc := (h.loc k).bSrc; have l_tabSh := (h.loc k).tabSh; have l_ptZ := (h.loc k).ptZ; have l_pvZ := (h.loc k).pvZ; have g_cur := (h.glob k).cur   -- 204
+    cut_at hp l_bTab l_bPt l_bNt l_bFc l_bSrc l_tabSh l_ptZ l_pvZ g_cur
+    have hLC : carryOK 204 205 (some "fc") none [5, 14] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 204 205 (some "fc") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 204 205 (some "fc") = true := by decide +kernel
+    have hFK : fillStakeF.imp 205 204 (some "fc") = true := by decide +kernel
+    have hHV0 : keepOK 204 205 (some "fc") [] 0 heldVE = true := by decide +kernel
+    have hHC0 : keepOK 204 205 (some "fc") [] 0 heldCE = true := by decide +kernel
+    fs_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFc := (h.loc k).bFc; have l_bSrc := (h.loc k).bSrc; have l_fcSh := (h.loc k).fcSh; have l_tabSh := (h.loc k).tabSh; have l_ptZ := (h.loc k).ptZ; have l_pvZ := (h.loc k).pvZ; have g_cur := (h.glob k).cur   -- 205
+    cut_at hp l_bTab l_bPt l_bNt l_bFc l_bSrc l_fcSh l_tabSh l_ptZ l_pvZ g_cur
+    have hLC : carryOK 205 206 (some "e") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 205 206 (some "e") (some "umask") [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 205 206 (some "e") = true := by decide +kernel
+    have hFK : fillStakeF.imp 206 205 (some "e") = true := by decide +kernel
+    have hHV0 : keepOK 205 206 (some "e") [] 0 heldVE = true := by decide +kernel
+    have hHC0 : keepOK 205 206 (some "e") [] 0 heldCE = true := by decide +kernel
+    fs_irr hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 206
+  · exact neutral_pc h hp (by decide +kernel)   -- 207
   · have hnone : progA[(s.cpu k).pc]? = none := by
       rw [progA_eq, progAL]; apply List.getElem?_eq_none; simp; omega
     simp only [step, hnone]; exact h

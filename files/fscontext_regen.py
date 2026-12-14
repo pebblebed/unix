@@ -22,7 +22,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, '.')
 from model.clause_gen import *
 
-N = 203
+N = 208
 KIND = {}
 def put(pcs, m):
     for p in pcs:
@@ -42,7 +42,7 @@ KIND[54] = f'fs_slot hp {NT} 1 (g_fr1 (by omega))'
 KIND[147] = f'fs_slot hp {FC} 1 g_scF'
 KIND[174] = f'fs_slot hp {FC} 0 g_tdF0'
 KIND[182] = f'fs_slot hp {FC} 1 g_tdF1'
-put([22, 56], 'fs_irr hp')
+put([22, 56, 205], 'fs_irr hp')
 put([49, 52], 'fs_ldnz hp l_lSrc')
 KIND[109] = 'fs_ldnz hp l_lCw'
 KIND[127] = 'fs_ldnz hp l_lRt'

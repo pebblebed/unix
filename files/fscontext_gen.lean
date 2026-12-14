@@ -58,7 +58,7 @@ def setCwdFn : Fn :=
     paramNames := ["fc", "nv"], body := setCwd absAcquire absRelease }
 
 def umaskFn : Fn :=
-  { name := "fscontext_umask", params := "struct fscontext *fc, uint64_t m", paramNames := ["fc", "m"],
+  { name := "fscontext_umask", params := "struct fscontext *fc, uint64_t mask", paramNames := ["fc", "mask"],
     body := umaskS, retType := "uint64_t", retVal := some (.var "e") }
 
 def header : String :=

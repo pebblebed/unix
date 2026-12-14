@@ -94,12 +94,12 @@ def progA : List Instr := compile (test absAcquire absRelease) 0
 
 set_option maxRecDepth 16000 in
 /-- The program as a literal: pcs 6 to 702 are vnode.lean's 1 to 697,
-pcs 703 to 901 fscontext.lean's 3 to 201. -/
+pcs 703 to 906 fscontext.lean's 3 to 206. -/
 def progL : List Instr :=
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 903,   -- 2
+      .br .tt 908,   -- 2
       .assign "f" (.lit 0),   -- 3
       .choose "side" (.lit 2),   -- 4
       .br (.eq (.var "side") (.lit 0)) 703,   -- 5
@@ -799,7 +799,7 @@ def progL : List Instr :=
       .jmp 701,   -- 699
       .assign "r" (.sym "ERR(EPERM)" 1),   -- 700
       .jmp 702,   -- 701
-      .jmp 902,   -- 702
+      .jmp 907,   -- 702
       .choose "op" (.lit 10),   -- 703
       .br (.eq (.var "op") (.lit 0)) 726,   -- 704
       .br (.and (.eq (.var "tab") (.lit 0)) (.ne (.var "hv") (.lit 0))) 725,   -- 705
@@ -999,7 +999,12 @@ def progL : List Instr :=
       .jmp 896,   -- 899
       .assign "pv" (.lit 0),   -- 900
       .jmp 902,   -- 901
-      .jmp 2   -- 902
+      .choose "mask" (.lit 513),   -- 902
+      .br (.and (.ne (.var "tab") (.lit 0)) (.lt (.var "mask") (.lit 512))) 907,   -- 903
+      .assign "fc" (.var "tab"),   -- 904
+      .xchg "e" (Ref.at "umask" (.var "fc")) (.var "mask"),   -- 905
+      .jmp 907,   -- 906
+      .jmp 2   -- 907
     ]
 
 set_option maxRecDepth 32000 in
@@ -1009,7 +1014,7 @@ theorem progA_eq : progA = progL := by
 /-! ## The two programs inside it
 
 Every instruction of vnode.lean's round is in the joined program five
-higher, and every one of fscontext.lean's four hundred and five
+higher, and every one of fscontext.lean's seven hundred
 higher (its first two, the CPU's start, where they were); and each is
 of a kind the proof has a case for (`vOK`, `fOK`). -/
 
@@ -1056,7 +1061,7 @@ def fOK (q : Nat) (ins : Instr) : Bool :=
    | some x => !(x == "hf" || x == "nf" || x == "nm" || x == "m")
    | none => true) &&
   (ins.succs q).all (fun t => (decide (q ≤ 1) && t == q + 1) ||
-    (decide (3 ≤ q) && decide (3 ≤ t) && decide (t ≤ 202))) &&
+    (decide (3 ≤ q) && decide (3 ≤ t) && decide (t ≤ 207))) &&
   (wordOf ins != some "vcnt" || ins == cntGet "root" || ins == cntGet "f" ||
     (ins == cntLoad && (q == 149 || q == 175 || q == 183 || q == 194)) ||
     (ins == cntCas && (q == 150 || q == 153 || q == 176 || q == 179 || q == 184 || q == 187 ||
@@ -1070,7 +1075,7 @@ def vAlignedB : Bool :=
     | none => false
 
 def fAlignedB : Bool :=
-  (List.range 199).all fun i =>
+  (List.range 204).all fun i =>
     match Fsc.progAL[i + 3]? with
     | some ins => progL[i + 703]? == some (shiftI 700 ins) && fOK (i + 3) ins
     | none => false
@@ -1098,7 +1103,7 @@ theorem v_at {p : Nat} (h1 : 6 ≤ p) (h2 : p ≤ 701) :
     exact ⟨ins, rfl, hi.1, hi.2⟩
 
 /-- fscontext's instruction under the joined pc `p` of its round. -/
-theorem f_at {p : Nat} (h1 : 703 ≤ p) (h2 : p ≤ 901) :
+theorem f_at {p : Nat} (h1 : 703 ≤ p) (h2 : p ≤ 906) :
     ∃ ins, Fsc.progA[p - 700]? = some ins ∧ progA[p]? = some (shiftI 700 ins) ∧ fOK (p - 700) ins = true := by
   have h := fAligned
   simp only [fAlignedB, List.all_eq_true, List.mem_range] at h
@@ -1127,9 +1132,9 @@ theorem f_at0 {p : Nat} (h : p ≤ 1) :
 /-! ## The views -/
 
 /-- Inside vnode's round; inside fscontext's (the CPU's start is
-fscontext's). The loop's own pcs (2 to 5 and 902) are neither. -/
+fscontext's). The loop's own pcs (2 to 5 and 907) are neither. -/
 def inV (p : Nat) : Prop := 6 ≤ p ∧ p ≤ 702
-def inF (p : Nat) : Prop := p ≤ 1 ∨ (703 ≤ p ∧ p ≤ 901)
+def inF (p : Nat) : Prop := p ≤ 1 ∨ (703 ≤ p ∧ p ≤ 906)
 
 instance (p : Nat) : Decidable (inV p) := by unfold inV; infer_instance
 instance (p : Nat) : Decidable (inF p) := by unfold inF; infer_instance
@@ -1152,7 +1157,7 @@ def viewV (c : Cpu) : Cpu :=
 
 /-- A CPU as fscontext's program sees it. -/
 def viewF (c : Cpu) : Cpu :=
-  if c.pc ≤ 1 then c else if 703 ≤ c.pc ∧ c.pc ≤ 901 then { c with pc := c.pc - 700 }
+  if c.pc ≤ 1 then c else if 703 ≤ c.pc ∧ c.pc ≤ 906 then { c with pc := c.pc - 700 }
   else { pc := 2, id := c.id, l := keepF c.l }
 
 /-- The references to `x` fscontext accounts for: the contexts' words
@@ -1179,7 +1184,7 @@ def piV (s : Sys n) : Sys n := mkV s.g (cvOf s) (fside s.g (cfOf s)) s.ctx
 /-- The joined invariant: each module's own, of its view; and the two
 facts about the loop's own instructions. -/
 structure Inv (s : Sys n) : Prop where
-  pcB : ∀ c, (s.cpu c).pc ≤ 902
+  pcB : ∀ c, (s.cpu c).pc ≤ 907
   fZ : ∀ c, ((s.cpu c).pc = 4 ∨ (s.cpu c).pc = 5) → (s.cpu c).l "f" = 0
   vn : Vn.Inv (piV s)
   fsc : Fsc.Inv (piF s)

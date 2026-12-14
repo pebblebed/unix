@@ -55,7 +55,7 @@ def rmap : RMap :=
     keepL := fun x => x == "l" || x == "me" || x == "self" || x == "old" || x == "op" || x == "tab" ||
                       x == "nt" || x == "ok" || x == "src" || x == "f" || x == "e" || x == "bx" ||
                       x == "pt" || x == "fc" || x == "root" || x == "hv" || x == "mv" || x == "nv" ||
-                      x == "pv" || x == "ov" || x == "sn"
+                      x == "pv" || x == "ov" || x == "sn" || x == "mask"
     φ := lockContract.phiT (test absAcquire absRelease) }
 
 set_option maxRecDepth 100000 in
@@ -74,7 +74,7 @@ theorem test_inline : lockContract.inline (test absAcquire absRelease) = test ac
   decide
 /-- The program with the real lock refines the one over its
 specification: by the lock's contract (model/Call.lean,
-`Contract.simOK_inline_of`), with no check of the 447 instructions
+`Contract.simOK_inline_of`), with no check of the 452 instructions
 that inline the real bodies. -/
 theorem sim_ok : simOK rmap progC progA = true := by
   have h := lockContract.simOK_inline_of lockContract_ok (test absAcquire absRelease) rmap
@@ -236,6 +236,8 @@ theorem get_live {s : Sys n} (h : Reach progC (init n) s) (c : Fin n) :
     obtain ⟨j, hj, hs⟩ := key
     have := countBelow_pos s'.g "slot" _ SB j hj hs; omega
 
+/-- info: 'Files.Fsc.refines' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms refines
 /-- info: 'Files.Fsc.vnode_count' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms vnode_count
 /-- info: 'Files.Fsc.freed_unnamed' depends on axioms: [propext, Classical.choice, Quot.sound] -/

@@ -219,6 +219,8 @@ theorem get_live_lend {s : Sys n} (h : Reach progLend (init n) s) (c : Fin n) :
     obtain ⟨j, hj, hs⟩ := key
     have := countBelow_pos s'.g "slot" _ SB j hj hs; omega
 
+/-- info: 'Files.Fsc.refines_lend' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms refines_lend
 /-- info: 'Files.Fsc.vnode_count_lend' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms vnode_count_lend
 /-- info: 'Files.Fsc.freed_unnamed_lend' depends on axioms: [propext, Classical.choice, Quot.sound] -/

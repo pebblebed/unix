@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import files.fscontext_inv
+import files.fscontext_umask
 import model.Trie
 import model.DRF
 import model.Lag
@@ -33,8 +34,8 @@ footprint of a CPU (`Pend`) has two kinds of member:
   inside the function, so they stay pending while the caller goes on,
   until its next read-modify-write. What keeps them apart is the
   count theorem: every other access to a context's words is by a CPU
-  that holds a share of it (under its lock, or at the get and the
-  put) or is the allocator's or the closer's, of a context whose
+  that holds a share of it (under its lock, at get or put, or at
+  the umask exchange) or is the allocator's or the closer's, of a context whose
   count is zero.
 
 What is proved, for every TSO-reachable state `T` of any number of
@@ -123,14 +124,15 @@ def chkSlot (pc : Nat) (ins : Instr) : Bool :=
        ((r == slotOf (.var "fc") 0 || r == slotOf (.var "fc") 1) && sFcL (rmap.φ pc)) ||
        ((r == slotOf (.var "fc") 0 || r == slotOf (.var "fc") 1) && sFcT (rmap.φ pc)))
 
-/-- An access to a umask is a store to a new context's, or the copy's
-load of its source's. -/
+/-- An access to a umask is a store to a new context's, the copy's
+load of its source's, or the exchange on the caller's context. -/
 def chkUm (pc : Nat) (ins : Instr) : Bool :=
   match ins.ref? with
   | none => true
   | some r => !(r.name == "umask") ||
       ((r == umaskOf (.var "nt") && (rmap.φ pc == 22 || rmap.φ pc == 56)) ||
-       (r == umaskOf (.var "src") && rmap.φ pc == 55 && !Instr.isStore ins))
+       (((r == umaskOf (.var "src") && rmap.φ pc == 55) ||
+         (r == umaskOf (.var "fc") && rmap.φ pc == 205)) && !Instr.isStore ins))
 
 /-- An access to a count is the allocator's store of 1 to `nt`'s, or
 is to `fc`'s at the get or in the put's decrement, and is no store. -/
@@ -226,19 +228,17 @@ theorem isStoreOne_eq {ins : Instr} (h : Instr.isStoreOne ins = true) :
 theorem isStore_ne {ins : Instr} (h : Instr.isStore ins = false) : ∀ r e, ins ≠ Instr.store r e := by
   intro r e he; subst he; simp [Instr.isStore] at h
 
-/-- An access to a umask: a new context's, or the load of the copy's
-source's. -/
+/-- An access to a umask: initialization, copy or exchange. -/
 theorem um_site {pc : Nat} {ins : Instr} {r : Ref} (hins : progC[pc]? = some ins)
     (hrf : ins.ref? = some r) (hn : r.name = "umask") :
     (r = umaskOf (.var "nt") ∧ (rmap.φ pc = 22 ∨ rmap.φ pc = 56)) ∨
-    (r = umaskOf (.var "src") ∧ rmap.φ pc = 55 ∧ ∀ r' e, ins ≠ Instr.store r' e) := by
+    (((r = umaskOf (.var "src") ∧ rmap.φ pc = 55) ∨
+      (r = umaskOf (.var "fc") ∧ rmap.φ pc = 205)) ∧ ∀ r' e, ins ≠ Instr.store r' e) := by
   have h := (key' hins).2.2.2.2.2.1
   have hb : (r.name == "umask") = true := by simp [hn]
   simp only [chkUm, hrf, hb, Bool.not_true, Bool.false_or, Bool.or_eq_true, Bool.and_eq_true,
     beq_iff_eq, Bool.not_eq_true'] at h
-  rcases h with ⟨h1, h2⟩ | ⟨⟨h1, h2⟩, h3⟩
-  · exact Or.inl ⟨h1, h2⟩
-  · exact Or.inr ⟨h1, h2, isStore_ne h3⟩
+  exact h.imp_right fun ⟨hs, hn⟩ => ⟨hs, isStore_ne hn⟩
 
 /-- An access to a count: the allocator's store, or the get's and the
 put's on `fc`. -/
@@ -444,18 +444,18 @@ theorem refs_acc {s : Sys n} (hr : Reach progC (init n) s) (k : Fin n) {ins : In
     rw [ev, heldC_abs hc k]
     rw [← hpc] at hp
     rcases hp with hp | hp
-    · rw [hl.fcSh hp]; exact count_tab (by omega)
+    · rw [hl.fcSh (.inl hp)]; exact count_tab (by omega)
     · rw [hl.fcPt (by omega)]
       apply count_pos_of_mem
       have hnd : ¬ ptDropped (a.cpu k) := by unfold ptDropped; omega
       simp [heldC, hnd]
 
 /-- An access to a context's umask is by a CPU that holds a share of
-it: its maker, or the copy under its source's lock. -/
+it, including the lock-free exchange on the caller's own context. -/
 theorem um_acc {s : Sys n} (hr : Reach progC (init n) s) (k : Fin n) {ins : Instr} {r : Ref}
     (hins : progC[(s.cpu k).pc]? = some ins) (hrf : ins.ref? = some r) (hn : r.name = "umask") :
     1 ≤ (heldC (rmap.abs (s.cpu k))).count (r.eval (s.cpu k)) := by
-  rcases um_site hins hrf hn with ⟨e, hp⟩ | ⟨e, hp, -⟩
+  rcases um_site hins hrf hn with ⟨e, hp⟩ | ⟨⟨e, hp⟩ | ⟨e, hp⟩, -⟩
   · have ev : r.eval (s.cpu k) = (s.cpu k).l "nt" := by rw [e]; rfl
     rw [ev]; exact (nt_sole hr k (by omega)).2.2
   · obtain ⟨a, hI, hw, hc⟩ := refines hr
@@ -468,6 +468,12 @@ theorem um_acc {s : Sys n} (hr : Reach progC (init n) s) (k : Fin n) {ins : Inst
     have hs := (hI.hold_share k hh).2
     rw [hl.lSrc (by omega)] at hs
     rw [ev, heldC_abs hc k]; exact hs
+  · obtain ⟨a, hI, -, hc⟩ := refines hr
+    rw [← abs_pc hc k] at hp
+    have ev : r.eval (s.cpu k) = (a.cpu k).l "fc" := by
+      rw [e]; exact refines_local' hc k "fc" rfl
+    rw [ev, heldC_abs hc k]
+    exact (hI.umask_live k hp).2
 
 /-- A context just made is its maker's: at the two pcs after the
 allocator's count store. -/
@@ -594,7 +600,7 @@ theorem footprint : Footprint (n := n) progC protW Pend where
       · exact Or.inl (own_keep k v hins rfl ho)
       · exact Or.inr (sole_own hr k v hins rfl ho)
     · refine Or.inr ⟨Or.inl hn, ?_⟩
-      rcases um_site hins rfl hn with ⟨er, hp⟩ | ⟨-, -, hns⟩
+      rcases um_site hins rfl hn with ⟨er, hp⟩ | ⟨-, hns⟩
       · have ev : r.eval (s.cpu k) = (s.cpu k).l "nt" := by rw [er]; rfl
         rw [ev]
         exact sole_own hr k v hins rfl (nt_sole hr k (by omega))
@@ -626,6 +632,29 @@ theorem footprint : Footprint (n := n) progC protW Pend where
 buffers drained, a state the program reaches under SC. -/
 theorem fscontext_tso {T : SysT n} (h : ReachT progC (initT n) T) : Reach progC (init n) T.view :=
   (drf_tso_foot footprint h).1
+
+/-- At the emitted exchange no other CPU has a store buffered to
+this umask. The exchange drains its CPU's buffer and takes exactly
+one SC step in the drained view, returning the old word in `e`. -/
+theorem umask_tso {T : SysT n} (h : ReachT progC (initT n) T) (k : Fin n) (v : Nat)
+    (hi : progC[(T.cpu k).pc]? = (compile umaskS 0)[0]?) :
+    (∀ j, j ≠ k → ∀ e ∈ T.buf j, ¬ (e.1 = "umask" ∧ e.2.1 = (T.cpu k).l "fc")) ∧
+    (stepT progC T k v).buf k = [] ∧
+    (stepT progC T k v).view =
+      { T.view with
+        g := T.view.g.set "umask" ((T.cpu k).l "fc") ((T.cpu k).l "mask")
+        cpu := upd T.cpu k { T.cpu k with
+          pc := (T.cpu k).pc + 1
+          l := upd (T.cpu k).l "e" (T.view.g "umask" ((T.cpu k).l "fc")) } } := by
+  change progC[(T.cpu k).pc]? = some (.xchg "e" (umaskOf (.var "fc")) (.var "mask")) at hi
+  obtain ⟨hr, hb⟩ := drf_tso_foot footprint h
+  refine ⟨foot_free footprint hr hb hi (r := umaskOf (.var "fc")) rfl, ?_, ?_⟩
+  · simp only [stepT, hi, execT, upd_same]
+  · rw [stepT_view_eq footprint hr hb, step_plain (s := T.view) (k := k) hi rfl]
+    rfl
+
+/-- info: 'Files.Fsc.umask_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms umask_tso
 
 /-- A pending store is to a context its CPU has a stake in (its lock
 or its teardown) or shares alone: a vnode word's to either kind, a

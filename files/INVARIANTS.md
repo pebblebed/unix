@@ -62,8 +62,8 @@ back: taken, and naming no file (Linux's get_unused_fd_flags,
 fd_install, put_unused_fd).
 
 Filesystem context (struct fscontext): a group's root and current
-directory, each a vnode reference, and its umask, under one adaptive
-lock; a count of the groups sharing it.
+directory, each a vnode reference under one adaptive lock, an
+independently exchanged umask and a count of the groups sharing it.
 
 Mount (struct mount): a filesystem instance: its type, its root
 vnode (one reference), the vnode it covers (one reference; none for
@@ -891,6 +891,16 @@ their emitted text (vnode.c, below), and of fscontext_alloc.c a
 context no one names with its two vnode words NULL, its lock free and
 one share, and a free of a context whose words are NULL and whose last
 share is gone, trusted with that contract.
+
+The same program lets each CPU exchange its own context's umask
+after any round. The caller supplies a mask in 0..0777 (sys_umask
+in files/calls.c, trusted). For any argument, fscontext_umask stores
+it and returns the old word in one step, leaving all other memory
+unchanged (files/fscontext_umask.lean, umask_step). At the exchange
+the caller holds a share of a live context (Inv.umask_live). The
+invariant covers these interleavings for any number of CPUs
+(inv_reach, refines and refines_lend), including the hand-off lock
+under SC. The joined vnode count below includes the exchange too.
 
 Proved for the rest of a vnode's count over vnode.c's text
 (files/vnode_inv.lean, for any number of CPUs; no lock is taken
@@ -2517,6 +2527,9 @@ instruction inside the function, so they can be pending after it
 returns; a pending store is to a context its CPU has a stake in or
 shares alone (pending_tso), and no other CPU holds a share of a
 context shared alone or can take it from the box (sole_alone_tso).
+At fscontext_umask no other CPU has a store buffered to that word.
+The exchange drains the caller's buffer and returns the old value
+from the drained view (umask_tso).
 Relies on the same of fscontext_alloc.c's fscontext_free.
 vnode.c has no plain store: the counts move by increments and
 compare-and-swaps, a file's vnode word and a mount's two by
