@@ -760,6 +760,10 @@ uint64_t sys_ftruncate(uint64_t fd, uint64_t len)
         r = ERR(EBADF);
     else if (f->v == NULL || !S_ISREG(f->v->mode) || !writable(f))
         r = ERR(EINVAL);
+    else if (vnode_rdonly(f->v))
+        r = ERR(EROFS);
+    else if (f->ops->truncate != NULL)
+        r = f->ops->truncate(f, len);
     else
         r = truncate_of(f->v, len);
     file_put(f);

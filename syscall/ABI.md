@@ -1040,9 +1040,23 @@ bodies):
                        waits for its answer, as on the reference
                        kernel (PLAN.md, u1e; files/fuse_vnops.c).
                        Existing regular files allow O_WRONLY and
-                       O_RDWR unless MS_RDONLY. No data or attribute
-                       cache. A path's component is a LOOKUP, a
-                       stat a GETATTR (the daemon's attributes
+                       O_RDWR unless MS_RDONLY. On a writable mount
+                       truncate, ftruncate, chmod, chown and
+                       utimensat use SETATTR, as do fchmod, fchown
+                       and the *at forms (t_fusesetattr). MS_RDONLY
+                       refuses changes with EROFS. O_TRUNC sends
+                       SETATTR size zero before OPEN (Linux sends
+                       OPEN first, so a refused OPEN here may have
+                       already truncated the file). ftruncate sends
+                       FATTR_FH with the open handle; path SETATTR
+                       and O_TRUNC omit it. The daemon
+                       maintains ctime and the mtime of a
+                       truncation. NOW includes the time and its
+                       NOW bit. A chown of a non-directory asks
+                       GETATTR first to clear set-id bits by mode
+                       where needed. No data or attribute cache.
+                       Each path component needs a LOOKUP, each stat
+                       a GETATTR (the daemon's attributes
                        whole, the root's too), an open OPEN or
                        OPENDIR, a read READ, a getdents64 READDIR
                        (the daemon's records passed through, "."
@@ -1077,8 +1091,8 @@ bodies):
                        not 64 bytes (the reference kernel takes
                        older minors and shorter answers); ENFILE
                        with FUSE_NODES_MAX (64) vnodes of the mount
-                       held; EROFS for a write open on MS_RDONLY
-                       or O_TRUNC on a regular file; EACCES for an
+                       held; EROFS for a write open or O_TRUNC on
+                       MS_RDONLY; EACCES for an
                        open of a device node and for an exec of a
                        file of the mount. A thread killed while it
                        waits for the daemon leaves at once (the
@@ -1645,11 +1659,13 @@ bodies):
     ftruncate     77   a negative length EINVAL; EBADF for no
                        descriptor and an O_PATH one; EINVAL for a
                        file that is not regular or not open for
-                       writing; the size set, the frames past it
-                       given back and the bytes past it reading
-                       zeros after any extension; mtime and ctime
-                       now even where the size does not change, as
-                       measured; the position kept. A size past
+                       writing (so EINVAL on a FUSE read descriptor,
+                       even on MS_RDONLY). On tmpfs the size is
+                       set, the frames past it given back and the
+                       bytes past it reading zeros after any
+                       extension; mtime and ctime now even where
+                       the size does not change, as measured; the
+                       position kept. A size past
                        TMPFS_FILE_MAX (1 GB) EFBIG, where Linux's
                        tmpfs takes any size to 2^63 - 1
     pread64       17   n bytes at off, the range checked whole as

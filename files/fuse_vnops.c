@@ -40,6 +40,7 @@
 #include "lib/string.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "scheduler/sleepq.h"
+#include "proc/proc.h"
 
 extern uint64_t fuse_fatal(void);       /* files/fuse_glue.c: the calling thread is dying */
 #define FF_SIG_TICKS 10
@@ -263,17 +264,102 @@ static uint64_t ff_lookup(struct vnode *dv, const char *name, uint64_t len, stru
     return node_for(dir, &a, out);
 }
 
-/* GETATTR of n: the reply's attributes, of n's type. */
-static uint64_t node_getattr(struct fuse_node *n, struct fuse_rattr *a)
+/* GETATTR and SETATTR have the same reply. Neither changes the
+ * vnode: stat and SEEK_END ask again, and a link's size must stay
+ * the length of the target stored at lookup. */
+static uint64_t attr_request(struct fuse_node *n, uint32_t op, const void *in, uint64_t len,
+                             struct fuse_rattr *a)
 {
-    struct { uint32_t getattr_flags, dummy; uint64_t fh; } in = { 0, 0, 0 };
     uint8_t reply[FUSE_ATTR_OUT_SIZE];
     uint64_t rlen = 0;
-    uint64_t r = call(n->fs, FUSE_GETATTR, n->nodeid, &in, sizeof in, reply, sizeof reply, &rlen);
+    uint64_t r = call(n->fs, op, n->nodeid, in, len, reply, sizeof reply, &rlen);
     if (r != 0)
         return r;
     if (fuse_reply_attr(reply, rlen, a) != 0 || !same_type(&n->v, a->mode))
         return ERR(EIO);
+    return 0;
+}
+
+static uint64_t node_getattr(struct fuse_node *n, struct fuse_rattr *a)
+{
+    struct { uint32_t getattr_flags, dummy; uint64_t fh; } in = { 0, 0, 0 };
+    return attr_request(n, FUSE_GETATTR, &in, sizeof in, a);
+}
+
+struct fuse_setattr_in {
+    uint32_t valid, padding;
+    uint64_t fh, size, lock_owner, atime, mtime, ctime;
+    uint32_t atimensec, mtimensec, ctimensec, mode, unused4, uid, gid, unused5;
+};
+_Static_assert(sizeof(struct fuse_setattr_in) == 88, "struct fuse_setattr_in");
+
+/* KATTR_* are the wire bits. No file handle at this interface, no
+ * forwarded locks and no writeback cache (the daemon sets ctime).
+ * HANDLE_KILLPRIV_V2 was not negotiated: chown must send the mode
+ * with the affected bits cleared, even if neither id was given. */
+#define FATTR_FH (1u << 6)
+
+static uint64_t ff_setattr_fh(struct vnode *v, uint64_t valid, const struct kattr *attr, bool has_fh, uint64_t fh)
+{
+    struct fuse_node *n = fuse_node_of(v);
+    struct fuse_rattr a;
+    struct fuse_setattr_in in = { .valid = (uint32_t)valid & ~KATTR_KILL_SUIDGID };
+    if (has_fh) {
+        in.valid |= FATTR_FH;
+        in.fh = fh;
+    }
+    if (valid & KATTR_KILL_SUIDGID) {
+        uint64_t r = node_getattr(n, &a);
+        if (r != 0)
+            return r;
+        uint32_t mode = (uint32_t)a.mode & (S_IFMT | 07777);
+        uint32_t clear = 04000 | ((mode & 00010) ? 02000 : 0);
+        if (mode & clear) {
+            in.valid |= KATTR_MODE;
+            in.mode = mode & ~clear;
+        }
+    }
+    if (valid & KATTR_MODE)
+        in.mode = (v->mode & S_IFMT) | (attr->mode & 07777);
+    if (valid & KATTR_UID)
+        in.uid = attr->uid;
+    if (valid & KATTR_GID)
+        in.gid = attr->gid;
+    if (valid & KATTR_SIZE)
+        in.size = attr->size;
+    if (valid & KATTR_ATIME) {
+        in.atime = attr->atime[0];
+        in.atimensec = (uint32_t)attr->atime[1];
+    }
+    if (valid & KATTR_MTIME) {
+        in.mtime = attr->mtime[0];
+        in.mtimensec = (uint32_t)attr->mtime[1];
+    }
+    if (valid & (KATTR_ATIME_NOW | KATTR_MTIME_NOW)) {
+        uint64_t ns = clock_ns(CLOCK_REALTIME);
+        if (valid & KATTR_ATIME_NOW) {
+            in.valid |= KATTR_ATIME;
+            in.atime = ns / 1000000000ull;
+            in.atimensec = ns % 1000000000ull;
+        }
+        if (valid & KATTR_MTIME_NOW) {
+            in.valid |= KATTR_MTIME;
+            in.mtime = ns / 1000000000ull;
+            in.mtimensec = ns % 1000000000ull;
+        }
+    }
+    return attr_request(n, FUSE_SETATTR, &in, sizeof in, &a);
+}
+
+static uint64_t ff_setattr(struct vnode *v, uint64_t valid, const struct kattr *attr)
+{
+    return ff_setattr_fh(v, valid, attr, false, 0);
+}
+
+static uint64_t ff_open_vnode(struct vnode *v, uint64_t flags)
+{
+    if (flags & O_TRUNC)
+        return ff_setattr(v, KATTR_SIZE, &(struct kattr){ .size = 0 });
     return 0;
 }
 
@@ -593,8 +679,16 @@ static uint64_t ff_read_dir(struct file *f, void *buf, uint64_t n)
     return ERR(EISDIR);
 }
 
+static uint64_t ff_truncate(struct file *f, uint64_t len)
+{
+    struct ffile *h = f->priv;
+    struct kattr a = { .size = len };
+    return ff_setattr_fh(f->v, KATTR_SIZE, &a, true, h->fh);
+}
+
 static const struct file_ops fusefs_file_ops = {
     .open = ff_open, .read = ff_read, .write = ff_write, .lseek = ff_lseek, .release = ff_close, .fsync = ff_fsync,
+    .truncate = ff_truncate,
 };
 static const struct file_ops fusefs_dir_ops = {
     .open = ff_open, .read = ff_read_dir, .readdir = ff_readdir, .lseek = ff_lseek, .release = ff_close, .fsync = ff_fsync,
@@ -602,6 +696,7 @@ static const struct file_ops fusefs_dir_ops = {
 
 const struct vnode_ops fusefs_vops = {
     .lookup = ff_lookup, .getattr = ff_getattr, .readlink = ff_readlink, .release = ff_release,
+    .open = ff_open_vnode, .setattr = ff_setattr,
     .reg_fops = &fusefs_file_ops, .dir_fops = &fusefs_dir_ops, .nodev = true,
 };
 

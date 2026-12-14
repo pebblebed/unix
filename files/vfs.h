@@ -320,6 +320,7 @@ struct file_ops {
     uint64_t (*read)(struct file *f, void *buf, uint64_t n);
     uint64_t (*write)(struct file *f, const void *buf, uint64_t n);
     uint64_t (*fsync)(struct file *f, bool datasync); /* when sync needs the open handle */
+    uint64_t (*truncate)(struct file *f, uint64_t len); /* when ftruncate carries the open handle */
     uint64_t (*readdir)(struct file *f, void *buf, uint64_t n);
     uint64_t (*lseek)(struct file *f, uint64_t off, uint64_t whence);
     uint64_t (*ioctl)(struct file *f, uint64_t req, uint64_t arg, void *buf);

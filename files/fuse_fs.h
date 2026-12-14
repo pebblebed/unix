@@ -11,12 +11,13 @@
 #include "files/fuse_reply.h"
 
 /* The opcodes this kernel sends (Linux 6.12's include/uapi/linux/
- * fuse.h). No other is sent: no INTERRUPT, POLL or SETATTR.
+ * fuse.h). No other is sent: no INTERRUPT or POLL.
  * DESTROY is sent at an unmount (u1e2), where the
  * reference kernel sends it for fuseblk only. */
 #define FUSE_LOOKUP     1
 #define FUSE_FORGET     2
 #define FUSE_GETATTR    3
+#define FUSE_SETATTR    4
 #define FUSE_READLINK   5
 #define FUSE_OPEN       14
 #define FUSE_READ       15

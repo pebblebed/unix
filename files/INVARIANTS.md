@@ -70,7 +70,7 @@ vnode (one reference), the vnode it covers (one reference; none for
 the root mount), its device number, and whether it is read-only
 (rdonly: 0 from mount_alloc, written by the filesystem's mount
 before the record is published, and after that only by a remount
-under the mount lock — a tmpfs's by MS_RDONLY or the data's ro, and
+under the mount lock — FUSE by MS_RDONLY, tmpfs by MS_RDONLY or ro, and
 by its remount, "A tmpfs's remount", below). The records are a pool
 of MOUNT_MAX, linked into one list at boot for good; a record is
 free, claimed, or published (its root set). The root mount's two
@@ -2756,7 +2756,19 @@ Implementations:
     reply read by fuse_reply.c (below). Nothing is cached: lookup is
     LOOKUP, getattr GETATTR (the whole struct stat from the reply;
     an answer of another file type than the vnode's is EIO), and the
-    daemon's timeouts are not read. lookup answers "." and ".."
+    daemon's timeouts are not read. setattr sends an 88-byte SETATTR
+    with no handle. The mask uses KATTR_* numbers. Each NOW sets the
+    corresponding time bit too, both from one CLOCK_REALTIME sample.
+    A change of mode includes the vnode's type. For KILL_SUIDGID a
+    GETATTR supplies the mode to clear set-id bits from, since INIT
+    negotiated no privilege handling. The two requests can interleave
+    with other changes. Both use fuse_reply_attr (104 bytes) and
+    check the file type before using the answer. Neither updates the
+    vnode's lookup snapshot, in particular a link's stored length.
+    The regular file's vnode open sends SETATTR size zero for O_TRUNC
+    before file_ops.open. MS_RDONLY sets mount.rdonly at mount time
+    so the core refuses both changes before any SETATTR.
+    lookup answers "." and ".."
     itself (a vnode holds a reference to the directory it was looked
     up in, from its making to its release; the root is its own
     parent) and sends the name otherwise; a reply's node id 0 is
