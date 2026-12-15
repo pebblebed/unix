@@ -169,6 +169,8 @@ PLEAN  := path.lean path_gen.lean path_run.lean naming.lean alone.lean walk_last
 PILEAN := pipe2.lean pipe2_lock.lean pipe2_life.lean pipe2_life_step.lean pipe2_safe.lean \
           pipe2_recs.lean pipe2_ring.lean pipe2_ring_step.lean pipe2_bytes.lean pipe2_wake.lean \
           pipe2_wake_step.lean pipe2_wakeup.lean pipe2_tso.lean pipe2_bound.lean pipe2_gen.lean \
+          pipe2_c_tso.lean pipe2_c.lean $(ROOT)/model/Call.lean $(ROOT)/concurrency/adaptive_contract.lean \
+          $(ROOT)/concurrency/lendlock2_apart.lean \
           $(ROOT)/model/Count.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Refine.lean \
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
           $(ROOT)/concurrency/adaptive_outlive.lean
@@ -188,12 +190,14 @@ $(RWGEN): rw.lean rw_gen.lean rw_ledger.lean $(MODEL)
 # pipe2_ring.lean, pipe2_ring_step.lean and pipe2_bytes.lean, whose
 # clauses files/pipe2_ring_tables.py checks on executions and prints;
 # pipe2_wake.lean, pipe2_wake_step.lean and pipe2_wakeup.lean, whose
-# clauses files/pipe2_wake_tables.py checks and prints; and
+# clauses files/pipe2_wake_tables.py checks and prints;
 # pipe2_tso.lean, the same under x86-TSO, which pipe2_gen imports;
-# and pipe2_bound.lean, the section's bound, named here) -> pipe.c; pipe_alloc.c and pipe_prims.h are trusted. The "2" is the
+# pipe2_bound.lean, the section's bound, and pipe2_c.lean with
+# pipe2_c_tso.lean, the carry through the lock contract, named here)
+# -> pipe.c; pipe_alloc.c and pipe_prims.h are trusted. The "2" is the
 # second program's, which replaced the first (PLAN.md, p3, step 2c).
 $(PIGEN): $(PILEAN) $(MODEL)
-	cd $(ROOT) && $(LAKE) build pipe2_gen files.pipe2_bound
+	cd $(ROOT) && $(LAKE) build pipe2_gen files.pipe2_bound files.pipe2_c
 
 $(MEMGEN): mem.lean mem_tso.lean mem_gen.lean $(MODEL) $(ROOT)/model/Lag.lean
 	cd $(ROOT) && $(LAKE) build mem_gen files.mem_tso
