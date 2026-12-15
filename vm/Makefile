@@ -39,13 +39,14 @@ SGEN  := $(ROOT)/.lake/build/bin/space_gen
 WGEN  := $(ROOT)/.lake/build/bin/space_switch_gen
 RGEN  := $(ROOT)/.lake/build/bin/kva_region_gen
 AGEN  := $(ROOT)/.lake/build/bin/slot_arena_gen
+MGEN  := $(ROOT)/.lake/build/bin/vm_mremap_gen
 MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
          $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean $(ROOT)/model/Cut.lean \
          $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
 all: kva.o kva_table.o kva_region.o kva_region_table.o slot_arena.o slot_arena_table.o kstack.o \
-     space.o space_vm.o space_switch.o
+     space.o space_vm.o space_switch.o mremap.o
 
 $(KGEN): kva.lean kva_c.lean kva_lend.lean $(ROOT)/concurrency/adaptive_gate2.lean kva_tso.lean kva_walk_tso.lean kva_gen.lean tlb.lean tlb_untouched.lean $(ROOT)/model/DRF.lean \
          $(ROOT)/model/Lag.lean $(ROOT)/model/Switch.lean $(MODEL)
@@ -90,6 +91,17 @@ $(AGEN): slot_arena.lean slot_arena_inv.lean slot_arena_step.lean slot_arena_tso
 slot_arena.c: $(AGEN)
 	$(AGEN) > $@.tmp && mv $@.tmp $@
 
+$(MGEN): mremap.lean mremap_sim.lean mremap_lend.lean vm_mremap_gen.lean space_prot.lean tlb.lean \
+         $(ROOT)/concurrency/adaptive_gate2.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build vm_mremap_gen vm.mremap_lend
+
+mremap.c: $(MGEN)
+	$(MGEN) > $@.tmp && mv $@.tmp $@
+
+mremap.o: mremap.c mremap.h mremap_prims.h space.h $(ROOT)/concurrency/adaptive.h $(ROOT)/concurrency/xcall.h \
+          $(ROOT)/arch/x86_64/hal/mmu.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
 space_vm.o: space_vm.c space.h space_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/concurrency/xcall.h \
             $(ROOT)/arch/x86_64/hal/mmu.h
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -133,7 +145,7 @@ space.o: space.c space.h space_prims.h $(ROOT)/arch/x86_64/hal/mmu.h $(ROOT)/mem
          $(ROOT)/concurrency/xcall.h $(ROOT)/lib/string.h $(ROOT)/lib/panic.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(KGEN) $(SGEN) $(WGEN) $(RGEN) $(AGEN)
+check: $(KGEN) $(SGEN) $(WGEN) $(RGEN) $(AGEN) $(MGEN)
 	$(KGEN) | diff -u kva.c -
 	@echo "kva.c matches kva.lean"
 	$(SGEN) | diff -u space_vm.c -
@@ -145,9 +157,12 @@ check: $(KGEN) $(SGEN) $(WGEN) $(RGEN) $(AGEN)
 	@echo "kva_region.c matches kva_region.lean"
 	$(AGEN) | diff -u slot_arena.c -
 	@echo "slot_arena.c matches slot_arena.lean"
+	$(MGEN) | diff -u mremap.c -
+	@echo "mremap.c matches mremap.lean"
 
 clean:
 	rm -f kva.o kva.c.tmp kva_table.o kva_region.o kva_region.c.tmp kva_region_table.o kstack.o \
-	      space.o space_vm.o space_vm.c.tmp space_switch.o space_switch.c.tmp slot_arena.o slot_arena.c.tmp slot_arena_table.o
+	      space.o space_vm.o space_vm.c.tmp space_switch.o space_switch.c.tmp slot_arena.o slot_arena.c.tmp slot_arena_table.o \
+	      mremap.o mremap.c.tmp
 
 .PHONY: all check clean

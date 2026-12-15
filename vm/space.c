@@ -41,8 +41,10 @@ struct space *space_create(void)
     S->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_SPACE);
     S->op.n = 0;
     S->tgone = FRAME_NONE;
-    for (unsigned i = 0; i < SPACE_RUN_MAX; i++)
+    for (unsigned i = 0; i < SPACE_RUN_MAX; i++) {
         S->op.frame[i] = FRAME_NONE;
+        S->move_saved[i] = 0;
+    }
     return S;
 }
 

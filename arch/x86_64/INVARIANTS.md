@@ -1924,6 +1924,24 @@ establishes is taken as an axiom by everything that runs after it.
     cross-call in the emitted text, each zeroed first as every
     table page is (vm/INVARIANTS.md, Relies; it read all zeros
     when detached and has been unreachable since).
+  vm/mremap_prims.h, the trusted primitives of the emitted vm/mremap.c
+    (space_move_run and space_move_pages; PEB-1209). Under S->lock:
+    space_pte_at(S, old_va, i) is mmu_upte_look(S, old_va + (i <<
+    PAGE_SHIFT)) (allocates no table, returns NULL when no leaf table
+    exists); space_pte_dst(S, new_va, i) is mmu_upte(S, new_va + (i <<
+    PAGE_SHIFT)) (tables already reserved by space_reserve);
+    space_pte_present(x) returns 1 iff (x & PTE_P) != 0 (not-present
+    entries — 0, PTE_KEPT, PTE_LAZY — are never cached by the walker);
+    space_move_flush(S, old_va, n) runs xcall2(XCALL_TLB_FLUSH, old_va,
+    n, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE)) after
+    tlb_unmap_fence() and before any destination store;
+    space_bad_move_run and space_bad_move_dst panic on paths proved
+    dead in vm/mremap_sim.lean. The emitted PTE loads and stores on
+    e[0] and d[0] are aligned 64-bit __ATOMIC_RELAXED accesses and
+    S->move_saved[i] is plain under S->lock. Above S->lock (under
+    mm->lock): space_move_seek wraps space_next_mapped,
+    space_move_reserve wraps space_reserve, space_move_batch invokes
+    space_move_run, and space_move_trim wraps space_trim_range.
   vm/kva_prims.h and vm/kva_table.c, the trusted parts of the kernel
     virtual area whose protocol is the emitted vm/kva.c. kva_word(f)
     is frame_phys(f) | P | RW | G | NX and kva_frame(x) is the frame

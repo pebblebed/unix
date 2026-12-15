@@ -287,9 +287,26 @@ without CLONE_THREAD, shares the caller's; clone without it takes
 a copy made in one section of the caller's mm lock (mm_fork: the
 space shared copy-on-write and the bookkeeping as it stands); exec
 makes a fresh one over the image's new space. Every memory call
-(brk, mmap, munmap, mprotect, madvise; proc/sys.c) holds its mm's
+(brk, mmap, munmap, mprotect, madvise, mremap; proc/sys.c) holds its mm's
 lock from its first lookup to its last vm call, and a fork holds
-it across its walk. So what one call looked up no other call of
+it across its walk.
+
+mremap (PEB-1209; proc/mremap.lean -> proc/mremap.c, vm/mremap.lean ->
+vm/mremap.c, and sys_mremap in proc/sys.c). Argument validation
+(mremap_validate: flags, alignment, overflow-free rounding, user bounds,
+and strict MREMAP_FIXED source/destination disjointness,
+`validate_fixed_disjoint`), VMA transition planning (mremap_plan: NOOP,
+SHRINK, GROW_INPLACE, MOVE_AUTO, MOVE_FIXED, or exact errno), file
+offset calculation (mremap_new_file_off), and reverse-map sweep-debt
+inheritance (mremap_rmap_inherit) are proved and emitted from
+proc/mremap.lean. For a file-backed VMA move with move_len > 0, the
+destination VMA is linked with `rmap_link(m, dst, src)` (inheriting the
+source's pending truncate-sweep epoch) before `rmap_remove(src, NULL)`
+(`rmap_move_preserves`). When MREMAP_FIXED overwrites existing
+destination mappings, destination page tables are pre-reserved before
+unmapping the overwritten range so OOM leaves both source and
+destination intact; otherwise `space_move_pages` reserves per batch and
+rolls back mid-move OOM with TLB shootdown and empty-table trim. So what one call looked up no other call of
 any group undoes before the vm call that relies on it, an address
 is handed out once a space, the break is the space's, and a
 reservation one group made is the other's too, as on the reference

@@ -97,6 +97,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         vm/space.o \
         vm/space_vm.o \
         vm/space_switch.o \
+        vm/mremap.o \
         syscall/dispatch.o \
         syscall/ucopy.o \
         proc/proc_table.o \
@@ -110,6 +111,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         proc/proc.o \
         proc/mm.o \
         proc/mm_alloc.o \
+        proc/mremap.o \
         proc/exec.o \
         proc/sys.o \
         proc/signal.o \
@@ -274,16 +276,16 @@ gen-memory_management: lean | gen-random
 memory_management/page_alloc/frame.c memory_management/page_alloc/share.c memory_management/slab_alloc/slab.c memory_management/boot_alloc.c: gen-memory_management ;
 
 gen-vm: lean | gen-memory_management
-	+$(GEN) -C vm kva.c space_vm.c space_switch.c kva_region.c slot_arena.c check
-vm/kva.c vm/space_vm.c vm/space_switch.c vm/kva_region.c vm/slot_arena.c: gen-vm ;
+	+$(GEN) -C vm kva.c space_vm.c space_switch.c kva_region.c slot_arena.c mremap.c check
+vm/kva.c vm/space_vm.c vm/space_switch.c vm/kva_region.c vm/slot_arena.c vm/mremap.c: gen-vm ;
 
 gen-syscall: lean | gen-vm
 	+$(GEN) -C syscall dispatch.c ucopy.c check
 syscall/dispatch.c syscall/ucopy.c: gen-syscall ;
 
 gen-proc: lean | gen-syscall
-	+$(GEN) -C proc proc_table.c proc_tree.c exec_load.c exec_stack.c sigmask.c sigtake.c sigfatal.c exitmark.c mm.c check
-proc/proc_table.c proc/proc_tree.c proc/exec_load.c proc/exec_stack.c proc/sigmask.c proc/sigtake.c proc/sigfatal.c proc/exitmark.c proc/mm.c: gen-proc ;
+	+$(GEN) -C proc proc_table.c proc_tree.c exec_load.c exec_stack.c sigmask.c sigtake.c sigfatal.c exitmark.c mm.c mremap.c check
+proc/proc_table.c proc/proc_tree.c proc/exec_load.c proc/exec_stack.c proc/sigmask.c proc/sigtake.c proc/sigfatal.c proc/exitmark.c proc/mm.c proc/mremap.c: gen-proc ;
 
 gen-files: lean | gen-proc
 	+$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c mtabd.c tmpfs_dir.c tmpfs_held.c tmpfs_pages.c ifs.c reclaim.c pipe.c fdcall.c vncall.c fdtab.c cwdcall.c fcntl.c \
@@ -437,7 +439,7 @@ stressconst: | diffcheck
 USER_PROGS := user/bin/t_dynexec.elf user/bin/libc.so user/bin/libanswer.so \
               user/bin/dynpie user/bin/dynfixed user/bin/staticpie \
               user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf \
-              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_flock.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf user/bin/t_exec.elf user/bin/t_sigret.elf user/bin/t_region.elf user/bin/t_mmapfile.elf user/bin/t_mapshared.elf user/bin/t_mappressure.elf user/bin/t_cap.elf user/bin/t_random.elf user/bin/x/ok user/bin/t_eventfd.elf user/bin/t_epoll.elf user/bin/t_net.elf user/bin/t_frames.elf \
+              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_flock.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf user/bin/t_exec.elf user/bin/t_sigret.elf user/bin/t_region.elf user/bin/t_mmapfile.elf user/bin/t_mapshared.elf user/bin/t_mappressure.elf user/bin/t_mremap.elf user/bin/t_cap.elf user/bin/t_random.elf user/bin/x/ok user/bin/t_eventfd.elf user/bin/t_epoll.elf user/bin/t_net.elf user/bin/t_frames.elf \
               user/bin/t_gohello.elf user/bin/t_gotimers.elf user/bin/t_wait.elf user/bin/t_fusedev.elf user/bin/t_netsock.elf user/bin/t_fusehello.elf user/bin/t_fusebad.elf user/bin/t_fusewrite.elf user/bin/t_fusesetattr.elf user/bin/t_fusedir.elf user/bin/t_fusehold.elf user/bin/gohello.elf user/bin/t_oom.elf user/bin/t_range.elf user/bin/t_unix.elf user/bin/t_unixname.elf user/bin/t_storm.elf user/bin/t_hold.elf user/bin/t_anon.elf user/bin/t_anonmem.elf user/bin/t_dontneed.elf user/bin/t_touch.elf user/bin/t_fixed.elf user/bin/t_initsig.elf \
               user/bin/t_procfs.elf user/bin/t_tmpfs.elf user/bin/t_tmpstress.elf user/bin/t_rdfault.elf user/bin/t_trim.elf user/bin/t_tmplink.elf user/bin/t_tmprename.elf user/bin/t_tmpmount.elf user/bin/t_chroot.elf user/bin/t_exitwait.elf user/bin/t_orphanwait.elf user/bin/t_clonetid.elf user/bin/t_getcwd.elf user/bin/t_vmshare.elf user/bin/t_execrace.elf user/bin/t_execimg.elf user/bin/t_demandexec.elf user/bin/t_udp.elf user/bin/t_requeue.elf user/bin/t_spread_c.elf user/bin/t_slice_c.elf
 # One sub-make for all of them (a target a program would start one

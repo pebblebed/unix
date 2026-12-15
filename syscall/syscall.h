@@ -62,6 +62,7 @@
 #define SYS_sched_getaffinity 204
 #define SYS_writev          20
 #define SYS_sched_yield     24
+#define SYS_mremap          25
 #define SYS_madvise         28
 #define SYS_nanosleep       35
 #define SYS_getpid          39
@@ -321,6 +322,11 @@
 #define MAP_NORESERVE  0x4000   /* no refusal for size: sys_mmap's overcommit rule (syscall/ABI.md) */
 #define MAP_ANONYMOUS  0x20
 #define MAP_FAILED_ERR ERR(ENOMEM)
+
+/* mremap flags (Linux x86_64). */
+#define MREMAP_MAYMOVE   1
+#define MREMAP_FIXED     2
+#define MREMAP_DONTUNMAP 4
 
 /* madvise: advice taken as a no-op. */
 #define MADV_NORMAL     0

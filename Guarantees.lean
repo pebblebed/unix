@@ -23,9 +23,11 @@ import files.walk_run
 import files.tmpfs_opts_answer
 import files.epoll_wake
 import proc.mm_lend
+import proc.mremap
 import proc.exec_load
 import vm.space_prot
 import vm.space_lend
+import vm.mremap_lend
 import vm.tlb_untouched
 import arch.x86_64.hal.uaccess_table
 import arch.x86_64.hal.uaccess_wrap
@@ -595,16 +597,102 @@ theorem tlb_untouched_uncached {Page Space Cpu : Type} {st0 st : VM.St Page Spac
     (c : Cpu) (hc : st.cr3 c = S) (r : VM.Path) (x : Page) : ¬ st.tlb c (q ++ [j] ++ r) x :=
   VM.untouched_reach h I0 O0 S q j P hP he hu ho c hc r x
 
+open Model VM.Mremap in
+/-- mremap_lend.lean, `move_run_pre_publish_clean_lend`: when `space_move_run`
+(with the hand-off lock's bodies inlined) finishes its fence and SMP TLB
+shootdown (`lmap.φ (s.cpu k).pc = 92`), before publishing any destination PTE,
+every frame of CPU `k`'s run is in no CPU's TLB at any path and in no table. -/
+theorem mremap_pre_publish_clean {n : Nat} {s : Sys n} {st : VM.St MPage Nat (Fin n)}
+    (h : CReachL s st) (k : Fin n) (hp : lmap.φ (s.cpu k).pc = 92) :
+    ∀ j, j < 2 →
+      (∀ c p, ¬ st.tlb c p (.frame (frameOf k.val j))) ∧
+      (∀ P i, st.mem P i ≠ some (.frame (frameOf k.val j))) :=
+  VM.Mremap.move_run_pre_publish_clean_lend h k hp
+
+open Model VM.Mremap in
+/-- mremap_lend.lean, `move_run_shootdown_clean_lend`: when `space_move_run`
+(with the hand-off lock's bodies inlined) is about to release `S->lock` and
+return (`lmap.φ (s.cpu k).pc = 106`), every old PTE and scratch slot is zero,
+every new PTE holds the exact conserved valid word (W^X, COW, PROT_NONE, lazy),
+and no CPU holds any TLB entry at the old virtual path. -/
+theorem mremap_shootdown_clean {n : Nat} {s : Sys n} {st : VM.St MPage Nat (Fin n)}
+    (h : CReachL s st) (k : Fin n) (hp : lmap.φ (s.cpu k).pc = 106) :
+    ∀ j, j < 2 →
+      s.g "pte" ((s.cpu k).l "old_va" + j) = 0 ∧
+      s.g "move_saved" (((s.cpu k).id + 1) * 16 + j) = 0 ∧
+      s.g "pte" ((s.cpu k).l "new_va" + j) = wordOf (s.cpu k) j ∧
+      ValidWord (wordOf (s.cpu k) j) ∧
+      (∀ c x, ¬ st.tlb c [0, (s.cpu k).l "old_va" + j] x) ∧
+      (isPresent (wordOf (s.cpu k) j) →
+        st.mem (.utab (k.val + 1)) ((s.cpu k).l "new_va" + j) = some (.frame (frameOf k.val j)) ∧
+        st.perm (.utab (k.val + 1)) ((s.cpu k).l "new_va" + j) = wordPerm (wordOf (s.cpu k) j)) :=
+  VM.Mremap.move_run_shootdown_clean_lend h k hp
+
+open Model Model.Seq VM.Mremap in
+/-- vm/mremap.lean, `movePages_correct`: `space_move_pages` either moves every
+page in `[old_va, old_va + npages)` to `[new_va, new_va + npages)` with old
+TLBs flushed, or on mid-move OOM rolls back every moved batch to `old_va` with
+destination TLBs flushed and destination empty, touching nothing outside the
+two ranges. -/
+theorem mremap_pages_correct (id : Nat) (g0 : Store) (l0 : Loc)
+    (hdisj : l0 "old_va" + l0 "npages" ≤ l0 "new_va" ∨
+             l0 "new_va" + l0 "npages" ≤ l0 "old_va")
+    (hempty : ∀ j, j < l0 "npages" → g0 "pte" (l0 "new_va" + j) = 0) :
+    ∃ N, Tr (fun _ _ => none) id N
+      (fun g l => g = g0 ∧ l = l0)
+      movePages
+      (fun g l =>
+        (l "ok" ≠ 0 →
+          ∀ j, j < l0 "npages" →
+            g "pte" (l0 "new_va" + j) = g0 "pte" (l0 "old_va" + j) ∧
+            g "pte" (l0 "old_va" + j) = 0 ∧
+            (g0 "pte" (l0 "old_va" + j) ≠ 0 → g "tlb" (l0 "old_va" + j) = 0)) ∧
+        (l "ok" = 0 →
+          ∀ j, j < l0 "npages" →
+            g "pte" (l0 "old_va" + j) = g0 "pte" (l0 "old_va" + j) ∧
+            g "pte" (l0 "new_va" + j) = 0 ∧
+            (j < l "off" → g0 "pte" (l0 "old_va" + j) ≠ 0 →
+              g "tlb" (l0 "new_va" + j) = 0)) ∧
+        (∀ a, ¬ (l0 "old_va" ≤ a ∧ a < l0 "old_va" + l0 "npages") →
+              ¬ (l0 "new_va" ≤ a ∧ a < l0 "new_va" + l0 "npages") →
+              g "pte" a = g0 "pte" a)) :=
+  VM.Mremap.movePages_correct id g0 l0 hdisj hempty
+
+open Proc.Mremap in
+/-- proc/mremap.lean, `validate_fixed_disjoint`: every `MREMAP_FIXED` request
+accepted by `mremap_validate` has strictly disjoint source and destination
+ranges. -/
+theorem mremap_fixed_disjoint {oldAddr oldSize newSize flags newAddr : Nat}
+    (hvalid : validateSpec oldAddr oldSize newSize flags newAddr = 0)
+    (hfixed : flags = 3 ∨ flags = 7) :
+    oldAddr + pageUp oldSize ≤ newAddr ∨ newAddr + pageUp newSize ≤ oldAddr :=
+  Proc.Mremap.validate_fixed_disjoint hvalid hfixed
+
+open Proc.Mremap in
+/-- proc/mremap.lean, `rmap_move_preserves`: moving a file-backed VMA while
+inheriting its sweep epoch preserves `Rmap.Balanced` and truncate-sweep
+coverage. -/
+theorem mremap_rmap_move_preserves {s : Rmap.State} (r : Rmap.Reach s)
+    (x : Rmap.Link) (xs : List Rmap.Link) (h : s.links = x :: xs) :
+    Rmap.Balanced s ∧
+    (s.phase = .sweep → x.seen = true → x.entry = .absent) :=
+  Proc.Mremap.rmap_move_preserves r x xs h
+
 def isolation : Row where
   guarantee := "Isolation"
   status := .backedInPart
-  theorems := [``VM.Prot.permOfWord_wordOf, ``VM.Space.unmap_clean_lend, ``VM.Space.trim_clean_lend, ``VM.untouched_reach]
+  theorems := [``VM.Prot.permOfWord_wordOf, ``VM.Space.unmap_clean_lend, ``VM.Space.trim_clean_lend,
+               ``VM.untouched_reach, ``VM.Mremap.move_run_pre_publish_clean_lend,
+               ``VM.Mremap.move_run_shootdown_clean_lend, ``VM.Mremap.movePages_correct,
+               ``Proc.Mremap.validate_fixed_disjoint, ``Proc.Mremap.rmap_move_preserves]
   «instance» := [
     "space_prot: any address a with Addr a and any protection code (Code: 0, 1, 2, 4 or 8)",
     "space_lend: space.lean's test with the hand-off lock's bodies inlined (progLend) joined to vm/tlb.lean's generalized TLB (CReachL), any n CPUs, SC",
+    "mremap_lend: vm/mremap.lean's space_move_run test with the hand-off lock's bodies inlined (progLend) joined to vm/tlb.lean's generalized TLB (CReachL), any n CPUs, SC; plus space_move_pages multi-batch + OOM rollback (model/Seq.lean) and proc/mremap.lean argument validation, VMA transition planning, and Rmap sweep-debt preservation",
     "tlb_untouched: vm/tlb.lean's machine alone, any state reached from one with Inv and Own (own_of_empty: no CPU has cached anything); no program is joined to it, the kernel's stores of and over an untouched word being vm/space.c's, by hand"]
   trusted := [
     "arch/x86_64/INVARIANTS.md, hal/mmu.c and hal/page.h entries, and the page-walk lines (vm/tlb.lean's fill, join, load, map, unmap)",
+    "arch/x86_64/INVARIANTS.md, vm/mremap_prims.h, and proc/sys.c's sys_mremap glue around the emitted vm/mremap.c and proc/mremap.c",
     "vm/space_prot.lean's header: the bit encoding is hal/mmu.h's and the walker reads it as the architecture does"]
   notCovered := [
     "No theorem states that a user thread's accesses are confined to its own address space: that is the MMU's, through the hardware lines of arch/x86_64/INVARIANTS.md, and the user half's contents are written by trusted vm/space.c steps (copy-on-write, fault-in) besides the emitted runs.",
@@ -2082,6 +2170,16 @@ def count (st : Status) : Nat := (index.filter (·.status == st)).length
 #guard_msgs in #print axioms prot_word_reads_back
 /-- info: 'Guarantees.space_unmap_clean' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms space_unmap_clean
+/-- info: 'Guarantees.mremap_pre_publish_clean' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mremap_pre_publish_clean
+/-- info: 'Guarantees.mremap_shootdown_clean' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mremap_shootdown_clean
+/-- info: 'Guarantees.mremap_pages_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mremap_pages_correct
+/-- info: 'Guarantees.mremap_fixed_disjoint' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mremap_fixed_disjoint
+/-- info: 'Guarantees.mremap_rmap_move_preserves' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mremap_rmap_move_preserves
 /-- info: 'Guarantees.sigreturn_restore_user' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms sigreturn_restore_user
 /-- info: 'Guarantees.uaccess_image_complete' depends on axioms: [propext] -/
