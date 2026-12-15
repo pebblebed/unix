@@ -1617,7 +1617,11 @@ Map of the source tree:
                          (tools/busybox-build.sh), sh.stdin the
                          scripted session the harness types at it,
                          sh.session and jobs.session the scripts it
-                         runs and sh.ready the prompt it waits for
+                         runs and sh.ready the prompt it waits for;
+                         frame_words.h is the rule for a judge that
+                         compares two readings of the kernel's frame
+                         count: a stretch in which the kernel made a
+                         thread unit is measured again (PEB-1219)
       go/                the Go probes (hello, timers, netstack, nebsvc,
                          cpuid) and survey.sh, which builds and traces
                          them (go1.27.4, static); not in the gate (n1f,

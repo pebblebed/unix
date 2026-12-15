@@ -11,6 +11,7 @@
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "frame_words.h"
 
 #define P 4096
 #define RW (PROT_READ | PROT_WRITE)
@@ -186,31 +187,38 @@ static int racing(int fd)
 static int ledgers(void)
 {
     int dev = open("/dev/null", O_RDONLY);
-    unsigned long before[19] = {0}, after[19] = {0};
+    unsigned long before[FRAME_WORDS] = {0}, after[FRAME_WORDS] = {0};
     int ok = 1;
-    for (int i = 0; i < 96; i++) {
-        int fd = open(PATH, O_CREAT | O_RDWR, 0600);
-        unlink(PATH);
-        if (ftruncate(fd, 3 * P))
-            return 0;
-        char *p = mmap(NULL, 3 * P, RW, MAP_SHARED, fd, 0);
-        if (p == MAP_FAILED)
-            return 0;
-        p[P] = 1;
-        mprotect(p + P, P, PROT_READ);
-        ftruncate(fd, 0);
-        close(fd);
-        munmap(p, 3 * P);
-        if (i == 15) {
-            usleep(100000);
-            ioctl(dev, 0x89f8, before);
+    /* The slab's frames are the whole kernel's: a pass in which the
+     * kernel made a thread unit is taken again (frame_words.h). */
+    for (int pass = 0; pass < FRAME_TRIES; pass++) {
+        for (int i = 0; i < 96; i++) {
+            int fd = open(PATH, O_CREAT | O_RDWR, 0600);
+            unlink(PATH);
+            if (ftruncate(fd, 3 * P))
+                return 0;
+            char *p = mmap(NULL, 3 * P, RW, MAP_SHARED, fd, 0);
+            if (p == MAP_FAILED)
+                return 0;
+            p[P] = 1;
+            mprotect(p + P, P, PROT_READ);
+            ftruncate(fd, 0);
+            close(fd);
+            munmap(p, 3 * P);
+            if (i == 15) {
+                usleep(100000);
+                frame_words(dev, before);
+            }
         }
-    }
-    if (!ioctl(dev, 0x89f8, after)) {
-        ok = !after[14] && !after[15] && after[2] <= before[2] &&
+        if (frame_words(dev, after))
+            break;                      /* the reference kernel: no count */
+        ok = !units_born(before, after) && !after[14] && !after[15] && after[2] <= before[2] &&
              after[4] <= before[4] && after[6] <= before[6];
-        printf("d: slab %lu/%lu pt %lu/%lu user %lu/%lu tmp %lu/%lu\n",
-               before[2], after[2], before[4], after[4], before[6], after[6], after[14], after[15]);
+        printf("d: slab %lu/%lu pt %lu/%lu user %lu/%lu tmp %lu/%lu units %lu/%lu\n",
+               before[2], after[2], before[4], after[4], before[6], after[6], after[14], after[15],
+               before[8], after[8]);
+        if (!units_born(before, after))
+            break;
     }
     close(dev);
     return ok;

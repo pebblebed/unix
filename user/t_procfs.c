@@ -17,11 +17,11 @@
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "frame_words.h"
 
 #define PROC_MAGIC 0x9fa0
 #define EXE "/bin/t_procfs"
 #define FILEPATH "/tmp/proc-test"
-#define MEM_GETFRAMES 0x89f8
 
 static int link_is(const char *path, const char *want)
 {
@@ -238,13 +238,27 @@ int main(void)
     printf("t: mount %d busy %d unmount %d\n", linked, busy, !umount("/mnt/a"));
 
     int null = open("/dev/null", O_RDONLY);
-    unsigned long before[19], after[19];
+    unsigned long before[FRAME_WORDS], after[FRAME_WORDS];
     int ok = rounds();
-    int census = ioctl(null, MEM_GETFRAMES, before) == 0;
+    int census = frame_words(null, before) == 0;
     ok &= census == boot_proc;
-    ok &= rounds();
-    if (census)
-        ok &= !ioctl(null, MEM_GETFRAMES, after) && after[2] <= before[2];
+    /* The slab's frames are the whole kernel's: rounds in which the
+     * kernel made a thread unit are taken again (frame_words.h). */
+    int steady = !census;
+    for (int pass = 0; pass < FRAME_TRIES; pass++) {
+        ok &= rounds();
+        if (steady)
+            break;
+        ok &= !frame_words(null, after);
+        steady = !units_born(before, after);
+        if (steady) {
+            ok &= after[2] <= before[2];
+            break;
+        }
+        printf("d: rounds taken again: a thread unit was born\n");
+        memcpy(before, after, sizeof before);
+    }
+    ok &= steady;
     printf("t: repeat %d\n", ok);
     close(null);
     printf("t: done\n");

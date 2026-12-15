@@ -16,6 +16,7 @@ int shared_answer(void)
 #include <sys/utsname.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "frame_words.h"
 
 #if defined(dynprobe) || defined(staticprobe)
 extern int shared_answer(void);
@@ -103,15 +104,27 @@ static int probe(const char *interp, int size)
 /* Both images have private VMAs before the nested name fails. */
 static int rollback(void)
 {
-    unsigned long before[19], after[19];
+    unsigned long before[FRAME_WORDS], after[FRAME_WORDS];
     int fd = open("/dev/null", O_RDONLY);
-    for (int i = 0; i <= 64; i++) {
-        execl(APP, APP, (char *)NULL);
-        if (errno != ENOEXEC || (!i && ioctl(fd, 0x89f8, before)))
+    int ok = 0;
+    /* The exec frames are one per thread unit of the whole kernel: a
+     * pass in which the kernel made a unit is taken again
+     * (frame_words.h). */
+    for (int pass = 0; pass < FRAME_TRIES; pass++) {
+        for (int i = 0; i <= 64; i++) {
+            execl(APP, APP, (char *)NULL);
+            if (errno != ENOEXEC || (!i && frame_words(fd, before)))
+                return 0;
+        }
+        if (frame_words(fd, after))
             return 0;
+        if (units_born(before, after)) {
+            printf("d: rollback taken again: a thread unit was born\n");
+            continue;
+        }
+        ok = before[4] == after[4] && before[6] == after[6] && before[7] == after[7];
+        break;
     }
-    int ok = !ioctl(fd, 0x89f8, after) && before[4] == after[4] &&
-             before[6] == after[6] && before[7] == after[7];
     close(fd);
     return ok && !truncate(APP, 0) && !truncate(LD, 0);
 }

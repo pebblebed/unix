@@ -12,6 +12,7 @@
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "frame_words.h"
 
 #define CHECK(x) do { if (!(x)) { printf("t: failed line %d errno %d\n", __LINE__, errno); _exit(1); } } while (0)
 #define FAILS(x, e) CHECK((x) == -1 && errno == (e))
@@ -85,14 +86,18 @@ static void rendezvous(int child_reads)
     reap(pid);
 }
 
-static long frames(void)
+/* The frames that are free, the slab's or a kernel test's, as one
+ * sum at a quiet reading, or -1 on the reference kernel; and the
+ * thread units, 0 there (frame_words.h has why each). */
+static long frames(unsigned long *units)
 {
-    unsigned long w[19];
+    unsigned long w[FRAME_WORDS];
     int fd = open("/dev/null", O_RDONLY);
-    long n = fd >= 0 && !ioctl(fd, 0x89f8, w) ? (long)(w[0] + w[3]) : -1;
+    int ours = fd >= 0 && !frame_words_quiet(fd, w);
     if (fd >= 0)
         close(fd);
-    return n;
+    *units = ours ? w[8] : 0;
+    return ours ? frames_loose(w) : -1;
 }
 
 static void fifos(void)
@@ -159,13 +164,22 @@ static void fifos(void)
     r = open("fifo", O_RDONLY | O_NONBLOCK);
     CHECK(r >= 0 && read(r, &b, 1) == 0);
     close(r);
-    long before = frames();
-    for (int i = 0; i < 64; ++i) {
-        int fd = open("fifo", O_RDWR);
-        CHECK(fd >= 0 && write(fd, "x", 1) == 1 && !close(fd));
+    /* The frames are the whole kernel's: a stretch in which the
+     * kernel made a thread unit is taken again (frame_words.h). */
+    long before, after;
+    unsigned long units, units_after;
+    for (int pass = 1;; pass++) {
+        before = frames(&units);
+        for (int i = 0; i < 64; ++i) {
+            int fd = open("fifo", O_RDWR);
+            CHECK(fd >= 0 && write(fd, "x", 1) == 1 && !close(fd));
+        }
+        after = frames(&units_after);
+        if (units == units_after || pass == FRAME_TRIES)
+            break;
+        puts("d: frames taken again: a thread unit was born");
     }
-    long after = frames();
-    CHECK(after == before);
+    CHECK(units == units_after && after == before);
     CHECK(!unlink("fifo"));
     puts("t: frames free as before");
 }
@@ -220,7 +234,8 @@ static void mounts(void)
  * supports moving its initial image, which has no parent mount. */
 static void initial_root(void)
 {
-    int kernel_frames = frames() >= 0;
+    unsigned long units;
+    int kernel_frames = frames(&units) >= 0;
     CHECK(!mount("tmpfs", D, "tmpfs", 0, NULL) && !mkdir(D "/old", 0755));
     if (kernel_frames) {
         CHECK(!pivot(D, D "/old") && at("/") && !access("/old/bin", F_OK));

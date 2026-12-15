@@ -567,6 +567,18 @@ Traps already fallen into
   - Use a `user/NAME.session` script in the archive for shell/tty tests
     (typing an entire session interactively races echo order against
     Linux's tty work queue).
+  - The frame count (`MEM_GETFRAMES`) is the whole kernel's, and the
+    kernel's own threads move it: a thread unit born between two
+    samples keeps slab objects, an exec frame, an fpu frame and a
+    stack for good. A judge that compares the slab's, the exec or the
+    free frames across a stretch of its work takes the stretch again
+    when word 8 moved (`user/frame_words.h`), and fails if no stretch
+    was free of a birth. The slab holds the same objects in a frame
+    more or fewer from moment to moment, so a leak check compares
+    free, slab and kernel-test frames as one sum (`frames_loose`). The
+    count is read with no lock, so a reading is taken when two in a
+    row agree (`frame_words_quiet`). A count that moved is traced to
+    its owner word, never run again until it passes.
 - **Three tick clocks**: `ticks_read` sums all CPUs; `ccb[0].ticks` is
   the boot CPU's clock (`clock_gettime`); callout timeouts use the
   sleeping CPU's tick (which can skew under TCG). Anchor deadlines to

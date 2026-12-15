@@ -11,6 +11,7 @@
 #include <sys/ioctl.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "frame_words.h"
 
 _Static_assert(sizeof(struct flock) == 32 && offsetof(struct flock, l_type) == 0 &&
                offsetof(struct flock, l_whence) == 2 && offsetof(struct flock, l_start) == 8 &&
@@ -124,13 +125,36 @@ static void block(int posix, enum action action)
         close(holder);
 }
 
-static long frames(void)
+/* The frames that are free, the slab's or a kernel test's, as one
+ * sum at a quiet reading, or -1 on the reference kernel; and the
+ * thread units, 0 there (frame_words.h has why each). */
+static long frames(unsigned long *units)
 {
-    unsigned long w[19];
+    unsigned long w[FRAME_WORDS];
     int fd = open("/dev/null", O_RDONLY);
-    long n = ioctl(fd, 0x89f8, w) == 0 ? (long)(w[0] + w[3]) : -1;
+    int ours = frame_words_quiet(fd, w) == 0;
     close(fd);
-    return n;
+    *units = ours ? w[8] : 0;
+    return ours ? frames_loose(w) : -1;
+}
+
+/* Eight more rounds of step leave no fewer such frames. They are
+ * the whole kernel's: rounds in which the kernel made a thread unit
+ * are taken again (frame_words.h). */
+static int recovered(int (*step)(void), int *r)
+{
+    long before, after;
+    unsigned long units, units_after;
+    for (int pass = 1;; pass++) {
+        before = frames(&units);
+        for (int i = 0; i < 8; i++)
+            *r |= step();
+        after = frames(&units_after);
+        if (units == units_after || pass == FRAME_TRIES)
+            break;
+        puts("d: frames taken again: a thread unit was born");
+    }
+    return before == -1 || (units == units_after && after >= before);
 }
 
 static int churn(void)
@@ -276,18 +300,12 @@ int main(void)
     block(1, INTERRUPT);
     block(1, DEADLOCK);
     r = churn();
-    long before = frames();
-    for (int i = 0; i < 8; i++)
-        r |= churn();
-    long after = frames();
-    printf("t: churn %d frames recovered %d\n", r, before == -1 || after >= before);
+    int back = recovered(churn, &r);
+    printf("t: churn %d frames recovered %d\n", r, back);
     printf("t: close race %d\n", race());
     r = unlocked();
-    before = frames();
-    for (int i = 0; i < 8; i++)
-        r |= unlocked();
-    after = frames();
-    printf("t: unlocked closes %d frames recovered %d\n", r, before == -1 || after >= before);
+    back = recovered(unlocked, &r);
+    printf("t: unlocked closes %d frames recovered %d\n", r, back);
     close(a);
     close(b);
     unlink(path);
