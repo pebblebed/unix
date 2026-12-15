@@ -911,6 +911,16 @@ second mapping of a frame therefore exists only after the flush of
 the first's write permission is done: no CPU writes through a stale
 writable pair to a frame two spaces map.
 
+A missing leaf returns SPACE_FAULT_ABSENT. Only proc interprets the
+mapping record and calls the filesystem. space_try_map reserves a table
+under the caller's mm exclusion, then checks and publishes in one space
+section. A lazy or kept entry is occupied. Success consumes one
+reference. On failure the caller still owns the frame. File discard
+uses the ordinary synchronous unmap and trim before refault.
+install_empty models the leaf decision. fill_excludes_trim in
+proc/mm_calls.lean uses the common mm lock. The C reservation and store
+are trusted.
+
 space_fault(S, va, kind) answers a page fault at va, in one section of
 S's lock (two for the first write of an untouched page, "Untouched
 pages", below). A write to a copy-on-write page whose frame has one
@@ -1187,12 +1197,12 @@ A write with no frame. space_fault answers SPACE_FAULT_NOMEM
 group with SIGKILL, taken by no handler: the process is killed, as
 the reference kernel's OOM killer kills one, with this difference,
 that the victim is always the writer. From the kernel's own write
-at a user-access site, space_fault_in answers false as for a fault
+at a user-access site, space_fault_in fails as for a fault
 that is the program's and the copy fails (EFAULT to the call; a
 signal frame that cannot be written is SIGSEGV, proc/signal.c),
 where the reference kernel would kill: kept as m5 left it (PLAN.md,
-m5b). A kernel read wants no frame (the zero frame is made before
-any untouched page is) and cannot fail for one. Nothing is leaked
+m5b). An anonymous read uses the existing zero frame. A file read
+can fail for lack of a frame. Nothing is leaked
 on either: the fault took nothing, and the exit unmaps as any exit
 does.
 The zero frame's count. Two words of 64 bits, `shared` and `dropped`,

@@ -281,7 +281,7 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             a group's own until m6,
                                             PLAN.md): the heap's and
                                             the mmap area's counters,
-                                            the reservations, and the
+                                            the VMA list and the
                                             lookups and vm calls of one
                                             call as a whole, and a
                                             fork's copy of the space;
@@ -686,3 +686,12 @@ rule is for all of them. A class that had to be held across a
 cross-call would be declared here as never taken and never waited
 for masked, and every acquirer checked against that. Adaptive
 classes may be held across one: none is taken masked.
+
+Private faults (PEB-1204). MM_MAX includes bounded walks of
+USER_VMA_MAX nodes plus the sparse table walks and synchronous
+shootdowns. Split and fork may acquire slab under mm. A file fault
+checks for an empty lock set, snapshots under mm, drops mm for
+page_read, then validates under mm and installs under space. No backing
+lock enters validation. Drain pins outside both locks. Under file, pipe
+call or tmpnode only space may resolve a copy. Release the entire
+bracket before returning to proc_fault_in.

@@ -17,6 +17,15 @@
 #include <stdint.h>
 
 #define UACCESS_COW_TRIES 4
+#define UACCESS_PREFAULT_RETRIES 2
+
+struct copy_attempt {
+    uint64_t addr, len, cookie;
+    _Bool retry;
+};
+uint64_t uaccess_file_leave(const void *p, uint64_t n, uint64_t left);
+uint64_t uaccess_retry_in(const void *p, uint64_t n);
+uint64_t uaccess_retry_out(void *p, uint64_t n);
 
 void uaccess_enter(void);
 uint64_t uaccess_leave_retry(void);

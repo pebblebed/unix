@@ -542,8 +542,8 @@ theorem body_calls :
       (Ucopy.sites.map (·.pc)).contains x.1) = [
   (11, "left = uaccess_copy_in(ucopy_scratch(), (const void *)u, len)"),
   (18, "left = uaccess_copy_out((void *)u, ucopy_scratch(), len)"),
-  (25, "left = uaccess_copy_in(ucopy_chunk(), (const void *)u, len)"),
-  (32, "left = uaccess_copy_out((void *)u, ucopy_chunk(), len)"),
+  (25, "left = uaccess_file_in(ucopy_chunk(), (const void *)u, len)"),
+  (32, "left = uaccess_file_out((void *)u, ucopy_chunk(), len)"),
   (39, "left = uaccess_copy_out((void *)u, ucopy_chunk(), len)"),
   (42, "left = uaccess_copy_in(w, (const void *)u, len)"),
   (49, "left = uaccess_copy_out((void *)u, &word, len)"),

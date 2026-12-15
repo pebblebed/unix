@@ -345,7 +345,7 @@ theorem putAfterEx_tdA (h : Inv s) (c : Fin n) (he : putAfterEx (s.cpu c).pc) :
   have hm := (h.loc c).ptMm (by unfold putAfterEx at he; omega)
   have hz := (h.loc c).ptNZ (by unfold putAfterEx at he; omega)
   refine ⟨by omega, ?_⟩
-  have hr : 255 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 264 := by unfold putAfterEx at he; omega
+  have hr : 255 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 256 := by unfold putAfterEx at he; omega
   unfold tdA
   simp only [eq_true hr, or_true, and_self, ↓reduceIte]; omega
 

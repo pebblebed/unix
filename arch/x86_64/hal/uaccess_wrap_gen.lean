@@ -27,6 +27,9 @@ def outFn : Fn :=
     paramNames := ["dst", "src", "n"], body := copyOutBody, retType := "uint64_t",
     retVal := some (.var "left"), extraLocals := ["left", "again", "ok"] }
 
+def fileInFn : Fn := { inFn with name := "uaccess_file_in", body := fileInBody }
+def fileOutFn : Fn := { outFn with name := "uaccess_file_out", body := fileOutBody }
+
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from arch/x86_64/hal/uaccess_wrap.lean by `lake build
@@ -49,4 +52,5 @@ end Arch.UaccessWrap
 
 def main : IO Unit :=
   IO.print (Model.emit Arch.UaccessWrap.ctx Arch.UaccessWrap.header
-    [Arch.UaccessWrap.inFn, Arch.UaccessWrap.outFn])
+    [Arch.UaccessWrap.inFn, Arch.UaccessWrap.outFn,
+     Arch.UaccessWrap.fileInFn, Arch.UaccessWrap.fileOutFn])

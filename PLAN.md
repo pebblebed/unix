@@ -105,9 +105,9 @@ proved model `proc/mm.lean` and emitted into `proc/mm.c`:
 `mm_new(S, E)` takes ownership of `E`'s reference (NULL for init's
 bootstrap mm), `mm_fork(mm)` takes `vnode_get(ex)` under `mm->lock`
 (lock-free), and `mm_put(mm)` on the last reference exchanges
-`mm->exe` for NULL and calls `vnode_put(ex)` before `space_put` and
-`mm_free` (all five `mm_put` call sites run in thread context with
-interrupts on, preemption on, and no locks held). `proc/exec.c`
+`mm->exe` for NULL and calls `vnode_put(ex)` (since g2, after
+`space_put` and before `mm_free`). All sites run in thread context with
+interrupts on, preemption on, and no locks held. `proc/exec.c`
 (`exec_into`) transfers `img` into `mm_new(L.S, img)` before its point
 of no return (`proc_exec_sole_thread`) and puts `img` once on every
 early return (including `EINVAL` before `proc_fault_exit(SIGSEGV)`).
@@ -1418,16 +1418,18 @@ Standing decisions
 Row V2, file-backed memory (PEB-1202)
 ------------------------------------
 
-V2.g1 (PEB-1203) settles the pager split and mapping records in
-doc/pager-design.md. proc/pager_model.lean proves the abstract
-table and concurrent fault protocol. Kernel behaviour is unchanged.
-Next, private file mmap and SIGBUS (g2, PEB-1204). Try space
-first and consult the sorted VMA list only on absence. Measure
-t_gohello and t_gotimers. Defer a balanced tree until it can be
-emitted from a proof. See the design for the user-copy audit and
-bounded retry. Demand exec follows (g3, PEB-1206). Shared pages
-and truncate need a design round before g4 (PEB-1207). Clean
-eviction is g5 (PEB-1208), the VMA COW mark g6 (PEB-1205).
+V2.g2 (PEB-1204) implements private file mmap over initramfs, tmpfs and
+FUSE using the g1 contract in doc/pager-design.md. Missing translations
+consult an ordered slab list. Present, lazy and COW faults use space
+alone. Locked file copies prepare unlocked and retry only without
+progress. t_mmapfile covers EOF, replacement, fork, self I/O and
+resource limits. t_fusehello and t_fusebad cover handle lifetime and
+delayed replies. Defer the balanced tree until it can be emitted from a
+proof.
+
+Next is demand exec (g3, PEB-1206). Shared pages and truncate
+revocation need a design round before g4 (PEB-1207). Clean eviction is
+g5 (PEB-1208), the VMA COW mark g6 (PEB-1205).
 
 Milestone summary
 -----------------

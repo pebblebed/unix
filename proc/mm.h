@@ -19,14 +19,22 @@
 #include "concurrency/adaptive.h"
 
 struct space;
+_Bool proc_fault_in(uintptr_t, uint64_t, uint64_t);
 struct vnode;
 
-/* A reservation: the pages [start, end), end exclusive. */
-struct reserve {
-    uint64_t start;
-    uint64_t end;
+#define USER_VMA_MAX 65536
+#define VMA_IMAGE     (1ull << 32)
+#define VMA_STACK     (1ull << 33)
+#define VMA_HEAP      (1ull << 34)
+#define VMA_MAYWRITE  (1ull << 35)
+
+struct vma {
+    uint64_t va, end, prot, flags;
+    struct vnode *vn;
+    uint64_t file_off, file_end;
+    struct file *handle;
+    struct vma *next;
 };
-#define USER_RESERVE_MAX 128                  /* reservations an mm may hold at once */
 
 struct mm {
     uint64_t refs;                  /* the groups that share it. Atomic; 1 from mm_new and mm_fork */
@@ -40,10 +48,7 @@ struct mm {
      * is taken under it): the heap [brk_start, brk) and the mmap
      * area growing down from USER_MMAP_TOP, mmap_next its lowest
      * page so far, mmap_pages the pages ever given (never reused),
-     * and the reservations, the page ranges mmap gave with PROT_NONE
-     * and no frames, which mprotect turns into mappings and munmap
-     * trims: at most USER_RESERVE_MAX of them, disjoint, each
-     * non-empty. Every memory call of every group on the space holds
+     * and the ordered, disjoint mapping list. Each call holds
      * lock from its first lookup to its last vm call, and so does a
      * fork of the space: what one call looked up, no other undoes
      * before the call that relies on it (proc/mm_calls.lean). */
@@ -52,10 +57,18 @@ struct mm {
     uint64_t brk;
     uint64_t mmap_next;
     uint64_t mmap_pages;
-    uint64_t nreserve;
-    struct reserve *reserve;        /* USER_RESERVE_MAX of them, a kmalloc of their own: the two
-                                       together pass the slab's largest class */
+    struct vma *head;
+    uint64_t nvma;
 };
+
+uint64_t vma_classify(uint64_t, uint64_t, uint64_t);
+uint64_t pager_decide(uint64_t, uint64_t);
+void vma_pin(const struct vma *);
+void vma_drop(const struct vma *);
+void vma_drain(struct vma *);
+struct vma *vma_copy(const struct vma *);
+_Bool mm_seed(struct mm *, uint64_t);
+uint64_t proc_fault(struct mm *, uintptr_t, uint64_t);
 
 /* A new mm over S and optional executable image vnode E (NULL for
  * init's bootstrap mm), with no heap, no mapping given and no
@@ -75,9 +88,8 @@ struct mm *mm_new(struct space *S, struct vnode *E);
 struct mm *mm_fork(struct mm *mm);
 
 /* Counted references: mm_get takes one and returns mm; mm_put drops
- * one, and the last gives up the executable vnode (vnode_put, if
- * non-NULL), gives up the space (space_put: the eviction and the
- * destroy) and frees the record. Thread context with no lock at or
+ * one, and the last puts the space, drains the VMA pins,
+ * puts the executable vnode and frees the record. Thread context with no lock at or
  * below the file layer's ranks for a put that may be the last.
  * mm_get's caller is a thread of a group whose mm is mm, or holds a
  * reference; mm_put's holds the reference it puts, and puts it once. */

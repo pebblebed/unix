@@ -27,6 +27,7 @@
  * a link in the middle of a path is a non-directory. */
 #include <stddef.h>
 #include "files/vfs.h"
+#include "memory_management/page_alloc/frame.h"
 #include "syscall/syscall.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "devices/console/console.h"
@@ -164,7 +165,19 @@ static void ifs_release(struct vnode *v)
     (void)v;                                         /* the tree lives as long as the kernel */
 }
 
+static uint64_t ifs_page_read(struct vnode *v, struct file *f, uint64_t off,
+                               struct frame *dst, struct page_info *info)
+{
+    uint8_t *buf = frame_virt(dst);
+    (void)f;
+    uint64_t n = ifs_read(v, off, buf, FRAME_SIZE);
+    memset(buf + n, 0, FRAME_SIZE - n);
+    info->valid = n;
+    return 0;
+}
+
 static const struct vnode_ops initramfs_vops = {
+    .page_read = ifs_page_read,
     .lookup = ifs_lookup, .read = ifs_read, .readdir = ifs_readdir, .readlink = ifs_readlink,
     .release = ifs_release,
 };

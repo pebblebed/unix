@@ -892,4 +892,10 @@ theorem lookup_stands {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) (hp : 
 /-- info: 'Proc.MmCalls.one_lock_never_untouched' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms one_lock_never_untouched
 
+/-- A file fill reserves tables and publishes in the same mm
+    section. A different caller cannot trim in that interval. -/
+theorem fill_excludes_trim (h : Inv s) {c k : Fin n}
+    (fill : holdsMM (s.cpu c)) (other : k ≠ c) : ¬ holdsMM (s.cpu k) :=
+  fun trim => other (mutex_mm h trim fill)
+
 end Proc.MmCalls

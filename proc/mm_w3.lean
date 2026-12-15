@@ -16,7 +16,7 @@ the tactics), and the two of the prologue:
     25, 103, 188          the allocator's count, `refs` 1
     30, 108, 216          the executable vnode stored into the new mm
     31, 109, 218          the space stored into the new mm
-    35, 113, 265          space_put
+    35, 113, 257          space_put
     40, 43, 118, 121      vnode_put on newImage failure
     153                   external holder's `vext` up
     161                   external holder's `vext` down
@@ -25,8 +25,8 @@ the tactics), and the two of the prologue:
     223, 224              mm_fork's free of a copy with no space
     247, 250              mm_put's count down
     255                   the last put takes the executable vnode out
-    258, 261              the last put's vnode_put
-    264                   the last put takes the space out
+    260, 263              the last put's vnode_put
+    256                   the last put takes the space out
     266, 267              mm_free
 
 Each is the step lemma with the kinds it does not touch kept, and
@@ -680,7 +680,7 @@ theorem st255 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
     · (try mm_rd [hp, hx0, hx0', hxi] at e1)
       (try mm_w [hp]) <;> omega
 
-theorem st258 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 258) :
+theorem st260 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 260) :
     Inv (step prog s k v) := by
   mm_facts hp
   step_simp hp prog_eq
@@ -695,7 +695,7 @@ theorem st258 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
   · simp only [hc, ite_false]
     mm_loc1 hp
 
-theorem st261 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 261) :
+theorem st263 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 263) :
     Inv (step prog s k v) := by
   mm_facts hp
   step_simp hp prog_eq
@@ -710,7 +710,7 @@ theorem st261 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
   · simp only [hc, ite_false]
     mm_loc1 hp
 
-theorem st264 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 264) :
+theorem st256 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 256) :
     Inv (step prog s k v) := by
   mm_facts hp
   step_simp hp prog_eq
@@ -741,7 +741,7 @@ theorem st264 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
     · (try mm_rd [hp, hx0, hx0', hxi] at e1)
       (try mm_w [hp]) <;> omega
 
-theorem st265 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 265) :
+theorem st257 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 257) :
     Inv (step prog s k v) := by
   mm_facts hp
   step_simp hp prog_eq

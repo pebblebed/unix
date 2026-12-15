@@ -9,6 +9,8 @@
  * is one operation on the position. Trusted C. */
 #include <stddef.h>
 #include "files/vfs.h"
+#include "arch/x86_64/hal/uaccess_wrap_prims.h"
+#include "vm/space.h"
 #include "files/sock_glue.h"
 #include "files/sock.h"
 #include "files/fd.h"
@@ -121,6 +123,70 @@ static void pos_unlock(struct file *f)
 /* sys_read, sys_write and sys_getdents64 are emitted (files/fdcall.c,
  * from files/fdcall.lean: get, use, put). Here are the primitives they
  * call, with their contracts in files/fdcall_prims.h. */
+
+static bool locked_io(struct file *f)
+{
+    return !(f->flags & FILE_STREAM) || f->ops->call_begin != NULL;
+}
+
+void file_prepare_lock(struct file *f, uint64_t p, uint64_t n, bool wr)
+{
+    if (locked_io(f))
+        (void)proc_fault_in(p, n, wr ? 0 : SPACE_FAULT_WRITE);
+    pos_lock(f);
+}
+
+/* op is read, write or getdents. The caller keeps the descriptor
+ * pin. A positioned call enters and leaves with its lock held.
+ * Explicit offsets use only the data lock. A failed prefault is
+ * advisory, since EOF or a short transfer may precede the miss. */
+static uint64_t transfer(struct file *f, uint64_t p, uint64_t n, unsigned op,
+                         bool explicit, uint64_t off)
+{
+    struct thread *t = me();
+    struct vnode *dl = explicit ? data_locked(f) : NULL;
+    bool locked = explicit ? dl != NULL : locked_io(f);
+    uint64_t kind = op == 1 ? 0 : SPACE_FAULT_WRITE;
+    if (dl)
+        (void)proc_fault_in(p, n, kind);
+    for (unsigned i = 0; ; i++) {
+        struct copy_attempt a = { .retry = file_retry(i, t->io_progress, 1) };
+        if (explicit) {
+            if (dl)
+                dl->ops->lock(dl);
+            t->exec->pio_off = off;
+            t->exec->pio_on = 1;
+        }
+        if (locked)
+            t->copy_attempt = &a;
+        uint64_t r = op == 1 ? vfs_write_user(f, p, n) :
+                     op == 2 ? vfs_getdents_user(f, p, n) : vfs_read_user(f, p, n);
+        t->copy_attempt = NULL;
+        if (explicit) {
+            t->exec->pio_on = 0;
+            if (dl)
+                dl->ops->unlock(dl);
+        }
+        if (r != ERR(EFAULT) || !file_retry(i, t->io_progress, a.len)) {
+            if (!IS_ERR(r) && r)
+                t->io_progress = 1;
+            return r;
+        }
+        if (!explicit)
+            pos_unlock(f);
+        (void)proc_fault_in(a.addr, a.len, kind);
+        bool dying = t->proc && proc_leaving(t->proc);
+        if (!explicit)
+            pos_lock(f);
+        if (dying)
+            return ERR(EINTR);
+    }
+}
+
+uint64_t file_transfer(struct file *f, uint64_t p, uint64_t n, unsigned op)
+{
+    return transfer(f, p, n, op, false, 0);
+}
 
 struct file *fd_file(uint64_t fd) { return get(fd); }
 bool file_readable(struct file *f) { return readable(f); }
@@ -890,18 +956,8 @@ static uint64_t pio(uint64_t fd, uint64_t p, uint64_t n, uint64_t off, bool wr)
         r = wr ? vfs_write_user(f, p, n) : vfs_read_user(f, p, n);
     else if (!S_ISREG(v->mode))
         r = ERR(ESPIPE);
-    else {
-        struct exec_buf *e = me()->exec;
-        struct vnode *dl = v->ops->lock != NULL ? v : NULL;
-        if (dl != NULL)
-            dl->ops->lock(dl);
-        e->pio_off = off;
-        e->pio_on = 1;
-        r = wr ? vfs_write_user(f, p, n) : vfs_read_user(f, p, n);
-        e->pio_on = 0;
-        if (dl != NULL)
-            dl->ops->unlock(dl);
-    }
+    else
+        r = transfer(f, p, n, wr, true, off);
     file_put(f);
     return r;
 }

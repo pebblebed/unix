@@ -25,7 +25,7 @@ Linux's fdget_pos does:
             if (ok == 0) {
                 r = <the instance's errno>;
             } else {
-                file_pos_lock(f);
+                <prepare and lock>          -- file_pos_lock for lseek
                 r = <the instance's use>;   -- the call that uses the file
                 file_pos_unlock(f);
             }
@@ -35,9 +35,9 @@ Linux's fdget_pos does:
     return r;
 
     instance         check                    errno         use
-    sys_read         file_readable(f)         ERR(EBADF)    vfs_read_user(f, p, n)
-    sys_write        file_writable(f)         ERR(EBADF)    vfs_write_user(f, p, n)
-    sys_getdents64   file_has_readdir(f)      ERR(ENOTDIR)  vfs_getdents_user(f, p, n)
+    sys_read         file_readable(f)         ERR(EBADF)    file_transfer(f, p, n, 0)
+    sys_write        file_writable(f)         ERR(EBADF)    file_transfer(f, p, n, 1)
+    sys_getdents64   file_has_readdir(f)      ERR(ENOTDIR)  file_transfer(f, p, n, 2)
     sys_lseek        file_has_lseek(f)        ERR(ESPIPE)   file_lseek(f, off, whence)
 
 Its shape is the sixth operation of files/fdg.lean's test with the use
@@ -199,7 +199,10 @@ def errEBADF : Expr := .sym "ERR(EBADF)" (2 ^ 64 - 9)
 
 def getCall : String := "f = fd_file(fd)"
 def pathCall : String := "pa = file_is_path(f)"
-def lockCall : String := "file_pos_lock(f)"
+def lockCall (i : Inst) : String :=
+  if i.name = "sys_lseek" then "file_pos_lock(f)"
+  else if i.name = "sys_write" then "file_prepare_lock(f, p, n, true)"
+  else "file_prepare_lock(f, p, n, false)"
 def unlockCall : String := "file_pos_unlock(f)"
 def putCall : String := "file_put(f)"
 
@@ -229,7 +232,7 @@ def shape (i : Inst) : Stmt :=
           (.ite (.ne (v "pa") (.lit 0)) (.assign "r" errEBADF)
             (.seq (.call i.check checkBody)
               (.ite (.eq (v "ok") (.lit 0)) (.assign "r" (.sym i.errName i.errVal))
-                (.seq (.call lockCall lockBody)
+                (.seq (.call (lockCall i) lockBody)
                   (.seq (.call i.use useBody) (.call unlockCall unlockBody)))))))
         (.call putCall putBody)))
 
@@ -237,13 +240,13 @@ def shape (i : Inst) : Stmt :=
 
 def readI : Inst :=
   { name := "sys_read", check := "ok = file_readable(f)", errName := "ERR(EBADF)",
-    errVal := 2 ^ 64 - 9, use := "r = vfs_read_user(f, p, n)" }
+    errVal := 2 ^ 64 - 9, use := "r = file_transfer(f, p, n, 0)" }
 def writeI : Inst :=
   { name := "sys_write", check := "ok = file_writable(f)", errName := "ERR(EBADF)",
-    errVal := 2 ^ 64 - 9, use := "r = vfs_write_user(f, p, n)" }
+    errVal := 2 ^ 64 - 9, use := "r = file_transfer(f, p, n, 1)" }
 def getdentsI : Inst :=
   { name := "sys_getdents64", check := "ok = file_has_readdir(f)", errName := "ERR(ENOTDIR)",
-    errVal := 2 ^ 64 - 20, use := "r = vfs_getdents_user(f, p, n)" }
+    errVal := 2 ^ 64 - 20, use := "r = file_transfer(f, p, n, 2)" }
 def lseekI : Inst :=
   { name := "sys_lseek", check := "ok = file_has_lseek(f)", errName := "ERR(ESPIPE)",
     errVal := 2 ^ 64 - 29, use := "r = file_lseek(f, off, whence)" }
@@ -394,7 +397,7 @@ def callTexts : Stmt → List String
 /-- The shape's calls: the get, the check, the lock, the use, the
 unlock, the put, and no other. -/
 theorem shape_calls (i : Inst) :
-    callTexts (shape i) = [getCall, pathCall, i.check, lockCall, i.use, unlockCall, putCall] := by
+    callTexts (shape i) = [getCall, pathCall, i.check, lockCall i, i.use, unlockCall, putCall] := by
   simp [shape, callTexts]
 
 /-- The second shape's calls: the get, the use, the put, and no
@@ -423,14 +426,14 @@ theorem lseek_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
 /-- The calls of the seven, as the C has them. -/
 theorem calls_eq :
     callTexts (shape readI) = ["f = fd_file(fd)", "pa = file_is_path(f)",
-      "ok = file_readable(f)", "file_pos_lock(f)",
-      "r = vfs_read_user(f, p, n)", "file_pos_unlock(f)", "file_put(f)"] ∧
+      "ok = file_readable(f)", "file_prepare_lock(f, p, n, false)",
+      "r = file_transfer(f, p, n, 0)", "file_pos_unlock(f)", "file_put(f)"] ∧
     callTexts (shape writeI) = ["f = fd_file(fd)", "pa = file_is_path(f)",
-      "ok = file_writable(f)", "file_pos_lock(f)",
-      "r = vfs_write_user(f, p, n)", "file_pos_unlock(f)", "file_put(f)"] ∧
+      "ok = file_writable(f)", "file_prepare_lock(f, p, n, true)",
+      "r = file_transfer(f, p, n, 1)", "file_pos_unlock(f)", "file_put(f)"] ∧
     callTexts (shape getdentsI) = ["f = fd_file(fd)", "pa = file_is_path(f)",
-      "ok = file_has_readdir(f)", "file_pos_lock(f)",
-      "r = vfs_getdents_user(f, p, n)", "file_pos_unlock(f)", "file_put(f)"] ∧
+      "ok = file_has_readdir(f)", "file_prepare_lock(f, p, n, false)",
+      "r = file_transfer(f, p, n, 2)", "file_pos_unlock(f)", "file_put(f)"] ∧
     callTexts (shape lseekI) = ["f = fd_file(fd)", "pa = file_is_path(f)",
       "ok = file_has_lseek(f)", "file_pos_lock(f)",
       "r = file_lseek(f, off, whence)", "file_pos_unlock(f)", "file_put(f)"] ∧

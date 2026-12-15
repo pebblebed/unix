@@ -42,8 +42,8 @@ uint64_t sys_read(uint64_t fd, uint64_t p, uint64_t n)
             if (ok == 0) {
                 r = ERR(EBADF);
             } else {
-                file_pos_lock(f);
-                r = vfs_read_user(f, p, n);
+                file_prepare_lock(f, p, n, false);
+                r = file_transfer(f, p, n, 0);
                 file_pos_unlock(f);
             }
         }
@@ -70,8 +70,8 @@ uint64_t sys_write(uint64_t fd, uint64_t p, uint64_t n)
             if (ok == 0) {
                 r = ERR(EBADF);
             } else {
-                file_pos_lock(f);
-                r = vfs_write_user(f, p, n);
+                file_prepare_lock(f, p, n, true);
+                r = file_transfer(f, p, n, 1);
                 file_pos_unlock(f);
             }
         }
@@ -98,8 +98,8 @@ uint64_t sys_getdents64(uint64_t fd, uint64_t p, uint64_t n)
             if (ok == 0) {
                 r = ERR(ENOTDIR);
             } else {
-                file_pos_lock(f);
-                r = vfs_getdents_user(f, p, n);
+                file_prepare_lock(f, p, n, false);
+                r = file_transfer(f, p, n, 2);
                 file_pos_unlock(f);
             }
         }

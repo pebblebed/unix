@@ -1973,4 +1973,22 @@ and the leave round in space_thr.lean, then one window each in
 space_step_a.lean to space_step_h.lean, joined in space_step.lean with `inv_reach` and the
 invariant's consequences. -/
 
+/-- One leaf under space, counting a kept or lazy word as occupied.
+    Clearing a present translation must finish its shootdown before
+    exposing an empty leaf to a publisher. -/
+inductive Leaf where
+  | empty | flushing | occupied (word : Nat)
+  deriving DecidableEq
+
+def tryMap (x : Leaf) (frame : Nat) : Leaf × Bool :=
+  match x with
+  | .empty => (.occupied frame, true)
+  | _ => (x, false)
+
+theorem install_empty (x : Leaf) (f : Nat) :
+    ((tryMap x f).2 = true ↔ x = .empty) ∧
+    ((tryMap x f).2 = false → (tryMap x f).1 = x) ∧
+    ∀ g, (tryMap (tryMap x f).1 g).2 = false := by
+  cases x <;> simp [tryMap]
+
 end VM.Space

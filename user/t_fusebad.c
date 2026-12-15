@@ -26,6 +26,9 @@
  * unmount done, the daemon's exit, the mount point free, and (here)
  * the frames. */
 #include <dirent.h>
+#include <pthread.h>
+#include <setjmp.h>
+#include <sys/mman.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -72,7 +75,7 @@ enum {
     L_SHORT, L_LONG, L_ROOT, L_ZERO, L_TYPE, L_SIZE, L_SIGN, L_BIGERR, L_UNIQUE, L_ERRBODY, L_SILENT, L_EIO,
     G_SHORT, G_LONG, G_TYPE, G_SILENT,
     O_SHORT, O_LONG,
-    R_MORE, R_SLEEP,
+    R_MORE, R_SLEEP, R_PROTECT, R_UNMAP, R_REPLACE, R_OTHER, R_RIVAL, R_ABORT, R_RETRY, R_EXHAUST,
     D_NAMELEN, D_ZERO, D_SLASH, D_NUL, D_CUT, D_TAIL, D_HUGE, D_MORE, D_LONGNAME,
     K_EMPTY, K_NUL,
     S_SHORT, S_LONG, S_EMPTY, S_EIO, S_ENOSYS, S_SILENT, S_FRSIZE,
@@ -81,6 +84,7 @@ enum {
 
 static int dev = -1;
 static int bad;
+static int arrived[2], resume[2];
 static char in[16384];
 static unsigned long given[128], taken[128];    /* lookups answered and forgotten, by node */
 static int forget_wrong;
@@ -236,6 +240,41 @@ static void serve(void)
         case READ: {
             struct read_in *r = (struct read_in *)arg;
             static char more[8192];
+            static uint64_t held;
+            if (bad == R_RETRY || bad == R_EXHAUST) {
+                static unsigned count;
+                if (count++ < (bad == R_RETRY ? 1u : 3u)) {
+                    char go;
+                    write(arrived[1], "!", 1);
+                    read(resume[0], &go, 1);
+                }
+                put(h->unique, 0, "hello", 5);
+                break;
+            }
+            if (bad >= R_PROTECT && bad <= R_ABORT) {
+                if (r->fh != 7 || r->offset || r->size != 4096)
+                    leave();
+                if (!held) {
+                    held = h->unique;
+                    write(arrived[1], "!", 1);
+                    if (bad == R_RIVAL)
+                        break;  /* let a second fault win */
+                    char go;
+                    read(resume[0], &go, 1);
+                    if (bad == R_ABORT)
+                        leave();
+                    if (bad == R_OTHER)
+                        put(held, 0, "hello", 5);
+                    else
+                        put(held, -EIO, NULL, 0);
+                } else if (bad == R_RIVAL) {
+                    put(h->unique, 0, "world", 5);
+                    put(held, -EIO, NULL, 0);
+                } else {
+                    put(h->unique, -EIO, NULL, 0); /* detect an extra fetch */
+                }
+                break;
+            }
             if (bad == R_SLEEP)
                 break;                  /* never answered */
             if (bad == R_MORE) {
@@ -589,6 +628,111 @@ static int many(void)
     return okc;
 }
 
+/* Barrier tests for this kernel's private fetch protocol. Linux
+ * may hold mmap_lock over a fetch or serialize faults in the page
+ * cache, so these particular interleavings are kernel-specific. */
+static sigjmp_buf escape;
+static int outcome;
+
+static void trapped(int sig)
+{
+    siglongjmp(escape, sig);
+}
+
+static void *touch(void *arg)
+{
+    int sig = sigsetjmp(escape, 1);
+    outcome = sig ? -sig : *(volatile char *)arg;
+    return NULL;
+}
+
+/* A FUSE read drops the position lock while waiting. Replace its
+ * already prepared destination with a missing private file page
+ * on each request. A failed copy must restore position before the
+ * next request. Repeated replacement must hit the retry limit. */
+static int source;
+
+static void *transfer(void *arg)
+{
+    ssize_t n = read(source, arg, 5);
+    outcome = n < 0 ? -errno : (int)n;
+    return NULL;
+}
+
+static int retry_case(int op)
+{
+    if (pipe(arrived) || pipe(resume) || start(op))
+        return 0;
+    source = open("/mnt/a/f", O_RDONLY);
+    int backing = open("/tmp/target", O_CREAT | O_RDWR, 0600);
+    ftruncate(backing, 4096);
+    char *p = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE, backing, 0);
+    pthread_t th;
+    if (source < 0 || p == MAP_FAILED || pthread_create(&th, NULL, transfer, p))
+        return 0;
+    for (int i = 0; i < (op == R_RETRY ? 1 : 3); i++) {
+        char c;
+        read(arrived[0], &c, 1);
+        mmap(p, 4096, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_PRIVATE, backing, 0);
+        write(resume[1], "!", 1);
+    }
+    pthread_join(th, NULL);
+    long pos = lseek(source, 0, SEEK_CUR);
+    int ok = op == R_RETRY ? outcome == 5 && pos == 5 && !memcmp(p, "hello", 5) :
+                             outcome == -EFAULT && pos == 0;
+    munmap(p, 4096);
+    close(source);
+    close(backing);
+    unlink("/tmp/target");
+    for (int i = 0; i < 2; i++) {
+        close(arrived[i]);
+        close(resume[i]);
+    }
+    printf("d: copy retry %d returned %d position %ld\n", op, outcome, pos);
+    return !stop() && ok;
+}
+
+static int pager_case(int op)
+{
+    if (pipe(arrived) || pipe(resume) || start(op))
+        return 0;
+    int fd = open("/mnt/a/f", O_RDONLY);
+    char *p = mmap(NULL, 4096, PROT_READ, MAP_PRIVATE, fd, 0);
+    close(fd);
+    char *other = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
+    if (p == MAP_FAILED || other == MAP_FAILED)
+        return 0;
+    *other = 1;
+    pthread_t th;
+    if (pthread_create(&th, NULL, touch, p))
+        return 0;
+    char c;
+    read(arrived[0], &c, 1);
+    int expect = -SIGSEGV;
+    switch (op) {
+    case R_PROTECT: mprotect(p, 4096, PROT_NONE); break;
+    case R_UNMAP: munmap(p, 4096); break;
+    case R_REPLACE:
+        mmap(p, 4096, PROT_READ, MAP_FIXED | MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
+        expect = 0;
+        break;
+    case R_OTHER: madvise(other, 4096, MADV_DONTNEED); expect = 'h'; break;
+    case R_RIVAL: expect = *(volatile char *)p == 'w' ? 'w' : -1; break;
+    case R_ABORT: expect = -SIGBUS; break;
+    }
+    write(resume[1], "!", 1);
+    pthread_join(th, NULL);
+    munmap(p, 4096);
+    munmap(other, 4096);
+    int daemon = stop();
+    for (int i = 0; i < 2; i++) {
+        close(arrived[i]);
+        close(resume[i]);
+    }
+    printf("d: pager case %d got %d expected %d daemon %d\n", op, outcome, expect, daemon);
+    return outcome == expect && !daemon;
+}
+
 int main(void)
 {
     int ko = open("/lib/fuse.ko", O_RDONLY | O_CLOEXEC);
@@ -621,6 +765,19 @@ int main(void)
     }
     printf("t: good: daemon %d\n", stop());
     printf("d: good: the daemon saw DESTROY: %s\n", seen_since());
+    int checks = 1;
+    if (ours) {
+        signal(SIGBUS, trapped);
+        signal(SIGSEGV, trapped);
+        for (int op = R_PROTECT; op <= R_ABORT; op++)
+            checks &= pager_case(op);
+        signal(SIGBUS, SIG_DFL);
+        signal(SIGSEGV, SIG_DFL);
+        checks &= retry_case(R_RETRY);
+        checks &= retry_case(R_EXHAUST);
+        seen_since();
+    }
+    printf("t: private fetch barriers %d\n", checks);
     long f0 = ours ? free_frames() : 0;
 
     /* INIT. */

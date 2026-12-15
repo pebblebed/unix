@@ -12,6 +12,7 @@
  * three with a checked range (syscall/dispatch.lean).
  */
 #include <stdint.h>
+#include "arch/x86_64/hal/uaccess_wrap_prims.h"
 #include "files/vfs.h"
 #include "files/rw_prims.h"
 #include "syscall/syscall.h"
@@ -21,6 +22,7 @@
 uint64_t vfs_read_user(struct file *f, uint64_t p, uint64_t n);
 uint64_t vfs_getdents_user(struct file *f, uint64_t p, uint64_t n);
 uint64_t vfs_write_user(struct file *f, uint64_t p, uint64_t n);
+uint64_t file_retry(uint64_t used, uint64_t progress, uint64_t miss);
 
 uint64_t vfs_read_user(struct file *f, uint64_t p, uint64_t n)
 {
@@ -169,7 +171,7 @@ uint64_t vfs_write_user(struct file *f, uint64_t p, uint64_t n)
             left = vfs_copy_in_stage(fr, p + i, k);
             if (left != 0) {
                 more = 0;
-                ret = file_write_fault(f, n - i);
+                ret = file_write_fault(f, n - i, i);
             } else {
                 got = file_write_stage(f, fr, k, n, &err);
                 if (err != 0) {
@@ -190,7 +192,7 @@ uint64_t vfs_write_user(struct file *f, uint64_t p, uint64_t n)
             left = vfs_copy_in_chunk(p + i, k);
             if (left != 0) {
                 more = 0;
-                ret = file_write_fault(f, n - i);
+                ret = file_write_fault(f, n - i, i);
             } else {
                 got = file_write_chunk(f, k, &err);
                 if (err != 0) {
@@ -213,4 +215,15 @@ uint64_t vfs_write_user(struct file *f, uint64_t p, uint64_t n)
     }
     ret = file_write_end(f, n, ret);
     return ret;
+}
+
+uint64_t file_retry(uint64_t used, uint64_t progress, uint64_t miss)
+{
+    uint64_t retry;
+    if (used < UACCESS_PREFAULT_RETRIES && progress == 0 && miss != 0) {
+        retry = 1;
+    } else {
+        retry = 0;
+    }
+    return retry;
 }

@@ -109,11 +109,11 @@ def alM (c : Cpu) (x : Nat) : Nat :=
 
 /-- The last put of mm `x`, before its space is taken out. -/
 def tdA (c : Cpu) (x : Nat) : Nat :=
-  (if c.l "mm" = x ∧ (((c.pc = 248 ∨ c.pc = 251) ∧ c.l "sn" = c.l "ov" ∧ c.l "ov" = 1) ∨ (c.pc = 252 ∧ c.l "ov" = 1) ∨ (255 ≤ c.pc ∧ c.pc ≤ 264)) then 1 else 0)
+  (if c.l "mm" = x ∧ (((c.pc = 248 ∨ c.pc = 251) ∧ c.l "sn" = c.l "ov" ∧ c.l "ov" = 1) ∨ (c.pc = 252 ∧ c.l "ov" = 1) ∨ (255 ≤ c.pc ∧ c.pc ≤ 256)) then 1 else 0)
 
 /-- The last put of mm `x`, after. -/
 def tdB (c : Cpu) (x : Nat) : Nat :=
-  (if c.l "mm" = x ∧ (265 ≤ c.pc ∧ c.pc ≤ 267) then 1 else 0)
+  (if c.l "mm" = x ∧ (257 ≤ c.pc ∧ c.pc ≤ 267) then 1 else 0)
 
 /-- mm_fork's free of a copy `x` that got no space. -/
 def ffM (c : Cpu) (x : Nat) : Nat :=
@@ -124,14 +124,14 @@ def heldS (c : Cpu) (x : Nat) : Nat :=
   (if c.l "S" = x ∧ ((c.pc = 13 ∧ c.l "ok" = 0) ∨ (16 ≤ c.pc ∧ c.pc ≤ 31) ∨ ((c.pc = 33 ∨ c.pc = 34) ∧ c.l "n" = 0) ∨ c.pc = 35) then 1 else 0) +
   (if c.l "S" = x ∧ ((c.pc = 91 ∧ c.l "ok" = 0) ∨ (94 ≤ c.pc ∧ c.pc ≤ 109) ∨ ((c.pc = 111 ∨ c.pc = 112) ∧ c.l "n" = 0) ∨ c.pc = 113) then 1 else 0) +
   (if c.l "ns" = x ∧ ((c.pc = 208 ∧ c.l "ok" = 0) ∨ (211 ≤ c.pc ∧ c.pc ≤ 218)) then 1 else 0) +
-  (if c.l "sp" = x ∧ c.pc = 265 then 1 else 0)
+  (if c.l "sp" = x ∧ c.pc = 257 then 1 else 0)
 
 /-- Vnode `x`'s reference in the hand. -/
 def heldV (c : Cpu) (x : Nat) : Nat :=
   (if c.l "E" = x ∧ ((9 ≤ c.pc ∧ c.pc ≤ 30) ∨ ((33 ≤ c.pc ∧ c.pc ≤ 38) ∧ c.l "n" = 0) ∨ c.pc = 39 ∨ c.pc = 40 ∨ (c.pc = 41 ∧ c.l "sn" ≠ c.l "ov") ∨ c.pc = 42 ∨ c.pc = 43 ∨ (c.pc = 44 ∧ c.l "sn" ≠ c.l "ov")) then 1 else 0) +
   (if c.l "E" = x ∧ ((87 ≤ c.pc ∧ c.pc ≤ 108) ∨ ((111 ≤ c.pc ∧ c.pc ≤ 116) ∧ c.l "n" = 0) ∨ c.pc = 117 ∨ c.pc = 118 ∨ (c.pc = 119 ∧ c.l "sn" ≠ c.l "ov") ∨ c.pc = 120 ∨ c.pc = 121 ∨ (c.pc = 122 ∧ c.l "sn" ≠ c.l "ov")) then 1 else 0) +
   (if c.l "ev" = x ∧ (c.pc = 153 ∨ (c.pc = 162 ∧ c.l "es" = c.l "eo") ∨ c.pc = 163 ∨ c.pc = 164 ∨ (c.pc = 165 ∧ c.l "sn" ≠ c.l "ov") ∨ c.pc = 166 ∨ c.pc = 167 ∨ (c.pc = 168 ∧ c.l "sn" ≠ c.l "ov")) then 1 else 0) +
-  (if c.l "ex" = x ∧ (c.pc = 216 ∨ c.pc = 256 ∨ c.pc = 257 ∨ c.pc = 258 ∨ (c.pc = 259 ∧ c.l "sn" ≠ c.l "ov") ∨ c.pc = 260 ∨ c.pc = 261 ∨ (c.pc = 262 ∧ c.l "sn" ≠ c.l "ov")) then 1 else 0)
+  (if c.l "ex" = x ∧ (c.pc = 216 ∨ c.pc = 256 ∨ c.pc = 257 ∨ c.pc = 258 ∨ c.pc = 259 ∨ c.pc = 260 ∨ (c.pc = 261 ∧ c.l "sn" ≠ c.l "ov") ∨ c.pc = 262 ∨ c.pc = 263 ∨ (c.pc = 264 ∧ c.l "sn" ≠ c.l "ov")) then 1 else 0)
 
 /-- A thread counted in group `x`. -/
 def thrT (c : Cpu) (x : Nat) : Nat :=
@@ -170,7 +170,7 @@ abbrev forkUsesE (p : Nat) : Prop := p = 214 ∨ p = 215
 
 /-- In mm_put's teardown, after `mm->exe` has been exchanged for NULL
 and before `mm->space` is taken out. -/
-abbrev putAfterEx (p : Nat) : Prop := 256 ≤ p ∧ p ≤ 264
+abbrev putAfterEx (p : Nat) : Prop := 256 ≤ p ∧ p ≤ 256
 
 /-! ## The invariant -/
 
@@ -201,9 +201,9 @@ structure LocOK (c : Cpu) : Prop where
   nZ : (c.pc = 18 ∨ c.pc = 19 ∨ c.pc = 20 ∨ c.pc = 35 ∨ c.pc = 36 ∨ (39 ≤ c.pc ∧ c.pc ≤ 45) ∨ c.pc = 96 ∨ c.pc = 97 ∨ c.pc = 98 ∨ c.pc = 113 ∨ c.pc = 114 ∨ (117 ≤ c.pc ∧ c.pc ≤ 123) ∨ c.pc = 193 ∨ c.pc = 226) → c.l "n" = 0
   cgZ : (228 ≤ c.pc ∧ c.pc ≤ 232) → c.l "cg" = 0
   dead : (c.pc = 194 ∨ c.pc = 254) → False
-  spNZ : c.pc = 265 → c.l "sp" ≠ 0
+  spNZ : c.pc = 257 → c.l "sp" ≠ 0
   eNZ : (c.pc = 8 ∨ c.pc = 9 ∨ (39 ≤ c.pc ∧ c.pc ≤ 44) ∨ c.pc = 86 ∨ c.pc = 87 ∨ (117 ≤ c.pc ∧ c.pc ≤ 122)) → c.l "E" ≠ 0
-  exNZ : (c.pc = 215 ∨ c.pc = 216 ∨ (257 ≤ c.pc ∧ c.pc ≤ 262)) → c.l "ex" ≠ 0
+  exNZ : (c.pc = 215 ∨ c.pc = 216 ∨ (259 ≤ c.pc ∧ c.pc ≤ 264)) → c.l "ex" ≠ 0
   evNZ : (c.pc = 152 ∨ c.pc = 153 ∨ (159 ≤ c.pc ∧ c.pc ≤ 168)) → c.l "ev" ≠ 0
   eoNZ : (c.pc = 161 ∨ c.pc = 162) → c.l "eo" ≠ 0
 

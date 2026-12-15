@@ -342,7 +342,7 @@ static uint64_t fault_once(struct space *S, uintptr_t va, uint64_t kind)
         return fault_untouched(S, va, e, x, kind);
     if ((x & PTE_MAPPED) == 0) {
         adaptive_release(&S->lock);
-        return SPACE_FAULT_NO;
+        return SPACE_FAULT_ABSENT;
     }
     uint64_t prot = space_prot(x);
     if (prot != SPACE_PROT_COW || !(kind & SPACE_FAULT_WRITE)) {
@@ -390,16 +390,39 @@ uint64_t space_fault(struct space *S, uintptr_t va, uint64_t kind)
     }
 }
 
-bool space_fault_in(struct space *S, uintptr_t va, uint64_t n, uint64_t kind)
+uint64_t space_fault_in(struct space *S, uintptr_t va, uint64_t n, uint64_t kind, uintptr_t *miss)
 {
-    bool all = true;
-    uintptr_t end = va + n;
-    if (end < va || end > USER_TOP)
-        return false;
-    for (uintptr_t p = va & ~(uintptr_t)(PAGE_SIZE - 1); p < end; p += PAGE_SIZE)
-        if (space_fault(S, p, kind) != SPACE_FAULT_OK)
-            all = false;
-    return all;
+    if (!n)
+        return SPACE_FAULT_OK;
+    if (va >= USER_TOP || n > USER_TOP - va)
+        return SPACE_FAULT_NO;
+    for (uintptr_t p = va & ~(uintptr_t)(PAGE_SIZE - 1); p < va + n; p += PAGE_SIZE) {
+        uint64_t r = space_fault(S, p, kind);
+        if (r != SPACE_FAULT_OK) {
+            if (miss)
+                *miss = p;
+            return r;
+        }
+    }
+    return SPACE_FAULT_OK;
+}
+
+/* Caller holds mm, excluding trim through the reservation and
+ * publication. Empty includes neither a lazy word nor a kept page.
+ * A rival keeps its mapping and the caller keeps its frame. */
+uint64_t space_try_map(struct space *S, uintptr_t va, struct frame *f, uint64_t prot)
+{
+    if (!space_reserve(S, va, 1))
+        return SPACE_FAULT_NOMEM;
+    adaptive_acquire(&S->lock);
+    pte_t *e = mmu_upte_look(S, va);
+    if (!e)
+        panic("space_try_map: lost reservation");
+    bool empty = pte_read(e) == 0;
+    if (empty)
+        pte_write(e, space_word(f, prot));
+    adaptive_release(&S->lock);
+    return empty ? SPACE_FAULT_OK : SPACE_FAULT_ABSENT;
 }
 
 /* A run of at most SPACE_RUN_MAX pages whose frames other mappings

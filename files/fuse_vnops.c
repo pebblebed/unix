@@ -33,6 +33,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "files/vfs.h"
+#include "memory_management/page_alloc/frame.h"
 #include "files/fuse.h"
 #include "files/fuse_fs.h"
 #include "files/pack_prims.h"
@@ -748,6 +749,7 @@ static uint64_t ff_readdir(struct file *f, void *buf, uint64_t n)
     uint64_t r = pos_begin(f, h);
     if (r != 0)
         return r;
+    file_save_cookie(f); /* after waiting for any earlier position owner */
     struct fuse_read_in in = { .fh = h->fh, .offset = f->pos, .size = FUSE_DIR_BUF, .flags = OPEN_FLAGS(f) };
     uint64_t rlen = 0;
     struct fuse_rdir o = { 0, f->pos, 0 };
@@ -812,7 +814,35 @@ static const struct file_ops fusefs_dir_ops = {
     .open = ff_open, .read = ff_read_dir, .readdir = ff_readdir, .lseek = ff_lseek, .release = ff_close, .fsync = ff_fsync,
 };
 
+static uint64_t ff_page_read(struct vnode *v, struct file *f, uint64_t off,
+                               struct frame *dst, struct page_info *info)
+{
+    uint8_t *buf = frame_virt(dst);
+    _Static_assert(FUSE_IO_MAX == FRAME_SIZE, "one request per page");
+    struct ffile *h = f->priv;
+    struct fuse_node *nd = fuse_node_of(v);
+    struct fuse_read_in in = { .fh = h->fh, .offset = off, .size = FRAME_SIZE, .flags = OPEN_FLAGS(f) };
+    uint64_t n = 0;
+    uint64_t r = call(nd->fs, FUSE_READ, nd->nodeid, &in, sizeof in, buf, FRAME_SIZE, &n);
+    if (r)
+        return r;
+    if (fuse_reply_read(n, FRAME_SIZE))
+        return ERR(EIO);
+    if (!n) {
+        struct fuse_rattr attr;
+        r = node_getattr(nd, &attr);
+        if (r)
+            return r;
+        if (off < attr.size)
+            return ERR(EIO);
+    }
+    memset(buf + n, 0, FRAME_SIZE - n);
+    info->valid = n;
+    return 0;
+}
+
 const struct vnode_ops fusefs_vops = {
+    .page_read = ff_page_read, .page_handle = true,
     .create = ff_create, .mkdir = ff_mkdir, .unlink = ff_unlink, .rmdir = ff_rmdir,
     .link = ff_link, .symlink = ff_symlink,
     .lookup = ff_lookup, .getattr = ff_getattr, .readlink = ff_readlink, .release = ff_release,

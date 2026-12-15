@@ -2654,10 +2654,26 @@ operation may take frame to allocate). No vm path calls into files
 cycle for now: files above vm, one direction. When a page cache
 arrives, vm asks files for a page by a call that holds no lock of
 files; PLAN.md, decision 16.
-See doc/pager-design.md for the V2.g1 audit of copies under file
-and tmpnode. proc/pager_model.lean proves an unlocked pager call
-in the model. V2.g2 must split the retry paths before enabling
-file faults. No vnode operation changes in g1.
+Private paging (PEB-1204). page_read borrows a pinned vnode, a FUSE
+open description when needed and an exclusive frame. It fills at most
+one page, zeros the suffix and reports zero valid bytes at EOF. tmpfs
+holds tmpnode over the read including sparse holes. FUSE uses a fresh
+request with the retained fh, without changing position or using the
+caller's staging buffers. Only an empty READ needs GETATTR. Errors
+leave ownership with the caller.
+
+Before a positioned transfer, tmpfs explicit offset or pipe bracket,
+prepare the checked range unlocked. A bad suffix can precede EOF or a
+short result. The scoped copy_attempt selects space-only retry and
+records the missed range. Ordinary streams have no such scope. A new
+attempt requires a copy miss and zero progress including earlier
+vectors. Release staging, leave pipe peeks unconsumed, restore the
+directory cookie and roll back the unkept read position before
+unlocking. FUSE saves the cookie after waiting for its busy mark. Retry
+at most UACCESS_PREFAULT_RETRIES times, with the file pinned,
+reacquiring the current position. The last pipe write fault takes its
+normal path. The emitted file_retry guard checks budget, progress and
+miss. The bracket and rollback are trusted.
 
 
 fs_ops
@@ -3746,7 +3762,7 @@ root (the initramfs is writable on Linux: creation, writing,
 truncation and the EROFS answers there are the one deliberate
 divergence of the file calls, syscall/ABI.md; /tmp is writable, a
 tmpfs, since w2b), mounting after boot
-with its lock, mmap of a file (a memory object, PLAN.md item 9), a
+with its lock, shared file mappings and a
 timed raw read (VTIME), process groups for the terminal's signals.
 
 A descriptor table that grows on demand (PLAN.md, c26):

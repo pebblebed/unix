@@ -391,27 +391,27 @@ theorem st254 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
     Inv (step prog s k v) := by
   mm_dead hp
 
-theorem st256 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 256) :
+theorem st258 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 258) :
     Inv (step prog s k v) := by
   mm_br hp
-
-theorem st257 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 257) :
-    Inv (step prog s k v) := by
-  mm_loc hp
 
 theorem st259 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 259) :
     Inv (step prog s k v) := by
-  mm_br hp
-
-theorem st260 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 260) :
-    Inv (step prog s k v) := by
   mm_loc hp
+
+theorem st261 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 261) :
+    Inv (step prog s k v) := by
+  mm_br hp
 
 theorem st262 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 262) :
     Inv (step prog s k v) := by
   mm_loc hp
 
-theorem st263 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 263) :
+theorem st264 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 264) :
+    Inv (step prog s k v) := by
+  mm_loc hp
+
+theorem st265 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 265) :
     Inv (step prog s k v) := by
   mm_loc hp
 

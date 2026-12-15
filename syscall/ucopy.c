@@ -74,7 +74,7 @@ uint64_t vfs_copy_in_chunk(uint64_t p, uint64_t n)
     } else {
         u = p;
         len = n;
-        left = uaccess_copy_in(ucopy_chunk(), (const void *)u, len);
+        left = uaccess_file_in(ucopy_chunk(), (const void *)u, len);
     }
     return left;
 }
@@ -90,7 +90,7 @@ uint64_t vfs_copy_out_chunk(uint64_t p, uint64_t n)
     } else {
         u = p;
         len = n;
-        left = uaccess_copy_out((void *)u, ucopy_chunk(), len);
+        left = uaccess_file_out((void *)u, ucopy_chunk(), len);
     }
     return left;
 }
@@ -231,7 +231,7 @@ uint64_t vfs_copy_in_stage(struct frame *fr, uint64_t p, uint64_t n)
     } else {
         u = p;
         len = n;
-        left = uaccess_copy_in(frame_virt(fr), (const void *)u, len);
+        left = uaccess_file_in(frame_virt(fr), (const void *)u, len);
     }
     return left;
 }

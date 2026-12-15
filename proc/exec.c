@@ -419,6 +419,10 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     }
     m->brk_start = m->brk = (L.end + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1);
     m->mmap_next = USER_MMAP_TOP;
+    if (!mm_seed(m, EXEC_STACK_BASE)) {
+        mm_put(m);
+        return ERR(ENOMEM);
+    }
     /* The point of no return: the other threads leave, the old mm
      * goes (and its space with it, unless another group shares it:
      * a vfork's parent, a CLONE_VM sibling), the frame is rewritten.

@@ -119,6 +119,8 @@ void __wrap_corelock_serve(struct corelock *l);
 void __wrap_xcall_issue(struct xcall *r, enum xcall_op op, uint64_t arg,
                         uint64_t arg2, uint64_t cpus);
 
+void lockorder_pager(void);
+
 /* The definitions, which the wrappers call. */
 void __real_adaptive_acquire(struct adaptive *l);
 void __real_adaptive_release(struct adaptive *l);

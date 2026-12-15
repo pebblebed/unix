@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mount.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
 #include <sys/syscall.h>
@@ -169,7 +170,20 @@ int main(void)
         show("lseek to the end", lseek(fd, 0, SEEK_END));
         struct stat fs;
         show("fstat", fstat(fd, &fs));
+        char *map = mmap(NULL, 8192, PROT_READ, MAP_PRIVATE, fd, 0);
         show("close", close(fd));
+        printf("t: mapped after close %d\n", map != MAP_FAILED && !memcmp(map, "file.txt", 8) && !map[8]);
+        if (map != MAP_FAILED) {
+            pid_t child = fork();
+            if (!child) {
+                (void)*(volatile char *)(map + 4096);
+                _exit(1);
+            }
+            int s;
+            printf("t: past EOF bus %d\n", waitpid(child, &s, 0) == child && WIFSIGNALED(s) &&
+                   WTERMSIG(s) == SIGBUS);
+            munmap(map, 8192);
+        }
     }
     /* statfs, fstatfs, df: go-fuse answers STATFS with zeros. */
     {

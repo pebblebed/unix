@@ -355,6 +355,7 @@
 #define SI_USER      0
 #define SEGV_MAPERR  1
 #define SEGV_ACCERR  2
+#define BUS_ADRERR   2
 
 /* execve's bounds: a path or an argument string is at most
  * EXEC_STR_MAX bytes with its NUL; argv and envp hold at most
@@ -452,6 +453,7 @@
 #define EMSGSIZE 90
 #define ECONNREFUSED 111                  /* a FUSE mount whose daemon answered INIT wrongly (files/fuse_mount.c) */
 #define EPROTO  71
+#define EOVERFLOW 75
 #define ENOTSOCK 88
 #define ENOPROTOOPT 92
 #define EPROTONOSUPPORT 93

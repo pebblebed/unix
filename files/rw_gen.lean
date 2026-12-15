@@ -33,6 +33,11 @@ def writeFn : Fn :=
     paramNames := ["f", "p", "n"], body := writeUser, retType := "uint64_t",
     retVal := some (.var "ret"), extraLocals := ["got", "err", "left"] }
 
+def retryFn : Fn :=
+  { name := "file_retry", params := "uint64_t used, uint64_t progress, uint64_t miss",
+    paramNames := ["used", "progress", "miss"], body := retryGuard, retType := "uint64_t",
+    retVal := some (.var "retry") }
+
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from files/rw.lean by `lake build rw_gen`. Do not edit.
@@ -48,6 +53,7 @@ def header : String :=
  * three with a checked range (syscall/dispatch.lean).
  */
 #include <stdint.h>
+#include \"arch/x86_64/hal/uaccess_wrap_prims.h\"
 #include \"files/vfs.h\"
 #include \"files/rw_prims.h\"
 #include \"syscall/syscall.h\"
@@ -58,4 +64,4 @@ def header : String :=
 end Files.RW
 
 def main : IO Unit :=
-  IO.print (Model.emit Files.RW.ctx Files.RW.header [Files.RW.readFn, Files.RW.getdentsFn, Files.RW.writeFn])
+  IO.print (Model.emit Files.RW.ctx Files.RW.header [Files.RW.readFn, Files.RW.getdentsFn, Files.RW.writeFn, Files.RW.retryFn])
