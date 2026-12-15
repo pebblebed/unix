@@ -678,7 +678,9 @@ chosen it is recorded here, with how it was obtained.
                  pointers read from argv or envp; the bounds the
                  dispatcher's proof carries to exec's five sites
   ELF_PHNUM_MAX  73 (proc/exec_load_prims.h), at most one frame of
-                 program headers. The unpublished mm takes at most
+                 program headers per image. Main and interpreter
+                 reuse that frame, also for the EXEC_PATH_MAX byte
+                 path. The unpublished mm takes at most
                  two insertions per PT_LOAD and one for the stack.
                  No loop over the segment's pages runs at exec.
   USER_FRAME_RESERVE 64 (vm/space.h), chosen 2026-11-16 (PLAN.md,
@@ -4484,7 +4486,18 @@ establishes is taken as an axiom by everything that runs after it.
     offsets or fail. FUSE uses a private open file and its position
     lock. Local reads take the data lock where present. elf_eh_ and
     elf_ph_ getters report fields as read, _w and _x as bits.
-    elf_ehdr_static checks the fixed header fields.
+    elf_ehdr_valid checks the fixed header fields. elf_bias gives
+    zero for ET_EXEC or the chosen page bias for ET_DYN.
+    exec_read_phdrs scans only the interpreter table just read,
+    bounding each nonempty end by subtraction before addition.
+    The reserved range starts at the bias or lowest fixed page,
+    above the main heap allowance, and ends by USER_MMAP_TOP.
+    exec_interp saves one main name range. load_one checks both
+    ends of the string after reading that range into the reused
+    header page. elf_load opens the interpreter like the main file
+    and drops its temporary hold after the second walk. Each walk
+    releases its own temporary open. Only the main file goes into
+    mm->exe. The interpreter supplies the first RIP if present.
     exec_segment converts the effective permission to PROT_READ
     with optional write or execute. It supplies private records to
     proc/sys.c's mm_image_insert for each nonempty interval, file
@@ -4500,12 +4513,14 @@ establishes is taken as an axiom by everything that runs after it.
     exec_stack_frame makes the stack's page it is given, writable,
     and keeps its frame at the index given; exec_str_size is the size
     of the string in the pack's slot, terminator counted;
-    exec_stack_put, exec_stack_random, exec_stack_word and
-    exec_stack_auxv copy the bytes their names say to the user
-    address given, through the stack's frames, and panic on an
-    address outside the stack (which exec_stack.lean proves is not
-    given); exec_stack_note and exec_stack_noted store and load one
-    slot of the build record; exec_stack_done stores rsp. The
+    exec_stack_put and exec_stack_random copy to the given
+    addresses. exec_stack_word, exec_stack_auxv and exec_stack_done
+    subtract VECTOR_SHIFT from vector addresses and rsp. This
+    trusted translation reserves seven more pairs and EXEC_STR_MAX
+    bytes for AT_EXECFN below the random bytes. Static assertions
+    check the size, alignment and worst case stack use. stack_write
+    panics outside the stack. exec_stack_note and exec_stack_noted
+    store and load one slot of the build record. The primitives
     header's static assertions are that the numbers exec_load.lean
     holds (the sizes, PAGE_SIZE, USER_TOP, the stack's base, the
     errors) are the C's.

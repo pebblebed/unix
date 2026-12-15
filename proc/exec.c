@@ -1,6 +1,6 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* exec: the thread's exec buffer the dispatcher's sites fill, the
- * static ELF loader and switch to the new image. Trusted C.
+ * ELF loader and switch to the new image. Trusted C.
  *
  * The emitted exec_elf_load checks hostile headers and requests
  * private intervals in header order. Only the initial stack has
@@ -115,7 +115,7 @@ static uint64_t image_open(const char *path, struct vnode **out)
  * and use the same open description for headers and page faults. */
 static uint64_t image_handle(struct load *L)
 {
-    struct vnode *v = L->mm->exe;
+    struct vnode *v = L->image;
     if (!v->ops->page_handle)
         return 0;
     struct kstat st;
@@ -131,7 +131,7 @@ static uint64_t image_handle(struct load *L)
 /* Read exactly n bytes at off of the image, or fail. */
 static bool image_read(struct load *L, uint64_t off, void *buf, uint64_t n)
 {
-    struct vnode *v = L->mm->exe;
+    struct vnode *v = L->image;
     if (L->handle) {
         /* This description is private until the header walk ends.
          * Faults use page_read with an explicit offset. */
@@ -155,17 +155,63 @@ static bool image_read(struct load *L, uint64_t off, void *buf, uint64_t n)
 
 uint64_t exec_image_size(struct load *L)
 {
-    return L->handle ? L->handle_size : L->mm->exe->size;
+    return L->handle ? L->handle_size : L->image->size;
 }
 
 uint64_t exec_read_ehdr(struct load *L, struct elf64_ehdr *eh)
 {
-    return image_read(L, 0, eh, sizeof *eh);
+    if (!image_read(L, 0, eh, sizeof *eh))
+        return 0;
+    if (eh->e_type == ET_EXEC)
+        L->base = 0;
+    return 1;
 }
+
+/* Match USER_BRK_MAX, private to proc/sys.c. */
+#define EXEC_HEAP_RESERVE (64ull << 20)
 
 uint64_t exec_read_phdrs(struct load *L, struct elf64_phdr *ph, uint64_t phoff, uint64_t phnum)
 {
-    return image_read(L, phoff, ph, phnum * sizeof *ph);
+    if (!image_read(L, phoff, ph, phnum * sizeof *ph))
+        return 0;
+    if (!L->interpreter)
+        return 1;
+
+    /* Size the interpreter from the very snapshot the walk uses.
+     * Reserve its full extent below the mmap cursor. For a fixed
+     * interpreter the lowest page itself becomes the cursor. */
+    uint64_t low = USER_MMAP_TOP, high = 0;
+    for (uint64_t i = 0; i < phnum; i++) {
+        if (ph[i].p_type != PT_LOAD || !ph[i].p_memsz)
+            continue;
+        uint64_t va = ph[i].p_vaddr;
+        if (va >= USER_MMAP_TOP || ph[i].p_memsz > USER_MMAP_TOP - va)
+            return 0;
+        if (va < low)
+            low = va;
+        if (va + ph[i].p_memsz > high)
+            high = va + ph[i].p_memsz;
+    }
+    if (!high)
+        return 0;
+    if (L->base) {  /* ET_DYN */
+        L->base = (USER_MMAP_TOP - high) & ~(PAGE_SIZE - 1ull);
+        low = L->base;
+    }
+    low &= ~(PAGE_SIZE - 1ull);
+    if (low < L->mm->brk_start + EXEC_HEAP_RESERVE)
+        return 0;
+    L->mm->mmap_next = low;
+    return 1;
+}
+
+uint64_t exec_interp(struct load *L, uint64_t off, uint64_t len)
+{
+    if (L->interpreter || L->interp_len)
+        return 0;
+    L->interp_off = off;
+    L->interp_len = len;
+    return 1;
 }
 
 /* No segment has resident pages yet. Each splice replaces all
@@ -178,7 +224,7 @@ uint64_t exec_segment(struct load *L, uint64_t page, uint64_t split, uint64_t st
     uint64_t flags = MAP_PRIVATE | VMA_IMAGE | VMA_MAYWRITE;
     struct vma file = {
         .va = page, .end = split, .prot = access, .flags = flags,
-        .vn = L->mm->exe, .handle = L->handle, .file_off = fo, .file_end = limit
+        .vn = L->image, .handle = L->handle, .file_off = fo, .file_end = limit
     };
     struct vma zero = {
         .va = split, .end = stop, .prot = access, .flags = flags | MAP_ANONYMOUS
@@ -196,15 +242,62 @@ void exec_load_set(struct load *L, uint64_t entry, uint64_t phdr, uint64_t end, 
     L->phent = ELF_PHDR_SIZE;
 }
 
-/* The image into L's space: the emitted walk, with its two buffers. */
-static uint64_t elf_load(struct load *L)
+#define EXEC_PIE_BASE UINT64_C(0x555555554000)
+#define ELIBBAD 80
+
+/* Both images use the same buffers, one at a time. Each surviving
+ * file mapping owns its pins even if a later header fails. */
+static uint64_t load_one(struct load *L, char *scratch)
 {
-    struct elf64_ehdr eh;
-    struct frame *pf = frame_alloc(FRAME_OWNER_EXEC);   /* ELF_PHNUM_MAX program headers: a page holds them */
-    if (pf == FRAME_NONE)
-        return ERR(ENOMEM);
-    uint64_t r = exec_elf_load(L, &eh, frame_virt(pf));
-    frame_free(pf);
+    struct elf64_ehdr eh = {0};
+    uint64_t r = image_handle(L);
+    if (r)
+        return r;
+    r = exec_elf_load(L, &eh, (void *)scratch);
+    /* An EINVAL from lookup or open remains an ordinary error. */
+    L->fatal = r == ERR(EINVAL);
+    /* The table is dead. Read the name into its page before
+     * dropping the temporary handle. */
+    if (!r && L->interp_len) {
+        if (!image_read(L, L->interp_off, scratch, L->interp_len))
+            r = ERR(EIO);
+        else if (!scratch[0] || scratch[L->interp_len - 1])
+            r = ERR(ENOEXEC);
+    }
+    if (L->interpreter && r == ERR(ENOEXEC)) {
+        if (exec_image_size(L) < sizeof eh)
+            r = ERR(EIO);
+        else if (!elf_ehdr_valid(&eh))
+            r = ERR(ELIBBAD);
+    }
+    if (L->handle)
+        file_put(L->handle);
+    return r;
+}
+
+static uint64_t elf_load(struct load *L, char *scratch)
+{
+    struct mm *m = L->mm;
+    uint64_t r = load_one(L, scratch);
+    if (r)
+        return r;
+    m->brk_start = m->brk = (L->end + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1ull);
+    m->mmap_next = USER_MMAP_TOP;
+    L->start = L->entry;
+    if (!L->interp_len)
+        return 0;
+
+    struct load ld = { .mm = m, .interpreter = true, .base = USER_MMAP_TOP };
+    r = image_open(scratch, &ld.image);
+    if (r)
+        return r;
+    r = load_one(&ld, scratch);
+    L->fatal = ld.fatal;
+    vnode_image_put(ld.image);
+    if (!r) {
+        L->at_base = ld.base;
+        L->start = ld.entry;
+    }
     return r;
 }
 
@@ -274,25 +367,48 @@ void exec_stack_random(struct stack_build *sb, uint64_t sp)
     stack_write(sb, sp, random, 16);
 }
 
+/* Keep the emitted seven-pair layout as the reference. Lower
+ * the entire vector block, leaving strings and AT_RANDOM in place.
+ * The extra space holds seven pairs and a separate exec filename. */
+#define VECTOR_SHIFT (7 * 16 + EXEC_STR_MAX)
+_Static_assert(VECTOR_SHIFT % 16 == 0 &&
+               VECTOR_SHIFT + 2 * EXEC_ARGV_MAX * EXEC_STR_MAX + 16 + 15 + 8 +
+               (EXEC_STACK_FIXED_WORDS + 2 * EXEC_ARGV_MAX) * 8 <= EXEC_STACK_PAGES * PAGE_SIZE,
+               "expanded vectors fit even with maximal strings and padding");
+
+#define AT_BASE   7
+#define AT_UID    11
+#define AT_EUID   12
+#define AT_GID    13
+#define AT_EGID   14
+#define AT_SECURE 23
+#define AT_EXECFN 31
+
 void exec_stack_word(struct stack_build *sb, uint64_t at, uint64_t w)
 {
-    stack_write(sb, at, &w, sizeof w);
+    stack_write(sb, at - VECTOR_SHIFT, &w, sizeof w);
 }
 
 void exec_stack_auxv(struct stack_build *sb, uint64_t at, uint64_t rnd)
 {
     struct load *L = sb->L;
-    uint64_t auxv[EXEC_AUXV_PAIRS][2] = {
+    uint64_t name = at + EXEC_AUXV_BYTES - EXEC_STR_MAX;
+    uint64_t auxv[][2] = {
         { AT_PHDR, L->phdr }, { AT_PHENT, L->phent }, { AT_PHNUM, L->phnum },
         { AT_PAGESZ, PAGE_SIZE }, { AT_ENTRY, L->entry }, { AT_RANDOM, rnd },
+        { AT_BASE, L->at_base }, { AT_UID, 0 }, { AT_EUID, 0 },
+        { AT_GID, 0 }, { AT_EGID, 0 }, { AT_SECURE, 0 }, { AT_EXECFN, name },
         { AT_NULL, 0 },
     };
-    stack_write(sb, at, auxv, sizeof auxv);
+    _Static_assert(sizeof auxv + EXEC_STR_MAX == EXEC_AUXV_BYTES + VECTOR_SHIFT,
+                   "expanded auxv size");
+    stack_write(sb, at - VECTOR_SHIFT, auxv, sizeof auxv);
+    stack_write(sb, name, buf()->path, strlen(buf()->path) + 1);
 }
 
 void exec_stack_done(struct stack_build *sb, uint64_t sp)
 {
-    sb->rsp = sp;
+    sb->rsp = sp - VECTOR_SHIFT;
 }
 
 static uint64_t build_stack(struct load *L, struct exec_buf *b, uint64_t argc, uint64_t envc, uint64_t *rsp)
@@ -331,16 +447,15 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
         vnode_image_put(img);
         return ERR(ENOMEM);
     }
-    struct load L = { .mm = m };
-    r = image_handle(&L);
-    if (r) {
+    struct load L = { .mm = m, .image = img, .base = EXEC_PIE_BASE };
+    struct frame *pf = frame_alloc(FRAME_OWNER_EXEC);
+    if (pf == FRAME_NONE) {
         mm_put(m);
-        return r;
+        return ERR(ENOMEM);
     }
-    r = elf_load(&L);
-    if (L.handle)
-        file_put(L.handle);     /* surviving file VMAs own their pins */
-    if (r == ERR(EINVAL)) {
+    r = elf_load(&L, frame_virt(pf));
+    frame_free(pf);
+    if (L.fatal) {
         /* Linux discovers impossible placements past de_thread. */
         mm_put(m);
         if (!proc_exec_sole_thread(p))
@@ -360,8 +475,6 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
         mm_put(m);
         return r;
     }
-    m->brk_start = m->brk = (L.end + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1);
-    m->mmap_next = USER_MMAP_TOP;
     /* The point of no return: the other threads leave, the old mm
      * goes (and its space with it, unless another group shares it:
      * a vfork's parent, a CLONE_VM sibling), the frame is rewritten.
@@ -396,7 +509,7 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     fdtable_close_exec(p->files);                    /* the descriptors marked close-on-exec go */
     fpu_area_init(t->fpu);                           /* the image starts with the reset state */
     memset(f, 0, sizeof *f);
-    f->rip = L.entry;
+    f->rip = L.start;
     f->rsp = rsp;
     f->cs = USER_CS;
     f->ss = USER_SS;

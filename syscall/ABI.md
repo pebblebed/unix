@@ -674,8 +674,27 @@ bodies):
                        without one); at most EXEC_ARGV_MAX pointers
                        per vector,
                        EXEC_STR_MAX bytes per string, else E2BIG;
-                       static ET_EXEC only, ENOEXEC otherwise; a
-                       writable and executable segment is refused.
+                       ET_EXEC or ET_DYN, static or with one
+                       PT_INTERP. The interpreter needs the same
+                       permissions and writer exclusion at open.
+                       Its file mappings retain ordinary pins.
+                       A name needs 2 to 4096 bytes including
+                       the final NUL. ENOEXEC for bad length,
+                       empty or unterminated name, EIO for a
+                       short read, ELIBBAD for bad ELF magic.
+                       Punix refuses duplicate and nested names
+                       with ENOEXEC. Linux 6.12 uses only the
+                       first name and ignores nested names.
+                       ET_DYN mains use a fixed bias. The heap
+                       follows the main image. The interpreter
+                       sits above the heap limit and ordinary
+                       mmap area. It starts at its own entry.
+                       AT_BASE gives its bias or zero. AT_ENTRY,
+                       AT_PHDR, AT_PHENT and AT_PHNUM describe
+                       the main program. Also supplied are
+                       AT_PAGESZ, AT_RANDOM, AT_EXECFN, AT_SECURE
+                       and real and effective user and group IDs.
+                       Writable executable segments are refused.
                        Private PT_LOAD mappings replace whole pages
                        in header order. They are readable, with
                        write or execute from p_flags. The first page

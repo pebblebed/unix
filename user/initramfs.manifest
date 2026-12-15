@@ -15,6 +15,13 @@ file bin/t_job 755 user/bin/t_job.elf
 file bin/t_poll 755 user/bin/t_poll.elf
 file bin/t_fault 755 user/bin/t_fault.elf
 file bin/t_cow 755 user/bin/t_cow.elf
+dir  lib 755
+file lib/ld-musl-x86_64.so.1 755 user/bin/libc.so
+file lib/libanswer.so 755 user/bin/libanswer.so
+file bin/dynpie 755 user/bin/dynpie
+file bin/dynfixed 755 user/bin/dynfixed
+file bin/staticpie 755 user/bin/staticpie
+file bin/t_dynexec 755 user/bin/t_dynexec.elf
 file bin/t_exec 755 user/bin/t_exec.elf
 file bin/t_sigret 755 user/bin/t_sigret.elf
 file bin/t_region 755 user/bin/t_region.elf

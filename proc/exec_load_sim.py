@@ -112,9 +112,14 @@ def site(pc, l):
         need(1 <= g('phnum') <= 73, 'more program headers than the buffer holds, or none', pc, l)
         need(g('phoff') + 56 * g('phnum') <= g('len'), 'the program headers are read past the file', pc, l)
         return 'phdrs'
-    if 32 <= pc <= 39:
+    if 34 <= pc <= 41:
         need(g('i') < g('phnum') <= 73, 'a program header that was not read', pc, l); return 'field'
-    if pc == 87:
+    if pc == 113:
+        need(2 <= g('pfsz') <= PAGE and g('poff') + g('pfsz') <= g('len'),
+             'invalid interpreter range', pc, l)
+        return 'interp'
+    if pc == 91:
+        need(g('pva') == g('base') + g('raw_va'), 'wrong segment bias', pc, l)
         end = g('pva') + g('pmsz')
         up = lambda x: (x + PAGE - 1) // PAGE * PAGE
         split = up(g('pva') + g('pfsz')) if g('pfsz') else p0
@@ -127,10 +132,11 @@ def site(pc, l):
         limit = g('poff') + g('pfsz') if clip else W - 1
         need(g('limit') == limit, 'wrong tail limit', pc, l)
         return 'bss' if not g('pfsz') else 'clip' if clip else 'file'
-    if pc == 103:
+    if pc == 129:
+        need(g('entry') == g('base') + g('raw_entry'), 'wrong entry bias', pc, l)
         need(g('entry') < TOP, 'an entry outside the user half', pc, l)
         need(g('end') <= SB and g('phdr') < SB and 1 <= g('phnum') <= 73, 'the result', pc, l)
-        return 'set'
+        return 'dyn' if g('base') else 'set'
     return None
 
 def hostile(rng, l, bound):
@@ -171,20 +177,26 @@ def run_image(rng, stats, friendly):
                 if x == 'len': v = rng.randrange(64, 1 << 20)
                 if x == 'phnum': v = rng.randrange(0, 5)
                 if x == 'phoff': v = 64
-                if x == 'ptype': v = 1 if rng.random() < 0.8 else rng.randrange(0, 8)
+                if x == 'base' and rng.random() < 0.9:
+                    v = rng.choice((0, 0x555555554000, SB - 256 * PAGE))
+                if x == 'ptype': v = rng.choice((1, 1, 1, 3, v))
                 if x == 'pw': v = rng.randrange(2)
                 if x == 'px': v = 0 if l.get('pw') == 1 and rng.random() < 0.9 else rng.randrange(2)
                 if x == 'poff': v = rng.randrange(0, l['len'] + 1) if rng.random() < 0.9 else v
-                if x == 'pva':
+                if x == 'pva' and rng.random() < 0.95:
                     v = rng.choice((0x400000, SB - 5 * PAGE, MIN)) + rng.randrange(0, 3) * PAGE
                     v += l['poff'] % PAGE if rng.random() < 0.9 else rng.randrange(PAGE)
                 if x == 'pfsz':
                     v = rng.randrange(0, max(1, min(l['len'] - min(l['len'], l['poff']), 5 * PAGE) + 1))
                     if rng.random() < 0.15: v += rng.randrange(0, 3 * PAGE)     # file bytes past the file's end
                 if x == 'pmsz': v = l['pfsz'] + rng.choice((0, 0, 1, PAGE, 3 * PAGE + 7))
-                if x == 'entry': v = 0x401000
+                if x == 'entry' and rng.random() < 0.95: v = 0x401000
+                if x == 'pfsz' and l['ptype'] == 3:
+                    v = rng.choice((0, 1, 2, 27, PAGE, PAGE + 1, v, W - 1))
                 v %= b
             need(v < b, 'choose', pc, l)
+            if x in ('entry', 'pva'):
+                l['raw_' + ('va' if x == 'pva' else x)] = v
             l[x] = v; pc += 1
         elif op == '.br':
             pc = pc + 1 if cond(l, ins[1], pc) else ins[2]
@@ -201,7 +213,7 @@ def run_image(rng, stats, friendly):
 def main():
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 200000
     rng = random.Random(1)
-    stats = dict(ehdr=0, phdrs=0, field=0, file=0, clip=0, bss=0, set=0)
+    stats = dict(ehdr=0, phdrs=0, field=0, file=0, clip=0, bss=0, set=0, dyn=0, interp=0)
     res = {}
     try:
         for i in range(n):
@@ -209,9 +221,9 @@ def main():
             res[r] = res.get(r, 0) + 1
     except Bad as e:
         print('FAIL image %d: %s' % (i, e)); sys.exit(1)
-    names = {0: 'loaded', W - 8: 'ENOEXEC', W - 12: 'ENOMEM', W - 22: 'EINVAL'}
+    names = {0: 'loaded', W - 5: 'EIO', W - 8: 'ENOEXEC', W - 12: 'ENOMEM', W - 22: 'EINVAL'}
     print('%d images: %s; sites %s' % (n, {names.get(k, k): v for k, v in res.items()}, stats))
-    if min(stats.values()) == 0 or len(res) < 4:
+    if min(stats.values()) == 0 or len(res) < 5:
         print('FAIL: a site or an outcome was never reached'); sys.exit(1)
     print('ok')
 

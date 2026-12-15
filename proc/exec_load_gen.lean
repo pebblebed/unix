@@ -28,7 +28,7 @@ def loadFn : Fn :=
     paramNames := ["L", "eh", "ph"], body := elfLoad, retType := "uint64_t",
     retVal := some (.var "r"),
     extraLocals := ["len", "ok", "phoff", "phnum", "entry", "ptype", "pw", "px", "poff", "pva",
-                    "pfsz", "pmsz"] }
+                    "pfsz", "pmsz", "base"] }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
@@ -36,8 +36,9 @@ def header : String :=
  * Do not edit. The Lean file holds the loader's walk of an image, the
  * proofs that for every image no arithmetic wraps (no_wrap), every
  * header read stays in bounds (ehdr_within, phdrs_within,
- * field_index) and every segment request describes its intervals,
- * offset and clipping (segment_interval, byte_source, clipped_tail).
+ * field_index, interp_within) and each segment request describes its
+ * intervals, offset and clipping (segment_interval, byte_source,
+ * clipped_tail).
  * proc/exec_load_prims.h (proc/exec.c).
  */
 #include <stdint.h>

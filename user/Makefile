@@ -1,4 +1,4 @@
-# The boot exercise's user programs: static Linux x86-64 ELF
+# The boot exercise's user programs: Linux x86-64 ELF
 # executables, freestanding, built with the kernel's clang and ld.lld
 # and carried by the initramfs (initramfs.manifest, tools/mkinitrd.py). The baseline x86-64
 # instruction set (SSE2, no AVX): the kernel keeps the x87, SSE and
@@ -13,9 +13,11 @@ UCFLAGS := --target=x86_64-unknown-linux-elf -std=c11 -ffreestanding -fno-builti
 UASFLAGS := --target=x86_64-unknown-linux-elf -c -g
 
 GO_PROGS := bin/t_gohello.elf bin/t_gotimers.elf
-PROGS := bin/init.elf bin/hello.elf bin/t_abi.elf bin/t_musl.elf bin/t_thread.elf bin/t_file.elf bin/t_tty.elf bin/t_job.elf bin/t_poll.elf bin/t_fault.elf bin/t_cow.elf bin/t_exec.elf bin/t_sigret.elf bin/t_region.elf bin/t_link.elf bin/t_mmap.elf bin/t_mmapfile.elf bin/t_bss.elf bin/t_bssexec.elf bin/t_cap.elf bin/t_eventfd.elf bin/t_epoll.elf bin/t_random.elf bin/t_grow.elf bin/t_net.elf bin/t_bigro.elf bin/t_bigroexec.elf bin/t_bigmem.elf bin/t_frames.elf bin/t_wait.elf bin/t_fusedev.elf bin/t_fusemount.elf bin/t_fusehello.elf bin/t_fusebad.elf bin/t_fusewrite.elf bin/t_fusesetattr.elf bin/t_fusedir.elf bin/t_fusehold.elf bin/t_oom.elf bin/t_range.elf bin/t_unix.elf bin/t_unixname.elf bin/t_storm.elf bin/t_hold.elf bin/t_anon.elf bin/t_anonmem.elf bin/t_dontneed.elf bin/t_touch.elf bin/t_fixed.elf bin/t_initsig.elf bin/t_netsock.elf $(GO_PROGS) bin/t_procfs.elf bin/t_tmpfs.elf bin/t_tmpstress.elf bin/t_rdfault.elf bin/t_trim.elf bin/t_tmpmount.elf bin/t_exitwait.elf bin/t_orphanwait.elf bin/t_clonetid.elf bin/t_tmplink.elf bin/t_tmprename.elf bin/t_getcwd.elf bin/t_vmshare.elf bin/t_execrace.elf bin/t_execimg.elf bin/t_demandexec.elf bin/t_udp.elf bin/t_resolv.elf bin/t_requeue.elf bin/t_spread_c.elf bin/t_slice_c.elf
+PROGS := bin/init.elf bin/hello.elf bin/t_abi.elf bin/t_musl.elf bin/t_thread.elf bin/t_file.elf bin/t_tty.elf bin/t_job.elf bin/t_poll.elf bin/t_fault.elf bin/t_cow.elf bin/t_exec.elf bin/t_sigret.elf bin/t_region.elf bin/t_link.elf bin/t_mmap.elf bin/t_mmapfile.elf bin/t_bss.elf bin/t_bssexec.elf bin/t_cap.elf bin/t_eventfd.elf bin/t_epoll.elf bin/t_random.elf bin/t_grow.elf bin/t_net.elf bin/t_bigro.elf bin/t_bigroexec.elf bin/t_bigmem.elf bin/t_frames.elf bin/t_wait.elf bin/t_fusedev.elf bin/t_fusemount.elf bin/t_fusehello.elf bin/t_fusebad.elf bin/t_fusewrite.elf bin/t_fusesetattr.elf bin/t_fusedir.elf bin/t_fusehold.elf bin/t_oom.elf bin/t_range.elf bin/t_unix.elf bin/t_unixname.elf bin/t_storm.elf bin/t_hold.elf bin/t_anon.elf bin/t_anonmem.elf bin/t_dontneed.elf bin/t_touch.elf bin/t_fixed.elf bin/t_initsig.elf bin/t_netsock.elf $(GO_PROGS) bin/t_procfs.elf bin/t_tmpfs.elf bin/t_tmpstress.elf bin/t_rdfault.elf bin/t_trim.elf bin/t_tmpmount.elf bin/t_exitwait.elf bin/t_orphanwait.elf bin/t_clonetid.elf bin/t_tmplink.elf bin/t_tmprename.elf bin/t_getcwd.elf bin/t_vmshare.elf bin/t_execrace.elf bin/t_execimg.elf bin/t_demandexec.elf bin/t_dynexec.elf bin/t_udp.elf bin/t_resolv.elf bin/t_requeue.elf bin/t_spread_c.elf bin/t_slice_c.elf
 
-all: $(PROGS) bin/gohello.elf bin/x/ok
+DYN_PROGS := bin/libc.so bin/libanswer.so bin/dynpie bin/dynfixed bin/staticpie
+
+all: $(DYN_PROGS) $(PROGS) bin/gohello.elf bin/x/ok
 
 # The hostile images of the exec test (t_exec.c): tools/mkhostile.py's
 # table applied to hello.elf, and its check that the manifest lists
@@ -23,7 +25,7 @@ all: $(PROGS) bin/gohello.elf bin/x/ok
 bin/x/ok: bin/hello.elf $(ROOT)/tools/mkhostile.py initramfs.manifest
 	python3 -I $(ROOT)/tools/mkhostile.py bin/hello.elf bin/x initramfs.manifest
 
-# t_musl, t_thread, t_file, t_tty, t_job, t_poll, t_fault, t_cow, t_exec, t_sigret, t_region, t_link, t_mmap, t_bss, t_bssexec, t_cap, t_random, t_eventfd, t_epoll, t_grow, t_net, t_bigro, t_bigroexec, t_bigmem, t_wait, t_fusedev, t_fusemount, t_fusehello, t_fusebad, t_fusewrite, t_fusesetattr, t_fusedir, t_fusehold, t_oom, t_range, t_unix, t_unixname, t_storm, t_hold, t_anon, t_anonmem, t_dontneed, t_touch, t_fixed, t_initsig, t_netsock, t_tmpfs, t_tmpstress, t_rdfault, t_trim, t_tmpmount, t_tmplink, t_tmprename, t_getcwd, t_vmshare, t_execrace, t_execimg, t_demandexec, t_udp, t_resolv (the netd judge's, test/netd), t_requeue (the requeue stress, not in the gate), t_spread_c (placement at creation, sp2) and t_slice_c (a slice's end, the boot harness's) are hosted C against musl (tools/musl-build.sh;
+# t_musl, t_thread, t_file, t_tty, t_job, t_poll, t_fault, t_cow, t_exec, t_sigret, t_region, t_link, t_mmap, t_bss, t_bssexec, t_cap, t_random, t_eventfd, t_epoll, t_grow, t_net, t_bigro, t_bigroexec, t_bigmem, t_wait, t_fusedev, t_fusemount, t_fusehello, t_fusebad, t_fusewrite, t_fusesetattr, t_fusedir, t_fusehold, t_oom, t_range, t_unix, t_unixname, t_storm, t_hold, t_anon, t_anonmem, t_dontneed, t_touch, t_fixed, t_initsig, t_netsock, t_tmpfs, t_tmpstress, t_rdfault, t_trim, t_tmpmount, t_tmplink, t_tmprename, t_getcwd, t_vmshare, t_execrace, t_execimg, t_demandexec, t_dynexec, t_udp, t_resolv (the netd judge's, test/netd), t_requeue (the requeue stress, not in the gate), t_spread_c (placement at creation, sp2) and t_slice_c (a slice's end, the boot harness's) are hosted C against musl (tools/musl-build.sh;
 # syscall/ABI.md). The binaries are not checked in: where the musl
 # prefix is absent it is built first (about ten seconds, from the
 # release file of musl 1.2.5 in third_party/).
@@ -37,10 +39,10 @@ $(MUSL)/lib/libc.a:
 
 t_storm.o t_tmpstress.o t_fusesetattr.o: warm_image.h
 
-t_musl.o t_thread.o t_file.o t_tty.o t_job.o t_poll.o t_fault.o t_cow.o t_exec.o t_sigret.o t_region.o t_link.o t_mmap.o t_mmapfile.o t_bss.o t_bssexec.o t_cap.o t_eventfd.o t_epoll.o t_random.o t_grow.o t_net.o t_bigro.o t_bigroexec.o t_bigmem.o t_frames.o t_wait.o t_fusedev.o t_fusemount.o t_fusehello.o t_fusebad.o t_fusewrite.o t_fusesetattr.o t_fusedir.o t_fusehold.o t_oom.o t_range.o t_unix.o t_unixname.o t_storm.o t_hold.o t_anon.o t_anonmem.o t_dontneed.o t_touch.o t_fixed.o t_initsig.o t_netsock.o t_procfs.o t_tmpfs.o t_tmpstress.o t_rdfault.o t_trim.o t_tmpmount.o t_exitwait.o t_orphanwait.o t_clonetid.o t_tmplink.o t_tmprename.o t_getcwd.o t_vmshare.o t_execrace.o t_execimg.o t_demandexec.o t_udp.o t_resolv.o t_requeue.o t_spread_c.o t_slice_c.o: %.o: %.c $(MUSL)/lib/libc.a
+t_musl.o t_thread.o t_file.o t_tty.o t_job.o t_poll.o t_fault.o t_cow.o t_exec.o t_sigret.o t_region.o t_link.o t_mmap.o t_mmapfile.o t_bss.o t_bssexec.o t_cap.o t_eventfd.o t_epoll.o t_random.o t_grow.o t_net.o t_bigro.o t_bigroexec.o t_bigmem.o t_frames.o t_wait.o t_fusedev.o t_fusemount.o t_fusehello.o t_fusebad.o t_fusewrite.o t_fusesetattr.o t_fusedir.o t_fusehold.o t_oom.o t_range.o t_unix.o t_unixname.o t_storm.o t_hold.o t_anon.o t_anonmem.o t_dontneed.o t_touch.o t_fixed.o t_initsig.o t_netsock.o t_procfs.o t_tmpfs.o t_tmpstress.o t_rdfault.o t_trim.o t_tmpmount.o t_exitwait.o t_orphanwait.o t_clonetid.o t_tmplink.o t_tmprename.o t_getcwd.o t_vmshare.o t_execrace.o t_execimg.o t_demandexec.o t_dynexec.o t_udp.o t_resolv.o t_requeue.o t_spread_c.o t_slice_c.o: %.o: %.c $(MUSL)/lib/libc.a
 	$(CC) $(MCFLAGS) -c $< -o $@
 
-bin/t_musl.elf bin/t_thread.elf bin/t_file.elf bin/t_tty.elf bin/t_job.elf bin/t_poll.elf bin/t_fault.elf bin/t_cow.elf bin/t_exec.elf bin/t_sigret.elf bin/t_region.elf bin/t_link.elf bin/t_mmap.elf bin/t_mmapfile.elf bin/t_bss.elf bin/t_bssexec.elf bin/t_cap.elf bin/t_eventfd.elf bin/t_epoll.elf bin/t_random.elf bin/t_grow.elf bin/t_net.elf bin/t_bigro.elf bin/t_bigroexec.elf bin/t_bigmem.elf bin/t_frames.elf bin/t_wait.elf bin/t_fusedev.elf bin/t_fusemount.elf bin/t_fusehello.elf bin/t_fusebad.elf bin/t_fusewrite.elf bin/t_fusesetattr.elf bin/t_fusedir.elf bin/t_fusehold.elf bin/t_oom.elf bin/t_range.elf bin/t_unix.elf bin/t_unixname.elf bin/t_storm.elf bin/t_hold.elf bin/t_anon.elf bin/t_anonmem.elf bin/t_dontneed.elf bin/t_touch.elf bin/t_fixed.elf bin/t_initsig.elf bin/t_netsock.elf bin/t_procfs.elf bin/t_tmpfs.elf bin/t_tmpstress.elf bin/t_rdfault.elf bin/t_trim.elf bin/t_tmpmount.elf bin/t_exitwait.elf bin/t_orphanwait.elf bin/t_clonetid.elf bin/t_tmplink.elf bin/t_tmprename.elf bin/t_getcwd.elf bin/t_vmshare.elf bin/t_execrace.elf bin/t_execimg.elf bin/t_demandexec.elf bin/t_udp.elf bin/t_resolv.elf bin/t_requeue.elf bin/t_spread_c.elf bin/t_slice_c.elf: bin/%.elf: %.o
+bin/t_musl.elf bin/t_thread.elf bin/t_file.elf bin/t_tty.elf bin/t_job.elf bin/t_poll.elf bin/t_fault.elf bin/t_cow.elf bin/t_exec.elf bin/t_sigret.elf bin/t_region.elf bin/t_link.elf bin/t_mmap.elf bin/t_mmapfile.elf bin/t_bss.elf bin/t_bssexec.elf bin/t_cap.elf bin/t_eventfd.elf bin/t_epoll.elf bin/t_random.elf bin/t_grow.elf bin/t_net.elf bin/t_bigro.elf bin/t_bigroexec.elf bin/t_bigmem.elf bin/t_frames.elf bin/t_wait.elf bin/t_fusedev.elf bin/t_fusemount.elf bin/t_fusehello.elf bin/t_fusebad.elf bin/t_fusewrite.elf bin/t_fusesetattr.elf bin/t_fusedir.elf bin/t_fusehold.elf bin/t_oom.elf bin/t_range.elf bin/t_unix.elf bin/t_unixname.elf bin/t_storm.elf bin/t_hold.elf bin/t_anon.elf bin/t_anonmem.elf bin/t_dontneed.elf bin/t_touch.elf bin/t_fixed.elf bin/t_initsig.elf bin/t_netsock.elf bin/t_procfs.elf bin/t_tmpfs.elf bin/t_tmpstress.elf bin/t_rdfault.elf bin/t_trim.elf bin/t_tmpmount.elf bin/t_exitwait.elf bin/t_orphanwait.elf bin/t_clonetid.elf bin/t_tmplink.elf bin/t_tmprename.elf bin/t_getcwd.elf bin/t_vmshare.elf bin/t_execrace.elf bin/t_execimg.elf bin/t_demandexec.elf bin/t_dynexec.elf bin/t_udp.elf bin/t_resolv.elf bin/t_requeue.elf bin/t_spread_c.elf bin/t_slice_c.elf: bin/%.elf: %.o
 	@mkdir -p bin
 	$(LD) -static -z separate-code -o $@ $(MUSL)/lib/crt1.o $(MUSL)/lib/crti.o $< \
 	    $(MUSL)/lib/libc.a $(MUSL)/lib/crtn.o
@@ -86,7 +88,36 @@ bin/gohello.elf: fuse/go/gohello/main.go fuse/go/go.mod fuse/go/go.sum Makefile
 	cd fuse/go && $(GO_ENV) $(GO) build -trimpath -buildvcs=false -o ../../$@ ./gohello
 
 clean:
-	rm -f *.o $(PROGS) bin/gohello.elf
-	rm -rf bin/x
+	rm -f *.o $(DYN_PROGS) $(PROGS) bin/gohello.elf
+	rm -rf bin/x bin/musl-1.2.5
 
 .PHONY: all clean
+
+# The interpreter is musl's shared libc. Build the pinned release
+# privately so the static prefix and host /lib remain untouched.
+bin/libc.so: ../third_party/musl-1.2.5.tar.gz Makefile
+	@mkdir -p bin
+	python3 -c 'import hashlib; assert hashlib.sha256(open("$<","rb").read()).hexdigest() == "a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4"'
+	cd bin && tar xzf ../$<
+	cd bin/musl-1.2.5 && CC="$(CC) --target=x86_64-linux-musl" \
+	    CFLAGS=-O2 LDFLAGS="-fuse-ld=$(LD)" ./configure --target=x86_64-linux-musl
+	$(MAKE) -C bin/musl-1.2.5 lib/libc.so
+	cp bin/musl-1.2.5/lib/libc.so $@
+	rm -rf bin/musl-1.2.5
+
+answer.o dynprobe.o staticprobe.o: t_dynexec.c $(MUSL)/lib/libc.a
+	$(CC) $(MCFLAGS) -fPIC -D$(basename $@) -c $< -o $@
+
+bin/libanswer.so: answer.o
+	@mkdir -p bin
+	$(LD) -shared -soname libanswer.so -o $@ $<
+
+bin/dynpie bin/dynfixed: dynprobe.o bin/libanswer.so bin/libc.so
+	$(LD) $(if $(filter bin/dynpie,$@),-pie) -o $@ \
+	    --dynamic-linker /lib/ld-musl-x86_64.so.1 \
+	    $(MUSL)/lib/Scrt1.o $(MUSL)/lib/crti.o $< -Lbin -lanswer -lc $(MUSL)/lib/crtn.o
+
+bin/staticpie: staticprobe.o
+	@mkdir -p bin
+	$(LD) -static -pie --no-dynamic-linker -o $@ $(MUSL)/lib/rcrt1.o \
+	    $(MUSL)/lib/crti.o $< $(MUSL)/lib/libc.a $(MUSL)/lib/crtn.o

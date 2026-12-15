@@ -329,14 +329,22 @@ theorem exec_phdrs_within (n : Nat) {s : Sys n}
 open Model Proc.ExecLoad in
 theorem exec_field_index (n : Nat) {s : Sys n}
     (h : Reach prog (init n) s) (c : Fin n)
-    (hs : 32 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 39) :
+    (hs : 34 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 41) :
     (s.cpu c).l "i" < (s.cpu c).l "phnum" ∧ (s.cpu c).l "phnum" ≤ 73 :=
   Proc.ExecLoad.field_index n h c hs
 
 open Model Proc.ExecLoad in
+theorem exec_interp_within (n : Nat) {s : Sys n}
+    (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = 113) :
+    let l := (s.cpu c).l
+    2 ≤ l "pfsz" ∧ l "pfsz" ≤ 4096 ∧ l "poff" + l "pfsz" ≤ l "len" :=
+  Proc.ExecLoad.interp_within n h c hs
+
+open Model Proc.ExecLoad in
 theorem exec_segment_interval (n : Nat) {s : Sys n}
     (h : Reach prog (init n) s) (c : Fin n)
-    (hs : (s.cpu c).pc = 87) :
+    (hs : (s.cpu c).pc = 91) :
     let l := (s.cpu c).l
     65536 ≤ l "page" ∧ l "page" = l "pva" - l "pva" % 4096 ∧
     l "page" % 4096 = 0 ∧ l "split" % 4096 = 0 ∧ l "stop" % 4096 = 0 ∧
@@ -353,7 +361,7 @@ theorem exec_segment_interval (n : Nat) {s : Sys n}
 open Model Proc.ExecLoad in
 theorem exec_byte_source (n : Nat) {s : Sys n}
     (h : Reach prog (init n) s) (c : Fin n)
-    (hs : (s.cpu c).pc = 87) (x : Nat)
+    (hs : (s.cpu c).pc = 91) (x : Nat)
     (lo : (s.cpu c).l "page" ≤ x) (hi : x < (s.cpu c).l "split") :
     let l := (s.cpu c).l
     l "fo" % 4096 = 0 ∧ l "fo" + (x - l "page") < 18446744073709551616 ∧
@@ -363,7 +371,7 @@ theorem exec_byte_source (n : Nat) {s : Sys n}
 open Model Proc.ExecLoad in
 theorem exec_clipped_tail (n : Nat) {s : Sys n}
     (h : Reach prog (init n) s) (c : Fin n)
-    (hs : (s.cpu c).pc = 87) (x : Nat)
+    (hs : (s.cpu c).pc = 91) (x : Nat)
     (lo : (s.cpu c).l "page" ≤ x) (hi : x < (s.cpu c).l "split") :
     let l := (s.cpu c).l
     l "fo" + (x - l "page") < l "limit" ↔
@@ -373,7 +381,7 @@ theorem exec_clipped_tail (n : Nat) {s : Sys n}
 open Model Proc.ExecLoad in
 theorem exec_set_result (n : Nat) {s : Sys n}
     (h : Reach prog (init n) s) (c : Fin n)
-    (hs : (s.cpu c).pc = 103) :
+    (hs : (s.cpu c).pc = 129) :
     (s.cpu c).l "entry" < 140737488355328 ∧
     (s.cpu c).l "end" ≤ 140737488285696 ∧
     (s.cpu c).l "phdr" < 140737488285696 ∧
@@ -489,7 +497,7 @@ def memorySafety : Row where
     ``Files.TmpfsPages.capacity, ``Files.TmpfsPages.capacity_tso, ``Files.TmpfsPages.resize_reachable,
     ``Files.TmpfsPages.statfs_bounds,
     ``Proc.ExecLoad.ehdr_within, ``Proc.ExecLoad.phdrs_within,
-    ``Proc.ExecLoad.field_index, ``Proc.ExecLoad.no_wrap,
+    ``Proc.ExecLoad.field_index, ``Proc.ExecLoad.interp_within, ``Proc.ExecLoad.no_wrap,
     ``Proc.ExecLoad.segment_interval, ``Proc.ExecLoad.byte_source,
     ``Proc.ExecLoad.clipped_tail, ``Proc.ExecLoad.set_result,
     ``Proc.Mm.exec_abort,
@@ -510,7 +518,7 @@ def memorySafety : Row where
     "a vnode inside a call: calls_vn.lean's prog (sys_stat, sys_faccessat, sys_readlinkat, sys_chdir, sys_openat and sys_getcwd as emitted, resolve and start_dir inside them, made with the test's hands empty; vnode.c's functions, vfs_lookup and vfs_path_of given vnode.lean's test's own operations, fd_file, fd_install, fscontext_set_cwd and fscontext_cwd bodies in that test's vocabulary (descriptors and contexts are the counts fext and ext there), the tests and the uses any answer; with a round of vnode.lean's test), any n CPUs, SC, and x86-TSO as stated (the only plain stores are sys_getcwd's two to the caller's word len, which no instruction reads: model/Erase.lean's ReachT_dead)",
     "a tmpfs's names: tmpfs_dir.lean's prog (lookup, insert, remove, the next record below a cookie, root, parent and orphan as emitted, over the adaptive lock's specification, and a test that calls them with any name and any node), any n CPUs, SC and x86-TSO, NV := 3 nodes, NE := 3 records, NN := 2 names; a name and a directory's parent word each hold a reference to their node, so a node is released only when no name, parent word or other holder references it; the kernel's mkdir, rmdir and final release call the directory paths (w2d)",
     "a tmpfs file's frames: tmpfs_pages.lean's prog (find, make, detach, zero, cut, free and resize as emitted, each node's lock by its specification, and a test over any node and any page), any n CPUs, SC and x86-TSO, NF := 4 frames, NN := 2 nodes, TMPFS_SLOTS symbolic; a frame is in at most one slot, root word or hand, and a freed index leaves none of its frames in a slot. Used, room and private reservations sum to the changing limit, even with concurrent resizes. A one-CPU TSO run grows, charges and shrinks",
-    "exec_load.lean walks arbitrary ELF fields on any CPU. The request at pc 87 partitions the rounded segment and selects the file offset and clipping limit. The mm invariant also survives a failed build before the mark (pc 125 to 134).",
+    "exec_load.lean walks arbitrary ELF fields on any CPU. The interpreter read fits the file and buffer. The request at pc 91 partitions the rounded segment and selects the file offset and clipping limit. The mm invariant also survives a failed build before the mark (pc 125 to 134).",
     "the mm's record: mm.lean's prog (mm_new, mm_fork, mm_get and mm_put as emitted, the mm's lock by the adaptive lock's specification, and a test that stands for the callers: init, a thread taken up, a memory call, clone of each kind and a clone that fails, exec's switch, the exit), any n CPUs, SC and x86-TSO (the program has no plain store), NM := 3 mms, NS := 3 spaces, NG := 3 groups; lock_outlives_lend is of mm_lend.lean's progLend, the same with the hand-off lock's bodies inlined, SC",
     "tmpfs rename: the sequential section under the name lock (tmpfs_dir_rename_check.lean), from TOK and Forest, the same three-record bound as tmpfs_dir. The exact errno, concurrent reference counts and lock composition are outside this theorem.",
     "a tmpfs's nodes in use: tmpfs_held.lean's prog (tmpfs_hand_out, tmpfs_held_release and tmpfs_held_busy as emitted, the name lock and the mount lock by the adaptive lock's specification, vnode_put of a storage node by its body, and a test that stands for the callers: the mount made and published or refused, a walk's crossing, lookup, create, link, unlink, duplicate, the puts, an unmount to its answer and the teardown), any n CPUs, SC and x86-TSO (the program has no plain store), NV := 3 nodes, one mount at a time; name_lock_outlives_lend is of tmpfs_held_lend.lean's progLend, the same with the hand-off lock's bodies inlined, SC"]
@@ -2177,6 +2185,8 @@ def count (st : Status) : Nat := (index.filter (·.status == st)).length
 #guard_msgs in #print axioms exec_phdrs_within
 /-- info: 'Guarantees.exec_field_index' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms exec_field_index
+/-- info: 'Guarantees.exec_interp_within' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms exec_interp_within
 /-- info: 'Guarantees.exec_segment_interval' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms exec_segment_interval
 /-- info: 'Guarantees.exec_byte_source' depends on axioms: [propext, Classical.choice, Quot.sound] -/

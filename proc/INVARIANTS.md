@@ -76,8 +76,8 @@ no time or count is kept per thread or per process; the dispatcher
 copies it out after the status), getrusage (sys_getrusage, the same
 zeros for RUSAGE_SELF, RUSAGE_CHILDREN and RUSAGE_THREAD), kill,
 getpid and gettid, the parentage tree with reparenting to init, and
-init as pid 1 started by the kernel. exec.c: execve of a static ELF
-image from the table user/images.S assembles into the kernel, with
+init as pid 1 started by the kernel. exec.c loads ELF images from
+the VFS, including PIE and a single optional interpreter, with
 argv, envp and the auxiliary vector. A group's wait channel is a
 sleep queue keyed by the group (scheduler/sleepq.c) whose word is
 the group's wake_seq, counted up under the sleepq lock by every
@@ -903,7 +903,9 @@ in the first race in 15 boots of 15.
 An image is hostile. exec_load.lean models each field as any value
 its type holds. no_wrap checks every arithmetic instruction of
 exec_load.c. ehdr_within, phdrs_within and field_index bound the
-header reads and all array accesses. segment_interval proves the
+header reads and field accesses in the emitted walk. interp_within
+bounds the saved name range by the file and scratch page. no_wrap
+includes biasing each PT_LOAD and the entry. segment_interval proves the
 partition into aligned private intervals between EXEC_MIN_ADDR and
 EXEC_STACK_BASE, with a single W^X permission. byte_source proves
 congruence for each byte including the leading prefix. clipped_tail
@@ -913,17 +915,32 @@ carries the invariant to x86-TSO. exec_load_sim.py exercises the
 same instruction listing. The trusted primitives in exec.c supply
 the reported header bytes and perform the requested splices.
 
+The main image and optional interpreter share one unpublished mm.
+ET_EXEC uses zero bias. The main ET_DYN uses EXEC_PIE_BASE. Trusted
+C sizes the interpreter from the same header snapshot as the walk.
+It fits the highest nonempty ET_DYN load just below USER_MMAP_TOP
+and sets mmap_next to the bias (lowest page for a fixed image).
+This lower bound must clear the main brk plus USER_BRK_MAX.
+Ordinary mmap allocations descend from there. MAP_FIXED can still
+replace a covered interval explicitly. The main file supplies the
+heap end, AT_PHDR, AT_PHNUM, AT_PHENT and AT_ENTRY. The interpreter
+supplies the initial RIP and AT_BASE when present.
+
 The initial stack fits, whatever the arguments. The argument and
 environment counts and every string's size are checked before any
 byte is copied (more than EXEC_ARGV_MAX of either, or a string of
 size 0 or over EXEC_STR_MAX, is E2BIG); every write of the layout
 lies inside the stack's EXEC_STACK_PAGES pages; the vectors (argc,
 argv, envp, the auxiliary vector) lie at or above rsp and below the
-strings; rsp is 16-byte aligned. Proved for any counts and sizes
+strings. rsp is 16-byte aligned. The seven-pair reference layout
+is proved for any counts and sizes
 (exec_stack.lean, emitted as exec_stack.c: no_wrap, put_within,
 random_within, word_within, auxv_within, arg_slot, env_slot,
 frame_site, done_rsp; under SC and x86-TSO); exec_stack_sim.py
-fuzzed them first. Relies: exec_stack_prims.h's primitives
+fuzzed them first. Trusted exec.c translates vector writes and rsp
+down by VECTOR_SHIFT to add seven pairs and the exec path. A static
+assertion bounds this layout with maximal strings and padding.
+Relies on exec_stack_prims.h's primitives
 (arch/x86_64/INVARIANTS.md, "proc/exec.c"). Not yet of emitted
 code: the exec buffer's fill (pack_str) and the switch to the new
 image (exec_into).
@@ -949,6 +966,12 @@ The mm proof counts the references. Pairing them with the signed
 word is trusted C (files/wcount.h), with the atomic transitions
 proved separately in files/wcount.lean.
 
+The interpreter takes its own temporary image hold. After its
+walk, success or failure, vnode_image_put releases that hold.
+Each surviving file VMA pins its own vnode and any FUSE handle.
+The main image alone has a lifetime deny-write hold. Neither a
+duplicate nor a nested PT_INTERP can start a second lookup.
+
 Exec replaces whole pages in program header order. A later segment
 supplies the permissions and contents of every page it covers.
 A surviving right slice advances its offset and keeps the absolute
@@ -959,7 +982,7 @@ the earlier of the limit and EOF. A wholly missing file page gives
 SIGBUS on access. The rest up to the rounded memory end is anonymous
 demand zero, from the rounded-down start for a pure bss segment.
 Empty segments install nothing. Only the initial stack is resident
-at publication. brk starts at the highest rounded segment end.
+at publication. brk starts at the main image's rounded end.
 
 FUSE headers use a private open description under its position
 lock. Surviving file records each pin that description before the
