@@ -50,6 +50,8 @@
 #include "arch/x86_64/boot/layout.h"
 #include "memory_management/page_alloc/frame.h"
 #include "vm/space.h"
+#include "vm/mremap.h"
+#include "proc/mremap.h"
 #include "time/callout.h"
 #include "time/epoch.h"
 #include "random/random.h"
@@ -1148,6 +1150,344 @@ uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice)
         }
     }
     mm_unlock(m);
+    return r;
+}
+
+static bool mremap_has_vma(struct mm *m, uint64_t a, uint64_t b)
+{
+    for (struct vma *v = m->head; v && v->va < b; v = v->next)
+        if (v->end > a)
+            return true;
+    return false;
+}
+
+static bool mremap_pre_reserve(struct space *s, uint64_t old_addr, uint64_t dst_addr, uint64_t move_len)
+{
+    uint64_t npages = move_len / PAGE_SIZE;
+    uint64_t off = 0;
+    while (off < npages) {
+        uintptr_t p = space_next_mapped(s, old_addr + (off << PAGE_SHIFT), old_addr + move_len);
+        off = (p - old_addr) >> PAGE_SHIFT;
+        if (off >= npages)
+            break;
+        uint64_t k = npages - off;
+        if (k > SPACE_RUN_MAX)
+            k = SPACE_RUN_MAX;
+        if (!space_reserve(s, dst_addr + (off << PAGE_SHIFT), k)) {
+            space_trim_range(s, dst_addr, npages);
+            return false;
+        }
+        off += k;
+    }
+    return true;
+}
+
+static void mremap_coalesce(struct mm *m, uint64_t lo, uint64_t hi, struct vma **dead)
+{
+    struct vma *v = m->head;
+    while (v && v->next && v->va <= hi) {
+        struct vma *r = v->next;
+        if (v->end >= lo && contiguous(v, r)) {
+            v->end = r->end;
+            v->next = r->next;
+            rmap_remove(r, v);
+            retire(dead, r);
+            m->nvma--;
+            continue;
+        }
+        v = r;
+    }
+}
+
+uint64_t sys_mremap(uint64_t old_addr, uint64_t old_size, uint64_t new_size,
+                    uint64_t flags, uint64_t new_addr)
+{
+    uint64_t verr = mremap_validate(old_addr, old_size, new_size, flags, new_addr);
+    if (verr != 0)
+        return verr;
+    uint64_t old_len = page_up(old_size);
+    uint64_t new_len = page_up(new_size);
+    struct mm *m = mm_lock();
+    if (!m)
+        return ERR(EPERM);
+    struct vma *dead = NULL;
+    uint64_t r = ERR(ENOMEM);
+    struct vma *v = lookup(m, old_addr);
+    uint64_t floor = m->brk_start + USER_BRK_MAX;
+    uint64_t gap_free = 0;
+    if (v && old_len > 0 && new_len > old_len && old_addr + old_len == v->end &&
+        !(v->flags & (VMA_IMAGE | VMA_STACK))) {
+        uint64_t lim = (v->flags & VMA_HEAP) ? floor : USER_MMAP_TOP;
+        if (old_addr <= lim && new_len <= lim - old_addr &&
+            (!v->next || old_addr + new_len <= v->next->va))
+            gap_free = 1;
+    }
+    uint64_t fixed_ok = (new_addr >= floor && new_addr < USER_MMAP_TOP &&
+                         new_len <= USER_MMAP_TOP - new_addr) ? 1 : 0;
+    uint64_t act = mremap_plan(old_addr, old_len, new_len, flags,
+                               v != NULL ? 1 : 0,
+                               v ? v->va : 0,
+                               v ? v->end : 0,
+                               (v && (v->flags & MAP_SHARED)) ? 1 : 0,
+                               (v && v->vn) ? 1 : 0,
+                               (v && v->vn) ? v->file_off : 0,
+                               gap_free, fixed_ok);
+    switch (act) {
+    case MREMAP_ACT_ERR_EFAULT:
+        r = ERR(EFAULT);
+        goto unlock;
+    case MREMAP_ACT_ERR_EINVAL:
+        r = ERR(EINVAL);
+        goto unlock;
+    case MREMAP_ACT_ERR_ENOMEM:
+        r = ERR(ENOMEM);
+        goto unlock;
+    case MREMAP_ACT_NOOP:
+        r = old_addr;
+        goto unlock;
+    case MREMAP_ACT_SHRINK:
+        r = edit(m, old_addr + new_len, old_addr + old_len, NULL, false, 0, &dead)
+            ? old_addr : ERR(ENOMEM);
+        goto unlock;
+    case MREMAP_ACT_GROW_INPLACE: {
+        uint64_t ext_va = old_addr + old_len;
+        uint64_t ext_len = new_len - old_len;
+        uint64_t ext_pages = ext_len / PAGE_SIZE;
+        if (!v->vn && overcommitted(ext_pages, v->prot, v->flags)) {
+            r = ERR(ENOMEM);
+            goto unlock;
+        }
+        bool zero = !v->vn && !(v->flags & (VMA_IMAGE | VMA_STACK)) && v->prot != 0;
+        if (zero && (!space_zero_frame() || !space_reserve(m->space, ext_va, ext_pages))) {
+            r = ERR(ENOMEM);
+            goto unlock;
+        }
+        if (m->edits >= UINT64_MAX - 1)
+            panic("mm edit sequence overflow");
+        __atomic_add_fetch(&m->edits, 1, __ATOMIC_SEQ_CST);
+        if (zero && !space_map_zero(m->space, ext_va, ext_pages, space_prot_of(v->prot)))
+            panic("mremap grow lost reserved tables");
+        v->end = old_addr + new_len;
+        if (v->next && contiguous(v, v->next)) {
+            struct vma *nxt = v->next;
+            v->end = nxt->end;
+            v->next = nxt->next;
+            rmap_remove(nxt, v);
+            retire(&dead, nxt);
+            m->nvma--;
+        }
+        if (v->prot)
+            m->mmap_pages += ext_pages;
+        __atomic_add_fetch(&m->edits, 1, __ATOMIC_SEQ_CST);
+        r = old_addr;
+        goto unlock;
+    }
+    case MREMAP_ACT_MOVE_AUTO:
+    case MREMAP_ACT_MOVE_FIXED: {
+        bool is_fixed = (act == MREMAP_ACT_MOVE_FIXED);
+        bool dontunmap = (flags & MREMAP_DONTUNMAP) != 0;
+        bool is_file = v->vn != NULL;
+        uint64_t src_prot = v->prot;
+        uint64_t src_flags = v->flags;
+        uint64_t move_len = old_len < new_len ? old_len : new_len;
+        uint64_t dst_addr;
+        if (is_fixed) {
+            dst_addr = new_addr;
+        } else {
+            if (m->mmap_next < floor || new_len > m->mmap_next - floor) {
+                r = ERR(ENOMEM);
+                goto unlock;
+            }
+            dst_addr = m->mmap_next - new_len;
+        }
+        uint64_t add_pages = dontunmap ? new_len / PAGE_SIZE
+                             : (new_len > old_len ? (new_len - old_len) / PAGE_SIZE : 0);
+        if (!is_file && add_pages > 0 && overcommitted(add_pages, src_prot, src_flags)) {
+            r = ERR(ENOMEM);
+            goto unlock;
+        }
+
+        /* Build sorted, deduplicated cut points for [old_addr, old_addr + old_len)
+         * and [dst_addr, dst_addr + new_len) so splits inside a single VMA compose. */
+        uint64_t cuts[4];
+        unsigned ncuts = 0;
+        if (!dontunmap && old_len > 0) {
+            uint64_t raw[4];
+            if (old_addr + old_len <= dst_addr) {
+                raw[0] = old_addr; raw[1] = old_addr + old_len;
+                raw[2] = dst_addr; raw[3] = dst_addr + new_len;
+            } else {
+                raw[0] = dst_addr; raw[1] = dst_addr + new_len;
+                raw[2] = old_addr; raw[3] = old_addr + old_len;
+            }
+            for (unsigned i = 0; i < 4; i++)
+                if (ncuts == 0 || raw[i] != cuts[ncuts - 1])
+                    cuts[ncuts++] = raw[i];
+        } else {
+            cuts[0] = dst_addr;
+            cuts[1] = dst_addr + new_len;
+            ncuts = 2;
+        }
+
+        struct vma *parts[4] = {NULL, NULL, NULL, NULL};
+        struct vma *dst_node = NULL;
+        uint64_t nparts = 0;
+        bool zero_grow = !is_file && !(src_flags & (VMA_IMAGE | VMA_STACK)) &&
+                         src_prot != 0 && new_len > old_len && old_len > 0;
+        bool zero_dontunmap = dontunmap && !(src_flags & (VMA_IMAGE | VMA_STACK)) &&
+                              src_prot != 0;
+        bool rsv_grow = false, rsv_dontunmap = false;
+
+        for (unsigned i = 0; i < ncuts; i++) {
+            struct vma *w = lookup(m, cuts[i]);
+            if (w && vma_classify(w->va, w->end, cuts[i]) == 2) {
+                struct vma right = slice(*w, cuts[i], w->end);
+                parts[i] = vma_copy(&right);
+                if (!parts[i])
+                    goto move_fail;
+                nparts++;
+            }
+        }
+        if (m->nvma + (dontunmap || old_len == 0 ? nparts + 1 : nparts) > USER_VMA_MAX)
+            goto move_fail;
+
+        struct vma dst_val = *v;
+        dst_val.va = dst_addr;
+        dst_val.end = dst_addr + new_len;
+        dst_val.flags &= ~(uint64_t)(VMA_HEAP | VMA_STACK);
+        dst_val.file_off = mremap_new_file_off(is_file ? 1 : 0, v->file_off, old_addr, v->va);
+        dst_val.next = NULL;
+        dst_node = vma_copy(&dst_val);
+        if (!dst_node)
+            goto move_fail;
+
+        if ((zero_grow || zero_dontunmap) && !space_zero_frame())
+            goto move_fail;
+        if (zero_grow) {
+            if (!space_reserve(m->space, dst_addr + old_len, (new_len - old_len) / PAGE_SIZE))
+                goto move_fail;
+            rsv_grow = true;
+        }
+        if (zero_dontunmap) {
+            if (!space_reserve(m->space, old_addr, old_len / PAGE_SIZE))
+                goto move_fail;
+            rsv_dontunmap = true;
+        }
+
+        bool has_dst = is_fixed && mremap_has_vma(m, dst_addr, dst_addr + new_len);
+        if (move_len > 0) {
+            if (has_dst) {
+                if (!mremap_pre_reserve(m->space, old_addr, dst_addr, move_len))
+                    goto move_fail;
+                space_unmap_pages(m->space, dst_addr, new_len / PAGE_SIZE);
+                if (!space_move_pages(m->space, old_addr, dst_addr, move_len / PAGE_SIZE))
+                    panic("mremap fixed lost reserved tables");
+            } else {
+                if (!space_move_pages(m->space, old_addr, dst_addr, move_len / PAGE_SIZE))
+                    goto move_fail;
+            }
+        } else if (has_dst) {
+            unmap_pages(m->space, dst_addr, new_len / PAGE_SIZE);
+        }
+
+        /* Commit VMA list and rmap links (cannot fail). */
+        if (m->edits >= UINT64_MAX - 1)
+            panic("mm edit sequence overflow");
+        __atomic_add_fetch(&m->edits, 1, __ATOMIC_SEQ_CST);
+
+        struct vma **at = &m->head;
+        for (unsigned i = 0; i < ncuts; i++) {
+            while (*at && (*at)->end <= cuts[i])
+                at = &(*at)->next;
+            if (parts[i]) {
+                struct vma *w = *at;
+                rmap_link(m, parts[i], w);
+                parts[i]->next = w->next;
+                w->next = parts[i];
+                w->end = cuts[i];
+                at = &w->next;
+                m->nvma++;
+            }
+        }
+
+        /* Link dst_node BEFORE removing src_vma so file-backed rmap sweep debt
+         * is inherited without any unlinked window. */
+        struct vma *src_vma = lookup(m, old_addr);
+        struct vma *rmap_src = mremap_rmap_inherit(is_file ? 1 : 0, move_len) ? src_vma : NULL;
+        rmap_link(m, dst_node, rmap_src);
+
+        /* Splice dst_node into [dst_addr, dst_addr + new_len), removing any overwritten VMAs. */
+        struct vma **dp = &m->head;
+        while (*dp && (*dp)->end <= dst_addr)
+            dp = &(*dp)->next;
+        while (*dp && (*dp)->va < dst_addr + new_len) {
+            struct vma *w = *dp;
+            *dp = w->next;
+            rmap_remove(w, NULL);
+            retire(&dead, w);
+            m->nvma--;
+        }
+        dst_node->next = *dp;
+        *dp = dst_node;
+        m->nvma++;
+
+        /* Remove [old_addr, old_addr + old_len) unless MREMAP_DONTUNMAP or old_len == 0. */
+        if (!dontunmap && old_len > 0) {
+            struct vma **sp = &m->head;
+            while (*sp && (*sp)->end <= old_addr)
+                sp = &(*sp)->next;
+            while (*sp && (*sp)->va < old_addr + old_len) {
+                struct vma *w = *sp;
+                *sp = w->next;
+                rmap_remove(w, NULL);
+                retire(&dead, w);
+                m->nvma--;
+            }
+        }
+
+        if (zero_grow && !space_map_zero(m->space, dst_addr + old_len,
+                                         (new_len - old_len) / PAGE_SIZE,
+                                         space_prot_of(src_prot)))
+            panic("mremap move grow lost reserved tables");
+        if (zero_dontunmap && !space_map_zero(m->space, old_addr,
+                                              old_len / PAGE_SIZE,
+                                              space_prot_of(src_prot)))
+            panic("mremap dontunmap lost reserved tables");
+
+        if (!dontunmap && old_len > 0) {
+            if (old_len > move_len)
+                unmap_pages(m->space, old_addr + move_len, (old_len - move_len) / PAGE_SIZE);
+            space_trim_range(m->space, old_addr, move_len / PAGE_SIZE);
+        }
+
+        if (dst_addr < m->mmap_next)
+            m->mmap_next = dst_addr;
+        if (src_prot && add_pages > 0)
+            m->mmap_pages += add_pages;
+        mremap_coalesce(m, dst_addr, dst_addr + new_len, &dead);
+        __atomic_add_fetch(&m->edits, 1, __ATOMIC_SEQ_CST);
+        r = dst_addr;
+        goto unlock;
+
+    move_fail:
+        if (rsv_grow)
+            space_trim_range(m->space, dst_addr + old_len, (new_len - old_len) / PAGE_SIZE);
+        if (rsv_dontunmap)
+            space_trim_range(m->space, old_addr, old_len / PAGE_SIZE);
+        for (unsigned i = 0; i < ncuts; i++)
+            if (parts[i])
+                retire(&dead, parts[i]);
+        if (dst_node)
+            retire(&dead, dst_node);
+        r = ERR(ENOMEM);
+        goto unlock;
+    }
+    default:
+        panic("mremap_plan: invalid action");
+    }
+unlock:
+    mm_unlock(m);
+    vma_drain(dead);
     return r;
 }
 

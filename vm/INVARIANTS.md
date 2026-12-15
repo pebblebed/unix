@@ -885,6 +885,31 @@ of the one entry word, written by one store in the machine: the map's
 two model stores, both under the lock with the entry empty until the
 second, are the one store of the C.
 
+Remap / PTE move (vm/mremap.lean, vm/mremap_sim.lean, vm/mremap_lend.lean
+-> vm/mremap.c; PEB-1209). `space_move_run(S, old_va, new_va, n)` moves a
+run of at most `SPACE_RUN_MAX` leaf entries under `S->lock` in three phases:
+(1) read each source entry (0 when no leaf table exists), save it into
+`S->move_saved[i]`, clear the source PTE to 0, and record `flush = 1` if any
+cleared entry was hardware-present (`PTE_P`);
+(2) if `flush != 0`, execute `tlb_unmap_fence()` and shoot down
+`[old_va, old_va + n*PAGE_SIZE)` across `S->cpus` via `xcall2` BEFORE any
+destination store;
+(3) publish each nonzero saved word verbatim into its empty destination slot
+(panicking via `space_bad_move_dst` if nonzero) and clear `S->move_saved[i]`.
+Moving words verbatim conserves frame identity, COW refcounts, `PTE_COW`,
+`PTE_KEPT` (`PROT_NONE`), `PTE_LAZY`, and W^X without frame allocation or
+refcount churn. Proved in `vm/mremap_sim.lean` for any `n` CPUs over
+`vm/tlb.lean`'s generalized TLB machine and carried to the hand-off adaptive
+lock in `vm/mremap_lend.lean`: at loop-2 entry (`move_run_pre_publish_clean_lend`)
+every frame in the run is in no CPU's TLB and no page table; at return
+(`move_run_shootdown_clean_lend`) every old slot and scratch slot is zero,
+every new slot holds the exact valid saved word, and no CPU holds any TLB
+entry at `[0, old_va + j]`. `space_move_pages(S, old_va, new_va, npages)`
+walks mapped/untouched runs in batches of at most `SPACE_RUN_MAX`, reserving
+destination page tables per batch, and on mid-move OOM rolls back every
+already-moved batch to `old_va` with shootdown of `new_va` and trims empty
+destination tables (`movePages_correct`).
+
 Copy-on-write (space.c, trusted; memory_management/page_alloc/
 share.lean for the count). A frame is mapped in more than one space,
 or at more than one page of a space, only by a fork or because it is

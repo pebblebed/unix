@@ -648,7 +648,7 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w74 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     (hlo : 2368 ≤ (s.cpu c).pc) : InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 2368 .. 2379 with hp
+  pc_cases (s.cpu c).pc : 2368 .. 2382 with hp
   all_goals first
     | (exfalso; omega)
     | exact step_quiet text74.2 v hp (by decide)
@@ -1068,7 +1068,8 @@ theorem calls_eq : callTexts dispatch =
     "left = vfs_path_in(p)", "ret = sys_chroot()",
     "left = vfs_path2_in(p)", "left = vfs_path_in(p)", "ret = sys_pivot_root()",
     "left = vfs_path_in(p)", "ret = sys_mknodat(AT_FDCWD, a1)",
-    "left = vfs_path_in(p)", "ret = sys_mknodat(a0, a2)"] := by
+    "left = vfs_path_in(p)", "ret = sys_mknodat(a0, a2)",
+    "ret = sys_mremap(a0, a1, a2, a3, a4)"] := by
   decide
 theorem prims_eq : primNames dispatch = ["record_put", "record_done", "exec_begin", "sys_exit", "sys_exit_group", "sys_send_name", "record_put",
     "record_done", "sys_getsockopt_put", "sock_name_put", "sock_name_put", "sys_send_name", "sys_send_name",

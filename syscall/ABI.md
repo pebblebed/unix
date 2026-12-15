@@ -659,6 +659,26 @@ bodies):
                        Linux's SCHED_OTHER yield has no such
                        line to draw; a program that yields to
                        let a nicer process run will spin here
+    mremap        25   old_address, old_size, new_size, flags
+                       (0, MREMAP_MAYMOVE, MREMAP_FIXED,
+                       MREMAP_DONTUNMAP), new_address. Shrinks in
+                       place (including across multiple VMAs), grows
+                       in place when the range ends at the VMA end
+                       and the gap is free, moves with MREMAP_MAYMOVE,
+                       and relocates with MREMAP_FIXED (into a free
+                       range or replacing existing mappings, including
+                       fixed-shrink). MREMAP_DONTUNMAP requires
+                       MREMAP_MAYMOVE, old_len == new_len, and an
+                       anonymous private mapping, leaving the source
+                       VMA mapped with lazy zero pages. old_size == 0
+                       duplicates a MAP_SHARED mapping (EINVAL on
+                       private). Page tables and frames move verbatim
+                       (preserving COW, PROT_NONE, lazy entries, and
+                       W^X) with SMP TLB shootdown before destination
+                       publication (vm/mremap.c) and full rollback on
+                       mid-move OOM. MREMAP_FIXED destinations must
+                       lie within the mmap arena [brk_start +
+                       USER_BRK_MAX, USER_MMAP_TOP].
     madvise       28   MADV_NORMAL and MADV_FREE do nothing.
                        MADV_DONTNEED drops file translations. The
                        next access fetches current backing data.

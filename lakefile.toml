@@ -47,6 +47,7 @@ defaultTargets = [
   "kva_gen",
   "space_gen",
   "space_switch_gen",
+  "vm_mremap_gen",
   "kva_region_gen",
   "slot_arena_gen",
   "dispatch_gen",
@@ -80,6 +81,7 @@ defaultTargets = [
   "sigfatal_gen",
   "exitmark_gen",
   "mm_gen",
+  "proc_mremap_gen",
   "vm",
   "arch",
   "concurrency",
@@ -630,6 +632,10 @@ roots = [
   "vm.slot_arena_tso",
   "vm.kva_tso",
   "vm.kva_walk_tso",
+  "vm.mremap",
+  "vm.mremap_sim",
+  "vm.mremap_lend",
+  "vm.vm_mremap_gen",
   "vm.space",
   "vm.space_gen",
   "vm.space_prot",
@@ -686,6 +692,8 @@ roots = [
   "proc.mm_c",
   "proc.mm_lend",
   "proc.mm_gen",
+  "proc.mremap",
+  "proc.mremap_gen",
   "proc.exec_load",
   "proc.exec_load_gen",
   "proc.exec_stack",
@@ -764,6 +772,11 @@ name = "mm_gen"
 srcDir = "."
 root = "proc.mm_gen"
 
+[[lean_exe]]
+name = "proc_mremap_gen"
+srcDir = "."
+root = "proc.mremap_gen"
+
 [[lean_lib]]
 name = "time"
 srcDir = "."
@@ -820,6 +833,11 @@ root = "vm.space_gen"
 name = "space_switch_gen"
 srcDir = "."
 root = "vm.space_switch_gen"
+
+[[lean_exe]]
+name = "vm_mremap_gen"
+srcDir = "."
+root = "vm.vm_mremap_gen"
 
 [[lean_exe]]
 name = "kva_region_gen"

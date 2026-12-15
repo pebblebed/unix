@@ -36,6 +36,7 @@ carry proc.mm_lend the mm's theorems at the hand-off bodies; inside a call of th
 carry vm.cow_lend copy-on-write's theorems at the hand-off bodies; the write-protect and the clear are said through the map
 carry vm.cow_tlb_lend copy-on-write's link to the TLB machine at the hand-off bodies: share_clean_lend through the hand-off contract's map; also in [previous], for cow_ref_tlb's lemmas of the abstract program
 carry vm.kva_lend the kernel map's theorems at the hand-off bodies, by the hand-off contract; unmap_clean_lend through the map
+carry vm.mremap_lend mremap's page-table move theorems at the hand-off bodies, by the hand-off contract; move_run_pre_publish_clean_lend and move_run_shootdown_clean_lend through the map
 carry vm.space_lend a space's theorems at the hand-off bodies, by the hand-off contract; unmap_clean_lend and its like through the map
 
 below Guarantees restates the clients' theorems at the hand-off bodies (the `*_lend` modules) as the kernel's statement since the lending switch (at the hand-off bodies since PEB-1144); names no pc of an inlined listing itself; also in [previous], for the x86-TSO forms it still cites

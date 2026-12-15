@@ -33,6 +33,7 @@ struct space {
     struct adaptive lock;       /* serialises the user half's mappers (class space, concurrency/LOCKORDER);
                                    mmu_upte makes tables under it */
     struct space_op op;         /* the in-flight record of the user half's one batch */
+    uint64_t move_saved[SPACE_RUN_MAX]; /* entries detached by space_move_run before shootdown; under lock */
     uint64_t header_refs; /* includes private requeue destinations */
     struct frame *tgone;        /* the page tables a trim in flight has detached, a chain through
                                    frame->vnext, FRAME_NONE outside one: the same record for
