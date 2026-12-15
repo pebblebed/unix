@@ -341,8 +341,9 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             no thread holds both kinds.
                                             fifo_lock (files/fifo.c)
                                             protects FIFO attachment
-                                            at open and last put, outside
-                                            both position and call locks.
+                                            at open and last put,
+                                            outside both position and
+                                            call locks.
                                             It may take pipe below.
                                             A local socket's tx_get and
                                             tx_shut (files/unix_glue.c:

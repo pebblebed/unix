@@ -2823,7 +2823,8 @@ establishes is taken as an axiom by everything that runs after it.
     outside mount_lock.
   Clean archive eviction (PEB-1208). hal/user.c and proc/sys.c forward
     allocation failures in thread context. memory_management/page_alloc/
-    frame_table.c runs one unlocked batch before retry. files/initramfs.c
+    frame_table.c runs one unlocked batch before retry.
+    files/initramfs.c
     supplies FIFO and bucket links, immutable provenance, scanner pins,
     ordered count loads and both gate transitions around cache_sweep.
     These adapters implement the inputs and effects of files/reclaim.c.
@@ -3232,7 +3233,8 @@ establishes is taken as an axiom by everything that runs after it.
     and updates matching context slots as in files/INVARIANTS.md.
     proc/proc.c copies a private context under proc_lock before
     publication. files/calls.c pins the pivot arguments and cwd_fd
-    returns one vnode reference on success, none on error. The boot's judge
+    returns one vnode reference on success, none on error. The
+    boot's judge
     is start.c's mount_selftest, with a filesystem of one directory
     of its own (its busy is one word's test, exact).
   files/vfs.c's vfs_path_of, name_in and listed_ino, getcwd's path

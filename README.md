@@ -2134,6 +2134,16 @@ Map of the source tree:
                          (ifs_run, lkOf); ifs_gen.lean prints ifs.c;
                          ifs_prims.h the inode
       ifs.c              generated
+      reclaim.lean       clean eviction of an archive's file pages
+                         under memory pressure (PEB-1208): the four
+                         decisions (scan, isolate, recheck, drop),
+                         the scan's budget, and the drop only at the
+                         last reference by the share ledger, also
+                         under x86-TSO; reclaim_gen.lean prints
+                         reclaim.c; reclaim.h; the scanner is
+                         initramfs.c's, trusted, run on the host by
+                         test/reclaim/run.py
+      reclaim.c          generated
       vnode.lean         the references to vnodes and to open files:
                          vnode_get and vnode_put, file_get and
                          file_put, an open file's hold on its vnode
@@ -2207,7 +2217,12 @@ Map of the source tree:
                          named_live, get_live, never_null,
                          context_count, teardown_alone),
                          fscontext_tso.lean the
-                         same under x86-TSO; fscontext_gen.lean
+                         same under x86-TSO; fscontext_set.lean
+                         the two printed setters (the root's slot,
+                         the directory's; chroot, PEB-1213) have
+                         the proved program's effects at every
+                         instruction;
+                         fscontext_gen.lean
                          prints fscontext.c
       fscontext.c        generated; fscontext_alloc.c makes and
                          frees a context, trusted
@@ -2269,6 +2284,10 @@ Map of the source tree:
                          mutex; the first blocking file; generated
                          by pipe2_gen.lean; pipe_alloc.c and
                          pipe_prims.h trusted
+      fifo.c             a tmpfs's named pipes (mknod, mkfifo;
+                         PEB-1213): a ring attached while the FIFO
+                         has open files, the open's wait for a
+                         partner; fifo.h; trusted
       pipe2.lean         the pipe as a program: the reference
                          kernel's buffers as records, read by peek
                          and commit; pipe2_sim.py runs it on
@@ -2554,6 +2573,11 @@ Map of the source tree:
                          no lost wakeup of a reader, a writer or a
                          faulted write; end of file and EPIPE exactly
                          when no end is open; what the polls report
+      pipe2_sleepq.lean  the pipe's waits and wakes joined to the
+                         scheduler's sleep queue (PEB-1054): either
+                         order of the two queue sections loses no
+                         wakeup, and a wake reaches every sleeper of
+                         its channel
       pipe2_tso.lean     the same under x86-TSO
       pipe2_bound.lean   a holder gives the pipe's lock up within
                          PIPE_MAX of its own steps
@@ -2573,7 +2597,11 @@ Map of the source tree:
                          drop-and-recheck, what each filesystem owes.
                          shared-pager-design.md: shared file pages
                          (V2.g4's design): one cache an object, the
-                         sweep a truncate runs, shared futex keys
+                         sweep a truncate runs, shared futex keys.
+                         alpine-bringup.md: Alpine 3.21's dynamic
+                         userland run on this kernel (PEB-1218):
+                         how to repeat the runs, what passed, the
+                         gaps by impact
    devices/              INVARIANTS.md: the console and the terminal
       console/           printk and the console multiplexer
       tty/               the terminal: the line discipline over the
@@ -2667,6 +2695,12 @@ Map of the source tree:
                          (t_link) over test/link/mkimage.py's image,
                          kept out of the gate until the calls follow a
                          last link (F4f)
+      alpine/run.sh      packs Alpine 3.21's own programs and
+                         libraries from a local image and runs a
+                         smoke script as init (doc/
+                         alpine-bringup.md); not in the gate
+      reclaim/run.py     the eviction scanner on the host, across a
+                         held fault pin (run by files' make check)
    tools/                toolchain, QEMU runners; mkinitrd.py writes
                          the initramfs; musl-build.sh and
                          fetch-linux.sh for the differential tests,

@@ -75,7 +75,8 @@ by its remount, "A tmpfs's remount", below). The records are a pool
 of MOUNT_MAX, linked into one list at boot for good; a record is
 free, claimed, or published (its root set). The initial image keeps
 its root reference for life. A pivot can change which mount is
-the namespace root and give the initial image a covered vnode. A mount made after boot has its words written and taken
+the namespace root and give the initial image a covered vnode. A
+mount made after boot has its words written and taken
 out again under the mount lock ("The mount table after boot",
 below). The mount table is the list of records; the root mount is
 the namespace's root.
