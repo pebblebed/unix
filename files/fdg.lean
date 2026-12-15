@@ -290,6 +290,11 @@ def copy (p : Bool) (acq rel : Stmt) : Stmt := .block (seqs [
 /-- `fdtable_get(fdt)`: one more sharing group. -/
 def get : Stmt := .fetchAdd "_" (refsOf (v "fdt")) (.lit 1)
 
+/-- A slot drop has the same count effect as filePut and also
+releases this table's POSIX locks on the file's vnode. -/
+def closePut (x : String) : Stmt :=
+  .call s!"file_close_put(fdt, {x})" (decr (fcntOf (v x)))
+
 /-- `fdtable_put(fdt)`: one fewer; the last closes every slot (with
 no lock: nobody else can reach the table) and frees the table (the
 allocator's free: the storage and then the table, each an exchange:
@@ -303,7 +308,7 @@ def put (p : Bool) : Stmt := .block (seqs [
   .«while» (.lt (v "i") (v "n")) (seqs [
     .load "f" (slotAt p "fdt" "sl" (v "i")),
     .ite (.ne (v "f") NONE)
-      (.seq (.store (slotAt p "fdt" "sl" (v "i")) NONE) (filePut "f"))
+      (.seq (.store (slotAt p "fdt" "sl" (v "i")) NONE) (closePut "f"))
       .skip,
     .store (clxAt p "fdt" "sl" (v "i")) (.lit 0),
     .assign "i" (.add (v "i") (.lit 1))]),
@@ -331,7 +336,7 @@ def closeExec (p : Bool) (acq rel : Stmt) : Stmt := seqs [
       .assign "i" (.add (v "i") (.lit 1))]),
     .ite (.lt (v "i") (v "n")) .skip (.assign "i" fdMax),
     unlockOn "fdt" rel,
-    .ite (.ne (v "f") NONE) (filePut "f") .skip])]
+    .ite (.ne (v "f") NONE) (closePut "f") .skip])]
 
 /-- `fd_install(fdt, f, cloexec, minfd)`: the lowest slot at or above
 `minfd` that is empty and not reserved takes the caller's reference. -/
@@ -428,7 +433,7 @@ def close (p : Bool) (acq rel : Stmt) : Stmt := seqs [
                     .store (clxAt p "fdt" "sl" (v "fd")) (.lit 0)])
              (.assign "f" NONE),
            unlockOn "fdt" rel,
-           .ite (.ne (v "f") NONE) (.seq (filePut "f") (.assign "r" (.lit 0))) .skip])
+           .ite (.ne (v "f") NONE) (.seq (closePut "f") (.assign "r" (.lit 0))) .skip])
     .skip]
 
 /-- `fd_dup2(fdt, oldfd, newfd, cloexec)`: `newfd` names `oldfd`'s
@@ -454,7 +459,7 @@ def dup2 (p : Bool) (acq rel : Stmt) : Stmt := .block (seqs [
              (.assign "of" NONE),
            .store (clxAt p "fdt" "sl" (v "newfd")) (v "cloexec"),
            unlockOn "fdt" rel,
-           .ite (.ne (v "of") NONE) (filePut "of") .skip,
+           .ite (.ne (v "of") NONE) (closePut "of") .skip,
            .assign "r" (v "newfd")])
     .skip])
 

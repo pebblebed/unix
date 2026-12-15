@@ -4,7 +4,8 @@
  * six arms: the two dups, the close-on-exec flag's read and store,
  * the status flags' read and store), the proof of each arm's result
  * and of the references it gets, puts and hands to a slot, and the
- * printer that produced this text. The primitives are
+ * separate record lock entry after copy-in (lock_tr).
+ * The primitives are
  * files/fcntl_prims.h and files/fdtab_prims.h (files/calls.c),
  * files/fd.h (the emitted files/fd.c) and files/vfs.h's file_put; the
  * dispatcher calls sys_fcntl by name (syscall/dispatch_prims.h).
@@ -20,6 +21,7 @@
 #include "syscall/dispatch_prims.h"
 
 uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg);
+uint64_t sys_fcntl_lock(uint64_t fd, uint64_t cmd);
 
 uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg)
 {
@@ -67,6 +69,32 @@ uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg)
                     file_put(f);
                 }
             }
+        }
+    }
+    return r;
+}
+
+uint64_t sys_fcntl_lock(uint64_t fd, uint64_t cmd)
+{
+    struct fdtable *t;
+    struct file *f;
+    uint64_t pa;
+    uint64_t r;
+    t = fd_table();
+    if (t == NULL) {
+        r = ERR(EBADF);
+    } else {
+        f = fd_lookup(t, fd);
+        if (f == NULL) {
+            r = ERR(EBADF);
+        } else {
+            pa = file_is_path(f);
+            if (pa != 0) {
+                r = ERR(EBADF);
+            } else {
+                r = posix_lock(t, fd, f, cmd);
+            }
+            file_put(f);
         }
     }
     return r;

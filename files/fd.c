@@ -137,7 +137,7 @@ void fdtable_put(struct fdtable *fdt)
         f = __atomic_load_n(&sl[i].file, __ATOMIC_ACQUIRE);
         if (f != NULL) {
             __atomic_store_n(&sl[i].file, NULL, __ATOMIC_RELEASE);
-            file_put(f);
+            file_close_put(fdt, f);
         }
         __atomic_store_n(&sl[i].cloexec, 0, __ATOMIC_RELEASE);
         i = i + 1;
@@ -175,7 +175,7 @@ void fdtable_close_exec(struct fdtable *fdt)
         }
         adaptive_release(&fdt->lock);
         if (f != NULL) {
-            file_put(f);
+            file_close_put(fdt, f);
         }
     }
 }
@@ -330,7 +330,7 @@ uint64_t fd_close(struct fdtable *fdt, uint64_t fd)
         }
         adaptive_release(&fdt->lock);
         if (f != NULL) {
-            file_put(f);
+            file_close_put(fdt, f);
             r = 0;
         }
     }
@@ -387,7 +387,7 @@ uint64_t fd_dup2(struct fdtable *fdt, uint64_t oldfd, uint64_t newfd, bool cloex
         __atomic_store_n(&sl[newfd].cloexec, cloexec, __ATOMIC_RELEASE);
         adaptive_release(&fdt->lock);
         if (of != NULL) {
-            file_put(of);
+            file_close_put(fdt, of);
         }
         r = newfd;
     }

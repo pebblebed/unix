@@ -25,6 +25,7 @@
 #define SYS_dup             32
 #define SYS_dup2            33
 #define SYS_fcntl           72
+#define SYS_flock           73
 #define SYS_getcwd          79
 #define SYS_readlink        89
 #define SYS_chdir           80
@@ -204,6 +205,17 @@
 #define F_SETFD         2
 #define F_GETFL         3
 #define F_SETFL         4
+#define F_GETLK         5
+#define F_SETLK         6
+#define F_SETLKW        7
+#define F_RDLCK         0
+#define F_WRLCK         1
+#define F_UNLCK         2
+#define FLOCK_LEN       32
+#define LOCK_SH         1
+#define LOCK_EX         2
+#define LOCK_NB         4
+#define LOCK_UN         8
 #define F_DUPFD_CLOEXEC 1030
 #define FD_CLOEXEC      1
 #define SEEK_SET  0
@@ -445,7 +457,9 @@
 #define EROFS   30
 #define EPIPE   32
 #define ERANGE  34
+#define EDEADLK 35
 #define ENAMETOOLONG 36
+#define ENOLCK  37
 #define ENOSYS  38
 #define ENOTEMPTY 39
 #define ENOSPC  28
@@ -488,6 +502,10 @@
  * INT_ARG_MAX (readlinkat's size). */
 #define INT_ARG_SPAN 0x100000000ULL
 #define INT_ARG_MAX  0x7fffffffULL
+
+/* Advisory locks. Record commands use thread scratch. */
+uint64_t sys_flock(uint64_t fd, uint64_t op);
+uint64_t sys_fcntl_lock(uint64_t fd, uint64_t cmd);
 
 /* The dispatcher (syscall/dispatch.c, emitted). Called by the HAL's
  * syscall entry in the calling thread's context, interrupts enabled,

@@ -268,6 +268,8 @@ struct kattr {
 };
 
 struct vnode {
+    struct advisory *locks;        /* flock.c, under mount_lock */
+    uint64_t lock_seq;             /* sleepq change counter */
     const struct vnode_ops *ops;
     struct mount *mnt;              /* the mount this vnode belongs to */
     uint32_t mode;                  /* type and permission bits, S_IF* */
@@ -422,6 +424,7 @@ static inline void record_msg_copy(void *dst, const struct record_msg *m, uint64
 #define FILE_MODES(flags) ((((flags) + 1) & O_ACCMODE) << 40)   /* FILE_READ | FILE_WRITE as the access mode says */
 
 struct file {
+    struct vnode *flock_v;         /* pin until file_free or LOCK_UN */
     const struct file_ops *ops;
     struct vnode *v;                /* NULL for a pipe */
     uint64_t flags;                 /* O_ACCMODE, O_NONBLOCK, O_APPEND and FILE_* */
@@ -440,6 +443,8 @@ struct file {
 /* files/vnode.c, generated from files/vnode.lean. */
 struct file *file_get(struct file *f);
 void file_put(struct file *f);
+struct fdtable;
+void file_close_put(struct fdtable *t, struct file *f);
 /* Open vnode v with flags into a new file whose operations are the
  * vnode type's (a regular file's and a directory's forward to the
  * vnode's ops; a device's come from the cdev table). One reference,
