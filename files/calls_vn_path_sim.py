@@ -6,7 +6,8 @@
 # `phiT` with its locals through `keptL` (the map `m` of
 # files/calls_vn_tab.lean: `m.abs`). That is sys_getcwd's use of
 # vfs_path_of, the joined program's own copy of it (pcs 5288 to 5435),
-# as well as the test round's copy. Nothing is transliterated by hand:
+# as well as the test round's copy. Check up_step in every copy of
+# the climb, including ordinary walks. Nothing is transliterated by hand:
 # the program, the map and the kept locals are the literals of
 # files/calls_vn_tab.lean, and the clauses and the interpreter are
 # files/vnode_sim.py's, which reads them from the Lean text.
@@ -69,6 +70,7 @@ class Abs:
 EVENTS = [
     (lambda a: a.pc == 552, 'getcwd: the loop body entered'),
     (lambda a: a.pc == 576, 'getcwd: a step up through a mount'),
+    (lambda a: a.pc == 616 and a.l.get("m", 0) == 0, 'getcwd: parent retained'),
     (lambda a: a.pc == 636, 'getcwd: a step refused'),
     (lambda a: a.pc == 675, 'getcwd: a pass done'),
     (lambda a: a.pc == 696 and a.l.get('root', 0) != 0 and a.l.get('r', 0) == 0,
@@ -113,8 +115,13 @@ def run(steps, ncpu, seed, mutant=False):
                     v = rng.choice((0, 0, 1, 1, 2, 3, 3, 10, 10, 11, 12, 13, 14))
                 elif rng.random() < 0.9 and bound < (1 << 32):
                     v = rng.randrange(bound)
+            a = Abs(c, phi, kept)
+            # vnode_path.lean, parent_step: the emitted reverse
+            # step takes the NULL choice in both copies of pathOf.
+            if a.pc == 615:
+                v = 0
+            rank = vs.ENV['upRank'](a)
             if GETCWD[0] <= pc <= GETCWD[1]:
-                a = Abs(c, phi, kept)
                 for i, (when, _) in enumerate(EVENTS):
                     if when(a):
                         seen[i] += 1
@@ -125,6 +132,11 @@ def run(steps, ncpu, seed, mutant=False):
                 c.pc += 1
             else:
                 vs.step(prog, g, c, v)
+            if rank:
+                error = vs.check_up(Abs(c, phi, kept), rank)
+                if error:
+                    print(f'step {n} from pc {pc}: {error}')
+                    return 1
             for cc in cpus:
                 a = Abs(cc, phi, kept)
                 for name, clause in path:

@@ -17,9 +17,7 @@
  * kernel's own answer is compared: the length with its NUL, or the
  * error. On the reference kernel /tmp is mounted here when it is not
  * a mount already, as user/t_tmpfs.c does. Never a device or inode
- * number is printed. One place, the cwd under a mount made over a
- * directory above it, is a "d: " line, not compared: this kernel
- * answers otherwise there (below, and PLAN.md). */
+ * number is printed. */
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
@@ -53,25 +51,23 @@ static long gc(void *buf, unsigned long n) { return syscall(SYS_getcwd, buf, n);
 
 /* The cwd's path and length, then the call at the size that fits
  * exactly and at one byte less. */
-static const char *tag = "t";
-
 static void at(const char *where)
 {
     char b[512];
     memset(b, 'x', sizeof b);
     long n = gc(b, sizeof b);
     if (n < 0) {
-        printf("%s: %s: getcwd %s\n", tag, where, en(errno));
+        printf("t: %s: getcwd %s\n", where, en(errno));
         return;
     }
-    printf("%s: %s: getcwd \"%s\" len %ld\n", tag, where, b, n);
+    printf("t: %s: getcwd \"%s\" len %ld\n", where, b, n);
     char c[512];
     memset(c, 'x', sizeof c);
     long fit = gc(c, (unsigned long)n);
     int fe = fit < 0 ? errno : 0;
     long shy = gc(c, (unsigned long)n - 1);
     int se = shy < 0 ? errno : 0;
-    printf("%s: %s: size %ld %s (\"%s\"), size %ld %s\n", tag, where, n,
+    printf("t: %s: size %ld %s (\"%s\"), size %ld %s\n", where, n,
            fit < 0 ? en(fe) : "0", fit < 0 ? "" : c, n - 1, shy < 0 ? en(se) : "0");
 }
 
@@ -169,18 +165,10 @@ int main(void)
     cd("/tmp/g/h/m", "covered dir again");
 
     /* A mount over a directory above the cwd: the cwd's own path is
-     * unchanged, though ".." from it now walks into the mount. The
-     * reference kernel answers the cwd's path; this one ENOENT, a
-     * fault left (PLAN.md, x-getcwd-vnode-path: the step's ".."
-     * answers the mount's root, whose listing has no entry for the
-     * cwd, and reading the covered directory's instead takes a
-     * reference vnode.lean's model of name_in does not have), so
-     * that one place is a "d: " line, shown and not compared. */
+     * unchanged, though ".." from it now walks into the mount. */
     chdir("/tmp/g/h");
     printf("t: mount over an ancestor, /tmp/g: %s\n", res(mount("tmpfs", "/tmp/g", "tmpfs", 0, 0)));
-    tag = "d";
     at("under a covered ancestor");
-    tag = "t";
     cd("..", "dotdot under a covered ancestor");
     chdir("/");
     printf("t: umount /tmp/g %s\n", res(umount2("/tmp/g", 0)));

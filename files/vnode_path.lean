@@ -19,6 +19,9 @@ pc (`PathOK`), kept by every step beside `Inv` (`path_reach`).
   step it calls included, the vnode it stands on is not the caller's
   root: it asks for no parent of the root. `path_step_from`: the
   directory it hands the step is the vnode it stands on.
+* `parent_reach`, `path_parent`: reverse lookup takes the NULL
+  case of the count model's covering mount choice. It keeps the
+  lookup result even when a mount covers that directory.
 * `path_answer`: where vfs_path_of returns, with no context its
   answer is an error; with one, its answer is zero exactly where the
   loop ended standing on the root. `path_next`, `path_w_kept`: the
@@ -314,6 +317,44 @@ theorem path_reach {s : Sys n} (h : Reach prog (init n) s) : ∀ c, PathOK (s.cp
     by_cases hc : c = k
     · subst hc; exact path_step_cpu c v (inv_reach hr) (ih c)
     · rw [step_cpu_other prog s k c v hc]; exact ih c
+
+/-! ## The parent of a child below a covering mount -/
+
+set_option maxRecDepth 100000 in
+/-- Specializing the count test to the actual `pathOf` changes just
+the covering mount choice after the successful lookup. -/
+theorem parent_prog : parentProg = progL.set 615 (.assign "m" NONE) := by
+  decide +kernel
+
+set_option maxRecDepth 100000 in
+theorem parent_step (s : Sys n) (k : Fin n) (v : Nat) :
+    step parentProg s k v = step prog s k (if (s.cpu k).pc = 615 then 0 else v) := by
+  rw [parent_prog, prog_eq]
+  by_cases hp : (s.cpu k).pc = 615
+  · have hi : progL[615]? = some (.choose "m" (.lit 3)) := by decide +kernel
+    have hl : 615 < progL.length := by decide +kernel
+    simp only [step, hp, List.getElem?_set_self hl, hi, ite_true]
+    rfl
+  · simp only [step, List.getElem?_set_ne (Ne.symm hp), ite_eq_right hp]
+
+/-- All count and path invariants of the general test apply to
+the reverse step printed in vnode.c, on every interleaving. -/
+theorem parent_reach {s : Sys n} (h : Reach parentProg (init n) s) :
+    Reach prog (init n) s := by
+  induction h with
+  | refl => exact .refl
+  | next k v _ ih => rw [parent_step]; exact .next k _ ih
+
+set_option maxRecDepth 100000 in
+/-- From a successful lookup the covering test goes straight to
+the return, preserving the filesystem's reference in `w`. -/
+theorem path_parent (s : Sys n) (k : Fin n) (v v' : Nat) (hp : (s.cpu k).pc = 615) :
+    let t := step parentProg (step parentProg s k v) k v'
+    (t.cpu k).pc = 635 ∧ (t.cpu k).l "w" = (s.cpu k).l "w" := by
+  have h1 : progL[615]? = some (.choose "m" (.lit 3)) := by decide +kernel
+  have h2 : progL[616]? = some (.br (.ne (.var "m") (.sym "NULL" 0)) 635) := by decide +kernel
+  simp only [parent_step]
+  simp [prog_eq, step, hp, h1, h2, execInstr, Expr.eval, Cond.eval]
 
 /-! ## A mount is made with a root -/
 

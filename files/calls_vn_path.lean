@@ -39,13 +39,11 @@ vfs_path_of's (`getcwd_*`).
 * `getcwd_up_record`: the crossing up is asked of a record.
 * The same under x86-TSO (`_tso`), by `calls_tso`: the TSO state has
   the CPUs of a state the program reaches under SC.
+* `up_step`, `up_bounded`: the tail after a NULL takes at most six
+  of the CPU's own joined steps, in every copy of the loop.
 
-Not ported: `up_step` and its bound (files/vnode_path.lean,
-`up_bounded`), which are of vnode.lean's own steps: a step of the
-joined program is answered by several of that program's, so the rank
-is not lowered one by one here. What vnode_path.lean says the model
-does not cover (the bytes, that the step is "..", that its answer is
-the parent) it does not cover here either.
+As in vnode_path.lean, the model leaves the path bytes, the name
+".." and the filesystem's choice of parent to the implementation.
 
 Tried on executions first: files/calls_vn_path_sim.py runs the joined
 listing and checks `PathOK` through the map after every step (a
@@ -207,7 +205,99 @@ theorem getcwd_answer_tso {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin n)
       ((T.cpu c).l "r" = 0 ↔ (T.cpu c).l "cur" = (T.cpu c).l "root")) :=
   answer_of (path_reach_joined_tso h c) hp
 
-/-! No `sorry` beneath the theorems. -/
+/-! ## The last pass through the mounts
+
+The general simulation admits stutters and sequences of steps. In
+the tail every joined instruction matches exactly one vnode step. -/
+
+def upRank (x : Cpu) : Nat := Vn.upRank (m.abs x)
+
+private def upPc (p : Nat) : Bool :=
+  [366, 386, 384, 385, 372, 371, 368, 575, 595, 593, 594, 581, 580, 577].contains p
+
+private theorem upPc_of_rank {x : Cpu} {r : Nat} (h : Vn.upRank x = r + 1) :
+    upPc x.pc = true := by
+  simp only [upPc, List.contains_cons, List.contains_nil, Bool.or_false, Bool.or_eq_true,
+    beq_iff_eq]
+  unfold Vn.upRank at h
+  repeat' split at h
+  all_goals omega
+
+private def upCheck (mm : RMap) (p : Nat) (ins : Instr) : Bool :=
+  !upPc (mm.φ p) || matchOK mm Vn.progL p ins
+
+set_option maxRecDepth 1000000 in
+private theorem up_table : seqAll (upCheck m) 0 progL = true := by
+  simp only [m_eq]
+  decide +kernel
+
+private theorem up_match {p : Nat} (hp : upPc (m.φ p) = true) :
+    ∃ ins, progL[p]? = some ins ∧ matchOK m Vn.progL p ins = true := by
+  cases hi : progL[p]? with
+  | none =>
+    have h : phiT.length ≤ p := by
+      rw [phiT_length, ← progL_length]
+      exact List.getElem?_eq_none_iff.mp hi
+    change upPc (phiT.getD p 698) = true at hp
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none h] at hp
+    contradiction
+  | some ins =>
+    refine ⟨ins, rfl, ?_⟩
+    simpa only [Nat.zero_add, upCheck, hp, Bool.not_true, Bool.false_or] using
+      seqAll_get up_table hi
+
+private theorem up_proj (x : Cpu) : Vn.upRank (m.proj x) = Vn.upRank x := by
+  simp only [Vn.upRank, proj_l (y := "m") (by decide), proj_l (y := "x") (by decide),
+    proj_l (y := "c") (by decide), show (m.proj x).pc = x.pc from rfl]
+
+/-- A joined step lowers the positive rank by one. From one it
+reaches the instruction after the loop, through the pc map. -/
+theorem up_step (s : Sys n) (k : Fin n) (v : Nat) {r : Nat} (hr : upRank (s.cpu k) = r + 1) :
+    upRank ((step prog s k v).cpu k) = r ∧
+      (r = 0 → m.φ ((step prog s k v).cpu k).pc = 387 ∨
+        m.φ ((step prog s k v).cpu k).pc = 596) := by
+  obtain ⟨ins, hi, hm⟩ := up_match (p := (s.cpu k).pc) (upPc_of_rank (x := m.abs (s.cpu k)) hr)
+  have he := match_sound m (s := s) (k := k) (v := v) hi hm
+  rw [← prog_eq, ← Vn.prog_eq] at he
+  have hc := rel_cpu m he k
+  unfold upRank
+  rw [← abs_pc, hc, up_proj]
+  exact Vn.up_step (m.absS s) k v hr
+
+/-- The ranking of model/Progress.lean: pending while `upRank` is not
+zero, the CPU itself awaited. -/
+theorem up_ranked (s0 : Sys n) (k : Fin n) :
+    Ranked prog s0 (fun s => 0 < upRank (s.cpu k)) (fun _ j => j = k)
+      (fun s r => r = upRank (s.cpu k)) where
+  pos := by
+    intro s m _ hP hm
+    subst hm
+    exact hP
+  step := by
+    intro s m j v _ hP hm _
+    subst hm
+    refine ⟨_, rfl, ?_⟩
+    by_cases hj : j = k
+    · subst hj
+      obtain ⟨r, hr⟩ : ∃ r, upRank (s.cpu j) = r + 1 := ⟨upRank (s.cpu j) - 1, by omega⟩
+      have := (up_step s j v hr).1
+      exact ⟨by omega, fun _ => by omega⟩
+    · rw [step_cpu_other prog s j k v (Ne.symm hj)]
+      exact ⟨Nat.le_refl _, fun e => absurd e hj⟩
+
+/-- **After a reader's NULL the CPU is out of the walk up within
+`Vn.UP_TAIL` of its own steps**, on every schedule. -/
+theorem up_bounded {s0 s : Sys n} (k : Fin n) (hr : Reach prog s0 s) {σ : Trace n} {c : Nat}
+    (ha : Awaited prog (fun s => 0 < upRank (s.cpu k)) (fun _ j => j = k) s σ c) :
+    c ≤ Vn.UP_TAIL :=
+  Nat.le_trans ((up_ranked s0 k).bound hr rfl ha) (Vn.upRank_le _)
+
+/-! ## Axiom checks -/
+
+/-- info: 'Files.CallsVn.up_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms up_step
+/-- info: 'Files.CallsVn.up_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms up_bounded
 
 /-- info: 'Files.CallsVn.path_reach_joined' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms path_reach_joined
