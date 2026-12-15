@@ -36,7 +36,9 @@ writes were released by the owner and landed 2026-12-14. Item 19
 (an Alpine userland, opened by the owner 2026-12-15) releases what
 it needs: a read-only /proc, FUSE rename, TCP socket options,
 dynamic ELF loading, advisory file locks and shared file mappings
-landed that day, and TCP servers (listen, accept: `[PEB-1065]`).
+landed that day, and TCP servers (listen, accept: `[PEB-1065]`),
+named pipes, chroot and pivot_root (`[PEB-1213]`) and clean
+file-page eviction (`[PEB-1208]`).
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
@@ -48,7 +50,9 @@ than its siblings for its whole life: old program text
 under a new kernel stack's top page, which the emulator
 makes slow to write; no wrong kernel state, nothing on
 hardware. Open beside it: one catch on an instrumented
-kernel of a CPU taking no interrupt (`[PEB-1184]`). The
+kernel of a CPU taking no interrupt (`[PEB-1184]`), and
+judges that compare the whole kernel's frame counts race
+its thread cache (`[PEB-1219]`, the mend in test). The
 calibration's panic on an overloaded host is mended by
 a longer try (`[PEB-1185]`, `72514f1`); on such a host
 its rule took a long period in 13 boots of 100, and a
@@ -69,7 +73,7 @@ gate from the root:
    `bodycheck`, `diffcheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 285 boot checks across SMP
    QEMU boots.
-3. `test/diff/run.sh build/kernel.bin` — 62 differential programs
+3. `test/diff/run.sh build/kernel.bin` — 64 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
 
 Work that passes the gate is committed and pushed directly to
@@ -857,8 +861,9 @@ memory up to the cap.
   bounded. `selftest=inversion`'s holder spun a fixed count, over
   before the waiter was made on a fast CPU; it holds until the
   waiter asks. The blocked-signal check's failure (`[PEB-1134]`)
-  was not reproduced and its cause is not known; its two sleeps
-  are a pipe each way and a failure prints the child's status.
+  was not reproduced and its cause is not known (reopened 15
+  December for that); its two sleeps are a pipe each way and a
+  failure prints the child's status.
 
 **Next, in priority order** (all core; full detail and status in
 Linear and `doc/plan-board.html`):
@@ -1334,7 +1339,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `3a06be3b`; no
+under QEMU TCG, 4 CPUs, its gate clean at `c230ecff`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
@@ -1482,7 +1487,10 @@ COW mark (g6, PEB-1205) follows.
 Item 19 (Alpine userland) also has dynamic ELF loading (PEB-1210:
 ET_DYN and PT_INTERP, t_dynexec), flock and POSIX record locks
 (PEB-1212, t_flock) and a FUSE node table of 1024 vnodes with
-32 KiB replies (PEB-1214).
+32 KiB replies (PEB-1214). A close of a file with no record lock
+takes no mount lock (PEB-1217). A harness runs Alpine 3.21's own
+busybox, musl and apk (PEB-1218: test/alpine, beside the gate and
+not run by it; doc/alpine-bringup.md has the gaps).
 
 Milestone summary
 -----------------
@@ -1495,7 +1503,7 @@ Milestone summary
 | Lock-order checker | Permanent, constant-time | `[PEB-1129]`, `[PEB-1147]` done; `[PEB-1118]` open |
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |
 | Threads, processes, `mm`, exec, signals | Mostly done | Dynamic ELF (`[PEB-1210]`), shared file pages (`[PEB-1207]`); `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |
-| VFS, fd tables, vnodes, pipes, `epoll`/`poll`, TTY | Mostly done | The pipe's theorems at the kernel's lock (`[PEB-1053]`), getcwd under a covered ancestor (`[PEB-1107]`); contracts & joins: `[PEB-1123]`/`[PEB-1078]` |
+| VFS, fd tables, vnodes, pipes, `epoll`/`poll`, TTY | Mostly done | The pipe's theorems at the kernel's lock (`[PEB-1053]`) and its wakeups joined to the sleep queue (`[PEB-1054]`), getcwd under a covered ancestor (`[PEB-1107]`); contracts & joins: `[PEB-1123]`/`[PEB-1078]` |
 | `tmpfs`, `mount`/`umount`, FUSE | Core done | Writable FUSE (regular writes, sync, metadata/SETATTR, directory and link changes: `[PEB-1057]`, `[PEB-1058]`, rename included); tmpfs rename family done (w2e, `[PEB-1060]`); a read-only /proc (`[PEB-1211]`); flock and record locks (`[PEB-1212]`); a FUSE table of 1024 nodes, 32 KiB replies (`[PEB-1214]`); tmpfs remount done (`[PEB-1109]`) |
 | Userspace (musl, busybox, Go, `netd`, `AF_UNIX`) | Working | TCP socket options and stream MSG_PEEK done (`[PEB-1215]`); TCP servers: listen, accept, accept4 (`[PEB-1065]`); the rest of `[PEB-1064]` open under Item 19 |
 
