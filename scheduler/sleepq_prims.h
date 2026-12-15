@@ -35,3 +35,41 @@ static void sleepq_timer_fn(void *arg)
 {
     sleepq_kick((struct thread *)arg, SLEEPQ_TIMEOUT);
 }
+
+#include "vm/space.h"
+#include "syscall/syscall.h"
+#include "lib/panic.h"
+
+/* The emitted sample brackets the nonfaulting copy with fences. */
+static uint64_t sleepq_sample(uint32_t *, uint64_t, struct futex_check *);
+
+static inline bool sleepq_stale(struct futex_check *check)
+{
+    if (check->edits && __atomic_load_n(check->edits, __ATOMIC_ACQUIRE) != check->saved)
+        check->stale = true;
+    return check->stale;
+}
+
+static inline uint64_t sleepq_compare(struct futex_batch *batch)
+{
+    uint32_t word;
+    if (!batch->addr)
+        return 0;
+    if (sleepq_sample(&word, batch->addr, &batch->check))
+        return ERR(EFAULT);
+    return word == batch->expected ? 0 : ERR(EAGAIN);
+}
+
+static inline void sleepq_move_key(struct thread *t, struct wchan d, struct futex_batch *batch)
+{
+    struct space *dest = d.a & 1 ? NULL : (struct space *)d.a;
+    if (dest)
+        space_header_get(dest);
+    if (t->moved_space) {
+        if (batch->count >= FUTEX_BATCH)
+            panic("futex drop batch overflow");
+        batch->drops[batch->count++] = t->moved_space;
+    }
+    t->moved_space = dest;
+    t->wchan.a = d.a;
+}

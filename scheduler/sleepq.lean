@@ -195,7 +195,7 @@ def wait : Stmt := .block (seqs [
     (.seq (.load "kv" (kwOf (v "word")))
           (.ite (.ne (v "kv") (v "expected")) (.assign "r" AGAIN) .skip))
     (.ite (.ne (v "uaddr") (.lit 0))
-      (.seq (.call "fault = uaccess_copy_in(&uv, (const void *)uaddr, sizeof uv)"
+      (.seq (.call "fault = sleepq_sample(&uv, uaddr, check)"
                (.seq (.choose "fault" (.lit 2))
                      (.ite (.eq (v "fault") (.lit 0)) (.load "uv" (uwOf (v "uaddr"))) .skip)))
             (.ite (.ne (v "fault") (.lit 0)) (.assign "r" FAULT)
@@ -264,7 +264,7 @@ def moveWaiters : Stmt := seqs [
             .ite (.ne (v "i") (v "j"))
               (seqs [callUnlink "i" "nc", callEnqueue "j" "nc", .xchg "_" (sqiOf (v "nc")) (v "j")])
               .skip,
-            .store (wcaOf (v "nc")) (v "d.a"),
+            .call "sleepq_move_key(nc, d, batch)" (.store (wcaOf (v "nc")) (v "d.a")),
             .store (wcbOf (v "nc")) (v "d.b")]),
         .assign "nmove" (.sub (v "nmove") (.lit 1)),
         .assign "done" (.add (v "done") (.lit 1))])
@@ -293,7 +293,13 @@ def countSame : Stmt := seqs [
 /-- `done = sleepq_requeue(c, d, nwake, nmove)`: under both locks, in
 index order, wake up to `nwake` threads waiting on `c`, then the move
 share (`move`): up to `nmove` more. -/
-def requeueWith (move : Stmt) : Stmt := seqs [
+def requeueBody (move : Stmt) : Stmt := seqs [
+  .ghost (.assign "n" (v "nwake")),
+  .call "done = sleepq_wake_locked(c, nwake)" wakeLocked,
+  .ghost (.assign "done" (v "woken")),
+  move]
+
+def withBuckets (body : Stmt) : Stmt := seqs [
   index "i" "c",
   index "j" "d",
   .ite (.lt (v "i") (v "j"))
@@ -301,12 +307,11 @@ def requeueWith (move : Stmt) : Stmt := seqs [
     (.seq (.assign "lo" (v "j")) (.assign "hi" (v "i"))),
   lockAcq "lo" "tk" "sv",
   .ite (.ne (v "hi") (v "lo")) (lockAcq "hi" "tk2" "sv2") .skip,
-  .ghost (.assign "n" (v "nwake")),
-  .call "done = sleepq_wake_locked(c, nwake)" wakeLocked,
-  .ghost (.assign "done" (v "woken")),
-  move,
+  body,
   .ite (.ne (v "hi") (v "lo")) (lockRel "hi") .skip,
   lockRel "lo"]
+
+def requeueWith (move : Stmt) : Stmt := withBuckets (requeueBody move)
 
 /-- The requeue the kernel runs, the one term the test below calls
 and sleepq_gen.lean prints. The move share is by the full channel
@@ -324,8 +329,18 @@ dequeue, and the kick's loop goes round at most twice
 loop goes round with the last move's channel stores pending, and a
 kick's compare-and-swap writes the mark under no lock, so the read
 is made with nothing pending (scheduler/sleepq_tso.lean). -/
-def requeue : Stmt := requeueWith
-  (.ite (.and (.eq (v "c.a") (v "d.a")) (.eq (v "c.b") (v "d.b"))) countSame moveWaiters)
+def movement : Stmt :=
+  .ite (.and (.eq (v "c.a") (v "d.a")) (.eq (v "c.b") (v "d.b"))) countSame moveWaiters
+
+def requeue : Stmt := requeueWith movement
+
+/-- Failed checks unlock without entering either list operation.
+    The successful branch is exactly the ordinary critical section. -/
+def conditional : Stmt := withBuckets (seqs [
+  .call "done = sleepq_compare(batch)" (.choose "done" (.lit (2^64))),
+  .ite (.eq (v "done") (.lit 0)) (requeueBody movement) .skip])
+
+def conditionalProg : List Instr := compile conditional 0
 
 /-- `sleepq_kick(kt, reason)`: end `kt`'s wait, if it is in one: set the
 mark, then look for it under the lock its `sq_idx` names, again if a

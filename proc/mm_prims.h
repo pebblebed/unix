@@ -27,3 +27,9 @@ void mm_account_copy(struct mm *n, const struct mm *mm);
 struct space *mm_fork_space(struct mm *n, struct mm *m, struct space *sp);
 /* Last put, outside all locks. Destroy sp before draining pins. */
 void mm_release_space(struct mm *m, struct space *sp);
+
+void mm_get_live(struct mm *mm);
+_Noreturn void mm_overflow(void);
+
+struct reverse_link;
+void rmap_join(struct reverse_link *, struct reverse_link *);

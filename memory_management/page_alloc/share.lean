@@ -113,15 +113,15 @@ def seqs : List Stmt → Stmt
 
 /-- `frame_share(f)`: one more reference to `f`, taken by a holder of
 one. -/
-def share : Stmt := .fetchAdd "_" (sharedOf (.var "f")) (.lit 1)
+def share : Stmt := .call "frame_count_inc(&f->shared)" (.fetchAdd "_" (sharedOf (.var "f")) (.lit 1))
 
 /-- `frame_drop(f)`: a holder gives its reference up; the last one
 frees the frame. -/
 def drop : Stmt := seqs [
-  .fetchAdd "d" (droppedOf (.var "f")) (.lit 1),
+  .call "d = frame_count_inc(&f->dropped)" (.fetchAdd "d" (droppedOf (.var "f")) (.lit 1)),
   .load "s" (sharedOf (.var "f")),
   .ite (.eq (.var "s") (.var "d"))
-    (.seq (.fetchAdd "_" (sharedOf (.var "f")) (.lit 1))
+    (.seq (.call "frame_count_inc(&f->shared)" (.fetchAdd "_" (sharedOf (.var "f")) (.lit 1)))
           (.call "frame_free(f)" (.xchg "_" (liveOf (.var "f")) (.lit 0))))
     .skip]
 

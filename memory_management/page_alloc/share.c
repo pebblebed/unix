@@ -17,17 +17,17 @@ bool frame_sole(struct frame *f);
 
 void frame_share(struct frame *f)
 {
-    (void)__atomic_fetch_add(&f->shared, 1, __ATOMIC_ACQ_REL);
+    frame_count_inc(&f->shared);
 }
 
 void frame_drop(struct frame *f)
 {
     uint64_t d;
     uint64_t s;
-    d = __atomic_fetch_add(&f->dropped, 1, __ATOMIC_ACQ_REL);
+    d = frame_count_inc(&f->dropped);
     s = __atomic_load_n(&f->shared, __ATOMIC_ACQUIRE);
     if (s == d) {
-        (void)__atomic_fetch_add(&f->shared, 1, __ATOMIC_ACQ_REL);
+        frame_count_inc(&f->shared);
         frame_free(f);
     }
 }

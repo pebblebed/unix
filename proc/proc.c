@@ -368,7 +368,7 @@ void proc_thread_exit(uint64_t code)
     if (t->clear_child_tid != 0) {                   /* set_tid_address: the word, checked by the dispatcher,
                                                         zeroed while the space is still ours */
         copy_out_word(t->clear_child_tid, 0);
-        sleepq_wake((struct wchan){ (uint64_t)p->space, t->clear_child_tid }, 1);   /* the futex's key (sys.c) */
+        futex_clear_wake(t->clear_child_tid);
         t->clear_child_tid = 0;
     }
     adaptive_acquire(&proc_lock);

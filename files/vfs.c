@@ -66,6 +66,62 @@
 #include "memory_management/page_alloc/frame.h"
 #include "files/pipe_prims.h"
 
+#include "scheduler/sleepq.h"
+
+void cache_init(struct vnode *v, struct page_cache *c, struct adaptive *lock)
+{
+    static uint64_t next = 1;
+    uint64_t id = __atomic_load_n(&next, __ATOMIC_RELAXED);
+    do {
+        if (id >= UINT64_MAX - 1)
+            panic("file object ID overflow");
+    } while (!__atomic_compare_exchange_n(&next, &id, id + 2, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED));
+    v->obj_id = id;
+    v->cache = c;
+    c->lock = lock;
+}
+
+static struct wchan cache_chan(struct page_cache *c)
+{
+    return (struct wchan){ (uintptr_t)&c->seq, 0 };
+}
+
+void cache_changed(struct page_cache *c)
+{
+    if (c->seq == UINT64_MAX)
+        panic("page cache sequence overflow");
+    __atomic_store_n(&c->seq, c->seq + 1, __ATOMIC_RELEASE);
+}
+
+void cache_wait(struct page_cache *c, uint64_t seq)
+{
+    sleepq_wait(cache_chan(c), &c->seq, seq, 0, SLEEPQ_UNINTERRUPTIBLE);
+}
+
+void cache_wake(struct page_cache *c)
+{
+    while (sleepq_wake(cache_chan(c), FUTEX_BATCH) == FUTEX_BATCH)
+        ;
+}
+
+/* A positioned caller already holds pos. No waiter can impede
+ * reacquiring it to finish a size change. */
+void cache_enter(struct page_cache *c, struct adaptive *pos)
+{
+    for (;;) {
+        adaptive_acquire(c->lock);
+        if (!c->intent)
+            return;
+        uint64_t seq = c->seq;
+        adaptive_release(c->lock);
+        if (pos)
+            adaptive_release(pos);
+        cache_wait(c, seq);
+        if (pos)
+            adaptive_acquire(pos);
+    }
+}
+
 static struct fs_type *fs_types;
 struct mount *mounts;                                /* the pool's list, linked by vfs_init; files/mtab.c reads it */
 static struct mount mount_pool[MOUNT_MAX];           /* the records: never freed, so a record's address is one */
@@ -153,6 +209,10 @@ uint64_t vfs_regfile_write(struct file *f, const void *buf, uint64_t n)
         return ERR(EBADF);                           /* a read-only filesystem: the open refused writing,
                                                         so this is unreachable: the default */
     uint64_t *pos = file_pos_word(f);
+    /* The emitted loop has already staged these bytes. While the
+     * gate is closed, every other position user backs out. */
+    if (v->ops->prepare_growth && file_growth(v->size, *pos, n, f->flags & O_APPEND))
+        v->ops->prepare_growth(v, pos == &f->pos ? &f->pos_lock : NULL);
     uint64_t np = *pos;
     uint64_t got = v->ops->write(v, *pos, buf, n, (f->flags & O_APPEND) != 0, &np);
     if (IS_ERR(got))

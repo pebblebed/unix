@@ -83,16 +83,30 @@ static inline uint64_t sleepq_index(struct wchan c)
  * 32-bit user word at uaddr instead, read through the non-faulting
  * site with the thread's space installed, SLEEPQ_FAULT if it is not
  * readable. Thread context, no lock held. */
+struct futex_check {
+    const uint64_t *edits;
+    uint64_t saved;
+    bool stale;
+};
+
+struct futex_batch {
+    struct futex_check check;
+    uint64_t addr;
+    uint32_t expected;
+    struct space **drops;
+    unsigned count;
+};
+
 uint64_t sleepq_wait_any(struct wchan c, const uint64_t *word, uint64_t uaddr, uint64_t expected, uint64_t ticks,
-                         uint64_t flags);
+                         uint64_t flags, struct futex_check *check);
 static inline uint64_t sleepq_wait(struct wchan c, const uint64_t *word, uint64_t expected, uint64_t ticks,
                                    uint64_t flags)
 {
-    return sleepq_wait_any(c, word, 0, expected, ticks, flags);
+    return sleepq_wait_any(c, word, 0, expected, ticks, flags, NULL);
 }
-static inline uint64_t sleepq_wait_user(struct wchan c, uint64_t uaddr, uint32_t expected, uint64_t ticks)
+static inline uint64_t sleepq_wait_user(struct wchan c, uint64_t uaddr, uint32_t expected, uint64_t ticks, struct futex_check *check)
 {
-    return sleepq_wait_any(c, NULL, uaddr, expected, ticks, 0);
+    return sleepq_wait_any(c, NULL, uaddr, expected, ticks, 0, check);
 }
 
 /* Wake up to n threads blocked on c, oldest first; the number woken.
@@ -113,7 +127,7 @@ uint64_t sleepq_wake_locked(struct wchan c, uint64_t n);
  * timeout's or a signal's kick is in flight for it) is not moved: its
  * wait is ended there with the mark it has, and it counts as one of
  * the moved (PLAN.md, X12a (ii)). */
-uint64_t sleepq_requeue(struct wchan c, struct wchan d, uint64_t nwake, uint64_t nmove);
+uint64_t sleepq_requeue(struct wchan c, struct wchan d, uint64_t nwake, uint64_t nmove, struct futex_batch *batch);
 
 /* End t's wait, if it is in one, with reason SLEEPQ_TIMEOUT or
  * SLEEPQ_INTR: the mark is set first, then t is unqueued and woken

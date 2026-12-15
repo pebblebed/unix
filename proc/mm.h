@@ -59,6 +59,7 @@ struct mm {
     uint64_t mmap_pages;
     struct vma *head;
     uint64_t nvma;
+    uint64_t edits;
 };
 
 uint64_t vma_classify(uint64_t, uint64_t, uint64_t);
@@ -97,3 +98,15 @@ struct mm *mm_fork(struct mm *mm);
  * reference; mm_put's holds the reference it puts, and puts it once. */
 struct mm *mm_get(struct mm *mm);
 void mm_put(struct mm *mm);
+
+_Bool mm_try_get(struct mm *);
+void rmap_link(struct mm *, struct vma *, struct vma *);
+void rmap_remove(struct vma *, struct vma *);
+uint64_t rmap_pending(uint64_t, uint64_t);
+uint64_t rmap_start(uint64_t, uint64_t);
+uint64_t rmap_current(uint64_t, uint64_t, uint64_t);
+uint64_t vma_access(uint64_t, uint64_t, uint64_t);
+uint64_t pager_cacheable(uint64_t, uint64_t);
+uint64_t futex_domain(uint64_t, uint64_t, uint64_t);
+uint64_t futex_offset(uint64_t, uint64_t, uint64_t, uint64_t);
+void futex_clear_wake(uint64_t);

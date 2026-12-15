@@ -30,6 +30,7 @@ struct frame * space_unmap_run(struct space *S, uintptr_t va, uint64_t n);
 void space_protect(struct space *S, uintptr_t va, uint64_t prot);
 void space_destroy(struct space *S);
 void space_trim(struct space *S, uintptr_t va, uintptr_t end);
+uint64_t space_file_prot(uint64_t prot, uint64_t shared, uint64_t many);
 
 void space_map(struct space *S, uintptr_t va, struct frame *f, uint64_t prot)
 {
@@ -143,4 +144,15 @@ void space_trim(struct space *S, uintptr_t va, uintptr_t end)
         space_tables_free(S);
     }
     adaptive_release(l);
+}
+
+uint64_t space_file_prot(uint64_t prot, uint64_t shared, uint64_t many)
+{
+    uint64_t r;
+    if (prot == SPACE_PROT_W && shared == 0 && many != 0) {
+        r = SPACE_PROT_COW;
+    } else {
+        r = prot;
+    }
+    return r;
 }

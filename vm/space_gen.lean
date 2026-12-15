@@ -69,6 +69,11 @@ def trimFn : Fn :=
   { name := "space_trim", params := "struct space *S, uintptr_t va, uintptr_t end", paramNames := ["S", "va", "end"],
     body := trim absAcquire absRelease, extraLocals := ["l", "k"] }
 
+def space_file_protFn : Fn :=
+  { name := "space_file_prot", params := "uint64_t prot, uint64_t shared, uint64_t many",
+    paramNames := ["prot", "shared", "many"], body := VM.FilePage.protect,
+    retType := "uint64_t", retVal := some (.var "r") }
+
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from vm/space.lean by `lake build space_gen`. Do not edit.
@@ -101,4 +106,4 @@ def header : String :=
 end VM.Space
 
 def main : IO Unit :=
-  IO.print (Model.emit VM.Space.ctx VM.Space.header [VM.Space.mapFn, VM.Space.unmapRunFn, VM.Space.protectFn, VM.Space.destroyFn, VM.Space.trimFn])
+  IO.print (Model.emit VM.Space.ctx VM.Space.header [VM.Space.mapFn, VM.Space.unmapRunFn, VM.Space.protectFn, VM.Space.destroyFn, VM.Space.trimFn, VM.Space.space_file_protFn])

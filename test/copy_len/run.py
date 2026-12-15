@@ -98,7 +98,7 @@ CALLEES = {
                     "chunk into the call's control buffer"),
     "sock_ctl_out": (0, "$1", "files/sockcall.c, trusted: the control buffer into the chunk, "
                      "then vfs_copy_out_chunk(p, k)"),
-    "sys_futex": (0, "4", "proc/sys.c, trusted: the word, to scheduler/sleepq.c's wait"),
+    "sys_futex": (0, "4", "proc/sys.c, trusted: the word, to scheduler/sleepq.c's WAIT and CMP_REQUEUE sample"),
     "sys_set_tid_address": (0, "($0 != 0) * 4", "proc/sys.c, trusted: kept, and its word "
                             "written at exit by copy_out_word when not NULL"),
     "sys_clone": (3, "($3 != 0) * 4", "proc/proc.c, trusted: ctid kept, its word cleared "

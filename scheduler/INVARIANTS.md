@@ -1605,6 +1605,18 @@ CPUs (`schedule_fair`). What the drain takes and leaves
 (drain_takes_rest, drain_takes, drained, drain_leaves, chain_out)
 is still of the loop before: "What the kernel runs", above.
 
+Shared futexes (PEB-1207). The two-word channel uses an odd file ID and
+byte offset or an aligned space address and VA. WAIT samples the word
+and validates the mm sequence under the source lock. CMP_REQUEUE does so
+under the ordered pair before any wake or move. sleepq_checked proves
+the failure branch skips both operations. The sample and header pins are
+trusted primitives.
+
+A move to a private key takes a destination space header pin. The caller
+drops displaced pins outside the locks. The returning waiter disposes of
+its last pin on every dequeue path, including timeout and signal.
+Batches may interleave.
+
 What the cap on threads bounds. At most THREADS_MAX threads are
 alive (threads/INVARIANTS.md, "Threads are capped": at most
 thread_cap, the number the boot fixed, which is at most THREADS_MAX,

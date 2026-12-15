@@ -88,3 +88,7 @@ void frame_free(struct frame *f);
 void frame_share(struct frame *f);
 void frame_drop(struct frame *f);
 _Bool frame_sole(struct frame *f);
+
+/* Checked implementation of the model's unbounded fetch-and-add.
+ * Counters are cumulative across reuse of the frame. */
+uint64_t frame_count_inc(uint64_t *p);

@@ -12,6 +12,10 @@
 
 struct inode {
     struct vnode v;
+    struct inode *canonical;
+    struct adaptive page_lock;
+    struct page_cache cache;
+    struct clean_page *pages[32];
     struct inode *parent;
     struct inode *children;                          /* a directory's, in archive order */
     struct inode *next;                              /* the next sibling */

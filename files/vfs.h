@@ -191,10 +191,36 @@ struct kdirent {
  * with neither. */
 struct kattr;
 struct frame;
+struct reverse_link {
+    struct mm *owner;
+    struct reverse_link *next, *prev;
+    uint64_t seen;
+};
+struct page_cache {
+    struct adaptive *lock;
+    struct reverse_link *pending, *live;
+    uint64_t epoch, seq, builders;
+    bool intent, invalidating;
+};
+
+void cache_init(struct vnode *, struct page_cache *, struct adaptive *);
+uint64_t cache_action(uint64_t, uint64_t);
+uint64_t cache_detach(uint64_t, uint64_t);
+void cache_wait(struct page_cache *, uint64_t);
+void cache_changed(struct page_cache *);
+void cache_wake(struct page_cache *);
+void cache_enter(struct page_cache *, struct adaptive *);
+void cache_sweep(struct page_cache *, uint64_t, bool, struct frame *);
+
 struct page_info { uint64_t valid; };
 
 struct vnode_ops {
     uint64_t (*page_read)(struct vnode *, struct file *, uint64_t, struct frame *, struct page_info *);
+    /* Returns one reference. A NULL result without error is a
+     * private hole. The caller holds cache->lock. */
+    uint64_t (*page_get)(struct vnode *, uint64_t, bool, struct frame **);
+    void (*page_dirty)(struct vnode *);
+    void (*prepare_growth)(struct vnode *, struct adaptive *);
     bool page_handle; /* retain this open description for page_read */
     uint64_t (*lookup)(struct vnode *dir, const char *name, uint64_t len, struct vnode **out);
     uint64_t (*getattr)(struct vnode *v, struct kstat *st);
@@ -270,6 +296,8 @@ struct kattr {
 struct vnode {
     struct advisory *locks;        /* flock.c, under mount_lock */
     uint64_t lock_seq;             /* sleepq change counter */
+    uint64_t obj_id;
+    struct page_cache *cache;
     const struct vnode_ops *ops;
     struct mount *mnt;              /* the mount this vnode belongs to */
     uint32_t mode;                  /* type and permission bits, S_IF* */

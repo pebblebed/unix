@@ -165,7 +165,10 @@ struct frame *tmpfs_frame_new(uint64_t tag)
 
 void tmpfs_frame_free(struct frame *f)
 {
-    frame_free(f);
+    if (f->owner == FRAME_OWNER_TMPFS)
+        frame_drop(f);
+    else
+        frame_free(f);
 }
 
 void tmpfs_frame_zero(struct frame *f, uint64_t z)
@@ -325,6 +328,8 @@ static struct tmpfs_node *node_new(struct tmpfs *tf, uint32_t mode, uint64_t *er
     n->own.mnt = tf->mnt;
     n->tf = tf;
     n->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_TMPNODE);
+    if (S_ISREG(mode))
+        cache_init(&n->v, &n->cache, &n->lock);
     n->dir.nextc = 2;                                /* after "." and "..": a cookie is never 0 */
     now(n->atime);                                   /* made: the three times now, owner and group
                                                         root's (every caller is uid 0) */
@@ -717,8 +722,22 @@ static uint64_t tmpfs_rmdir(struct vnode *dir, const char *name, uint64_t len)
 }
 
 /* The node lock, for the core (vnode_ops.lock). */
-static void tmpfs_lock(struct vnode *v) { adaptive_acquire(&node_of(v)->lock); }
-static void tmpfs_unlock(struct vnode *v) { adaptive_release(&node_of(v)->lock); }
+static void tmpfs_lock(struct vnode *v)
+{
+    if (v->cache)
+        cache_enter(v->cache, NULL);
+    else
+        adaptive_acquire(&node_of(v)->lock);
+}
+static void tmpfs_unlock(struct vnode *v)
+{
+    struct tmpfs_node *n = node_of(v);
+    bool wake = n->wake_growth;
+    n->wake_growth = false;
+    adaptive_release(&n->lock);
+    if (wake)
+        cache_wake(v->cache);
+}
 
 static uint64_t size_of(struct vnode *v) { return __atomic_load_n(&v->size, __ATOMIC_ACQUIRE); }
 
@@ -747,7 +766,8 @@ static uint64_t tmpfs_read(struct vnode *v, uint64_t off, void *buf, uint64_t n)
             k = n - done;
         struct frame *f = tmpfs_page_find(nd, page / TMPFS_SLOTS, page % TMPFS_SLOTS);
         if (f != NULL)
-            memcpy(dst + done, (uint8_t *)frame_virt(f) + in, k);
+            for (uint64_t j = 0; j < k; j++)
+                dst[done + j] = __atomic_load_n((uint8_t *)frame_virt(f) + in + j, __ATOMIC_RELAXED);
         else
             memset(dst + done, 0, k);
         done += k;
@@ -796,7 +816,8 @@ static uint64_t tmpfs_write(struct vnode *v, uint64_t off, const void *buf, uint
         struct frame *f = tmpfs_page_find(nd, page / TMPFS_SLOTS, page % TMPFS_SLOTS);
         if (f == NULL)
             panic("tmpfs: a page made and not found");
-        memcpy((uint8_t *)frame_virt(f) + in, src + done, k);
+        for (uint64_t j = 0; j < k; j++)
+            __atomic_store_n((uint8_t *)frame_virt(f) + in + j, src[done + j], __ATOMIC_RELAXED);
         done += k;
     }
     if (done == 0)
@@ -808,35 +829,142 @@ static uint64_t tmpfs_write(struct vnode *v, uint64_t off, const void *buf, uint
     return done;
 }
 
-/* A truncation to ns, ns at most TMPFS_FILE_MAX, under the node's
- * lock, which the caller holds: the frames wholly at or past ns out
- * of the index, the tail of the page that holds ns zeroed from ns
- * (so an extension reads zeros there), and the size stored last.
- * Answers the detached tree, the caller's to free after the release
- * (tmpfs_tree_free: no section grows with the file's size). To 0,
- * the whole index (tmpfs_index_detach, as O_TRUNC's); to a size that
- * is not 0, the emitted cut (files/tmpfs_pages.lean): page pg - 1
- * zeroed from ns % FRAME_SIZE where that is not 0, pg the first page
- * wholly at or past ns, then every page from pg out of the index:
- * in the section, a page zeroed and at most 3 * TMPFS_SLOTS frames
- * freed or slots moved. A larger size takes no frame: every frame's
- * bytes at or past the size are zeros already. mtime and ctime are
- * now's (Linux's, even to the size it was). */
+static struct frame *slot(struct tmpfs_node *n, uint64_t page)
+{
+    return tmpfs_page_find(n, page / TMPFS_SLOTS, page % TMPFS_SLOTS);
+}
+
+static uint64_t tmpfs_page_get(struct vnode *v, uint64_t off, bool shared, struct frame **out)
+{
+    struct tmpfs_node *n = node_of(v);
+    uint64_t page = off / FRAME_SIZE;
+    struct frame *f = slot(n, page);
+    switch (cache_action(f != NULL, shared)) {
+    case 0:
+        return 0;
+    case 1: {
+        uint64_t err = tmpfs_page_make(n->tf, n, page / TMPFS_SLOTS, page % TMPFS_SLOTS);
+        if (err)
+            return err;
+        n->pages++;
+        f = slot(n, page);
+        break;
+    }
+    case 2:
+        break;
+    default:
+        panic("invalid cache action");
+    }
+    if (!f)
+        panic("missing cache slot");
+    frame_share(f);
+    *out = f;
+    accessed(n);
+    return 0;
+}
+
+static void tmpfs_dirty(struct vnode *v)
+{
+    struct tmpfs_node *n = node_of(v);
+    n->exposed = true;
+    touch_mc(n);
+}
+
+/* Only the owner of intent can begin a sweep. Fork builders may
+ * still publish while we wait. No position or node lock crosses a
+ * sleep or the call into proc. */
+static void gate_drop(struct page_cache *c, struct adaptive *pos)
+{
+    adaptive_release(c->lock);
+    if (pos)
+        adaptive_release(pos);
+}
+
+static void gate_take(struct page_cache *c, struct adaptive *pos)
+{
+    if (pos)
+        adaptive_acquire(pos);
+    adaptive_acquire(c->lock);
+}
+
+static void begin_change(struct page_cache *c, struct adaptive *pos)
+{
+    c->intent = true;
+    while (c->builders) {
+        uint64_t seq = c->seq;
+        gate_drop(c, pos);
+        cache_wait(c, seq);
+        gate_take(c, pos);
+    }
+    if (c->epoch == UINT64_MAX || c->pending)
+        panic("invalid page cache epoch");
+    c->epoch++;
+    c->invalidating = true;
+    c->pending = c->live;
+    c->live = NULL;
+}
+
+static void revoke(struct tmpfs_node *n, uint64_t end, bool shrink, struct adaptive *pos)
+{
+    struct page_cache *c = &n->cache;
+    uint64_t pg = end / FRAME_SIZE, z = end % FRAME_SIZE;
+    struct frame *tail = z ? slot(n, pg) : NULL;
+    if (tail)
+        frame_share(tail);
+    /* Detach the entire index, including the retained prefix.
+     * No lookup is admitted until the prefix is restored. */
+    struct frame *tree = shrink ? tmpfs_index_detach(n) : NULL;
+    gate_drop(c, pos);
+    cache_sweep(c, end, shrink, tail);
+    gate_take(c, pos);
+    if (tree)
+        (void)__atomic_exchange_n(&n->root, tree, __ATOMIC_ACQ_REL);
+    if (tail) {
+        tmpfs_frame_zero(tail, z);
+        frame_drop(tail);
+    }
+    c->intent = c->invalidating = false;
+    cache_changed(c);
+}
+
+/* A staged write holds both locks through commit. The unlocked
+ * interval cannot change position, append offset or size. */
+static void tmpfs_growth(struct vnode *v, struct adaptive *pos)
+{
+    struct tmpfs_node *n = node_of(v);
+    uint64_t size = size_of(v);
+    if (!n->exposed || !(size % FRAME_SIZE) || !slot(n, size / FRAME_SIZE))
+        return;
+    begin_change(v->cache, pos);
+    revoke(n, size, false, pos);
+    /* Wake after the node lock is released by the caller. */
+    n->wake_growth = true;
+}
+
+/* Take the whole tree for zero. Otherwise the old root is private
+ * until shootdown ends. The retained prefix is inaccessible to
+ * lookups during this interval, so the cut can reuse its own first
+ * discarded leaf as scratch without any fallible allocation. */
 static struct frame *tmpfs_truncate(struct tmpfs_node *n, uint64_t ns)
 {
     struct frame *rt = NULL;
     uint64_t size = size_of(&n->v);
-    if (ns == 0) {
-        rt = tmpfs_index_detach(n);
-        n->pages = 0;
-    } else if (ns < size) {
-        uint64_t pg = (ns + FRAME_SIZE - 1) / FRAME_SIZE;
-        if (ns % FRAME_SIZE != 0)
-            tmpfs_page_zero(n, (pg - 1) / TMPFS_SLOTS, (pg - 1) % TMPFS_SLOTS, ns % FRAME_SIZE);
-        if (pg < (uint64_t)TMPFS_SLOTS * TMPFS_SLOTS)
-            rt = tmpfs_index_cut(n->tf, n, pg / TMPFS_SLOTS, pg % TMPFS_SLOTS);
-        if (n->pages > pg)
-            n->pages = pg;                           /* an upper bound: tmpfs.h */
+    if (ns != size) {
+        bool shrink = ns < size;
+        begin_change(&n->cache, NULL);
+        if (!ns) {
+            rt = tmpfs_index_detach(n);
+            n->pages = 0;
+            n->exposed = false;
+        }
+        revoke(n, shrink ? ns : size, shrink, NULL);
+        if (shrink && ns) {
+            uint64_t pg = (ns + FRAME_SIZE - 1) / FRAME_SIZE;
+            if (cache_detach(pg, TMPFS_SLOTS * TMPFS_SLOTS - 1))
+                rt = tmpfs_index_cut(n->tf, n, pg / TMPFS_SLOTS, pg % TMPFS_SLOTS);
+            if (n->pages > pg)
+                n->pages = pg;
+        }
     }
     (void)__atomic_exchange_n(&n->v.size, ns, __ATOMIC_ACQ_REL);
     touch_mc(n);
@@ -874,9 +1002,10 @@ static uint64_t tmpfs_open(struct vnode *v, uint64_t flags)
     if (!(flags & O_TRUNC) || !S_ISREG(v->mode))
         return 0;
     struct tmpfs_node *n = node_of(v);
-    adaptive_acquire(&n->lock);
+    cache_enter(v->cache, NULL);
     struct frame *rt = tmpfs_truncate(n, 0);
     adaptive_release(&n->lock);
+    cache_wake(v->cache);
     tmpfs_tree_free(n->tf, rt);
     return 0;
 }
@@ -894,7 +1023,10 @@ static uint64_t tmpfs_setattr(struct vnode *v, uint64_t valid, const struct katt
         return S_ISREG(v->mode) ? ERR(EFBIG) : ERR(EINVAL);
     struct frame *rt = NULL;
     uint64_t t[2];
-    adaptive_acquire(&n->lock);
+    if (v->cache)
+        cache_enter(v->cache, NULL);
+    else
+        adaptive_acquire(&n->lock);
     now(t);
     if (valid & KATTR_SIZE)
         rt = tmpfs_truncate(n, a->size);
@@ -921,6 +1053,8 @@ static uint64_t tmpfs_setattr(struct vnode *v, uint64_t valid, const struct katt
         tset(n->mtime, a->mtime);
     tset(n->ctime, t);
     adaptive_release(&n->lock);
+    if (valid & KATTR_SIZE)
+        cache_wake(v->cache);
     tmpfs_tree_free(n->tf, rt);
     return 0;
 }
@@ -943,7 +1077,10 @@ static uint64_t tmpfs_fsync(struct vnode *v)
 static uint64_t tmpfs_getattr(struct vnode *v, struct kstat *st)
 {
     struct tmpfs_node *n = node_of(v);
-    adaptive_acquire(&n->lock);
+    if (v->cache)
+        cache_enter(v->cache, NULL);
+    else
+        adaptive_acquire(&n->lock);
     if (S_ISREG(v->mode))
         st->size = size_of(v);
     st->mode = __atomic_load_n(&v->mode, __ATOMIC_RELAXED);
@@ -1006,7 +1143,8 @@ static uint64_t tmpfs_page_read(struct vnode *v, struct file *f, uint64_t off,
 }
 
 static const struct vnode_ops tmpfs_vops = {
-    .page_read = tmpfs_page_read,
+    .page_read = tmpfs_page_read, .page_get = tmpfs_page_get, .page_dirty = tmpfs_dirty,
+    .prepare_growth = tmpfs_growth,
     .lookup = tmpfs_lookup, .getattr = tmpfs_getattr, .read = tmpfs_read, .readdir = tmpfs_readdir,
     .release = tmpfs_vnode_release, .create = tmpfs_create, .unlink = tmpfs_unlink, .write = tmpfs_write,
     .open = tmpfs_open, .lock = tmpfs_lock, .unlock = tmpfs_unlock, .setattr = tmpfs_setattr,

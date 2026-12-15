@@ -312,9 +312,9 @@ tmpfs_held.c: $(THGEN)
 	$(THGEN) > $@.tmp && mv $@.tmp $@
 
 $(TPGEN): tmpfs_pages.lean tmpfs_pages_inv.lean tmpfs_pages_step.lean tmpfs_pages_step2.lean \
-          tmpfs_pages_step3.lean tmpfs_pages_thm.lean tmpfs_pages_gen.lean \
+          tmpfs_pages_step3.lean tmpfs_pages_thm.lean page_cache.lean tmpfs_pages_gen.lean \
           $(TMPDEPS)
-	cd $(ROOT) && $(LAKE) build tmpfs_pages_gen
+	cd $(ROOT) && $(LAKE) build tmpfs_pages_gen files.page_cache
 
 tmpfs_pages.c: $(TPGEN)
 	$(TPGEN) > $@.tmp && mv $@.tmp $@

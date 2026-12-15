@@ -103,7 +103,9 @@ static void pos_lock(struct file *f)
     if (!(f->flags & FILE_STREAM)) {
         adaptive_acquire(&f->pos_lock);
         struct vnode *v = data_locked(f);
-        if (v != NULL)
+        if (v && v->cache)
+            cache_enter(v->cache, &f->pos_lock);
+        else if (v)
             v->ops->lock(v);
     }
 }
