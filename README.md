@@ -1400,17 +1400,21 @@ Map of the source tree:
                          and the stack's primitives, the switch to
                          the new image; elf.h
       exec_load.lean     the ELF loader's walk of an image a user
-                         supplies, segments placed as Linux's
-                         mappings place them: for every image no
-                         arithmetic wraps, every read is inside the
-                         file and its buffer or frame, every page
-                         asked for is a page of its segment between
-                         EXEC_MIN_ADDR and the stack, under SC and
-                         x86-TSO; exec_load_gen.lean prints
+                         supplies, each segment asked for as a
+                         private file mapping and its zero pages
+                         (demand exec, PEB-1206): for every image no
+                         arithmetic wraps, every header read is
+                         inside the file and its buffer, every
+                         request names its segment's pages between
+                         EXEC_MIN_ADDR and the stack, its file
+                         offset and where its tail is clipped,
+                         under SC and x86-TSO;
+                         exec_load_gen.lean prints
                          exec_load.c; exec_load_sim.py fuzzes the
                          invariant with hostile headers
       exec_load.c        generated; exec_load_prims.h (the header's
-                         fields, the reads, the page: trusted)
+                         fields, the reads, the segment's request:
+                         trusted)
       exec_stack.lean    the initial stack's layout: counts and
                          string sizes checked before any copy, every
                          write inside the stack's mapping, the vectors
