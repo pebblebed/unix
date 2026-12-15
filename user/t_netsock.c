@@ -666,7 +666,7 @@ static void client(void)
         struct timeval tv = { 0, 50000 };
         int s = sock_when_ready();
         int ok = setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv) == 0;
-        int pending = ok && connect(s, (struct sockaddr *)&a, sizeof a) == -1 && errno == EAGAIN;
+        int pending = ok && connect(s, (struct sockaddr *)&a, sizeof a) == -1 && errno == EINPROGRESS;
         close(s);
         s = socket(AF_INET, SOCK_STREAM, 0);
         ok = setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv) == 0 &&

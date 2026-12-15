@@ -1533,7 +1533,9 @@ bodies):
                        readiness up to the corresponding timeout
                        rounded up to timer ticks. Expiry gives
                        EAGAIN or the partial count. Connect uses
-                       the send timeout and remains in progress.
+                       the send timeout: its expiry is EINPROGRESS
+                       (Linux's inet_stream_connect) and the
+                       connect goes on.
                        IPPROTO_TCP on streams takes TCP_NODELAY,
                        TCP_KEEPIDLE and TCP_KEEPINTVL (1..32767
                        seconds), TCP_KEEPCNT (1..127). Out of

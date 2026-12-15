@@ -1258,6 +1258,9 @@ static uint64_t inet_connect(struct file *f, bool has, uint64_t addrlen)
         if (w != w0 && (w % SOCK_SEQ_STEP & (POLLOUT | POLLERR | POLLHUP)) != 0)
             break;
         r = sk_wait(sk, w, SK_SNDTIMEO, &deadline);
+        if (r == ERR(EAGAIN))           /* the send timeout's end: the connect goes on, as Linux's
+                                           (inet_stream_connect answers what it set before the wait) */
+            return ERR(EINPROGRESS);
         if (r != 0)
             return r == ERR(ERESTARTSYS) ? ERR(EINTR) : r;
     }
