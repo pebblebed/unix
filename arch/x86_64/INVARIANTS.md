@@ -2759,6 +2759,19 @@ establishes is taken as an axiom by everything that runs after it.
     unixname (files 3, unix_name_lock) beside pipe, and tmpnode
     (files 7, struct tmpfs_node::lock) beside tmpfs (ADAPTIVE_NCLASS
     is 18). Nesting either way still panics, now naming both classes.
+  files/procfs.c and files/procfs.h, the filesystem type "proc"
+    (PEB-1211; files/INVARIANTS.md, "The /proc filesystem";
+    syscall/ABI.md), mounted read-only on /proc at boot and by
+    mount(2). Trusted whole: nothing of it is emitted. A lookup
+    makes a vnode that holds its parent and owns its link text; an
+    open owns a snapshot of its bytes or directory entries, freed
+    at the file's last put. What it reads of a process it reads
+    under proc_lock, pinning the mm or the descriptor table there
+    and dropping proc_lock before locking either (the mm only while
+    replacing_mm is clear: proc/proc.c brackets exec's swap). No
+    lock is held across vfs_path_of; tmp_name's walk takes the
+    tmpfs's name lock alone; no node holds a process, a table or an
+    mm past the call that made it.
   files/tmpfs.c, the tmpfs's glue, and the core's paths to a
     filesystem that can be written, in files/vfs.c, files/calls.c
     and proc/exec.c (PLAN.md, w2b; files/INVARIANTS.md, "The tmpfs";

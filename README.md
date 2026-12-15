@@ -1358,6 +1358,12 @@ Map of the source tree:
                          references they hold), and a fault that
                          drops the lock, asks for bytes and
                          rechecks before it installs
+      rmap_model.lean    shared file pages' contract (V2.g4's
+                         design, doc/shared-pager-design.md), proof
+                         only: a truncate's sweep of an object's
+                         reverse links against fork, fault and
+                         exit, a weak mm link that revives none,
+                         and shared futex keys
       vma.lean           the mapping list's cursor (vma_classify,
                          emitted into mm.c): before, at the start
                          of, inside or past a record; the sorted
@@ -2421,6 +2427,11 @@ Map of the source tree:
                          listing and the clauses from the Lean text
                          and runs them, ten mutants
       tmpfs_held.c       generated
+      procfs.c           the filesystem type "proc", read-only, on
+                         /proc at boot (procfs.h: its magic): self,
+                         a process's exe, fd, maps and status,
+                         cpuinfo and meminfo, each open a snapshot;
+                         trusted
       tmpfs.h            the tmpfs's structures and the three emitted
                          files' functions, with their contracts
       tmpfs_prims.h      the primitives the two emitted files call
@@ -2528,7 +2539,10 @@ Map of the source tree:
                          pager-design.md: file-backed memory (V2.g1):
                          which calls copy to user memory under which
                          locks, the mapping record, the fault's
-                         drop-and-recheck, what each filesystem owes
+                         drop-and-recheck, what each filesystem owes.
+                         shared-pager-design.md: shared file pages
+                         (V2.g4's design): one cache an object, the
+                         sweep a truncate runs, shared futex keys
    devices/              INVARIANTS.md: the console and the terminal
       console/           printk and the console multiplexer
       tty/               the terminal: the line discipline over the
