@@ -809,9 +809,37 @@ all that table's records on the vnode. This covers close, dup2
 and dup3 replacement, close on exec and the last fdtable_put.
 Ordinary temporary references never trigger this rule.
 
-A record grant checks that the same slot still names the held
-file under fd, then takes mount before editing. Thus a concurrent
-close either sees the grant or prevents it. A retry checks again.
+Only the empty-list test in posix_lock_release_proc runs outside
+mount_lock. All accesses to v->locks use atomic acquire loads and
+release stores. Writers under mount_lock edit through a local head
+and publish the final head once. In particular, replacing a range
+cannot expose a temporary NULL before reinserting a fragment.
+Removing another owner's record cannot publish NULL while any
+record remains. The closing file keeps the vnode alive. A non-NULL
+sample may already be stale, so close takes mount_lock and reloads
+the head before following any pointer.
+
+Each grant attempt, including a retry after sleep, checks that the
+slot still names the held file under t->lock. It holds that lock
+through publication under mount_lock. Close, dup replacement and
+close on exec clear or replace the slot under t->lock and release
+it before file_close_put. If the grant comes first, the lock
+handoff orders publication before close's test. If close comes
+first, the old slot cannot authorize a grant. A grant through a
+different live slot or a reinstalled file can race the test. An
+empty test orders close before such a publication. Otherwise the
+scan under mount_lock releases the table's records present then.
+The last fdtable_put has exclusive access after its final acq_rel
+reference decrement, so no grant can race that teardown.
+
+On x86-TSO, gatelock2.c takes the owner word with a locked
+compare-exchange. Every adaptive_release starts with an acq_rel
+exchange of that word, even with no waiters. Memory xchg is
+implicitly locked. It drains earlier stores before later loads,
+both publishing a grant before the next holder's acquisition and
+ordering the slot store before close's head load. An acquire load
+alone would not provide that StoreLoad ordering.
+
 SEEK_CUR and SEEK_END sample position or size under file_pos_lock
 before either mutex. A waiter samples the vnode generation under
 mount, drops all locks and uses sleepq's interruptible word wait.

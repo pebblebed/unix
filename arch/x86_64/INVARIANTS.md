@@ -2780,11 +2780,14 @@ establishes is taken as an axiom by everything that runs after it.
     files/fcntl.lean's lock_tr proves the request's lookup and put
     and takes posix_lock's answer as arbitrary. A vnode's list of
     ranges, the list of sleeping requests and a file's flock_v are
-    under mount_lock. A record is granted with the descriptor
-    table's lock held and the slot checked to name the file still,
-    so a close either sees the record or prevents it
-    (file_close_put, files/fd.c's closePut, drops the table's
-    records on the vnode before the put). Every kmalloc is before
+    under mount_lock. Only close tests the atomic list head for
+    NULL outside that lock (PEB-1217). Edits publish the final
+    head with release ordering. A grant checks the slot under the
+    table lock and holds it through publication. The table lock's
+    owner exchange orders slot removal before close's acquire
+    load. On a nonempty sample file_close_put reloads the head
+    under mount_lock and drops the table's records on the vnode
+    before the put. Every kmalloc is before
     the first change to the list. A wait samples the vnode's
     lock_seq under mount_lock, releases every lock and sleeps on
     that word; every removal or conversion advances it and wakes.
