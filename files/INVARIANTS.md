@@ -3153,18 +3153,48 @@ Implementations:
     `section_bounded`; the lock's waiting is before the section and
     not counted; the call mutex is held across a call's copies and
     its waits release it, so it has no such bound, as an open file's
-    position lock has none). These are of the program over the locks' specification,
-    sequentially consistent, and under x86-TSO (pipe2_tso.lean,
-    below); the refinement to the lock's code is owed (PLAN.md, the
-    pipe's row, g4). pipe.c is emitted from the program's eight
-    operations (pipe2_gen.lean); what they call beside the locks,
-    the wait, the wake, the signal and the free, is pipe_prims.h's
+    position lock has none).
+    pipe2_c.lean carries these guarantees to `progC`, the test
+    with acquire and release inlined for both locks. The proof
+    takes the bodies, maps and private names as parameters. For
+    the kernel lock the argument to `progC` and `sim_ok` is this
+    `Lock` (names from concurrency/adaptive_gate2.lean):
+
+        { acq := gate2Acquire, rel := gate2Release,
+          ma := gate2AcquireMap, mr := gate2ReleaseMap,
+          ws := gate2Words, xs := gate2Locals }
+
+    Lean checks three facts when constructing the argument. The
+    bodies pass the contract's check, the map drops the lock's
+    private names and the abstract test reads none of them. The
+    pipe uses three private local names of the lock, m, t and more.
+    `lockLocal` renames them in both bodies before the checks,
+    as each C function has its own locals. The module itself
+    imports neither lock leaf.
+    By `test_inline`, `sim_ok` and `refines`, the calls are those
+    of the test and each reachable state projects to one covered
+    by the proofs above. The theorems with suffix `_c` read sites
+    through the pc map. `lock_outlives_c` includes the tail after
+    a release's exchange. A private step can leave a wake owed
+    (`oweR_paid_c`, `oweW_paid_c` preserve it until payment).
+    `section_bounded_c` counts changes of the mapped pc while
+    holding the lock. PIPE_MAX excludes private steps that keep
+    that pc. It gives no time bound on the lock implementation.
+    Under x86-TSO, pipe2_c_tso.lean filters each store buffer
+    to the kept words in FIFO order. A drain inside the lock
+    can flush the abstract CPU's buffer. By `refines_tso` and
+    `pipe_tso_c` the drained view projects to an SC state of
+    the abstract test. This covers the pipe, with no claim of
+    SC reachability for the lock's private storage.
+    pipe.c is emitted from the program's eight operations
+    (pipe2_gen.lean). What they call beside the locks, the
+    wait, the wake, the signal and the free, is pipe_prims.h's
     and pipe_alloc.c's, trusted (arch/x86_64/INVARIANTS.md).
-    The x86-TSO form is model/DRF.lean's footprint form (PLAN.md,
-    the pipe's row, g3), by
-    pipe2_tso.lean: `pipe_tso`, every TSO-reachable state's view is
-    SC-reachable, so the theorems above hold of it. By the program's
-    text (`tso_table`, its 652 instructions in one evaluation):
+    For the abstract test, pipe2_tso.lean applies model/DRF.lean's
+    footprint theorem (PLAN.md, the pipe's row, g3). By `pipe_tso`
+    every TSO-reachable state's view is SC-reachable, so the
+    theorems above hold of it. By the program's text (`tso_table`,
+    its 652 instructions in one evaluation):
     - written only by read-modify-writes, which drain the buffer:
       `rseq` and `wseq`, `closed` (the maker sets its 0 by an
       exchange, pc 18; two closers count it up at once, outside the
