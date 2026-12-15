@@ -42,8 +42,9 @@ the file put if it refuses), `file_vnode_get` (a reference to the
 vnode of a file the caller holds), `mount_make` (the reference to the
 covered vnode, the filesystem's mount, the two words stored only once
 it succeeded), `mount_root_get` and `mount_covered_get`; and the
-path walk, `vfs_step` (one component down from a directory, mounts
-crossed both ways), `vfs_walk` (a path from a vnode to a vnode) and
+path walk, `vfs_walk_step` (one component, mounts crossed both ways),
+`vfs_step` (the reverse lookup for vfs_path_of, crossing only up),
+`vfs_walk` (a path from a vnode to a vnode) and
 its loop `vfs_walk_run`, which follows symbolic links, with every
 reference they take and drop: the walk's own to the directory it
 stands in, kept across a step so that a relative link is read from
@@ -129,7 +130,7 @@ holds a reference to, and the file handed to `file_get`, `file_put`
 or `file_vnode_get` likewise (the test hands in what is in its hand);
 that the start a lookup is handed is one its caller holds (the test
 hands in its hand); that the vnode vfs_path_of is asked about is one
-its caller holds (the test hands in its hand; of `vfs_step`'s two
+its caller holds (the test hands in its hand; of the step's two
 callers and of `vfs_walk`'s nothing is assumed any more: they are
 the test's own operations, and vnode_inv.lean's `walk_start_held`,
 `walk_root_held` and `path_step_held` are theorems);
@@ -340,22 +341,22 @@ def fsLookup : Stmt := seqs [
     (.seq (.fetchAdd "_" (vcntOf (v "w")) (.lit 1)) (.assign "r" (.lit 0)))
     (.assign "r" (.lit 1))]
 
-/-- `r = vfs_step(dir, name, len, root, out)`: one component down from
-`dir`, with mounts crossed: ".." at a mount's root goes up through
-the vnode the mount covers, and a vnode a mount covers is replaced by
-that mount's root. `dir`'s reference is consumed; the result carries
-one. What a name is (`step_kind`) is vfs.c's and files/path.c's;
+/-- Both steps consume `dir` and return one reference on success.
+At a mount root ".." climbs to the covered vnode before lookup.
+`cover` selects the downward crossing after lookup, and `out`
+spells the transfer of the result to the caller.
+What a name is (`step_kind`) is vfs.c's and files/path.c's;
 which mount a vnode is the root of or is covered by
 (`mount_rooted_at`, `mount_covering`) is files/mtab.c's, any answer
 here; and the crossing itself (`mount_up`, `mount_down`: the vnode
 the record covers, or its root, with a reference) is files/mtabd.c's,
 `crossS` here. -/
-def stepS : Stmt := .block (seqs [
+def stepWith (cover : Stmt) (out : String → String) : Stmt := .block (seqs [
   .call "sk = step_kind(dir, name, len, root)" (.choose "sk" (.lit 4)),
   .ite (.eq (v "sk") (.sym "STEP_NOTDIR" 0))
     (seqs [vnodePut "dir", .assign "r" ENOTDIR, .ret]) .skip,
   .ite (.eq (v "sk") (.sym "STEP_SELF" 1))
-    (seqs [.call "*out = dir" (.assign "w" (v "dir")), .assign "r" (.lit 0), .ret]) .skip,
+    (seqs [.call (out "dir") (.assign "w" (v "dir")), .assign "r" (.lit 0), .ret]) .skip,
   .ite (.eq (v "sk") (.sym "STEP_UP" 2))
     (seqs [.call "m = mount_rooted_at(dir)" (.choose "m" (.lit (NM + 1))),
            .«while» (.ne (v "m") NONE) (seqs [
@@ -368,12 +369,25 @@ def stepS : Stmt := .block (seqs [
   .call "r = vnode_lookup(dir, name, len, &w)" fsLookup,
   vnodePut "dir",
   .ite (.ne (v "r") (.lit 0)) .ret .skip,
-  .call "m = mount_covering(w)" (.choose "m" (.lit (NM + 1))),
+  cover,
   .ite (.ne (v "m") NONE)
     (seqs [.call "c = mount_down(m, w)" (.seq crossS (.assign "c" (v "x"))),
            .ite (.ne (v "c") NONE) (seqs [vnodePut "w", .assign "w" (v "c")]) .skip])
     .skip,
-  .call "*out = w" .skip])
+  .call (out "w") .skip])
+
+/-- Ordinary resolution enters a mount covering the lookup result. -/
+def walkStep (out : String → String) : Stmt :=
+  stepWith (.call "m = mount_covering(w)" (.choose "m" (.lit (NM + 1)))) out
+
+def stepOut (x : String) : String := "*out = " ++ x
+
+def stepS : Stmt := walkStep stepOut
+
+/-- Reverse lookup needs the very directory that lists the child.
+Cross up as usual at a mount root, but keep the parent returned by
+lookup even when a mount covers it. No extra reference is needed. -/
+def parentStep : Stmt := stepWith (.assign "m" NONE) stepOut
 
 /-- The errors of a walk that follows links, and the most it follows
 in one lookup (Linux's MAXSYMLINKS: the forty-first is ELOOP). -/
@@ -461,7 +475,7 @@ is the caller's, borrowed; the answer is a vnode with one reference,
 or an error with none but what the frames still hold.
 
 The walk keeps its reference to the directory it stands in (`cur`)
-across a step, handing `vfs_step` a second one, so that a relative
+across a step, handing the step a second one, so that a relative
 link is read from that directory. After the step, mounts crossed,
 vfs.c's `walk_link` says whether what was found is a link to follow
 here: a link, and not the last component, or the caller follows, or a
@@ -476,7 +490,7 @@ with none open the walk has arrived, and answers `cur`, or ENOTDIR
 where a slash asked for a directory and `cur` is none
 (`walk_wants_dir`). What the texts say is vfs.c's and path.c's: the
 model sees the kinds. -/
-def walkRunS : Stmt := .block (seqs [
+def walkRunWith (stepName : String) : Stmt := .block (seqs [
   .assign "cur" (v "start"),
   .assign "nl" (.lit 0),
   .call "wk = path_begin(&ws, path)" (.choose "wk" (.lit 2)),
@@ -499,7 +513,7 @@ def walkRunS : Stmt := .block (seqs [
         .ite (.eq (v "wk") (.sym "PATH_NOTDIR" 2))
           (seqs [vnodePut "cur", .assign "r" ENOTDIR, .ret]) .skip,
         .call "dir = vnode_get(cur)" (.seq (.assign "dir" (v "cur")) (vnodeGetS "dir")),
-        .call "r = vfs_step(dir, ws.comp, ws.len, root, &w)" stepS,
+        .call ("r = " ++ stepName ++ "(dir, ws.comp, ws.len, root, &w)") stepS,
         .ite (.ne (v "r") (.lit 0)) (seqs [vnodePut "cur", .ret]) .skip,
         .call "fol = walk_link(wf, &ws, w, wk, follow)" (.choose "fol" (.lit 2)),
         .ite (.ne (v "fol") (.lit 0))
@@ -511,6 +525,10 @@ def walkRunS : Stmt := .block (seqs [
             .ite (.ne (v "wk") (.lit 0))
               (seqs [vnodePut "cur", vnodeGet "root", .assign "cur" (v "root")]) .skip])
           (seqs [vnodePut "cur", .assign "cur" (v "w")])])])])
+
+/-- The walk proofs identify the component call by its original name.
+The printer gives the forward step its own name (see vnode_gen). -/
+def walkRunS : Stmt := walkRunWith "vfs_step"
 
 /-- `r = vfs_walk(start, root, path, want_last, follow, out, name,
 namelen, umount)`: resolve `path` from `start`, whose reference is consumed,
@@ -616,7 +634,7 @@ name is not found in it (`name_in`) or the path no longer fits
 (`path_prepend`), else `cur` put and the parent stood on; after the
 loop, by its test or by a `break` (a `ret` of the block here), `cur`
 put and the root put. What the path's text is, is vfs.c's. -/
-def pathOf : Stmt := seqs [
+def pathWith (parent : Stmt) : Stmt := seqs [
   .call "root = fscontext_root(pr->fs)" (ctxGet0 "root"),
   .ite (.ne (v "root") NONE)
     (seqs [
@@ -624,7 +642,7 @@ def pathOf : Stmt := seqs [
       .assign "r" (.lit 0),
       .block (.«while» (.ne (v "cur") (v "root")) (seqs [
         .call "dir = vnode_get(cur)" (.seq (.assign "dir" (v "cur")) (vnodeGetS "dir")),
-        .call "r = vfs_step(dir, dotdot, 2, root, &w)" stepS,
+        .call "r = vfs_step(dir, dotdot, 2, root, &w)" parent,
         .ite (.ne (v "r") (.lit 0)) .ret .skip,
         .call "r = name_in(w, cur, &de)" (.choose "r" (.lit 2)),
         .ite (.ne (v "r") (.lit 0)) (seqs [vnodePut "w", .ret]) .skip,
@@ -636,8 +654,11 @@ def pathOf : Stmt := seqs [
       vnodePut "root"])
     (.assign "r" EPERM)]
 
+/-- The step vfs_path_of actually calls. -/
+def pathOf : Stmt := pathWith parentStep
+
 /-- The test's operations (the header has them in words). -/
-def ops : List Stmt := [
+def opsWith (path : Stmt) : List Stmt := [
   -- 0: a filesystem makes a vnode, into the hand
   .ite (.eq (v "hv") (.lit 0))
     (seqs [.choose "mv" (.lit NV),
@@ -709,11 +730,22 @@ def ops : List Stmt := [
   lookupOp,
   -- 14: the path of the hand's vnode, as vfs_path_of does it
   .ite (.ne (v "hv") (.lit 0))
-    (seqs [.assign "v" (v "hv"), .call "r = vfs_path_of(v, buf, n)" pathOf])
+    (seqs [.assign "v" (v "hv"), .call "r = vfs_path_of(v, buf, n)" path])
     .skip]
 
-/-- What every CPU in the proof runs, forever. -/
-def test : Stmt := .«while» .tt (seqs [.choose "op" (.lit 15), opChain 0 ops])
+/-- The count proofs, including the joins with contexts and calls,
+allow any covering mount even on reverse lookup. The emitted step
+takes the NULL case. See `parent_reach` in vnode_path.lean. -/
+def ops : List Stmt := opsWith (pathWith stepS)
+
+def testWith (operations : List Stmt) : Stmt :=
+  .«while» .tt (seqs [.choose "op" (.lit 15), opChain 0 operations])
+
+/-- What every CPU in the count proof runs, forever. -/
+def test : Stmt := testWith ops
+
+/-- The same test with vfs_path_of's actual parent step. -/
+def parentProg : List Instr := compile (testWith (opsWith pathOf)) 0
 
 def prog : List Instr := compile test 0
 

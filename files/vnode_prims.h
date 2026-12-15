@@ -82,6 +82,13 @@ static inline uint64_t mount_fs(struct mount *m, const void *source, uint64_t so
 
 /* --- The path walk (vfs_step, vfs_walk) ------------------------------ */
 
+/* Transfer the forward step's reference to its caller. The model's
+ * output local is w. This store changes no count. */
+static inline void walk_step_out(struct vnode **out, struct vnode *result)
+{
+    *out = result;
+}
+
 /* vnode_ops.lookup: 0 with *out the child and a reference the caller
  * owns, or an error and no vnode (ENOTDIR for a vnode with no
  * lookup). The core holds its reference to dir across the call

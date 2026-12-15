@@ -682,13 +682,22 @@ getcwd_stops, getcwd_step_from, getcwd_next, getcwd_loop_zero,
 getcwd_answer and getcwd_up_record say of a CPU inside the call what
 path_stops, path_step_from, path_next, path_loop_zero, path_answer
 and mount_up_record say of vnode.lean's (SC; the first and the fifth
-under x86-TSO too). Not up_step and its bound, which are of
-vnode.lean's own steps: a step here is answered by several of those.
-How: each
-instruction of the program is checked a stutter (it writes no word
-and no local vnode.lean's program has), a match (vnode.lean's own
-instruction at the mapped place), or one of three kinds of place
-argued once each: where vnode.lean's program chooses its operation
+under x86-TSO too).
+
+The joined program also has the six-step bound after mount_up or
+mount_rooted_at answers NULL (files/calls_vn_path.lean). In every
+copy of the loop, up_step proves that each step of the CPU lowers
+the positive rank by one and the last step exits the loop. The map
+keeps the three locals m, c and x that the rank reads. At each pc
+where the rank can be positive, up_table checks that the instruction
+matches one vnode instruction. Other CPUs leave the rank alone.
+Thus up_ranked and up_bounded give at most six of that CPU's own
+steps on any schedule. This does not bound earlier crossings.
+
+In the general simulation each instruction is checked as a stutter
+(it writes no word and no local vnode.lean's program has), a match
+(vnode.lean's own instruction at the mapped place), or one of three
+cases. These occur where vnode.lean's program chooses an operation
 and walks to it, where it chooses which lookup, and where, after a
 lookup from no start, it tests for a start to put (the hand is empty
 there: hand_empty, a fact of the joined text). Relies on what the
@@ -971,7 +980,7 @@ changes, which is why mount_root_get takes no lock: mount_make is
 the boot's, for the root mount (files/vfs.c calls it for nothing
 else: read), and a mount made after boot is not this module's but
 files/mtabd.lean's, its words and references to this module among
-the references kept elsewhere. The path walk's (vfs_step and
+the references kept elsewhere. The path walk's (vfs_walk_step and
 vfs_walk are vnode.c's too, with vfs.c reading the path's text for
 them): its
 references are among what the CPUs hold in vnode_count, so it leaks
@@ -984,7 +993,7 @@ of the walk's: the reference it started with is consumed either way
 and the root's was borrowed. The step's crossings (files/
 vnode_path.lean, grain X17): mount_up_record and mount_down_record,
 mount_up and mount_down are asked of a record, never of NULL. The
-walk up through the mounts (vfs_step's loop at "..", in the walk's
+walk up through the mounts (the loop at "..", in the walk's
 copy of the step and in vfs_path_of's) leaves its loop: up_step
 and up_bounded, once mount_up or mount_rooted_at has answered NULL
 the CPU is at the instruction after the loop within UP_TAIL of its
@@ -1022,7 +1031,7 @@ frames_unwound, where vfs_walk's last drop answers NULL no frame is
 open, so on every way out, ELOOP and a refused step among them, each
 link an error left in a frame has been put; walk_result as before,
 at vfs_walk's return, with no frame open. step_result's statement
-changed with the kept reference: where vfs_step returns the walk
+changed with the kept reference: where vfs_walk_step returns the walk
 holds its own reference to the directory beside the step's result,
 where it held nothing of its own before. Read, not proved, of the
 frames: vfs.c's walk_init, walk_push, walk_pop and walk_drop are a
@@ -1056,8 +1065,8 @@ result, one reference to a vnode that is not released, and with an
 error nothing of the lookup's, the start its caller handed in still
 its caller's; get_live and put_live cover the lookups' gets of the
 start and of the root mount's root and their put of the root.
-vfs_step's second caller (grain c23): vfs.c's vfs_path_of, by its
-references, is an operation of the proof's test too (the root from
+The reverse step (vfs_step, grain c23) serves vfs.c's vfs_path_of.
+Its references are part of the proof's test too (the root from
 the caller's context with a reference, or no context and EPERM with
 nothing taken; a reference of its own to the vnode it is asked
 about; up its loop one more to where it stands, which the step
@@ -1098,13 +1107,25 @@ trusted, read. So is which entry name_in looks for: the child's
 number, or at a mount's root the covered vnode's (vfs.c's
 listed_ino, under the mount lock; arch/x86_64/INVARIANTS.md), the
 step's ".." having crossed up to it (grain x-getcwd-vnode-path;
-before it every cwd at or under a mount's root answered ENOENT). A
-mount over a directory above the vnode stood on is not seen back
-through: the step's answer is that mount's root, whose entries do
-not name the vnode, and getcwd answers ENOENT where the reference
-kernel answers the path (user/t_getcwd.c, a "d: " line; PLAN.md).
-None of these statements reads the mount table:
-they hold whatever a mount or an unmount does beside the call.
+before it every cwd at or under a mount's root answered ENOENT).
+
+When a mount covers a parent, vfs_path_of needs the directory that
+lists the child. Its step crosses up from a mount root as usual.
+After lookup it keeps the parent reference without descending into
+a covering mount. The ordinary walk (vfs_walk_step) still enters a
+covering mount. user/t_getcwd.c compares the path and buffer sizes
+under a covered ancestor and after chdir("..") against Linux.
+
+The count test and its joins allow any covering mount at this point.
+In files/vnode_path.lean, parent_prog checks that using pathOf with
+the emitted reverse step changes just that choice to NULL. By
+parent_step and parent_reach every execution of this specialization
+is an execution of the count test. Thus the count and PathOK proofs
+apply. In the specialization, path_parent proves that the crossing
+test goes straight to the return with w unchanged. These proofs
+allow any answers on the climb, including changes concurrent with
+the call. The directory contents and path bytes remain the C's.
+
 Read,
 not proved, of the lookups and of vfs_path_of: that the test's
 operation is vfs.c's
@@ -1312,7 +1333,7 @@ mount record. mount_alloc clears it before publication. With the
 root held, tmpfs_expire or fusefs_expire checks for other holders
 and exchanges the mark for 1 on an idle mount. A previous 0 gives
 EAGAIN. A previous 1 lets the unmount proceed to its usual busy
-check. After each successful vfs_step, walk_link sees the resulting
+check. After each successful vfs_walk_step, walk_link sees the resulting
 vnode with its reference held. On an ordinary walk it clears a set
 mark by exchange, including at the mount root and before a further
 component can fail. The reference keeps the record from being reused.
@@ -2449,7 +2470,7 @@ the judge's image by files/walk_judge.py and agree with the reference
 kernel on every line of user/t_link.c that says where a path arrives
 (68 lines: the 55 names by stat and by lstat, the limit at 40 and 41,
 faccessat, chdir, the stats after a chdir). walkP is the walk as
-vnode.lean's vfs_walk, vfs_walk_run and vfs_step make it of the
+vnode.lean's vfs_walk, vfs_walk_run and vfs_walk_step make it of the
 readers' answers and vfs.c's frames: one mount crossed down, one
 climbed, no stop at the caller's root on the climb; the texts being
 read a stack, the count of links, and wf->dir. It is a recursive
@@ -2476,8 +2497,7 @@ as Names does.
 That the walk computes walkP (files/walk.lean, walk_j.lean,
 walk_own.lean, walk_inv.lean), of the walk that follows symbolic
 links: the program is vnode.lean's walkLS (with walkRunS and stepS
-inside it), the statement vnode.c's vfs_walk, vfs_walk_run and
-vfs_step are printed from, with each call of a reader of a text given
+inside it), with each call of a reader of a text given
 path.lean's statement for its body and each call of a reader of the
 mount table mtab.lean's, the call of the filesystem's lookup
 ifs.lean's with the reference and the answer as ifs_lookup makes
@@ -2486,6 +2506,10 @@ arguments into the callee's locals (and the count of links kept over
 vfs_step, whose callee has a local of its name), the walk's errors
 their numbers, and the frames their bodies; the printer's text of it
 is walkLS's, walkRunS's and stepS's (same_text, files/walk_same.lean).
+The printer names the forward step vfs_walk_step and writes its
+result through walk_step_out. These changes preserve the compiled
+instructions (walk_step_name, files/vnode_gen.lean). The helper's
+store through out is read in files/vnode_prims.h.
 Trusted, and said so: the frames' bodies in the program (walk_init, walk_push,
 walk_pop, walk_drop, walk_link, walk_wants_dir) are a transcription
 by reading of vfs.c's hand-written functions, not emitted text; the
@@ -2840,7 +2864,7 @@ touches no user memory. `lookup(dir, name, len, &out)` returns the
 child with a reference the caller owns, ERR(ENOENT) if none, and
 answers ".." itself (the parent, or the root for the root); the core
 puts its reference to `dir` after the call returns, whatever the
-answer, and owns the child's from then (vnode.c, vfs_step).
+answer, and owns the child's from then (vnode.c, vfs_walk_step).
 `getattr(v, st)` completes a struct stat the core has filled from the
 vnode's fields. `read(v, off, buf, n)` fills at most n bytes of the
 kernel buffer from offset off and returns the count, 0 at the end

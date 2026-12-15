@@ -67,15 +67,27 @@ def mcovGetFn : Fn :=
     body := mcovGetS, retType := "struct vnode *", retVal := some (.var "x") }
 
 def stepFn : Fn :=
-  { name := "vfs_step",
+  { name := "vfs_walk_step",
     params := "struct vnode *dir, const char *name, uint64_t len, struct vnode *root, struct vnode **out",
-    paramNames := ["dir", "name", "len", "root", "out"], body := stepS,
+    paramNames := ["dir", "name", "len", "root", "out"],
+    body := walkStep (fun x => "walk_step_out(out, " ++ x ++ ")"),
     retType := "uint64_t", retVal := some (.var "r"), extraLocals := ["sk", "m", "c", "w", "r"] }
+
+/-- vfs.c calls the public step only from vfs_path_of. -/
+def parentStepFn : Fn := { stepFn with name := "vfs_step", body := parentStep }
+
+/-- The forward step has its own name and passes its result through
+walk_step_out. Both printed bodies compile to the walk proofs' code. -/
+theorem walk_step_name (base : Nat) :
+    compile (walkRunWith stepFn.name) base = compile walkRunS base ∧
+    compile stepFn.body base = compile stepS base :=
+  ⟨rfl, rfl⟩
+
 def walkRunFn : Fn :=
   { name := "vfs_walk_run",
     params := "struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow, struct walk_frames *wf, struct vnode **out, const char **name, uint64_t *namelen",
     paramNames := ["start", "root", "path", "want_last", "follow", "wf", "out", "name", "namelen"],
-    body := walkRunS, retType := "uint64_t", retVal := some (.var "r"),
+    body := walkRunWith stepFn.name, retType := "uint64_t", retVal := some (.var "r"),
     extraLocals := ["wk", "ws", "dir", "w", "r", "fol", "lnk", "nd"] }
 def walkFn : Fn :=
   { name := "vfs_walk",
@@ -89,8 +101,9 @@ def header : String :=
  * edit. The Lean files hold the references to vnodes and to open
  * files: the get and the put of each, an open file's hold on its
  * vnode from the open to the last put, a mount's hold on its root
- * and on the vnode it covers, and the path walk's (vfs_step,
- * vfs_walk and its loop, vfs_walk_run, which follows symbolic
+ * and on the vnode it covers, the reverse step's (vfs_step), and
+ * the path walk's (vfs_walk_step, vfs_walk and its loop,
+ * vfs_walk_run, which follows symbolic
  * links); the proofs (files/vnode_inv.lean: vnode_count,
  * freed_unnamed, named_live, mount_live, get_live, put_live,
  * lookup_holds, step_result, walk_result, frames_held,
@@ -114,5 +127,5 @@ end Files.Vn
 def main : IO Unit :=
   IO.print (Model.emit Files.Vn.ctx Files.Vn.header
     [Files.Vn.vnodeGetFn, Files.Vn.vnodePutFn, Files.Vn.fileGetFn, Files.Vn.filePutFn, Files.Vn.openFn,
-     Files.Vn.fvGetFn, Files.Vn.mountFn, Files.Vn.mrootGetFn, Files.Vn.mcovGetFn, Files.Vn.stepFn,
+     Files.Vn.fvGetFn, Files.Vn.mountFn, Files.Vn.mrootGetFn, Files.Vn.mcovGetFn, Files.Vn.stepFn, Files.Vn.parentStepFn,
      Files.Vn.walkRunFn, Files.Vn.walkFn])

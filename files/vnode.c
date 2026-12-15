@@ -3,8 +3,9 @@
  * edit. The Lean files hold the references to vnodes and to open
  * files: the get and the put of each, an open file's hold on its
  * vnode from the open to the last put, a mount's hold on its root
- * and on the vnode it covers, and the path walk's (vfs_step,
- * vfs_walk and its loop, vfs_walk_run, which follows symbolic
+ * and on the vnode it covers, the reverse step's (vfs_step), and
+ * the path walk's (vfs_walk_step, vfs_walk and its loop,
+ * vfs_walk_run, which follows symbolic
  * links); the proofs (files/vnode_inv.lean: vnode_count,
  * freed_unnamed, named_live, mount_live, get_live, put_live,
  * lookup_holds, step_result, walk_result, frames_held,
@@ -31,6 +32,7 @@ struct vnode * file_vnode_get(struct file *f);
 struct mount * mount_make(const struct fs_type *fs, const void *source, uint64_t source_len, struct vnode *at, uint64_t *err);
 struct vnode * mount_root_get(struct mount *m);
 struct vnode * mount_covered_get(struct mount *m);
+uint64_t vfs_walk_step(struct vnode *dir, const char *name, uint64_t len, struct vnode *root, struct vnode **out);
 uint64_t vfs_step(struct vnode *dir, const char *name, uint64_t len, struct vnode *root, struct vnode **out);
 uint64_t vfs_walk_run(struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow, struct walk_frames *wf, struct vnode **out, const char **name, uint64_t *namelen);
 uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow, struct vnode **out, const char **name, uint64_t *namelen, bool umount);
@@ -164,6 +166,54 @@ struct vnode * mount_covered_get(struct mount *m)
     return x;
 }
 
+uint64_t vfs_walk_step(struct vnode *dir, const char *name, uint64_t len, struct vnode *root, struct vnode **out)
+{
+    uint64_t sk;
+    struct mount *m;
+    struct vnode *c;
+    struct vnode *w;
+    uint64_t r;
+    sk = step_kind(dir, name, len, root);
+    if (sk == STEP_NOTDIR) {
+        vnode_put(dir);
+        r = ERR(ENOTDIR);
+        return r;
+    }
+    if (sk == STEP_SELF) {
+        walk_step_out(out, dir);
+        r = 0;
+        return r;
+    }
+    if (sk == STEP_UP) {
+        m = mount_rooted_at(dir);
+        while (m != NULL) {
+            c = mount_up(m, dir);
+            if (c != NULL) {
+                vnode_put(dir);
+                dir = c;
+                m = mount_rooted_at(dir);
+            } else {
+                m = NULL;
+            }
+        }
+    }
+    r = vnode_lookup(dir, name, len, &w);
+    vnode_put(dir);
+    if (r != 0) {
+        return r;
+    }
+    m = mount_covering(w);
+    if (m != NULL) {
+        c = mount_down(m, w);
+        if (c != NULL) {
+            vnode_put(w);
+            w = c;
+        }
+    }
+    walk_step_out(out, w);
+    return r;
+}
+
 uint64_t vfs_step(struct vnode *dir, const char *name, uint64_t len, struct vnode *root, struct vnode **out)
 {
     uint64_t sk;
@@ -200,7 +250,7 @@ uint64_t vfs_step(struct vnode *dir, const char *name, uint64_t len, struct vnod
     if (r != 0) {
         return r;
     }
-    m = mount_covering(w);
+    m = NULL;
     if (m != NULL) {
         c = mount_down(m, w);
         if (c != NULL) {
@@ -262,7 +312,7 @@ uint64_t vfs_walk_run(struct vnode *start, struct vnode *root, const char *path,
                 return r;
             }
             dir = vnode_get(cur);
-            r = vfs_step(dir, ws.comp, ws.len, root, &w);
+            r = vfs_walk_step(dir, ws.comp, ws.len, root, &w);
             if (r != 0) {
                 vnode_put(cur);
                 return r;
