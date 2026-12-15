@@ -49,6 +49,7 @@
 #include "memory_management/page_alloc/frame.h"
 #include "vm/space.h"
 #include "files/vfs.h"
+#include "files/wcount.h"
 #include "files/fd.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "lib/string.h"
@@ -128,7 +129,7 @@ uint64_t exec_env(uint64_t j, uint64_t w)
 /* --- The image ------------------------------------------------------ */
 
 /* The executable a path names: a regular file with an execute bit
- * (files/vfs.h), with a reference for the caller. */
+ * (files/vfs.h), with a reference and deny-write hold for the caller. */
 static uint64_t image_open(const char *path, struct vnode **out)
 {
     struct vnode *v = NULL;
@@ -138,6 +139,10 @@ static uint64_t image_open(const char *path, struct vnode **out)
     if (!S_ISREG(v->mode) || (v->mode & 0111) == 0 || v->ops->read == NULL) {
         vnode_put(v);
         return ERR(EACCES);
+    }
+    if (!vnode_access_try(v, false)) {
+        vnode_put(v);
+        return ERR(ETXTBSY);
     }
     *out = v;
     return 0;
@@ -383,7 +388,7 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     struct load L = { 0 };
     L.S = space_create();
     if (L.S == NULL) {
-        vnode_put(img);
+        vnode_image_put(img);
         return ERR(ENOMEM);
     }
     r = elf_load(&L, img);
@@ -394,7 +399,7 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
          * takes the signal. Nothing of the old image is observed
          * after. */
         space_put(L.S);
-        vnode_put(img);
+        vnode_image_put(img);
         if (!proc_exec_sole_thread(p))
             proc_thread_exit(0);                     /* the group is leaving already: not this thread's signal */
         proc_fault_exit(SIGSEGV);
@@ -404,7 +409,7 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
         r = build_stack(&L, b, argc, envc, &rsp);
     if (r != 0) {
         space_put(L.S);
-        vnode_put(img);
+        vnode_image_put(img);
         return r;
     }
     /* The image's mm, before anything of the old one goes: a fresh
@@ -414,7 +419,7 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     struct mm *m = mm_new(L.S, img);
     if (m == NULL) {
         space_put(L.S);
-        vnode_put(img);
+        vnode_image_put(img);
         return ERR(ENOMEM);
     }
     m->brk_start = m->brk = (L.end + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1);

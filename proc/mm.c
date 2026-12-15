@@ -12,7 +12,8 @@
  * (concurrency/adaptive_spec.lean); a record is made and freed, and
  * the bookkeeping copied, by proc/mm_alloc.c; a space is forked and
  * put by vm/space.h's; an executable vnode is taken and put by
- * files/vfs.h's. The callers (proc/proc.c, proc/exec.c, proc/sys.c)
+ * files/wcount.h's image wrappers. The callers (proc/proc.c,
+ * proc/exec.c, proc/sys.c)
  * are trusted C: what the proofs assume of them is
  * proc/INVARIANTS.md's list.
  */
@@ -22,7 +23,7 @@
 #include "proc/mm.h"
 #include "proc/mm_prims.h"
 #include "vm/space.h"
-#include "files/vfs.h"
+#include "files/wcount.h"
 
 struct mm * mm_new(struct space *S, struct vnode *E);
 struct mm * mm_fork(struct mm *mm);
@@ -56,7 +57,7 @@ struct mm * mm_fork(struct mm *mm)
     if (ns != NULL) {
         ex = __atomic_load_n(&mm->exe, __ATOMIC_ACQUIRE);
         if (ex != NULL) {
-            vnode_get(ex);
+            vnode_image_get(ex);
             (void)__atomic_exchange_n(&n->exe, ex, __ATOMIC_ACQ_REL);
         }
         (void)__atomic_exchange_n(&n->space, ns, __ATOMIC_ACQ_REL);
@@ -95,7 +96,7 @@ void mm_put(struct mm *mm)
     }
     ex = __atomic_exchange_n(&mm->exe, NULL, __ATOMIC_ACQ_REL);
     if (ex != NULL) {
-        vnode_put(ex);
+        vnode_image_put(ex);
     }
     sp = __atomic_exchange_n(&mm->space, NULL, __ATOMIC_ACQ_REL);
     space_put(sp);

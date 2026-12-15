@@ -14,7 +14,7 @@ proc/exec.c, proc/sys.c: trusted C, read against the test;
 proc/INVARIANTS.md). The lock's index `l` emits nothing. The calls
 print their text: the lock (adaptive_acquire and adaptive_release
 on `&mm->lock`), vm/space.h's `space_fork` and `space_put`,
-files/vfs.h's `vnode_get` and `vnode_put`, and proc/mm_alloc.c's
+files/wcount.h's `vnode_image_get` and `vnode_image_put`, and proc/mm_alloc.c's
 `mm_alloc`, `mm_free` and `mm_account_copy`, trusted
 (arch/x86_64/INVARIANTS.md). An mm is a number in the model and
 `struct mm *` in the C; its words are `mm->refs`, `mm->space` and
@@ -75,7 +75,8 @@ def header : String :=
  * (concurrency/adaptive_spec.lean); a record is made and freed, and
  * the bookkeeping copied, by proc/mm_alloc.c; a space is forked and
  * put by vm/space.h's; an executable vnode is taken and put by
- * files/vfs.h's. The callers (proc/proc.c, proc/exec.c, proc/sys.c)
+ * files/wcount.h's image wrappers. The callers (proc/proc.c,
+ * proc/exec.c, proc/sys.c)
  * are trusted C: what the proofs assume of them is
  * proc/INVARIANTS.md's list.
  */
@@ -85,7 +86,7 @@ def header : String :=
 #include \"proc/mm.h\"
 #include \"proc/mm_prims.h\"
 #include \"vm/space.h\"
-#include \"files/vfs.h\"
+#include \"files/wcount.h\"
 "
 
 end Proc.Mm

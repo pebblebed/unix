@@ -1,6 +1,6 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The judge of a running program holding its executable's vnode
- * (Linear PEB-1121; syscall/ABI.md, umount2 and execve). Hosted C
+ * (Linear PEB-1121 and PEB-1198, syscall/ABI.md, umount2 and execve). Hosted C
  * against musl 1.2.5, run as init on the reference kernel and on this
  * one; no typed input.
  *
@@ -8,9 +8,8 @@
  * helper modes (no open descriptor on /mnt/a, cwd is "/"):
  *   1. Running program: umount2 answers EBUSY; ETXTBSY probes
  *      (O_WRONLY, O_RDWR, O_RDONLY|O_TRUNC, truncate, and execve while
- *      open for writing) on "d:" lines (follow-up grain); O_RDONLY
- *      open succeeds; after exit, write-open/truncate and umount2
- *      answer 0.
+ *      open for writing) are compared. O_RDONLY succeeds. After
+ *      exit, write-open/truncate and umount2 answer 0.
  *   2. Unlinked while running: unlink succeeds, umount2 stays EBUSY
  *      until the program exits, then 0.
  *   3. Exec away from the mount: running on /mnt/a is EBUSY; once the
@@ -56,6 +55,7 @@ static const char *en(int e)
     case ENOTDIR: return "ENOTDIR";
     case EINVAL: return "EINVAL";
     case EBUSY: return "EBUSY";
+    case ENOEXEC: return "ENOEXEC";
     case ETXTBSY: return "ETXTBSY";
     case ENOSPC: return "ENOSPC";
     case EAGAIN: return "EAGAIN";
@@ -254,17 +254,15 @@ static pid_t spawn_helper(const char *path, const char *mode, int ready[2], int 
     return pid;
 }
 
-static void case_running_and_etxtbsy(void)
+static const char *try_exec(int inherited)
 {
-    mount_with(PROG, self_buf, self_len);
-
-    /* Measure execve while a writer holds the file open (d: line). */
-    int wfd = open(PROG, O_WRONLY);
     int errp[2];
     pipe(errp);
     pid_t ep = fork();
     if (ep == 0) {
         close(errp[0]);
+        if (inherited >= 0)
+            close(inherited);
         execl(PROG, "prog", "exit", (char *)NULL);
         int e = errno;
         write_exact(errp[1], &e, sizeof e);
@@ -275,8 +273,34 @@ static void case_running_and_etxtbsy(void)
     ssize_t ek = read(errp[0], &exec_err, sizeof exec_err);
     close(errp[0]);
     waitpid(ep, NULL, 0);
+    return ek == (ssize_t)sizeof exec_err ? en(exec_err) : "0";
+}
+
+static void case_running_and_etxtbsy(void)
+{
+    mount_with(PROG, self_buf, self_len);
+
+    int wfd = open(PROG, O_WRONLY);
+    int alias = dup(wfd);
+    int other = open(PROG, O_RDWR);
+    printf("t: two writers: ftruncate %s\n", res(ftruncate(other, self_len)));
+    close(other);
     close(wfd);
-    printf("d: writer open: execve %s\n", ek == (ssize_t)sizeof exec_err ? en(exec_err) : "0");
+    printf("t: writer open: execve %s\n", try_exec(alias));
+    chmod(PROG, 0644);
+    printf("t: writer open, no execute bits: execve %s\n", try_exec(alias));
+    chmod(PROG, 0755);
+    close(alias);
+
+    /* Keep the read-only description across a rewrite and exec. */
+    int rd = open(PROG, O_RDONLY | O_TRUNC);
+    printf("t: empty image: execve %s\n", try_exec(-1));
+    wfd = open(PROG, O_RDWR);
+    printf("t: after failed exec: rewrite %s\n", res(wfd));
+    write_exact(wfd, self_buf, self_len);
+    close(wfd);
+    printf("t: reader after O_TRUNC: execve %s\n", try_exec(-1));
+    close(rd);
 
     /* Start a program running from PROG. */
     int ready[2], go[2];
@@ -287,12 +311,28 @@ static void case_running_and_etxtbsy(void)
     /* Read-only open of a running program must succeed on both kernels. */
     printf("t: running: open O_RDONLY %s\n", op(PROG, O_RDONLY));
 
-    /* ETXTBSY probes while running (measured before umount so main does
-     * not remove PROG first; deferred to follow-up grain). */
-    printf("d: running: open O_WRONLY %s\n", op(PROG, O_WRONLY));
-    printf("d: running: open O_RDWR %s\n", op(PROG, O_RDWR));
-    printf("d: running: open O_RDONLY|O_TRUNC %s\n", op(PROG, O_RDONLY | O_TRUNC));
-    printf("d: running: truncate %s\n", res(truncate(PROG, 0)));
+    printf("t: running: open O_WRONLY %s\n", op(PROG, O_WRONLY));
+    printf("t: running: open O_RDWR %s\n", op(PROG, O_RDWR));
+    printf("t: running: open O_RDONLY|O_TRUNC %s\n", op(PROG, O_RDONLY | O_TRUNC));
+    printf("t: running: truncate %s\n", res(truncate(PROG, 0)));
+
+    printf("t: running: negative truncate %s\n", res(truncate(PROG, -1)));
+    printf("t: running: O_PATH|O_TRUNC %s\n", op(PROG, O_PATH | O_TRUNC));
+    rd = open(PROG, O_RDONLY);
+    printf("t: running: ftruncate reader %s\n", res(ftruncate(rd, 0)));
+    close(rd);
+    int dir = open(D, O_RDONLY | O_DIRECTORY);
+    int fd = openat(dir, "prog", O_RDONLY | O_TRUNC);
+    printf("t: running: openat O_RDONLY|O_TRUNC %s\n", res(fd));
+    if (fd >= 0)
+        close(fd);
+    close(dir);
+    printf("t: running: remount ro %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    printf("t: running ro: write %s, read-trunc %s, truncate %s\n",
+           op(PROG, O_WRONLY), op(PROG, O_RDONLY | O_TRUNC), res(truncate(PROG, 0)));
+    printf("t: directory ro: write %s, read-trunc %s, truncate %s\n",
+           op(D, O_WRONLY), op(D, O_RDONLY | O_TRUNC), res(truncate(D, 0)));
+    printf("t: running: remount rw %s\n", res(mount(D, D, "tmpfs", MS_REMOUNT, 0)));
 
     /* Unmount under the running program: EBUSY. */
     long u1 = umount2(D, 0);
@@ -324,7 +364,13 @@ static void case_unlinked(void)
     char b = 0;
     read_exact(ready[0], &b, 1);
 
-    printf("t: unlinked running: unlink %s\n", res(unlink(PROG)));
+    printf("t: running: hard link %s\n", res(link(PROG, D "/alias")));
+    printf("t: hard link: write %s\n", op(D "/alias", O_WRONLY));
+    unlink(D "/alias");
+    printf("t: running: rename %s\n", res(rename(PROG, D "/moved")));
+    printf("t: renamed running: write %s\n", op(D "/moved", O_WRONLY));
+    printf("t: unlinked running: unlink %s\n", res(unlink(D "/moved")));
+    printf("t: new file at old name: write %s\n", op(PROG, O_CREAT | O_WRONLY));
     long u1 = umount2(D, 0);
     printf("t: unlinked running: umount %s\n", res(u1));
 
@@ -351,6 +397,7 @@ static void case_exec_away(void)
      * to signal ready again while still running. */
     write_exact(go[1], &b, 1);
     read_exact(ready[0], &b, 1);
+    printf("t: after exec away (still running): write %s\n", op(PROG, O_WRONLY));
     if (u1 != 0)
         printf("t: after exec away (still running): umount %s\n", res(umount2(D, 0)));
 
@@ -371,6 +418,7 @@ static void case_fork_outlives(void)
     read_exact(ready[0], &cpid, sizeof cpid);
     waitpid(p1, NULL, 0);
 
+    printf("t: fork parent exited: write %s\n", op(PROG, O_WRONLY));
     long u1 = umount2(D, 0);
     printf("t: fork parent exited, child running: umount %s\n", res(u1));
 
@@ -428,6 +476,7 @@ static void case_clone_vm_outlives(void)
     read_exact(ready[0], &spid, sizeof spid);
     waitpid(p1, NULL, 0);
 
+    printf("t: clone_vm first exited: write %s\n", op(PROG, O_WRONLY));
     long u1 = umount2(D, 0);
     printf("t: clone_vm first exited, sibling running: umount %s\n", res(u1));
 

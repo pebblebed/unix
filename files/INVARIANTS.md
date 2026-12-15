@@ -274,6 +274,33 @@ masked", has the lock's half and all that is read):
     (calls.c, vfs.c, tmpfs.c, the FUSE and socket glue), which
     calls no function that writes the flag.
 
+Executable exclusion (`[PEB-1198]`). Each vnode starts with
+writecount zero. It equals the number of writers minus the number
+of executable holds. At least one of those numbers is zero. Every
+unit has a live vnode reference behind it. The finite memory for
+files, threads and mms bounds both totals below INT64_MAX.
+
+A writer increments a nonnegative word, an image decrements a
+nonpositive one. Both retry a failed CAS from the observed word
+and refuse the opposite sign with ETXTBSY. Release always moves
+one unit toward zero. files/wcount.lean proves this accounting and
+exclusion for the atomic transitions (`conservation`) and that a
+parent image suffices for another image hold (`fork_allowed`).
+files/wcount_sim.c checks the trusted C helpers against separate
+holder counts on the host. The sites are trusted too.
+
+  file_for_vnode takes a unit for a regular writer or O_TRUNC
+  before vnode_ops.open, covering tmpfs and FUSE. It returns the
+  unit on failure or after a read-only truncation. Otherwise
+  file_release returns it at the last file_put, even after a
+  failed file_ops.open or fd_install. Dup shares that file.
+  The mount's wopen count still serves remount alone.
+  sys_truncate holds a temporary unit across the size change.
+  ftruncate and writes already hold the writer file. O_PATH,
+  ordinary readers and name changes take no unit.
+  proc/exec.c takes the opposite unit before reading the image.
+  See proc/INVARIANTS.md for the transfer to the mm.
+
 References. A vnode's count is the number of open files over it,
 filesystem contexts naming it as root or cwd, mounts naming it as
 root or covered, address spaces naming it as their running program's

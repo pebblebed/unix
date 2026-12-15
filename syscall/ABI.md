@@ -696,11 +696,12 @@ bodies):
                        (`mm->exe`, `[PEB-1121]`, user/t_execimg.c)
                        until the address space is freed (unmounting
                        the mount under a running program answers
-                       EBUSY; write-open/truncate of a running
-                       program's file and execve of a file open for
-                       writing do not yet answer ETXTBSY, a separate
-                       follow-up, measured on user/t_execimg.c's "d:"
-                       lines); resets
+                       EBUSY). ETXTBSY for execve with a writer
+                       open, or for a write open, O_TRUNC (even
+                       with O_RDONLY) or truncate while the image
+                       is held. Execute permission and read-only
+                       mount checks come first. Rename and unlink
+                       remain possible (`[PEB-1198]`). Exec resets
                        the dispositions (SIG_IGN kept), the FS base
                        and the tid word, keeps the mask; the
                        group's other threads are gone before the

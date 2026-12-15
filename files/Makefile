@@ -156,7 +156,7 @@ FSLEAN := fscontext.lean fscontext_data.lean fscontext_step.lean fscontext_w1.le
           $(ROOT)/model/Lag.lean $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean \
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
-VNLEAN := vnode.lean vnode_data.lean vnode_step.lean vnode_w1.lean vnode_w2.lean vnode_w3.lean vnode_w4.lean \
+VNLEAN := wcount.lean vnode.lean vnode_data.lean vnode_step.lean vnode_w1.lean vnode_w2.lean vnode_w3.lean vnode_w4.lean \
           vnode_w5.lean vnode_w6.lean vnode_w7.lean vnode_w8.lean vnode_inv.lean vnode_path.lean vnode_gen.lean $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean \
           $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean $(ROOT)/model/Progress.lean
 
@@ -217,7 +217,7 @@ fscontext.c: $(FSGEN)
 	$(FSGEN) > $@.tmp && mv $@.tmp $@
 
 $(VNGEN): $(VNLEAN) $(VCLEAN) $(FSLEAN) $(MODEL)
-	cd $(ROOT) && $(LAKE) build vnode_gen files.vcount_c files.vnode_path files.vcount_lend
+	cd $(ROOT) && $(LAKE) build vnode_gen files.wcount files.vcount_c files.vnode_path files.vcount_lend
 
 vnode.c: $(VNGEN)
 	$(VNGEN) > $@.tmp && mv $@.tmp $@
@@ -522,7 +522,7 @@ fd.o: fd.c fd.h vfs.h $(ROOT)/concurrency/adaptive.h $(ROOT)/syscall/syscall.h
 fscontext.o: fscontext.c fd.h vfs.h $(ROOT)/concurrency/adaptive.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-vnode.o: vnode.c vfs.h vnode_prims.h
+vnode.o: vnode.c vfs.h vnode_prims.h wcount.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 path.o: path.c vfs.h vnode_prims.h
@@ -672,6 +672,9 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 
 	python3 -I $(ROOT)/test/walk_diff/run.py --model $(WDIFF)
 	python3 -I $(ROOT)/test/vnode_diff/run.py --model $(VDIFF)
+	mkdir -p $(ROOT)/build
+	cc -std=c11 -Wall -Wextra -Werror -I$(ROOT) wcount_sim.c -o $(ROOT)/build/wcount_sim
+	$(ROOT)/build/wcount_sim
 
 clean:
 	rm -f opencall.o opencall.c.tmp

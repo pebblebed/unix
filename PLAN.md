@@ -121,9 +121,17 @@ passes 300 runs and catches 19 mutants (adding `noexefork`,
 unlinked, exec away, forked child after parent exits, vfork child on
 mount, CLONE_VM sibling group, and a 200-iteration wait4-then-umount
 loop), and `user/t_tmpmount.c`'s running-program unmount line is
-promoted from `d:` to `t:`. ETXTBSY (write-open/truncate of a running
-program's file and execve of a file open for writing) is deferred to a
-follow-up grain and kept as `d:` lines in `user/t_execimg.c`.
+promoted from `d:` to `t:`.
+
+**Executable exclusion (`[PEB-1198]`, x-etxtbsy)**. The signed vnode
+word counts writers up and executable holds down. Opposite signs
+refuse with ETXTBSY. VFS brackets truncate and O_TRUNC and keeps a
+writer unit until the last file_put. The emitted mm code copies
+and drops the image hold with the reference above. Trusted C in
+files/wcount.h implements the atomic model of files/wcount.lean
+(`conservation`, `fork_allowed`), checked by files/wcount_sim.c.
+All five probes in user/t_execimg.c are compared with Linux 6.12,
+along with error order, aliasing, rollback and mm lifetime.
 
 **The preceding remount work (`peb-1109-tmpfs-remount`, from
 `868a1952`)**: mount(2) with MS_REMOUNT on a tmpfs (`[PEB-1109]`)

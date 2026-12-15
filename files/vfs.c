@@ -262,6 +262,7 @@ struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
     const struct file_ops *ops;
     flags |= FILE_MODES(flags);
     bool writes = (flags & FILE_WRITE) != 0;
+    bool access = false;
     bool asks = false;                               /* a regular file whose filesystem has an open */
     if (flags & O_PATH) {
         flags &= ~(FILE_READ | FILE_WRITE);
@@ -281,6 +282,7 @@ struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
         }
         ops = v->ops->reg_fops != NULL ? v->ops->reg_fops : &regfile_ops;
         asks = v->ops->open != NULL;
+        access = writes || (flags & O_TRUNC);
     } else if (S_ISCHR(v->mode)) {
         uint64_t major = vnode_major(v);
         if (v->ops->nodev) {
@@ -301,14 +303,24 @@ struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
         return NULL;
     }
     struct file *f = file_new(ops, flags & ~(uint64_t)O_TRUNC, NULL);
-    *err = f != NULL ? 0 : ERR(ENOMEM);
-    if (f != NULL && asks) {                         /* vnode_ops.open: O_TRUNC is the filesystem's to do */
-        *err = v->ops->open(v, flags);
-        if (IS_ERR(*err)) {
-            file_free(f);
-            return NULL;
-        }
-        *err = 0;
+    if (f == NULL) {
+        *err = ERR(ENOMEM);
+        return NULL;
+    }
+    /* Cover the filesystem's truncation, including FUSE SETATTR.
+     * Only a writer transfers its unit to file_release, which also
+     * runs on a later file_ops.open or descriptor install failure. */
+    if (access && !vnode_access_try(v, true)) {
+        *err = ERR(ETXTBSY);
+        file_free(f);
+        return NULL;
+    }
+    *err = asks ? v->ops->open(v, flags) : 0;
+    if (access && (!writes || IS_ERR(*err)))
+        vnode_access_put(v, true);
+    if (IS_ERR(*err)) {
+        file_free(f);
+        return NULL;
     }
     return f;
 }
