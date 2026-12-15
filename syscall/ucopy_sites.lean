@@ -20,10 +20,10 @@ proves each asks only for copies inside the range its arguments name
 ## The table
 
 `rows` pairs a site of the dispatcher with the copy call of the body
-its primitive runs (a pc of ucopy.lean's program): a hundred and
-three of the dispatcher's hundred and seventeen sites (sock_ctl_in and
-sock_ctl_out, files/sockcall.c, hand their chunk to the file layer's
-chunk copies unchanged). `chunkRows` has nine more, the ranges
+its primitive runs (a pc of ucopy.lean's program). This covers 149
+of 167 sites. Of these, 101 call a body directly and 48 forward
+through helpers, including sock_ctl_in and sock_ctl_out in
+files/sockcall.c. `chunkRows` has 13 more, the ranges
 handed to the file layer, whose chunk loop (files/rw.lean) calls a
 chunk copy of ucopy.lean for each chunk, and `scanRows` two, the
 pollfds handed to poll's scan (files/pollscan.lean), which calls
@@ -82,7 +82,8 @@ the dispatcher and of the bodies, computed from the statements.
   of the emitted body itself (`copy_in_scratch(p, SIGACTION_LEN)`).
   For the rest a line or two of trusted C stands between and passes
   the pointer on unchanged with a constant bound: `vfs_path_in`
-  (files/calls.c) to `exec_path`; `exec_arg` and `exec_env`
+  (files/calls.c) to `exec_path`, `vfs_path2_in` to `copy_in_str`
+  with EXEC_STR_MAX and the chunk buffer, `exec_arg` and `exec_env`
   (proc/exec.c, `pack_str`) to `copy_in_str` with EXEC_STR_MAX and a
   buffer of that many bytes; `mount_type_in` and `mount_data_in`
   (files/mountcall.c) to `copy_in_str` with EXEC_STR_MAX and the

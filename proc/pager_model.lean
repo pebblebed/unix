@@ -18,6 +18,7 @@ structure Area where
   lo : Nat
   hi : Nat
   vn : Option Nat
+  handle : Option Nat
   off : Nat
   limit : Option Nat
   prot : Nat
@@ -148,41 +149,37 @@ theorem splice_ok (ht : Fits 0 top t) (l : p ≤ q) (r : q ≤ top)
   obtain ⟨i,j,k⟩ := split_ok e l r n
   exact ⟨join (join d hu) j, by simp only [refs_join]; omega⟩
 
-/- Project one mm onto the faulting page and one backing object.
-   Others may change any mapping or the object's size, or win this
-   PTE. Epoch changes are serialized with validation through install.
-   Each attempt has a fresh id, also naming its private allocation
-   (a lifetime, not a physical address). No fairness assumption. -/
+/- Project one mm onto the faulting page. Step B observes the pinned
+   vnode's rounded EOF with the read. A later resize neither revokes
+   private copies nor changes that observation. Each attempt has a
+   fresh id naming its private allocation lifetime. -/
 structure World where
   table : Table
-  gen : Nat
-  epoch : Nat
-  eof : Nat       -- rounded up, in pages
+  eof : Nat → Nat   -- pages per vnode
   pte : Option (Nat × Nat)  -- allocation and effective protection
 
 structure Ticket where
   v : Area
   node : Nat
-  gen : Nat
-  epoch : Nat
   access : Nat   -- one of R, W, X as a bit index
 
 def allows (v : Area) (k : Nat) : Bool := v.prot.testBit k
 
 def Current (w : World) (p : Nat) (s : Ticket) : Prop :=
-  w.gen = s.gen ∧ w.epoch = s.epoch ∧ lookup p w.table = some s.v ∧
-  s.v.vn = some s.node ∧ allows s.v s.access = true ∧
-  s.v.off + (p - s.v.lo) < w.eof ∧ w.pte = none
+  lookup p w.table = some s.v ∧
+  s.v.vn = some s.node ∧ allows s.v s.access = true ∧ w.pte = none
 
 instance (w : World) (p : Nat) (s : Ticket) : Decidable (Current w p s) := by
   unfold Current
   infer_instance
 
+def filePage (p : Nat) (s : Ticket) := s.v.off + (p - s.v.lo)
+
 inductive Phase where
   | idle
   | pinned (s : Ticket)
   | reading (s : Ticket)
-  | ready (s : Ticket) (ok : Bool)
+  | ready (s : Ticket) (ok : Bool) (eof : Nat)
   | done
 
 inductive Lock where
@@ -205,8 +202,8 @@ def Slot.pin (c : Slot) (s : Ticket) : Slot :=
 def Slot.dropLock (c : Slot) (s : Ticket) : Slot :=
   {c with held := [], phase := .reading s}
 
-def Slot.fetch (c : Slot) (s : Ticket) (ok : Bool) : Slot :=
-  {c with phase := .ready s ok, alloc := c.alloc + 1}
+def Slot.fetch (c : Slot) (s : Ticket) (ok : Bool) (eof : Nat) : Slot :=
+  {c with phase := .ready s ok eof, alloc := c.alloc + 1}
 
 def Slot.finish (c : Slot) (s : Ticket) (keep : Bool) : Slot :=
   {c with phase := .done, released := some s.node, puts := c.puts + 1,
@@ -255,25 +252,25 @@ inductive Step (p : Nat) (m : State) (i : Nat) : Event → State → Prop where
       (found : lookup p m.w.table = some v) (file : v.vn = some n)
       (can : allows v k = true) :
       Step p m i .start (setJob m i
-        ((m.jobs i).pin ⟨v,n,m.w.gen,m.w.epoch,k⟩) m.w)
+        ((m.jobs i).pin ⟨v,n,k⟩) m.w)
   | unlock (s : Ticket) (h : (m.jobs i).phase = .pinned s) :
       Step p m i .unlock (setJob m i ((m.jobs i).dropLock s) m.w)
   | oom (s : Ticket) (h : (m.jobs i).phase = .reading s) :
       Step p m i .oom (setJob m i
         {m.jobs i with phase := .done, released := some s.node, puts := (m.jobs i).puts + 1} m.w)
   | read (s : Ticket) (ok : Bool) (h : (m.jobs i).phase = .reading s) :
-      Step p m i .read (setJob m i ((m.jobs i).fetch s ok) m.w)
-  | install (s : Ticket) (h : (m.jobs i).phase = .ready s true)
-      (valid : decide (Current m.w p s) = true) :
+      Step p m i .read (setJob m i ((m.jobs i).fetch s ok (m.w.eof s.node)) m.w)
+  | install (s : Ticket) (sz : Nat) (h : (m.jobs i).phase = .ready s true sz)
+      (data : filePage p s < sz) (valid : Current m.w p s) :
       Step p m i .install (setJob m i ((m.jobs i).finish s true)
         {m.w with pte := some (i,s.v.prot)})
-  | discard (s : Ticket) (ok : Bool) (h : (m.jobs i).phase = .ready s ok)
-      (lost : (ok && decide (Current m.w p s)) = false) :
+  | discard (s : Ticket) (ok : Bool) (sz : Nat) (h : (m.jobs i).phase = .ready s ok sz)
+      (lost : ¬ (ok = true ∧ filePage p s < sz ∧ Current m.w p s)) :
       Step p m i .discard (setJob m i ((m.jobs i).finish s false) m.w)
   | edit (t : Table) (wf : Fits 0 top t) :
-      Step p m i .edit {m with drops := revoke m, w := {m.w with table := t, gen := m.w.gen + 1, pte := none}}
-  | truncate (sz : Nat) :
-      Step p m i .truncate {m with drops := revoke m, w := {m.w with eof := sz, epoch := m.w.epoch + 1, pte := none}}
+      Step p m i .edit {m with drops := revoke m, w := {m.w with table := t, pte := none}}
+  | truncate (n sz : Nat) :
+      Step p m i .truncate {m with w := {m.w with eof := fun v => if v = n then sz else m.w.eof v}}
 
 inductive Reach (p : Nat) : State → Prop where
   | init (w : World) (wf : Fits 0 top w.table) (empty : w.pte = none) :
@@ -281,7 +278,7 @@ inductive Reach (p : Nat) : State → Prop where
   | step {m z : State} {i : Nat} {e : Event} :
       Reach p m → Step p m i e z → Reach p z
 
-variable {m z : State} {i j : Nat} {e : Event} {s : Ticket}
+variable {m z : State} {i j : Nat} {e : Event} {s : Ticket} {sz : Nat} {ok : Bool}
 
 theorem conservation (h : Reach p m) :
     Fits 0 top m.w.table ∧ ∀ j, Balanced (m.jobs j) := by
@@ -307,15 +304,16 @@ theorem transfers (h : Reach p m) (j : Nat) :
   | init w _ empty => simp [mapped,empty]
   | @step a b i e _ act ih =>
     cases act with
-    | install t _ v =>
-      have empty := (of_decide_eq_true v).2.2.2.2.2.2
+    | install t _ _ _ v =>
+      have empty := v.2.2.2
       by_cases eq : j = i
       · subst j
         simp [mapped,empty,setJob,Slot.finish] at *
         omega
       · simp [mapped,empty,setJob,Ne.symm eq,eq] at *
         exact ih
-    | edit | truncate => simpa [revoke,mapped] using ih
+    | truncate => exact ih
+    | edit => simpa [revoke,mapped] using ih
     | _ =>
       simp only [setJob]
       split <;> simp_all [Slot.pin,Slot.dropLock,Slot.fetch,Slot.finish]
@@ -335,15 +333,15 @@ theorem pager_unlocked (h : Reach p m) (act : Step p m i .read z) :
     simp [Balanced,r,ownsPin] at this
     exact ⟨by grind, this.1⟩
 
-theorem install_safe (r : (m.jobs i).phase = .ready s true)
+theorem install_safe (r : (m.jobs i).phase = .ready s ok sz)
     (act : Step p m i .install z) :
-    Current m.w p s ∧ z.w.pte = some (i,s.v.prot) ∧
-    (z.jobs i).phase = .done := by
+    Current m.w p s ∧ ok = true ∧ filePage p s < sz ∧
+    z.w.pte = some (i,s.v.prot) ∧ (z.jobs i).phase = .done := by
   cases act with
-  | install t h v =>
+  | install t size h data v =>
     rw [r] at h
     cases h
-    exact ⟨of_decide_eq_true v,rfl,by simp [setJob,Slot.finish]⟩
+    exact ⟨v,rfl,data,rfl,by simp [setJob,Slot.finish]⟩
 
 theorem discard_clean (act : Step p m i .discard z) :
     z.w = m.w ∧ (z.jobs i).puts = (m.jobs i).puts + 1 ∧
@@ -365,22 +363,45 @@ inductive Run (p : Nat) (m : State) : State → Prop where
   | next {x y : State} {k : Nat} {ev : Event} :
       Run p m x → Step p x k ev y → Run p m y
 
-theorem monotone (h : Run p m z) :
-    m.w.gen ≤ z.w.gen ∧ m.w.epoch ≤ z.w.epoch := by
-  induction h with
-  | refl => exact ⟨Nat.le_refl _,Nat.le_refl _⟩
-  | next _ a ih => cases a <;> simp only [setJob] <;> omega
+/-- Only the covering record matters, even across an arbitrary run. -/
+theorem stale_rejected (r : (m.jobs i).phase = .ready s ok sz)
+    (changed : lookup p m.w.table ≠ some s.v) : ¬ Step p m i .install z :=
+  fun act => changed (install_safe r act).1.1
 
-theorem stale_rejected {x y endState : State} (pre : Run p m x)
-    (mutation : Step p x j e y) (changed : e = .edit ∨ e = .truncate)
-    (post : Run p y z) (g : s.gen = m.w.gen) (f : s.epoch = m.w.epoch)
-    (r : (z.jobs i).phase = .ready s true) :
-    ¬ Step p z i .install endState := by
-  intro act
-  obtain ⟨⟨a,b,_⟩,_⟩ := install_safe r act
-  have := monotone pre
-  have after := monotone post
-  rcases changed with rfl | rfl <;> cases mutation <;> simp only at after <;> omega
+/-- No edit outside this record and no later size change can
+    invalidate a successful private fetch while the PTE stays empty. -/
+theorem same_record (v : Current m.w p s)
+    (same : lookup p z.w.table = lookup p m.w.table) (empty : z.w.pte = none)
+    (r : (z.jobs i).phase = .ready s true sz) (data : filePage p s < sz) :
+    ∃ y, Step p z i .install y :=
+  ⟨_,.install s sz r data ⟨same.trans v.1,v.2.1,v.2.2.1,empty⟩⟩
+
+/-- The size tested at publication came from this attempt's read. -/
+theorem read_snapshot (h : Reach p m) (r : (m.jobs i).phase = .ready s ok sz) :
+    ∃ a b, Reach p a ∧ Step p a i .read b ∧ (a.jobs i).phase = .reading s ∧
+      (b.jobs i).phase = .ready s ok sz ∧ sz = a.w.eof s.node ∧ Run p b m := by
+  induction h with
+  | init => contradiction
+  | @step a b j e prior act ih =>
+    have extend (prev : (a.jobs i).phase = .ready s ok sz) :
+        ∃ x y, Reach p x ∧ Step p x i .read y ∧ (x.jobs i).phase = .reading s ∧
+          (y.jobs i).phase = .ready s ok sz ∧ sz = x.w.eof s.node ∧ Run p y b := by
+      obtain ⟨x,y,hx,read,phase,ready,size,run⟩ := ih prev
+      exact ⟨x,y,hx,read,phase,ready,size,.next run act⟩
+    by_cases eq : i = j
+    · subst j
+      have step := act
+      cases act with
+      | read t success phase =>
+        have ready := r
+        simp only [setJob,ite_true,Slot.fetch] at r
+        cases r
+        exact ⟨a,_,prior,step,phase,ready,rfl,.refl⟩
+      | _ =>
+        apply extend
+        simp_all [setJob,Slot.pin,Slot.finish,Slot.dropLock]
+    · apply extend
+      cases act <;> simpa [setJob,eq] using r
 
 theorem one_shot (d : (m.jobs i).phase = .done) (h : Run p m z) :
     z.jobs i = m.jobs i := by
@@ -391,30 +412,54 @@ theorem one_shot (d : (m.jobs i).phase = .done) (h : Run p m z) :
 theorem winner (h : Reach p m) (act : Step p m i .install z) :
     (m.jobs i).installed = 0 ∧ (z.jobs i).installed = 1 ∧
     (z.jobs i).gets = (z.jobs i).puts ∧
-    ∃ t, Current m.w p t ∧ z.w.pte = some (i,t.v.prot) := by
+    ∃ t size, (m.jobs i).phase = .ready t true size ∧
+      filePage p t < size ∧ Current m.w p t ∧ z.w.pte = some (i,t.v.prot) := by
   have inv := (conservation h).2 i
   cases act with
-  | install t r v =>
+  | install t size r data v =>
     simp [Balanced,r,ownsPin,ownsFrame] at inv
-    refine ⟨by omega, ?_, ?_, t, of_decide_eq_true v, rfl⟩ <;>
+    refine ⟨by omega, ?_, ?_, t, size, r, data, v, rfl⟩ <;>
       simp [setJob, Slot.finish] <;> omega
 
-theorem resolve (r : (m.jobs i).phase = .ready s true) :
-    if Current m.w p s then ∃ y, Step p m i .install y
+/-- For a successful read, revalidate before reporting EOF. -/
+inductive Result where
+  | retry | bus | publish
+  deriving DecidableEq
+
+def result (w : World) (p : Nat) (s : Ticket) (sz : Nat) : Result :=
+  if Current w p s then
+    if filePage p s < sz then .publish else .bus
+  else .retry
+
+theorem resolve (r : (m.jobs i).phase = .ready s true sz) :
+    if result m.w p s sz = .publish then ∃ y, Step p m i .install y
     else ∃ y, Step p m i .discard y := by
-  split
-  · exact ⟨_,.install s r (decide_eq_true ‹_›)⟩
-  · exact ⟨_,.discard s true r (by simp [*])⟩
+  by_cases v : Current m.w p s
+  · by_cases data : filePage p s < sz
+    · simp only [result,v,data,ite_true]
+      exact ⟨_,.install s sz r data v⟩
+    · simp only [result,v,data,ite_true,ite_false,reduceCtorEq]
+      exact ⟨_,.discard s true sz r (fun h => data h.2.1)⟩
+  · simp only [result,v,ite_false,reduceCtorEq]
+    exact ⟨_,.discard s true sz r (fun h => v h.2.2)⟩
+
+theorem eof_bus (r : (m.jobs i).phase = .ready s true sz)
+    (eof : sz ≤ filePage p s) :
+    result m.w p s sz = (if Current m.w p s then .bus else .retry) ∧
+    ¬ Step p m i .install z ∧ ∃ y, Step p m i .discard y :=
+  ⟨by simp [result,Nat.not_lt.mpr eof],
+    fun act => Nat.not_lt.mpr eof (install_safe r act).2.2.1,
+    _,.discard s true sz r (fun h => Nat.not_lt.mpr eof h.2.1)⟩
 
 variable {x : State}
 
 theorem lost_race (win : Step p m j .install z)
-    (ready : (z.jobs i).phase = .ready s true) :
+    (ready : (z.jobs i).phase = .ready s ok sz) :
     ¬ Step p z i .install x ∧ ∃ y, Step p z i .discard y := by
   have busy : z.w.pte ≠ none := by cases win; simp [setJob]
-  have stale : ¬ Current z.w p s := fun h => busy h.2.2.2.2.2.2
-  exact ⟨fun h => stale (install_safe ready h).1, by
-    simpa [stale] using resolve (p := p) ready⟩
+  have stale : ¬ Current z.w p s := fun h => busy h.2.2.2
+  exact ⟨fun h => stale (install_safe ready h).1,
+    _,.discard s ok sz ready (fun h => stale h.2.2)⟩
 
 theorem lookup_unique {t : Table} {a b : Nat} {v : Area}
     (wf : Fits a b t) (mem : v ∈ t) (l : v.lo ≤ p) (r : p < v.hi) :
@@ -433,7 +478,7 @@ theorem lookup_unique {t : Table} {a b : Nat} {v : Area}
 /-- The pin came from a mapped record. Each later phase retains
     exactly that snapshot, even if the table has since disappeared. -/
 def active : Phase → Option Ticket
-  | .pinned t | .reading t | .ready t _ => some t
+  | .pinned t | .reading t | .ready t _ _ => some t
   | _ => none
 
 /-- The put uses the vnode in the saved ticket, even after a
@@ -452,7 +497,7 @@ theorem pin_identity (h : Reach p m) (j : Nat) :
     · cases act <;> simpa [setJob,eq] using ih
 
 def Origin (p : Nat) (t : Ticket) (m : State) : Prop :=
-  ∃ a, Run p a m ∧ a.w.gen = t.gen ∧ a.w.epoch = t.epoch ∧
+  ∃ a, Run p a m ∧ a.w.pte = none ∧ allows t.v t.access = true ∧ t.v.vn = some t.node ∧
     lookup p a.w.table = some t.v ∧ 0 < refs t.node a.w.table
 
 theorem provenance (h : Reach p m) (live : active (m.jobs i).phase = some s) :
@@ -468,10 +513,10 @@ theorem provenance (h : Reach p m) (live : active (m.jobs i).phase = some s) :
     · subst j
       have step := act
       cases act with
-      | start v n k _ _ found file _ =>
+      | start v n k _ empty found file can =>
         simp [active,setJob,Slot.pin] at live
         subst s
-        exact ⟨a,.next .refl step,rfl,rfl,found,
+        exact ⟨a,.next .refl step,empty,can,file,found,
           (lookup_ok (conservation prior).1 found).2.2.2.2 n file⟩
       | _ =>
         apply extend
@@ -501,7 +546,7 @@ theorem splice_step {l r : Nat} (h : Reach p m)
     let left := splitAtPage l m.w.table
     let right := splitAtPage r left.2
     ∃ y, Step p m k .edit y ∧ y.w.table = left.1 ++ u ++ right.2 ∧
-      y.w.gen = m.w.gen + 1 := by
+      y.w.pte = none := by
   have wf := (splice_ok (conservation h).1 lr rt replacement 0).1
   exact ⟨_,.edit _ wf,rfl,rfl⟩
 
@@ -521,6 +566,10 @@ end Pager
 #guard_msgs in #print axioms Pager.splice_ok
 /-- info: 'Pager.conservation' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Pager.conservation
+/-- info: 'Pager.transfers' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms Pager.transfers
+/-- info: 'Pager.frame_balance' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Pager.frame_balance
 /-- info: 'Pager.pager_unlocked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Pager.pager_unlocked
 /-- info: 'Pager.install_safe' depends on axioms: [propext, Quot.sound] -/
@@ -529,29 +578,29 @@ end Pager
 #guard_msgs in #print axioms Pager.discard_clean
 /-- info: 'Pager.terminal' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Pager.terminal
-/-- info: 'Pager.monotone' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms Pager.monotone
-/-- info: 'Pager.stale_rejected' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Pager.stale_rejected' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms Pager.stale_rejected
+/-- info: 'Pager.same_record' depends on axioms: [propext] -/
+#guard_msgs in #print axioms Pager.same_record
+/-- info: 'Pager.read_snapshot' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms Pager.read_snapshot
 /-- info: 'Pager.one_shot' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Pager.one_shot
 /-- info: 'Pager.winner' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Pager.winner
 /-- info: 'Pager.resolve' depends on axioms: [propext] -/
 #guard_msgs in #print axioms Pager.resolve
+/-- info: 'Pager.eof_bus' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms Pager.eof_bus
 /-- info: 'Pager.lost_race' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms Pager.lost_race
 /-- info: 'Pager.lookup_unique' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms Pager.lookup_unique
+/-- info: 'Pager.pin_identity' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms Pager.pin_identity
 /-- info: 'Pager.provenance' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Pager.provenance
 /-- info: 'Pager.byte_bounds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Pager.byte_bounds
-/-- info: 'Pager.transfers' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms Pager.transfers
-/-- info: 'Pager.frame_balance' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms Pager.frame_balance
-/-- info: 'Pager.pin_identity' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms Pager.pin_identity
 /-- info: 'Pager.splice_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Pager.splice_step

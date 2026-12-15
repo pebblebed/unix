@@ -1421,10 +1421,13 @@ Row V2, file-backed memory (PEB-1202)
 V2.g1 (PEB-1203) settles the pager split and mapping records in
 doc/pager-design.md. proc/pager_model.lean proves the abstract
 table and concurrent fault protocol. Kernel behaviour is unchanged.
-Next are private file mmap and SIGBUS (g2, PEB-1204), then demand
-exec (g3, PEB-1206). The remaining cuts (PEB-1205, PEB-1207,
-PEB-1208) cover shared pages and truncate, clean eviction and
-integration. See the design for the user-copy lock audit and tests.
+Next, private file mmap and SIGBUS (g2, PEB-1204). Try space
+first and consult the sorted VMA list only on absence. Measure
+t_gohello and t_gotimers. Defer a balanced tree until it can be
+emitted from a proof. See the design for the user-copy audit and
+bounded retry. Demand exec follows (g3, PEB-1206). Shared pages
+and truncate need a design round before g4 (PEB-1207). Clean
+eviction is g5 (PEB-1208), the VMA COW mark g6 (PEB-1205).
 
 Milestone summary
 -----------------

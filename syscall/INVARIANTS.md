@@ -224,8 +224,8 @@ uaccess_copy_out but the boot exercise's probes
 (arch/x86_64/boot/start.c). What the proofs do not cover, each a
 line or two of trusted C that hands a checked pointer on unchanged
 (inspection, as it was, of much less): the dispatcher's call text
-to the body's arguments, directly for fifty-three sites and through
-vfs_path_in (files/calls.c, to exec_path: the path sites),
+to the body's arguments, directly for 101 sites and through
+vfs_path_in (files/calls.c, to exec_path, 33 sites),
 sock_ctl_in and sock_ctl_out (files/sockcall.c, to
 vfs_copy_in_chunk and vfs_copy_out_chunk with the chunk the
 dispatcher cut: two sites),
