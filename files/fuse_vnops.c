@@ -9,7 +9,7 @@
  * every read a READ, the daemon's timeouts are not read. What is
  * kept of a node is what cannot change while its vnode lives: its
  * node id, its file type (an answer that gives a node another type
- * is EIO) and the directory it was looked up in.
+ * is EIO). A directory also tracks its parent for "..".
  *
  * The daemon is not trusted. A reply's length is the connection's
  * (never more than the buffer it was given: fuse.h), and its bytes
@@ -204,6 +204,9 @@ static uint64_t node_for(struct fuse_node *dir, const struct fuse_rattr *a, stru
         forget(fs, a->nodeid, 1);
         return r;
     }
+    /* Publish the parent reference with the vnode. A rename may
+     * transfer it as soon as fnode_get releases the table lock. */
+    vnode_get(&dir->v);
     struct vnode *v = fnode_get(fs->nodes, a->nodeid, &n->v);
     if (v == NULL) {                    /* full: one vnode nothing holds makes room */
         struct fuse_evicted ev;
@@ -217,6 +220,8 @@ static uint64_t node_for(struct fuse_node *dir, const struct fuse_rattr *a, stru
             v = fnode_get(fs->nodes, a->nodeid, &n->v);
         }
     }
+    if (v != &n->v)
+        vnode_put(&dir->v);
     if (v == NULL) {                    /* FUSE_NODES_MAX vnodes of this mount are held */
         node_free(n);
         forget(fs, a->nodeid, 1);
@@ -232,8 +237,6 @@ static uint64_t node_for(struct fuse_node *dir, const struct fuse_rattr *a, stru
             vnode_put(v);
             return ERR(EIO);
         }
-    } else {
-        vnode_get(&dir->v);             /* the child's, until its release */
     }
     *out = v;
     return 0;
@@ -248,10 +251,10 @@ static uint64_t ff_lookup(struct vnode *dv, const char *name, uint64_t len, stru
         *out = vnode_get(dv);
         return 0;
     }
-    if (len == 2 && name[0] == '.' && name[1] == '.') {     /* the directory it was looked up in; a root is
-                                                               its own (the walk asks it only where no mount
-                                                               is over it any more) */
+    if (len == 2 && name[0] == '.' && name[1] == '.') {
+        adaptive_acquire(&dir->fs->nodes->lock);
         *out = vnode_get(dir->parent != NULL ? &dir->parent->v : dv);
+        adaptive_release(&dir->fs->nodes->lock);
         return 0;
     }
     if (len == 0 || len > NAME_MAX)
@@ -381,6 +384,90 @@ static uint64_t ff_unlink(struct vnode *dir, const char *name, uint64_t len)
 static uint64_t ff_rmdir(struct vnode *dir, const char *name, uint64_t len)
 {
     return remove_name(dir, FUSE_RMDIR, name, len);
+}
+
+/* Check the chain both before the request and at publication. A
+ * racing move or a dishonest LOOKUP must never leave a reference
+ * cycle for fusefs_drain. Every non-root parent is in the table. */
+static bool move_parent(struct vnode *v, struct vnode *dd, bool publish)
+{
+    struct fuse_node *n = fuse_node_of(v), *dir = fuse_node_of(dd);
+    struct fuse_nodes *t = n->fs->nodes;
+    struct fuse_node *old = NULL;
+    adaptive_acquire(&t->lock);
+    struct fuse_node *p = dir;
+    while (p != NULL && p != n)
+        p = p->parent;
+    if (p == NULL && publish && n->parent != dir) {
+        vnode_get(dd);
+        old = n->parent;
+        n->parent = dir;
+    }
+    adaptive_release(&t->lock);
+    if (old != NULL)
+        vnode_put(&old->v);
+    return p == NULL;
+}
+
+static uint64_t ff_rename(struct vnode *sd, const char *sn, uint64_t sl,
+                          struct vnode *dd, const char *dn, uint64_t dl, uint64_t flags)
+{
+    struct fuse_node *dir = fuse_node_of(sd);
+    struct fuse_rename_in in = { .newdir = fuse_node_of(dd)->nodeid };
+    struct fuse_rename2_in in2 = { .newdir = in.newdir, .flags = (uint32_t)flags };
+    uint8_t arg[sizeof in2 + 2 * (NAME_MAX + 1)];
+    _Static_assert(sizeof arg <= FUSE_ARG_MAX, "both rename names fit");
+    if (sl > NAME_MAX || dl > NAME_MAX)
+        return ERR(ENAMETOOLONG);
+
+    /* Pin the source through the reply, even when only a cwd holds
+     * it. The daemon must still enforce NOREPLACE atomically. */
+    struct vnode *src, *dst = NULL;
+    uint64_t r = ff_lookup(sd, sn, sl, &src);
+    if (r != 0)
+        return r;
+    bool isdir = S_ISDIR(src->mode);
+    if (isdir && !move_parent(src, dd, false)) {
+        r = ERR(EINVAL);
+        goto out;
+    }
+    r = ff_lookup(dd, dn, dl, &dst);
+    if (r != 0 && r != ERR(ENOENT))
+        goto out;
+    if (dst != NULL && (flags & RENAME_NOREPLACE))
+        r = ERR(EEXIST);
+    else if (!isdir && (sn[sl] == '/' || dn[dl] == '/'))
+        r = ERR(ENOTDIR);
+    else if (dst == src)
+        r = 0;
+    else if (dst != NULL && isdir != S_ISDIR(dst->mode))
+        r = ERR(isdir ? ENOTDIR : EISDIR);
+    else if (__atomic_load_n(&src->mounted, __ATOMIC_ACQUIRE) ||
+             (dst != NULL && __atomic_load_n(&dst->mounted, __ATOMIC_ACQUIRE)))
+        r = ERR(EBUSY);
+    else {
+        uint64_t len = flags ? sizeof in2 : sizeof in;
+        if (flags)
+            memcpy(arg, &in2, sizeof in2);
+        else
+            memcpy(arg, &in, sizeof in);
+        memcpy(arg + len, sn, sl);
+        arg[len + sl] = 0;
+        memcpy(arg + len + sl + 1, dn, dl);
+        arg[len + sl + 1 + dl] = 0;
+        uint64_t rlen = 0;
+        r = call(dir->fs, flags ? FUSE_RENAME2 : FUSE_RENAME, dir->nodeid,
+                 arg, len + sl + dl + 2, NULL, 0, &rlen);
+        if (flags && r == ERR(ENOSYS))
+            r = ERR(EINVAL);
+        if (r == 0 && isdir && sd != dd && !move_parent(src, dd, true))
+            r = ERR(EIO);
+    }
+out:
+    if (dst != NULL)
+        vnode_put(dst);
+    vnode_put(src);
+    return r;
 }
 
 /* GETATTR and SETATTR have the same reply. Neither changes the
@@ -742,20 +829,53 @@ static uint64_t ff_write(struct file *f, const void *buf, uint64_t n)
     return r;
 }
 
-static uint64_t ff_readdir(struct file *f, void *buf, uint64_t n)
+static uint64_t read_dirents(struct file *f, void *buf, uint64_t n, struct fuse_rdir *o)
 {
     struct ffile *h = f->priv;
     struct fuse_node *nd = fuse_node_of(f->v);
+    struct fuse_read_in in = { .fh = h->fh, .offset = f->pos, .size = FUSE_DIR_BUF, .flags = OPEN_FLAGS(f) };
+    uint64_t rlen = 0;
+    uint64_t r = call(nd->fs, FUSE_READDIR, nd->nodeid, &in, sizeof in, h->dbuf, FUSE_DIR_BUF, &rlen);
+    if (r == 0 && fuse_reply_dirents(h->dbuf, rlen, buf, n, f->pos, o) != 0)
+        return ERR(EIO);
+    return r;
+}
+
+/* vfs_path_of asks for one entry at a time, without an open
+ * file. Borrow its vnode for a private handle and return only the
+ * first validated record, with that record's continuation cookie. */
+static uint64_t ff_vnode_readdir(struct vnode *v, uint64_t *pos, struct kdirent *out)
+{
+    struct file f = { .v = v, .flags = O_DIRECTORY, .pos = *pos };
+    uint64_t r = ff_open(&f);
+    if (r != 0)
+        return r;
+    uint8_t buf[sizeof(struct linux_dirent64) + NAME_MAX + 1 + 7];
+    struct fuse_rdir o = { 0, *pos, 0 };
+    r = read_dirents(&f, buf, sizeof buf, &o);
+    ff_close(&f);
+    if (o.done == 0)
+        return r;
+    const struct linux_dirent64 *de = (const void *)buf;
+    if ((uint64_t)de->off <= *pos)
+        return ERR(EIO);
+    *pos = de->off;
+    out->ino = de->ino;
+    out->type = de->type;
+    out->namelen = strlen(de->name);
+    memcpy(out->name, de->name, out->namelen + 1);
+    return 1;
+}
+
+static uint64_t ff_readdir(struct file *f, void *buf, uint64_t n)
+{
+    struct ffile *h = f->priv;
     uint64_t r = pos_begin(f, h);
     if (r != 0)
         return r;
     file_save_cookie(f); /* after waiting for any earlier position owner */
-    struct fuse_read_in in = { .fh = h->fh, .offset = f->pos, .size = FUSE_DIR_BUF, .flags = OPEN_FLAGS(f) };
-    uint64_t rlen = 0;
     struct fuse_rdir o = { 0, f->pos, 0 };
-    r = call(nd->fs, FUSE_READDIR, nd->nodeid, &in, sizeof in, h->dbuf, FUSE_DIR_BUF, &rlen);
-    if (r == 0 && fuse_reply_dirents(h->dbuf, rlen, buf, n, f->pos, &o) != 0)
-        r = ERR(EIO);
+    r = read_dirents(f, buf, n, &o);
     pos_end(f, h);
     if (o.done != 0) {                   /* what was packed is answered, whatever came after it */
         f->pos = o.pos;
@@ -844,8 +964,8 @@ static uint64_t ff_page_read(struct vnode *v, struct file *f, uint64_t off,
 const struct vnode_ops fusefs_vops = {
     .page_read = ff_page_read, .page_handle = true,
     .create = ff_create, .mkdir = ff_mkdir, .unlink = ff_unlink, .rmdir = ff_rmdir,
-    .link = ff_link, .symlink = ff_symlink,
-    .lookup = ff_lookup, .getattr = ff_getattr, .readlink = ff_readlink, .release = ff_release,
+    .rename = ff_rename, .link = ff_link, .symlink = ff_symlink,
+    .readdir = ff_vnode_readdir, .lookup = ff_lookup, .getattr = ff_getattr, .readlink = ff_readlink, .release = ff_release,
     .open = ff_open_vnode, .setattr = ff_setattr,
     .reg_fops = &fusefs_file_ops, .dir_fops = &fusefs_dir_ops, .nodev = true,
 };

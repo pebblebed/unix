@@ -2765,11 +2765,12 @@ Implementations:
     a connection that ends before any answer is ENOTCONN. busy is
     exact against the node table, under its lock (fusefs_held): the
     root's count is 3 (the filesystem's, the mount's, the
-    unmounter's) and one for each vnode in the table looked up in
-    it, and a vnode in the table has the table's one and one for
-    each looked up in it, exactly when nothing else holds a vnode of
-    the mount; a walk inside the mount holds one, and takes another
-    only from fnode_get, under that lock; an answer of 0 marks the
+    unmounter's) plus one per child in the table. Each table vnode
+    has one reference from the table plus one per child. These
+    counts match exactly when nothing else holds a vnode of the
+    mount. A child here is a vnode whose parent pointer names the
+    node, including after a directory move. A walk already holds a
+    vnode when it takes another. An answer of 0 marks the
     instance for DESTROY (busy is asked only by mount_remove, whose
     0 is final). statfs is STATFS of the vnode's node (fusefs_statfs,
     fuse_vnops.c): the reply read by fuse_reply_statfs (fuse_reply.c,
@@ -2895,10 +2896,10 @@ Implementations:
     The regular file's vnode open sends SETATTR size zero for O_TRUNC
     before file_ops.open. MS_RDONLY sets mount.rdonly at mount time
     so the core refuses both changes before any SETATTR.
-    lookup answers "." and ".."
-    itself (a vnode holds a reference to the directory it was looked
-    up in, from its making to its release; the root is its own
-    parent) and sends the name otherwise; a reply's node id 0 is
+    Lookup answers "." and ".." locally. The root is its own
+    parent. Each other vnode takes a parent reference before
+    publication. Lookup of ".." takes its own reference under the
+    node table lock. Other names go to the daemon. Node id 0 is
     ENOENT, the root's id EIO; the vnode is the node table's
     (fnode_get: one vnode a node id, its count the entry replies
     taken). A table with FUSE_NODES_MAX vnodes held is ENFILE, after
@@ -2918,12 +2919,27 @@ Implementations:
     Failure to take the entry is EIO.
     UNLINK and RMDIR accept only an empty success reply and leave
     the node table and open references intact (user/t_fusedir.c).
+    Rename holds the source and any target through the request.
+    RENAME and RENAME2 send the destination directory id and two
+    NUL-terminated names, with flags and zero padding after the id
+    for RENAME2. Even two NAME_MAX names fit FUSE_ARG_MAX. The
+    daemon must check replacement and directory emptiness in the
+    move itself, since the preceding lookups can race. A successful
+    reply is empty. Open handles keep their vnodes.
+    For a directory move the destination's chain must exclude the
+    source. Check under the table lock before sending and again
+    before changing the parent, at most FUSE_NODES_MAX nodes plus
+    the root each time. This keeps even a lying daemon from making
+    a reference cycle. Take the new reference under the lock and
+    put the old one after unlocking. No lock spans a request.
     A symbolic link's target is asked once, by READLINK when its
     vnode is made, since the walk reads vnode.link with no lock: at
     most PATH_MAX_KERNEL - 1 bytes (more is EIO), ended at its first
-    NUL, and an empty one is ENOENT for the link itself. read and
-    readdir are NULL: the open files are the filesystem's own
-    (reg_fops, dir_fops: file_ops, below). nodev is set. An exec of
+    NUL, and an empty one is ENOENT for the link itself. For
+    vfs_path_of, vnode readdir opens a private directory handle,
+    takes the first packed record and closes the handle each step.
+    Its cookie must advance. Open files use reg_fops and dir_fops
+    (file_ops, below). Vnode read is NULL. nodev is set. An exec of
     a file of the mount is refused (exec reads through vnode_ops'
     read: EACCES). release frees the vnode and puts its parent; the
     root's is never called.
