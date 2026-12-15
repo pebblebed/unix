@@ -1,7 +1,7 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The wire between the kernel's socket layer and the network daemon
  * over /dev/netsock (doc/netsock.md is the specification; doc/
- * sock-survey.md the design; PLAN.md, n2b). Version 1.2.
+ * sock-survey.md the design; PLAN.md, n2b). Version 1.3.
  *
  * This header is the protocol and nothing of the kernel's: it
  * includes <stdint.h> alone, so the daemon's side (user/t_netsock.c;
@@ -22,12 +22,14 @@
  * of SOCK_DGRAM, BIND, SENDTO, RECVFROM, GETSOCKNAME, GETPEERNAME and
  * SETSOCKOPT, and GETSOCKOPT of SO_REUSEADDR and SO_BROADCAST. No
  * message of 1.0 changed. Version 1.2 adds multipart UDP transfers
- * without changing any earlier message. */
+ * without changing any earlier message. Version 1.3 adds options
+ * and stream PEEK in the existing fields. */
 #pragma once
 #include <stdint.h>
 
 #define NETSOCK_MAJOR_VERSION 1
-#define NETSOCK_MINOR_VERSION 2
+#define NETSOCK_MINOR_VERSION 2             /* kernel opcode set */
+#define NETSOCK_OPTIONS_MINOR 3             /* daemon supports stream PEEK and options */
 
 #define NETSOCK_DEV_MAJOR 10            /* /dev/netsock: the misc major */
 #define NETSOCK_DEV_MINOR 230
@@ -135,9 +137,9 @@ struct netsock_bind_in {                /* BIND (1.1): the local address */
 };                                      /* reply: no body */
 
 struct netsock_getsockopt_in {
-    uint32_t level;                     /* SOL_SOCKET (1) */
+    uint32_t level;                     /* SOL_SOCKET (1), or IPPROTO_TCP (6) from 1.3 */
     uint32_t name;                      /* SO_ERROR (4); from 1.1 SO_REUSEADDR (2), SO_BROADCAST (6) */
-    uint32_t len;                       /* the bytes wanted: 4 */
+    uint32_t len;                       /* 4, or from 1.3 linger (8) or timeval (16) */
     uint32_t zero;
 };                                      /* reply: exactly `len` bytes; SO_ERROR's are an int32, the
                                            pending errno (positive, 0 for none), which the daemon
@@ -147,7 +149,7 @@ struct netsock_getsockopt_in {
 #define NETSOCK_OPT_MAX 16              /* the most bytes of a SETSOCKOPT's value: IFNAMSIZ */
 
 struct netsock_setsockopt_in {          /* SETSOCKOPT (1.1) */
-    uint32_t level;                     /* SOL_SOCKET (1) */
+    uint32_t level;                     /* SOL_SOCKET (1), or IPPROTO_TCP (6) from 1.3 */
     uint32_t name;                      /* SO_REUSEADDR (2), SO_BROADCAST (6): an int32, len 4;
                                            SO_BINDTODEVICE (25): a name, len 0..16, its bytes to
                                            the first NUL */
@@ -168,7 +170,7 @@ struct netsock_send_out {               /* SEND's reply: 8 bytes */
 
 struct netsock_recv_in {
     uint32_t max;                       /* the most bytes wanted, 1..max_recv */
-    uint32_t flags;                     /* 0 */
+    uint32_t flags;                     /* 0, or NETSOCK_RECV_PEEK from 1.3 */
 };                                      /* reply: 0..max bytes, the payload alone; none with error 0
                                            is the stream's end */
 
@@ -179,7 +181,7 @@ struct netsock_sendto_in {              /* SENDTO (1.1): one datagram */
     /* then 0..max_send bytes of payload: header.len - 64 of them, the whole datagram */
 };                                      /* reply: netsock_send_out, count the payload's length */
 
-#define NETSOCK_RECV_PEEK 0x2           /* leave the datagram queued */
+#define NETSOCK_RECV_PEEK 0x2           /* leave the bytes queued */
 struct netsock_recvfrom_in {            /* RECVFROM (1.1): one datagram */
     uint32_t max;                       /* the most bytes wanted, 0..max_recv */
     uint32_t flags;                     /* 0 or NETSOCK_RECV_PEEK */

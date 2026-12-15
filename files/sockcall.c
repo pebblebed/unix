@@ -24,6 +24,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "arch/x86_64/hal/trap.h"
+#include "arch/x86_64/hal/user.h"
 #include "files/vfs.h"
 #include "files/sock.h"
 #include "files/fdcall_prims.h"
@@ -533,17 +535,19 @@ uint64_t sock_msg_nameout(void)
     return c->nameout;
 }
 
-/* setsockopt(SO_BINDTODEVICE): the name's bytes to copy in, the
- * program's length cut to IFNAMSIZ - 1 (the reference kernel's);
- * EINVAL for a negative length. */
-#define IFNAMSIZ 16
-_Static_assert(IFNAMSIZ - 1 <= SOCK_OPT_MAX, "a device's name is an option's value");
+/* The dispatcher's variable-length setsockopt arm. The option
+ * number is the third syscall argument in the saved user frame.
+ * Never fetch trailing bytes beyond the structure or device name. */
 uint64_t sock_devname_len(uint64_t len)
 {
     int32_t l = (int32_t)len;
     if (l < 0)
         return ERR(EINVAL);
-    return (uint64_t)l < IFNAMSIZ - 1 ? (uint64_t)l : IFNAMSIZ - 1;
+    uint64_t opt = user_frame(thread_self())->rdx;
+    if (opt == SO_BINDTODEVICE)
+        return l < SOCK_DEVNAME_MAX ? (uint64_t)l : SOCK_DEVNAME_MAX;
+    int32_t size = opt == 13 ? 8 : 16;  /* struct linger or timeval */
+    return l < size ? ERR(EINVAL) : (uint64_t)size;
 }
 
 /* setsockopt with a value of n bytes in the scratch area. */

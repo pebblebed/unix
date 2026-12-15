@@ -19,11 +19,13 @@
  * other length is EIO. A notification is checked whole before
  * sock_notify sees it. No lock is held anywhere in this file, so
  * none is held across a wait; every wait is fuse_request's (ended by
- * the abort or by the thread's dying) or sock_wait's (ended by any
- * signal). */
+ * the abort or by the thread's dying) or a readiness wait (ended by a
+ * signal or an optional deadline). */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "arch/x86_64/hal/apic.h"
+#include "scheduler/ccb.h"
 #include "arch/x86_64/hal/trap.h"
 #include "arch/x86_64/hal/user.h"
 #include "files/vfs.h"
@@ -280,7 +282,27 @@ uint64_t netsock_open(struct file *f)
 
 #define SOCK_STREAM_ 1                  /* SOCK_STREAM and SOCK_DGRAM, as socket(2) has them */
 #define SOCK_DGRAM_  2
-#define SK_CONNECT 1                    /* state: a CONNECT was sent (a stream's) */
+#define SK_CONNECT  1                   /* a stream CONNECT was sent */
+#define SK_RCVTIMEO 2                   /* timeout set at least once */
+#define SK_SNDTIMEO 4
+
+/* Linux option numbers carried unchanged on the wire. */
+#define IPPROTO_TCP   6
+#define TCP_NODELAY   1
+#define TCP_KEEPIDLE  4
+#define TCP_KEEPINTVL 5
+#define TCP_KEEPCNT   6
+#define SO_REUSEADDR  2
+#define SO_TYPE       3
+#define SO_ERROR      4
+#define SO_BROADCAST  6
+#define SO_SNDBUF     7
+#define SO_RCVBUF     8
+#define SO_KEEPALIVE  9
+#define SO_LINGER     13
+#define SO_REUSEPORT  15
+#define SO_RCVTIMEO   20
+#define SO_SNDTIMEO   21
 
 struct sock {
     struct netsock *n;                  /* one reference */
@@ -368,10 +390,57 @@ static uint64_t sk_request(struct sock *sk, uint32_t opcode, const void *arg, ui
     return r;
 }
 
-/* Sleep until the word is not w. 0, or ERR(ERESTARTSYS). */
-static uint64_t sk_wait(struct sock *sk, uint64_t w)
+static bool ns_v13(const struct netsock *n)
 {
-    return sock_wait(sk->n, sk_slot(sk), w);
+    return __atomic_load_n(&n->minor, __ATOMIC_RELAXED) >= NETSOCK_OPTIONS_MINOR;
+}
+
+static uint64_t sk_ticks(void)
+{
+    return __atomic_load_n(&ccb[0].ticks, __ATOMIC_RELAXED);
+}
+
+/* Only sockets that have set a timeout need a lookup. Snapshot
+ * netd's value once on the first wait, even across stale readiness
+ * and short SENDs. Zero means infinite, UINT64_MAX uninitialized. */
+static uint64_t sk_wait(struct sock *sk, uint64_t w, uint64_t which, uint64_t *deadline)
+{
+    if (*deadline == UINT64_MAX) {
+        *deadline = 0;
+        if (__atomic_load_n(&sk->state, __ATOMIC_ACQUIRE) & which) {
+            struct netsock_getsockopt_in g = { .level = SOL_SOCKET, .len = 16,
+                .name = which == SK_RCVTIMEO ? SO_RCVTIMEO : SO_SNDTIMEO };
+            uint64_t tv[2], got;
+            uint64_t r = sk_request(sk, NETSOCK_GETSOCKOPT, &g, sizeof g, tv, sizeof tv, &got);
+            if (r != 0)
+                return r;
+            if (got != sizeof tv || tv[1] >= 1000000 || tv[0] > INT64_MAX)
+                return ERR(EIO);
+            if ((tv[0] || tv[1]) && tv[0] < INT64_MAX / TICK_HZ) {
+                uint64_t us = TICK_MS * 1000;
+                *deadline = sk_ticks() + tv[0] * TICK_HZ + (tv[1] + us - 1) / us + 1;
+            }
+        }
+    }
+    uint64_t i = sk_slot(sk);
+    if (*deadline == 0)
+        return sock_wait(sk->n, i, w);
+    /* Same sequence-before-word order as sock_wait. The sleep
+     * queue compares the sequence again under its channel lock. */
+    uint64_t *seq = sock_wseq(sk->n, i);
+    for (;;) {
+        uint64_t sq = __atomic_load_n(seq, __ATOMIC_ACQUIRE);
+        uint64_t now = sk_ticks();
+        if (now >= *deadline)
+            return ERR(EAGAIN);
+        if (sk_word(sk) != w)
+            return 0;
+        uint64_t ws = sleepq_wait(sock_chan(sk->n, i), seq, sq, *deadline - now, 0);
+        if (ws == SLEEPQ_INTR)
+            return ERR(EINTR);
+        if (ws == SLEEPQ_TIMEOUT)
+            return ERR(EAGAIN);
+    }
 }
 
 /* Up to max bytes of the stream into buf (kernel memory): the count,
@@ -379,6 +448,10 @@ static uint64_t sk_wait(struct sock *sk, uint64_t w)
  * a non-blocking call. */
 static uint64_t sk_recv(struct sock *sk, void *buf, uint64_t max, uint64_t nb)
 {
+    uint64_t deadline = UINT64_MAX;
+    uint32_t flags = (sock_call()->flags & MSG_PEEK_) ? NETSOCK_RECV_PEEK : 0;
+    if (flags && !ns_v13(sk->n))
+        return ERR(EOPNOTSUPP);
     if (max > NS_MAX_RECV)
         max = NS_MAX_RECV;
     for (;;) {
@@ -386,19 +459,19 @@ static uint64_t sk_recv(struct sock *sk, void *buf, uint64_t max, uint64_t nb)
         if (sk_gated(sk) && (w % SOCK_SEQ_STEP & (POLLIN | POLLERR | POLLHUP | EPOLLRDHUP)) == 0) {
             if (nb)
                 return ERR(EAGAIN);
-            uint64_t r = sk_wait(sk, w);
+            uint64_t r = sk_wait(sk, w, SK_RCVTIMEO, &deadline);
             if (r != 0)
                 return r;
             continue;
         }
-        struct netsock_recv_in a = { .max = (uint32_t)max, .flags = 0 };
+        struct netsock_recv_in a = { .max = (uint32_t)max, .flags = flags };
         uint64_t got = 0;
         uint64_t r = sk_request(sk, NETSOCK_RECV, &a, sizeof a, buf, max, &got);
         if (r == 0)
             return got;                 /* at most max: the connection's cap */
         if (r != ERR(EAGAIN) || nb)
             return r;
-        r = sk_wait(sk, w);             /* the bit was stale: a newer word will say */
+        r = sk_wait(sk, w, SK_RCVTIMEO, &deadline);             /* the bit was stale: a newer word will say */
         if (r != 0)
             return r;
     }
@@ -410,6 +483,14 @@ static uint64_t sk_recv(struct sock *sk, void *buf, uint64_t max, uint64_t nb)
  * pipe's. */
 static uint64_t sk_send(struct sock *sk, const uint8_t *buf, uint64_t n, uint64_t nb)
 {
+    /* A stream write has no record stage. Keep the deadline in
+     * that space for all chunks of this write or writev. */
+    struct thread *t = thread_self();
+    uint64_t *deadline = (uint64_t *)t->exec->pack;
+    if (t->stage_serial != t->sys_serial) {
+        *deadline = UINT64_MAX;
+        t->stage_serial = t->sys_serial;
+    }
     uint64_t done = 0, err = 0;
     struct {
         struct netsock_send_in h;
@@ -426,7 +507,7 @@ static uint64_t sk_send(struct sock *sk, const uint8_t *buf, uint64_t n, uint64_
                 err = ERR(EAGAIN);
                 break;
             }
-            err = sk_wait(sk, w);
+            err = sk_wait(sk, w, SK_SNDTIMEO, deadline);
             if (err != 0)
                 break;
             continue;
@@ -446,7 +527,7 @@ static uint64_t sk_send(struct sock *sk, const uint8_t *buf, uint64_t n, uint64_
         }
         if (err != ERR(EAGAIN) || nb)
             break;
-        err = sk_wait(sk, w);
+        err = sk_wait(sk, w, SK_SNDTIMEO, deadline);
         if (err != 0)
             break;
     }
@@ -464,7 +545,8 @@ static uint64_t sk_read_op(struct file *f, void *buf, uint64_t n)
     struct thread *t = thread_self();
     struct sock_stage *st = (struct sock_stage *)t->exec->pack;
     if (t->stage_serial != t->sys_serial) {         /* the call's first chunk: one RECV for the call */
-        uint64_t room = fuse_call_room();
+        struct sock_call *c = sock_call();
+        uint64_t room = c->ops != NULL ? c->recv_room : fuse_call_room();
         if (IS_ERR(room))
             room = n;                               /* a call that is no read or readv: this chunk */
         if (room > NS_STAGE)
@@ -611,6 +693,7 @@ static uint64_t dg_take(struct sock *sk, struct dg_stage *st, uint64_t id, uint6
  * on a non-blocking call, or an error. Waits on IN, ERR or HUP. */
 static uint64_t dg_recv(struct file *f, uint64_t room)
 {
+    uint64_t deadline = UINT64_MAX;
     struct sock *sk = f->priv;
     struct sock_call *c = sock_call();
     struct dg_stage *st = (struct dg_stage *)thread_self()->exec->pack;
@@ -620,7 +703,7 @@ static uint64_t dg_recv(struct file *f, uint64_t room)
         if ((w % SOCK_SEQ_STEP & (POLLIN | POLLERR | POLLHUP)) == 0) {
             if (nb)
                 return ERR(EAGAIN);
-            uint64_t r = sk_wait(sk, w);
+            uint64_t r = sk_wait(sk, w, SK_RCVTIMEO, &deadline);
             if (r != 0)
                 return r;
             continue;
@@ -642,7 +725,7 @@ static uint64_t dg_recv(struct file *f, uint64_t room)
             dg_abort(sk, id);
         if (r != ERR(EAGAIN) || nb)
             return r;
-        r = sk_wait(sk, w);             /* the bit was stale */
+        r = sk_wait(sk, w, SK_RCVTIMEO, &deadline);             /* the bit was stale */
         if (r != 0)
             return r;
     }
@@ -737,6 +820,7 @@ static uint64_t dg_write_msg(struct file *f, const struct record_msg *m)
         family = AF_INET_;              /* AF_UNSPEC is AF_INET to UDP, as the reference kernel's */
         memcpy(dest.addr, &family, sizeof family);
     }
+    uint64_t deadline = UINT64_MAX;
     while (err == 0) {
         uint64_t w = sk_word(sk);
         if ((w % SOCK_SEQ_STEP & (POLLOUT | POLLERR | POLLHUP)) == 0) {
@@ -744,13 +828,13 @@ static uint64_t dg_write_msg(struct file *f, const struct record_msg *m)
                 err = ERR(EAGAIN);
                 break;
             }
-            err = sk_wait(sk, w);
+            err = sk_wait(sk, w, SK_SNDTIMEO, &deadline);
             continue;
         }
         err = dg_submit(sk, m, a, &dest);
         if (err != ERR(EAGAIN) || nb)
             break;
-        err = sk_wait(sk, w);
+        err = sk_wait(sk, w, SK_SNDTIMEO, &deadline);
     }
     kfree(a);
     if (err != 0) {
@@ -820,16 +904,8 @@ static void sk_release_op(struct file *f)
 
 /* What the family-neutral calls ask of this family (files/sock.h;
  * files/sockcall.c has the arms). shutdown: the daemon's answer.
- * getsockopt: SO_ERROR alone, the daemon's pending error, which it
- * clears in answering; neither waits on the network (one request,
- * answered at once or ended by the abort or the thread's dying). */
-#define SOL_SOCKET    1
-#define SO_REUSEADDR  2
-#define SO_TYPE       3
-#define SO_ERROR      4
-#define SO_BROADCAST  6
-#define SO_BINDTODEVICE 25
-
+ * SO_ERROR clears the daemon's pending error. Each option takes
+ * at most one request and does not wait on the network. */
 static uint64_t sk_shutdown_op(struct file *f, uint64_t how)
 {
     struct netsock_shutdown_in a = { .how = (uint32_t)how };
@@ -850,58 +926,84 @@ static uint64_t sk_so_error(struct sock *sk, int32_t *e)
     return 0;
 }
 
-/* getsockopt: SO_TYPE the kernel's; SO_ERROR, and from 1.1
- * SO_REUSEADDR and SO_BROADCAST, the daemon's; any other ENOPROTOOPT
- * (n2d's). */
-static uint64_t sk_getsockopt_op(struct file *f, uint64_t level, uint64_t opt, uint8_t *val, uint64_t *len)
+/* Exact wire sizes. Never forward an unknown option or let a
+ * short daemon reply become a partially initialized value. */
+static uint32_t sk_opt_size(struct sock *sk, uint64_t level, uint64_t opt)
 {
-    struct sock *sk = f->priv;
-    int32_t e = 0;
-    uint64_t r;
-    if (level != SOL_SOCKET)
-        return ERR(ENOPROTOOPT);
-    if (opt == SO_TYPE) {
-        e = (int32_t)sk->type;
-    } else if (opt == SO_ERROR) {
-        r = sk_so_error(sk, &e);
-        if (r != 0)
-            return r;
-    } else if ((opt == SO_REUSEADDR || opt == SO_BROADCAST) && ns_v11(sk->n)) {
-        struct netsock_getsockopt_in g = { .level = SOL_SOCKET, .name = (uint32_t)opt, .len = 4 };
-        uint64_t got = 0;
-        r = sk_request(sk, NETSOCK_GETSOCKOPT, &g, sizeof g, &e, sizeof e, &got);
-        if (r != 0)
-            return r;
-        if (got != sizeof e || (e != 0 && e != 1))
-            return ERR(EIO);
-    } else {
-        return ERR(ENOPROTOOPT);
+    if (level == SOL_SOCKET && (opt == SO_REUSEADDR || opt == SO_BROADCAST))
+        return ns_v11(sk->n) ? 4 : 0;
+    if (!ns_v13(sk->n))
+        return 0;
+    if (level == IPPROTO_TCP && sk->type == SOCK_STREAM_)
+        return opt == TCP_NODELAY || opt == TCP_KEEPIDLE ||
+               opt == TCP_KEEPINTVL || opt == TCP_KEEPCNT ? 4 : 0;
+    if (level == SOL_SOCKET) {
+        switch (opt) {
+        case SO_SNDBUF:
+        case SO_RCVBUF:
+        case SO_KEEPALIVE:
+        case SO_REUSEPORT:
+            return 4;
+        case SO_LINGER:
+            return 8;
+        case SO_RCVTIMEO:
+        case SO_SNDTIMEO:
+            return 16;
+        }
     }
-    memcpy(val, &e, sizeof e);
-    *len = sizeof e;
     return 0;
 }
 
-/* setsockopt (1.1): SO_REUSEADDR and SO_BROADCAST (an int, len 4 or
- * more; EINVAL for less) and SO_BINDTODEVICE (a name of len bytes),
- * the daemon's; any other ENOPROTOOPT. */
+static uint64_t sk_getsockopt_op(struct file *f, uint64_t level, uint64_t opt, uint8_t *val, uint64_t *len)
+{
+    struct sock *sk = f->priv;
+    if (level == SOL_SOCKET && (opt == SO_TYPE || opt == SO_ERROR)) {
+        int32_t v = (int32_t)sk->type;
+        uint64_t r = opt == SO_ERROR ? sk_so_error(sk, &v) : 0;
+        memcpy(val, &v, sizeof v);
+        *len = sizeof v;
+        return r;
+    }
+    uint32_t size = sk_opt_size(sk, level, opt);
+    if (!size)
+        return ERR(ENOPROTOOPT);
+    struct netsock_getsockopt_in g = { .level = level, .name = opt, .len = size };
+    uint64_t got;
+    uint64_t r = sk_request(sk, NETSOCK_GETSOCKOPT, &g, sizeof g, val, size, &got);
+    if (r != 0)
+        return r;
+    if (got != size)
+        return ERR(EIO);
+    if ((level == SOL_SOCKET && (opt == SO_REUSEADDR || opt == SO_BROADCAST ||
+                                 opt == SO_KEEPALIVE || opt == SO_REUSEPORT || opt == SO_LINGER)) ||
+        (level == IPPROTO_TCP && opt == TCP_NODELAY)) {
+        uint32_t v;
+        memcpy(&v, val, sizeof v);
+        if (v > 1)
+            return ERR(EIO);
+    }
+    *len = got;
+    return 0;
+}
+
 static uint64_t sk_setsockopt_op(struct file *f, uint64_t level, uint64_t opt, const uint8_t *val, uint64_t len)
 {
     struct sock *sk = f->priv;
-    struct netsock_setsockopt_in a = { .level = SOL_SOCKET, .name = (uint32_t)opt };
-    if (level != SOL_SOCKET || !ns_v11(sk->n))
-        return ERR(ENOPROTOOPT);
-    if (opt == SO_REUSEADDR || opt == SO_BROADCAST) {
-        if (len < 4)
-            return ERR(EINVAL);
-        a.len = 4;
-    } else if (opt == SO_BINDTODEVICE) {
-        a.len = (uint32_t)(len < NETSOCK_OPT_MAX ? len : NETSOCK_OPT_MAX);
+    struct netsock_setsockopt_in a = { .level = level, .name = opt };
+    if (level == SOL_SOCKET && opt == SO_BINDTODEVICE && ns_v11(sk->n)) {
+        a.len = len < NETSOCK_OPT_MAX ? len : NETSOCK_OPT_MAX;
     } else {
-        return ERR(ENOPROTOOPT);
+        a.len = sk_opt_size(sk, level, opt);
+        if (!a.len)
+            return ERR(ENOPROTOOPT);
+        if (len < a.len)
+            return ERR(EINVAL);
     }
     memcpy(a.val, val, a.len);
-    return sk_request(sk, NETSOCK_SETSOCKOPT, &a, sizeof a, NULL, 0, NULL);
+    uint64_t r = sk_request(sk, NETSOCK_SETSOCKOPT, &a, sizeof a, NULL, 0, NULL);
+    if (!r && level == SOL_SOCKET && (opt == SO_RCVTIMEO || opt == SO_SNDTIMEO))
+        (void)__atomic_fetch_or(&sk->state, opt == SO_RCVTIMEO ? SK_RCVTIMEO : SK_SNDTIMEO, __ATOMIC_RELEASE);
+    return r;
 }
 
 /* Before a send's bytes: MSG_OOB is not served; a stream ignores an
@@ -913,21 +1015,20 @@ static uint64_t sk_send_check_op(struct file *f, uint64_t flags, bool has_name)
     return (flags & MSG_OOB_) != 0 ? ERR(EOPNOTSUPP) : 0;
 }
 
-/* Stream RECV cannot peek and ignores MSG_TRUNC. UDP needs the
- * whole call's room before the first chunk. With no room rw.c
- * skips the file entirely: receive now, before source copyout. */
+/* One receive spans all iovecs, including on a stream peek. With
+ * no room rw.c skips the file, so take a UDP datagram here. */
 static uint64_t sk_recv_check_op(struct file *f, uint64_t flags)
 {
     struct sock *sk = f->priv;
     if (flags & MSG_OOB_)
         return ERR(EOPNOTSUPP);
-    if (sk->type != SOCK_DGRAM_)
-        return (flags & MSG_PEEK_) ? ERR(EOPNOTSUPP) : 0;
+    if (sk->type == SOCK_STREAM_ && (flags & MSG_PEEK_) && !ns_v13(sk->n))
+        return ERR(EOPNOTSUPP);
     struct sock_call *c = sock_call();
     c->recv_room = c->recvmsg ? fuse_iov_room(sock_iov(), sock_iovlen()) : user_frame(thread_self())->rdx;
     if (c->recvmsg && IS_ERR(c->recv_room))
         return c->recv_room;
-    return c->recv_room == 0 ? dg_recv(f, 0) : 0;
+    return sk->type == SOCK_DGRAM_ && c->recv_room == 0 ? dg_recv(f, 0) : 0;
 }
 
 /* A send of no bytes: a datagram socket's empty datagram. */
@@ -1013,7 +1114,6 @@ bool sock_file_is(struct file *f)
 #define SOCK_STREAM   1
 #define SOCK_DGRAM    2
 #define SOCK_TYPE_MASK 0xf
-#define IPPROTO_TCP   6
 #define IPPROTO_UDP   17
 _Static_assert(O_NONBLOCK == 04000 && O_CLOEXEC == 02000000, "SOCK_NONBLOCK and SOCK_CLOEXEC are open's");
 
@@ -1132,6 +1232,7 @@ static uint64_t dg_connect(struct sock *sk, struct netsock_connect_in *a, uint64
 
 static uint64_t inet_connect(struct file *f, bool has, uint64_t addrlen)
 {
+    uint64_t deadline = UINT64_MAX;
     struct sock *sk = f->priv;
     struct netsock_connect_in a = { .addrlen = SOCKADDR_IN_LEN, .flags = 0 };
     uint16_t family;
@@ -1156,9 +1257,9 @@ static uint64_t inet_connect(struct file *f, bool has, uint64_t addrlen)
         uint64_t w = sk_word(sk);
         if (w != w0 && (w % SOCK_SEQ_STEP & (POLLOUT | POLLERR | POLLHUP)) != 0)
             break;
-        r = sk_wait(sk, w);
+        r = sk_wait(sk, w, SK_SNDTIMEO, &deadline);
         if (r != 0)
-            return ERR(EINTR);          /* the connect goes on, as Linux's */
+            return r == ERR(ERESTARTSYS) ? ERR(EINTR) : r;
     }
     int32_t e = 0;
     r = sk_so_error(sk, &e);

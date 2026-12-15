@@ -5,7 +5,7 @@
  * and plays the daemon from a script, a peer that never touches a
  * network; a forked child is the client and makes the calls busybox
  * wget makes (socket, a blocking connect, writev, read, fcntl, close)
- * and the ones beside them. Three rounds, each a new open:
+ * and the ones beside them. Four rounds, each a new open:
  *
  *   good    the peer accepts a connect, takes a request, sends a page
  *           in pieces and closes; another connect is refused.
@@ -16,6 +16,8 @@
  *           client; none stops the kernel.
  *   silent  the daemon answers nothing more and exits with a client
  *           asleep in read and another in connect.
+ *   timed   no readiness after EINPROGRESS or after a short send.
+ *           The client checks expiry and the partial count.
  *
  * The rounds run twice; the second time nothing is printed, and the
  * kernel's frames and init's descriptors are compared with their
@@ -35,6 +37,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <netinet/in.h>
 #include <time.h>
@@ -44,6 +47,7 @@
 #define MEM_GETFRAMES 0x89f8            /* files/mem.h: this kernel's count */
 #define MEM_FRAMES_WORDS 19
 
+static int timed_failed;
 static int quiet;                       /* the second pass: no lines */
 
 static void say(const char *fmt, ...)
@@ -69,7 +73,7 @@ static void nap(long ms)
 
 /* --- The daemon --------------------------------------------------------- */
 
-enum { GOOD, BAD, SILENT };
+enum { GOOD, BAD, SILENT, TIMED };
 #define TICK 20                         /* ms: the daemon's clock */
 
 struct dsock {
@@ -81,6 +85,7 @@ struct dsock {
     uint32_t mask;
     unsigned long sent, sum;
     int sends, recvs, bad;
+    struct timeval sndtimeo;
 };
 static struct dsock ds[8];
 static int nds, dfd, mode, now;
@@ -140,7 +145,7 @@ static void on_request(const struct netsock_in_header *h, const uint8_t *arg, si
             note("init again", msg(0, NETSOCK_NOTIFY_INIT, &ok, sizeof ok));
             note("notify code 9", msg(0, 9, &ok, sizeof ok));
         } else {
-            struct netsock_notify_init ok = { .major = a.major, .minor = 0 };
+            struct netsock_notify_init ok = { .major = a.major, .minor = mode == TIMED ? NETSOCK_OPTIONS_MINOR : 0 };
             msg(0, NETSOCK_NOTIFY_INIT, &ok, sizeof ok);
         }
         if (mode == GOOD)
@@ -169,6 +174,36 @@ static void on_request(const struct netsock_in_header *h, const uint8_t *arg, si
     if (s == 0) {
         n_other++;
         msg(h->unique, -EBADF, 0, 0);
+        return;
+    }
+    if (mode == TIMED) {
+        /* The first socket never finishes connecting. The second
+         * connects but runs out of room after exactly one byte. */
+        if (h->opcode == NETSOCK_SETSOCKOPT && alen == sizeof(struct netsock_setsockopt_in)) {
+            struct netsock_setsockopt_in a;
+            memcpy(&a, arg, sizeof a);
+            if (a.name != SO_SNDTIMEO || a.level != SOL_SOCKET || a.len != sizeof s->sndtimeo) {
+                msg(h->unique, -EINVAL, NULL, 0);
+                return;
+            }
+            memcpy(&s->sndtimeo, a.val, a.len);
+            msg(h->unique, 0, NULL, 0);
+        } else if (h->opcode == NETSOCK_GETSOCKOPT) {
+            n_gso++;
+            msg(h->unique, 0, &s->sndtimeo, sizeof s->sndtimeo);
+        } else if (h->opcode == NETSOCK_CONNECT) {
+            n_connect++;
+            if (s->idx)
+                ready(s, POLLOUT);
+            msg(h->unique, s->idx ? 0 : -EINPROGRESS, NULL, 0);
+        } else if (h->opcode == NETSOCK_SEND) {
+            n_send++;
+            struct netsock_send_out o = { .count = 1 };
+            ready(s, 0);
+            msg(h->unique, 0, &o, sizeof o);
+        } else {
+            msg(h->unique, -ENOSYS, NULL, 0);
+        }
         return;
     }
     switch (h->opcode) {
@@ -338,7 +373,7 @@ static void bad_notifications(void)
 static void client(void);
 static void round_(int m)
 {
-    static const char *const name[] = { "good", "bad", "silent" };
+    static const char *const name[] = { "good", "bad", "silent", "timed" };
     uint8_t buf[8192];
     int st = 0, did_bad = 0, end_at = 0;
     mode = m; now = 0; nds = 0; wres[0] = 0; held_unique = 0;
@@ -412,6 +447,8 @@ static void round_(int m)
     say("d: netsock %s: INIT %d, SOCKET %d, CONNECT %d, GETSOCKOPT %d, SEND %d, RECV %d, CLOSE %d, other %d;"
         " client exit %d\n", name[m], n_init, n_socket, n_connect, n_gso, n_send, n_recv, n_close, n_other,
         WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+    if (m == TIMED && (!WIFEXITED(st) || WEXITSTATUS(st) != 0))
+        timed_failed = 1;
     if (m == GOOD)
         say("d: netsock good: the peer got %lu bytes, sum %lu;%s\n", ds[0].sent, ds[0].sum, wres);
     if (m == BAD) {
@@ -622,8 +659,26 @@ static void client(void)
         client_good();
     else if (mode == BAD)
         client_bad();
-    else
+    else if (mode == SILENT)
         client_silent();
+    else {
+        struct sockaddr_in a = peer();
+        struct timeval tv = { 0, 50000 };
+        int s = sock_when_ready();
+        int ok = setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv) == 0;
+        int pending = ok && connect(s, (struct sockaddr *)&a, sizeof a) == -1 && errno == EAGAIN;
+        close(s);
+        s = socket(AF_INET, SOCK_STREAM, 0);
+        ok = setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv) == 0 &&
+             connect(s, (struct sockaddr *)&a, sizeof a) == 0;
+        int partial = ok && write(s, "xy", 2) == 1;
+        int blocked = ok && send(s, "x", 1, 0) == -1 && errno == EAGAIN;
+        int writer = ok && write(s, "x", 1) == -1 && errno == EAGAIN;
+        close(s);
+        say("t: netsock timeout: connect %d partial %d send %d write %d\n", pending, partial, blocked, writer);
+        if (!(pending && partial && blocked && writer))
+            _exit(1);
+    }
 }
 
 /* --- The count ---------------------------------------------------------- */
@@ -650,6 +705,7 @@ int main(void)
     round_(GOOD);
     round_(BAD);
     round_(SILENT);
+    round_(TIMED);
     unsigned long before = frames_free(nul);
     int low = dup(nul);
     close(low);
@@ -657,13 +713,17 @@ int main(void)
     round_(GOOD);
     round_(BAD);
     round_(SILENT);
+    round_(TIMED);
     quiet = 0;
     unsigned long after = frames_free(nul);
     int low2 = dup(nul);
     close(low2);
     say("t: netsock the rounds again: frames free %s (%ld), the lowest descriptor %s\n",
         after == before ? "as before" : "differ", (long)(after - before), low2 == low ? "as before" : "moved");
-    say("t: netsock done\n");
+    if (timed_failed)
+        say("t: netsock timeout check failed\n");
+    else
+        say("t: netsock done\n");
     for (;;)
         pause();
 }

@@ -150,7 +150,7 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 		}
 	})
 	if o.minor == 0 {
-		o.minor = nsMinor
+		o.minor = 2 // the kernel opcode set; NOTIFY_INIT advertises daemon 1.3
 	}
 	k.init(o.minor)
 	return &rig{k: k, srv: srv, under: under, over: over}
@@ -456,8 +456,8 @@ func TestUnconnected(t *testing.T) {
 	if e, b := k.call(opGetsockopt, id, u32s(solSocket, soError, 4, 0)); e != 0 || !bytes.Equal(b, []byte{0, 0, 0, 0}) {
 		t.Errorf("SO_ERROR: %d %x", e, b)
 	}
-	if e, _ := k.call(opGetsockopt, id, u32s(solSocket, 7, 4, 0)); e != -int32(syscall.ENOPROTOOPT) {
-		t.Errorf("SO_SNDBUF: %d, want -ENOPROTOOPT", e)
+	if e, _ := k.call(opGetsockopt, id, u32s(solSocket, 999, 4, 0)); e != -int32(syscall.ENOPROTOOPT) {
+		t.Errorf("unknown option: %d, want -ENOPROTOOPT", e)
 	}
 	if e, _ := k.call(opRecv, id, u32s(kMaxRecv+1, 0)); e != -int32(syscall.EINVAL) {
 		t.Errorf("RECV over max_recv: %d", e)
@@ -1734,5 +1734,133 @@ func TestLargeDatagrams(t *testing.T) {
 	}
 	if e, _ := k.call(opRecvfrom, a, u32s(1, 0)); e != -int32(syscall.EAGAIN) {
 		t.Fatalf("extra datagram: %d", e)
+	}
+}
+
+func TestSocketOptions(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	id := k.socket()
+	set := func(level, opt uint32, val []byte, want syscall.Errno) {
+		t.Helper()
+		b := optArg(opt, val)
+		binary.LittleEndian.PutUint32(b, level)
+		if e, _ := k.call(opSetsockopt, id, b); e != -int32(want) {
+			t.Fatalf("set %d/%d %x: %d, want %d", level, opt, val, e, -int32(want))
+		}
+	}
+	get := func(level, opt uint32, want []byte) {
+		t.Helper()
+		if e, v := k.call(opGetsockopt, id, u32s(level, opt, uint32(len(want)), 0)); e != 0 || !bytes.Equal(v, want) {
+			t.Fatalf("get %d/%d: %d %x, want %x", level, opt, e, v, want)
+		}
+	}
+	for _, tc := range []struct{ opt, initial, limit uint32 }{
+		{syscall.TCP_KEEPIDLE, 7200, 32767}, {syscall.TCP_KEEPINTVL, 75, 32767}, {syscall.TCP_KEEPCNT, 9, 127},
+	} {
+		get(ipprotoTCP, tc.opt, u32s(tc.initial))
+		set(ipprotoTCP, tc.opt, u32s(tc.limit), 0)
+		for _, bad := range []uint32{0, tc.limit + 1, ^uint32(0)} {
+			set(ipprotoTCP, tc.opt, u32s(bad), syscall.EINVAL)
+		}
+		get(ipprotoTCP, tc.opt, u32s(tc.limit))
+	}
+	for _, opt := range []uint32{syscall.SO_RCVTIMEO, syscall.SO_SNDTIMEO} {
+		set(solSocket, opt, u32s(0, 0, 1000000, 0), syscall.EDOM)
+		set(solSocket, opt, u32s(1, 0), syscall.EINVAL)
+	}
+	for _, tc := range []struct{ opt, minimum uint32 }{{syscall.SO_SNDBUF, 4608}, {syscall.SO_RCVBUF, 2304}} {
+		set(solSocket, tc.opt, u32s(0), 0)
+		get(solSocket, tc.opt, u32s(tc.minimum))
+		set(solSocket, tc.opt, u32s(^uint32(0)), 0)
+		get(solSocket, tc.opt, u32s(425984))
+	}
+	for _, stream := range []bool{true, false} {
+		if !stream {
+			id = k.dgram()
+			set(ipprotoTCP, syscall.TCP_NODELAY, u32s(1), syscall.ENOPROTOOPT)
+		}
+		for pass := uint32(0); pass < 2; pass++ {
+			if pass == 1 {
+				if e, _ := k.call(opBind, id, connectArg(lo, 32100)); e != 0 {
+					t.Fatal(e)
+				}
+			}
+			for _, tc := range []struct {
+				level, opt uint32
+				val, want  []byte
+			}{
+				{ipprotoTCP, syscall.TCP_NODELAY, u32s(2 - pass*2), u32s(1 - pass)},
+				{ipprotoTCP, syscall.TCP_KEEPIDLE, u32s(300 + pass), nil},
+				{ipprotoTCP, syscall.TCP_KEEPINTVL, u32s(30 + pass), nil},
+				{ipprotoTCP, syscall.TCP_KEEPCNT, u32s(3 + pass), nil},
+				{solSocket, syscall.SO_KEEPALIVE, u32s(1 - pass), nil},
+				{solSocket, soReuseport, u32s(1 - pass), nil},
+				{solSocket, syscall.SO_SNDBUF, u32s(8192 + pass), u32s(16384 + 2*pass)},
+				{solSocket, syscall.SO_RCVBUF, u32s(16384 + pass), u32s(32768 + 2*pass)},
+				{solSocket, syscall.SO_LINGER, u32s(1-pass, 5+pass), nil},
+				{solSocket, syscall.SO_RCVTIMEO, u32s(1, 0, 30000+pass, 0), nil},
+				{solSocket, syscall.SO_SNDTIMEO, u32s(2, 0, 40000+pass, 0), nil},
+			} {
+				if !stream && tc.level == ipprotoTCP {
+					continue
+				}
+				if tc.want == nil {
+					tc.want = tc.val
+				}
+				if pass == 1 && tc.opt == syscall.TCP_NODELAY {
+					so := r.srv.socks[id]
+					so.mu.Lock()
+					s := so.ep.SocketOptions()
+					ok := !s.GetDelayOption() && s.GetKeepAlive() && s.GetReusePort() && s.GetLinger().Enabled && s.GetSendBufferSize() == 16384 && s.GetReceiveBufferSize() == 32768
+					so.mu.Unlock()
+					if !ok {
+						t.Fatal("options lost at endpoint creation")
+					}
+				}
+				set(tc.level, tc.opt, tc.val, 0)
+				get(tc.level, tc.opt, tc.want)
+				set(tc.level, tc.opt, tc.val[:len(tc.val)-1], syscall.EINVAL)
+			}
+		}
+	}
+}
+
+func TestTCPPeek(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	listen(t, r.under, loopNIC, lo, 8079, func(c net.Conn) {
+		b := make([]byte, 1)
+		if _, err := c.Read(b); err == nil {
+			c.Write([]byte("hello"))
+		}
+	})
+	id := k.socket()
+	if e, _ := k.call(opConnect, id, connectArg(lo, 8079)); e != -int32(syscall.EINPROGRESS) {
+		t.Fatalf("connect: %d", e)
+	}
+	k.waitFor(id, has(evOut))
+	if e, v := k.call(opGetsockopt, id, u32s(solSocket, soError, 4, 0)); e != 0 || !bytes.Equal(v, u32s(0)) {
+		t.Fatalf("SO_ERROR: %d %x", e, v)
+	}
+	// The wire is always nonblocking. MSG_DONTWAIT suppresses kernel retries.
+	if e, _ := k.call(opRecv, id, u32s(5, nsRecvPeek)); e != -int32(syscall.EAGAIN) {
+		t.Fatalf("empty peek: %d", e)
+	}
+	if e, _ := k.call(opRecv, id, u32s(5, 1)); e != -int32(syscall.EINVAL) {
+		t.Fatalf("unknown flags: %d", e)
+	}
+	k.sendAll(id, []byte("x"))
+	k.waitFor(id, has(evIn))
+	for _, tc := range []struct {
+		n, flags uint32
+		want     string
+	}{{2, nsRecvPeek, "he"}, {5, nsRecvPeek, "hello"}, {5, 0, "hello"}, {5, nsRecvPeek, ""}, {5, 0, ""}} {
+		if tc.want == "" {
+			k.waitFor(id, has(evRdhup))
+		}
+		if e, v := k.call(opRecv, id, u32s(tc.n, tc.flags)); e != 0 || string(v) != tc.want {
+			t.Fatalf("recv %+v: %d %q", tc, e, v)
+		}
 	}
 }

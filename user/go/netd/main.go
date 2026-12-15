@@ -27,6 +27,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
 	"os"
@@ -38,6 +39,9 @@ import (
 	"github.com/slackhq/nebula/logging"
 	"github.com/slackhq/nebula/overlay"
 	"github.com/slackhq/nebula/service"
+	"gvisor.dev/gvisor/pkg/tcpip"
+	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
+	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 )
 
 var (
@@ -49,6 +53,7 @@ var (
 	maxLease   = flag.Duration("dhcp-lease", 0, "the longest lease kept before renewing as if it were that long (0: the server's)")
 	nebulaPath = flag.String("nebula", "/etc/netd/nebula.yml", "Nebula's configuration (none: no Nebula, no overlay)")
 	dnsServe   = flag.String("dns-serve", "127.0.0.1:53", "where on the outer stack the kernel's sockets are answered DNS (\"\": nowhere)")
+	loopEcho   = flag.Uint("loop-echo", 0, "one loopback TCP echo connection for t_udp (0: disabled)")
 	servePort  = flag.Int("serve", 7000, "overlay TCP port on which to serve -line (0: none)")
 	line       = flag.String("line", "hello from netd", "the line served")
 	fetch      = flag.String("fetch", "", "overlay host:port to read a line from, then print")
@@ -129,6 +134,26 @@ func main() {
 		if err := serveDNS(outer, res, *dnsServe); err != nil {
 			fatal("dns: %v", err)
 		}
+	}
+	if *loopEcho != 0 {
+		// t_udp needs a peer before the kernel can open client sockets.
+		if *loopEcho > 65535 {
+			fatal("invalid loopback port %d", *loopEcho)
+		}
+		addr := tcpip.FullAddress{NIC: loopNIC, Addr: tcpip.AddrFrom4([4]byte{127, 0, 0, 1}), Port: uint16(*loopEcho)}
+		l, err := gonet.ListenTCP(outer.Stack, addr, ipv4.ProtocolNumber)
+		if err != nil {
+			fatal("loopback echo: %v", err)
+		}
+		go func() {
+			defer l.Close()
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			defer c.Close()
+			io.Copy(c, c)
+		}()
 	}
 	if *nebulaPath == "none" {
 		startNetsock(outer, nil, nil)

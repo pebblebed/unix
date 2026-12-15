@@ -53,10 +53,10 @@ import (
 	"gvisor.dev/gvisor/pkg/waiter"
 )
 
-// files/netsock.h, version 1.2.
+// files/netsock.h, version 1.3.
 const (
 	nsMajor = 1
-	nsMinor = 2
+	nsMinor = 3
 
 	nsIOMax      = 4096
 	nsReadMin    = 8192
@@ -110,7 +110,7 @@ const (
 	soBroadcast = 6
 	soBindToDev = 25
 	nsOptMax    = 16          // a SETSOCKOPT's value, at most
-	nsRecvPeek  = 0x2         // RECVFROM leaves the datagram queued
+	nsRecvPeek  = 0x2         // RECV and RECVFROM leave data queued
 	nsAddrLen   = 16          // struct sockaddr_in
 	nsMaxSocks  = 4096        // sockets held at once; the next SOCKET is ENFILE
 	nsSweep     = time.Minute // a socket whose CLOSE was lost lives at most this long
@@ -219,12 +219,13 @@ type sock struct {
 	mu       sync.Mutex
 	ep       tcpip.Endpoint // nil until the first bind, connect or sendto makes it
 	net      netKind
-	anyBind  bool                // bound to INADDR_ANY port 0 with no endpoint yet: no network chosen
-	bindPort uint16              // the port an INADDR_ANY port 0 bind drew (0: none); an endpoint made later binds to it
-	settled  bool                // the socket's first connect or sendto succeeded: its endpoint stays on its network
-	holds    []portHold          // port reservations netd made on the stacks, released at close
-	nic      tcpip.NICID         // device on the chosen stack, zero for any
-	device   string              // SO_BINDTODEVICE's name, "" for none
+	anyBind  bool        // bound to INADDR_ANY port 0 with no endpoint yet: no network chosen
+	bindPort uint16      // the port an INADDR_ANY port 0 bind drew (0: none); an endpoint made later binds to it
+	settled  bool        // the socket's first connect or sendto succeeded: its endpoint stays on its network
+	holds    []portHold  // port reservations netd made on the stacks, released at close
+	nic      tcpip.NICID // device on the chosen stack, zero for any
+	device   string      // SO_BINDTODEVICE's name, "" for none
+	opts     socketOptions
 	reuse    bool                // SO_REUSEADDR, applied to the endpoint when it is made
 	bcast    bool                // SO_BROADCAST, likewise
 	shut     tcpip.ShutdownFlags // UDP shutdown survives a change of device
@@ -499,7 +500,7 @@ func (s *server) socket(h inHeader, arg []byte) syscall.Errno {
 		s.refused(h, e)
 		return e
 	}
-	so := &sock{id: h.id, srv: s, typ: typ}
+	so := &sock{id: h.id, srv: s, typ: typ, opts: defaultOptions()}
 	so.entry = waiter.NewFunctionEntry(waiter.EventMask(evAll), func(waiter.EventMask) { s.markDirty(so) })
 	s.socks[h.id] = so
 	if typ == sockDgram {
@@ -512,8 +513,8 @@ func (s *server) socket(h inHeader, arg []byte) syscall.Errno {
 	return 0
 }
 
-// close ends a socket as close(2) of its last descriptor: an orderly
-// release, no linger. An id not held is dropped (doc/netsock.md, 3).
+// close releases the endpoint with its configured linger option.
+// An id not held is dropped (doc/netsock.md, 3).
 func (s *server) close(id uint64) {
 	s.tmu.Lock()
 	so := s.socks[id]
@@ -652,6 +653,10 @@ func (so *sock) makeEp(k netKind) syscall.Errno {
 	}
 	ep.SocketOptions().SetReuseAddress(so.reuse)
 	ep.SocketOptions().SetBroadcast(so.bcast)
+	if e := so.opts.apply(ep, so.typ == sockStream); e != nil {
+		ep.Close()
+		return errnoOf(e)
+	}
 	so.ep, so.net = ep, k
 	so.wq.EventRegister(&so.entry)
 	return 0
@@ -1165,8 +1170,11 @@ func (so *sock) setsockopt(h inHeader, arg []byte) syscall.Errno {
 	le := binary.LittleEndian
 	level, opt, n := le.Uint32(arg[0:]), le.Uint32(arg[4:]), le.Uint32(arg[8:])
 	val := arg[16 : 16+nsOptMax]
-	if level != solSocket || n > nsOptMax {
+	if n > nsOptMax {
 		return syscall.ENOPROTOOPT
+	}
+	if level != solSocket || (opt != soReuseaddr && opt != soBroadcast && opt != soBindToDev) {
+		return so.setOption(level, opt, val[:n])
 	}
 	switch opt {
 	case soReuseaddr, soBroadcast:
@@ -1342,7 +1350,11 @@ func (so *sock) getsockopt(arg []byte) ([]byte, syscall.Errno) {
 		return nil, syscall.EINVAL
 	}
 	le := binary.LittleEndian
-	if le.Uint32(arg[0:]) != solSocket || le.Uint32(arg[8:]) != 4 {
+	level, opt, n := le.Uint32(arg), le.Uint32(arg[4:]), le.Uint32(arg[8:])
+	if level != solSocket || (opt != soError && opt != soReuseaddr && opt != soBroadcast) {
+		return so.getOption(level, opt, n)
+	}
+	if n != 4 {
 		return nil, syscall.ENOPROTOOPT
 	}
 	v := make([]byte, 4)
@@ -1387,7 +1399,8 @@ func (so *sock) recv(arg []byte) ([]byte, syscall.Errno) {
 		return nil, syscall.EINVAL
 	}
 	max := binary.LittleEndian.Uint32(arg)
-	if max == 0 || max > so.srv.maxRecv {
+	flags := binary.LittleEndian.Uint32(arg[4:])
+	if flags&^nsRecvPeek != 0 || flags != 0 && so.srv.minor < 2 || max == 0 || max > so.srv.maxRecv {
 		return nil, syscall.EINVAL
 	}
 	if so.ep == nil {
@@ -1395,7 +1408,7 @@ func (so *sock) recv(arg []byte) ([]byte, syscall.Errno) {
 	}
 	buf := make([]byte, max)
 	w := tcpip.SliceWriter(buf)
-	res, e := so.ep.Read(&w, tcpip.ReadOptions{})
+	res, e := so.ep.Read(&w, tcpip.ReadOptions{Peek: flags&nsRecvPeek != 0})
 	if res.Count > 0 {
 		// Bytes first, as Linux: an error waits behind them.
 		return buf[:res.Count], 0
