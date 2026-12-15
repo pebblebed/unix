@@ -25,6 +25,7 @@ carry files.calls_fdg_inv_lend the joined program's nine theorems at the hand-of
 carry files.fdg_lend the descriptor table's theorems at the hand-off bodies, by gate2_client and gate2_frame; no listing written out
 carry files.fdg_thm_lend the descriptor table's theorems read off fdg_lend's refinement through the hand-off contract's map
 carry files.fscontext_lend the context's theorems at the hand-off bodies, by the hand-off contract; no listing written out
+carry files.pipe2_c_lend the pipe's carry (pipe2_c.lean, of any lock that passes the contract's checks) handed the hand-off bodies renamed (kernelLock), and sim_ok of it; no pc of the listing named
 carry files.tmpfs_held_lend the tmpfs count's theorems at the hand-off bodies; inside a call of the name lock is said through the map (inNameLockL)
 carry files.unmasked_lend fscontext's and fdg's listings with the hand-off bodies never mask: each an evaluation of the listing
 carry files.vcount_lend the vnode count's theorems at the hand-off bodies, by a contract of three calls with the hand-off bodies renamed (vcLend); no pc of the listing named

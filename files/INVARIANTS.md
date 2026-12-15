@@ -3247,7 +3247,9 @@ Implementations:
     pipe uses three private local names of the lock, m, t and more.
     `lockLocal` renames them in both bodies before the checks,
     as each C function has its own locals. The module itself
-    imports neither lock leaf.
+    imports neither lock leaf. pipe2_c_lend.lean makes this
+    argument (`kernelLock`), so the three checks run in the
+    build, and states `sim_ok` of it (`sim_ok_kernel`).
     By `test_inline`, `sim_ok` and `refines`, the calls are those
     of the test and each reachable state projects to one covered
     by the proofs above. The theorems with suffix `_c` read sites

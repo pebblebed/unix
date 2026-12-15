@@ -2561,7 +2561,8 @@ Map of the source tree:
                          lock's bodies inlined at every call, for
                          any lock that passes the contract's checks
                          (PEB-1053); pipe2_c_tso.lean: the carry
-                         under x86-TSO
+                         under x86-TSO; pipe2_c_lend.lean: the
+                         kernel's lock handed to it
    doc/                  net-survey.md: what a user-space Go network
                          stack (Nebula over gVisor's netstack) needs of
                          this kernel, measured on the reference kernel
