@@ -73,7 +73,8 @@ chosen it is recorded here, with how it was obtained.
                  sleep-queue lock; every serve of the one lock held.
                  Where a core lock is taken masked, every site
                  (tools/corelocksites.py lists the callers from
-                 build/kernel.elf, 182 calls in 53 functions on clang 21.1.8;
+                 build/kernel.elf, 182 calls in 53 functions on clang
+                 21.1.8;
                  tools/corelocksites.allow names the link for each
                  masked one): the pass (sched_enqueue_lent and
                  sched_pick, its acquires and releases; schedule's and
@@ -692,8 +693,8 @@ follows from adding these charges.
     Serve costs at most 56. The standalone check, record and drop masks
     have budgets of 560, 24 and 384 at depth 16, up to 16 probes and
     15 moves (drop_bounded). The entry wrappers add 42 before
-    dispatch, 7 after and 44 around user return, including thread_self. The
-    source costs remain model theorems (compiled_covers_model).
+    dispatch, 7 after and 44 around user return, including thread_self.
+    The source costs remain model theorems (compiled_covers_model).
 
 Trusted correspondence for the remaining model links.
 

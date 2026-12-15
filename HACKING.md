@@ -150,7 +150,8 @@ Rules that follow
   modules importing the existing ones; split large step theorems into
   independent PC-window modules so Lake builds them in parallel.
 - **Never paper over audit failures**: if `census.py`, `stubcheck.py`,
-  `intrcheck.py`, `corelocksites.py`, `copy_len`, `walk_diff`, or `vnode_diff` flags
+  `intrcheck.py`, `corelocksites.py`, `copy_len`, `walk_diff`, or
+  `vnode_diff` flags
   a genuine mismatch or violation, file it in Linear and fix the
   code/model—do not hide it in an `.allow` file. Delete stale `.allow`
   entries promptly.
