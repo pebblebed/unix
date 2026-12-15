@@ -800,7 +800,7 @@ def progL : List Instr :=
       .assign "r" (.sym "ERR(EPERM)" 1),   -- 700
       .jmp 702,   -- 701
       .jmp 907,   -- 702
-      .choose "op" (.lit 10),   -- 703
+      .choose "op" (.lit 11),   -- 703
       .br (.eq (.var "op") (.lit 0)) 726,   -- 704
       .br (.and (.eq (.var "tab") (.lit 0)) (.ne (.var "hv") (.lit 0))) 725,   -- 705
       .assign "root" (.var "hv"),   -- 706
@@ -930,7 +930,7 @@ def progL : List Instr :=
       .assign "hv" (.var "f"),   -- 830
       .jmp 832,   -- 831
       .jmp 862,   -- 832
-      .br (.eq (.var "op") (.lit 8)) 858,   -- 833
+      .br (.lt (.var "op") (.lit 10)) 858,   -- 833
       .br (.and (.ne (.var "tab") (.lit 0)) (.ne (.var "hv") (.lit 0))) 857,   -- 834
       .assign "fc" (.var "tab"),   -- 835
       .assign "nv" (.var "hv"),   -- 836
@@ -943,8 +943,8 @@ def progL : List Instr :=
       .jmp 846,   -- 843
       .jmp 845,   -- 844
       .jmp 840,   -- 845
-      .load "f" (Ref.at "slot" (.add (.mul (.var "fc") (.lit 2)) (.lit 1))),   -- 846
-      .store (Ref.at "slot" (.add (.mul (.var "fc") (.lit 2)) (.lit 1))) (.var "nv"),   -- 847
+      .load "f" (Ref.at "slot" (.add (.mul (.var "fc") (.lit 2)) (.sub (.var "op") (.lit 8)))),   -- 846
+      .store (Ref.at "slot" (.add (.mul (.var "fc") (.lit 2)) (.sub (.var "op") (.lit 8)))) (.var "nv"),   -- 847
       .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 848
       .load "ov" (Ref.at "vcnt" (.var "f")),   -- 849
       .cas "sn" (Ref.at "vcnt" (.var "f")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 850

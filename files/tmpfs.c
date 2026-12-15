@@ -139,7 +139,7 @@ void tmpfs_ent_out(const struct tmpfs_ent *e, struct kdirent *out)
                                                         dir_list); its number and kind are its
                                                         vnode's */
     out->ino = x->ino;
-    out->type = S_ISDIR(x->mode) ? DT_DIR : S_ISLNK(x->mode) ? DT_LNK : DT_REG;
+    out->type = S_ISDIR(x->mode) ? DT_DIR : S_ISLNK(x->mode) ? DT_LNK : S_ISFIFO(x->mode) ? DT_FIFO : DT_REG;
     out->namelen = e->namelen;
     memcpy(out->name, e->name, (uint64_t)e->namelen + 1);
 }
@@ -573,6 +573,12 @@ static uint64_t tmpfs_create(struct vnode *dir, const char *name, uint64_t len, 
                             struct vnode **out)
 {
     return tmpfs_make(dir, name, len, mode, excl, S_IFREG, NULL, 0, out);
+}
+
+static uint64_t tmpfs_mkfifo(struct vnode *dir, const char *name, uint64_t len, uint32_t mode,
+                             struct vnode **out)
+{
+    return tmpfs_make(dir, name, len, mode, true, S_IFIFO, NULL, 0, out);
 }
 
 static uint64_t tmpfs_mkdir(struct vnode *dir, const char *name, uint64_t len, uint32_t mode, struct vnode **out)
@@ -1148,7 +1154,7 @@ static const struct vnode_ops tmpfs_vops = {
     .lookup = tmpfs_lookup, .getattr = tmpfs_getattr, .read = tmpfs_read, .readdir = tmpfs_readdir,
     .release = tmpfs_vnode_release, .create = tmpfs_create, .unlink = tmpfs_unlink, .write = tmpfs_write,
     .open = tmpfs_open, .lock = tmpfs_lock, .unlock = tmpfs_unlock, .setattr = tmpfs_setattr,
-    .fsync = tmpfs_fsync, .mkdir = tmpfs_mkdir, .rmdir = tmpfs_rmdir, .rename = tmpfs_rename, .link = tmpfs_link,
+    .fsync = tmpfs_fsync, .mkfifo = tmpfs_mkfifo, .mkdir = tmpfs_mkdir, .rmdir = tmpfs_rmdir, .rename = tmpfs_rename, .link = tmpfs_link,
     .symlink = tmpfs_symlink, .readlink = tmpfs_readlink, .reg_fops = &tmpfs_regfile_ops,
 };
 

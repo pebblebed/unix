@@ -23,6 +23,7 @@ struct fscontext * fscontext_get(struct fscontext *fc);
 void fscontext_put(struct fscontext *fc);
 struct vnode * fscontext_cwd(struct fscontext *fc);
 struct vnode * fscontext_root(struct fscontext *fc);
+void fscontext_set_root(struct fscontext *fc, struct vnode *nv);
 void fscontext_set_cwd(struct fscontext *fc, struct vnode *nv);
 uint64_t fscontext_umask(struct fscontext *fc, uint64_t mask);
 
@@ -112,6 +113,16 @@ struct vnode * fscontext_root(struct fscontext *fc)
     vnode_get(f);
     adaptive_release(&fc->lock);
     return f;
+}
+
+void fscontext_set_root(struct fscontext *fc, struct vnode *nv)
+{
+    struct vnode *f;
+    adaptive_acquire(&fc->lock);
+    f = __atomic_load_n(&fc->root, __ATOMIC_ACQUIRE);
+    __atomic_store_n(&fc->root, nv, __ATOMIC_RELEASE);
+    adaptive_release(&fc->lock);
+    vnode_put(f);
 }
 
 void fscontext_set_cwd(struct fscontext *fc, struct vnode *nv)

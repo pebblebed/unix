@@ -56,6 +56,7 @@ struct pipe {
     uint64_t rcnt;                  /* records held, at most PIPE_RECS */
     uint64_t rlen[PIPE_RECS];       /* a record's bytes held: the records' sum is len */
     uint64_t rfill[PIPE_RECS];      /* a record's fill: all that was ever written to its page */
+    uint64_t read_opens, write_opens; /* FIFO rendezvous generations */
     uint64_t readers, writers;      /* open ends */
     uint64_t closed;                /* ends gone: counted up atomically by a closer, outside the
                                        lock, when it is done with the pipe; the one that finds it

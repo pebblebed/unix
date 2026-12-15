@@ -271,6 +271,17 @@ bodies):
                        made over a directory above it
                        (PLAN.md, x-getcwd-vnode-path)
     chdir         80   a directory, by path; ENOTDIR otherwise
+    fchdir        81   directory fd including O_PATH, EBADF for a
+                       missing fd and ENOTDIR for another file
+    chroot       161   replace the caller's filesystem root, preserve
+                       cwd and open fds. Outside the new root getcwd
+                       answers ENOENT. All callers have uid 0.
+    pivot_root   155   move a mounted root under the new root at a
+                       directory below it. Also supports moving the
+                       initial image. Stacking on the mount root
+                       itself is unsupported. See user/t_chroot.c.
+    mknod        133   S_IFIFO on tmpfs, mode masked by umask
+    mknodat      259   likewise relative to dirfd. Other types EINVAL.
     readlink      89   as readlinkat with AT_FDCWD
     getdents64   217   linux_dirent64 records, "." and ".." first,
                        in the filesystem's order; EINVAL when the

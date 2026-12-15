@@ -33,7 +33,7 @@
  * thread opens a file, and read without a lock afterwards. The mount
  * table's list is the pool of records, linked at boot likewise and
  * never written again; a record's root and covered words are written
- * after boot under the mount lock (class mount) by files/mtabd.c,
+ * after boot under the mount lock by vfs_pivot and files/mtabd.c,
  * generated from files/mtabd.lean with the proof, and read without a
  * lock by files/mtab.c's two readers (files/INVARIANTS.md, "The mount
  * table after boot"); this file makes a mount and unmakes one around
@@ -41,7 +41,7 @@
  * mount_free). A positioned file's position is under its pos_lock (class
  * file), held by the caller around one whole read, write, readdir or
  * lseek (files/calls.c), so two threads sharing a file see each
- * other's operations whole, as on Linux. No operation of this file
+ * other's operations whole, as on Linux. vfs_pivot alone
  * takes a lock of a layer above files (concurrency/LOCKORDER). */
 #include <stddef.h>
 #include "files/vfs.h"
@@ -56,6 +56,7 @@
 #include "threads/thread_prims.h"
 #include "scheduler/ccb.h"
 #include "proc/proc.h"
+#include "proc/proc_table_prims.h"
 #include "files/fd.h"
 #include "files/procfs.h"
 #include "memory_management/slab_alloc/slab.h"
@@ -65,6 +66,7 @@
 #include "lib/panic.h"
 #include "memory_management/page_alloc/frame.h"
 #include "files/pipe_prims.h"
+#include "files/fifo.h"
 
 #include "scheduler/sleepq.h"
 
@@ -348,6 +350,9 @@ struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
         ops = v->ops->reg_fops != NULL ? v->ops->reg_fops : &regfile_ops;
         asks = v->ops->open != NULL;
         access = writes || (flags & O_TRUNC);
+    } else if (S_ISFIFO(v->mode) && v->ops->mkfifo != NULL) {
+        ops = &fifo_ops;
+        flags |= FILE_STREAM;
     } else if (S_ISCHR(v->mode)) {
         uint64_t major = vnode_major(v);
         if (v->ops->nodev) {
@@ -450,14 +455,14 @@ uint64_t vfs_mount(const char *fsname, const void *source, uint64_t source_len, 
     struct fs_type *fs = fs_find(fsname);
     if (fs == NULL)
         return ERR(ENODEV);
-    if ((at == NULL) != (root_mount == NULL))
+    if ((at == NULL) != (__atomic_load_n(&root_mount, __ATOMIC_ACQUIRE) == NULL))
         return ERR(EINVAL);                          /* the first mount is the root; later ones cover a vnode */
     uint64_t r = 0;
     if (at == NULL) {                                /* boot, one CPU: the record's words written once, for good */
         struct mount *m = mount_make(fs, source, source_len, NULL, &r);
         if (m == NULL)
             return r;
-        root_mount = m;                              /* in the table's list since vfs_init */
+        __atomic_store_n(&root_mount, m, __ATOMIC_RELEASE);                              /* in the table's list since vfs_init */
         return 0;
     }
     struct mount *m = mount_alloc(fs, &r);
@@ -498,9 +503,80 @@ uint64_t vfs_umount(struct vnode *root)
 
 struct vnode *vfs_root(void)
 {
-    if (root_mount == NULL)
+    adaptive_acquire(&mount_lock);
+    struct mount *m = __atomic_load_n(&root_mount, __ATOMIC_ACQUIRE);
+    if (m == NULL)
         panic("vfs: nothing is mounted");
-    return mount_root_get(root_mount);
+    struct vnode *v = mount_root_get(m);
+    adaptive_release(&mount_lock);
+    return v;
+}
+
+/* Under mount_lock each covered vnode pins the next mount up. */
+static bool below_mount(struct mount *m, struct mount *ancestor)
+{
+    while (m != NULL && m != ancestor) {
+        struct vnode *at = __atomic_load_n(&m->covered, __ATOMIC_ACQUIRE);
+        m = at ? at->mnt : NULL;
+    }
+    return m == ancestor;
+}
+
+/* proc_lock keeps the group's share live. A shared context may be
+ * visited more than once. Compare and replace under its own lock so
+ * a concurrent chdir or chroot cannot be overwritten by a stale test. */
+static void pivot_context(struct fscontext *fc, struct vnode *old, struct vnode *next)
+{
+    adaptive_acquire(&fc->lock);
+    bool root = __atomic_load_n(&fc->root, __ATOMIC_ACQUIRE) == old;
+    bool cwd = __atomic_load_n(&fc->cwd, __ATOMIC_ACQUIRE) == old;
+    if (root)
+        __atomic_store_n(&fc->root, vnode_get(next), __ATOMIC_RELEASE);
+    if (cwd)
+        __atomic_store_n(&fc->cwd, vnode_get(next), __ATOMIC_RELEASE);
+    adaptive_release(&fc->lock);
+    if (root)
+        vnode_put(old);
+    if (cwd)
+        vnode_put(old);
+}
+
+/* All arguments pinned by the caller. Transfer the old mount's covered
+ * reference (NULL at the namespace root) to the new mount. */
+uint64_t vfs_pivot(struct vnode *old, struct vnode *next, struct vnode *put)
+{
+    struct mount *a = old->mnt, *b = next->mnt;
+    if (!a || !b)
+        return ERR(EINVAL);
+    adaptive_acquire(&proc_lock);
+    adaptive_acquire(&mount_lock);
+    struct vnode *at = __atomic_load_n(&b->covered, __ATOMIC_ACQUIRE);
+    struct vnode *parent = __atomic_load_n(&a->covered, __ATOMIC_ACQUIRE);
+    uint64_t r = 0;
+    if (a == b || put->mnt == a)
+        r = ERR(EBUSY);
+    else if (old != a->root || next != b->root || !at ||
+             !below_mount(b, a) || !below_mount(put->mnt, b) ||
+             put == put->mnt->root)
+        r = ERR(EINVAL);
+    else if (__atomic_exchange_n(&put->mounted, 1, __ATOMIC_ACQ_REL))
+        r = ERR(EBUSY);
+    else {
+        __atomic_store_n(&b->covered, parent, __ATOMIC_RELEASE);
+        __atomic_store_n(&at->mounted, 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&a->covered, vnode_get(put), __ATOMIC_RELEASE);
+        if (!parent)
+            __atomic_store_n(&root_mount, b, __ATOMIC_RELEASE);
+    }
+    adaptive_release(&mount_lock);
+    if (!r)
+        for (struct proc *p = all_procs; p; p = p->next_all)
+            if (p->fs)
+                pivot_context(p->fs, old, next);
+    adaptive_release(&proc_lock);
+    if (!r)
+        vnode_put(at);
+    return r;
 }
 
 /* The mount that covers v and the mount v is the root of are
@@ -690,6 +766,8 @@ static uint64_t listed_ino(struct vnode *child)
  * back from a vnode to its name without a name cache. */
 static uint64_t name_in(struct vnode *dir, struct vnode *child, struct kdirent *de)
 {
+    if (dir == child)                              /* reached a root outside the process root */
+        return ERR(ENOENT);
     if (!dir->ops->readdir)                         /* no reverse lookup without an open handle */
         return ERR(ENOENT);
     uint64_t ino = listed_ino(child);
@@ -1029,7 +1107,7 @@ _Static_assert(PIPE_BUF == RECORD_PART && PIPE_BUF <= FRAME_SIZE, "each full pie
 
 uint64_t file_is_pipe(struct file *f)
 {
-    return ((f->flags & FILE_STREAM) != 0 && __atomic_load_n(&f->v, __ATOMIC_ACQUIRE) == NULL) ||
+    return f->ops == &fifo_ops || ((f->flags & FILE_STREAM) != 0 && __atomic_load_n(&f->v, __ATOMIC_ACQUIRE) == NULL) ||
            (f->flags & FILE_RECORD) != 0;
 }
 

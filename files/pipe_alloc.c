@@ -16,6 +16,7 @@
 #include <stddef.h>
 #include "files/vfs.h"
 #include "files/pipe.h"
+#include "files/fifo.h"
 #include "files/pipe_prims.h"
 #include "syscall/syscall.h"
 #include "memory_management/slab_alloc/slab.h"
@@ -30,7 +31,7 @@ void pipe_free(struct pipe *p)
     kfree(p);
 }
 
-static uint64_t read_op(struct file *f, void *buf, uint64_t n)
+uint64_t pipe_read_op(struct file *f, void *buf, uint64_t n)
 {
     return pipe_read(f->priv, buf, n, f->flags & O_NONBLOCK);
 }
@@ -38,30 +39,30 @@ static uint64_t read_op(struct file *f, void *buf, uint64_t n)
 /* The read end's file is read by pieces (files/vfs.c, file_read_peek and
  * file_read_commit; files/pipe2.lean, `peek` and `commit`), under the
  * call mutex its call holds (call_begin). */
-static uint64_t peek_op(struct file *f, void *buf, uint64_t off, uint64_t k, uint64_t want,
+uint64_t pipe_peek_op(struct file *f, void *buf, uint64_t off, uint64_t k, uint64_t want,
                         uint64_t first, uint64_t *end)
 {
     return pipe_peek(f->priv, buf, off, k, want, first, f->flags & O_NONBLOCK, end);
 }
 
-static void commit_op(struct file *f, uint64_t n) { pipe_commit(f->priv, n); }
+void pipe_commit_op(struct file *f, uint64_t n) { pipe_commit(f->priv, n); }
 
 /* The write end's file is written under the call mutex its call holds,
  * which pipe_write releases while it waits (`cm`); a write whose copy in
  * faulted is answered by pipe_write_fault, the same. */
-static uint64_t write_op(struct file *f, const void *buf, uint64_t n)
+uint64_t pipe_write_op(struct file *f, const void *buf, uint64_t n)
 {
     return pipe_write(f->priv, buf, n, f->flags & O_NONBLOCK, 1);
 }
 
-static uint64_t write_fault_op(struct file *f, uint64_t n)
+uint64_t pipe_write_fault_op(struct file *f, uint64_t n)
 {
     return pipe_write_fault(f->priv, n, f->flags & O_NONBLOCK, 1);
 }
 
 /* Both ends' calls hold the pipe's call mutex from start to end (files/
  * vfs.c, file_read_begin and file_write_begin). */
-static void call_begin(struct file *f)
+void pipe_call_begin(struct file *f)
 {
     adaptive_acquire(&((struct pipe *)f->priv)->call);
     thread_self()->pipe_call = 1;
@@ -69,7 +70,7 @@ static void call_begin(struct file *f)
 
 /* The call's end: the mutex given back, then a SIGPIPE pipe_sigpipe owed
  * inside the call sent (files/pipe_prims.h). */
-static void call_end(struct file *f)
+void pipe_call_end(struct file *f)
 {
     struct thread *t = thread_self();
     t->pipe_call = 0;
@@ -114,30 +115,38 @@ static uint64_t pipe_no_write(struct file *f, const void *buf, uint64_t n)
 }
 
 static const struct file_ops pipe_read_ops = {
-    .read = read_op, .write = pipe_no_write, .poll = read_poll, .release = read_release,
-    .gen = read_gen, .peek = peek_op, .commit = commit_op, .call_begin = call_begin,
-    .call_end = call_end,
+    .read = pipe_read_op, .write = pipe_no_write, .poll = read_poll, .release = read_release,
+    .gen = read_gen, .peek = pipe_peek_op, .commit = pipe_commit_op, .call_begin = pipe_call_begin,
+    .call_end = pipe_call_end,
 };
 static const struct file_ops pipe_write_ops = {
-    .read = pipe_no_read, .write = write_op, .poll = write_poll, .release = write_release,
-    .gen = write_gen, .call_begin = call_begin, .call_end = call_end,
-    .write_fault = write_fault_op,
+    .read = pipe_no_read, .write = pipe_write_op, .poll = write_poll, .release = write_release,
+    .gen = write_gen, .call_begin = pipe_call_begin, .call_end = pipe_call_end,
+    .write_fault = pipe_write_fault_op,
 };
 
-uint64_t pipe_create(uint64_t flags, struct file **rd, struct file **wr)
+struct pipe *pipe_alloc(void)
 {
     struct pipe *p = kmalloc(sizeof *p);
     if (p == NULL)
-        return ERR(ENOMEM);
+        return NULL;
     memset(p, 0, sizeof *p);
     p->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_PIPE);
     p->call = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_FILE);
     p->ring_frame = frame_alloc(FRAME_OWNER_PIPE);
     if (p->ring_frame == FRAME_NONE) {
         kfree(p);
-        return ERR(ENOMEM);
+        return NULL;
     }
     p->ring = frame_virt(p->ring_frame);
+    return p;
+}
+
+uint64_t pipe_create(uint64_t flags, struct file **rd, struct file **wr)
+{
+    struct pipe *p = pipe_alloc();
+    if (p == NULL)
+        return ERR(ENOMEM);
     uint64_t nb = flags & O_NONBLOCK;
     struct file *r = file_new(&pipe_read_ops, O_RDONLY | nb | FILE_READ | FILE_STREAM, p);
     struct file *w = file_new(&pipe_write_ops, O_WRONLY | nb | FILE_WRITE | FILE_STREAM, p);

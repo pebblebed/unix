@@ -39,7 +39,7 @@ KIND[19] = f'fs_slot hp {NT} 0 (g_fr0 (by omega))'
 KIND[21] = f'fs_slot hp {NT} 1 (g_fr1 (by omega))'
 KIND[51] = f'fs_slot hp {NT} 0 (g_fr0 (by omega))'
 KIND[54] = f'fs_slot hp {NT} 1 (g_fr1 (by omega))'
-KIND[147] = f'fs_slot hp {FC} 1 g_scF'
+KIND[147] = f'fs_slot hp {FC} ((s.cpu k).l "op" - 8) g_scF'
 KIND[174] = f'fs_slot hp {FC} 0 g_tdF0'
 KIND[182] = f'fs_slot hp {FC} 1 g_tdF1'
 put([22, 56, 205], 'fs_irr hp')

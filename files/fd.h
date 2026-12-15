@@ -155,10 +155,11 @@ struct fscontext *fscontext_new(struct vnode *root);
 struct fscontext *fscontext_copy(struct fscontext *c);
 struct fscontext *fscontext_get(struct fscontext *c);
 void fscontext_put(struct fscontext *c);
-/* The current directory with a reference; set it (taking over the
- * caller's reference to the new one). */
+/* The root or current directory with a reference. Setters take the
+ * caller's reference to the new one. */
 struct vnode *fscontext_cwd(struct fscontext *c);
 struct vnode *fscontext_root(struct fscontext *c);
+void fscontext_set_root(struct fscontext *c, struct vnode *v);
 void fscontext_set_cwd(struct fscontext *c, struct vnode *v);
 /* The umask set to m, the old one returned: one exchange (umask(2);
  * files/calls.c). A create reads the word with one load. */

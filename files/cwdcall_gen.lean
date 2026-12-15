@@ -32,16 +32,21 @@ def chdirFn : Fn :=
   { name := "sys_chdir", params := "void", body := chdirS, retType := "uint64_t",
     retVal := some (.var "r"), extraLocals := ["fs", "v", "ok"] }
 
+def fchdirFn : Fn :=
+  { chdirFn with name := "sys_fchdir", params := "uint64_t fd", paramNames := ["fd"], body := fchdirS }
+
+def chrootFn : Fn := { chdirFn with name := "sys_chroot", body := chrootS }
+
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from files/cwdcall.lean by `lake build cwdcall_gen`. Do not
- * edit. The Lean file holds the two calls on the working directory
+ * edit. The Lean file holds the directory calls
  * (getcwd: get the cwd, take its path, put it; chdir: look the path
  * up, then hand the vnode to the context or put it), the proof of
  * each one's result, its words and its references, and the printer
  * that produced this text. The primitives are files/cwdcall_prims.h
  * (files/calls.c), files/vfs.h, files/fd.h and files/pack_prims.h;
- * the dispatcher calls these two by name (syscall/dispatch_prims.h).
+ * the dispatcher calls these by name (syscall/dispatch_prims.h).
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -57,4 +62,4 @@ end Files.CwdCall
 
 def main : IO Unit :=
   IO.print (Model.emit Files.CwdCall.ctx Files.CwdCall.header
-    [Files.CwdCall.getcwdFn, Files.CwdCall.chdirFn])
+    [Files.CwdCall.getcwdFn, Files.CwdCall.chdirFn, Files.CwdCall.fchdirFn, Files.CwdCall.chrootFn])

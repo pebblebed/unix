@@ -22,7 +22,7 @@ mem_gen mem_write instance: `memWrite`, which files/mem.lean's program calls, be
 ifs_gen ifs_child_at sequential: files/ifs.lean's `child_at_tr` is of `childAtS`, the printed statement
 mtab_gen mount_link sequential: files/mtab.lean's `link_tr` and mtab_boot.lean's `link_boot` are of `linkS`, the printed statement
 pci_gen * sequential: devices/pci/pci.lean's `addr_tr`, `port_tr`, `kind_tr`, `base_tr` and `size_tr` are of the five printed statements
-cwdcall_gen * sequential: files/cwdcall.lean's `getcwd_tr` and `chdir_tr` are of `getcwdS` and `chdirS`, the printed statements
+cwdcall_gen * sequential: files/cwdcall.lean proves getcwd_tr, chdir_tr, fchdir_tr and chroot_tr for the four printed statements
 fcntl_gen * sequential: files/fcntl.lean's `fcntl_tr` is of `fcntlS`, the printed statement
 fdcall_gen * sequential: files/fdcall.lean's `shape_tr` and `shape2_tr` are of `shape i` and `shape2 i` for every instance, the printed statements
 fdtab_gen * sequential: files/fdtab.lean's `close_tr`, `dup_tr`, `dup2_tr` and `dup3_tr` are of the four printed statements

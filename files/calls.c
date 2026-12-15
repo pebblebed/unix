@@ -467,7 +467,7 @@ uint64_t sys_rmdir(void) { return remove_at(AT_FDCWD, true); }
 /* mkdir and mkdirat of the path already copied by the dispatcher.
  * The filesystem's mkdir performs its own atomic test and insert;
  * this lookup is only for EEXIST before the read-only default. */
-uint64_t sys_mkdirat(uint64_t dirfd, uint64_t mode)
+static uint64_t make_node(uint64_t dirfd, uint64_t mode, bool fifo)
 {
     struct vnode *dir = NULL, *v = NULL;
     const char *name = NULL;
@@ -483,8 +483,15 @@ uint64_t sys_mkdirat(uint64_t dirfd, uint64_t mode)
             vnode_put(v);
             r = ERR(EEXIST);
         } else if (r == ERR(ENOENT)) {
-            r = dir->ops->mkdir != NULL && !vnode_rdonly(dir) ?
-                dir->ops->mkdir(dir, name, namelen, (uint32_t)(mode & ~umask_now() & 07777), &v) : ERR(EROFS);
+            uint32_t bits = (uint32_t)(mode & ~umask_now() & 07777);
+            if (fifo && name[namelen] == '/')
+                r = ERR(ENOENT);
+            else if (vnode_rdonly(dir))
+                r = ERR(EROFS);
+            else if (fifo)
+                r = dir->ops->mkfifo ? dir->ops->mkfifo(dir, name, namelen, bits, &v) : ERR(EROFS);
+            else
+                r = dir->ops->mkdir ? dir->ops->mkdir(dir, name, namelen, bits, &v) : ERR(EROFS);
             if (r == 0)
                 vnode_put(v);                       /* the mkdir caller's reference, not the name's */
         }
@@ -493,6 +500,14 @@ uint64_t sys_mkdirat(uint64_t dirfd, uint64_t mode)
     return r;
 }
 
+uint64_t sys_mknodat(uint64_t dirfd, uint64_t mode)
+{
+    if (!S_ISFIFO(mode))
+        return ERR(EINVAL);
+    return make_node(dirfd, mode, true);
+}
+
+uint64_t sys_mkdirat(uint64_t dirfd, uint64_t mode) { return make_node(dirfd, mode, false); }
 uint64_t sys_mkdir(uint64_t mode) { return sys_mkdirat(AT_FDCWD, mode); }
 
 /* --- Rename and links (PLAN.md, w2e and w2f) ------------------------ */
@@ -510,6 +525,23 @@ uint64_t vfs_path2_in(uint64_t p)
 }
 
 static const char *path2(void) { return (const char *)ucopy_chunk(); }
+
+uint64_t sys_pivot_root(void)
+{
+    struct vnode *next, *put;
+    uint64_t r = vfs_lookup(NULL, path2(), true, &next);
+    if (r)
+        return r;
+    r = S_ISDIR(next->mode) ? vfs_lookup(NULL, path(), true, &put) : ERR(ENOTDIR);
+    if (!r) {
+        struct vnode *old = fscontext_root(cwd_fs());
+        r = S_ISDIR(put->mode) ? vfs_pivot(old, next, put) : ERR(ENOTDIR);
+        vnode_put(old);
+        vnode_put(put);
+    }
+    vnode_put(next);
+    return r;
+}
 
 /* The dispatcher checks flags before either path copy. */
 uint64_t sys_rename_flags(uint64_t flags)
@@ -1099,7 +1131,7 @@ bool vn_access_mode_ok(uint64_t mode) { return (mode & ~(uint64_t)(R_OK | W_OK |
  * anything but a device on a read-only mount (vfs.h, vnode_rdonly). */
 static bool read_only(struct vnode *v)
 {
-    if (S_ISCHR(v->mode))
+    if (S_ISCHR(v->mode) || S_ISFIFO(v->mode))
         return false;
     if (vnode_rdonly(v))
         return true;
@@ -1130,6 +1162,17 @@ struct fscontext *cwd_fs(void)
 }
 char *cwd_scratch(void) { return (char *)scratch(); }
 const char *cwd_path(void) { return path(); }
+/* Same ownership as a successful lookup, including for O_PATH. */
+uint64_t cwd_fd(uint64_t fd, struct vnode **out)
+{
+    struct file *f = get((uint32_t)fd);
+    if (f == NULL)
+        return ERR(EBADF);
+    *out = file_vnode_get(f);
+    file_put(f);
+    return *out == NULL ? ERR(ENOTDIR) : 0;
+}
+
 bool cwd_is_dir(struct vnode *v) { return S_ISDIR(v->mode); }
 
 /* readlinkat's use (files/vncall.c calls it): a link's target by its

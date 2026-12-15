@@ -2122,6 +2122,14 @@ establishes is taken as an axiom by everything that runs after it.
     release). console_write is called with a buffer of at least n
     bytes (files/consdev.c's kernel copy; tty.c's tty_out its own);
     printk, printk_nolock and the format's walk stay trusted C.
+  files/fifo.c owns attachment, open rendezvous, readiness and
+    release of tmpfs FIFOs under fifo_lock and the pipe lock as
+    specified in files/INVARIANTS.md. files/tmpfs.c supplies S_IFIFO
+    nodes through tmpfs_make. files/calls.c applies the umask and
+    accepts only S_IFIFO for mknodat and mknod. The FIFO adapter
+    uses pipe_alloc and pipe_free directly and shares the following
+    operations with anonymous pipes. user/t_chroot.c exercises both
+    ends, signals and frame recovery.
   files/pipe_alloc.c, the trusted making and freeing of a pipe whose
     operations are the emitted files/pipe.c (files/pipe2.lean: peek,
     commit, read, write, writeFault, release, readPoll, writePoll).
@@ -3189,10 +3197,12 @@ establishes is taken as an axiom by everything that runs after it.
     record on a refusal; vfs_umount calls mount_remove with the
     record the root's mnt names and the root its caller holds, then
     the filesystem's unmount and mount_free: the calls
-    files/mtabd.lean's test makes, in its order, read. Nothing else
-    writes a record's root or covered word after boot (mount_make,
-    files/vnode.c, writes the root mount's at boot and is called for
-    nothing else: read) or a vnode's mounted flag. The boot's judge
+    files/mtabd.lean's test makes, in its order, read. vfs_pivot
+    also moves covered references and mounted flags under mount_lock
+    and updates matching context slots as in files/INVARIANTS.md.
+    proc/proc.c copies a private context under proc_lock before
+    publication. files/calls.c pins the pivot arguments and cwd_fd
+    returns one vnode reference on success, none on error. The boot's judge
     is start.c's mount_selftest, with a filesystem of one directory
     of its own (its busy is one word's test, exact).
   files/vfs.c's vfs_path_of, name_in and listed_ino, getcwd's path
@@ -3233,7 +3243,7 @@ establishes is taken as an axiom by everything that runs after it.
     nonzero exactly for a pipe's end, FILE_STREAM and no vnode, a
     pair only pipe_create makes (file_for_vnode's file gains its
     vnode in file_open_vnode before any descriptor names it), and
-    for a record file, FILE_RECORD, whose write takes the same
+    for a FIFO or record file, whose write takes the same
     stage. The model draws zero or nonzero. file_write_stage(f, fr, k,
     n, &err) is file_write_chunk with the frame's bytes (frame_virt(fr),
     FRAME_SIZE, the caller's from its frame_alloc to its frame_free)

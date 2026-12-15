@@ -121,7 +121,8 @@ def chkSlot (pc : Nat) (ins : Instr) : Bool :=
   | some r => !(r.name == "slot") ||
       (((r == slotOf (.var "src") 0 || r == slotOf (.var "src") 1) && sSrc (rmap.φ pc)) ||
        ((r == slotOf (.var "nt") 0 || r == slotOf (.var "nt") 1) && sNt (rmap.φ pc)) ||
-       ((r == slotOf (.var "fc") 0 || r == slotOf (.var "fc") 1) && sFcL (rmap.φ pc)) ||
+       ((r == slotOf (.var "fc") 0 || r == slotOf (.var "fc") 1) && sFcL (rmap.φ pc) ||
+        (r == selected && decide (146 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 147))) ||
        ((r == slotOf (.var "fc") 0 || r == slotOf (.var "fc") 1) && sFcT (rmap.φ pc)))
 
 /-- An access to a umask is a store to a new context's, the copy's
@@ -198,24 +199,28 @@ theorem win_keep {W : Nat → Bool} {y : String} {pc : Nat} {ins : Instr}
 
 /-- An access to a vnode word: the local that names its context, the
 word's index and the pcs. -/
-theorem slot_site {pc : Nat} {ins : Instr} {r : Ref} (hins : progC[pc]? = some ins)
+theorem slot_site {pc : Nat} (c : Cpu) (hbnd : 146 ≤ rmap.φ pc → rmap.φ pc ≤ 147 → c.l "op" < 10) {ins : Instr} {r : Ref} (hins : progC[pc]? = some ins)
     (hrf : ins.ref? = some r) (hn : r.name = "slot") :
     ∃ j, j < 2 ∧
       ((r = slotOf (.var "src") j ∧ sSrc (rmap.φ pc) = true) ∨
        (r = slotOf (.var "nt") j ∧ sNt (rmap.φ pc) = true) ∨
-       (r = slotOf (.var "fc") j ∧ sFcL (rmap.φ pc) = true) ∨
+       (r.eval c = c.l "fc" * 2 + j ∧ sFcL (rmap.φ pc) = true) ∨
        (r = slotOf (.var "fc") j ∧ sFcT (rmap.φ pc) = true)) := by
   have h := (key' hins).2.2.2.2.1
   have hb : (r.name == "slot") = true := by simp [hn]
   simp only [chkSlot, hrf, hb, Bool.not_true, Bool.false_or, Bool.or_eq_true, Bool.and_eq_true,
     beq_iff_eq] at h
-  rcases h with ((⟨h1 | h1, h2⟩ | ⟨h1 | h1, h2⟩) | ⟨h1 | h1, h2⟩) | ⟨h1 | h1, h2⟩
+  rcases h with ((⟨h1 | h1, h2⟩ | ⟨h1 | h1, h2⟩) | (⟨h1 | h1, h2⟩ | ⟨h1, h2⟩)) | ⟨h1 | h1, h2⟩
   · exact ⟨0, by omega, Or.inl ⟨h1, h2⟩⟩
   · exact ⟨1, by omega, Or.inl ⟨h1, h2⟩⟩
   · exact ⟨0, by omega, Or.inr (Or.inl ⟨h1, h2⟩)⟩
   · exact ⟨1, by omega, Or.inr (Or.inl ⟨h1, h2⟩)⟩
-  · exact ⟨0, by omega, Or.inr (Or.inr (Or.inl ⟨h1, h2⟩))⟩
-  · exact ⟨1, by omega, Or.inr (Or.inr (Or.inl ⟨h1, h2⟩))⟩
+  · exact ⟨0, by omega, Or.inr (Or.inr (Or.inl ⟨by rw [h1]; rfl, h2⟩))⟩
+  · exact ⟨1, by omega, Or.inr (Or.inr (Or.inl ⟨by rw [h1]; rfl, h2⟩))⟩
+  · simp only [decide_eq_true_eq] at h2
+    have := hbnd h2.1 h2.2
+    exact ⟨c.l "op" - 8, by omega, Or.inr (Or.inr (Or.inl
+      ⟨by rw [h1]; rfl, by simp only [sFcL, decide_eq_true_eq]; omega⟩))⟩
   · exact ⟨0, by omega, Or.inr (Or.inr (Or.inr ⟨h1, h2⟩))⟩
   · exact ⟨1, by omega, Or.inr (Or.inr (Or.inr ⟨h1, h2⟩))⟩
 
@@ -385,7 +390,10 @@ theorem acc_slot {s : Sys n} (hr : Reach progC (init n) s) (k : Fin n) {ins : In
   obtain ⟨a, hI, -, hc⟩ := refines hr
   have hl := hI.loc k
   have hpc := abs_pc hc k
-  obtain ⟨j, hj, hsite⟩ := slot_site hins hrf hn
+  obtain ⟨j, hj, hsite⟩ := slot_site (s.cpu k) (by
+    intro lo hi
+    rw [refines_local' hc k "op" rfl]
+    exact hl.selectBound (by rw [hpc]; omega)) hins hrf hn
   rcases hsite with ⟨e, hp⟩ | ⟨e, hp⟩ | ⟨e, hp⟩ | ⟨e, hp⟩
   · simp only [sSrc, decide_eq_true_eq] at hp
     refine ⟨(s.cpu k).l "src", j, hj, by rw [e]; exact slotOf_eval _ _ _, Or.inl (Or.inl ⟨?_, ?_⟩)⟩
@@ -396,7 +404,7 @@ theorem acc_slot {s : Sys n} (hr : Reach progC (init n) s) (k : Fin n) {ins : In
     exact ⟨(s.cpu k).l "nt", j, hj, by rw [e]; exact slotOf_eval _ _ _,
       Or.inr (nt_sole hr k (by omega))⟩
   · simp only [sFcL, decide_eq_true_eq] at hp
-    refine ⟨(s.cpu k).l "fc", j, hj, by rw [e]; exact slotOf_eval _ _ _, Or.inl (Or.inl ⟨?_, ?_⟩)⟩
+    refine ⟨(s.cpu k).l "fc", j, hj, e, Or.inl (Or.inl ⟨?_, ?_⟩)⟩
     · simp only [inL, decide_eq_true_eq]; omega
     · rw [refines_local' hc k "l" rfl, refines_local' hc k "fc" rfl]
       rcases hp with hp | hp | hp | hp

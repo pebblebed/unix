@@ -86,6 +86,7 @@ _Static_assert(sizeof(struct kstat) == 144, "struct stat is 144 bytes on x86_64"
 #define S_IFIFO  0010000
 #define S_IFLNK  0120000
 #define S_IFSOCK 0140000
+#define S_ISFIFO(m) (((m) & S_IFMT) == S_IFIFO)
 #define S_ISDIR(m) (((m) & S_IFMT) == S_IFDIR)
 #define S_ISCHR(m) (((m) & S_IFMT) == S_IFCHR)
 #define S_ISREG(m) (((m) & S_IFMT) == S_IFREG)
@@ -144,6 +145,7 @@ struct kdirent {
  *   ERR(EEXIST) where the name is there and excl is true. The search
  *   and the making are one step against every other operation on
  *   the directory: two creates of one name make one file.
+ * `mkfifo`: as mkdir, creating a named pipe. Only tmpfs supplies it.
  * `mkdir(dir, name, len, mode, &out)`: a new directory; ERR(EEXIST).
  * `unlink(dir, name, len)`: the name, of a node that is not a
  *   directory, out of dir: 0; ERR(ENOENT) when it is not there. The
@@ -243,6 +245,7 @@ struct vnode_ops {
     bool nodev;
     uint64_t (*create)(struct vnode *dir, const char *name, uint64_t len, uint32_t mode, bool excl,
                        struct vnode **out);
+    uint64_t (*mkfifo)(struct vnode *, const char *, uint64_t, uint32_t, struct vnode **);
     uint64_t (*mkdir)(struct vnode *dir, const char *name, uint64_t len, uint32_t mode, struct vnode **out);
     uint64_t (*unlink)(struct vnode *dir, const char *name, uint64_t len);
     uint64_t (*rmdir)(struct vnode *dir, const char *name, uint64_t len);
@@ -498,7 +501,7 @@ uint64_t vfs_regfile_lseek(struct file *f, uint64_t off, uint64_t whence);
  * and syscall/ucopy.c, emitted). file_is_pipe: nonzero for a pipe's
  * end (FILE_STREAM and no vnode: only pipe_create makes such a file,
  * file_for_vnode's file gaining its vnode before any descriptor names
- * it), and for a record file (FILE_RECORD), whose writes take the
+ * it), a named FIFO or a record file (FILE_RECORD), which take the
  * same stage. file_write_stage: file_write_chunk over the bytes of the frame
  * fr, k <= PIPE_BUF, handed to the file's write as one piece, or
  * gathered for a gather_write file when n exceeds PIPE_BUF; the
@@ -609,6 +612,7 @@ uint64_t vfs_mount(const char *fs, const void *source, uint64_t source_len, stru
  * (fs_ops.busy; the reference kernel's rule for umount2 with no
  * flag). */
 uint64_t vfs_umount(struct vnode *root);
+uint64_t vfs_pivot(struct vnode *old, struct vnode *next, struct vnode *put);
 struct vnode *vfs_root(void);       /* the namespace's root, one reference */
 /* files/vnode.c, generated from files/vnode.lean: a mount of fs over
  * `at`, holding a reference to `at` and the filesystem's to its
