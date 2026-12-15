@@ -487,11 +487,11 @@ theorem last_put_alone (h : Reach prog (init n) s) (c : Fin n)
   have g2 := sum_ge s c tdB ((s.cpu c).l "mm")
   have hh : 1 ≤ tdA (s.cpu c) ((s.cpu c).l "mm") + tdB (s.cpu c) ((s.cpu c).l "mm") := by
     unfold tdA tdB
-    by_cases h9 : (s.cpu c).pc ≤ 264
-    · have hr : 255 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 264 := by omega
+    by_cases h9 : (s.cpu c).pc ≤ 256
+    · have hr : 255 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 256 := by omega
       simp only [eq_true hr, or_true, and_self, ↓reduceIte]
       omega
-    · have hr : 265 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 267 := by omega
+    · have hr : 257 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 267 := by omega
       simp only [eq_true hr, and_self, ↓reduceIte]
       omega
   omega
@@ -524,7 +524,7 @@ theorem space_in_hand (h : Reach prog (init n) s) (c : Fin n) {x : Nat} (hx : 1 
 /-- **The space is put once.** At the last put's space_put the space
 is one, it has its reference, no mm names it any more and no other
 hand has it. -/
-theorem space_put_once (h : Reach prog (init n) s) (c : Fin n) (hc : (s.cpu c).pc = 265) :
+theorem space_put_once (h : Reach prog (init n) s) (c : Fin n) (hc : (s.cpu c).pc = 257) :
     (s.cpu c).l "sp" ≠ 0 ∧ s.g "slive" ((s.cpu c).l "sp") = 1 ∧ mmOf s.g ((s.cpu c).l "sp") = 0 ∧
     sumR s heldS ((s.cpu c).l "sp") = 1 := by
   have hz := ((inv_reach h).loc c).spNZ hc
@@ -601,11 +601,11 @@ theorem exe_get_live (h : Reach prog (init n) s) (c : Fin n) (hc : (s.cpu c).pc 
   exact ⟨hz, he, by omega⟩
 
 /-- **mm_put's vnode_put is of a live vnode**: at each of
-`vnode_put(ex)`'s compare-and-swaps (258, 261), `ex` is non-NULL and
+`vnode_put(ex)`'s compare-and-swaps (260, 263), `ex` is non-NULL and
 its count is at least 1 (the reference taken off `mm->exe` is still
 counted). -/
 theorem exe_put_live (h : Reach prog (init n) s) (c : Fin n)
-    (hc : (s.cpu c).pc = 258 ∨ (s.cpu c).pc = 261) :
+    (hc : (s.cpu c).pc = 260 ∨ (s.cpu c).pc = 263) :
     (s.cpu c).l "ex" ≠ 0 ∧ 1 ≤ s.g "vcnt" ((s.cpu c).l "ex") := by
   have hi := inv_reach h
   have hz := (hi.loc c).exNZ (by omega)
@@ -617,18 +617,25 @@ theorem exe_put_live (h : Reach prog (init n) s) (c : Fin n)
   exact ⟨hz, by omega⟩
 
 /-- **The executable vnode is put once per mm freed**: at `mm_put`'s
-`vnode_put(ex)` (257..262), `mm->exe` is already NULL, `mm`'s count
+`vnode_put(ex)` (259..264), `mm->exe` is already NULL, `mm`'s count
 is zero, no group or hand names `mm`, and this CPU is the sole CPU
 tearing down `mm`. -/
 theorem exe_put_once (h : Reach prog (init n) s) (c : Fin n)
-    (hc : 257 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 262) :
+    (hc : 259 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 264) :
     s.g "mexe" ((s.cpu c).l "mm") = 0 ∧ s.g "refs" ((s.cpu c).l "mm") = 0 ∧
     s.g "mlive" ((s.cpu c).l "mm") = 1 ∧ grpOf s.g ((s.cpu c).l "mm") = 0 ∧
     sumR s heldM ((s.cpu c).l "mm") = 0 ∧ sumR s fillM ((s.cpu c).l "mm") = 0 ∧
     sumR s alM ((s.cpu c).l "mm") + sumR s tdA ((s.cpu c).l "mm") +
       sumR s tdB ((s.cpu c).l "mm") + sumR s ffM ((s.cpu c).l "mm") = 1 := by
   have hi := inv_reach h
-  have hz := (hi.glob c).putExZ (by unfold putAfterEx; omega)
+  have hz : s.g "mexe" ((s.cpu c).l "mm") = 0 := by
+    have hm := (hi.loc c).ptMm (by omega)
+    have hn := (hi.loc c).ptNZ (by omega)
+    have hx := (hi.mm ((s.cpu c).l "mm") (by omega)).exClean
+    have hg := sum_ge s c tdB ((s.cpu c).l "mm")
+    have hr : 257 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 267 := by omega
+    simp [tdB, hr.1, hr.2] at hg
+    omega
   have ha := last_put_alone h c (by omega)
   exact ⟨hz, ha⟩
 

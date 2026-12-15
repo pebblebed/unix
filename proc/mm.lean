@@ -27,10 +27,9 @@ of every reachable state, proc/mm_thm.lean has the theorems.
                   bookkeeping copied; the record freed again if no
                   space was to be had.
     mm_get(mm)    one more reference.
-    mm_put(mm)    one fewer; the put that finds one takes the
-                  executable vnode out of the record and puts it
-                  (vnode_put) if non-NULL, takes the space out and
-                  puts it, and frees the record.
+    mm_put(mm)    one fewer. The last detaches the executable and
+                  space, releases the space and mapping pins, puts
+                  the executable if present and frees the record.
 
 What the module calls and does not emit, each a contract, the file
 that implements it trusted (arch/x86_64/INVARIANTS.md,
@@ -39,9 +38,11 @@ with no space, its lock free, one reference; or none) and `mm_free`
 (the record given back; in the model its count is cleared too, a
 dead record reading zero where the C's memory is not read at all);
 `mm_account_copy` (the bookkeeping's words, source to copy: a label
-in the model, which has no such words); vm/space.h's `space_fork`
-(a new space with one reference, or none), `space_put` (the last
-reference: the space is gone) and, in the test, `space_create`. The
+in the model, which has no such words);  `mm_fork_space`
+(copy mapping pins and fork the space or fail), `mm_release_space`
+(put the space and drop mapping pins) and, in the test, vm's
+`space_create` and `space_put`. Mapping pins are external holders
+in this count model. The
 lock is the adaptive lock through its specification
 (concurrency/adaptive_spec.lean): `l` is the mm, by a ghost
 assignment.
@@ -251,7 +252,7 @@ def fork (acq rel : Stmt) : Stmt := .block (seqs [
   .ite (.eq (v "n") NONE) .ret .skip,
   lockOn "mm" acq,
   .load "sp" (spaceOf (v "mm")),
-  .call "ns = space_fork(sp)" (spaceBody "ns"),
+  .call "ns = mm_fork_space(n, mm, sp)" (spaceBody "ns"),
   .ite (.ne (v "ns") NONE)
     (seqs [.load "ex" (exeOf (v "mm")),
            .ite (.ne (v "ex") NONE)
@@ -267,16 +268,15 @@ def fork (acq rel : Stmt) : Stmt := .block (seqs [
 /-- `mm_get(mm)`: one more reference. -/
 def get : Stmt := .fetchAdd "_" (refsOf (v "mm")) (.lit 1)
 
-/-- `mm_put(mm)`: one fewer; the last takes the executable vnode out
-of the record and puts it if non-NULL, takes the space out and puts
-it, and frees the record. -/
+/-- `mm_put(mm)`: one fewer. The last puts the detached
+space and mappings before dropping the optional executable. -/
 def put : Stmt := .block (seqs [
   decr (refsOf (v "mm")),
   .ite (.ne (v "ov") (.lit 1)) .ret .skip,
   .xchg "ex" (exeOf (v "mm")) NONE,
-  .ite (.ne (v "ex") NONE) (vnodePut "ex") .skip,
   .xchg "sp" (spaceOf (v "mm")) NONE,
-  spacePut "sp",
+  .call "mm_release_space(mm, sp)" (.xchg "_" (sliveOf (v "sp")) (.lit 0)),
+  .ite (.ne (v "ex") NONE) (vnodePut "ex") .skip,
   freeBody "mm"])
 
 /-! ## The test: the callers -/
@@ -683,16 +683,16 @@ theorem prog_eq : prog =
       .jmp 268,   -- 253
       .jmp 255,   -- 254
       .xchg "ex" (Ref.at "mexe" (.var "mm")) (.sym "NULL" 0),   -- 255
-      .br (.ne (.var "ex") (.sym "NULL" 0)) 264,   -- 256
-      .load "ov" (Ref.at "vcnt" (.var "ex")),   -- 257
-      .cas "sn" (Ref.at "vcnt" (.var "ex")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 258
-      .br (.ne (.var "sn") (.var "ov")) 263,   -- 259
-      .assign "ov" (.var "sn"),   -- 260
-      .cas "sn" (Ref.at "vcnt" (.var "ex")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 261
-      .jmp 259,   -- 262
-      .jmp 264,   -- 263
-      .xchg "sp" (Ref.at "mspace" (.var "mm")) (.sym "NULL" 0),   -- 264
-      .xchg "_" (Ref.at "slive" (.var "sp")) (.lit 0),   -- 265
+      .xchg "sp" (Ref.at "mspace" (.var "mm")) (.sym "NULL" 0),   -- 256
+      .xchg "_" (Ref.at "slive" (.var "sp")) (.lit 0),   -- 257
+      .br (.ne (.var "ex") (.sym "NULL" 0)) 266,   -- 258
+      .load "ov" (Ref.at "vcnt" (.var "ex")),   -- 259
+      .cas "sn" (Ref.at "vcnt" (.var "ex")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 260
+      .br (.ne (.var "sn") (.var "ov")) 265,   -- 261
+      .assign "ov" (.var "sn"),   -- 262
+      .cas "sn" (Ref.at "vcnt" (.var "ex")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 263
+      .jmp 261,   -- 264
+      .jmp 266,   -- 265
       .xchg "_" (Ref.at "refs" (.var "mm")) (.lit 0),   -- 266
       .xchg "_" (Ref.at "mlive" (.var "mm")) (.lit 0),   -- 267
       .assign "pt" (.sym "NULL" 0),   -- 268

@@ -73,6 +73,8 @@ void syscall_glue(struct trap_frame *f);
  * preemption off: a thread that blocked or was preempted inside a
  * syscall may resume on a CPU holding another root, and the user
  * half it reaches must be its own. */
+uint64_t uaccess_file_in(void *dst, const void *src, uint64_t n);
+uint64_t uaccess_file_out(void *dst, const void *src, uint64_t n);
 uint64_t uaccess_copy_in(void *dst, const void *src, uint64_t n);
 
 /* The same the other way: n bytes from the kernel buffer src to the

@@ -219,7 +219,10 @@ the copy run on the machine of arch/x86_64/hal/uaccess.lean;
 kept pointers. A copy out goes on through the HAL's wrapper
 (`wrap_copy_out`): between one and UACCESS_COW_TRIES + 1 raw copies,
 each of the site's range and safe on the machine, the result the
-last one's. No trusted C calls uaccess_copy_in or
+last one's. The emitted file variants use the same program
+(same_file_program). A scoped attempt records the final residue
+and confines retry to space. Preparation and any outer retry
+enter proc unlocked. No trusted C calls uaccess_copy_in or
 uaccess_copy_out but the boot exercise's probes
 (arch/x86_64/boot/start.c). What the proofs do not cover, each a
 line or two of trusted C that hands a checked pointer on unchanged

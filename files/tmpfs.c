@@ -990,7 +990,23 @@ static const struct file_ops tmpfs_regfile_ops = {
     .release = tmpfs_file_release,
 };
 
+static uint64_t tmpfs_page_read(struct vnode *v, struct file *f, uint64_t off,
+                               struct frame *dst, struct page_info *info)
+{
+    uint8_t *buf = frame_virt(dst);
+    (void)f;
+    tmpfs_lock(v);
+    uint64_t n = tmpfs_read(v, off, buf, FRAME_SIZE);
+    tmpfs_unlock(v);
+    if (IS_ERR(n))
+        return n;
+    memset(buf + n, 0, FRAME_SIZE - n);
+    info->valid = n;
+    return 0;
+}
+
 static const struct vnode_ops tmpfs_vops = {
+    .page_read = tmpfs_page_read,
     .lookup = tmpfs_lookup, .getattr = tmpfs_getattr, .read = tmpfs_read, .readdir = tmpfs_readdir,
     .release = tmpfs_vnode_release, .create = tmpfs_create, .unlink = tmpfs_unlink, .write = tmpfs_write,
     .open = tmpfs_open, .lock = tmpfs_lock, .unlock = tmpfs_unlock, .setattr = tmpfs_setattr,

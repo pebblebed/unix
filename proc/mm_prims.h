@@ -8,7 +8,7 @@
 #include "proc/mm.h"
 
 /* A record nobody names: zeroed, so with no space and no
- * bookkeeping, its table of reservations beside it, its lock free,
+ * bookkeeping, its lock free,
  * one reference. NULL when memory is short, with nothing kept. */
 struct mm *mm_alloc(void);
 
@@ -18,6 +18,12 @@ struct mm *mm_alloc(void);
 void mm_free(struct mm *mm);
 
 /* The bookkeeping's words of mm into n: the break, the mmap area and
- * the reservations. The caller holds mm's lock, and n is a record
+ * the page count. The caller holds mm's lock, and n is a record
  * only the caller names. */
 void mm_account_copy(struct mm *n, const struct mm *mm);
+
+/* Under the source lock. On failure mm_free must drain n after
+ * unlocking. On success n owns a full copy of the mapping pins. */
+struct space *mm_fork_space(struct mm *n, struct mm *m, struct space *sp);
+/* Last put, outside all locks. Destroy sp before draining pins. */
+void mm_release_space(struct mm *m, struct space *sp);

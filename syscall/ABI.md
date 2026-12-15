@@ -403,90 +403,57 @@ bodies):
                        Cost: every event on any file wakes every
                        waiter, which scans its whole list, at most
                        EPOLL_WATCH_MAX probes
-    mmap           9   anonymous and private only (a file is EBADF
-                       until a memory object exists, item 9); the
-                       hint is ignored; W+X is EPERM (W^X is kept
-                       at the ABI); PROT_NONE reserves addresses
-                       without frames (a reservation, at most
-                       USER_RESERVE_MAX per group), bounded only by
-                       the user half's addresses (the area ends at
-                       the heap's ceiling); a mapping with a
-                       permission is given untouched, as Linux
-                       gives it: every page reads zero and takes a
-                       frame at its first write, none at the call
-                       (PLAN.md, m5; user/t_anon.c), a first read
-                       mapping one shared frame of zeros as Linux's
-                       does (m5b), so its size
-                       is bounded by the addresses too. One
-                       request for more writable pages than the
-                       machine has frames is ENOMEM unless it says
-                       MAP_NORESERVE, Linux's overcommit heuristic
-                       (its mode 0: above all of memory and swap;
-                       here above the frame table's count, so the
-                       two differ for a request between Linux's
-                       managed pages and the machine's); a
-                       read-only one maps at any size on both. A
-                       write that finds no frame kills the process
-                       with SIGKILL, which no handler takes, as
-                       Linux's OOM killer kills one (there the
-                       killer chooses its victim; here it is
-                       always the writer, and the last
-                       USER_FRAME_RESERVE frames are kept from
-                       such writes); the kernel's own write to
-                       such a page for a system call (a read into
-                       untouched memory) is EFAULT here with the
-                       process living, where Linux's would invoke
-                       the killer. Addresses
-                       are never reused. MAP_FIXED only where every
-                       page of the range is the caller's own,
-                       reserved or mapped by its mmap, and EINVAL
-                       otherwise (a hole a munmap left, past a
-                       reservation's end into one, anywhere else),
-                       where Linux maps over anything (PLAN.md,
-                       n1a's Q5); what is there is replaced, by a
-                       reservation or by untouched zero pages, the
-                       pages in one step to the group's other
-                       threads, as Linux's replace is (m5b;
-                       user/t_fixed.c)
-                       (ENOMEM leaves the range as it was). ENOMEM
-                       also
-                       when the frames for the range's page tables
-                       are not to be had: none is made then, and
-                       nothing is mapped (PLAN.md, m3; this kernel
-                       takes a mapping's page tables at the call,
-                       512 pages of memory a table, where Linux
-                       takes them at the touch: user/t_oom.c)
-    mprotect      10   every page of the range mapped or reserved
-                       (ENOMEM otherwise, nothing changed); a
-                       reserved page given a permission becomes
-                       an untouched zero page (no frame until its
-                       first write) and leaves its reservation,
-                       the rest staying reserved; a mapped page's
-                       permission changes with a flush when a
-                       right goes (none for a page not yet
-                       touched); W+X is EPERM where Linux allows
-                       it (W^X is kept at the ABI, the one
-                       deliberate divergence of this call);
-                       PROT_NONE on a mapped page keeps the frame
-                       and its contents behind a not-present word,
-                       a fault on it SEGV_ACCERR, and a later change
-                       gives them back (PLAN.md, decision 14);
-                       with too few frames for a reserved run's
-                       page tables, or a reserved run asked
-                       writable that is more pages than the
-                       machine has frames (mmap's rule; no
-                       MAP_NORESERVE is remembered for a
-                       reservation, and mapped read-only pages
-                       asked writable are not counted, where
-                       Linux charges both by the mapping),
-                       ENOMEM, the run reserved again with none
-                       kept and the pages before it changed, as
-                       on Linux.
-                       The check passes what is not mapped a
-                       missing page table's span at a step and a
-                       reservation at a step, so a range of any
-                       length never mapped is ENOMEM at once and
-                       takes no memory (user/t_range.c)
+    mmap           9   Anonymous memory or private regular files.
+                       The kernel ignores the hint and allocates down
+                       toward the heap ceiling. MAP_FIXED replaces only
+                       covered mmap space. A hole or an address outside
+                       that space gives EINVAL. The process can hold
+                       USER_VMA_MAX (65536) runs, including image, heap
+                       and stack. Splits that exceed the limit give
+                       ENOMEM. Adjacent equivalent runs merge.
+                       Select one sharing mode. Zero length or an
+                       unaligned file offset gives EINVAL. The rounded
+                       extent must fit below the signed offset limit
+                       (EOVERFLOW). A missing descriptor or O_PATH
+                       gives EBADF, write-only EACCES. File MAP_SHARED
+                       and files without a pager give ENODEV. W+X gives
+                       EPERM even where Linux allows it. PROT_NONE
+                       reserves addresses without making translations.
+                       MAP_PRIVATE supports initramfs, tmpfs and FUSE.
+                       The first access fetches a private page at the
+                       mapped offset, independent of the open position.
+                       A mapping survives close and unlink. Changes
+                       stay private. A partial last page reads zero
+                       after EOF. A page wholly beyond EOF or a failed
+                       read gives SIGBUS with BUS_ADRERR and the fault
+                       address. A hole gives SEGV_MAPERR and denied
+                       access SEGV_ACCERR. A kernel copy instead
+                       returns a short count or EFAULT. Fork shares
+                       resident frames copy-on-write and copies
+                       unfaulted records.
+                       Until V2.g4 and V2.g5, each touched private file
+                       page costs a private frame per process. There is
+                       no eviction under pressure or sharing of program
+                       text between independent processes. Touching
+                       more unique pages than RAM ends in OOM SIGKILL.
+                       A truncate affects future reads. It does not
+                       revoke resident copies or prevent an in-flight
+                       fill from installing bytes observed before the
+                       shrink.
+                       Anonymous pages start untouched. Reads use the
+                       shared zero frame and writes allocate private
+                       frames. Page tables for these runs are reserved
+                       up front. Writable requests larger than physical
+                       memory give ENOMEM unless MAP_NORESERVE is set.
+                       The faulting group takes SIGKILL on frame
+                       exhaustion. The last USER_FRAME_RESERVE frames
+                       are kept for kernel use.
+    mprotect      10   Require complete coverage or return ENOMEM.
+                       Keep bytes across PROT_NONE and respect W^X and
+                       fork sharing on later widening. Check allocation
+                       and overcommit before changing the range.
+                       Preserve MAP_NORESERVE. File pages stay absent
+                       until touched.
     munmap        11   whatever is mapped in the range, and the
                        reservations trimmed; 0 for a range with
                        nothing in it, as Linux. The cost is the
@@ -614,24 +581,13 @@ bodies):
                        Linux's SCHED_OTHER yield has no such
                        line to draw; a program that yields to
                        let a nicer process run will spin here
-    madvise       28   MADV_NORMAL, DONTNEED and FREE accepted;
-                       DONTNEED gives a mapped page's contents and
-                       its frame up, so it reads zero after with
-                       its permission kept and takes a frame again
-                       at its next write, as Linux's private
-                       anonymous pages (a page never written is
-                       passed over; the call needs no frame and
-                       is not ENOMEM for want of one); another
-                       thread of the group that touches the page
-                       meanwhile finds it as it was or zero, never
-                       unmapped (m5c); NORMAL and
-                       FREE do
-                       nothing; ENOMEM if a page of the range is
-                       neither mapped nor reserved, the advice still
-                       taken for the rest, as on Linux; EINVAL for
-                       any other advice. Its cost is munmap's:
-                       what is not mapped is passed a missing
-                       page table's span at a step
+    madvise       28   MADV_NORMAL and MADV_FREE do nothing.
+                       MADV_DONTNEED discards private file pages. The
+                       next access fetches current backing data.
+                       Anonymous pages return to zero. Permissions stay
+                       unchanged. Holes give ENOMEM after applying the
+                       advice to covered runs. Other advice gives
+                       EINVAL.
     nanosleep     35   rounded up to ticks of TICK_MS; EINTR when a
                        handler is run, noticed within two ticks;
                        restarted to its first deadline otherwise (a
@@ -1733,8 +1689,8 @@ tmpfs is mounted at boot (files/tmpfs.c: files in one directory,
 created, written, truncated and unlinked, their attributes set
 (times from the wall clock, a read's atime by relatime's rule as
 Linux's default mount, owner, group, mode, st_blocks the pages held);
-directories inside it, hard and symbolic links, rename; mmap
-of its files EBADF, as of every file); init starts with
+directories inside it, hard and symbolic links, rename and private
+file mappings). Init starts with
 argv {its path} and the environment the reference kernel gives its
 init, HOME=/ and TERM=linux; init's descriptors
 0, 1 and 2 are /dev/console, the console's terminal

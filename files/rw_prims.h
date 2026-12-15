@@ -50,7 +50,8 @@ void file_read_begin(struct file *f);
 void file_read_end(struct file *f);
 void file_write_begin(struct file *f, uint64_t n);
 uint64_t file_write_end(struct file *f, uint64_t n, uint64_t ret);
-uint64_t file_write_fault(struct file *f, uint64_t n);
+uint64_t file_retry(uint64_t used, uint64_t progress, uint64_t miss);
+uint64_t file_write_fault(struct file *f, uint64_t n, uint64_t done);
 uint64_t vfs_copy_in_chunk(uint64_t p, uint64_t n);
 
 /* The three emitted entry points (rw.c). Preconditions: f is a file

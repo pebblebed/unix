@@ -93,6 +93,7 @@ void syscall_init_cpu(void)
 void syscall_glue(struct trap_frame *f)
 {
     thread_self()->sys_nr = f->rax + 1;        /* the number, for a restart (proc/signal.c) */
+    thread_self()->io_progress = 0;
     thread_self()->sys_serial++;               /* which call: a frame read is one call's (files/netdev_glue.c) */
     bool reading = f->rax == SYS_read || f->rax == SYS_readv;
     f->rax = syscall_dispatch(f->rax, f->rdi, f->rsi, f->rdx, f->r10, f->r8, f->r9);
@@ -145,11 +146,19 @@ void user_fault(struct trap_frame *f)
                    f->vector == 0 || f->vector == 16 || f->vector == 19 ? SIGFPE :
                    f->vector == 17 ? SIGBUS : SIGSEGV;
     uint64_t answer = SPACE_FAULT_NO;
-    if (f->vector == VECTOR_PF && t->space != 0 && va < USER_TOP)
-        answer = space_fault(t->space, va & ~(uint64_t)(PAGE_SIZE - 1),
-                             ((f->error & PF_ERR_WRITE) ? SPACE_FAULT_WRITE : 0) |
-                             ((f->error & PF_ERR_FETCH) ? SPACE_FAULT_EXEC : 0));
-    if (answer == SPACE_FAULT_OK) {
+    if (f->vector == VECTOR_PF && t->space && va < USER_TOP) {
+        uint64_t page = va & ~(PAGE_SIZE - 1);
+        uint64_t kind = ((f->error & PF_ERR_WRITE) ? SPACE_FAULT_WRITE : 0) |
+                        ((f->error & PF_ERR_FETCH) ? SPACE_FAULT_EXEC : 0);
+        answer = space_fault(t->space, page, kind);
+        if (answer == SPACE_FAULT_ABSENT && t->proc)
+            answer = proc_fault(t->proc->mm, page, kind);
+        else if (answer == SPACE_FAULT_NO)
+            answer = SPACE_FAULT_DENIED;
+        if (answer == SPACE_FAULT_BUS)
+            sig = SIGBUS;
+    }
+    if (answer == SPACE_FAULT_OK || answer == SPACE_FAULT_INTERRUPTED) {
         intr_disable();                        /* the page is the thread's now (copy-on-write), or the
                                                   fault was stale: the instruction runs again */
         return;
@@ -167,7 +176,7 @@ void user_fault(struct trap_frame *f)
         thread_exit();
     }
     if (t->proc != NULL &&
-        proc_fault_signal(sig, f->vector == VECTOR_PF ? va : f->rip, f->error, f->vector, f)) {
+        proc_fault_signal(sig, f->vector == VECTOR_PF ? va : f->rip, f->error, f->vector, answer == SPACE_FAULT_DENIED, f)) {
         intr_disable();                        /* a handler takes it: back through the entry code */
         return;
     }
@@ -238,7 +247,8 @@ uint64_t uaccess_leave_retry(void)
 uint64_t uaccess_fault_in(void *dst, uint64_t n)
 {
     struct thread *t = thread_self();
-    return space_fault_in(t->space, (uintptr_t)dst, n, SPACE_FAULT_WRITE);
+    return t->proc ? proc_fault_in((uintptr_t)dst, n, SPACE_FAULT_WRITE) :
+                     space_fault_in(t->space, (uintptr_t)dst, n, SPACE_FAULT_WRITE, NULL) == SPACE_FAULT_OK;
 }
 
 /* A copy in that faulted may have met an untouched page (vm/space.h,
@@ -251,8 +261,32 @@ uint64_t uaccess_fault_in(void *dst, uint64_t n)
 uint64_t uaccess_fault_in_read(const void *src, uint64_t n)
 {
     struct thread *t = thread_self();
-    return space_fault_in(t->space, (uintptr_t)src, n, 0);
+    return t->proc ? proc_fault_in((uintptr_t)src, n, 0) :
+                     space_fault_in(t->space, (uintptr_t)src, n, 0, NULL) == SPACE_FAULT_OK;
 }
+
+uint64_t uaccess_file_leave(const void *p, uint64_t n, uint64_t left)
+{
+    struct copy_attempt *a = this_ccb()->current->copy_attempt;
+    if (a) {
+        a->addr = (uintptr_t)p;
+        a->len = left ? n : 0;
+    }
+    return uaccess_leave_retry();
+}
+
+/* Only an explicit file bracket permits space-only retry. */
+static uint64_t retry_copy(uintptr_t p, uint64_t n, uint64_t kind)
+{
+    struct thread *t = thread_self();
+    struct copy_attempt *a = t->copy_attempt;
+    if (!a)
+        return kind ? uaccess_fault_in((void *)p, n) : uaccess_fault_in_read((void *)p, n);
+    return space_fault_in(t->space, p, n, kind, NULL) == SPACE_FAULT_OK;
+}
+
+uint64_t uaccess_retry_in(const void *p, uint64_t n) { return retry_copy((uintptr_t)p, n, 0); }
+uint64_t uaccess_retry_out(void *p, uint64_t n) { return retry_copy((uintptr_t)p, n, SPACE_FAULT_WRITE); }
 
 /* The file calls' primitives are files/calls.c's; the copies they
  * make go through uaccess_copy_in and uaccess_copy_out above. */

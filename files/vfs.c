@@ -51,6 +51,7 @@
 #include "files/mtab_prims.h"
 #include "syscall/syscall.h"
 #include "threads/thread.h"
+#include "arch/x86_64/hal/uaccess_wrap_prims.h"
 #include "threads/thread_prims.h"
 #include "scheduler/ccb.h"
 #include "proc/proc.h"
@@ -822,7 +823,7 @@ uint64_t file_read_keep(struct file *f, uint64_t pend, uint64_t got, uint64_t le
     if ((f->flags & (FILE_RECORD | FILE_WHOLE)) != 0)
         return 0;
     if ((f->flags & FILE_STREAM) == 0)
-        f->pos -= left;
+        *file_pos_word(f) -= left;
     return got - left;
 }
 
@@ -863,8 +864,11 @@ uint64_t file_write_end(struct file *f, uint64_t n, uint64_t ret)
  * EFAULT where the bytes would have merged, else, once a slot is free,
  * an empty record and EFAULT), else EFAULT. An error: the call's when
  * nothing was written before. */
-uint64_t file_write_fault(struct file *f, uint64_t n)
+uint64_t file_write_fault(struct file *f, uint64_t n, uint64_t done)
 {
+    struct copy_attempt *a = me()->copy_attempt;
+    if (!done && a && a->retry && a->len)
+        return ERR(EFAULT); /* defer pipe effects until the final attempt */
     if (f->ops->write_fault != NULL) {
         uint64_t r = f->ops->write_fault(f, n);
         if (!IS_ERR(r))
@@ -880,10 +884,16 @@ uint64_t file_write_fault(struct file *f, uint64_t n)
  * chunk). */
 uint64_t file_getdents_keep(struct file *f, uint64_t pend, uint64_t got, uint64_t left)
 {
-    (void)f;
+    f->pos = me()->copy_attempt->cookie;
     if (pend != 0 || left == 0 || left > got)
         panic("file_getdents_keep: %lu of %lu bytes left, %lu before", left, got, pend);
     return 0;
+}
+
+void file_save_cookie(struct file *f)
+{
+    if (me()->copy_attempt)
+        me()->copy_attempt->cookie = f->pos;
 }
 
 /* getdents64's chunk: whole records, at most k bytes. Each chunk is a
@@ -899,6 +909,7 @@ uint64_t file_getdents_chunk(struct file *f, uint64_t k, uint64_t *end, uint64_t
         *err = ERR(ENOTDIR);
         return 0;
     }
+    file_save_cookie(f);
     uint64_t got = f->ops->readdir(f, chunk(), k);
     if (IS_ERR(got)) {
         *err = got;

@@ -113,16 +113,18 @@ def flag (x : String) : Stmt := .choose x (.lit 2)
 
 /-- The one shape of a copy in: `u` and `len` assigned, then the call
 with them. `kbuf` is the text of the kernel buffer. -/
-def copyIn (kbuf : String) (u len : Expr) : Stmt :=
+def copyIn (kbuf : String) (u len : Expr) (file : Bool := false) : Stmt :=
+  let fn := if file then "uaccess_file_in" else "uaccess_copy_in"
   .seq (.assign "u" u)
   (.seq (.assign "len" len)
-        (.call s!"left = uaccess_copy_in({kbuf}, (const void *)u, len)" (flag "left")))
+        (.call s!"left = {fn}({kbuf}, (const void *)u, len)" (flag "left")))
 
 /-- The one shape of a copy out. -/
-def copyOut (kbuf : String) (u len : Expr) : Stmt :=
+def copyOut (kbuf : String) (u len : Expr) (file : Bool := false) : Stmt :=
+  let fn := if file then "uaccess_file_out" else "uaccess_copy_out"
   .seq (.assign "u" u)
   (.seq (.assign "len" len)
-        (.call s!"left = uaccess_copy_out((void *)u, {kbuf}, len)" (flag "left")))
+        (.call s!"left = {fn}((void *)u, {kbuf}, len)" (flag "left")))
 
 /-- A body that moves `n` bytes at `p` through a buffer of `cap`
 bytes: more than `cap` is a panic, and nothing is copied. -/
@@ -136,9 +138,9 @@ def copyInScratch : Stmt :=
 def copyOutScratch : Stmt :=
   bounded scratchLen "panic_scratch_out" (copyOut "ucopy_scratch()" (.var "p") (.var "n"))
 def copyInChunk : Stmt :=
-  bounded chunkMax "panic_chunk_in" (copyIn "ucopy_chunk()" (.var "p") (.var "n"))
+  bounded chunkMax "panic_chunk_in" (copyIn "ucopy_chunk()" (.var "p") (.var "n") true)
 def copyOutChunk : Stmt :=
-  bounded chunkMax "panic_chunk_out" (copyOut "ucopy_chunk()" (.var "p") (.var "n"))
+  bounded chunkMax "panic_chunk_out" (copyOut "ucopy_chunk()" (.var "p") (.var "n") true)
 
 /-- getrandom's chunk: the bytes into the chunk buffer, then out. -/
 def randomFillCall : String := "random_fill_chunk(n)"
@@ -203,7 +205,7 @@ the bytes of the frame `fr` the write took for itself
 direct map, held by the calling thread alone until it gives it back). -/
 def stageMax : Expr := .sym "PIPE_BUF" 4096
 def copyInStage : Stmt :=
-  bounded stageMax "panic_stage_in" (copyIn "frame_virt(fr)" (.var "p") (.var "n"))
+  bounded stageMax "panic_stage_in" (copyIn "frame_virt(fr)" (.var "p") (.var "n") true)
 
 /-- Any 64-bit value. -/
 def anyWord (x : String) : Stmt := .choose x (.lit (2 ^ 64))
@@ -626,8 +628,8 @@ theorem calls_eq :
     bodies.map callTexts =
       [["left = uaccess_copy_in(ucopy_scratch(), (const void *)u, len)"],
        ["left = uaccess_copy_out((void *)u, ucopy_scratch(), len)"],
-       ["left = uaccess_copy_in(ucopy_chunk(), (const void *)u, len)"],
-       ["left = uaccess_copy_out((void *)u, ucopy_chunk(), len)"],
+       ["left = uaccess_file_in(ucopy_chunk(), (const void *)u, len)"],
+       ["left = uaccess_file_out((void *)u, ucopy_chunk(), len)"],
        ["random_fill_chunk(n)", "left = uaccess_copy_out((void *)u, ucopy_chunk(), len)"],
        ["left = uaccess_copy_in(w, (const void *)u, len)"],
        ["word = (uint32_t)st", "left = uaccess_copy_out((void *)u, &word, len)"],
@@ -639,7 +641,7 @@ theorem calls_eq :
 
 /-- The stage's one call: a copy in, of the one shape, into the frame. -/
 theorem calls_stage :
-    callTexts copyInStage = ["left = uaccess_copy_in(frame_virt(fr), (const void *)u, len)"] := by
+    callTexts copyInStage = ["left = uaccess_file_in(frame_virt(fr), (const void *)u, len)"] := by
   decide
 
 end Syscall.Ucopy

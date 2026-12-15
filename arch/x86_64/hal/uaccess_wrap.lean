@@ -98,7 +98,7 @@ def flag (x : String) : Stmt := .choose x (.lit 2)
 
 /-- A copy: the raw routine, and after a residue the fault-in and
 the raw routine again, at most UACCESS_COW_TRIES times more. -/
-def copyLoop (raw faultIn : String) : Stmt :=
+def copyLoop (raw faultIn : String) (leave : String := leaveCall) : Stmt :=
   .seq (.assign "t" (.lit 0))
   (.seq (.assign "more" (.lit 1))
   (.seq (.ghost (.assign "calls" (.lit 0)))
@@ -106,7 +106,7 @@ def copyLoop (raw faultIn : String) : Stmt :=
     (.seq (.prim "uaccess_enter")
     (.seq (.call raw (any "left"))
     (.seq (.ghost (.assign "calls" (.add (.var "calls") (.lit 1))))
-    (.seq (.call leaveCall (flag "again"))
+    (.seq (.call leave (flag "again"))
     (.ite (.or (.eq (.var "left") (.lit 0)) (.or (.eq (.var "t") tries) (.eq (.var "again") (.lit 0))))
        (.assign "more" (.lit 0))
        (.seq (.call faultIn (flag "ok"))
@@ -117,9 +117,19 @@ def copyLoop (raw faultIn : String) : Stmt :=
 def copyInBody : Stmt := copyLoop rawInCall faultInReadCall
 def copyOutBody : Stmt := copyLoop rawOutCall faultInCall
 
+/-- The file variants mark a final residue even when COW tries
+    run out. Their three primitive answers have the same domains. -/
+def fileInBody : Stmt := copyLoop rawInCall "ok = uaccess_retry_in(src, n)"
+  "again = uaccess_file_leave(src, n, left)"
+def fileOutBody : Stmt := copyLoop rawOutCall "ok = uaccess_retry_out(dst, n)"
+  "again = uaccess_file_leave(dst, n, left)"
+
 def test : Stmt := .«while» .tt (.seq copyInBody copyOutBody)
 
 def prog : List Instr := compile test 0
+
+theorem same_file_program :
+    compile (.«while» .tt (.seq fileInBody fileOutBody)) 0 = prog := by decide
 
 theorem prog_eq : prog =
     [

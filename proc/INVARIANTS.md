@@ -95,11 +95,8 @@ dispatcher's proof, which stores the word and then makes the thread
 ("The tid word before the child"); CLONE_CHILD_CLEARTID's word is
 checked by the dispatcher and kept, zeroed and futex-woken at the
 thread's exit. sys.c (item 12): the heap
-(brk) and the mmap area (anonymous, private; munmap, madvise,
-mprotect over space_protect, with the PROT_NONE reservations in a
-table of at most USER_RESERVE_MAX, bounded by the area's addresses
-down to the heap's ceiling, as a mapping with a permission now is
-(USER_MMAP_MAX is gone: PLAN.md, m5); MAP_FIXED only
+(brk) and the mmap area share one ordered table of at most
+USER_VMA_MAX records, including file mappings. MAP_FIXED only
 inside the mm's own reservations and mappings, so no address is
 handed out twice. Private anonymous memory takes a frame when it is
 first written, not when it is mapped (PLAN.md, m5): a page brk, mmap,
@@ -111,10 +108,8 @@ zero frame), and madvise's DONTNEED makes a written page one again,
 its frame given up, in one step to the group's other threads (vm's
 space_zero_run, PLAN.md, m5c), as MAP_FIXED's replace of mapped
 pages is (vm's space_remap_zero, PLAN.md, m5b); so these calls take
-the frames of a range's page
-tables, all or none (ENOMEM, the break unmoved for brk: PLAN.md, m3),
-and no other, and no call of them fails part way for want of a frame
-(m1's undo is gone with the eager frames). One request for more
+slab records and page table frames up front. A failed allocation
+leaves the mappings and break unchanged. One request for more
 writable pages than the machine has frames is ENOMEM without
 MAP_NORESERVE (the reference kernel's heuristic). A write that finds
 no frame ends the group with SIGKILL (arch/x86_64/hal/user.c, on
@@ -123,14 +118,10 @@ copy, EFAULT. sys_futex's wait, whose word the sleep queue reads
 where a fault cannot be answered, faults the word's page in for a
 read when the queue reports a fault and waits again, at most
 UACCESS_COW_TRIES times: a word in a page not yet touched reads
-zero, as on the reference kernel.) of a space's
-user half, under
-the lock of the space's mm (proc/mm.h, mm.c; class mm,
-concurrency/LOCKORDER: the counters,
-the table and each call's lookups and vm calls as one section, so
-the threads of every group on the space map one at a time: "One
-mm a space", below), the mm shared by clone with CLONE_VM, copied
-by fork and made fresh by exec; the
+zero, as on the reference kernel. The mm lock serializes edits and
+fork across all groups sharing the mm (see "One mm a space").
+CLONE_VM shares the mm, fork copies it and exec builds a new one.
+Other calls manage the
 thread's TLS base (arch_prctl, clone's CLONE_SETTLS), the word zeroed
 at its exit (set_tid_address), its signal mask (rt_sigprocmask); the
 group's signal table (rt_sigaction: copied by fork, shared by a
@@ -247,16 +238,36 @@ table's, dropped by the wait4 that collects it or at once when its
 parent is gone, an exiting last thread's own and a vfork parent's,
 "A group's record outlives every wake of it" below.)
 
-V2.g1 (PEB-1203). pager_model.lean proves ordered VMA edits,
-pin accounting and drop-and-recheck safety in a separate model
-(doc/pager-design.md). V2.g2 will connect it to mm and the fault
-paths. The reservation and locking guarantees below still describe
-the running kernel.
+Private mappings (V2.g2, PEB-1204). Each mm owns sorted disjoint page
+intervals. A split advances the right file offset, preserves the
+absolute clipping end and pins the vnode and optional FUSE file again.
+A merge requires contiguous backing offsets, matching permissions,
+flags, clipping end and handle. A detached node carries its pins until
+drained after unlocking. The eager loader seeds image and stack records
+before publication.
+
+Only a missing translation sends a fault to proc_fault. The first mm
+section checks rights, probes space again and pins a value snapshot.
+Allocation and page_read run unlocked. The second section validates all
+semantic fields and an empty PTE before accepting either bytes or an
+error. Rival fills and stale results restart. The backing size is
+sampled by the read alone. An unrelated edit cannot invalidate the
+snapshot. Repeated edits can starve an attempt.
+
+Fork copies and pins the list before sharing translations. Failure
+drains the unpublished prefix after releasing the parent lock. Last put
+detaches the executable and space, evicts the space, drains mapping
+pins and then puts the independent executable reference. The mm model
+counts mapping pins as external holders. pager_model.lean proves the
+separate vnode ledger and publication protocol. vma.lean and pager.lean
+supply the emitted cursor and fill decisions in mm.c. List
+manipulation, allocation, the correspondence of C fields to model
+values and filesystem reads remain trusted.
 
 One mm a space (PLAN.md, m6). The address space as clone shares
 it is the mm (proc/mm.h): the space, one lock (class mm) and the
 bookkeeping of the user half (the break, the mmap area's next
-address, the reservations). Every group on a space has the same mm
+address, the mapping list). Every group on a space has the same mm
 and no space with a group has two: clone with CLONE_VM, with or
 without CLONE_THREAD, shares the caller's; clone without it takes
 a copy made in one section of the caller's mm lock (mm_fork: the
@@ -419,8 +430,7 @@ Relies on, of the trusted callers, each read against the C
     the last put's vnode_put may reach a filesystem's release
     (e.g. tmpfs_vnode_release under tf->lock) without violating
     concurrency/LOCKORDER.
-  proc/sys.c, mm_lock, mm_unlock and proc_mm_noaccess; signal.c's
-    one call of the last. The mm whose lock is taken is p->mm read
+  proc/sys.c, mm_lock, mm_unlock and fault handling. The mm is p->mm
     by a thread of p in the same call, and the lock is released
     before the call returns: no thread leaves the kernel, exits or
     execs holding it.
@@ -438,8 +448,8 @@ Relies on, of the trusted callers, each read against the C
     nobody else can reach; mm_account_copy writes only the copy.
   vm/'s space_put (emitted) and space_fork: a reference put is
     gone, and the last destroys the space; space_fork gives a
-    space with one reference or NULL. vm/space.lean is not edited
-    and nothing of its page tables is in this model.
+    space with one reference or NULL. This model abstracts away
+    page tables. Mapping pins count as external references.
 Not in the model: why a thread leaves when another of its group
 execs (the kick, and the test at the return to ring 3); a thread
 of the model exits when it chooses to, and the theorems are of

@@ -147,13 +147,6 @@ struct sigact {
     uint64_t mask;
 };
 
-/* Is addr a page of p's that exists without access (proc/sys.c): a
- * reservation, or a page kept by mprotect's PROT_NONE (the fault's
- * error code says not present for both)? Such a fault is SEGV_ACCERR,
- * as on Linux; on a hole SEGV_MAPERR. Takes the lock of p's mm;
- * thread context, a thread of p. */
-bool proc_mm_noaccess(struct proc *p, uint64_t addr);
-
 /* A clock's time in nanoseconds (proc/sys.c): CLOCK_REALTIME, the
  * epoch's seconds plus the boot CPU's ticks; CLOCK_MONOTONIC and
  * CLOCK_BOOTTIME, the ticks alone; each at tick resolution T and
@@ -187,7 +180,7 @@ void signal_wait_mask(uint64_t mask);
  * handles sig and the thread does not block it, with f rewritten to
  * enter the handler; false when the caller should end the group
  * (proc_fault_exit). Thread context, interrupts on. */
-bool proc_fault_signal(uint64_t sig, uint64_t addr, uint64_t error, uint64_t trapno, struct trap_frame *f);
+bool proc_fault_signal(uint64_t sig, uint64_t addr, uint64_t error, uint64_t trapno, bool denied, struct trap_frame *f);
 
 /* The current thread has something to act on before it sleeps on: a
  * signal it does not block, or its group leaving. What an

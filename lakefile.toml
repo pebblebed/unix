@@ -666,6 +666,8 @@ srcDir = "."
 roots = [
   "proc.mm_calls",
   "proc.pager_model",
+  "proc.vma",
+  "proc.pager",
   "proc.mm_calls_c",
   "proc.mm_calls_lend",
   "proc.mm_calls_two",

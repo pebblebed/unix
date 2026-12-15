@@ -1,6 +1,7 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import arch.x86_64.hal.uaccess
 import vm.cow_thm
+import arch.x86_64.hal.uaccess_wrap
 
 /-!
 # arch/x86_64/hal/uaccess_retry.lean
@@ -149,5 +150,32 @@ theorem retry_whole {E : Env} {n src dst k : Nat} {m0 : Nat → Nat} {m m' : Mac
 #guard_msgs in #print axioms writable_window
 /-- info: 'Arch.UaccessRetry.retry_whole' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms retry_whole
+
+/-- An attempt includes the whole bracket, through call_end. The
+    progress count includes earlier vectors. -/
+def again (used kept committed left : Nat) (locked : Bool) : Bool :=
+  decide (used < 2 ∧ kept + committed = 0 ∧ 0 < left ∧ locked = false)
+
+theorem retry_boundary {u k c l : Nat} {held : Bool}
+    (h : again u k c l held) :
+    u + 1 ≤ 2 ∧ k = 0 ∧ c = 0 ∧ held = false ∧ 0 < l := by
+  simp [again] at h
+  exact ⟨by omega, by omega, by omega, h.2.2.2, h.2.2.1⟩
+
+open Arch.UaccessWrap in
+theorem attempt_bound {n : Nat} {s : Sys n} (h : Reach prog (init n) s)
+    (c : Fin n) {u : Nat} (hu : u ≤ 2) :
+    ((s.cpu c).pc = siteDone ∨ (s.cpu c).pc = siteInDone →
+      (u + 1) * (s.cpu c).l "calls" ≤ 15) ∧
+    ((s.cpu c).pc = siteFaultIn ∨ (s.cpu c).pc = siteFaultInRead →
+      (s.cpu c).l "left" ≠ 0) := by
+  constructor
+  · intro hp
+    have hb := (raw_calls_bounded n h c).2
+    have hi := (raw_in_calls_bounded n h c).2
+    exact Nat.mul_le_mul (show u + 1 ≤ 3 by omega) (show (s.cpu c).l "calls" ≤ 5 by omega)
+  · rintro (hp|hp)
+    · exact (fault_in_asked n h c hp).1
+    · exact (fault_in_read_asked n h c hp).1
 
 end Arch.UaccessRetry

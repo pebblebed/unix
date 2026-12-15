@@ -3401,6 +3401,19 @@ establishes is taken as an axiom by everything that runs after it.
     The thread count is 64-bit in the C and a natural number in the
     model; it is at least one when counted out, the caller being a
     thread of the group.
+  Private paging (PEB-1204). Trusted C in proc/sys.c and
+    mm_alloc.c maintains VMA ordering, offsets, ownership and lock
+    scope. vm/space.c tests the whole leaf under space before
+    publishing a private frame. HAL user.c captures CR2 before
+    unmasking and passes the denial reason to signal.c. Only an
+    absent leaf can enter proc_fault. concurrency/lockorder.c checks
+    the adaptive and core sets at pager entry. The file variants
+    of uaccess_wrap.c record residue at leave and restrict retry
+    to space during a copy_attempt. files/calls.c and vfs.c supply
+    preparation, rollback and lock boundaries. initramfs.c,
+    tmpfs.c and fuse_vnops.c supply bytes into an exclusive frame
+    and clear the suffix. No new hardware assumption.
+
   proc/mm.c's primitives and callers: proc/mm_alloc.c and
     proc/mm_prims.h (NEW 2026-11-25, PLAN.md, p7; extended for
     struct mm::exe, `[PEB-1121]`), trusted C with no
@@ -3408,27 +3421,28 @@ establishes is taken as an axiom by everything that runs after it.
     record of a space, its optional executable image vnode (`exe`),
     one adaptive lock (class mm) and the user
     half's bookkeeping (the break, the mmap area's next address and
-    count, the table of reservations, a kmalloc of its own). Its
+    count and the slab-backed mapping list). Its
     four functions, mm_new, mm_fork, mm_get and mm_put, are
     proc/mm.c, emitted from proc/mm.lean and proved
     (proc/mm_thm.lean, proc/mm_c.lean; proc/INVARIANTS.md, "The
     mm's count", has the theorems). Trusted, each a contract of
-    that model: mm_alloc (kmalloc of the record and of its table,
+    that model: mm_alloc (kmalloc of the record,
     zeroed, the lock's initialiser, then the count 1 by a
     sequentially consistent store, the model's exchange: a record
     nobody names, with no space and no exe, one reference; NULL with
-    nothing kept); mm_free (kfree of the two: called by the emitted
+    nothing kept). mm_free drains any partial list and frees the
+    record. It is called by
     mm_put at the count's zero after the exe and space are put, and
     by the emitted mm_fork on a copy nobody else was shown; the model
     also clears the count there, a dead record reading zero where the
-    C's memory is not read); mm_account_copy (six plain stores and a
-    memcpy into the copy, under the source's lock, which the
-    emitted mm_fork holds: `fork_excludes_call`); and, called from
-    the emitted text, vm/'s space_fork (trusted, "vm/space.c"
-    above), space_put (emitted, vm/space_switch.c), and files/'s
+    C's memory is not read. mm_account_copy stores four fields
+    under the source lock held by mm_fork (`fork_excludes_call`).
+    mm_fork_space pins the copy before calling space_fork.
+    mm_release_space calls space_put before dropping pins.
+    The emitted code also calls files/'s
     vnode_get and vnode_put (emitted, files/vnode.c; vnode_get is
     lock-free and called under mm->lock in mm_fork; vnode_put is
-    called in mm_put with no lock held, at all five mm_put call
+    called in mm_put with no lock held, at all mm_put call
     sites with interrupts and preemption on). The callers
     stay trusted as they were: proc/proc.c's do_clone (mm_get with
     CLONE_VM, mm_fork without, for a new group; a thread of the
@@ -3457,8 +3471,8 @@ establishes is taken as an axiom by everything that runs after it.
     nothing else takes a reference to a space but a bare thread's
     maker (boot/start.c's selftest spaces, which have no group and
     make no memory call); (2) every memory call of proc/sys.c
-    (sys_brk, sys_mmap and mmap_fixed, sys_munmap, sys_mprotect,
-    sys_madvise, proc_mm_noaccess) takes its group's mm's lock
+    (sys_brk, sys_mmap, sys_munmap, sys_mprotect and sys_madvise)
+    takes its group's mm's lock
     before its first lookup of the space or of the bookkeeping and
     releases it after its last vm call, and reads and writes the
     bookkeeping only so. What was (3) and (4) here until p7, that

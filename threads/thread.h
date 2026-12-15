@@ -214,6 +214,8 @@ struct thread {
                                             (concurrency/lockorder.c); last, where no offset moves.
                                             The thread's own */
     uint64_t lock_entries;
+    struct copy_attempt *copy_attempt; /* scoped by files/calls.c */
+    uint64_t io_progress;             /* earlier vectors of this syscall */
 };
 
 /* The exec buffer: the path and the packed argument and environment

@@ -18,6 +18,11 @@
  *   is made (files/vfs.c) and every later store to f->flags keeps it
  *   (F_SETFL's file_set_status_flags, fcntl_prims.h, writes O_APPEND
  *   and O_NONBLOCK only), so the two agree. Neither touches a count.
+ * file_prepare_lock faults the buffer in before file_pos_lock
+ *   for positioned files and pipes. The preparation is advisory.
+ * file_transfer runs the emitted read, write or getdents loop.
+ *   On a retry it releases the position and data locks before
+ *   faulting, then takes them again. The caller retains its pin.
  * file_is_path(f): (f->flags & O_PATH) != 0, the file was opened
  *   O_PATH (a bit set when the file is made and never stored again);
  *   reads a file the caller holds and touches no count.
@@ -52,6 +57,8 @@ bool file_is_path(struct file *f);
 bool file_readable(struct file *f);
 bool file_writable(struct file *f);
 bool file_has_readdir(struct file *f);
+void file_prepare_lock(struct file *f, uint64_t p, uint64_t n, bool wr);
+uint64_t file_transfer(struct file *f, uint64_t p, uint64_t n, unsigned op);
 void file_pos_lock(struct file *f);
 void file_pos_unlock(struct file *f);
 bool file_has_lseek(struct file *f);

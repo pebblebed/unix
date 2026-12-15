@@ -190,7 +190,12 @@ struct kdirent {
  * first, then vnode_ops.fsync, then success for a memory filesystem
  * with neither. */
 struct kattr;
+struct frame;
+struct page_info { uint64_t valid; };
+
 struct vnode_ops {
+    uint64_t (*page_read)(struct vnode *, struct file *, uint64_t, struct frame *, struct page_info *);
+    bool page_handle; /* retain this open description for page_read */
     uint64_t (*lookup)(struct vnode *dir, const char *name, uint64_t len, struct vnode **out);
     uint64_t (*getattr)(struct vnode *v, struct kstat *st);
     uint64_t (*read)(struct vnode *v, uint64_t off, void *buf, uint64_t n);
@@ -471,6 +476,7 @@ struct frame;
 uint64_t file_is_pipe(struct file *f);
 /* All regular file operations use this offset for reads and writes.
  * The thread's own offset for positioned I/O, else &f->pos under pos_lock. */
+void file_save_cookie(struct file *f);
 uint64_t *file_pos_word(struct file *f);
 uint64_t file_write_stage(struct file *f, struct frame *fr, uint64_t k, uint64_t n, uint64_t *err);
 uint64_t vfs_copy_in_stage(struct frame *fr, uint64_t p, uint64_t n);

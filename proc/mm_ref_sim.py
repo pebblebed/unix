@@ -324,6 +324,29 @@ def step(prog, g, c, rng, evs, weights):
     op, l, pc = ins[0], c["l"], c["pc"]
     nxt = pc + 1
     G = lambda k: g.get(k, 0)
+    # Shadow the trusted mm_alloc helpers. Pins are external holders
+    # in the count proof. Give a memory call two file records (one
+    # with a handle) or unmap them, and vary the failed fork prefix
+    # without changing the instruction stream's random choices.
+    if pc in (CALL, 212, 224, 257):
+        m = l["n" if pc in (212, 224) else "mm"]
+        pins = G(("pins", m))
+        if pc == CALL:
+            newpins = 0 if pins else 2
+        elif pc == 212:
+            if pins:
+                raise Bad("new mm already owns mapping pins")
+            newpins = G(("pins", l["mm"]))
+            if not l["ns"] and newpins:
+                newpins = evs.get("failed prefix", 0) % (newpins + 1)
+                evs["failed prefix"] = evs.get("failed prefix", 0) + 1
+        else:
+            if pc == 224 and G(("owner", l["l"])) == l["self"]:
+                raise Bad("failed fork draining under the source lock")
+            newpins = 0
+        for key, count in (("vnode", int), ("handle", bool)):
+            g[key, 0] = G((key, 0)) + count(newpins) - count(pins)
+        g["pins", m] = newpins
     if op == ".br":
         if not cond(ins[1], c):
             nxt = ins[2]
@@ -360,6 +383,8 @@ def step(prog, g, c, rng, evs, weights):
         if k[0] == "mexe" and new != 0 and G(k) != 0:
             raise Bad(f"vnode: pc {pc}: an exe stored into mm {k[1]}, which has one")
         if k[0] == "mlive" and new == 0:
+            if G(("pins", k[1])):
+                raise Bad("mm freed with live mapping pins")
             if k[1] == 0 or G(k) != 1:
                 raise Bad(f"alloc: pc {pc}: the free of mm {k[1]}, which is not allocated")
             evs["mm freed"] = evs.get("mm freed", 0) + 1
@@ -411,7 +436,7 @@ ACQ = (72, 196)         # each acquire's first instruction (adaptive_outlive.lea
 REL = (81, 221)         # each release
 CALL, COPY = 80, 219    # a memory call's section; mm_fork's copy of the bookkeeping
 EXEGET = 215            # mm_fork's vnode_get(ex)
-EXEPUTS = (258, 261)    # mm_put's vnode_put(ex) CAS sites
+EXEPUTS = (260, 263)    # mm_put's vnode_put(ex) CAS sites
 EARLYPUTS = (40, 43, 118, 121)  # newImage's early-failure vnode_put(E) CAS sites
 EVENTS = (("init", (57, 58)), ("memory call", (80, 81)), ("exec's switch", (132, 133)),
           ("exec took the mark", (126, 127)), ("exec found the mark", (126, 134)),
@@ -458,7 +483,8 @@ def run(prog, seed, ncpu, steps, evs):
         check(g, cpus)
     else:
         raise Bad("end: the threads do not end")
-    left = [k for k, val in g.items() if val != 0 and k[0] in ("mlive", "slive", "gmm", "refs", "gnt", "mspace", "mexe")]
+    left = [k for k, val in g.items() if val != 0 and k[0] in ("mlive", "slive", "gmm", "refs", "gnt", "mspace", "mexe",
+                                                    "pins", "vnode", "handle")]
     if left:
         raise Bad(f"end: every thread is out and these are left: {sorted(left)}")
     for x in range(1, NV + 1):
@@ -482,7 +508,7 @@ MUTANTS = {
     "nosole": lambda p: setins(p, 128, [".jmp", 131]),
     "uncounted": lambda p: setins(p, 177, NOP),
     "freeany": lambda p: setins(p, 252, [".jmp", 255]),
-    "keepspace": lambda p: setins(p, 265, NOP),
+    "keepspace": lambda p: setins(p, 257, NOP),
     "nospace": lambda p: setins(p, 31, NOP),
     "forklock": lambda p: setins(setins(p, 199, [".assign", "old", [".lit", 0]]), 221, NOP),
     "forkleak": lambda p: setins(p, 222, [".jmp", 227]),
@@ -490,7 +516,7 @@ MUTANTS = {
     "nomark": lambda p: setins(p, 125, [".assign", "ok", [".lit", 0]]),
     "keepmark": lambda p: setins(p, 131, NOP),
     "noexefork": lambda p: setins(p, 215, NOP),
-    "noexeput": lambda p: setins(p, 256, [".jmp", 264]),
+    "noexeput": lambda p: setins(p, 258, [".jmp", 266]),
     "noexeearly": lambda p: setins(p, 116, [".jmp", 124]),
     "doubleexeput": lambda p: setins(p, 116, [".br", [".ne", [".var", "E"], [".sym", "NULL", 0]], 124]),
     "keepexe": lambda p: setins(p, 255, [".assign", "ex", [".sym", "NULL", 0]]),
@@ -532,7 +558,7 @@ def main():
             "clone failed", "clone failed, no record", "group made", "group entered", "exec took the mark",
             "exec found the mark", "exec's switch", "exec waited", "exit, not last", "last exit",
             "ext get", "ext put", "exe fork get", "exe put", "early exe put",
-            "put, not last", "last put", "space put", "mm freed", "ended clean"]
+            "put, not last", "last put", "space put", "mm freed", "failed prefix", "ended clean"]
     missing = [k for k in need if not evs.get(k)]
     if missing:
         print("mm_ref_sim: never happened:", missing, evs)

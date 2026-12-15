@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Lang
+import model.Seq
 import model.Sem
 import model.TSO
 import model.Tactics
@@ -262,7 +263,7 @@ copy faults (files/pipe2.lean, `writeFault`: EFAULT, with an empty
 record when the bytes would have taken a new one; EPIPE with no
 reader; EAGAIN or a wait for a slot); any other file EFAULT. The
 result is the call's error when nothing was written before. -/
-def writeFaultCall : String := "ret = file_write_fault(f, n - i)"
+def writeFaultCall : String := "ret = file_write_fault(f, n - i, i)"
 def takeCall : String := "fr = frame_alloc(FRAME_OWNER_STAGE)"
 def freeCall : String := "frame_free(fr)"
 def stageCopyCall : String := "left = vfs_copy_in_stage(fr, p + i, k)"
@@ -734,5 +735,25 @@ theorem calls_eq :
                            stageWriteCall, copyInCall, writeFaultCall, writeChunkCall, freeCall,
                            writeEndCall] := by
   decide
+
+/-- The outer retry guard. The caller has already closed the
+    current bracket. Progress includes all earlier vectors. -/
+def retryGuard : Stmt :=
+  .ite (.and (.lt (.var "used") (.sym "UACCESS_PREFAULT_RETRIES" 2))
+    (.and (.eq (.var "progress") (.lit 0))
+          (.ne (.var "miss") (.lit 0))))
+    (.assign "retry" (.lit 1)) (.assign "retry" (.lit 0))
+
+def retryProg : List Instr := compile retryGuard 0
+
+open Model.Seq in
+theorem retry_guard (id : Nat) (l : Loc) :
+    Tr (fun _ _ => none) id retryGuard.size (fun _ x => x = l) retryGuard
+      (fun _ x => x "retry" ≠ 0 ↔
+        l "used" + 1 ≤ 2 ∧ l "progress" = 0 ∧ l "miss" ≠ 0) :=
+  Tr.wp (fun _ _ h => by
+    subst h
+    simp [retryGuard, wp, Cond.eval, Expr.eval]
+    grind)
 
 end Files.RW

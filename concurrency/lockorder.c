@@ -477,6 +477,15 @@ static void none_held(const char *where, void *caller)
               caller);
 }
 
+void lockorder_pager(void)
+{
+    none_held("enters pager", __builtin_return_address(0));
+    bool was = intr_disable();
+    if (core_mine()->n)
+        panic("pager holding core %s", core_first_held());
+    intr_set(was);
+}
+
 void __wrap_thread_exit(void)
 {
     none_held("exits", __builtin_return_address(0));

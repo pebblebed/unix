@@ -16,6 +16,8 @@
 
 uint64_t uaccess_copy_in(void *dst, const void *src, uint64_t n);
 uint64_t uaccess_copy_out(void *dst, const void *src, uint64_t n);
+uint64_t uaccess_file_in(void *dst, const void *src, uint64_t n);
+uint64_t uaccess_file_out(void *dst, const void *src, uint64_t n);
 
 uint64_t uaccess_copy_in(void *dst, const void *src, uint64_t n)
 {
@@ -61,6 +63,60 @@ uint64_t uaccess_copy_out(void *dst, const void *src, uint64_t n)
             more = 0;
         } else {
             ok = uaccess_fault_in(dst, n);
+            if (ok == 0) {
+                more = 0;
+            } else {
+                t = t + 1;
+            }
+        }
+    }
+    return left;
+}
+
+uint64_t uaccess_file_in(void *dst, const void *src, uint64_t n)
+{
+    uint64_t left;
+    uint64_t again;
+    uint64_t ok;
+    uint64_t t;
+    uint64_t more;
+    t = 0;
+    more = 1;
+    while (more == 1) {
+        uaccess_enter();
+        left = uaccess_copy_in_raw(dst, src, n);
+        again = uaccess_file_leave(src, n, left);
+        if (left == 0 || t == UACCESS_COW_TRIES || again == 0) {
+            more = 0;
+        } else {
+            ok = uaccess_retry_in(src, n);
+            if (ok == 0) {
+                more = 0;
+            } else {
+                t = t + 1;
+            }
+        }
+    }
+    return left;
+}
+
+uint64_t uaccess_file_out(void *dst, const void *src, uint64_t n)
+{
+    uint64_t left;
+    uint64_t again;
+    uint64_t ok;
+    uint64_t t;
+    uint64_t more;
+    t = 0;
+    more = 1;
+    while (more == 1) {
+        uaccess_enter();
+        left = uaccess_copy_out_raw(dst, src, n);
+        again = uaccess_file_leave(dst, n, left);
+        if (left == 0 || t == UACCESS_COW_TRIES || again == 0) {
+            more = 0;
+        } else {
+            ok = uaccess_retry_out(dst, n);
             if (ok == 0) {
                 more = 0;
             } else {

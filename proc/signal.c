@@ -234,7 +234,7 @@ void proc_return_to_user(struct trap_frame *f)
     syscall_no_handler(t, f);                        /* a call left wanting a restart gets one */
 }
 
-bool proc_fault_signal(uint64_t sig, uint64_t addr, uint64_t error, uint64_t trapno, struct trap_frame *f)
+bool proc_fault_signal(uint64_t sig, uint64_t addr, uint64_t error, uint64_t trapno, bool denied, struct trap_frame *f)
 {
     struct thread *t = me();
     struct proc *p = t->proc;
@@ -245,7 +245,8 @@ bool proc_fault_signal(uint64_t sig, uint64_t addr, uint64_t error, uint64_t tra
     adaptive_release(&proc_lock);
     if (!handled)
         return false;                                /* the caller ends the group with it */
-    int32_t code = sig == SIGSEGV ? ((error & 1) || proc_mm_noaccess(p, addr) ? SEGV_ACCERR : SEGV_MAPERR) : 0;
+    int32_t code = sig == SIGSEGV ? (denied ? SEGV_ACCERR : SEGV_MAPERR) :
+                   sig == SIGBUS && trapno == 14 ? BUS_ADRERR : 0;
     return enter_handler(t, f, sig, &a, code, 0, addr, error, trapno);
 }
 

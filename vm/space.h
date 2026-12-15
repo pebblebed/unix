@@ -213,7 +213,7 @@ _Bool space_map_zero(struct space *S, uintptr_t va, uint64_t n, uint64_t prot);
  * old translation flushed from S's set first), or the entry already
  * allows the access (a stale pair, which a fault drops; another
  * thread's fault resolved first: vm/INVARIANTS.md, "Copy-on-write").
- * SPACE_FAULT_NO if the page is not mapped or does not allow it: the
+ * SPACE_FAULT_ABSENT for a missing entry, SPACE_FAULT_NO on denial: the
  * fault is the program's. SPACE_FAULT_NOMEM if the write is allowed
  * (an untouched writable page, or a copy-on-write page whose frame
  * is shared) and no frame could be had for it: nothing was taken
@@ -228,18 +228,23 @@ _Bool space_map_zero(struct space *S, uintptr_t va, uint64_t n, uint64_t prot);
  * fewer, a write that wants a frame is answered SPACE_FAULT_NOMEM
  * (arch/x86_64/INVARIANTS.md, "Constants"). */
 #define USER_FRAME_RESERVE 64
+#define SPACE_FAULT_ABSENT 4
+#define SPACE_FAULT_BUS 5
+#define SPACE_FAULT_INTERRUPTED 6
+#define SPACE_FAULT_DENIED 7
+uint64_t space_try_map(struct space *, uintptr_t, struct frame *, uint64_t);
 #define SPACE_FAULT_NO    0     /* the fault is the program's */
 #define SPACE_FAULT_OK    1     /* run the instruction again */
-#define SPACE_FAULT_NOMEM 2     /* a write that is allowed, and no frame for its page */
+#define SPACE_FAULT_NOMEM 2     /* allowed access, no frame for the page */
 uint64_t space_fault(struct space *S, uintptr_t va, uint64_t kind);
 
 /* space_fault of kind (SPACE_FAULT_WRITE, or 0 for a read) for each
- * page of [va, va + n): true if every page allows the access after.
+ * page of [va, va + n): OK or the first failure and its page.
  * For the kernel's own copy to or from user memory, whose access to
  * an untouched page, or write to a copy-on-write one, faults at a
  * user-access site and is tried again after this
  * (arch/x86_64/hal/user.c). */
-_Bool space_fault_in(struct space *S, uintptr_t va, uint64_t n, uint64_t kind);
+uint64_t space_fault_in(struct space *, uintptr_t, uint64_t, uint64_t, uintptr_t *);
 
 /* Untouched pages given a frame of their own by a first write, and
  * given the zero frame by a first read, since boot: counts, for a
