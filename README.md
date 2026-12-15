@@ -1356,6 +1356,17 @@ Map of the source tree:
                          with the lock's real bodies;
                          mm_calls_two.lean a lock a group, both
                          reached (the kernel before m6)
+      mremap.lean        mremap(2)'s decisions (PEB-1209): the
+                         arguments' check (mremap_validate), the
+                         plan (no-op, shrink, grow in place, move,
+                         move to a fixed address, or the errno),
+                         the moved mapping's file offset and
+                         whether it inherits the source's
+                         reverse-map sweep; mremap_gen.lean prints
+                         mremap.c (mremap.h); sys_mremap around
+                         them is trusted C in sys.c;
+                         mremap_sim.py the call on executions, seven
+                         mutants
       pager_model.lean   file-backed memory's contract (V2.g1,
                          doc/pager-design.md), proof only: an mm's
                          mapping records as an ordered table
@@ -1981,6 +1992,18 @@ Map of the source tree:
                          emitted functions' panics for an untouched
                          entry under two locks and cannot be made
                          under one
+      mremap.lean        moving a run of leaf entries for mremap
+                         (PEB-1209): space_move_run saves and
+                         clears the source entries, shoots the old
+                         range down on every CPU of the space
+                         before any destination store, then stores
+                         the saved words as they were;
+                         space_move_pages does a range by runs and
+                         puts a failed move back; mremap_sim.lean
+                         the proofs over the generalized TLB
+                         machine, mremap_lend.lean their carry to
+                         the kernel's lock; vm_mremap_gen.lean
+                         prints mremap.c (mremap.h, mremap_prims.h)
       space_token_sim.py the rounds of a space's thread, the eviction
                          and the leave of space.lean's test on
                          executions, the invariant's new clauses

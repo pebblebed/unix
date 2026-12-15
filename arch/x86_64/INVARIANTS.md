@@ -1931,7 +1931,8 @@ establishes is taken as an axiom by everything that runs after it.
     exists); space_pte_dst(S, new_va, i) is mmu_upte(S, new_va + (i <<
     PAGE_SHIFT)) (tables already reserved by space_reserve);
     space_pte_present(x) returns 1 iff (x & PTE_P) != 0 (not-present
-    entries — 0, PTE_KEPT, PTE_LAZY — are never cached by the walker);
+    entries, which are 0, PTE_KEPT or PTE_LAZY, are never cached by
+    the walker);
     space_move_flush(S, old_va, n) runs xcall2(XCALL_TLB_FLUSH, old_va,
     n, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE)) after
     tlb_unmap_fence() and before any destination store;
