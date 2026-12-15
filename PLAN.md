@@ -36,7 +36,7 @@ writes were released by the owner and landed 2026-12-14. Item 19
 (an Alpine userland, opened by the owner 2026-12-15) releases what
 it needs: a read-only /proc, FUSE rename, TCP socket options,
 dynamic ELF loading, advisory file locks and shared file mappings
-landed that day.
+landed that day, and TCP servers (listen, accept: `[PEB-1065]`).
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
@@ -897,7 +897,9 @@ Linear and `doc/plan-board.html`):
    a byte.
 3. **Audit hand-counted `INTR_OFF_MAX` terms (`[PEB-1128]`)**:
    return-to-ring-3 was off by 3x (40 -> 122); re-derive the remaining
-   5–6 hand-counted terms.
+   5–6 hand-counted terms. Pull request 40 does, with a build-time
+   count of the linked paths; held 2026-12-15: its counts are one
+   compiler's and the gate's compiler gives others.
 4. **The lock-order checker's 16-class cap (`[PEB-1118]`) — DONE**:
    the checker itself is constant-time (`[PEB-1129]`, done) and its
    mask is checked against `concurrency/LOCKORDER` (`[PEB-1147]`,
@@ -1334,7 +1336,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `96c21f07`; no
+under QEMU TCG, 4 CPUs, its gate clean at `3a06be3b`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
@@ -1493,9 +1495,9 @@ Milestone summary
 | Lock-order checker | Permanent, constant-time | `[PEB-1129]`, `[PEB-1147]` done; `[PEB-1118]` open |
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |
 | Threads, processes, `mm`, exec, signals | Mostly done | Dynamic ELF (`[PEB-1210]`), shared file pages (`[PEB-1207]`); `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |
-| VFS, fd tables, vnodes, pipes, `epoll`/`poll`, TTY | Mostly done | Contracts & joins: `[PEB-1123]`/`[PEB-1078]` |
+| VFS, fd tables, vnodes, pipes, `epoll`/`poll`, TTY | Mostly done | The pipe's theorems at the kernel's lock (`[PEB-1053]`), getcwd under a covered ancestor (`[PEB-1107]`); contracts & joins: `[PEB-1123]`/`[PEB-1078]` |
 | `tmpfs`, `mount`/`umount`, FUSE | Core done | Writable FUSE (regular writes, sync, metadata/SETATTR, directory and link changes: `[PEB-1057]`, `[PEB-1058]`, rename included); tmpfs rename family done (w2e, `[PEB-1060]`); a read-only /proc (`[PEB-1211]`); flock and record locks (`[PEB-1212]`); a FUSE table of 1024 nodes, 32 KiB replies (`[PEB-1214]`); tmpfs remount done (`[PEB-1109]`) |
-| Userspace (musl, busybox, Go, `netd`, `AF_UNIX`) | Working | TCP socket options and stream MSG_PEEK done (`[PEB-1215]`); the rest of `[PEB-1064]` open under Item 19 |
+| Userspace (musl, busybox, Go, `netd`, `AF_UNIX`) | Working | TCP socket options and stream MSG_PEEK done (`[PEB-1215]`); TCP servers: listen, accept, accept4 (`[PEB-1065]`); the rest of `[PEB-1064]` open under Item 19 |
 
 For the full lane map, module conflict tags, per-directory census,
 and archived decisions, open `doc/plan-board.html` or query Linear.
