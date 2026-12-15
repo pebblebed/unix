@@ -38,7 +38,9 @@ struct init_out {
 };
 struct forget_in { uint64_t nlookup; };
 enum { LOOKUP = 1, FORGET, GETATTR, READLINK = 5, SYMLINK, MKNOD = 8, MKDIR, UNLINK, RMDIR,
-       LINK = 13, OPEN, READ, RELEASE = 18, INIT = 26, OPENDIR, READDIR, RELEASEDIR, CREATE = 35, DESTROY = 38 };
+       RENAME, LINK, OPEN, READ, RELEASE = 18, INIT = 26, OPENDIR, READDIR, RELEASEDIR, CREATE = 35,
+       DESTROY = 38, RENAME2 = 45 };
+struct rename_in { uint64_t newdir; uint32_t flags, padding; };
 
 #define M "/mnt/a"
 #define MAX 64
@@ -176,6 +178,49 @@ static void remove_name(struct in_header *h, char *arg)
     answer(h, 0, NULL, 0);
 }
 
+static void rename_name(struct in_header *h, char *arg)
+{
+    struct rename_in in = { 0 };
+    size_t len = h->opcode == RENAME ? sizeof in.newdir : sizeof in;
+    if (h->len < sizeof *h + len + 4)
+        _exit(10);
+    memcpy(&in, arg, len);
+    char *old = arg + len, *end = (char *)h + h->len;
+    char *sep = memchr(old, 0, end - old);
+    if (!sep || sep == old || sep + 1 >= end - 1 || memchr(sep + 1, 0, end - sep - 1) != end - 1 ||
+        end - sep - 1 > 256 || in.newdir > last || !S_ISDIR(nodes[in.newdir].attr.mode) ||
+        in.padding || in.flags > 1 || (ours && (h->opcode == RENAME2) != (in.flags != 0)))
+        _exit(11);
+    char *dest = sep + 1;
+    /* Let another creator win after the destination LOOKUP. */
+    if (!strcmp(dest, "raced") && !find(in.newdir, dest))
+        add(in.newdir, dest, S_IFREG | 0600, 0);
+    if (h->opcode == RENAME2 && !strcmp(dest, "legacy"))
+        return answer(h, ENOSYS, NULL, 0);
+    struct name *src = find(h->nodeid, old), *dst = find(in.newdir, dest);
+    if (!src)
+        return answer(h, ENOENT, NULL, 0);
+    if (!strcmp(dest, "bad-body"))
+        return answer(h, 0, "!", 1);
+    if (dst) {
+        if (in.flags)
+            return answer(h, EEXIST, NULL, 0);
+        if (src->id == dst->id)
+            return answer(h, 0, NULL, 0);
+        int dir = S_ISDIR(nodes[src->id].attr.mode);
+        if (dir != S_ISDIR(nodes[dst->id].attr.mode))
+            return answer(h, dir ? ENOTDIR : EISDIR, NULL, 0);
+        for (unsigned i = 0; i < used; i++)
+            if (names[i].parent == dst->id)
+                return answer(h, ENOTEMPTY, NULL, 0);
+        nodes[dst->id].attr.nlink--;
+        dst->parent = 0;
+    }
+    src->parent = in.newdir;
+    strcpy(src->text, dest);
+    answer(h, 0, NULL, 0);
+}
+
 static void listing(struct in_header *h, struct read_in *r)
 {
     char buf[4096] = { 0 };
@@ -239,6 +284,9 @@ static void serve(void)
             break;
         case UNLINK: case RMDIR:
             remove_name(h, arg);
+            break;
+        case RENAME: case RENAME2:
+            rename_name(h, arg);
             break;
         case READLINK:
             answer(h, 0, v->target, strlen(v->target));
@@ -323,6 +371,65 @@ static void contents(const char *what, int fd)
     close(fd);
 }
 
+#define RENAME_AT(a, b, flags) syscall(SYS_renameat2, (long)AT_FDCWD, a, (long)AT_FDCWD, b, (long)(flags))
+
+static void renames(void)
+{
+    struct stat st = { 0 }, other = { 0 };
+    int f = open(M "/seed", O_RDONLY);
+    int victim = open(M "/bodyfile", O_RDONLY);
+    int d = open(M "/empty", O_DIRECTORY | O_RDONLY);
+    RESULT("rename missing", rename(M "/missing", M "/new"));
+    RESULT("rename self", rename(M "/seed", M "/seed"));
+    RESULT("rename alias link", link(M "/seed", M "/alias"));
+    RESULT("rename alias", rename(M "/seed", M "/alias"));
+    RESULT("alias still there", unlink(M "/alias"));
+    RESULT("rename cross mount", rename(M "/seed", "/tmp/new"));
+    RESULT("rename invalid flags", RENAME_AT(M "/seed", M "/new", 8));
+    RESULT("rename file slash", rename(M "/seed", M "/new/"));
+    RESULT("rename file over dir", rename(M "/seed", M "/empty"));
+    RESULT("rename dir over file", rename(M "/empty", M "/seed"));
+    RESULT("rename file", rename(M "/seed", M "/first"));
+    RESULT("rename old gone", stat(M "/seed", &st));
+    RESULT("renameat across", renameat(AT_FDCWD, M "/first", d, "second"));
+    RESULT("noreplace exists", RENAME_AT(M "/empty/second", M "/bodyfile", 1));
+    RESULT("noreplace raced", RENAME_AT(M "/empty/second", M "/raced", 1));
+    RESULT("noreplace new", RENAME_AT(M "/empty/second", M "/third", 1));
+    RESULT("rename overwrite", rename(M "/third", M "/bodyfile"));
+    printf("t: replacement identity %d\n", !stat(M "/bodyfile", &st) && !fstat(f, &other) &&
+           st.st_ino == other.st_ino && !fstat(victim, &other) && st.st_ino != other.st_ino);
+    contents("open moved", f);
+    contents("open replaced", victim);
+
+    char a[256], b[256];
+    memset(a, 'a', 255);
+    memset(b, 'b', 255);
+    a[255] = b[255] = 0;
+    RESULT("long destination", renameat(AT_FDCWD, M "/bodyfile", d, a));
+    RESULT("long names", syscall(SYS_renameat2, (long)d, a, (long)d, b, 1L));
+    RESULT("long source", renameat(d, b, AT_FDCWD, M "/bodyfile"));
+    RESULT("noreplace unsupported", RENAME_AT(M "/bodyfile", M "/legacy", 1));
+    RESULT("legacy rename", rename(M "/bodyfile", M "/legacy"));
+
+    RESULT("cwd enter", chdir(M "/empty"));
+    RESULT("rename dir", rename(M "/empty", M "/same"));
+    RESULT("rename dir across", rename(M "/same", M "/bodydir/moved"));
+    char buf[256];
+    printf("t: moved cwd %s\n", getcwd(buf, sizeof buf) ? buf : "failed");
+    printf("t: moved fd parent %d\n", !fstatat(d, "..", &st, 0) && !stat(M "/bodydir", &other) &&
+           st.st_ino == other.st_ino);
+    RESULT("cwd up", chdir(".."));
+    printf("t: parent cwd %s\n", getcwd(buf, sizeof buf) ? buf : "failed");
+    RESULT("cwd leave", chdir("/"));
+    RESULT("rename ancestor", rename(M "/bodydir", M "/bodydir/moved/loop"));
+    RESULT("target mkdir", mkdir(M "/target", 0755));
+    RESULT("rename nonempty", rename(M "/target", M "/bodydir"));
+    RESULT("rename empty", rename(M "/bodydir/moved", M "/target"));
+    printf("t: replaced dir identity %d\n", !stat(M "/target", &st) && !fstat(d, &other) &&
+           st.st_ino == other.st_ino);
+    close(d);
+}
+
 static void changes(void)
 {
     start(0);
@@ -384,9 +491,11 @@ static void changes(void)
     if (dir)
         closedir(dir);
     RESULT("rmdir", rmdir(M "/d"));
+    renames();
     stop();
 
     start(MS_RDONLY);
+    RESULT("ro rename", rename(M "/seed", M "/new"));
     RESULT("ro create", open(M "/new", O_RDONLY | O_CREAT, 0644));
     RESULT("ro mkdir", mkdir(M "/new", 0755));
     RESULT("ro unlink", unlink(M "/seed"));
@@ -424,6 +533,9 @@ static void malformed(void)
      * Punix keeps its type until the table evicts it. */
     if (ours && (mkdir(M "/bad-reuse", 0755) != -1 || errno != EIO))
         printf("t: reused id accepted\n");
+    refused("rename body", rename(M "/seed", M "/bad-body"));
+    if (rename(M "/empty", M "/bodydir/moved") || RENAME_AT(M "/bodydir/moved", M "/empty", 1))
+        printf("t: directory round trip failed %d\n", errno);
     refused("unlink body", unlink(M "/bodyfile"));
     refused("rmdir body", rmdir(M "/bodydir"));
 }

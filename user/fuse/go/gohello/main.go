@@ -1,7 +1,7 @@
 // Copyright 2026 Pebblebed Management Company, LLC.
 //
 // gohello: go-fuse's example/hello (hanwen/go-fuse/v2 v2.12.1), one
-// read-only file "file.txt" in the root, with a -direct flag that
+// file named "file.txt" in the root, with a -direct flag that
 // mounts by mount(2) as root with no fusermount helper (the
 // library's DirectMountStrict), and -minimal, which refuses every
 // capability the kernel offers in INIT (as a kernel offering none
@@ -45,6 +45,25 @@ func (r *root) Getattr(ctx context.Context, fh fs.FileHandle, out *fuse.AttrOut)
 	return 0
 }
 
+// The bridge moves the child after a successful return.
+func (r *root) Rename(ctx context.Context, name string, parent fs.InodeEmbedder, dest string, flags uint32) syscall.Errno {
+	const noReplace uint32 = 1
+	if flags&^noReplace != 0 {
+		return syscall.EINVAL
+	}
+	if parent != r {
+		return syscall.EXDEV
+	}
+	if r.GetChild(name) == nil {
+		return syscall.ENOENT
+	}
+	if flags == noReplace && r.GetChild(dest) != nil {
+		return syscall.EEXIST
+	}
+	return 0
+}
+
+var _ = (fs.NodeRenamer)((*root)(nil))
 var _ = (fs.NodeGetattrer)((*root)(nil))
 var _ = (fs.NodeOnAdder)((*root)(nil))
 
@@ -59,6 +78,7 @@ func main() {
 	}
 	opts := &fs.Options{}
 	opts.Debug = *debug
+	opts.SingleThreaded = true // Keep Rename and the bridge move together.
 	opts.DirectMountStrict = *direct
 	if *minimal {
 		opts.DisabledCapabilities = ^uint64(0)

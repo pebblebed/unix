@@ -11,7 +11,7 @@
 #include "files/fuse_reply.h"
 
 /* The opcodes this kernel sends (Linux 6.12's include/uapi/linux/
- * fuse.h). No other is sent: no INTERRUPT, POLL or RENAME.
+ * fuse.h). No other is sent: no INTERRUPT or POLL.
  * DESTROY is sent at an unmount (u1e2), where the
  * reference kernel sends it for fuseblk only. */
 #define FUSE_LOOKUP     1
@@ -24,6 +24,7 @@
 #define FUSE_MKDIR      9
 #define FUSE_UNLINK     10
 #define FUSE_RMDIR      11
+#define FUSE_RENAME     12
 #define FUSE_LINK       13
 #define FUSE_OPEN       14
 #define FUSE_READ       15
@@ -38,9 +39,14 @@
 #define FUSE_RELEASEDIR 29
 #define FUSE_FSYNCDIR   30
 #define FUSE_DESTROY    38
+#define FUSE_RENAME2    45
 
 struct fuse_mknod_in { uint32_t mode, rdev, umask, padding; };
 struct fuse_mkdir_in { uint32_t mode, umask; };
+struct fuse_rename_in { uint64_t newdir; };
+struct fuse_rename2_in { uint64_t newdir; uint32_t flags, padding; };
+_Static_assert(sizeof(struct fuse_rename_in) == 8, "struct fuse_rename_in");
+_Static_assert(sizeof(struct fuse_rename2_in) == 16, "struct fuse_rename2_in");
 struct fuse_link_in { uint64_t oldnodeid; };
 _Static_assert(sizeof(struct fuse_mknod_in) == 16, "struct fuse_mknod_in");
 _Static_assert(sizeof(struct fuse_mkdir_in) == 8, "struct fuse_mkdir_in");
@@ -51,9 +57,9 @@ _Static_assert(sizeof(struct fuse_link_in) == 8, "struct fuse_link_in");
 #define FUSE_DIR_BUF    2048            /* a READDIR's size: KMALLOC_MAX, at most FUSE_IO_MAX */
 
 /* A FUSE vnode: the daemon's node `nodeid`, looked up in `parent`
- * (NULL for the root), which it holds a reference to from its making
- * to its release: ".." is answered here and never asked of the
- * daemon. `v.priv` is the node. */
+ * (NULL for the root), held by reference. A directory move transfers
+ * that reference under the node table lock, also taken for "..".
+ * `v.priv` is the node. */
 struct fuse_node {
     struct vnode v;
     struct fusefs *fs;

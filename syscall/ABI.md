@@ -1028,7 +1028,7 @@ bodies):
                        NOW bit. A chown of a non-directory asks
                        GETATTR first to clear set-id bits by mode
                        where needed. Unless MS_RDONLY, the daemon
-                       also handles new names and removals
+                       also handles name changes
                        (user/t_fusedir.c): O_CREAT of a missing file
                        sends MKNOD with S_IFREG, then OPEN (retrying
                        LOOKUP once on EEXIST without O_EXCL); MKNOD
@@ -1036,13 +1036,20 @@ bodies):
                        LINK names the old node in the new directory;
                        SYMLINK sends the name then target, both NUL
                        terminated (ENAMETOOLONG beyond FUSE_ARG_MAX);
-                       UNLINK and RMDIR require empty replies, and
-                       an open file survives unlink. MS_RDONLY
-                       refuses changes with EROFS. Names, data and
-                       attributes are uncached. Each path component
-                       needs a LOOKUP, each stat a GETATTR (the
-                       daemon's attributes
-                       whole, the root's too), an open OPEN or
+                       UNLINK, RMDIR, RENAME and RENAME2 require
+                       empty replies. Open files survive unlink
+                       and replacement. With flags zero, rename
+                       sends RENAME (12). RENAME_NOREPLACE sends
+                       RENAME2 (45) for a missing target. ENOSYS
+                       on RENAME2 gives EINVAL. A moved directory
+                       keeps its new parent for "..". getcwd uses
+                       READDIR and needs stable inode numbers and
+                       increasing cookies across directory opens.
+                       MS_RDONLY refuses changes with EROFS.
+                       Names, data and attributes are uncached.
+                       Each ordinary component needs a LOOKUP,
+                       each stat a GETATTR (all attributes from
+                       the daemon, the root's too), an open OPEN or
                        OPENDIR, a read READ, a getdents64 READDIR
                        (the daemon's records passed through, "."
                        and ".." only if it gives them). WRITE uses
@@ -1242,8 +1249,9 @@ bodies):
                        unmount
     rename        82   renameat with both dirfds AT_FDCWD
     renameat     264   renameat2 with flags 0
-    renameat2    316   move a tmpfs name, replacing any target in
-                       one name-lock section. RENAME_NOREPLACE (1)
+    renameat2    316   move a name in one tmpfs name-lock section
+                       or one FUSE rename request after lookup
+                       (user/t_fusedir.c). RENAME_NOREPLACE (1)
                        refuses an existing target with EEXIST, even
                        the same inode. With flags 0 two names of one
                        node succeed unchanged. RENAME_EXCHANGE and
