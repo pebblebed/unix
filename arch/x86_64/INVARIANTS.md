@@ -2790,6 +2790,13 @@ establishes is taken as an axiom by everything that runs after it.
     that word; every removal or conversion advances it and wakes.
     A flock entry pins its vnode until its removal; the pin is put
     outside mount_lock.
+  Clean archive eviction (PEB-1208). hal/user.c and proc/sys.c forward
+    allocation failures in thread context. memory_management/page_alloc/
+    frame_table.c runs one unlocked batch before retry. files/initramfs.c
+    supplies FIFO and bucket links, immutable provenance, scanner pins,
+    ordered count loads and both gate transitions around cache_sweep.
+    These adapters implement the inputs and effects of files/reclaim.c.
+
   The shared page cache's trusted parts (PEB-1207; doc/
     shared-pager-design.md; files/INVARIANTS.md, "File paging";
     proc/INVARIANTS.md, "File mappings"; vm/INVARIANTS.md, "Shared

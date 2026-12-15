@@ -27,6 +27,7 @@
  * a link in the middle of a path is a non-directory. */
 #include <stddef.h>
 #include "files/vfs.h"
+#include "files/reclaim.h"
 #include "vm/space.h"
 #include "memory_management/page_alloc/frame.h"
 #include "syscall/syscall.h"
@@ -202,7 +203,91 @@ struct clean_page {
     uint64_t off;
     struct frame *frame;
     struct clean_page *next;
+    struct clean_page **prev;   /* backlink in the object's hash bucket */
+    struct inode *node;
+    struct clean_page *queued;
 };
+
+/* A slot is on this FIFO or belongs to exactly one scanner. Only the
+ * scanner can unlink it. The permanent canonical node and cache hold
+ * keep the dequeued pointer valid until we can take the object lock.
+ * frame_lock protects only the constant-time queue operations here. */
+static struct clean_page *clean_head, **clean_tail = &clean_head;
+
+static void enqueue(struct clean_page *p)
+{
+    adaptive_acquire(&frame_lock);
+    p->queued = NULL;
+    *clean_tail = p;
+    clean_tail = &p->queued;
+    adaptive_release(&frame_lock);
+}
+
+static bool immutable(struct inode *n, struct frame *f)
+{
+    return n->v.ops == &initramfs_vops && n->canonical == n && S_ISREG(n->v.mode) &&
+           f->owner == FRAME_OWNER_USER;
+}
+
+enum reclaim_result initramfs_reclaim_one(void)
+{
+    adaptive_acquire(&frame_lock);
+    struct clean_page *p = clean_head;
+    if (p) {
+        clean_head = p->queued;
+        if (!clean_head)
+            clean_tail = &clean_head;
+    }
+    adaptive_release(&frame_lock);
+    if (!p)
+        return RECLAIM_EMPTY;
+
+    struct inode *n = p->node;
+    struct page_cache *c = &n->cache;
+    struct frame *f = p->frame;
+    adaptive_acquire(c->lock);
+    if (!reclaim_isolate(immutable(n, f), c->intent || c->invalidating ||
+                         c->pending || c->epoch == UINT64_MAX, c->builders)) {
+        enqueue(p);
+        adaptive_release(c->lock);
+        return RECLAIM_SKIP;
+    }
+    vnode_get(&n->v);
+    frame_share(f);
+    c->intent = c->invalidating = true;
+    c->epoch++;
+    c->pending = c->live;
+    c->live = NULL;
+    adaptive_release(c->lock);
+
+    /* The tail operation matches just this frame, including at offset
+     * zero. A private copy at the same file offset must survive. */
+    cache_sweep(c, p->off, false, f);
+
+    adaptive_acquire(c->lock);
+    bool valid = reclaim_recheck(*p->prev == p && p->frame == f, immutable(n, f));
+    uint64_t d = __atomic_load_n(&f->dropped, __ATOMIC_ACQUIRE);
+    uint64_t s = __atomic_load_n(&f->shared, __ATOMIC_ACQUIRE);
+    bool drop = reclaim_drop(valid, s, d);
+    if (drop) {
+        *p->prev = p->next;
+        if (p->next)
+            p->next->prev = p->prev;
+    } else {
+        enqueue(p);
+    }
+    c->intent = c->invalidating = false;
+    cache_changed(c);
+    adaptive_release(c->lock);
+    cache_wake(c);
+    frame_drop(f);
+    if (drop) {
+        frame_drop(f);
+        kfree(p);
+    }
+    vnode_put(&n->v);
+    return drop ? RECLAIM_FREED : RECLAIM_SKIP;
+}
 
 static uint64_t ifs_page_get(struct vnode *v, uint64_t off, bool shared, struct frame **out)
 {
@@ -224,7 +309,12 @@ static uint64_t ifs_page_get(struct vnode *v, uint64_t off, bool shared, struct 
         ifs_page_read(v, NULL, off, p->frame, &info);
         p->off = off;
         p->next = *head;
+        p->node = n;
+        p->prev = head;
+        if (*head)
+            (*head)->prev = &p->next;
         *head = p;
+        enqueue(p);
     }
     frame_share(p->frame);
     *out = p->frame;

@@ -124,7 +124,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         files/tmpfs_dir.o \
         files/tmpfs_held.o \
         files/tmpfs_pages.o \
-        files/ifs.o \
+        files/ifs.o files/reclaim.o \
         files/fd.o \
         files/fd_alloc.o \
         files/fscontext.o \
@@ -286,9 +286,9 @@ gen-proc: lean | gen-syscall
 proc/proc_table.c proc/proc_tree.c proc/exec_load.c proc/exec_stack.c proc/sigmask.c proc/sigtake.c proc/sigfatal.c proc/exitmark.c proc/mm.c: gen-proc ;
 
 gen-files: lean | gen-proc
-	+$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c mtabd.c tmpfs_dir.c tmpfs_held.c tmpfs_pages.c ifs.c pipe.c fdcall.c vncall.c fdtab.c cwdcall.c fcntl.c \
+	+$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c mtabd.c tmpfs_dir.c tmpfs_held.c tmpfs_pages.c ifs.c reclaim.c pipe.c fdcall.c vncall.c fdtab.c cwdcall.c fcntl.c \
 	  opencall.c pipe2call.c resolve.c pollscan.c eventfd.c sock.c epoll.c netdev.c fuse.c fuse_opts.c tmpfs_opts.c fuse_reply.c fuse_node.c flight.c unixname.c check
-files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c files/mtabd.c files/tmpfs_dir.c files/tmpfs_held.c files/tmpfs_pages.c files/ifs.c files/pipe.c files/fdcall.c files/vncall.c files/fdtab.c files/cwdcall.c files/fcntl.c \
+files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c files/mtabd.c files/tmpfs_dir.c files/tmpfs_held.c files/tmpfs_pages.c files/ifs.c files/reclaim.c files/pipe.c files/fdcall.c files/vncall.c files/fdtab.c files/cwdcall.c files/fcntl.c \
   files/opencall.c files/pipe2call.c files/resolve.c files/pollscan.c files/eventfd.c files/sock.c files/epoll.c files/netdev.c files/fuse.c files/fuse_opts.c files/tmpfs_opts.c files/fuse_reply.c files/fuse_node.c files/flight.c files/unixname.c: gen-files ;
 
 gen-pci: lean | gen-files
@@ -431,7 +431,7 @@ stressconst: | diffcheck
 USER_PROGS := user/bin/t_dynexec.elf user/bin/libc.so user/bin/libanswer.so \
               user/bin/dynpie user/bin/dynfixed user/bin/staticpie \
               user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf \
-              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_flock.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf user/bin/t_exec.elf user/bin/t_sigret.elf user/bin/t_region.elf user/bin/t_mmapfile.elf user/bin/t_mapshared.elf user/bin/t_cap.elf user/bin/t_random.elf user/bin/x/ok user/bin/t_eventfd.elf user/bin/t_epoll.elf user/bin/t_net.elf user/bin/t_frames.elf \
+              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_flock.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf user/bin/t_exec.elf user/bin/t_sigret.elf user/bin/t_region.elf user/bin/t_mmapfile.elf user/bin/t_mapshared.elf user/bin/t_mappressure.elf user/bin/t_cap.elf user/bin/t_random.elf user/bin/x/ok user/bin/t_eventfd.elf user/bin/t_epoll.elf user/bin/t_net.elf user/bin/t_frames.elf \
               user/bin/t_gohello.elf user/bin/t_gotimers.elf user/bin/t_wait.elf user/bin/t_fusedev.elf user/bin/t_netsock.elf user/bin/t_fusehello.elf user/bin/t_fusebad.elf user/bin/t_fusewrite.elf user/bin/t_fusesetattr.elf user/bin/t_fusedir.elf user/bin/t_fusehold.elf user/bin/gohello.elf user/bin/t_oom.elf user/bin/t_range.elf user/bin/t_unix.elf user/bin/t_unixname.elf user/bin/t_storm.elf user/bin/t_hold.elf user/bin/t_anon.elf user/bin/t_anonmem.elf user/bin/t_dontneed.elf user/bin/t_touch.elf user/bin/t_fixed.elf user/bin/t_initsig.elf \
               user/bin/t_procfs.elf user/bin/t_tmpfs.elf user/bin/t_tmpstress.elf user/bin/t_rdfault.elf user/bin/t_trim.elf user/bin/t_tmplink.elf user/bin/t_tmprename.elf user/bin/t_tmpmount.elf user/bin/t_exitwait.elf user/bin/t_orphanwait.elf user/bin/t_clonetid.elf user/bin/t_getcwd.elf user/bin/t_vmshare.elf user/bin/t_execrace.elf user/bin/t_execimg.elf user/bin/t_demandexec.elf user/bin/t_udp.elf user/bin/t_requeue.elf user/bin/t_spread_c.elf user/bin/t_slice_c.elf
 # One sub-make for all of them (a target a program would start one

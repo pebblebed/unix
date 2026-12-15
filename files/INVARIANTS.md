@@ -2781,6 +2781,20 @@ tmpfs_pages index proofs cover slot selection and accounting. The frame
 reference protocol and reverse sweep supply separate lifetime
 guarantees.
 
+Clean eviction (PEB-1208). Every resident canonical archive slot is
+queued once under frame_lock or owned by a single scanner. Only that
+scanner may unlink the slot. Hash backlinks change under page_lock.
+The scanner skips fork reservations and busy objects, takes vnode and
+frame references, closes both gates and advances the epoch before
+releasing page_lock. cache_sweep with shrink false revokes only matching
+frames. Under page_lock the scanner checks slot identity, immutable
+provenance and the count, loading dropped before shared. An extra pin
+leaves the slot resident and requeued. Both outcomes reopen the gates
+and wake waiters. The cache reference survives until after unlink.
+files/reclaim.lean proves the decisions, scan budget and exclusion of
+other references using the share ledger. Reverse visits and waits are
+separate from the bound on candidates.
+
 Before a positioned transfer, tmpfs explicit offset or pipe bracket,
 prepare the checked range unlocked. A bad suffix can precede EOF or a
 short result. The scoped copy_attempt selects space-only retry and

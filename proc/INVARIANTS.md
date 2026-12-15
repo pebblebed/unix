@@ -260,6 +260,12 @@ count by CAS under the object lock, then finds all aliases under mm.
 Last put keeps weak links until space retirement. A zero-count lookup
 waits for unlink. Releases that may destroy an mm run unlocked.
 
+On user or unlocked prefault allocation failure, proc_fault releases
+all locks and snapshot pins before one reclaim batch and retries from
+lookup on progress. An archive eviction uses the matching tail operation
+at an aligned offset. Its epoch invalidates stale fills even when an
+extra pin prevents the final drop.
+
 The group count proof describes the original callers. rmap_model adds
 walker lifetimes and coverage. rmap.lean checks neighbour updates, visit
 and offset decisions and publication and unwind consequences.

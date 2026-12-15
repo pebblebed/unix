@@ -1474,8 +1474,9 @@ FUTEX_CMP_REQUEUE. The decisions are emitted (files/page_cache.lean,
 proc/rmap.lean, proc/futex.lean, scheduler/sleepq_checked.lean).
 The locking, the links and the fault path are trusted (arch/x86_64/
 INVARIANTS.md). Mutable FUSE files map privately only. t_mapshared
-covers it. Clean eviction (g5, PEB-1208) remains open, followed by
-the VMA COW mark (g6, PEB-1205).
+covers it. Clean eviction (g5, PEB-1208) reclaims immutable archive
+slots on fault pressure (files/reclaim.lean, t_mappressure). The VMA
+COW mark (g6, PEB-1205) follows.
 
 Item 19 (Alpine userland) also has dynamic ELF loading (PEB-1210:
 ET_DYN and PT_INTERP, t_dynexec), flock and POSIX record locks

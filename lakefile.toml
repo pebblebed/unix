@@ -1040,6 +1040,8 @@ roots = [
   "files.fscontext_w2",
   "files.ifs",
   "files.ifs_gen",
+  "files.reclaim",
+  "files.reclaim_gen",
   "files.mem",
   "files.mem_gen",
   "files.mem_tso",
@@ -1475,3 +1477,8 @@ roots = [
 name = "string_gen"
 srcDir = "."
 root = "lib.string_gen"
+
+[[lean_exe]]
+name = "reclaim_gen"
+srcDir = "."
+root = "files.reclaim_gen"
