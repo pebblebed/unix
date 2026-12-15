@@ -709,3 +709,9 @@ then file and reacquires file then node. Futex resolution releases mm
 before taking queue locks. Under file, pipe or tmpnode only space may
 resolve a copy. Release the entire
 bracket before returning to proc_fault_in.
+
+Clean archive reclaim (PEB-1208). Enter after lockorder_pager with
+no locks held. FRAME_MAX also covers one constant-time FIFO push or
+pop. Push may nest under page_lock. Pop releases frame_lock before
+acquiring page_lock. Skip builders and release page_lock before the
+reverse walk. Wake only after releasing page_lock.

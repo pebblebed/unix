@@ -837,7 +837,7 @@ static struct frame *fault_frame(void)
            frame_alloc(FRAME_OWNER_USER) : FRAME_NONE;
 }
 
-uint64_t proc_fault(struct mm *m, uintptr_t page, uint64_t kind)
+static uint64_t fault_attempt(struct mm *m, uintptr_t page, uint64_t kind)
 {
     lockorder_pager();
     struct space *s = m->space;
@@ -963,6 +963,14 @@ uint64_t proc_fault(struct mm *m, uintptr_t page, uint64_t kind)
     }
 }
 
+uint64_t proc_fault(struct mm *m, uintptr_t page, uint64_t kind)
+{
+    uint64_t r = fault_attempt(m, page, kind);
+    if (r == SPACE_FAULT_NOMEM && frame_reclaim())
+        r = fault_attempt(m, page, kind);
+    return r;
+}
+
 bool proc_fault_in(uintptr_t va, uint64_t n, uint64_t kind)
 {
     lockorder_pager();
@@ -975,7 +983,7 @@ bool proc_fault_in(uintptr_t va, uint64_t n, uint64_t kind)
         if (dying())
             return false;
         uint64_t r = space_fault_in(t->space, p, PAGE_SIZE, kind, NULL);
-        if (r == SPACE_FAULT_ABSENT && t->proc)
+        if ((r == SPACE_FAULT_ABSENT || r == SPACE_FAULT_NOMEM) && t->proc)
             r = proc_fault(t->proc->mm, p, kind);
         if (r != SPACE_FAULT_OK)
             return false;

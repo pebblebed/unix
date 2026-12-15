@@ -92,3 +92,6 @@ _Bool frame_sole(struct frame *f);
 /* Checked implementation of the model's unbounded fetch-and-add.
  * Counters are cumulative across reuse of the frame. */
 uint64_t frame_count_inc(uint64_t *p);
+
+/* After a failed user fault, in thread context with no locks held. */
+_Bool frame_reclaim(void);

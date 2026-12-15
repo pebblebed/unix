@@ -28,6 +28,7 @@ file bin/t_sigret 755 user/bin/t_sigret.elf
 file bin/t_region 755 user/bin/t_region.elf
 file bin/t_mmapfile 755 user/bin/t_mmapfile.elf
 file bin/t_mapshared 755 user/bin/t_mapshared.elf
+file bin/t_mappressure 755 user/bin/t_mappressure.elf
 file bin/t_mmap 755 user/bin/t_mmap.elf
 file bin/t_bss 755 user/bin/t_bss.elf
 file bin/t_bssexec 755 user/bin/t_bssexec.elf

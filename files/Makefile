@@ -114,6 +114,7 @@ MDGEN  := $(ROOT)/.lake/build/bin/mtabd_gen
 TDGEN  := $(ROOT)/.lake/build/bin/tmpfs_dir_gen
 THGEN  := $(ROOT)/.lake/build/bin/tmpfs_held_gen
 TPGEN  := $(ROOT)/.lake/build/bin/tmpfs_pages_gen
+RECLAIMGEN := $(ROOT)/.lake/build/bin/reclaim_gen
 IGEN   := $(ROOT)/.lake/build/bin/ifs_gen
 PIGEN  := $(ROOT)/.lake/build/bin/pipe2_gen
 EFGEN  := $(ROOT)/.lake/build/bin/eventfd_gen
@@ -177,7 +178,7 @@ PILEAN := pipe2.lean pipe2_lock.lean pipe2_life.lean pipe2_life_step.lean pipe2_
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
           $(ROOT)/concurrency/adaptive_outlive.lean
 
-all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o mtabd.o tmpfs_dir.o tmpfs_held.o tmpfs_pages.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
+all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o mtabd.o tmpfs_dir.o tmpfs_held.o tmpfs_pages.o ifs.o reclaim.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
      opencall.o pipe2call.o resolve.o pollscan.o eventfd.o sock.o epoll.o netdev.o fuse.o fuse_opts.o tmpfs_opts.o \
      fuse_reply.o fuse_node.o flight.o unixname.o
 
@@ -326,6 +327,15 @@ $(TPGEN): tmpfs_pages.lean tmpfs_pages_inv.lean tmpfs_pages_step.lean tmpfs_page
 
 tmpfs_pages.c: $(TPGEN)
 	$(TPGEN) > $@.tmp && mv $@.tmp $@
+
+$(RECLAIMGEN): reclaim.lean reclaim_gen.lean $(ROOT)/memory_management/page_alloc/share.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build reclaim_gen
+
+reclaim.c: $(RECLAIMGEN)
+	$(RECLAIMGEN) > $@.tmp && mv $@.tmp $@
+
+reclaim.o: reclaim.c
+	$(CC) $(CFLAGS) -c $< -o $@
 
 $(IGEN): ifs.lean ifs_gen.lean path.lean path_run.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build ifs_gen
@@ -596,7 +606,7 @@ pollscan.o: pollscan.c pollscan_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscal
 resolve.o: resolve.c vfs.h resolve_prims.h fdcall_prims.h cwdcall_prims.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(IGEN) $(PIGEN) $(EFGEN) $(SKGEN) $(EPGEN) $(FCGEN) $(VCGEN) $(FTGEN) $(CWGEN) $(FNGEN) \
+check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(IGEN) $(RECLAIMGEN) $(PIGEN) $(EFGEN) $(SKGEN) $(EPGEN) $(FCGEN) $(VCGEN) $(FTGEN) $(CWGEN) $(FNGEN) \
        $(OCGEN) $(P2GEN) $(RSGEN) $(PSGEN) $(FUGEN) $(FRPGEN) $(TDGEN) $(TPGEN) $(WDIFF) $(VDIFF)
 	$(RWGEN) | diff -u rw.c -
 	@echo "rw.c matches rw.lean"
@@ -628,6 +638,8 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	python3 -I -B tmpfs_remount_sim.py mutant
 	$(TPGEN) | diff -u tmpfs_pages.c -
 	@echo "tmpfs_pages.c matches tmpfs_pages.lean"
+	$(RECLAIMGEN) | diff -u reclaim.c -
+	python3 -I $(ROOT)/test/reclaim/run.py
 	$(IGEN) | diff -u ifs.c -
 	@echo "ifs.c matches ifs.lean"
 	$(PIGEN) | diff -u pipe.c -
@@ -686,7 +698,7 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 
 clean:
 	rm -f opencall.o opencall.c.tmp
-	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp fdtab.o fdtab.c.tmp cwdcall.o cwdcall.c.tmp fcntl.o fcntl.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp mtabd.o mtabd.c.tmp tmpfs_dir.o tmpfs_dir.c.tmp tmpfs_held.o tmpfs_held.c.tmp tmpfs_pages.o tmpfs_pages.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
+	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o reclaim.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp fdtab.o fdtab.c.tmp cwdcall.o cwdcall.c.tmp fcntl.o fcntl.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp mtabd.o mtabd.c.tmp tmpfs_dir.o tmpfs_dir.c.tmp tmpfs_held.o tmpfs_held.c.tmp tmpfs_pages.o tmpfs_pages.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
 	rm -f pipe2call.o pipe2call.c.tmp eventfd.o eventfd.c.tmp sock.o sock.c.tmp epoll.o epoll.c.tmp netdev.o netdev.c.tmp fuse.o fuse.c.tmp
 	rm -f flight.o flight.c.tmp
 	rm -f unixname.o unixname.c.tmp
