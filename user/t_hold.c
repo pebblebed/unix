@@ -16,7 +16,13 @@
  * kernel keeps its last USER_FRAME_RESERVE frames from such writes.
  * Then it makes
  * epoll instances until it is refused (each takes a frame of its own,
- * files/epoll_alloc.c). Refused for want of descriptors (EMFILE), it
+ * files/epoll_alloc.c), and an eventfd whenever an epoll is refused
+ * for want of memory (slab objects alone, files/eventfd_alloc.c):
+ * an epoll whose frame was the last one is refused at its file's
+ * record and gives the frame back, and that frame, which no epoll
+ * could then take, the slab takes for the eventfd's records. So the
+ * holder is out only when neither is to be had, with no frame free.
+ * Refused for want of descriptors (EMFILE), it
  * says so and the parent execs another; refused for want of memory,
  * the machine is out, and that holder keeps taking whatever comes
  * back, every TOPUP_MS, for HOLD_MS. Meanwhile the parent asks for
@@ -38,6 +44,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/epoll.h>
+#include <sys/eventfd.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
@@ -118,7 +125,8 @@ static long map_all(void)
     return pages;
 }
 
-/* epoll instances until refused: FULL for EMFILE, OUT otherwise. */
+/* epoll instances until refused, an eventfd at each refusal for want
+ * of memory until that is refused too: FULL for EMFILE, OUT otherwise. */
 static long epoll_all(long *n)
 {
     for (;;) {
@@ -126,13 +134,19 @@ static long epoll_all(long *n)
             (*n)++;
             continue;
         }
-        return errno == EMFILE ? FULL : OUT;
+        if (errno == EMFILE)
+            return FULL;
+        if (eventfd(0, 0) < 0)
+            return errno == EMFILE ? FULL : OUT;
     }
 }
 
 static int holder(int rep, int rel)
 {
     struct report r = { 0, 0, 0 };
+    int e = eventfd(0, 0);              /* the call's page, read while there are frames */
+    if (e >= 0)
+        close(e);
     r.pages = map_all();
     r.status = epoll_all(&r.epolls);
     if (write(rep, &r, sizeof r) != sizeof r)
@@ -146,7 +160,8 @@ static int holder(int rep, int rel)
     }
     /* The one that found the machine out: take what comes back. */
     while (poll(&p, 1, TOPUP_MS) == 0)
-        (void)epoll_create1(0);         /* a frame if one came back; a page mapped would take none */
+        if (epoll_create1(0) < 0)       /* a frame if one came back; a page mapped would take none */
+            (void)eventfd(0, 0);        /* or the slab's next, as above */
     return 0;
 }
 
