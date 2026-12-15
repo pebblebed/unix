@@ -228,6 +228,7 @@ theorem held_proj (c : Cpu) : held (rmap.proj c) = held c := by
      viewF_proj_l c "self" (by simp [rmap]),
      viewF_proj_l c "src" (by simp [rmap]),
      viewF_proj_l c "tab" (by simp [rmap]),
+     viewF_proj_l c "op" (by simp [rmap]),
      by rw [viewF_proj_l c "sn" (by simp [rmap]), viewF_proj_l c "ov" (by simp [rmap])],
      fun _ => viewF_proj_l c "ov" (by simp [rmap]),
      fun _ => by rw [viewF_proj_l c "ok" (by simp [rmap])]⟩

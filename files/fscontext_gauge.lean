@@ -58,13 +58,14 @@ structure Eqv (c c' : Cpu) : Prop where
   self : c'.l "self" = c.l "self"
   src : c'.l "src" = c.l "src"
   tab : c'.l "tab" = c.l "tab"
+  op : c'.l "op" = c.l "op"
   so : (c'.l "sn" = c'.l "ov") = (c.l "sn" = c.l "ov")
   ov1 : (c.pc = 166 ∨ c.pc = 169 ∨ c.pc = 170) → c'.l "ov" = c.l "ov"
   ok0 : (c.pc = 10 ∨ c.pc = 32 ∨ c.pc = 92) → ((c'.l "ok" = 0) = (c.l "ok" = 0))
 
 theorem Eqv.rfl' (c : Cpu) : Eqv c c :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-   fun _ => rfl, fun _ => rfl⟩
+   rfl, fun _ => rfl, fun _ => rfl⟩
 
 /-- Records that agree on the pc, the index and every local but the
 scratch ones are such, given the three facts about those. -/
@@ -81,7 +82,7 @@ theorem Eqv.of_locals {c c' : Cpu} (hpc : c'.pc = c.pc) (hid : c'.id = c.id)
    hl _ (by decide) (by decide) (by decide) (by decide), hl _ (by decide) (by decide) (by decide) (by decide),
    hl _ (by decide) (by decide) (by decide) (by decide), hl _ (by decide) (by decide) (by decide) (by decide),
    hl _ (by decide) (by decide) (by decide) (by decide), hl _ (by decide) (by decide) (by decide) (by decide),
-   hl _ (by decide) (by decide) (by decide) (by decide), so, ov1, ok0⟩
+   hl _ (by decide) (by decide) (by decide) (by decide), hl _ (by decide) (by decide) (by decide) (by decide), so, ov1, ok0⟩
 
 section roles
 variable {c c' : Cpu} (e : Eqv c c')
@@ -144,13 +145,13 @@ end roles
 theorem LocOK.congr {c c' : Cpu} (h : LocOK c) (e : Eqv c c') : LocOK c' := by
   cases h
   constructor <;>
-    (simp only [e.pc, e.id, e.bx, e.f, e.fc, e.hv, e.l, e.me, e.mv, e.nt, e.nv, e.old, e.pt, e.pv, e.root,
+    (simp only [e.pc, e.id, e.op, e.bx, e.f, e.fc, e.hv, e.l, e.me, e.mv, e.nt, e.nv, e.old, e.pt, e.pv, e.root,
       e.self, e.src, e.tab]; assumption)
 
 theorem GlobOK.congr {g : Store} {c c' : Cpu} (h : GlobOK g c) (e : Eqv c c') : GlobOK g c' := by
   cases h
   constructor <;>
-    (simp only [e.pc, e.id, e.bx, e.f, e.fc, e.hv, e.l, e.me, e.mv, e.nt, e.nv, e.old, e.pt, e.pv, e.root,
+    (simp only [e.pc, e.id, e.op, e.bx, e.f, e.fc, e.hv, e.l, e.me, e.mv, e.nt, e.nv, e.old, e.pt, e.pv, e.root,
       e.self, e.src, e.tab, e.holdsL, e.fillLive, e.allocWin, e.tearing]; assumption)
 
 /-- The words the invariant reads beside a vnode's count. -/

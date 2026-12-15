@@ -207,12 +207,18 @@ def root (acq rel : Stmt) : Stmt := seqs [
 /-- `fscontext_set_cwd(fc, nv)`: the current directory becomes `nv`,
 taking over the caller's reference; the old one's is dropped with no
 lock held. -/
-def setCwd (acq rel : Stmt) : Stmt := seqs [
+def setDir (slot : Ref) (acq rel : Stmt) : Stmt := seqs [
   lockOn "fc" acq,
-  .load "f" (slotOf (v "fc") 1),
-  .store (slotOf (v "fc") 1) (v "nv"),
+  .load "f" slot,
+  .store slot (v "nv"),
   unlockOn "fc" rel,
   vnodePut "f"]
+
+def setRoot := setDir (slotOf (v "fc") 0)
+def setCwd := setDir (slotOf (v "fc") 1)
+
+/-- Operations 8 and 9 select the two specializations of the same setter. -/
+def selected : Ref := Ref.at "slot" (.add (.mul (v "fc") (.lit 2)) (.sub (v "op") (.lit 8)))
 
 /-- `e = fscontext_umask(fc, mask)`. -/
 def umaskS : Stmt := .xchg "e" (umaskOf (v "fc")) (v "mask")
@@ -221,6 +227,7 @@ def umaskS : Stmt := .xchg "e" (umaskOf (v "fc")) (v "mask")
 def opChain : Nat → List Stmt → Stmt
   | _, [] => .skip
   | _, [s] => s
+  | 8, [s, drop] => .ite (.lt (v "op") (.lit 10)) s drop
   | k, s :: r => .ite (.eq (v "op") (.lit k)) s (opChain (k + 1) r)
 
 /-- What every CPU in the proof runs, forever. A CPU is a thread of a
@@ -235,7 +242,7 @@ with is dropped once, at the end of the round (`pt`, `pv`). -/
 def test (acq rel : Stmt) : Stmt :=
   .seq initCpu
   (.«while» .tt (seqs [
-    .choose "op" (.lit 10),
+    .choose "op" (.lit 11),
     opChain 0 [
       -- 0: make a context
       .ite (.and (.eq (v "tab") (.lit 0)) (.ne (v "hv") (.lit 0)))
@@ -276,12 +283,12 @@ def test (acq rel : Stmt) : Stmt :=
       .ite (.and (.ne (v "tab") (.lit 0)) (.eq (v "hv") (.lit 0)))
         (seqs [.assign "fc" (v "tab"), .call "f = fscontext_root(fc)" (root acq rel), .assign "hv" (v "f")])
         .skip,
-      -- 8: set the current directory from the hand
+      -- 8, 9: set the root or current directory from the hand
       .ite (.and (.ne (v "tab") (.lit 0)) (.ne (v "hv") (.lit 0)))
         (seqs [.assign "fc" (v "tab"), .assign "nv" (v "hv"),
-               .call "fscontext_set_cwd(fc, nv)" (setCwd acq rel), .assign "hv" (.lit 0)])
+               .call "setDir(fc, nv)" (setDir selected acq rel), .assign "hv" (.lit 0)])
         .skip,
-      -- 9: drop the hand
+      -- 10: drop the hand
       .ite (.ne (v "hv") (.lit 0)) (.seq (.assign "pv" (v "hv")) (.assign "hv" (.lit 0))) .skip],
     -- the round's drops
     .ite (.ne (v "pt") (.lit 0))
@@ -308,7 +315,7 @@ def progAL : List Instr :=
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
       .br .tt 208,   -- 2
-      .choose "op" (.lit 10),   -- 3
+      .choose "op" (.lit 11),   -- 3
       .br (.eq (.var "op") (.lit 0)) 26,   -- 4
       .br (.and (.eq (.var "tab") (.lit 0)) (.ne (.var "hv") (.lit 0))) 25,   -- 5
       .assign "root" (.var "hv"),   -- 6
@@ -438,7 +445,7 @@ def progAL : List Instr :=
       .assign "hv" (.var "f"),   -- 130
       .jmp 132,   -- 131
       .jmp 162,   -- 132
-      .br (.eq (.var "op") (.lit 8)) 158,   -- 133
+      .br (.lt (.var "op") (.lit 10)) 158,   -- 133
       .br (.and (.ne (.var "tab") (.lit 0)) (.ne (.var "hv") (.lit 0))) 157,   -- 134
       .assign "fc" (.var "tab"),   -- 135
       .assign "nv" (.var "hv"),   -- 136
@@ -451,8 +458,8 @@ def progAL : List Instr :=
       .jmp 146,   -- 143
       .jmp 145,   -- 144
       .jmp 140,   -- 145
-      .load "f" (Ref.at "slot" (.add (.mul (.var "fc") (.lit 2)) (.lit 1))),   -- 146
-      .store (Ref.at "slot" (.add (.mul (.var "fc") (.lit 2)) (.lit 1))) (.var "nv"),   -- 147
+      .load "f" (Ref.at "slot" (.add (.mul (.var "fc") (.lit 2)) (.sub (.var "op") (.lit 8)))),   -- 146
+      .store (Ref.at "slot" (.add (.mul (.var "fc") (.lit 2)) (.sub (.var "op") (.lit 8)))) (.var "nv"),   -- 147
       .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 148
       .load "ov" (Ref.at "vcnt" (.var "f")),   -- 149
       .cas "sn" (Ref.at "vcnt" (.var "f")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 150
@@ -649,6 +656,7 @@ structure LocOK (c : Cpu) : Prop where
   hvNZ : ((6 ≤ c.pc ∧ c.pc ≤ 22) ∨ (135 ≤ c.pc ∧ c.pc ≤ 147)) → c.l "hv" ≠ 0
   /-- A vnode read from a context's word under its lock is one. -/
   fNZ : (c.pc = 50 ∨ c.pc = 51 ∨ c.pc = 53 ∨ c.pc = 54 ∨ c.pc = 110 ∨ c.pc = 128) → c.l "f" ≠ 0
+  selectBound : (134 ≤ c.pc ∧ c.pc ≤ 147) → c.l "op" < 10
   nvHv : (137 ≤ c.pc ∧ c.pc ≤ 147) → c.l "nv" = c.l "hv"
   /-- The round's vnode drop puts `pv`. -/
   fPv : (194 ≤ c.pc ∧ c.pc ≤ 199) → c.l "f" = c.l "pv"
@@ -680,7 +688,7 @@ structure GlobOK (g : Store) (c : Cpu) : Prop where
   cpS1 : c.pc = 53 → g "slot" (c.l "src" * 2 + 1) = c.l "f"
   cwF : c.pc = 110 → g "slot" (c.l "fc" * 2 + 1) = c.l "f"
   rtF : c.pc = 128 → g "slot" (c.l "fc" * 2) = c.l "f"
-  scF : c.pc = 147 → g "slot" (c.l "fc" * 2 + 1) = c.l "f"
+  scF : c.pc = 147 → g "slot" (c.l "fc" * 2 + (c.l "op" - 8)) = c.l "f"
   /-- The context being closed: no share, allocated, its words read
   and then emptied. -/
   tdTop : tearing c → g "refs" (c.l "fc") = 0 ∧ g "clive" (c.l "fc") = 1
@@ -818,7 +826,7 @@ theorem GlobOK.frame {g g' : Store} {c : Cpu} (hl : LocOK c) (h : GlobOK g c)
     exact h.rtF hp
   scF := fun hp => by
     have hh : holdsL c := Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (by omega)))))
-    rw [hg "slot" _ (rd_slot (j := 1) (stake_hold' hh (hl.lSc (by omega))) (by omega))]
+    rw [hg "slot" _ (rd_slot (j := c.l "op" - 8) (stake_hold' hh (hl.lSc (by omega))) (by have := hl.selectBound (by omega); omega))]
     exact h.scF hp
   tdTop := fun ht => by
     obtain ⟨h1, h2⟩ := h.tdTop ht

@@ -82,10 +82,11 @@ path out of the gather
 of the stage reached only when every iovec was copied whole
 (`record_write_whole`), so a fault part-way hands nothing on;
 the paths of open, openat, stat, lstat, newfstatat, access,
-faccessat, chdir, readlinkat, mkdir, mkdirat, rmdir,
+faccessat, chdir, chroot, pivot_root (put_old), mknod, mknodat,
+readlinkat, mkdir, mkdirat, rmdir,
 mount (its target and its source), umount2 and the new names of
 link, linkat, symlink and symlinkat (EXEC_STR_MAX bytes each, into
-the thread's path buffer); mount's type, and link's and linkat's old
+the thread's path buffer); mount's type, pivot_root's new_root, link's and linkat's old
 path and symlink's and symlinkat's target (PLAN.md, w2f), each
 EXEC_STR_MAX bytes into the thread's chunk buffer; mount's data
 string (SCRATCH_LEN bytes, into the scratch area), each

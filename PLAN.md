@@ -1360,7 +1360,8 @@ What runs
   wake-list drain `DRAIN_BATCH`, APIC timers, interrupt threads),
   `clone`/`vfork`/COW `fork`/`execve`/signals, shared `mm` per address
   space (`proc/mm.c`), VFS with `initramfs`, writable `tmpfs` (files,
-  directories, hard/symlinks with `linkat`'s `nlink == 0` refusal
+  directories, FIFOs, chroot, fchdir and pivot_root ([PEB-1213]),
+  hard/symlinks with `linkat`'s `nlink == 0` refusal
   proved under the name lock (`[PEB-1105]`), `mount`/`umount`,
   `MS_RDONLY`, remount, constant-time unmount busy count), read-only
   FUSE, pipes,

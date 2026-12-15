@@ -1033,6 +1033,7 @@ roots = [
   "files.fscontext_inv",
   "files.fscontext_lend",
   "files.fscontext_reach",
+  "files.fscontext_set",
   "files.fscontext_step",
   "files.fscontext_tso",
   "files.fscontext_umask",

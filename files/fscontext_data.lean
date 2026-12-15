@@ -252,6 +252,11 @@ def L_fNZ : Cl :=
    ["f"], [], fun _ c => c.l "f" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "f" (by simp)] using h⟩
 
+def L_selectBound : Cl :=
+  ⟨.pc (fun p => (134 ≤ p ∧ p ≤ 147)) (fun _ => inferInstance),
+   ["op"], [], fun _ c => c.l "op" < 10,
+   fun g g' c c' hg hl hid h => by simpa only [hl "op" (by simp)] using h⟩
+
 def L_nvHv : Cl :=
   ⟨.pc (fun p => (137 ≤ p ∧ p ≤ 147)) (fun _ => inferInstance),
    ["hv", "nv"], [], fun _ c => c.l "nv" = c.l "hv",
@@ -341,8 +346,8 @@ def G_rtF : Cl :=
 
 def G_scF : Cl :=
   ⟨.pc (fun p => p = 147) (fun _ => inferInstance),
-   ["f", "fc"], ["slot"], fun g c => g "slot" (c.l "fc" * 2 + 1) = c.l "f",
-   fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "f" (by simp), hl "fc" (by simp)] using h⟩
+   ["f", "fc", "op"], ["slot"], fun g c => g "slot" (c.l "fc" * 2 + (c.l "op" - 8)) = c.l "f",
+   fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "f" (by simp), hl "fc" (by simp), hl "op" (by simp)] using h⟩
 
 def G_tdTop : Cl :=
   ⟨tearingF,
@@ -370,7 +375,7 @@ def G_tdZ1 : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "fc" (by simp)] using h⟩
 
 def locCl : List Cl :=
-  [L_pcMax, L_dead, L_bTab, L_bPt, L_bNt, L_bFc, L_bSrc, L_me, L_self, L_lSrc, L_lCw, L_lRt, L_lSc, L_srcTab, L_fcSh, L_fcCw, L_fcRt, L_fcSc, L_tabCp, L_tabSh, L_tabCw, L_tabRt, L_tabSc, L_tabZ, L_fcPt, L_ptNZ, L_ptZ, L_pvZ, L_ntNZ, L_ntZ, L_hvZ, L_rootHv, L_hvNZ, L_fNZ, L_nvHv, L_fPv, L_mvB, L_mvC, L_bxNZ]
+  [L_pcMax, L_dead, L_bTab, L_bPt, L_bNt, L_bFc, L_bSrc, L_me, L_self, L_lSrc, L_lCw, L_lRt, L_lSc, L_srcTab, L_fcSh, L_fcCw, L_fcRt, L_fcSc, L_tabCp, L_tabSh, L_tabCw, L_tabRt, L_tabSc, L_tabZ, L_fcPt, L_ptNZ, L_ptZ, L_pvZ, L_ntNZ, L_ntZ, L_hvZ, L_rootHv, L_hvNZ, L_fNZ, L_selectBound, L_nvHv, L_fPv, L_mvB, L_mvC, L_bxNZ]
 
 theorem L_pcMax_at (g : Store) (c : Cpu) :
     OblAt g c locCl 0 = (¬ (c.pc ≤ 207) → False) := rfl
@@ -440,16 +445,18 @@ theorem L_hvNZ_at (g : Store) (c : Cpu) :
     OblAt g c locCl 32 = (((6 ≤ c.pc ∧ c.pc ≤ 22) ∨ (135 ≤ c.pc ∧ c.pc ≤ 147)) → c.l "hv" ≠ 0) := rfl
 theorem L_fNZ_at (g : Store) (c : Cpu) :
     OblAt g c locCl 33 = ((c.pc = 50 ∨ c.pc = 51 ∨ c.pc = 53 ∨ c.pc = 54 ∨ c.pc = 110 ∨ c.pc = 128) → c.l "f" ≠ 0) := rfl
+theorem L_selectBound_at (g : Store) (c : Cpu) :
+    OblAt g c locCl 34 = ((134 ≤ c.pc ∧ c.pc ≤ 147) → c.l "op" < 10) := rfl
 theorem L_nvHv_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 34 = ((137 ≤ c.pc ∧ c.pc ≤ 147) → c.l "nv" = c.l "hv") := rfl
+    OblAt g c locCl 35 = ((137 ≤ c.pc ∧ c.pc ≤ 147) → c.l "nv" = c.l "hv") := rfl
 theorem L_fPv_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 35 = ((194 ≤ c.pc ∧ c.pc ≤ 199) → c.l "f" = c.l "pv") := rfl
+    OblAt g c locCl 36 = ((194 ≤ c.pc ∧ c.pc ≤ 199) → c.l "f" = c.l "pv") := rfl
 theorem L_mvB_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 36 = ((91 ≤ c.pc ∧ c.pc ≤ 93) → 1 ≤ c.l "mv" ∧ c.l "mv" ≤ NV) := rfl
+    OblAt g c locCl 37 = ((91 ≤ c.pc ∧ c.pc ≤ 93) → 1 ≤ c.l "mv" ∧ c.l "mv" ≤ NV) := rfl
 theorem L_mvC_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 37 = (c.pc = 90 → c.l "mv" < NV) := rfl
+    OblAt g c locCl 38 = (c.pc = 90 → c.l "mv" < NV) := rfl
 theorem L_bxNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 38 = ((c.pc = 61 ∨ c.pc = 72) → c.l "bx" ≠ 0) := rfl
+    OblAt g c locCl 39 = ((c.pc = 61 ∨ c.pc = 72) → c.l "bx" ≠ 0) := rfl
 
 def globCl : List Cl :=
   [G_cur, G_holds, G_flRefs, G_fr0, G_fr1, G_fl0, G_fl1, G_alT, G_cpS0, G_cpS1, G_cwF, G_rtF, G_scF, G_tdTop, G_tdF0, G_tdZ0, G_tdF1, G_tdZ1]
@@ -479,7 +486,7 @@ theorem G_cwF_at (g : Store) (c : Cpu) :
 theorem G_rtF_at (g : Store) (c : Cpu) :
     OblAt g c globCl 11 = (c.pc = 128 → g "slot" (c.l "fc" * 2) = c.l "f") := rfl
 theorem G_scF_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 12 = (c.pc = 147 → g "slot" (c.l "fc" * 2 + 1) = c.l "f") := rfl
+    OblAt g c globCl 12 = (c.pc = 147 → g "slot" (c.l "fc" * 2 + (c.l "op" - 8)) = c.l "f") := rfl
 theorem G_tdTop_at (g : Store) (c : Cpu) :
     OblAt g c globCl 13 = (tearing c → g "refs" (c.l "fc") = 0 ∧ g "clive" (c.l "fc") = 1) := rfl
 theorem G_tdF0_at (g : Store) (c : Cpu) :
@@ -492,11 +499,11 @@ theorem G_tdZ1_at (g : Store) (c : Cpu) :
     OblAt g c globCl 17 = ((183 ≤ c.pc ∧ c.pc ≤ 189) → g "slot" (c.l "fc" * 2 + 1) = 0) := rfl
 
 theorem LocOK.all {c : Cpu} (h : LocOK c) (g : Store) : AllCl g c locCl :=
-  ⟨fun hn => hn h.pcMax, ⟨fun hn => hn h.dead, ⟨fun _ => h.bTab, ⟨fun _ => h.bPt, ⟨fun _ => h.bNt, ⟨fun _ => h.bFc, ⟨fun _ => h.bSrc, ⟨h.me, ⟨h.self, ⟨h.lSrc, ⟨h.lCw, ⟨h.lRt, ⟨h.lSc, ⟨h.srcTab, ⟨h.fcSh, ⟨h.fcCw, ⟨h.fcRt, ⟨h.fcSc, ⟨h.tabCp, ⟨h.tabSh, ⟨h.tabCw, ⟨h.tabRt, ⟨h.tabSc, ⟨h.tabZ, ⟨h.fcPt, ⟨h.ptNZ, ⟨h.ptZ, ⟨h.pvZ, ⟨h.ntNZ, ⟨h.ntZ, ⟨h.hvZ, ⟨h.rootHv, ⟨h.hvNZ, ⟨h.fNZ, ⟨h.nvHv, ⟨h.fPv, ⟨h.mvB, ⟨h.mvC, ⟨h.bxNZ, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  ⟨fun hn => hn h.pcMax, ⟨fun hn => hn h.dead, ⟨fun _ => h.bTab, ⟨fun _ => h.bPt, ⟨fun _ => h.bNt, ⟨fun _ => h.bFc, ⟨fun _ => h.bSrc, ⟨h.me, ⟨h.self, ⟨h.lSrc, ⟨h.lCw, ⟨h.lRt, ⟨h.lSc, ⟨h.srcTab, ⟨h.fcSh, ⟨h.fcCw, ⟨h.fcRt, ⟨h.fcSc, ⟨h.tabCp, ⟨h.tabSh, ⟨h.tabCw, ⟨h.tabRt, ⟨h.tabSc, ⟨h.tabZ, ⟨h.fcPt, ⟨h.ptNZ, ⟨h.ptZ, ⟨h.pvZ, ⟨h.ntNZ, ⟨h.ntZ, ⟨h.hvZ, ⟨h.rootHv, ⟨h.hvNZ, ⟨h.fNZ, ⟨h.selectBound, ⟨h.nvHv, ⟨h.fPv, ⟨h.mvB, ⟨h.mvC, ⟨h.bxNZ, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 
 theorem LocOK.of_all {c : Cpu} {g : Store} (h : AllCl g c locCl) : LocOK c := by
-  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, _⟩ := h
-  exact ⟨Classical.not_not.1 a0, Classical.not_not.1 a1, a2 trivial, a3 trivial, a4 trivial, a5 trivial, a6 trivial, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38⟩
+  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, _⟩ := h
+  exact ⟨Classical.not_not.1 a0, Classical.not_not.1 a1, a2 trivial, a3 trivial, a4 trivial, a5 trivial, a6 trivial, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39⟩
 
 theorem GlobOK.all {g : Store} {c : Cpu} (h : GlobOK g c) : AllCl g c globCl :=
   ⟨h.cur, ⟨h.holds, ⟨h.flRefs, ⟨h.fr0, ⟨h.fr1, ⟨h.fl0, ⟨h.fl1, ⟨h.alT, ⟨h.cpS0, ⟨h.cpS1, ⟨h.cwF, ⟨h.rtF, ⟨h.scF, ⟨h.tdTop, ⟨h.tdF0, ⟨h.tdZ0, ⟨h.tdF1, ⟨h.tdZ1, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
@@ -730,7 +737,7 @@ def okAt (p : Nat) : Bool :=
   | none => false
 
 /-- **The neutral instructions.** A CPU at a pc that passes the
-check keeps the invariant: 74 of the 208 pcs, each by `decide` in
+check keeps the invariant: 73 of the 208 pcs, each by `decide` in
 its window. -/
 theorem neutral_pc {s : Sys n} {k : Fin n} {v : Nat} (h : Inv s) {p : Nat} (hp : (s.cpu k).pc = p)
     (hx : okAt p = true) : Inv (step progA s k v) := by
@@ -750,7 +757,7 @@ macro "heldV_open" : tactic =>
 macro "heldC_open" : tactic =>
   `(tactic| simp only [heldC_0_at, heldC_1_at, heldC_2_at, heldC_3_at, heldC_4_at])
 macro "loc_open" : tactic =>
-  `(tactic| simp only [L_pcMax_at, L_dead_at, L_bTab_at, L_bPt_at, L_bNt_at, L_bFc_at, L_bSrc_at, L_me_at, L_self_at, L_lSrc_at, L_lCw_at, L_lRt_at, L_lSc_at, L_srcTab_at, L_fcSh_at, L_fcCw_at, L_fcRt_at, L_fcSc_at, L_tabCp_at, L_tabSh_at, L_tabCw_at, L_tabRt_at, L_tabSc_at, L_tabZ_at, L_fcPt_at, L_ptNZ_at, L_ptZ_at, L_pvZ_at, L_ntNZ_at, L_ntZ_at, L_hvZ_at, L_rootHv_at, L_hvNZ_at, L_fNZ_at, L_nvHv_at, L_fPv_at, L_mvB_at, L_mvC_at, L_bxNZ_at])
+  `(tactic| simp only [L_pcMax_at, L_dead_at, L_bTab_at, L_bPt_at, L_bNt_at, L_bFc_at, L_bSrc_at, L_me_at, L_self_at, L_lSrc_at, L_lCw_at, L_lRt_at, L_lSc_at, L_srcTab_at, L_fcSh_at, L_fcCw_at, L_fcRt_at, L_fcSc_at, L_tabCp_at, L_tabSh_at, L_tabCw_at, L_tabRt_at, L_tabSc_at, L_tabZ_at, L_fcPt_at, L_ptNZ_at, L_ptZ_at, L_pvZ_at, L_ntNZ_at, L_ntZ_at, L_hvZ_at, L_rootHv_at, L_hvNZ_at, L_fNZ_at, L_selectBound_at, L_nvHv_at, L_fPv_at, L_mvB_at, L_mvC_at, L_bxNZ_at])
 macro "glob_open" : tactic =>
   `(tactic| simp only [G_cur_at, G_holds_at, G_flRefs_at, G_fr0_at, G_fr1_at, G_fl0_at, G_fl1_at, G_alT_at, G_cpS0_at, G_cpS1_at, G_cwF_at, G_rtF_at, G_scF_at, G_tdTop_at, G_tdF0_at, G_tdZ0_at, G_tdF1_at, G_tdZ1_at])
 

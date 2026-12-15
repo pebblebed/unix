@@ -260,6 +260,15 @@ static struct proc *proc_new(struct proc *parent, struct mm *m, struct fdtable *
         kfree(p);
         return NULL;
     }
+    /* Serialize a private snapshot and its publication with pivot_root. */
+    if (fs == NULL) {
+        p->fs = fscontext_copy(parent->fs);
+        if (p->fs == NULL) {
+            adaptive_release(&proc_lock);
+            proc_free(p);
+            return NULL;
+        }
+    }
     proc_tree_enter(p, parent);                      /* its pid, its place on the table and the tree, live */
     if (parent != NULL) {
         p->pgid = parent->pgid;                      /* the process group, the session and the terminal go with a fork */
@@ -514,24 +523,21 @@ static uint64_t clone_prepare(uint64_t flags, uint64_t stack, uint64_t tls, uint
             return ERR(ENOMEM);
         }
         S = m->space;
-        /* The other shareable resources: shared or copied by flag
-         * (proc/INVARIANTS.md; files/fd.h), before proc_lock is taken. */
+        /* Copy the descriptor table before taking proc_lock.
+         * proc_new takes any private context snapshot under it. */
         struct fdtable *files = (flags & CLONE_FILES) ? fdtable_get(p->files) : fdtable_copy(p->files);
-        struct fscontext *fs = (flags & CLONE_FS) ? fscontext_get(p->fs) : fscontext_copy(p->fs);
-        if (files == NULL || fs == NULL) {
-            if (files != NULL)
-                fdtable_put(files);
-            if (fs != NULL)
-                fscontext_put(fs);
+        if (files == NULL) {
             mm_put(m);
             thread_user_start_free(start);
             thread_free(c);
             return ERR(ENOMEM);
         }
+        struct fscontext *fs = (flags & CLONE_FS) ? fscontext_get(p->fs) : NULL;
         child_proc = proc_new(p, m, files, fs);
         if (child_proc == NULL) {
             fdtable_put(files);
-            fscontext_put(fs);
+            if (fs != NULL)
+                fscontext_put(fs);
             mm_put(m);
             thread_user_start_free(start);
             thread_free(c);

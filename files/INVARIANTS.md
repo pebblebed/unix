@@ -73,9 +73,9 @@ before the record is published, and after that only by a remount
 under the mount lock — FUSE by MS_RDONLY, tmpfs by MS_RDONLY or ro, and
 by its remount, "A tmpfs's remount", below). The records are a pool
 of MOUNT_MAX, linked into one list at boot for good; a record is
-free, claimed, or published (its root set). The root mount's two
-words are written once, at boot, and never again: it is never
-unmounted. A mount made after boot has its words written and taken
+free, claimed, or published (its root set). The initial image keeps
+its root reference for life. A pivot can change which mount is
+the namespace root and give the initial image a covered vnode. A mount made after boot has its words written and taken
 out again under the mount lock ("The mount table after boot",
 below). The mount table is the list of records; the root mount is
 the namespace's root.
@@ -739,6 +739,14 @@ the reference exactly when it answers a descriptor). The link to
 fdg.lean's invariant is proved for all four ("The calls joined to
 the table", above).
 
+fchdir and chroot use the same directory check and reference
+transfer as chdir (cwdcall.lean, change_tr). cwd_fd holds the file
+through file_vnode_get and drops it on both outcomes. chroot
+installs the directory in slot 0 and leaves slot 1 intact. The
+context proof selects slot 0 or 1 in the same critical section
+(fscontext_set.lean proves the effects for the printed bodies).
+A cwd outside the new root reaches a self-parent and returns ENOENT.
+
 The calls on the working directory, getcwd and chdir
 (files/cwdcall.lean -> cwdcall.c; they were calls.c's, trusted), in
 the same form. getcwd gets the cwd with a reference
@@ -1052,7 +1060,9 @@ root or to its free on a refusal, so a mount is never made with no
 root, and mount_root_stored, the one store of a root word is of a
 vnode; mroot_for_good and
 mcov_for_good, a word of a mount made by mount_make, once set, never
-changes, which is why mount_root_get takes no lock: mount_make is
+changes in that model. The C now calls mount_root_get under
+mount_lock because pivot_root can change the namespace root and
+the boot mount's covered word outside that model. mount_make is
 the boot's, for the root mount (files/vfs.c calls it for nothing
 else: read), and a mount made after boot is not this module's but
 files/mtabd.lean's, its words and references to this module among
@@ -1379,6 +1389,17 @@ NULL (initramfs.c's node_new stores the mount it is given, and there
 is one); the root has no parent, so its ".." is itself (node_new
 with parent NULL); and the caller's root not NULL (the caller's).
 
+Pivot (vfs.c, trusted). proc_lock serializes pivots and the
+publication of private context copies. The caller pins all three
+directories. Under mount_lock the new mount must descend from
+the old and the destination from the new. The old covered reference
+moves to the new mount. The destination takes a reference and the
+displaced mountpoint loses one after unlock. The roots keep their
+mount references. With mount_lock released, each live group's context
+lock protects comparison and replacement of both matching slots.
+Each replacement takes one reference before publication and puts
+one after unlock. A shared context already updated needs no change.
+
 The mount table after boot (files/mtabd.lean -> mtabd.c, with
 mtabd_inv.lean, mtabd_step.lean, mtabd_thm.lean; PLAN.md, u1b). A
 mount can be made and unmade while walks on other CPUs go on: by
@@ -1641,6 +1662,18 @@ only copy snapshot bytes or pack directory records. A pread uses
 the calling thread's offset. Normal reads and seeks share the
 open file's position under pos_lock.
 
+
+Named pipes (fifo.c, trusted). The tmpfs directory entry owns
+storage as for other files. Each open, even one waiting for a peer,
+holds the vnode and contributes one reader or writer or both.
+fifo_lock serializes attachment and final detachment. The pipe lock
+protects counts and opening generations. An opener waits on the
+ordinary pipe sequence until a partner has opened, even if it has
+already closed. A failed open is put by file_open_vnode. No peer
+can use the ring after both counts reach zero. The adapter frees
+the ring there. Anonymous pipes retain their two-closer protocol.
+The emitted ring operations are reused. The pipe2 lifetime proof
+covers anonymous pipes only.
 
 The tmpfs (files/tmpfs_dir.lean -> tmpfs_dir.c, files/tmpfs_pages.lean
 -> tmpfs_pages.c, each with _inv, _step and _thm; files/tmpfs.c the

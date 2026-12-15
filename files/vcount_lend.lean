@@ -220,6 +220,7 @@ theorem held_proj_lend (c : Cpu) : held (lmap.proj c) = held c := by
      viewF_proj_l_lend c "self" (by decide),
      viewF_proj_l_lend c "src" (by decide),
      viewF_proj_l_lend c "tab" (by decide),
+     viewF_proj_l_lend c "op" (by decide),
      by rw [viewF_proj_l_lend c "sn" (by decide), viewF_proj_l_lend c "ov" (by decide)],
      fun _ => viewF_proj_l_lend c "ov" (by decide),
      fun _ => by rw [viewF_proj_l_lend c "ok" (by decide)]⟩

@@ -1,6 +1,7 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Print
 import files.fscontext_inv
+import files.fscontext_set
 import files.fscontext_umask
 
 /-! The printer's entry point for files/fscontext.c, kept apart from
@@ -53,6 +54,10 @@ def cwdFn : Fn :=
 def rootFn : Fn :=
   { name := "fscontext_root", params := "struct fscontext *fc", paramNames := ["fc"],
     body := root absAcquire absRelease, retType := "struct vnode *", retVal := some (.var "f") }
+def setRootFn : Fn :=
+  { name := "fscontext_set_root", params := "struct fscontext *fc, struct vnode *nv",
+    paramNames := ["fc", "nv"], body := setRoot absAcquire absRelease }
+
 def setCwdFn : Fn :=
   { name := "fscontext_set_cwd", params := "struct fscontext *fc, struct vnode *nv",
     paramNames := ["fc", "nv"], body := setCwd absAcquire absRelease }
@@ -87,4 +92,4 @@ end Files.Fsc
 def main : IO Unit :=
   IO.print (Model.emit Files.Fsc.ctx Files.Fsc.header
     [Files.Fsc.newFn, Files.Fsc.copyFn, Files.Fsc.getFn, Files.Fsc.putFn, Files.Fsc.cwdFn,
-     Files.Fsc.rootFn, Files.Fsc.setCwdFn, Files.Fsc.umaskFn])
+     Files.Fsc.rootFn, Files.Fsc.setRootFn, Files.Fsc.setCwdFn, Files.Fsc.umaskFn])

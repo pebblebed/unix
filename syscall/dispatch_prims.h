@@ -58,6 +58,10 @@ uint64_t sys_openat(uint64_t dirfd, uint64_t flags, uint64_t mode);
 uint64_t sys_stat(uint64_t dirfd, uint64_t atflags);
 uint64_t sys_faccessat(uint64_t dirfd, uint64_t mode, uint64_t atflags);
 uint64_t sys_chdir(void);
+uint64_t sys_fchdir(uint64_t fd);
+uint64_t sys_chroot(void);
+uint64_t sys_pivot_root(void);
+uint64_t sys_mknodat(uint64_t dirfd, uint64_t mode);
 uint64_t sys_readlinkat(uint64_t dirfd);
 /* statfs of the path buffer's vnode, and fstatfs of a descriptor's
  * file: the struct statfs into the scratch area (STATFS_LEN). */

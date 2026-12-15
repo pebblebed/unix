@@ -195,16 +195,20 @@ def getcwdS : Stmt :=
                   .skip)))))))
 
 /-- sys_chdir: get, then the vnode handed to the context or put. -/
-def chdirS : Stmt :=
+def changeDir (lookup install : String) : Stmt :=
   .seq (.call fsCall fsBody)
     (.ite (.eq (v "fs") NONE) (.assign "r" errEPERM)
-      (.seq (.call lookCall lookBody)
+      (.seq (.call lookup lookBody)
         (.ite (.lt (v "r") errFirst)
           (.seq (.call dirCall dirBody)
             (.ite (.eq (v "ok") (.lit 0))
               (.seq (.call putVCall (putBody "v")) (.assign "r" errENOTDIR))
-              (.seq (.call setCall setBody) (.assign "r" (.lit 0)))))
+              (.seq (.call install setBody) (.assign "r" (.lit 0)))))
           .skip)))
+
+def chdirS := changeDir lookCall setCall
+def fchdirS := changeDir "r = cwd_fd(fd, &v)" setCall
+def chrootS := changeDir lookCall "fscontext_set_root(fs, v)"
 
 /-! ## What a run ends in -/
 
@@ -284,12 +288,12 @@ theorem getcwd_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
     | (simp [hf, hn, hr, hgets, hputs, hused] <;> omega))
 
 /-- sys_chdir. -/
-theorem chdir_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
-    Tr B id chdirS.size (fun g l => g = g0 ∧ l = l0) chdirS (CPost g0 l0) :=
+theorem change_tr (lookup install : String) (g0 : Store) (l0 : Loc) (h0 : Start l0) :
+    Tr B id (changeDir lookup install).size (fun g l => g = g0 ∧ l = l0) (changeDir lookup install) (CPost g0 l0) :=
   Tr.wp (fun g l ⟨hg, hl⟩ => by
     subst hg hl
     obtain ⟨hgets, hputs, hhands, _⟩ := h0
-    simp only [chdirS, fsBody, lookBody, dirBody, putBody, setBody, one, wp, v, NONE, errEPERM,
+    simp only [changeDir, fsBody, lookBody, dirBody, putBody, setBody, one, wp, v, NONE, errEPERM,
       errENOTDIR, errFirst, Ref.scalar, Ref.at, Ref.eval, Expr.eval, Cond.eval, inB, B, upd_apply,
       String.reduceEq, ite_true, ite_false, true_and]
     by_cases hf : g "afs" 0 = 0 <;>
@@ -297,6 +301,18 @@ theorem chdir_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
     by_cases hd : g "adir" (g "avn" 0) = 0 <;>
     simp [hf, hr, hd, hgets, hputs, hhands] <;>
     constructor <;> simp [hf, hr, hd, hgets, hputs, hhands])
+
+theorem chdir_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
+    Tr B id chdirS.size (fun g l => g = g0 ∧ l = l0) chdirS (CPost g0 l0) :=
+  change_tr lookCall setCall g0 l0 h0
+
+theorem fchdir_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
+    Tr B id fchdirS.size (fun g l => g = g0 ∧ l = l0) fchdirS (CPost g0 l0) :=
+  change_tr "r = cwd_fd(fd, &v)" setCall g0 l0 h0
+
+theorem chroot_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
+    Tr B id chrootS.size (fun g l => g = g0 ∧ l = l0) chrootS (CPost g0 l0) :=
+  change_tr lookCall "fscontext_set_root(fs, v)" g0 l0 h0
 
 /-- The calls a statement's text makes, in order (a call's body is
 the model of its callee and is not the caller's text); files/fdcall.lean's
@@ -312,6 +328,10 @@ def callTexts : Stmt → List String
 theorem calls_eq :
     callTexts getcwdS = ["fs = cwd_fs()", "n = clamp_len(n, SCRATCH_LEN)",
       "cwd = fscontext_cwd(fs)", "r = vfs_path_of(cwd, cwd_scratch(), n)", "vnode_put(cwd)"] ∧
+    callTexts fchdirS = ["fs = cwd_fs()", "r = cwd_fd(fd, &v)",
+      "ok = cwd_is_dir(v)", "vnode_put(v)", "fscontext_set_cwd(fs, v)"] ∧
+    callTexts chrootS = ["fs = cwd_fs()", "r = vfs_lookup(NULL, cwd_path(), true, &v)",
+      "ok = cwd_is_dir(v)", "vnode_put(v)", "fscontext_set_root(fs, v)"] ∧
     callTexts chdirS = ["fs = cwd_fs()", "r = vfs_lookup(NULL, cwd_path(), true, &v)",
       "ok = cwd_is_dir(v)", "vnode_put(v)", "fscontext_set_cwd(fs, v)"] := by
   decide

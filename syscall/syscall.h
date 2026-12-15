@@ -28,6 +28,11 @@
 #define SYS_flock           73
 #define SYS_getcwd          79
 #define SYS_readlink        89
+#define SYS_fchdir          81
+#define SYS_chroot          161
+#define SYS_pivot_root      155
+#define SYS_mknod           133
+#define SYS_mknodat         259
 #define SYS_chdir           80
 #define SYS_getdents64      217
 #define SYS_openat          257

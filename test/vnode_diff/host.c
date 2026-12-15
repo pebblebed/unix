@@ -56,6 +56,23 @@ static char fsdummy;
 
 static struct mount mount_pool[MOUNT_MAX];
 static struct mount *root_mount;
+static struct adaptive mount_lock;
+static bool mount_held;
+
+void adaptive_acquire(struct adaptive *l)
+{
+    if (l != &mount_lock || mount_held)
+        abort();
+    mount_held = true;
+}
+
+void adaptive_release(struct adaptive *l)
+{
+    if (l != &mount_lock || !mount_held)
+        abort();
+    mount_held = false;
+}
+
 static uint64_t next_dev = 1;
 static uint64_t file_serials;
 
@@ -131,6 +148,8 @@ struct vnode *fscontext_cwd(struct fscontext *c)
 
 struct vnode *mount_root_get(struct mount *m)
 {
+    if (!mount_held)
+        abort();
     struct vnode *x = m->root;
     if (x != NULL)
         vnode_get(x);
