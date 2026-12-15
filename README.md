@@ -1233,6 +1233,11 @@ Map of the source tree:
       sleepq.c           generated; sleepq.h (the hash and the wait
                          wrappers, trusted), sleepq_prims.h (the
                          storage, the block, the callout's kick)
+      sleepq_checked.lean  the futex word's one sample
+                         (sleepq_sample) and CMP_REQUEUE's check
+                         (PEB-1207): a failed compare skips every
+                         wake and move, and the rest is requeue's
+                         own program
       sleepq_kick.lean   proof-only: kick_rounds, a kick goes round at
                          most KICK_ROUNDS_MAX times from its
                          compare-and-swap to the first clearing of its
@@ -1364,6 +1369,17 @@ Map of the source tree:
                          reverse links against fork, fault and
                          exit, a weak mm link that revives none,
                          and shared futex keys
+      rmap.lean          the reverse links' decisions, emitted into
+                         mm.c (rmap_current, rmap_pending,
+                         rmap_start, rmap_join; PEB-1207), and
+                         what rmap_model gives of publication, the
+                         sweep's retirement, a split's inherited
+                         visit and the walker's weak reference
+      futex.lean         a futex key's two words (futex_domain,
+                         futex_offset, emitted into mm.c): the
+                         space and address, or a shared file's
+                         object and byte offset; two mappings of
+                         one byte give one key
       vma.lean           the mapping list's cursor (vma_classify,
                          emitted into mm.c): before, at the start
                          of, inside or past a record; the sorted
@@ -2401,6 +2417,10 @@ Map of the source tree:
                          detached index is freed leaf by leaf.
                          tmpfs_pages_gen.lean prints tmpfs_pages.c;
                          tmpfs_pages_sim.py
+      page_cache.lean    the page cache's two decisions
+                         (cache_action, cache_detach, emitted into
+                         tmpfs_pages.c; PEB-1207), a page's one
+                         slot and the charge's balance
       tmpfs_pages.c      generated
       tmpfs_held.lean    a tmpfs's count of its nodes in use (PLAN.md,
                          x-tmpfs-busy and x-tmpfs-held-emit): the
@@ -2427,6 +2447,10 @@ Map of the source tree:
                          listing and the clauses from the Lean text
                          and runs them, ten mutants
       tmpfs_held.c       generated
+      flock.c            advisory locks (PEB-1212; flock.h):
+                         flock(2) and fcntl's record locks, a
+                         vnode's ranges and sleepers under the
+                         mount lock; trusted
       procfs.c           the filesystem type "proc", read-only, on
                          /proc at boot (procfs.h: its magic): self,
                          a process's exe, fd, maps and status,

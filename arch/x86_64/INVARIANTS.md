@@ -2774,6 +2774,52 @@ establishes is taken as an axiom by everything that runs after it.
     lock is held across vfs_path_of; tmp_name's walk takes the
     tmpfs's name lock alone; no node holds a process, a table or an
     mm past the call that made it.
+  files/flock.c and files/flock.h, advisory locks (PEB-1212;
+    files/INVARIANTS.md, "Advisory file locks"; syscall/ABI.md):
+    flock(2) and fcntl's three record requests. Trusted whole:
+    files/fcntl.lean's lock_tr proves the request's lookup and put
+    and takes posix_lock's answer as arbitrary. A vnode's list of
+    ranges, the list of sleeping requests and a file's flock_v are
+    under mount_lock. A record is granted with the descriptor
+    table's lock held and the slot checked to name the file still,
+    so a close either sees the record or prevents it
+    (file_close_put, files/fd.c's closePut, drops the table's
+    records on the vnode before the put). Every kmalloc is before
+    the first change to the list. A wait samples the vnode's
+    lock_seq under mount_lock, releases every lock and sleeps on
+    that word; every removal or conversion advances it and wakes.
+    A flock entry pins its vnode until its removal; the pin is put
+    outside mount_lock.
+  The shared page cache's trusted parts (PEB-1207; doc/
+    shared-pager-design.md; files/INVARIANTS.md, "File paging";
+    proc/INVARIANTS.md, "File mappings"; vm/INVARIANTS.md, "Shared
+    file translations"). files/vfs.c's cache_init, cache_enter,
+    cache_wait, cache_changed and cache_wake: an object's odd ID,
+    given once, and its gate, a sequence word under the object's
+    lock that a waiter sleeps on with no lock held. files/tmpfs.c's
+    tmpfs_page_get, tmpfs_dirty, begin_change, revoke and
+    tmpfs_growth, and files/initramfs.c's ifs_page_get: a page
+    handed out carries one frame reference taken under the
+    object's lock; a size change sets intent, waits for fork's
+    builders, advances the epoch and calls the sweep with no files
+    lock held. proc/mm_alloc.c's rmap_link, rmap_remove,
+    cache_sweep and the builders' reservation, and proc/sys.c's
+    proc_fault, edit and futex_keys: the reverse links, the sweep
+    that pins an mm by mm_try_get under the object's lock and
+    unmaps under the mm's, the fault's publication under mm,
+    object and space in that order, and the futex key read in one
+    section of the mm's lock with the edit sequence saved.
+    vm/space.c's space_unmap_match, space_header_get and
+    space_header_put, memory_management/page_alloc/frame_table.c's
+    frame_count_inc (a count that would wrap panics), and
+    scheduler/sleepq_prims.h's sleepq_stale, sleepq_compare and
+    sleepq_move_key. Emitted and proved beside them: the decisions
+    in files/page_cache.lean, proc/rmap.lean, proc/futex.lean,
+    proc/vma.lean, proc/pager.lean, files/rw.lean (file_growth)
+    and vm/space.lean (space_file_prot), mm_try_get
+    (proc/mm.lean), and the sample and the checked requeue
+    (scheduler/sleepq_checked.lean). That the C records are the
+    models' (proc/rmap_model.lean) is trusted.
   files/tmpfs.c, the tmpfs's glue, and the core's paths to a
     filesystem that can be written, in files/vfs.c, files/calls.c
     and proc/exec.c (PLAN.md, w2b; files/INVARIANTS.md, "The tmpfs";
