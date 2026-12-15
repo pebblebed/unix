@@ -844,7 +844,18 @@ uint64_t sys_truncate(uint64_t len)
     uint64_t r = path_vnode(AT_FDCWD, 0, &v);
     if (r != 0)
         return r;
-    r = S_ISDIR(v->mode) ? ERR(EISDIR) : !S_ISREG(v->mode) ? ERR(EINVAL) : truncate_of(v, len);
+    if (S_ISDIR(v->mode))
+        r = ERR(EISDIR);
+    else if (!S_ISREG(v->mode))
+        r = ERR(EINVAL);
+    else if (v->ops->setattr == NULL || vnode_rdonly(v))
+        r = ERR(EROFS);
+    else if (!vnode_access_try(v, true))
+        r = ERR(ETXTBSY);
+    else {
+        r = truncate_of(v, len);
+        vnode_access_put(v, true);
+    }
     vnode_put(v);
     return r;
 }
@@ -854,7 +865,8 @@ uint64_t sys_truncate(uint64_t len)
  * regular file or not open for writing (Linux's do_ftruncate). The
  * size is set under the node's lock by the filesystem, beside any
  * read or write of the file through any descriptor; this
- * descriptor's position is not touched. */
+ * descriptor's position is not touched. Its file reference keeps
+ * the writer unit until after the operation. */
 uint64_t sys_ftruncate(uint64_t fd, uint64_t len)
 {
     if ((int64_t)len < 0)

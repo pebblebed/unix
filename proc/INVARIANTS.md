@@ -951,6 +951,18 @@ Linux's execve does, ENOENT for a dangling one and ELOOP for a loop;
 what it arrives at must be a regular file with an execute bit and a
 read, else EACCES; grain F4f, PLAN.md).
 
+After those checks image_open takes a deny-write hold on the
+vnode before the first image read, or fails with ETXTBSY. Each
+image reference in the mm protocol above carries one such hold
+(`[PEB-1198]`). exec_into returns both on early failure and gives
+both to mm_new on success. A lost exec race puts that new mm.
+mm_fork takes both through vnode_image_get under the parent lock.
+A shared mm needs no extra hold. The last mm_put takes exe out
+and calls vnode_image_put, ending the hold before vnode_put.
+The mm proof counts the references. Pairing them with the signed
+word is trusted C (files/wcount.h), with the atomic transitions
+proved separately in files/wcount.lean.
+
 An image is placed as Linux places it, and fails as it fails there.
 Each PT_LOAD segment's file pages are whole pages of the file, then
 zero pages to its memory size; the zero pages (the .bss) take no

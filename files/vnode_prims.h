@@ -15,6 +15,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "files/vfs.h"
+#include "files/wcount.h"
 #include "lib/panic.h"
 
 /* vnode_ops.release, at the put that took the count from one to
@@ -31,6 +32,8 @@ static inline void file_release(struct file *f)
 {
     if (f->ops->release != NULL)
         f->ops->release(f);
+    if (f->v != NULL && S_ISREG(f->v->mode) && (f->flags & FILE_WRITE))
+        vnode_access_put(f->v, true);
 }
 
 /* file_ops.open on a file just made, its vnode set: 0, or an error

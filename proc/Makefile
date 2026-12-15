@@ -142,7 +142,7 @@ $(NGEN): vma.lean pager.lean mm.lean mm_inv.lean mm_step.lean mm_w1.lean mm_w2.l
 mm.c: $(NGEN)
 	$(NGEN) > $@.tmp && mv $@.tmp $@
 
-mm.o: mm.c mm.h mm_prims.h
+mm.o: mm.c mm.h mm_prims.h $(ROOT)/files/wcount.h $(ROOT)/files/vfs.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 exec_stack.c: $(SGEN)

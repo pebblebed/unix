@@ -229,8 +229,11 @@ def spaceBody (x : String) : Stmt := seqs [
 def spacePut (x : String) : Stmt := .call s!"space_put({x})" (.xchg "_" (sliveOf (v x)) (.lit 0))
 
 /-- files/vfs.h's `vnode_get` and `vnode_put` on the vnode's count (the
-release at zero acts on filesystem state this module does not model). -/
-def vnodeGet (x : String) : Stmt := .call s!"vnode_get({x})" (.fetchAdd "_" (vcntOf (v x)) (.lit 1))
+release at zero acts on filesystem state this module does not model).
+The image wrappers pair the modeled reference with a deny-write
+hold. The separate signed word is modeled in files/wcount.lean. -/
+def imageGet (x : String) : Stmt := .call s!"vnode_image_get({x})" (.fetchAdd "_" (vcntOf (v x)) (.lit 1))
+def imagePut (x : String) : Stmt := .call s!"vnode_image_put({x})" (decr (vcntOf (v x)))
 def vnodePut (x : String) : Stmt := .call s!"vnode_put({x})" (decr (vcntOf (v x)))
 
 /-- `n = mm_new(S, E)`: a new mm over `S` and optional executable vnode
@@ -256,7 +259,7 @@ def fork (acq rel : Stmt) : Stmt := .block (seqs [
   .ite (.ne (v "ns") NONE)
     (seqs [.load "ex" (exeOf (v "mm")),
            .ite (.ne (v "ex") NONE)
-             (seqs [vnodeGet "ex",
+             (seqs [imageGet "ex",
                     .xchg "_" (exeOf (v "n")) (v "ex")])
              .skip,
            .xchg "_" (spaceOf (v "n")) (v "ns"),
@@ -276,7 +279,7 @@ def put : Stmt := .block (seqs [
   .xchg "ex" (exeOf (v "mm")) NONE,
   .xchg "sp" (spaceOf (v "mm")) NONE,
   .call "mm_release_space(mm, sp)" (.xchg "_" (sliveOf (v "sp")) (.lit 0)),
-  .ite (.ne (v "ex") NONE) (vnodePut "ex") .skip,
+  .ite (.ne (v "ex") NONE) (imagePut "ex") .skip,
   freeBody "mm"])
 
 /-! ## The test: the callers -/
@@ -295,7 +298,7 @@ def newImage : Stmt := seqs [
            .ite (.eq (v "ef") (.lit 0)) (.call "n = mm_new(S, E)" new) .skip,
            .ite (.eq (v "n") NONE) (spacePut "S") .skip])
     .skip,
-  .ite (.and (.eq (v "n") NONE) (.ne (v "E") NONE)) (vnodePut "E") .skip]
+  .ite (.and (.eq (v "n") NONE) (.ne (v "E") NONE)) (imagePut "E") .skip]
 
 /-- Another holder in the kernel takes a reference to a vnode (open
 file, cwd/root, mount, walk): `vcnt` and `vext` both go up by one. -/

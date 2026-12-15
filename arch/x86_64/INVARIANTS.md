@@ -2735,6 +2735,13 @@ establishes is taken as an axiom by everything that runs after it.
     a call (pipefs's, anon_inodefs'); the 120 bytes copied into the
     thread's scratch area, at least STATFS_LEN (a static assert of
     the structure's size in vfs.h), for the dispatcher's copy out.
+  files/wcount.h (`[PEB-1198]`). The signed vnode word starts at
+    zero. Each successful CAS takes one unit on the permitted side.
+    Locked adds return units. The callers pair every unit with a
+    live reference, including rollback, as specified in files/ and
+    proc/INVARIANTS.md. The image wrappers call the emitted vnode_get
+    and vnode_put. The separate word is outside proc/mm.lean and
+    files/vnode.lean. files/wcount.lean proves the atomic model.
   files/vfs.c's file_for_vnode takes a filesystem's own file_ops for
     a regular file and a directory (vnode_ops' reg_fops, dir_fops)
     after its own refusals (EISDIR, EROFS), and refuses a character

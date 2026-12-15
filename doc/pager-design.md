@@ -458,12 +458,11 @@ old mm_put, close-on-exec and register setup.
 
 PEB-1121 holds mm->exe even if every image VMA disappears. Keep
 this reference distinct from the mapping pins on fork, unmap and
-exit. PEB-1198 (ETXTBSY) is deferred on this base. Require it for
-mutable demand exec. Under tmpnode acquire an exec denial before
-reading even the header if there are no writers. Otherwise fail
-ETXTBSY. Serialize writer opens, O_TRUNC and explicit truncation
-against that count, tracking open descriptions until final close.
-Inherit denial on fork and release it with exe including rollback.
+exit. Preserve PEB-1198 (ETXTBSY) for mutable demand exec. The
+atomic vnode count excludes writers before even the header read
+and covers O_TRUNC, explicit truncation and open writers through
+final close. Inherit denial on fork and release it with exe
+including rollback.
 Ordinary private mmap confers no denial. Keep image_open's regular
 file, execute bit and vnode read requirements. Writable FUSE
 needs a stable executable snapshot or a daemon exclusion contract

@@ -284,6 +284,7 @@ struct vnode {
                                        written before the vnode is reachable and never
                                        after, its bytes never written (the walk reads it
                                        with no lock); NULL for any other vnode */
+    int64_t writecount;             /* writers (+) or executable holds (-), files/wcount.h */
     uint64_t mounted;               /* not zero while a mount covers this vnode: written by
                                        exchange under the mount lock (files/mtabd.c) */
 };

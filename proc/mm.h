@@ -73,13 +73,13 @@ uint64_t proc_fault(struct mm *, uintptr_t, uint64_t);
 /* A new mm over S and optional executable image vnode E (NULL for
  * init's bootstrap mm), with no heap, no mapping given and no
  * reservation; S's and E's references, which were the caller's, are
- * the mm's. NULL when memory is short, and then S and E are still
- * the caller's. Thread context. */
+ * the mm's, including E's deny-write hold. NULL when memory is
+ * short, leaving both with the caller. Thread context. */
 struct mm *mm_new(struct space *S, struct vnode *E);
 
 /* A copy of mm for a fork: a new space that shares mm's pages
  * copy-on-write (vm/space.h, space_fork), a reference to mm's
- * executable image vnode (files/vfs.h, vnode_get) if non-NULL, and
+ * executable vnode with its deny-write hold if non-NULL, and
  * the bookkeeping as it stands, all taken in one section of mm's
  * lock, so no memory call of any group on mm's space runs between
  * the two or inside the fork's walk. NULL when memory is short, with
@@ -88,8 +88,9 @@ struct mm *mm_new(struct space *S, struct vnode *E);
 struct mm *mm_fork(struct mm *mm);
 
 /* Counted references: mm_get takes one and returns mm; mm_put drops
- * one, and the last puts the space, drains the VMA pins,
- * puts the executable vnode and frees the record. Thread context with no lock at or
+ * one, and the last puts the space, drains the VMA pins, gives up
+ * the image hold and vnode (if non-NULL) and frees the record.
+ * Thread context with no lock at or
  * below the file layer's ranks for a put that may be the last.
  * mm_get's caller is a thread of a group whose mm is mm, or holds a
  * reference; mm_put's holds the reference it puts, and puts it once. */

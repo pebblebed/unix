@@ -1161,6 +1161,7 @@ roots = [
   "files.vcount_inv",
   "files.vcount_model",
   "files.vcount_step",
+  "files.wcount",
   "files.vnode",
   "files.vnode_gauge",
   "files.vnode_gen",
