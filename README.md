@@ -1352,12 +1352,21 @@ Map of the source tree:
                          mm_calls_two.lean a lock a group, both
                          reached (the kernel before m6)
       pager_model.lean   file-backed memory's contract (V2.g1,
-                         doc/pager-design.md), proof only and of no
-                         kernel code yet: an mm's mapping records as
-                         an ordered table (lookup, split, protect,
-                         splice, the references they hold), and a
-                         fault that drops the lock, asks for bytes
-                         and rechecks before it installs
+                         doc/pager-design.md), proof only: an mm's
+                         mapping records as an ordered table
+                         (lookup, split, protect, splice, the
+                         references they hold), and a fault that
+                         drops the lock, asks for bytes and
+                         rechecks before it installs
+      vma.lean           the mapping list's cursor (vma_classify,
+                         emitted into mm.c): before, at the start
+                         of, inside or past a record; the sorted
+                         walk finds what the model's lookup finds
+      pager.lean         the fault's last decision (pager_decide,
+                         emitted into mm.c): retry, install or
+                         SIGBUS, as the model's result; the walk
+                         and the fault around them are proc/sys.c,
+                         trusted
       proc_table.lean    the table of groups: every live and zombie
                          group on one list, the pids and thread ids
                          from one counter, the lookup, each called
@@ -2134,6 +2143,12 @@ Map of the source tree:
                          vnode.c; vnode_sim.py checks the invariant
                          on random interleavings, reading the clauses
                          from the Lean text
+      wcount.lean        writers against running images
+                         (ETXTBSY): one signed word a vnode, up for
+                         a writer and down for an executable hold,
+                         never both signs at once; wcount.h the
+                         trusted C of its updates, wcount_sim.c the
+                         host check of that C against the counts
       vnode.c            generated; vnode_prims.h (the calls through
                          the tables of operations, the storage of
                          files and mounts, what the walk reads of a
