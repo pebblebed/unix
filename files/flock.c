@@ -81,9 +81,20 @@ static uint64_t wait_for_change(struct vnode *v, struct fdtable *owner, struct f
     return why == SLEEPQ_INTR ? ERR(EINTR) : 0;
 }
 
-static void insert(struct vnode *v, struct advisory *a)
+/* Only close tests the head without mount_lock. Edit through a local
+ * head so replace never publishes a transient empty list. */
+static struct advisory *head(struct vnode *v)
 {
-    struct advisory **p = &v->locks;
+    return __atomic_load_n(&v->locks, __ATOMIC_ACQUIRE);
+}
+
+static void publish(struct vnode *v, struct advisory *first)
+{
+    __atomic_store_n(&v->locks, first, __ATOMIC_RELEASE);
+}
+
+static void insert(struct advisory **p, struct advisory *a)
+{
     while (*p && (*p)->lo < a->lo)
         p = &(*p)->next;
     a->next = *p;
@@ -92,7 +103,7 @@ static void insert(struct vnode *v, struct advisory *a)
 
 static struct advisory *conflict(struct vnode *v, const struct advisory *a)
 {
-    for (struct advisory *p = v->locks; p && p->lo <= a->hi; p = p->next) {
+    for (struct advisory *p = head(v); p && p->lo <= a->hi; p = p->next) {
         if (a->file ? (!p->file || p->file == a->file) : (!p->table || p->table == a->table))
             continue;
         if (p->hi >= a->lo && (a->type == F_WRLCK || p->type == F_WRLCK))
@@ -106,11 +117,13 @@ static struct advisory *conflict(struct vnode *v, const struct advisory *a)
  * The caller returns the extra pin after dropping mount_lock. */
 static void remove_whole(struct vnode *v, struct file *f)
 {
-    struct advisory **p = &v->locks;
+    struct advisory *first = head(v);
+    struct advisory **p = &first;
     while ((*p)->file != f)
         p = &(*p)->next;
     struct advisory *old = *p;
     *p = old->next;
+    publish(v, first);
     f->flock_v = NULL;
     kfree(old);
     changed(v);
@@ -133,7 +146,7 @@ static uint64_t whole(struct file *f, int type, bool nb)
     adaptive_acquire(&mount_lock);
     for (;;) {
         if (f->flock_v) {
-            struct advisory *old = v->locks;
+            struct advisory *old = head(v);
             while (old->file != f)
                 old = old->next;
             if (old->type == type)
@@ -162,7 +175,9 @@ static uint64_t whole(struct file *f, int type, bool nb)
             }
             *n = a;
             f->flock_v = vnode_get(v);
-            insert(v, n);
+            struct advisory *first = head(v);
+            insert(&first, n);
+            publish(v, first);
             break;
         }
         r = nb ? ERR(EAGAIN) : wait_for_change(v, NULL, NULL);
@@ -197,7 +212,8 @@ uint64_t sys_flock(uint64_t fd, uint64_t op)
 static uint64_t replace(struct vnode *v, struct advisory a)
 {
     struct advisory *right = NULL, *fresh = NULL;
-    for (struct advisory *p = v->locks; p; p = p->next) {
+    struct advisory *first = head(v);
+    for (struct advisory *p = first; p; p = p->next) {
         if (p->table != a.table)
             continue;
         if (p->type == a.type && p->lo <= a.hi + 1 && a.lo <= p->hi + 1) {
@@ -223,7 +239,7 @@ static uint64_t replace(struct vnode *v, struct advisory a)
         }
         *fresh = a;
     }
-    struct advisory **link = &v->locks;
+    struct advisory **link = &first;
     while (*link) {
         struct advisory *p = *link;
         if (p->table != a.table || p->hi < a.lo || p->lo > a.hi) {
@@ -242,17 +258,23 @@ static uint64_t replace(struct vnode *v, struct advisory a)
         }
     }
     if (right)
-        insert(v, right);
+        insert(&first, right);
     if (fresh)
-        insert(v, fresh);
+        insert(&first, fresh);
+    publish(v, first);
     changed(v);
     return 0;
 }
 
 static void posix_lock_release_proc(struct vnode *v, struct fdtable *t)
 {
+    /* The fd lock's release exchange orders slot removal before this
+     * test. Never follow the sampled pointer outside mount_lock. */
+    if (!head(v))
+        return;
     adaptive_acquire(&mount_lock);
-    struct advisory **link = &v->locks;
+    struct advisory *first = head(v);
+    struct advisory **link = &first;
     bool removed = false;
     while (*link) {
         struct advisory *p = *link;
@@ -264,8 +286,10 @@ static void posix_lock_release_proc(struct vnode *v, struct fdtable *t)
             link = &p->next;
         }
     }
-    if (removed)
+    if (removed) {
+        publish(v, first);
         changed(v);
+    }
     adaptive_release(&mount_lock);
 }
 

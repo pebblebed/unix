@@ -2,6 +2,7 @@
 /* The same static musl binary runs as init on both kernels. */
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -142,6 +143,64 @@ static int churn(void)
     return r | close(fd);
 }
 
+enum { ROUNDS = 512 };
+static pthread_barrier_t start;
+static int grant_error;
+
+static void *grant(void *arg)
+{
+    (void)arg;
+    for (int i = 0; i < ROUNDS; i++) {
+        pthread_barrier_wait(&start);
+        grant_error |= lock(a, F_WRLCK, 1, 1);
+    }
+    return NULL;
+}
+
+/* A different table must be able to lock the released bytes. */
+static int released(int len)
+{
+    fflush(stdout);
+    pid_t child = fork();
+    if (!child)
+        _exit(lock(a, F_WRLCK, 0, len) != 0);
+    int status;
+    return child > 0 && waitpid(child, &status, 0) == child && status == 0;
+}
+
+static int race(void)
+{
+    pthread_t thread;
+    if (pthread_barrier_init(&start, NULL, 2))
+        return -1;
+    if (pthread_create(&thread, NULL, grant, NULL)) {
+        pthread_barrier_destroy(&start);
+        return -1;
+    }
+    int r = lock(a, F_WRLCK, 0, 1);
+    for (int i = 0; i < ROUNDS; i++) {
+        int fd = dup(a);
+        pthread_barrier_wait(&start);
+        r |= close(fd);
+    }
+    r |= pthread_join(thread, NULL);
+    pthread_barrier_destroy(&start);
+    /* Byte zero predates every close. The last grant on byte one
+     * may win the race, but cannot survive a close after join. */
+    r |= !released(1);
+    r |= close(dup(a));
+    r |= !released(2);
+    return r | grant_error;
+}
+
+static int unlocked(void)
+{
+    int r = 0;
+    for (int i = 0; i < ROUNDS; i++)
+        r |= close(open(path, O_RDWR));
+    return r;
+}
+
 int main(void)
 {
     parent = getpid();
@@ -222,6 +281,13 @@ int main(void)
         r |= churn();
     long after = frames();
     printf("t: churn %d frames recovered %d\n", r, before == -1 || after >= before);
+    printf("t: close race %d\n", race());
+    r = unlocked();
+    before = frames();
+    for (int i = 0; i < 8; i++)
+        r |= unlocked();
+    after = frames();
+    printf("t: unlocked closes %d frames recovered %d\n", r, before == -1 || after >= before);
     close(a);
     close(b);
     unlink(path);
