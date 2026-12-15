@@ -683,6 +683,17 @@ static void client(void)
 
 /* --- The count ---------------------------------------------------------- */
 
+static unsigned long words[MEM_FRAMES_WORDS];      /* frames_free's last census */
+
+/* The frames that are free or the slab's (frame.h's owner 2), at a
+ * settled moment. The slab gives a page back when its last object
+ * goes, so how many pages the same objects lie on depends on the
+ * order they were made in, and the timed round's waits vary it: on
+ * one kernel the slab held 48 to 52 pages here over 16 boots, did
+ * not move in 1.5 s of idleness, and came out of the second rounds
+ * one page up or one down in 1 boot of 5, no other owner's count
+ * moving. The slab's own pages are compared apart, within the
+ * four frames user/t_fusebad.c allows. */
 static unsigned long frames_free(int fd)
 {
     unsigned long a[MEM_FRAMES_WORDS], b[MEM_FRAMES_WORDS];
@@ -696,7 +707,8 @@ static unsigned long frames_free(int fd)
             break;
         memcpy(a, b, sizeof a);
     }
-    return b[0];
+    memcpy(words, b, sizeof words);
+    return b[0] + b[2];
 }
 
 int main(void)
@@ -707,6 +719,8 @@ int main(void)
     round_(SILENT);
     round_(TIMED);
     unsigned long before = frames_free(nul);
+    unsigned long was[MEM_FRAMES_WORDS];
+    memcpy(was, words, sizeof was);
     int low = dup(nul);
     close(low);
     quiet = 1;
@@ -718,8 +732,14 @@ int main(void)
     unsigned long after = frames_free(nul);
     int low2 = dup(nul);
     close(low2);
+    long slab = (long)words[2] - (long)was[2];
+    int same = after == before && slab <= 4 && slab >= -4;
+    for (int i = 0; !same && i < MEM_FRAMES_WORDS; i++)             /* which count, when it fails */
+        if (words[i] != was[i])
+            say("d: netsock frames: word %d moved %ld\n", i, (long)words[i] - (long)was[i]);
     say("t: netsock the rounds again: frames free %s (%ld), the lowest descriptor %s\n",
-        after == before ? "as before" : "differ", (long)(after - before), low2 == low ? "as before" : "moved");
+        same ? "as before" : "differ", same ? 0 : after != before ? (long)(after - before) : slab,
+        low2 == low ? "as before" : "moved");
     if (timed_failed)
         say("t: netsock timeout check failed\n");
     else
