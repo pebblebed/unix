@@ -1438,9 +1438,15 @@ resource limits. t_fusehello and t_fusebad cover handle lifetime and
 delayed replies. Defer the balanced tree until it can be emitted from a
 proof.
 
-Next is demand exec (g3, PEB-1206). Shared pages and truncate
-revocation need a design round before g4 (PEB-1207). Clean eviction is
-g5 (PEB-1208), the VMA COW mark g6 (PEB-1205).
+Next is demand exec (g3, PEB-1206). PEB-1216 specifies g4 in
+doc/shared-pager-design.md and proves the protocol model in
+proc/rmap_model.lean. Implementation (PEB-1207) and clean eviction
+(g5, PEB-1208) remain open, followed by the VMA COW mark (g6,
+PEB-1205).
+
+Item 19 (Alpine userland) needs coherent shared file mappings and
+cross-process futex wakeups. See Row V2 and the t_mapshared plan
+in doc/shared-pager-design.md.
 
 Milestone summary
 -----------------
