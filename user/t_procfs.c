@@ -1,0 +1,253 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* As init on both kernels. Linux's initramfs starts without proc. */
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/epoll.h>
+#include <sys/eventfd.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <sys/mount.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/statfs.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define PROC_MAGIC 0x9fa0
+#define EXE "/bin/t_procfs"
+#define FILEPATH "/tmp/proc-test"
+#define MEM_GETFRAMES 0x89f8
+
+static int link_is(const char *path, const char *want)
+{
+    char buf[256];
+    ssize_t n = readlink(path, buf, sizeof buf);
+    return n == (ssize_t)strlen(want) && !memcmp(buf, want, n);
+}
+
+static int listed(const char *dir, const char *name)
+{
+    int fd = open(dir, O_DIRECTORY);
+    char buf[256] __attribute__((aligned(8)));
+    int found = 0;
+    long n;
+    while ((n = syscall(SYS_getdents64, fd, buf, sizeof buf)) > 0) {
+        for (long i = 0; i < n;) {
+            struct dirent *d = (void *)(buf + i);
+            if (!d->d_reclen || i + d->d_reclen > n) {
+                close(fd);
+                return 0;
+            }
+            if (!strcmp(d->d_name, name))
+                found = 1;
+            i += d->d_reclen;
+        }
+    }
+    close(fd);
+    return found && n == 0;
+}
+
+static char data[16384];
+
+static int contents(const char *path)
+{
+    struct stat st;
+    int fd = open(path, O_RDONLY);
+    int ok = !fstat(fd, &st) && S_ISREG(st.st_mode) && !st.st_size;
+    size_t used = 0;
+    ssize_t n = -1;
+    while (used + 37 < sizeof data && (n = read(fd, data + used, 37)) > 0)
+        used += n;
+    data[used] = 0;
+    char head[8];
+    ok = ok && used > 16 && n == 0 && lseek(fd, 0, SEEK_SET) == 0 &&
+         read(fd, head, 8) == 8 && !memcmp(head, data, 8) &&
+         pread(fd, head, 8, 2) == 8 && !memcmp(head, data + 2, 8) &&
+         lseek(fd, 0, SEEK_CUR) == 8;
+    close(fd);
+    return ok;
+}
+
+static int maps(void *addr)
+{
+    if (!contents("/proc/self/maps") || !strstr(data, EXE) || !strstr(data, "[stack]"))
+        return 0;
+    unsigned long last = 0;
+    int found = 0;
+    for (char *s = strtok(data, "\n"); s; s = strtok(NULL, "\n")) {
+        unsigned long a, b, off, ino;
+        unsigned major, minor;
+        char perms[5];
+        if (sscanf(s, "%lx-%lx %4s %lx %x:%x %lu", &a, &b, perms, &off,
+                   &major, &minor, &ino) != 7 || a < last || b <= a)
+            return 0;
+        last = b;
+        if (a == (unsigned long)addr && !strcmp(perms, "r--p") && !off &&
+            ino && strstr(s, FILEPATH))
+            found = 1;
+    }
+    return found;
+}
+
+static int field(const char *key, int want)
+{
+    char *p = strstr(data, key);
+    return p && atoi(p + strlen(key)) == want;
+}
+
+static int anon_link(int fd, const char *want)
+{
+    char path[64];
+    snprintf(path, sizeof path, "/proc/self/fd/%d", fd);
+    int ok = fd >= 0 && link_is(path, want);
+    close(fd);
+    return ok;
+}
+
+static int pseudo_links(void)
+{
+    int p[2], pair[2];
+    if (pipe(p) || socketpair(AF_UNIX, SOCK_STREAM, 0, pair))
+        return 0;
+    char path[64], text[64];
+    snprintf(path, sizeof path, "/proc/self/fd/%d", p[0]);
+    ssize_t n = readlink(path, text, sizeof text - 1);
+    int ok = n > 7 && !memcmp(text, "pipe:[", 6) && text[n - 1] == ']';
+    if (ok) {
+        text[n] = 0;
+        snprintf(path, sizeof path, "/proc/self/fd/%d", p[1]);
+        ok = link_is(path, text);
+    }
+    snprintf(path, sizeof path, "/proc/self/fd/%d", pair[0]);
+    n = readlink(path, text, sizeof text);
+    ok &= n > 9 && !memcmp(text, "socket:[", 8) && text[n - 1] == ']';
+    close(p[0]);
+    close(p[1]);
+    close(pair[0]);
+    close(pair[1]);
+    return ok;
+}
+
+/* More than one slab object of maps text, with reads across the join. */
+static int long_maps(void)
+{
+    char *a = mmap(NULL, 64 * 4096, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (a == MAP_FAILED)
+        return 0;
+    int ok = 1;
+    for (int i = 0; i < 64; i += 2)
+        ok &= !mprotect(a + 4096 * i, 4096, PROT_READ);
+    ok &= contents("/proc/self/maps") && strlen(data) > 2048;
+    munmap(a, 64 * 4096);
+    return ok;
+}
+
+static int rounds(void)
+{
+    char buf[64];
+    for (int i = 0; i < 128; i++) {
+        int fd = open("/proc/self/maps", O_RDONLY);
+        if (read(fd, buf, sizeof buf) <= 0 || close(fd) || !listed("/proc", "self"))
+            return 0;
+    }
+    return 1;
+}
+
+int main(void)
+{
+    setbuf(stdout, NULL);
+    struct statfs fs;
+    struct stat st, image;
+    int boot_proc = !statfs("/proc", &fs) && fs.f_type == PROC_MAGIC;
+    if (!boot_proc)
+        mount("proc", "/proc", "proc", MS_RDONLY, NULL);
+    printf("t: proc %d self %d\n", !statfs("/proc", &fs) && fs.f_type == PROC_MAGIC,
+           !lstat("/proc/self", &st) && S_ISLNK(st.st_mode));
+    char pid[24], path[64], num[24], buf[64];
+    snprintf(pid, sizeof pid, "%d", getpid());
+    snprintf(path, sizeof path, "/proc/%s/exe", pid);
+    printf("t: dir %d entries %d\n", !stat("/proc", &st) && (st.st_mode & 077777) == 040555,
+           listed("/proc/self", "exe") && listed("/proc/self", "fd") &&
+           listed("/proc/self", "maps") && listed("/proc/self", "status"));
+    printf("t: pid %d root %d\n", link_is("/proc/self", pid),
+           listed("/proc", pid) && listed("/proc", "cpuinfo") && listed("/proc", "meminfo"));
+    int exe = open("/proc/self/exe", O_RDONLY);
+    printf("t: exe %d stat %d open %d\n", link_is(path, EXE) && link_is("/proc/self/exe", EXE),
+           !stat(EXE, &image) && !stat(path, &st) && st.st_ino == image.st_ino && st.st_dev == image.st_dev,
+           read(exe, buf, 4) == 4 && !memcmp(buf, "\177ELF", 4));
+    close(exe);
+
+    int fd = open(FILEPATH, O_RDWR | O_CREAT | O_TRUNC, 0600);
+    write(fd, "hello", 5);
+    snprintf(num, sizeof num, "%d", fd);
+    snprintf(path, sizeof path, "/proc/self/fd/%s", num);
+    int copy = open(path, O_RDONLY);
+    printf("t: fd %d listed %d reopen %d\n", link_is(path, FILEPATH),
+           listed("/proc/self/fd", num), read(copy, buf, 5) == 5 && !memcmp(buf, "hello", 5));
+    close(copy);
+    void *addr = mmap(NULL, 4096, PROT_READ, MAP_PRIVATE, fd, 0);
+    close(fd);
+    printf("t: closed %d maps %d\n", lstat(path, &st) < 0 && errno == ENOENT, maps(addr));
+    munmap(addr, 4096);
+    unlink(FILEPATH);
+    printf("t: long maps %d pipes and sockets %d\n", long_maps(), pseudo_links());
+    printf("t: anon %d %d\n", anon_link(eventfd(0, 0), "anon_inode:[eventfd]"),
+           anon_link(epoll_create1(0), "anon_inode:[eventpoll]"));
+    printf("t: status %d\n", contents("/proc/self/status") && strstr(data, "Name:") &&
+           strstr(data, "State:") && strstr(data, "Uid:") && strstr(data, "Gid:") &&
+           field("\nPid:", getpid()) && field("Tgid:", getpid()) &&
+           field("PPid:", getppid()) && field("Threads:", 1));
+    printf("t: cpu %d\n", contents("/proc/cpuinfo") && strstr(data, "processor"));
+    printf("t: mem %d\n", contents("/proc/meminfo") && strstr(data, "MemTotal:") &&
+           strstr(data, "MemFree:") && strstr(data, "MemAvailable:"));
+    printf("t: missing %d\n", stat("/proc/999999", &st) < 0 && errno == ENOENT);
+    int w = open("/proc/meminfo", O_WRONLY) < 0 ? errno : 0;
+    int c = open("/proc/new", O_CREAT | O_WRONLY, 0600) < 0 ? errno : 0;
+    int u = unlink("/proc/meminfo") < 0 ? errno : 0;
+    /* Linux proc rejects a missing name before the readonly check. */
+    printf("t: readonly %d %d %d\n", w, c == (boot_proc ? EROFS : ENOENT), u);
+    int p[2];
+    pipe(p);
+    pid_t child = fork();
+    if (!child) {
+        close(p[1]);
+        read(p[0], buf, 1);
+        _exit(0);
+    }
+    close(p[0]);
+    snprintf(path, sizeof path, "/proc/%d", child);
+    int live = child > 0 && !stat(path, &st) && S_ISDIR(st.st_mode);
+    snprintf(path, sizeof path, "/proc/%d/status", child);
+    live &= contents(path) && field("\nPid:", child) && field("PPid:", getpid());
+    snprintf(path, sizeof path, "/proc/%d/exe", child);
+    live &= link_is(path, EXE);
+    snprintf(path, sizeof path, "/proc/%d", child);
+    close(p[1]);
+    waitpid(child, NULL, 0);
+    printf("t: child %d gone %d\n", live, stat(path, &st) < 0 && errno == ENOENT);
+    int mounted = !mount("proc", "/mnt/a", "proc", 0, NULL);
+    int linked = mounted && link_is("/mnt/a/self", pid);
+    int held = open("/mnt/a/self/status", O_RDONLY);
+    int busy = held >= 0 && umount("/mnt/a") < 0 && errno == EBUSY;
+    close(held);
+    printf("t: mount %d busy %d unmount %d\n", linked, busy, !umount("/mnt/a"));
+
+    int null = open("/dev/null", O_RDONLY);
+    unsigned long before[19], after[19];
+    int ok = rounds();
+    int census = ioctl(null, MEM_GETFRAMES, before) == 0;
+    ok &= census == boot_proc;
+    ok &= rounds();
+    if (census)
+        ok &= !ioctl(null, MEM_GETFRAMES, after) && after[2] <= before[2];
+    printf("t: repeat %d\n", ok);
+    close(null);
+    printf("t: done\n");
+    for (;;)
+        pause();
+}

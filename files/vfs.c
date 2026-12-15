@@ -56,6 +56,7 @@
 #include "scheduler/ccb.h"
 #include "proc/proc.h"
 #include "files/fd.h"
+#include "files/procfs.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "arch/x86_64/hal/user.h"
 #include "arch/x86_64/hal/intr.h"
@@ -626,6 +627,8 @@ static uint64_t listed_ino(struct vnode *child)
  * back from a vnode to its name without a name cache. */
 static uint64_t name_in(struct vnode *dir, struct vnode *child, struct kdirent *de)
 {
+    if (!dir->ops->readdir)                         /* no reverse lookup without an open handle */
+        return ERR(ENOENT);
     uint64_t ino = listed_ino(child);
     uint64_t pos = 0;
     for (;;) {
@@ -1005,6 +1008,7 @@ void vfs_init(void)
     initramfs_register();
     fusefs_register();                               /* "fuse": files/fuse_mount.c */
     tmpfs_register();                                /* "tmpfs": files/tmpfs.c */
+    procfs_register();
     memdev_init();
     consdev_init();
     netdev_init();

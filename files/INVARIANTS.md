@@ -1506,6 +1506,45 @@ Simulators: files/mtab_sim.py (the design, with walks, mounters and
 unmounters; seven changes to it each fail) and files/mtabd_sim.py
 (the emitted program's listing with the invariant's clauses).
 
+The /proc filesystem
+--------------------
+
+files/procfs.c supplies the proc mount, vnode and file operations.
+Only the mount root has a permanent reference. Each lookup makes a
+vnode holding its parent. Thus an open file, cwd or walk below the
+root keeps the root busy. Under mount_lock, two root references
+(the mount and the unmounting walk) suffice for removal. The last
+put releases the parent and the slab object. No node owns a process,
+descriptor table or mm. The link text is private to the lookup and
+immutable while the walk or readlink uses it.
+
+The proc layer is needed at three unlocked entry points. Lookup
+checks the process table and builds a link. file_ops.open captures
+the text or numeric directory entries before descriptor install.
+The vnode readdir used by vfs_path_of has no positioned file. These
+are exceptions to the general vnode rule against higher locks.
+Neither a mount lock nor a file lock is held on entry. The mount's
+busy operation reads the root count alone.
+
+Under proc_lock a lookup may pin an mm or a descriptor table. It
+drops proc_lock before locking either. Exec sets replacing_mm under
+proc_lock before swapping mm outside that lock, then clears the mark
+in proc_vfork_release. No outside reader takes an mm reference in
+that interval. Exit detaches both pointers under proc_lock. An mm
+pin keeps exe stable. A file pin keeps its vnode stable. A copy of
+the VMA list under the mm lock takes each mapping's references.
+All reverse walks and final puts run outside these locks. A tmpfs
+file has no parent pointer, so a search under the name lock finds
+one current name below the mount's path.
+
+The snapshot belongs to the open file. Its last put frees every
+piece, including on a failed open or descriptor install. Reads,
+preads and getdents take no process, descriptor or mm lock. They
+only copy snapshot bytes or pack directory records. A pread uses
+the calling thread's offset. Normal reads and seeks share the
+open file's position under pos_lock.
+
+
 The tmpfs (files/tmpfs_dir.lean -> tmpfs_dir.c, files/tmpfs_pages.lean
 -> tmpfs_pages.c, each with _inv, _step and _thm; files/tmpfs.c the
 glue, trusted; PLAN.md, w2b to w2d; doc/tmpfs-survey.md). A filesystem

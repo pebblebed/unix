@@ -1775,6 +1775,13 @@ static void kthread_vmtest(void *arg)
     if (IS_ERR(r))
         panic("tmpfs: mount on /tmp failed: %lu", (uint64_t)-r);
     vnode_put(tmp);
+    struct vnode *proc = NULL;
+    r = vfs_lookup_root("/proc", true, &proc);
+    if (r == 0)
+        r = vfs_mount("proc", NULL, 0, proc);
+    if (IS_ERR(r))
+        panic("procfs: mount on /proc failed: %lu", (uint64_t)-r);
+    vnode_put(proc);
     vfs_bare_init();
     /* The console's input: the I/O APIC routes COM1's line to this
      * CPU and the serial interrupt thread feeds the terminal. */
