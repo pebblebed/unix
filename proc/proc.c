@@ -678,6 +678,7 @@ uint64_t sys_vfork(void)
 void proc_vfork_release(struct proc *p)
 {
     adaptive_acquire(&proc_lock);
+    p->replacing_mm = false;
     p->vfork_done = 1;
     if (p->parent != NULL)
         chan_wake(p->parent);                        /* in the section: the parent is on the table */
@@ -718,6 +719,9 @@ bool proc_exec_sole_thread(struct proc *p)
     p->exec_pending = 1;                             /* the others leave at their next return to ring 3 */
     for (;;) {
         if (p->nthreads == 1) {
+            /* Until proc_vfork_release, an outside reader (procfs)
+             * cannot pin p->mm even under proc_lock. */
+            p->replacing_mm = true;
             p->exec_pending = 0;
             adaptive_release(&proc_lock);
             return true;

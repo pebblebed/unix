@@ -14,7 +14,7 @@
  * filesystem types "fuse" and "tmpfs", measured (user/t_fusemount.c,
  * user/t_tmpmount.c): the target's walk first; then the flags; then
  * the type (NULL EINVAL, "fuse." with no subtype EINVAL, any type
- * but "fuse", "fuse.NAME" and "tmpfs" ENODEV). A MS_REMOUNT call is
+ * but "fuse", "fuse.NAME", "tmpfs" and "proc" ENODEV). A MS_REMOUNT call is
  * an exception to all of it but the walk, measured (user/t_tmpmount.c):
  * the remount branch runs before the flags' and the type's checks, so
  * MS_BIND or MS_MOVE beside it is ignored, and the type string is
@@ -70,7 +70,7 @@ uint64_t mount_data_in(uint64_t p)
 
 /* --- mount ---------------------------------------------------------- */
 
-enum { TYPE_NONE, TYPE_FUSE, TYPE_FUSE_SUB, TYPE_FUSE_EMPTY, TYPE_TMPFS, TYPE_OTHER };
+enum { TYPE_NONE, TYPE_FUSE, TYPE_FUSE_SUB, TYPE_FUSE_EMPTY, TYPE_TMPFS, TYPE_PROC, TYPE_OTHER };
 
 static uint64_t type_kind(bool have_type)
 {
@@ -83,6 +83,8 @@ static uint64_t type_kind(bool have_type)
         return t[5] == 0 ? TYPE_FUSE_EMPTY : TYPE_FUSE_SUB;
     if (memcmp(t, "tmpfs", 6) == 0)
         return TYPE_TMPFS;
+    if (memcmp(t, "proc", 5) == 0)
+        return TYPE_PROC;
     return TYPE_OTHER;
 }
 
@@ -169,7 +171,15 @@ uint64_t sys_mount(bool have_src, bool have_type, uint64_t flags, bool have_data
         r = ERR(EINVAL);
     else if (kind == TYPE_OTHER)
         r = ERR(ENODEV);
-    else if (kind == TYPE_TMPFS) {
+    else if (S_ISDIR(at->mode) && !strncmp(at->mnt->fs->name, "proc", 5))
+        /* Generated directories have no stable vnode to cover. */
+        r = ERR(EBUSY);
+    else if (kind == TYPE_PROC) {
+        uint64_t st = mount_stflags(flags);
+        r = S_ISDIR(at->mode) ? vfs_mount("proc", &st, sizeof st, at) : ERR(ENOTDIR);
+        vnode_put(at);
+        return r;
+    } else if (kind == TYPE_TMPFS) {
         /* A tmpfs: the options refused EINVAL, then a target that is
          * no directory ENOTDIR (the reference kernel's graft_tree,
          * after the filesystem is made), then vfs_mount's EBUSY,

@@ -17,6 +17,40 @@ linked statically (tools/musl-build.sh); a static musl binary that
 runs on the reference kernel is the working definition of a
 conforming binary.
 
+/proc
+-----
+
+Boot mounts type "proc" on /proc after /tmp. mount(2) accepts it
+on a directory and ignores source and data. Mounting over a proc
+directory returns EBUSY. Every instance is
+read-only. statfs and fstatfs report 0x9fa0 and ST_RDONLY. Writing
+opens, creates and unlinks return EROFS. Linux 6.12 on a read-only
+proc mount returns ENOENT for a create of a missing name.
+
+Directories have mode 0555. The root lists cpuinfo, meminfo, self
+and numeric process directories through reaping. If the covered
+initramfs directory supplies a regular mounts file, proc also
+exports that static table for df. self links to the
+caller's decimal pid. Each process offers exe, fd, maps and status.
+The fd directory lists descriptor numbers. self and exe have mode
+0777 and descriptor links 0700. Links use ordinary path resolution.
+A named executable or descriptor can be opened again by path.
+A tmpfs hard link may yield any current name. An unavailable name
+or absent executable gives ENOENT. Anonymous links report pipe or
+socket identifiers, anon_inode:[eventfd] or anon_inode:[eventpoll].
+They do not duplicate the descriptor on open.
+
+Text files have mode 0444 and stat size zero. Each open snapshots
+its text or directory listing. Reopen to refresh it. Reads, preads
+and seeks use byte offsets for text. cpuinfo lists online CPUs.
+meminfo reports total and free frames in kB and uses free memory
+as available. maps lists VMAs in address order. Eager image ranges
+use the executable path with offset zero, since the loader keeps
+no segment offsets. status reports the executable basename, group
+state (running, stopped or zombie), ids and live thread count.
+The kernel has only root credentials. During exec's mm exchange a
+lookup of exe or open of maps may return ENOENT.
+
 Implemented (syscall/syscall.h holds the numbers; syscall/dispatch.c,
 emitted from dispatch.lean, is the table; proc/sys.c most of the
 bodies):
@@ -987,8 +1021,8 @@ bodies):
     mount        165   the filesystem type "fuse" or "fuse.NAME"
                        over a /dev/fuse descriptor (files/
                        mountcall.c, files/fuse_mount.c; PLAN.md,
-                       u1d), and "tmpfs" (below), every caller
-                       being root. As the
+                       u1d), "proc" (see /proc above) and "tmpfs",
+                       every caller being root. As the
                        reference kernel orders it, measured
                        (user/t_fusemount.c): the type, the source
                        and the data copied (EFAULT; each may be

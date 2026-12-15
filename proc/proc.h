@@ -135,9 +135,9 @@ struct proc {
      * descriptors and filesystem context; 0 until then, a zombie
      * included. Under proc_lock; set once, by that thread
      * (proc_thread_exit), and wait4 collects only a zombie that has
-     * it (proc/INVARIANTS.md, "A wait follows the release"). Last
-     * in the record, so no other word's offset moved. */
+     * it (proc/INVARIANTS.md, "A wait follows the release"). */
     uint64_t released;
+    bool replacing_mm;              /* under proc_lock, exec may swap mm without it */
 };
 
 struct sigact {
