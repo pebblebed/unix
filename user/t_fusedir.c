@@ -465,6 +465,10 @@ int main(void)
      * per round can grow the kernel thread and stack caches. */
     long before = 0, after = 0;
     if (ours) {
+        /* Let the boot exercise run a full batch with this
+         * daemon live before measuring. Its 300 ms cycle can
+         * grow the thread and stack caches (see t_storm). */
+        nanosleep(&(struct timespec){ 0, 700000000L }, NULL);
         repeat = 1;
         for (int i = 0; i < 10; i++)
             malformed();

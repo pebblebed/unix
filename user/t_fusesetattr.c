@@ -15,6 +15,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "warm_image.h"
 
 /* Linux's include/uapi/linux/fuse.h, the part used. */
 struct in_header { uint32_t len, opcode; uint64_t unique, nodeid; uint32_t uid, gid, pid, pad; };
@@ -271,6 +272,7 @@ int main(void)
     if (ko >= 0)
         close(ko);
     setvbuf(stdout, NULL, _IOLBF, 0);
+    warm_image();
     frames_fd = open("/dev/null", O_RDWR);
     exercise(0);
     exercise(MS_RDONLY);
@@ -281,6 +283,10 @@ int main(void)
          * Fork and mount have their own caches. Linux has no frame
          * ioctl and can mark the inode bad on a type change. */
         if (ours) {
+            /* Let the boot exercise run a full batch with this
+             * daemon live before measuring. Its 300 ms cycle can
+             * grow the thread and stack caches (see t_storm). */
+            nanosleep(&(struct timespec){ 0, 700000000L }, NULL);
             long before = free_frames();
             for (int k = 0; k < 64; k++)
                 if (truncate(FILEPATH, 1) != -1 || errno != EIO)

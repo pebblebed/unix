@@ -95,6 +95,19 @@ open Model Concurrency.Adaptive.Spec
 
 variable {n : Nat} {s : Sys n}
 
+set_option linter.unusedSimpArgs false in
+/-- A failed header walk, VMA splice or stack build can bypass the
+mark CAS. The caller still owns the unpublished mm and transfers
+it to the same put path as a lost exec race. -/
+theorem exec_abort (s : Sys n) (k : Fin n) (h : Inv s)
+    (hp : (s.cpu k).pc = 125) :
+    Inv { s with cpu := upd s.cpu k { s.cpu k with pc := 134 } } := by
+  mm_facts hp
+  mm_loc1 hp
+
+/-- info: 'Proc.Mm.exec_abort' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms exec_abort
+
 /-! ## The step theorem -/
 
 theorem inv_step_a (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 0 ≤ (s.cpu k).pc)

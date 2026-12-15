@@ -10,9 +10,9 @@
 # difference goes below zero, every local is a uint64_t. Checked at
 # each call that touches the image, a buffer or the new space
 # (the sites of proc/exec_load.lean): the read lies inside the file
-# and inside its buffer or frame and is the file's page for that
-# address, the page asked for is a page of the segment between
-# EXEC_MIN_ADDR and the stack, the header index is one that was read.
+# and inside its buffer, the two intervals partition the rounded
+# segment with the right source and clip, and the header index is
+# one that was read.
 #
 # The run fails if a site was never reached: a theorem about a call
 # that never happens is about nothing.
@@ -60,7 +60,7 @@ def load_prog():
     return prog
 
 PROG = load_prog()
-assert len(PROG) == 139
+assert len(PROG) == PROG[0][2]
 
 class Bad(Exception):
     pass
@@ -114,21 +114,20 @@ def site(pc, l):
         return 'phdrs'
     if 32 <= pc <= 39:
         need(g('i') < g('phnum') <= 73, 'a program header that was not read', pc, l); return 'field'
-    if pc in (80, 115):
-        a_page(g('page')); return 'frame'
-    if pc == 104:
-        a_page(g('zpage'))
-        need(g('zpage') < g('pva') + g('pfsz'), 'the tail\'s page is not a file page', pc, l)
-        return 'tail'
-    if pc == 91:
-        need(g('nb') <= PAGE and (g('nb') == 0 or g('fo') + g('nb') <= g('len')),
-             'the image is read past the file or the frame', pc, l)
-        need(g('fo') % PAGE == 0, 'not a page of the file', pc, l)
-        need(g('fo') + g('pva') == g('page') + g('poff'), 'the file\'s page lands at another address', pc, l)
-        return 'fill'
-    if pc == 108:
-        need(0 < g('zo') < PAGE and g('zpage') + g('zo') == g('pva') + g('pfsz'), 'the tail', pc, l); return 'zero'
-    if pc == 136:
+    if pc == 87:
+        end = g('pva') + g('pmsz')
+        up = lambda x: (x + PAGE - 1) // PAGE * PAGE
+        split = up(g('pva') + g('pfsz')) if g('pfsz') else p0
+        a_page(g('page'))
+        need(g('page') == p0 and g('stop') == up(end) and g('split') == split,
+             'wrong segment intervals', pc, l)
+        need(g('fo') % PAGE == 0 and g('fo') + g('pva') == p0 + g('poff'),
+             'wrong file source', pc, l)
+        clip = g('pfsz') < g('pmsz')
+        limit = g('poff') + g('pfsz') if clip else W - 1
+        need(g('limit') == limit, 'wrong tail limit', pc, l)
+        return 'bss' if not g('pfsz') else 'clip' if clip else 'file'
+    if pc == 103:
         need(g('entry') < TOP, 'an entry outside the user half', pc, l)
         need(g('end') <= SB and g('phdr') < SB and 1 <= g('phnum') <= 73, 'the result', pc, l)
         return 'set'
@@ -155,9 +154,9 @@ def hostile(rng, l, bound):
 
 def run_image(rng, stats, friendly):
     l = {}; pc = 1; steps = 0
-    while pc != 138:
+    while pc != len(PROG) - 1:
         steps += 1
-        need(steps < 2000000, 'the load does not end', pc, l)
+        need(steps < 73 * len(PROG), 'the load does not end', pc, l)
         s = site(pc, l)
         if s: stats[s] += 1
         ins = PROG[pc]; op = ins[0]
@@ -168,7 +167,7 @@ def run_image(rng, stats, friendly):
             x = ins[1]
             v = hostile(rng, l, b)
             if friendly:                 # steer toward images that load, so the deep sites are reached
-                if x in ('ok', 'rd', 'fr', 'zr'): v = 1 if rng.random() < 0.985 else 0
+                if x == 'ok': v = 1 if rng.random() < 0.985 else 0
                 if x == 'len': v = rng.randrange(64, 1 << 20)
                 if x == 'phnum': v = rng.randrange(0, 5)
                 if x == 'phoff': v = 64
@@ -202,7 +201,7 @@ def run_image(rng, stats, friendly):
 def main():
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 200000
     rng = random.Random(1)
-    stats = dict(ehdr=0, phdrs=0, field=0, frame=0, tail=0, fill=0, zero=0, set=0)
+    stats = dict(ehdr=0, phdrs=0, field=0, file=0, clip=0, bss=0, set=0)
     res = {}
     try:
         for i in range(n):

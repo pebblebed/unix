@@ -23,6 +23,7 @@ import files.walk_run
 import files.tmpfs_opts_answer
 import files.epoll_wake
 import proc.mm_lend
+import proc.exec_load
 import vm.space_prot
 import vm.space_lend
 import vm.tlb_untouched
@@ -304,6 +305,89 @@ theorem vn_call_use_live {n : Nat} {s : Sys n} (h : Reach Files.CallsVn.prog (in
   Files.CallsVn.use_live h c hins
 
 open Model Proc.Mm in
+/-- A failed build can take the put path before the exec mark. -/
+theorem mm_exec_abort {n : Nat} (s : Sys n) (k : Fin n) (h : Inv s)
+    (hp : (s.cpu k).pc = 125) :
+    Inv { s with cpu := upd s.cpu k { s.cpu k with pc := 134 } } :=
+  Proc.Mm.exec_abort s k h hp
+
+open Model Proc.ExecLoad in
+theorem exec_ehdr_within (n : Nat) {s : Sys n}
+    (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = 8) : 64 ≤ (s.cpu c).l "len" :=
+  Proc.ExecLoad.ehdr_within n h c hs
+
+open Model Proc.ExecLoad in
+theorem exec_phdrs_within (n : Nat) {s : Sys n}
+    (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = 26) :
+    1 ≤ (s.cpu c).l "phnum" ∧ (s.cpu c).l "phnum" ≤ 73 ∧
+    (s.cpu c).l "phoff" + (s.cpu c).l "phnum" * 56 ≤
+      (s.cpu c).l "len" :=
+  Proc.ExecLoad.phdrs_within n h c hs
+
+open Model Proc.ExecLoad in
+theorem exec_field_index (n : Nat) {s : Sys n}
+    (h : Reach prog (init n) s) (c : Fin n)
+    (hs : 32 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 39) :
+    (s.cpu c).l "i" < (s.cpu c).l "phnum" ∧ (s.cpu c).l "phnum" ≤ 73 :=
+  Proc.ExecLoad.field_index n h c hs
+
+open Model Proc.ExecLoad in
+theorem exec_segment_interval (n : Nat) {s : Sys n}
+    (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = 87) :
+    let l := (s.cpu c).l
+    65536 ≤ l "page" ∧ l "page" = l "pva" - l "pva" % 4096 ∧
+    l "page" % 4096 = 0 ∧ l "split" % 4096 = 0 ∧ l "stop" % 4096 = 0 ∧
+    l "page" ≤ l "split" ∧ l "split" ≤ l "stop" ∧ l "page" < l "stop" ∧
+    l "pva" + l "pmsz" ≤ l "stop" ∧
+    l "stop" < l "pva" + l "pmsz" + 4096 ∧
+    l "stop" ≤ 140737488285696 ∧
+    (l "pfsz" = 0 ↔ l "split" = l "page") ∧
+    (0 < l "pfsz" → l "pva" + l "pfsz" ≤ l "split" ∧
+      l "split" < l "pva" + l "pfsz" + 4096) ∧
+    l "prot" = l "pw" + 2 * l "px" ∧ l "prot" ≤ 2 :=
+  Proc.ExecLoad.segment_interval n h c hs
+
+open Model Proc.ExecLoad in
+theorem exec_byte_source (n : Nat) {s : Sys n}
+    (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = 87) (x : Nat)
+    (lo : (s.cpu c).l "page" ≤ x) (hi : x < (s.cpu c).l "split") :
+    let l := (s.cpu c).l
+    l "fo" % 4096 = 0 ∧ l "fo" + (x - l "page") < 18446744073709551616 ∧
+    l "fo" + (x - l "page") + l "pva" = l "poff" + x :=
+  Proc.ExecLoad.byte_source n h c hs x lo hi
+
+open Model Proc.ExecLoad in
+theorem exec_clipped_tail (n : Nat) {s : Sys n}
+    (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = 87) (x : Nat)
+    (lo : (s.cpu c).l "page" ≤ x) (hi : x < (s.cpu c).l "split") :
+    let l := (s.cpu c).l
+    l "fo" + (x - l "page") < l "limit" ↔
+      l "pfsz" = l "pmsz" ∨ x < l "pva" + l "pfsz" :=
+  Proc.ExecLoad.clipped_tail n h c hs x lo hi
+
+open Model Proc.ExecLoad in
+theorem exec_set_result (n : Nat) {s : Sys n}
+    (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = 103) :
+    (s.cpu c).l "entry" < 140737488355328 ∧
+    (s.cpu c).l "end" ≤ 140737488285696 ∧
+    (s.cpu c).l "phdr" < 140737488285696 ∧
+    1 ≤ (s.cpu c).l "phnum" ∧ (s.cpu c).l "phnum" ≤ 73 :=
+  Proc.ExecLoad.set_result n h c hs
+
+open Model Proc.ExecLoad in
+theorem exec_no_wrap (n : Nat) {s : Sys n}
+    (h : Reach prog (init n) s) (c : Fin n) {ins : Instr}
+    (hins : prog[(s.cpu c).pc]? = some ins) :
+    InstrFits (s.cpu c) ins :=
+  Proc.ExecLoad.no_wrap n h c hins
+
+open Model Proc.Mm in
 /-- proc/mm_thm.lean, `freed_clean`: an mm that is not allocated has
 no count, is no group's, is in no hand and names no space. -/
 theorem mm_freed_clean {n : Nat} {s : Sys n} (h : Reach prog (init n) s) {x : Nat} (hx : 1 ≤ x)
@@ -404,6 +488,11 @@ def memorySafety : Row where
     ``Files.TmpfsPages.free_clean_tso, ``Files.TmpfsPages.charge_le, ``Files.TmpfsPages.charge_le_tso,
     ``Files.TmpfsPages.capacity, ``Files.TmpfsPages.capacity_tso, ``Files.TmpfsPages.resize_reachable,
     ``Files.TmpfsPages.statfs_bounds,
+    ``Proc.ExecLoad.ehdr_within, ``Proc.ExecLoad.phdrs_within,
+    ``Proc.ExecLoad.field_index, ``Proc.ExecLoad.no_wrap,
+    ``Proc.ExecLoad.segment_interval, ``Proc.ExecLoad.byte_source,
+    ``Proc.ExecLoad.clipped_tail, ``Proc.ExecLoad.set_result,
+    ``Proc.Mm.exec_abort,
     ``Proc.Mm.freed_clean, ``Proc.Mm.last_put_alone, ``Proc.Mm.lock_outlives_lend, ``Proc.Mm.inv_tso,
     ``Files.TmpfsHeld.in_use_live, ``Files.TmpfsHeld.freed_clean, ``Files.TmpfsHeld.freed_once,
     ``Files.TmpfsHeld.leaves_zero, ``Files.TmpfsHeld.handout_from_zero, ``Files.TmpfsHeld.quiet,
@@ -421,6 +510,7 @@ def memorySafety : Row where
     "a vnode inside a call: calls_vn.lean's prog (sys_stat, sys_faccessat, sys_readlinkat, sys_chdir, sys_openat and sys_getcwd as emitted, resolve and start_dir inside them, made with the test's hands empty; vnode.c's functions, vfs_lookup and vfs_path_of given vnode.lean's test's own operations, fd_file, fd_install, fscontext_set_cwd and fscontext_cwd bodies in that test's vocabulary (descriptors and contexts are the counts fext and ext there), the tests and the uses any answer; with a round of vnode.lean's test), any n CPUs, SC, and x86-TSO as stated (the only plain stores are sys_getcwd's two to the caller's word len, which no instruction reads: model/Erase.lean's ReachT_dead)",
     "a tmpfs's names: tmpfs_dir.lean's prog (lookup, insert, remove, the next record below a cookie, root, parent and orphan as emitted, over the adaptive lock's specification, and a test that calls them with any name and any node), any n CPUs, SC and x86-TSO, NV := 3 nodes, NE := 3 records, NN := 2 names; a name and a directory's parent word each hold a reference to their node, so a node is released only when no name, parent word or other holder references it; the kernel's mkdir, rmdir and final release call the directory paths (w2d)",
     "a tmpfs file's frames: tmpfs_pages.lean's prog (find, make, detach, zero, cut, free and resize as emitted, each node's lock by its specification, and a test over any node and any page), any n CPUs, SC and x86-TSO, NF := 4 frames, NN := 2 nodes, TMPFS_SLOTS symbolic; a frame is in at most one slot, root word or hand, and a freed index leaves none of its frames in a slot. Used, room and private reservations sum to the changing limit, even with concurrent resizes. A one-CPU TSO run grows, charges and shrinks",
+    "exec_load.lean walks arbitrary ELF fields on any CPU. The request at pc 87 partitions the rounded segment and selects the file offset and clipping limit. The mm invariant also survives a failed build before the mark (pc 125 to 134).",
     "the mm's record: mm.lean's prog (mm_new, mm_fork, mm_get and mm_put as emitted, the mm's lock by the adaptive lock's specification, and a test that stands for the callers: init, a thread taken up, a memory call, clone of each kind and a clone that fails, exec's switch, the exit), any n CPUs, SC and x86-TSO (the program has no plain store), NM := 3 mms, NS := 3 spaces, NG := 3 groups; lock_outlives_lend is of mm_lend.lean's progLend, the same with the hand-off lock's bodies inlined, SC",
     "tmpfs rename: the sequential section under the name lock (tmpfs_dir_rename_check.lean), from TOK and Forest, the same three-record bound as tmpfs_dir. The exact errno, concurrent reference counts and lock composition are outside this theorem.",
     "a tmpfs's nodes in use: tmpfs_held.lean's prog (tmpfs_hand_out, tmpfs_held_release and tmpfs_held_busy as emitted, the name lock and the mount lock by the adaptive lock's specification, vnode_put of a storage node by its body, and a test that stands for the callers: the mount made and published or refused, a walk's crossing, lookup, create, link, unlink, duplicate, the puts, an unmount to its answer and the teardown), any n CPUs, SC and x86-TSO (the program has no plain store), NV := 3 nodes, one mount at a time; name_lock_outlives_lend is of tmpfs_held_lend.lean's progLend, the same with the hand-off lock's bodies inlined, SC"]
@@ -431,6 +521,7 @@ def memorySafety : Row where
     "files: fd_alloc.c and the callers (clone, exec, open, close in calls.c and proc.c), trusted per fdg.lean's header",
     "files: vfs.c's vfs_lookup, vfs_lookup_root and vfs_path_of (hand-written; vnode.lean's lkHead and pathOf are their text by its references, read), vfs.c's walk_init, walk_push, walk_pop and walk_drop (the walk's frames: a stack of at most SYMLINK_MAX links, each with the reference its push was given), its walk_link, walk_last and walk_wants_dir (touch no count), and calls.c's tests and uses of a vnode (touch no count: vncall_prims.h, resolve_prims.h, cwdcall_prims.h, opencall_prims.h)",
     "share.lean, Assumptions: frame_alloc and frame_free are modelled as a CAS and an exchange on a ghost `live` word",
+    "exec.c supplies the header fields. sys.c splices the VMAs and installs private pages from filesystem reads. The C storage and its correspondence to the model remain trusted.",
     "proc: mm_alloc.c (the record's kmalloc and kfree, the copy of the bookkeeping) and the callers in proc.c, exec.c and sys.c, which are the test of mm.lean by reading: arch/x86_64/INVARIANTS.md, \"proc/mm_alloc.c\"; proc/INVARIANTS.md, \"The mm's count\", lists what each must keep",
     "tmpfs: files/tmpfs.c's operations, files/vfs.c's mount and unmount and the emitted vnode.c and mtabd.c, which are the test of tmpfs_held.lean by reading: arch/x86_64/INVARIANTS.md, \"The count of uses\"; files/INVARIANTS.md, \"A tmpfs's busy answer is a count\", Relies on"]
   notCovered := [
@@ -2078,4 +2169,22 @@ def count (st : Status) : Nat := (index.filter (·.status == st)).length
 #guard_msgs in #print axioms walk_climb_needs_mount
 /-- info: 'Guarantees.tmpfs_options_answer' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms tmpfs_options_answer
+/-- info: 'Guarantees.mm_exec_abort' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mm_exec_abort
+/-- info: 'Guarantees.exec_ehdr_within' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms exec_ehdr_within
+/-- info: 'Guarantees.exec_phdrs_within' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms exec_phdrs_within
+/-- info: 'Guarantees.exec_field_index' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms exec_field_index
+/-- info: 'Guarantees.exec_segment_interval' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms exec_segment_interval
+/-- info: 'Guarantees.exec_byte_source' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms exec_byte_source
+/-- info: 'Guarantees.exec_clipped_tail' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms exec_clipped_tail
+/-- info: 'Guarantees.exec_set_result' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms exec_set_result
+/-- info: 'Guarantees.exec_no_wrap' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms exec_no_wrap
 end Guarantees

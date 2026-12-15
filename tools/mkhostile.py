@@ -6,10 +6,8 @@
 # reference kernel is the oracle for what each should do: run, fail
 # the exec with an error, or die of a signal.
 #
-# Not in the table, because this kernel cannot yet answer as the
-# reference does: a segment whose file pages lie wholly past the
-# file's end and are then touched (Linux: SIGBUS; here those pages
-# are zero, so the program runs on or dies of SIGSEGV); a segment
+# user/t_demandexec.c covers SIGBUS beyond EOF. Omitted here
+# because the kernels differ in what they accept: a segment
 # writable and executable (Linux runs it; here ERR(ENOEXEC), by
 # choice); an ET_DYN image.
 #

@@ -67,6 +67,7 @@
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
+#include "warm_image.h"
 
 #define FUTEX_WAIT 0                    /* the prefix has no linux/futex.h */
 
@@ -223,6 +224,7 @@ int main(void)
     int ours, ok;
     setvbuf(stdout, NULL, _IOLBF, 0);
 
+    warm_image();
     frames_fd = open("/dev/null", O_RDWR);
     ours = frames_fd >= 0 && read_count(&warm) == 0;
 

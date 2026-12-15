@@ -65,7 +65,7 @@ gate from the root:
    `bodycheck`, `diffcheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 285 boot checks across SMP
    QEMU boots.
-3. `test/diff/run.sh build/kernel.bin` — 57 differential programs
+3. `test/diff/run.sh build/kernel.bin` — 58 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
 
 Work that passes the gate is committed and pushed directly to
@@ -1438,9 +1438,32 @@ resource limits. t_fusehello and t_fusebad cover handle lifetime and
 delayed replies. Defer the balanced tree until it can be emitted from a
 proof.
 
-Next is demand exec (g3, PEB-1206). Shared pages and truncate
-revocation need a design round before g4 (PEB-1207). Clean eviction is
-g5 (PEB-1208), the VMA COW mark g6 (PEB-1205).
+V2.g3 (PEB-1206) uses private image mappings for static execve.
+The loader reads headers and builds the stack. File pages and bss
+fault in on demand. There is no segment page budget. The ELF walk
+proves the rounded intervals, file source and tail limit. The mm
+invariant covers an abort before the exec mark. t_demandexec checks
+40 MiB of sparse file data and 288 MiB of bss, replacement, clipping,
+EOF signals, fork and rollback. t_fusehello executes from its mount.
+
+Measured against 2ab2b793 under QEMU TCG, four CPUs, 128 MiB.
+Each cell gives the eager and demand results in that order. Seven
+alternating pairs per judge. Peak and startup columns give medians.
+Max gives the largest peak across the seven runs.
+Peak counts the decrease in free frames sampled at allocations from
+image_open through the sole-thread check. Startup runs from the user
+selftest completion line to the first judge line on the host serial
+port. The child row runs through t_bigro's first line. Startup thus
+includes faults and scheduling and can vary with host load.
+
+    Program          Peak frames    Max frames    Startup (ms)
+    t_gohello          502 / 20       503 / 20    42.52 / 35.34
+    t_gotimers         506 / 20       506 / 20    58.56 / 37.34
+    t_bigroexec         32 / 20        32 / 21     4.03 /  5.30
+      t_bigro child   5162 / 20      5164 / 20   107.77 /  9.53
+
+Next, design shared pages and truncate revocation for g4 (PEB-1207).
+Clean eviction is g5 (PEB-1208), the VMA COW mark g6 (PEB-1205).
 
 Milestone summary
 -----------------

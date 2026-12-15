@@ -17,7 +17,7 @@ import os, random, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 _text = open(os.path.join(HERE, 'exec_load_sim.py')).read()
 _text = _text[:_text.index('def site(pc, l):')]
-_text = _text.replace("'exec_load.lean'", "'exec_stack.lean'").replace('assert len(PROG) == 140', 'assert len(PROG) == 79')
+_text = _text.replace("'exec_load.lean'", "'exec_stack.lean'")
 G = {'__file__': os.path.join(HERE, 'exec_load_sim.py'), '__name__': 'exec_stack_engine'}
 exec(compile(_text, G['__file__'], 'exec'), G)
 PROG, ev, cond, need, Bad, W = (G[x] for x in ('PROG', 'ev', 'cond', 'need', 'Bad', 'W'))

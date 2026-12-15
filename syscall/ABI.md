@@ -473,7 +473,8 @@ bodies):
                        a space kept its emptied tables until
                        its last exit)
     brk           12   a heap of at most USER_BRK_MAX bytes above the
-                       image, grown by untouched zero pages (no
+                       image, below the stack guard, grown by
+                       untouched zero pages (no
                        frame until a page's first write, as
                        mmap's); the unchanged break on any refusal,
                        too few frames for the page tables among
@@ -640,14 +641,28 @@ bodies):
                        per vector,
                        EXEC_STR_MAX bytes per string, else E2BIG;
                        static ET_EXEC only, ENOEXEC otherwise; a
-                       segment's memory past its file bytes (.bss)
-                       is zero pages taking a frame at first write;
-                       ENOMEM past EXEC_MAX_PAGES (8192) frames
-                       filled from the file, the tails and the
-                       stack, or EXEC_ZERO_MAX_PAGES zero pages
-                       (proc/exec.c), the old image whole; the
-                       file's pages copied, where Linux maps the
-                       page cache's, with a counted reference to the
+                       writable and executable segment is refused.
+                       Private PT_LOAD mappings replace whole pages
+                       in header order. They are readable, with
+                       write or execute from p_flags. The first page
+                       includes the file prefix before p_offset.
+                       Equal sizes leave the final file page whole.
+                       With more memory than file bytes, zero the
+                       suffix from p_offset + p_filesz on fault,
+                       even for a read-only segment (Linux 6.12
+                       can leave file bytes there). Further pages
+                       and pure bss are demand zero, with segment
+                       permissions (Linux makes bss writable).
+                       A file page starting at or beyond EOF gives
+                       SIGBUS on access, including instruction
+                       fetch. Partial EOF pages end in zeros.
+                       The stack stays fixed. The virtual address
+                       range and USER_VMA_MAX bound placement.
+                       ENOMEM during construction leaves the old
+                       image intact. Faults need memory for only
+                       the touched pages and tables. FUSE mappings
+                       keep the open handle for later reads. Exec
+                       also keeps a counted reference to the
                        executable's vnode held on the address space
                        (`mm->exe`, `[PEB-1121]`, user/t_execimg.c)
                        until the address space is freed (unmounting
@@ -655,8 +670,10 @@ bodies):
                        EBUSY). ETXTBSY for execve with a writer
                        open, or for a write open, O_TRUNC (even
                        with O_RDONLY) or truncate while the image
-                       is held. Execute permission and read-only
-                       mount checks come first. Rename and unlink
+                       is held. Local execute permission and
+                       read-only mount checks come first. FUSE
+                       refreshes mode and length under the hold.
+                       Rename and unlink
                        remain possible (`[PEB-1198]`). Exec resets
                        the dispositions (SIG_IGN kept), the FS base
                        and the tid word, keeps the mask; the

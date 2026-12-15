@@ -7,7 +7,8 @@ proc/INVARIANTS.md, "One mm a space"): proc/mm.lean's program, the
 one proc/mm.c is emitted from, run on random interleavings with the
 invariant of proc/mm_inv.lean checked after every step.
 
-Nothing here is a second writing of the program. The instructions
+The simulator also takes mm_thm.exec_abort's caller edge from 125
+to 134 for an image that fails after mm_new. The instructions
 are read from the `prog_eq` literal of proc/mm.lean. The roles
 (heldM, fillM, alM, tdA, tdB, ffM, heldS, heldV, thrT, gW, exT, rsvW,
 holdsL, exZeroP, usesP, forkUsesE, putAfterEx) and the per-CPU clauses
@@ -328,11 +329,21 @@ def step(prog, g, c, rng, evs, weights):
     # in the count proof. Give a memory call two file records (one
     # with a handle) or unmap them, and vary the failed fork prefix
     # without changing the instruction stream's random choices.
-    if pc in (CALL, 212, 224, 257):
-        m = l["n" if pc in (212, 224) else "mm"]
+    if pc in (CALL, 125, 212, 224, 257):
+        m = l["n" if pc in (125, 212, 224) else "mm"]
         pins = G(("pins", m))
         if pc == CALL:
             newpins = 0 if pins else 2
+        elif pc == 125:
+            if pins:
+                raise Bad("exec mm already owns mapping pins")
+            newpins = 2 if l["E"] else 0
+            if rng.random() < 0.2:
+                ins = [".jmp", 134]
+                op = ins[0]
+                newpins = rng.randrange(newpins + 1)
+                if newpins:
+                    evs["exec rollback"] = evs.get("exec rollback", 0) + 1
         elif pc == 212:
             if pins:
                 raise Bad("new mm already owns mapping pins")
@@ -558,7 +569,7 @@ def main():
             "clone failed", "clone failed, no record", "group made", "group entered", "exec took the mark",
             "exec found the mark", "exec's switch", "exec waited", "exit, not last", "last exit",
             "ext get", "ext put", "exe fork get", "exe put", "early exe put",
-            "put, not last", "last put", "space put", "mm freed", "failed prefix", "ended clean"]
+            "put, not last", "last put", "space put", "mm freed", "failed prefix", "exec rollback", "ended clean"]
     missing = [k for k in need if not evs.get(k)]
     if missing:
         print("mm_ref_sim: never happened:", missing, evs)

@@ -66,6 +66,7 @@
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
+#include "warm_image.h"
 
 #define WORKERS 4
 #define NAMES 8
@@ -636,6 +637,7 @@ int main(int argc, char **argv)
     if (four(idle) != 0)
         printf("t: stress FAIL no threads\n");
     (void)names_in_tmp();                   /* touch static getdents buffer before baseline */
+    warm_image();
     struct count c_first_before, c_before, c_after;
     memset(&c_first_before, 0, sizeof c_first_before);
     memset(&c_before, 0, sizeof c_before);

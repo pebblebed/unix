@@ -243,8 +243,9 @@ intervals. A split advances the right file offset, preserves the
 absolute clipping end and pins the vnode and optional FUSE file again.
 A merge requires contiguous backing offsets, matching permissions,
 flags, clipping end and handle. A detached node carries its pins until
-drained after unlocking. The eager loader seeds image and stack records
-before publication.
+drained after unlocking. Exec splices image and stack records
+before any segment PTE exists. The image has a single owner until
+publication. It needs neither the mm lock nor a TLB invalidation.
 
 Only a missing translation sends a fault to proc_fault. The first mm
 section checks rights, probes space again and pins a value snapshot.
@@ -406,16 +407,17 @@ Relies on, of the trusted callers, each read against the C
     in the same section (p->mm = NULL) and puts it once after the
     section. A thread that has left makes no memory call and no
     clone.
-  proc/exec.c, exec_into. mm_new(L.S, img) over a space and the
-    image's vnode, each with one reference of the caller's; every
-    early return before mm_new (space_create failure, EINVAL before
-    proc_exec_sole_thread/proc_fault_exit, any other elf_load or
-    build_stack error) and mm_new returning NULL puts img (and L.S
-    once created) once; once mm_new succeeds, the mm owns both.
+  proc/exec.c, exec_into. A successful mm_new takes space and img
+    immediately. Before that step exec_into returns any references
+    on failure. After it every failed build calls mm_put, including
+    the EINVAL path before proc_exec_sole_thread and proc_fault_exit.
+    mm_thm.lean's exec_abort proves that passing from pc 125 to 134
+    without taking the mark preserves Inv. This extra caller edge
+    hands the unpublished mm to the same put as a lost exec race.
     p->mm is stored only after proc_exec_sole_thread has returned
     true (p->nthreads read as 1 under proc_lock) and by that thread;
     the old value is put once. A caller it answers false puts the mm
-    it made, once (releasing L.S and img), changes nothing of the
+    it made, once (releasing the space and img), changes nothing of the
     group and leaves by proc_thread_exit, as any thread does.
   proc/proc.c, proc_exec_sole_thread. p->exec_pending is written
     here and nowhere else, under proc_lock: set by a caller that
@@ -898,36 +900,18 @@ thread making threads; against a failing execve; two failing; two
 of an image that cannot be placed. The kernel before the mark hung
 in the first race in 15 boots of 15.
 
-An image is hostile. Whatever an executable file holds, the loader's
-arithmetic on its header and program-header fields does not wrap;
-every read of the image is inside the file, and inside the buffer or
-the frame it is read into; a program header is read at an index
-below the count read; and every page the loader asks of the new
-space is a page of the segment it is placing, at or above
-EXEC_MIN_ADDR and below the initial stack's base, so inside the user
-half, with the segment's permission, never writable and executable
-both. Proved for every image (exec_load.lean, emitted as
-exec_load.c: no_wrap, ehdr_within, phdrs_within, field_index,
-fill_within, frame_page, tail_page, zero_tail, set_result; under SC
-and x86-TSO, the program being store-free), with each field the
-image supplies drawn as any value its type holds; exec_load_sim.py
-fuzzed the same statements first. Relies: exec_load_prims.h's
-primitives read what they are asked and no more
-(arch/x86_64/INVARIANTS.md, "proc/exec.c"). What an image may take
-is the primitives' bound and is not proved: exec_page_frame makes at
-most EXEC_MAX_PAGES frames for an image (the pages filled from the
-file, the tails and the stack's), exec_zero_page maps at most
-EXEC_ZERO_MAX_PAGES zero pages, which bounds the page tables a .bss
-takes; a segment's memory size is otherwise bounded by the user
-half's addresses (it ends at or below the stack's base, proved).
-Each of the loader's loops moves a page at a time towards such an
-end, so it ends (said, not proved). EXEC_MAX_PAGES is 8192 (PLAN.md,
-n1k2): the file's pages are copied, not mapped from the initramfs
-(a newc file's data is four-byte aligned and the archive's frames
-are no allocator's), and the copy holds no lock from one page to
-the next and may be preempted throughout, so the bound grows the
-execve's time and the frames held while both images live, and no
-section or masked stretch.
+An image is hostile. exec_load.lean models each field as any value
+its type holds. no_wrap checks every arithmetic instruction of
+exec_load.c. ehdr_within, phdrs_within and field_index bound the
+header reads and all array accesses. segment_interval proves the
+partition into aligned private intervals between EXEC_MIN_ADDR and
+EXEC_STACK_BASE, with a single W^X permission. byte_source proves
+congruence for each byte including the leading prefix. clipped_tail
+identifies exactly the bytes admitted by the ELF limit. set_result
+bounds the entry, end and program header address. load_inv_tso
+carries the invariant to x86-TSO. exec_load_sim.py exercises the
+same instruction listing. The trusted primitives in exec.c supply
+the reported header bytes and perform the requested splices.
 
 The initial stack fits, whatever the arguments. The argument and
 environment counts and every string's size are checked before any
@@ -949,10 +933,12 @@ read: exec.c's image_open calls vfs_lookup with follow true, so a
 symbolic link that is the path's last component is followed as
 Linux's execve does, ENOENT for a dangling one and ELOOP for a loop;
 what it arrives at must be a regular file with an execute bit and a
-read, else EACCES; grain F4f, PLAN.md).
+page reader plus a way to read headers, else EACCES).
 
-After those checks image_open takes a deny-write hold on the
-vnode before the first image read, or fails with ETXTBSY. Each
+image_open takes a deny-write hold before the first image read,
+or fails with ETXTBSY. Local execute bits are checked before the
+hold. FUSE uses fresh GETATTR under the hold for mode and size
+because a cached vnode may have old attributes. Each
 image reference in the mm protocol above carries one such hold
 (`[PEB-1198]`). exec_into returns both on early failure and gives
 both to mm_new on success. A lost exec race puts that new mm.
@@ -963,15 +949,25 @@ The mm proof counts the references. Pairing them with the signed
 word is trusted C (files/wcount.h), with the atomic transitions
 proved separately in files/wcount.lean.
 
-An image is placed as Linux places it, and fails as it fails there.
-Each PT_LOAD segment's file pages are whole pages of the file, then
-zero pages to its memory size; the zero pages (the .bss) take no
-frame at exec: each is an untouched page (vm/INVARIANTS.md; until
-PLAN.md's m5b a mapping of the one zero frame), so a page has a
-frame of its own from its first write
-(PLAN.md, n1c); a page takes the permission and the
-contents of the segment placed on it last, so segments that overlap
-or share a page (board row P4) end as a later mapping leaves them.
+Exec replaces whole pages in program header order. A later segment
+supplies the permissions and contents of every page it covers.
+A surviving right slice advances its offset and keeps the absolute
+limit. A nonempty file part starts at the aligned file offset. When
+memory extends farther, the limit is p_offset + p_filesz. Equal
+sizes leave the file page whole. A partial page ends in zeros at
+the earlier of the limit and EOF. A wholly missing file page gives
+SIGBUS on access. The rest up to the rounded memory end is anonymous
+demand zero, from the rounded-down start for a pure bss segment.
+Empty segments install nothing. Only the initial stack is resident
+at publication. brk starts at the highest rounded segment end.
+
+FUSE headers use a private open description under its position
+lock. Surviving file records each pin that description before the
+loader drops its reference. Reads after publication use explicit
+offsets. The daemon must keep the executable stable for the life of
+the handle. Vnode exclusion covers writers through this kernel.
+It cannot freeze an independently modified remote backing store.
+
 A file that is not an x86-64 executable with a page of program
 headers inside it is ERR(ENOEXEC) and the caller's image is whole.
 An executable whose segments cannot be placed, or whose entry is
@@ -980,10 +976,11 @@ group's other threads are gone: Linux has passed its point of no
 return there, and nothing of the old image is seen again. On
 executions: user/t_exec.c runs thirty-three such images
 (tools/mkhostile.py) on both kernels and the differential test
-compares what became of each. Three differences stand
-(exec_load.lean's header): a segment writable and executable is
-refused, by choice; zero pages take the segment's permission; a file
-page wholly past the file's end is zero, not a SIGBUS.
+compares what became of each. t_demandexec adds sparse images,
+replacement, denial lifetime and both data and fetch faults past
+EOF. Punix refuses writable executable segments, keeps segment
+permissions on bss and clips even a read-only tail before bss.
+Linux can retain file bytes when its padzero store fails there.
 
 vfork suspends the caller until the child's address space is no longer
 the caller's. The caller cannot run while the child can modify its
