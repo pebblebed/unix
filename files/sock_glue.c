@@ -9,7 +9,8 @@
  * making and its free, the socket file's operations, each request's
  * encoding and each reply's checks, the notifications' decoding, and
  * socket(2) and connect(2); from n2c (the wire's 1.1) datagram
- * sockets, bind and the names, and the family's options.
+ * sockets, bind and the names, and the family's options; from 1.2
+ * TCP listeners and accepted streams.
  * Trusted C (arch/x86_64/INVARIANTS.md).
  *
  * No protocol is here: a call becomes a request, and a wait is on the
@@ -68,6 +69,9 @@ _Static_assert(NETSOCK_EV_IN == POLLIN && NETSOCK_EV_OUT == POLLOUT && NETSOCK_E
                NETSOCK_EV_HUP == POLLHUP && NETSOCK_EV_RDHUP == EPOLLRDHUP, "the mask is poll's");
 _Static_assert(NS_MAX_SEND <= NETSOCK_IO_MAX && NS_MAX_RECV <= NETSOCK_IO_MAX && NS_STAGE <= NS_MAX_RECV &&
                NS_MAX_RECV <= FUSE_REPLY_MAX - sizeof(struct fuse_out_header), "INIT's bounds");
+_Static_assert(sizeof(struct netsock_listen_in) <= FUSE_ARG_MAX &&
+               sizeof(struct netsock_accept_in) <= FUSE_ARG_MAX &&
+               sizeof(struct netsock_accept_out) <= NS_MAX_RECV, "TCP server requests and replies fit");
 _Static_assert(sizeof(struct netsock_init_in) <= FUSE_NOREPLY_MAX, "INIT is kept in the connection");
 _Static_assert(NS_INLINE <= NS_MAX_SEND && NS_INLINE <= NS_STAGE && NS_INLINE <= RECORD_SCRATCH,
                "a 1.1 datagram fits one SENDTO and one stage");
@@ -156,9 +160,12 @@ static uint64_t ns_notify(struct netsock *n, const struct record_msg *m, const s
         if (a.flags != 0 || a.zero != 0)
             return ERR(EINVAL);
         uint64_t was = 0;
-        __atomic_store_n(&n->minor, a.minor, __ATOMIC_RELAXED);    /* published by `ready` below */
-        if (!__atomic_compare_exchange_n(&n->ready, &was, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-            return ERR(EINVAL);         /* taken once */
+        /* Claim INIT before writing the version. A rejected second
+         * notification must never enable later opcodes. */
+        if (!__atomic_compare_exchange_n(&n->ready, &was, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+            return ERR(EINVAL);
+        __atomic_store_n(&n->minor, a.minor, __ATOMIC_RELAXED);
+        __atomic_store_n(&n->ready, 1, __ATOMIC_RELEASE);
         return m->n;
     }
     if (h->error == NETSOCK_NOTIFY_READY) {
@@ -282,9 +289,10 @@ uint64_t netsock_open(struct file *f)
 
 #define SOCK_STREAM_ 1                  /* SOCK_STREAM and SOCK_DGRAM, as socket(2) has them */
 #define SOCK_DGRAM_  2
-#define SK_CONNECT  1                   /* a stream CONNECT was sent */
+#define SK_CONNECT  1                   /* CONNECT sent or stream accepted */
 #define SK_RCVTIMEO 2                   /* timeout set at least once */
 #define SK_SNDTIMEO 4
+#define SK_LISTEN   8                   /* a stream LISTEN succeeded */
 
 /* Linux option numbers carried unchanged on the wire. */
 #define IPPROTO_TCP   6
@@ -863,7 +871,8 @@ static uint64_t sk_poll_op(struct file *f)
 {
     struct sock *sk = f->priv;
     uint64_t w = sk_word(sk);
-    if (w != SOCK_DEAD && !sk_gated(sk))
+    if (w != SOCK_DEAD && !sk_gated(sk) &&
+        !(__atomic_load_n(&sk->state, __ATOMIC_ACQUIRE) & SK_LISTEN))
         return POLLOUT | POLLHUP;
     return w % SOCK_SEQ_STEP & NETSOCK_EV_ALL;
 }
@@ -1084,10 +1093,90 @@ static uint64_t sk_getname_op(struct file *f, uint64_t peer, uint8_t *name, uint
     return 0;
 }
 
+static uint64_t sk_listen_op(struct file *f, uint64_t backlog)
+{
+    struct sock *sk = f->priv;
+    if (sk->type != SOCK_STREAM_ || !ns_v12(sk->n))
+        return ERR(EOPNOTSUPP);
+    struct netsock_listen_in a = { .backlog = backlog > 4096 ? 4096 : (uint32_t)backlog };
+    uint64_t r = sk_request(sk, NETSOCK_LISTEN, &a, sizeof a, NULL, 0, NULL);
+    if (r == 0)
+        (void)__atomic_fetch_or(&sk->state, SK_LISTEN, __ATOMIC_ACQ_REL);
+    return r;
+}
+
+static const struct file_ops sock_ops;
+
+/* The listener pins its own table even across daemon replacement.
+ * Reserve a slot only for the immediate request, never while asleep.
+ * Only a successful reply transfers ownership of the endpoint. */
+static uint64_t sk_take(struct sock *sk, uint64_t nonblock, struct file **out, uint8_t *name, uint64_t *len)
+{
+    struct netsock *n = sk->n;
+    struct netsock_accept_in a = { .sock = sock_alloc(n) };
+    if (!a.sock)
+        return ERR(ENFILE);
+    struct netsock_accept_out o;
+    uint64_t got = 0;
+    uint64_t r = sk_request(sk, NETSOCK_ACCEPT, &a, sizeof a, &o, sizeof o, &got);
+    if (r != 0) {
+        sock_free(n, a.sock);
+        return r;
+    }
+    r = ERR(EIO);
+    if (got != sizeof o || o.addrlen != SOCKADDR_IN_LEN || o.addr[0] != AF_INET_ || o.addr[1] ||
+        (o.mask & ~NETSOCK_EV_ALL))
+        goto discard;
+    r = ERR(ENOMEM);
+    struct sock *child = kmalloc(sizeof *child);
+    if (!child)
+        goto discard;
+    uint64_t timeouts = __atomic_load_n(&sk->state, __ATOMIC_ACQUIRE) & (SK_RCVTIMEO | SK_SNDTIMEO);
+    *child = (struct sock){ .n = n, .id = a.sock, .state = SK_CONNECT | timeouts, .type = SOCK_STREAM_ };
+    *out = file_new(&sock_ops, O_RDWR | nonblock | FILE_READ | FILE_WRITE | FILE_STREAM, child);
+    if (!*out) {
+        kfree(child);
+        goto discard;
+    }
+    (void)__atomic_fetch_add(&n->refs, 1, __ATOMIC_ACQ_REL);
+    /* A newer READY can have overtaken the reply. */
+    (void)sock_notify(n, a.sock, 1, o.mask);
+    memcpy(name, o.addr, sizeof o.addr);
+    *len = sizeof o.addr;
+    return 0;
+discard:
+    ns_send_close(n, a.sock);
+    sock_free(n, a.sock);
+    return r;
+}
+
+static uint64_t sk_accept_op(struct file *f, uint64_t nonblock, struct file **out, uint8_t *name, uint64_t *len)
+{
+    struct sock *sk = f->priv;
+    if (sk->type != SOCK_STREAM_ || !ns_v12(sk->n))
+        return ERR(EOPNOTSUPP);
+    if (!(__atomic_load_n(&sk->state, __ATOMIC_ACQUIRE) & SK_LISTEN))
+        return ERR(EINVAL);
+    uint64_t deadline = UINT64_MAX;
+    for (;;) {
+        uint64_t w = sk_word(sk);
+        if (w % SOCK_SEQ_STEP & (POLLIN | POLLERR | POLLHUP)) {
+            uint64_t r = sk_take(sk, nonblock, out, name, len);
+            if (r != ERR(EAGAIN))
+                return r;
+        }
+        if (f->flags & O_NONBLOCK)
+            return ERR(EAGAIN);
+        uint64_t r = sk_wait(sk, w, SK_RCVTIMEO, &deadline);
+        if (r != 0)
+            return r == ERR(ERESTARTSYS) ? ERR(EINTR) : r;
+    }
+}
+
 static const struct sock_ops inet_sock_ops = {
     .shutdown = sk_shutdown_op, .getsockopt = sk_getsockopt_op, .setsockopt = sk_setsockopt_op,
     .send_check = sk_send_check_op, .recv_check = sk_recv_check_op, .send_empty = sk_send_empty_op,
-    .bind = sk_bind_op, .getname = sk_getname_op,
+    .bind = sk_bind_op, .getname = sk_getname_op, .listen = sk_listen_op, .accept = sk_accept_op,
 };
 
 static const struct file_ops sock_ops = {
@@ -1134,7 +1223,7 @@ static uint64_t inet_make(uint64_t type, uint64_t protocol, uint64_t nonblock, s
     struct netsock *n = ns_get();
     if (n == NULL)
         return ERR(EAFNOSUPPORT);
-    if (__atomic_load_n(&n->ready, __ATOMIC_ACQUIRE) == 0 || n->owner == my_pid()) {
+    if (__atomic_load_n(&n->ready, __ATOMIC_ACQUIRE) != 1 || n->owner == my_pid()) {
         ns_put(n);
         return ERR(EAFNOSUPPORT);
     }

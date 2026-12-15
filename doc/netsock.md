@@ -4,8 +4,8 @@ The wire between the kernel's socket layer and the network daemon
 Version 1.0, for the first cut: AF_INET stream sockets as a client
 (socket, connect, send, recv, SO_ERROR, shutdown, close). Version
 1.1 (n2c) adds datagram sockets and names (section 9). Version 1.2
-carries full IPv4 UDP payloads (section 10). Daemon version 1.3
-adds options and stream peek (section 11). The numbers
+adds TCP servers (section 4) and full IPv4 UDP payloads (section 10).
+Daemon version 1.3 adds options and stream peek (section 11). The numbers
 and structures are files/netsock.h, which includes <stdint.h> alone;
 this file says what each message means, what the daemon must do and
 what the kernel does with what it is given. The kernel holds no
@@ -142,6 +142,8 @@ answers what Linux would.
     opcode       argument               reply's body on error 0
     SOCKET       netsock_socket_in      none
     CONNECT      netsock_connect_in     none
+    LISTEN (11)  netsock_listen_in      none
+    ACCEPT (12)  netsock_accept_in      netsock_accept_out
     GETSOCKOPT   netsock_getsockopt_in  exactly `len` bytes
     SEND         netsock_send_in, then  netsock_send_out
                  the payload
@@ -165,6 +167,40 @@ that was answered -EINPROGRESS sleeps until the socket's word shows
 OUT, ERR or HUP, then sends GETSOCKOPT SO_ERROR and returns 0 or
 that error.
 
+LISTEN and ACCEPT require minor 2 on both sides and SOCK_STREAM.
+Otherwise the kernel returns EOPNOTSUPP locally. An earlier daemon
+that implements only the UDP part of 1.2 can answer -ENOSYS.
+
+LISTEN takes an eight-byte argument with the backlog clamped as
+an unsigned int to 4096 and a zero word. It starts listening on
+the bound address or implicitly binds using the listener rule in
+route.go. A repeated LISTEN updates the backlog. The listener's
+mask is IN while the accept queue has connections and zero when
+empty. The daemon updates it before replying to an ACCEPT that
+drains the queue. SHUT_WR leaves the listener running. SHUT_RD
+and SHUT_RDWR discard queued connections and publish OUT and HUP,
+so a blocked accept wakes and gets EINVAL. Closing the listener
+also releases the queue. Already accepted sockets remain independent.
+
+ACCEPT names the listener in the header. The eight-byte argument
+is a fresh child id reserved by the kernel on that same connection.
+The daemon dequeues at most one peer without waiting. On -EAGAIN
+(empty queue) or another error neither side retains the id and
+the kernel sends no CLOSE. On success the daemon registers the
+child before replying. The 24-byte reply carries addrlen 16,
+the child's initial mask at sequence 1 and the peer sockaddr_in.
+Subsequent notifications start at sequence 2 so a notification
+overtaking the reply wins. If the kernel refuses the reply the
+daemon releases the child. Once the reply succeeds, failure to
+install the file or copy out the address closes the child normally.
+
+accept and accept4 on a stream that never listened return EINVAL.
+Both wait for IN, ERR or HUP on the listener's word as in section 5,
+retrying after stale IN. O_NONBLOCK on the listener gives EAGAIN
+instead of waiting. A caught signal interrupts the wait with EINTR.
+Only accept4's SOCK_NONBLOCK and SOCK_CLOEXEC flags set those
+properties of the returned file and descriptor.
+
 GETSOCKOPT. A 1.0 kernel sends only SOL_SOCKET, SO_ERROR, len 4:
 the reply is the pending error as a positive errno in an int32 (0
 for none), and the daemon clears it in answering, as Linux does.
@@ -187,7 +223,10 @@ receives also return EOF. Nothing to read now gives -EAGAIN.
 The daemon returns a pending error once. An unconnected socket
 gives -ENOTCONN.
 
-SHUTDOWN. As shutdown(2).
+SHUTDOWN takes SHUT_RD (0), SHUT_WR (1) or SHUT_RDWR (2). On a
+connected stream, shutting down reads reports IN and RDHUP. A write
+shutdown sends FIN and subsequent sends fail with EPIPE. With both
+directions shut the mask includes HUP. Listener behavior is above.
 
 
 5. Readiness
@@ -195,13 +234,14 @@ SHUTDOWN. As shutdown(2).
 
 The kernel keeps one word per socket: a sequence number and a mask
 of NETSOCK_EV_IN, _OUT, _ERR, _HUP and _RDHUP (Linux's poll bits).
-It starts as sequence 0, mask 0, and only NOTIFY_READY (and the
-connection's end) writes it. poll, select and epoll on a socket
+It starts as sequence 0, mask 0. NOTIFY_READY, the initial ACCEPT
+mask and the connection's end update it. poll, select and epoll on a socket
 read the word and never ask the daemon; every blocking call sleeps
 on it. So the daemon's part is to keep it true.
 
-The mask of a socket, by definition:
-- 0 while no CONNECT on it has been answered, and 0 again while a
+For a stream client (including an accepted child as connected),
+the mask is
+- 0 before connection or acceptance, and 0 again while a
   connect is in progress (from the daemon's -EINPROGRESS to the
   outcome);
 - otherwise what Linux's poll would report for it: IN when a RECV
@@ -241,7 +281,7 @@ live:
   blocking one sleeps until the word is no longer what it was
   before the request, and looks again.
 - Send likewise with OUT, ERR, HUP.
-- On a stream socket for which the kernel has sent no CONNECT,
+- On a stream that has neither sent CONNECT nor been accepted,
   RECV and SEND are sent without looking at the word (the daemon
   answers -ENOTCONN, -EPIPE).
 - A stale bit therefore costs one round trip and an EAGAIN, never a
@@ -276,8 +316,8 @@ included) ends the connection: every request queued or awaited
 answers ENOTCONN to its caller; every socket of the connection is
 dead from then on: its word shows IN, OUT, ERR and HUP for good,
 every sleeper on it wakes, and every later call on it fails
-(ECONNRESET on a socket that had sent a CONNECT, ENOTCONN on one
-that had not; close succeeds, and sends nothing). The kernel sends
+(ECONNRESET after CONNECT or on an accepted stream, ENOTCONN
+otherwise; close succeeds, and sends nothing). The kernel sends
 nothing more. A daemon started again opens a new connection and
 starts with no sockets; ids of the old one are never seen again.
 
@@ -299,9 +339,8 @@ starts with no sockets; ids of the old one are never seen again.
     poll, select, epoll, fcntl, dup,    nothing
       fork, fstat
 
-Everything else of the socket family is answered by the kernel
-(ENOSYS, or the errors of section 3) until its grain: listen and
-accept (n2e). Datagrams, bind and names are 1.1's (section 9).
+Version 1.1 adds datagrams, bind and names (section 9).
+Version 1.2 adds listen, accept and accept4 (section 4).
 Section 11 lists the additional socket options.
 
 
@@ -367,7 +406,7 @@ AF_INET, as Linux takes it; another family is EAFNOSUPPORT). The
 daemon answers as Linux's bind: -EINVAL for a socket already bound,
 -EADDRINUSE, -EADDRNOTAVAIL for an address of no network it has.
 On a stream socket BIND is sent too (the endpoint is then made by
-it: route.go's rule 2 or 3); LISTEN and ACCEPT are n2e's.
+it under route.go's rule 2 or 3, subject to the port 0 case above).
 
 CONNECT on a datagram socket sets or replaces the peer and is
 answered 0 or the refusal at once (never -EINPROGRESS); with

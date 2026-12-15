@@ -5,7 +5,7 @@
 // socket layer holds no protocol: socket(2), connect(2) and the rest
 // on an AF_INET socket become requests on /dev/netsock, and this
 // file answers them on gVisor's netstack, one tcpip.Endpoint a
-// socket, TCP or UDP, made at its first bind, connect or (a
+// socket, TCP or UDP, made at its first bind, listen, connect or (a
 // datagram's) sendto on the stack route.go's rule chooses (the
 // underlay's or Nebula's inside).
 //
@@ -76,8 +76,8 @@ const (
 	opShutdown   = 8
 	opSetsockopt = 9 // 9, 10 and 13..16: 1.1's
 	opBind       = 10
-	opReservedLo = 11 // 11 LISTEN and 12 ACCEPT: n2e's
-	opReservedHi = 12
+	opListen     = 11 // TCP servers from 1.2
+	opAccept     = 12
 	opSendto     = 13
 	opRecvfrom   = 14
 	opSockname   = 15
@@ -221,15 +221,15 @@ type sock struct {
 	net      netKind
 	anyBind  bool        // bound to INADDR_ANY port 0 with no endpoint yet: no network chosen
 	bindPort uint16      // the port an INADDR_ANY port 0 bind drew (0: none); an endpoint made later binds to it
-	settled  bool        // the socket's first connect or sendto succeeded: its endpoint stays on its network
+	settled  bool        // listen, connect or sendto succeeded: its endpoint stays on its network
 	holds    []portHold  // port reservations netd made on the stacks, released at close
 	nic      tcpip.NICID // device on the chosen stack, zero for any
 	device   string      // SO_BINDTODEVICE's name, "" for none
 	opts     socketOptions
 	reuse    bool                // SO_REUSEADDR, applied to the endpoint when it is made
 	bcast    bool                // SO_BROADCAST, likewise
-	shut     tcpip.ShutdownFlags // UDP shutdown survives a change of device
-	wq       waiter.Queue
+	shut     tcpip.ShutdownFlags // shutdown directions, retained on UDP device changes
+	wq       *waiter.Queue
 	entry    waiter.Entry
 	pendErr  tcpip.Error // a hard error taken from ep, not yet given to the caller
 	taken    bool        // ep's hard error has been taken (into pendErr, or by a recv)
@@ -264,6 +264,7 @@ type server struct {
 	dmu   sync.Mutex
 	dirty map[*sock]struct{}
 	kick  chan struct{}
+	done  chan struct{}
 }
 
 func newServer(dev msgDev, nets *networks, logf func(string, ...any)) *server {
@@ -276,6 +277,7 @@ func newServer(dev msgDev, nets *networks, logf func(string, ...any)) *server {
 		sweep: nsSweep,
 		dirty: map[*sock]struct{}{},
 		kick:  make(chan struct{}, 1),
+		done:  make(chan struct{}),
 	}
 }
 
@@ -293,6 +295,12 @@ func openNetsock(path string) (msgDev, error) {
 // again after a death serves the new connection only (the old
 // sockets died with the old one, doc/netsock.md, 7).
 func (s *server) serve() error {
+	defer func() {
+		close(s.done)
+		for _, so := range s.snapshot() {
+			s.close(so.id)
+		}
+	}()
 	go s.notifier()
 	go s.sweeper()
 	buf := make([]byte, nsReadMin)
@@ -382,8 +390,7 @@ func (s *server) handle(b []byte) {
 		s.reply(h, s.socket(h, arg), nil)
 		return
 	}
-	if h.opcode >= opDGSend && s.minor < 2 ||
-		h.opcode >= opReservedLo && h.opcode <= opReservedHi || h.opcode > opLast {
+	if h.opcode > opLast || s.minor < 2 && (h.opcode >= opDGSend || h.opcode == opListen || h.opcode == opAccept) {
 		s.reply(h, syscall.ENOSYS, nil)
 		return
 	}
@@ -426,6 +433,10 @@ func (s *server) handle(b []byte) {
 		errno = so.setsockopt(h, arg)
 	case opBind:
 		errno = so.bind(h, arg)
+	case opListen:
+		errno = so.listen(h, arg)
+	case opAccept:
+		body, errno = so.accept(arg)
 	case opSendto:
 		body, errno = so.sendto(h, arg)
 	case opRecvfrom:
@@ -441,7 +452,12 @@ func (s *server) handle(b []byte) {
 	}
 	// The notification before the reply (doc/netsock.md, 5's advice).
 	so.notifyLocked()
-	if err := s.reply(h, errno, body); (err != nil || errno != 0) && h.opcode >= opDGSend && len(arg) >= 8 {
+	err := s.reply(h, errno, body)
+	if err != nil && errno == 0 && h.opcode == opAccept {
+		// The kernel abandoned this request, so no CLOSE will follow.
+		s.close(binary.LittleEndian.Uint64(arg))
+	}
+	if (err != nil || errno != 0) && h.opcode >= opDGSend && len(arg) >= 8 {
 		delete(so.transfers, binary.LittleEndian.Uint64(arg))
 	}
 }
@@ -619,6 +635,74 @@ func (so *sock) connect(h inHeader, arg []byte) syscall.Errno {
 	return errnoOf(e)
 }
 
+func (so *sock) listen(h inHeader, arg []byte) syscall.Errno {
+	if so.typ != sockStream {
+		return syscall.EOPNOTSUPP
+	}
+	if len(arg) != 8 || binary.LittleEndian.Uint32(arg[4:]) != 0 {
+		return syscall.EINVAL
+	}
+	if so.ep == nil {
+		if _, errno := so.useEp(h, opListen, netip.Addr{}); errno != 0 {
+			return errno
+		}
+	}
+	// Linux admits one connection even with a zero backlog.
+	backlog := min(binary.LittleEndian.Uint32(arg), 4096)
+	if e := so.ep.Listen(int(backlog) + 1); e != nil {
+		return errnoOf(e)
+	}
+	so.settled = true
+	so.shut = 0
+	return 0
+}
+
+func (so *sock) accept(arg []byte) ([]byte, syscall.Errno) {
+	if so.typ != sockStream {
+		return nil, syscall.EOPNOTSUPP
+	}
+	if len(arg) != 8 || so.ep == nil || tcp.EndpointState(so.ep.State()) != tcp.StateListen || so.shut&tcpip.ShutdownRead != 0 {
+		return nil, syscall.EINVAL
+	}
+	id := binary.LittleEndian.Uint64(arg)
+	s := so.srv
+	// Only the request reader inserts ids. Check before consuming the peer.
+	s.tmu.Lock()
+	duplicate, full := s.socks[id] != nil, len(s.socks) >= nsMaxSocks
+	s.tmu.Unlock()
+	if id == 0 || duplicate {
+		return nil, syscall.EINVAL
+	}
+	if full {
+		return nil, syscall.ENFILE
+	}
+	var peer tcpip.FullAddress
+	ep, q, e := so.ep.Accept(&peer)
+	if e != nil {
+		return nil, errnoOf(e)
+	}
+	child := &sock{id: id, srv: s, typ: sockStream, ep: ep, wq: q, net: so.net, settled: true,
+		nic: so.nic, device: so.device, opts: so.opts, reuse: so.reuse, bcast: so.bcast}
+	if e := child.opts.apply(ep, true); e != nil {
+		ep.Close()
+		return nil, errnoOf(e)
+	}
+	child.mu.Lock()
+	defer child.mu.Unlock()
+	child.entry = waiter.NewFunctionEntry(waiter.EventMask(evAll), func(waiter.EventMask) { s.markDirty(child) })
+	q.EventRegister(&child.entry)
+	// Sequence one travels in the reply. A later READY may arrive first.
+	child.seq, child.mask = 1, child.maskLocked()
+	s.tmu.Lock()
+	s.socks[id] = child
+	s.tmu.Unlock()
+	out := make([]byte, 24)
+	binary.LittleEndian.PutUint32(out, nsAddrLen)
+	binary.LittleEndian.PutUint32(out[4:], child.mask)
+	putSockaddr(out[8:], peer)
+	return out, 0
+}
+
 // bindNIC is the NIC applied to an endpoint on network k: an explicit
 // SO_BINDTODEVICE wins; otherwise a netLoop wildcard bind stays
 // confined to the outer stack's loopback NIC so eth0 stays excluded.
@@ -643,7 +727,8 @@ func (so *sock) makeEp(k netKind) syscall.Errno {
 	if so.typ == sockDgram {
 		proto = udp.ProtocolNumber
 	}
-	ep, e := st.NewEndpoint(proto, ipv4.ProtocolNumber, &so.wq)
+	so.wq = &waiter.Queue{}
+	ep, e := st.NewEndpoint(proto, ipv4.ProtocolNumber, so.wq)
 	if e != nil {
 		return errnoOf(e)
 	}
@@ -924,8 +1009,8 @@ func (so *sock) proto() tcpip.TransportProtocolNumber {
 	return tcp.ProtocolNumber
 }
 
-// useEp makes or moves the socket's endpoint to the network a use at
-// remote reaches (route.go's rule 4): an endpoint an INADDR_ANY port
+// useEp chooses the listener's network (rule 3) or the destination's
+// network (rule 4). An endpoint an INADDR_ANY port
 // 0 bind drew (so.bindPort) follows the first traffic's network,
 // keeping the drawn port, until the socket is settled (so.settled:
 // its first connect or sendto succeeded, and the endpoint stays on
@@ -933,7 +1018,7 @@ func (so *sock) proto() tcpip.TransportProtocolNumber {
 // explicit bind made stays where it is. It says whether a new
 // endpoint was made, whose first use's failure then drops it.
 func (so *sock) useEp(h inHeader, op uint32, remote netip.Addr) (made bool, errno syscall.Errno) {
-	k, errno := chooseNetwork(so.srv.nets.view(), routeReq{remote: remote, device: so.device})
+	k, errno := chooseNetwork(so.srv.nets.view(), routeReq{listen: op == opListen, remote: remote, device: so.device})
 	if errno != 0 {
 		return false, errno
 	}
@@ -1447,10 +1532,11 @@ func (so *sock) shutdown(arg []byte) syscall.Errno {
 	if so.ep == nil {
 		return syscall.ENOTCONN
 	}
-	if so.typ == sockDgram {
+	e := so.ep.Shutdown(f)
+	if e == nil || so.typ == sockDgram {
 		so.shut |= f
 	}
-	return errnoOf(so.ep.Shutdown(f))
+	return errnoOf(e)
 }
 
 // maskLocked is the socket's mask by doc/netsock.md, 5: 0 with no
@@ -1471,6 +1557,11 @@ func (so *sock) maskLocked() uint32 {
 		return 0
 	}
 	switch tcp.EndpointState(so.ep.State()) {
+	case tcp.StateListen:
+		if so.shut&tcpip.ShutdownRead != 0 {
+			return evOut | evHup
+		}
+		return uint32(so.ep.Readiness(waiter.EventIn)) & evIn
 	case tcp.StateInitial, tcp.StateBound, tcp.StateConnecting, tcp.StateSynSent, tcp.StateSynRecv:
 		return 0
 	case tcp.StateError:
@@ -1480,6 +1571,13 @@ func (so *sock) maskLocked() uint32 {
 		}
 	}
 	m := uint32(so.ep.Readiness(waiter.EventMask(evAll))) & evAll &^ evErr
+	// gVisor can drop RDHUP once both directions have closed.
+	if so.shut&tcpip.ShutdownRead != 0 {
+		m |= evIn | evRdhup
+	}
+	if so.shut&tcpip.ShutdownWrite != 0 && m&evRdhup != 0 {
+		m |= evHup
+	}
 	if so.pendErr != nil {
 		m |= evErr
 	}
@@ -1518,6 +1616,16 @@ func (so *sock) drawLocked(m uint32) {
 	}
 }
 
+func (s *server) snapshot() []*sock {
+	s.tmu.Lock()
+	defer s.tmu.Unlock()
+	all := make([]*sock, 0, len(s.socks))
+	for _, so := range s.socks {
+		all = append(all, so)
+	}
+	return all
+}
+
 // sweeper finds the sockets whose CLOSE was lost and that no change of
 // readiness has notified since: every sweep it writes each socket's
 // mask again under a new sequence number, which the kernel takes as
@@ -1525,15 +1633,15 @@ func (so *sock) drawLocked(m uint32) {
 // reader takes as a stale bit) or answers ENOENT for an id it no
 // longer holds.
 func (s *server) sweeper() {
+	tick := time.NewTicker(s.sweep)
+	defer tick.Stop()
 	for {
-		time.Sleep(s.sweep)
-		s.tmu.Lock()
-		all := make([]*sock, 0, len(s.socks))
-		for _, so := range s.socks {
-			all = append(all, so)
+		select {
+		case <-s.done:
+			return
+		case <-tick.C:
 		}
-		s.tmu.Unlock()
-		for _, so := range all {
+		for _, so := range s.snapshot() {
 			so.mu.Lock()
 			if !so.closed {
 				so.drawLocked(so.maskLocked())
@@ -1563,7 +1671,12 @@ func (s *server) markDirty(so *sock) {
 
 // notifier writes the readiness of every socket marked dirty.
 func (s *server) notifier() {
-	for range s.kick {
+	for {
+		select {
+		case <-s.done:
+			return
+		case <-s.kick:
+		}
 		s.dmu.Lock()
 		batch := s.dirty
 		s.dirty = map[*sock]struct{}{}

@@ -21,7 +21,7 @@
  * Version 1.1 (PLAN.md, n2c) adds datagram sockets and names: SOCKET
  * of SOCK_DGRAM, BIND, SENDTO, RECVFROM, GETSOCKNAME, GETPEERNAME and
  * SETSOCKOPT, and GETSOCKOPT of SO_REUSEADDR and SO_BROADCAST. No
- * message of 1.0 changed. Version 1.2 adds multipart UDP transfers
+ * message of 1.0 changed. Version 1.2 adds TCP servers and multipart UDP transfers
  * without changing any earlier message. Version 1.3 adds options
  * and stream PEEK in the existing fields. */
 #pragma once
@@ -97,8 +97,27 @@ _Static_assert(sizeof(struct netsock_in_header) == 40 && sizeof(struct netsock_o
 #define NETSOCK_DG_RECV     18
 #define NETSOCK_DG_ABORT    19          /* no reply; argument: uint64_t id */
 
-/* Reserved for a later grain (n2e); not sent by a 1.1 kernel:
- * 11 LISTEN, 12 ACCEPT. */
+/* 1.2: TCP servers */
+#define NETSOCK_LISTEN      11
+#define NETSOCK_ACCEPT      12
+
+struct netsock_listen_in {
+    uint32_t backlog;                   /* Linux backlog, clamped to SOMAXCONN */
+    uint32_t zero;
+};                                      /* reply: no body */
+
+struct netsock_accept_in {
+    uint64_t sock;                      /* fresh child id; header names the listener */
+};
+
+struct netsock_accept_out {
+    uint32_t addrlen;                   /* 16 */
+    uint32_t mask;                      /* child's readiness at sequence 1 */
+    uint8_t addr[NETSOCK_ADDR_MAX];     /* peer sockaddr_in */
+};
+
+_Static_assert(sizeof(struct netsock_listen_in) == 8 && sizeof(struct netsock_accept_in) == 8 &&
+               sizeof(struct netsock_accept_out) == 24, "1.2 TCP servers");
 
 struct netsock_init_in {                /* INIT's argument: 32 bytes */
     uint32_t major;                     /* NETSOCK_MAJOR_VERSION */
