@@ -231,11 +231,11 @@ wire; doc/sock-survey.md, the design), and netd holds every protocol
 and every policy decision. The C client library of n1a's Q1, which
 this section used to describe, is not needed.
 
-netsock.go, the server (version 1.2 of the wire: AF_INET stream sockets
+netsock.go, the server (version 1.3 of the wire: AF_INET stream sockets
 as a client, and from n2c datagram sockets, bind, the names and the
 options SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE). One goroutine
 reads the device a request at a time and answers each at once: INIT with
-NOTIFY_INIT; SOCKET, CONNECT, GETSOCKOPT SO_ERROR, SEND, RECV and
+NOTIFY_INIT; SOCKET, CONNECT, GETSOCKOPT, SEND, RECV and
 SHUTDOWN on gVisor's tcpip.Endpoint, whose calls never block (a connect
 answers -EINPROGRESS, a recv or send that cannot proceed -EAGAIN); from
 1.1 SETSOCKOPT, BIND, SENDTO, RECVFROM, GETSOCKNAME and GETPEERNAME, a
@@ -247,8 +247,7 @@ unknown ids. Opcodes 11 and 12 (LISTEN and ACCEPT, n2e's) and any
 above 19 get -ENOSYS. Other requests for an unknown id get -EBADF.
 A socket's endpoint is made at its
 first bind, connect or (a datagram socket's) sendto, on the stack the
-rule below picks, with the options set so far (SO_REUSEADDR and
-SO_BROADCAST, kept until then and applied at once after). A datagram
+rule below picks, with the options set so far. A datagram
 socket's readiness is live from SOCKET: OUT before it has an endpoint,
 the endpoint's readiness after. One reader keeps a SOCKET's id in the
 table before the next request is read, so a CLOSE always finds the
@@ -388,10 +387,25 @@ cases. user/t_udp.c in test/diff runs netd with
 lines are the reference kernel's; test/netd/run.sh's name probes
 (t_resolv, nslookup, wget by name) run with the forwarder.
 
-Left for the grains after n2c (doc/sock-survey.md, 3):
-- n2d, Go's clients: SETSOCKOPT (TCP_NODELAY, SO_KEEPALIVE, the
-  buffers), getsockopt beyond SO_ERROR, and what Go's net/http
-  needs of them.
+Socket options and stream peek (doc/netsock.md section 11)
+
+sockopts.go keeps each socket's options under its mutex. It applies
+them to a new endpoint and updates a live endpoint immediately.
+TCP_NODELAY inverts gVisor's delay option. Keepalive timers and
+probe count use the TCP endpoint options. The socket options hold
+keepalive enable, reuse port, linger and the buffer sizes. Buffer
+requests follow the reference kernel's unsigned cap of 212992,
+then double with floors of 4608 for send and 2304 for receive.
+Before explicit sizing, TCP starts with netd's 128 KiB buffers.
+CLOSE remains a one-way request even with linger enabled.
+
+RECV passes peek to the endpoint's ReadOptions. The kernel handles
+blocking and deadlines so the server can keep answering requests.
+The optional -loop-echo port accepts one TCP connection on 127.0.0.1
+and echoes until EOF. Only t_udp enables it, to supply a peer for
+the differential test while AF_INET listen is unavailable.
+
+Left for later grains (doc/sock-survey.md, 3)
 - n2e, servers: BIND, LISTEN and ACCEPT, the listener's IN, with
   route.go's listen cases (INADDR_ANY on the overlay only) applied;
   the inner stack's TCP forwarder (Nebula's service) then shares

@@ -1406,9 +1406,13 @@ bodies):
                        queued and MSG_TRUNC returns its full length
                        even with zero room. They combine. A short
                        buffer sets MSG_TRUNC in msg_flags regardless
-                       of the input flags. On TCP and local sockets
-                       MSG_PEEK gives EOPNOTSUPP and input MSG_TRUNC
-                       is ignored. MSG_OOB gives EOPNOTSUPP. Other
+                       of the input flags. TCP MSG_PEEK with netd
+                       1.3 copies the prefix without consuming it.
+                       An empty stream with MSG_DONTWAIT gives
+                       EAGAIN, EOF gives 0. Older daemons and local
+                       sockets give EOPNOTSUPP for peek. Both TCP
+                       and local sockets ignore input MSG_TRUNC.
+                       MSG_OOB gives EOPNOTSUPP. Other
                        flags are ignored. The address (n2c, user/
                        t_udp.c compares the AF_INET lines): sendto's
                        is copied in after the socket is looked up,
@@ -1472,8 +1476,9 @@ bodies):
                        length written back. setsockopt takes
                        SO_PASSCRED, SO_SNDBUF and SO_RCVBUF (a value
                        shorter than an int EINVAL). An AF_INET
-                       socket (n2c): SOL_SOCKET only (another level
-                       ENOPROTOOPT); SO_TYPE, SO_ERROR, and
+                       socket accepts SOL_SOCKET options SO_TYPE,
+                       SO_ERROR (read once, including after poll
+                       for a nonblocking connect),
                        SO_REUSEADDR and SO_BROADCAST (set and read,
                        the daemon's), SO_BINDTODEVICE (set only,
                        name copied up to 15 bytes). "lo" selects
@@ -1483,8 +1488,23 @@ bodies):
                        queued datagrams. Unknown or absent device
                        ENODEV, incompatible local address EADDRNOTAVAIL,
                        otherwise switching stacks after endpoint
-                       creation EINVAL. Other options give
-                       ENOPROTOOPT (n2d's)
+                       creation EINVAL. With netd 1.3, SOL_SOCKET
+                       also accepts SO_KEEPALIVE, SO_REUSEPORT,
+                       SO_SNDBUF and SO_RCVBUF (cap at 212992,
+                       double, floors 4608 send and 2304 receive),
+                       SO_LINGER (two ints) and SO_RCVTIMEO and
+                       SO_SNDTIMEO (16-byte timeval, invalid usec
+                       EDOM). Zero disables the timeout. Read,
+                       recv, write, send and connect wait for
+                       readiness up to the corresponding timeout
+                       rounded up to timer ticks. Expiry gives
+                       EAGAIN or the partial count. Connect uses
+                       the send timeout and remains in progress.
+                       IPPROTO_TCP on streams takes TCP_NODELAY,
+                       TCP_KEEPIDLE and TCP_KEEPINTVL (1..32767
+                       seconds), TCP_KEEPCNT (1..127). Out of
+                       range or short input gives EINVAL. Other
+                       options give ENOPROTOOPT.
     bind         49    the socket looked up (EBADF, ENOTSOCK), the
                        address copied in (its length an int:
                        negative or over 128 EINVAL; a fault EFAULT),

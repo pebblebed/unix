@@ -4,7 +4,8 @@ The wire between the kernel's socket layer and the network daemon
 Version 1.0, for the first cut: AF_INET stream sockets as a client
 (socket, connect, send, recv, SO_ERROR, shutdown, close). Version
 1.1 (n2c) adds datagram sockets and names (section 9). Version 1.2
-carries full IPv4 UDP payloads (section 10). The numbers
+carries full IPv4 UDP payloads (section 10). Daemon version 1.3
+adds options and stream peek (section 11). The numbers
 and structures are files/netsock.h, which includes <stdint.h> alone;
 this file says what each message means, what the daemon must do and
 what the kernel does with what it is given. The kernel holds no
@@ -77,11 +78,11 @@ EINVAL), and only with its own major (else EPROTO, and the
 connection never serves a socket). Until it is taken, socket(2)
 answers EAFNOSUPPORT, as with no daemon at all.
 
-A minor version adds opcodes and never changes a message of an
+A minor version may add opcodes and keeps the layout of every
 earlier minor. A daemon answers -ENOSYS to an opcode it does not
 know; a kernel sends no opcode above the lesser of the two minors'.
-A field named `zero` or `flags` is written 0 and, in 1.0, a
-nonzero one in a notification is EINVAL.
+Fields named `zero` and unused flag bits are written 0. A nonzero
+one in a 1.0 notification gives EINVAL.
 
 This kernel's 1.0 values: max_send 2040 (the connection's argument
 bound, FUSE_ARG_MAX, less SEND's 8 bytes; it grows to 4096 when
@@ -105,12 +106,10 @@ IPPROTO_UDP: section 9), and answers every other combination itself
 (AF_INET6 and AF_NETLINK EAFNOSUPPORT, another type
 ESOCKTNOSUPPORT, another protocol EPROTONOSUPPORT).
 
-NETSOCK_CLOSE (no reply) ends the id: the daemon closes the socket
-as close(2) of the last descriptor would (an orderly release, no
-linger) and forgets the id. After it the kernel names the id in no
-request, and a notification for it is ENOENT. A request for the id
-that the daemon had read before the CLOSE and answers after is
-harmless either way.
+NETSOCK_CLOSE takes no reply. The daemon closes the socket with
+the endpoint's linger setting and forgets the id. The kernel sends
+no further requests for that id. Later notifications get ENOENT.
+A reply to a request read before CLOSE is harmless.
 
 Two rules for a daemon's table follow from callers being killable:
 - A CLOSE for an id the daemon does not hold is not an error: drop
@@ -182,11 +181,11 @@ and, on a blocking socket, waits for OUT after a short count or
 taken so far, or EAGAIN with none.
 
 RECV. The reply is up to `max` bytes of the stream, removed from
-the socket's receive buffer; no bytes with error 0 means the peer
-has closed and everything was read (it is answered so every time
-from then on); nothing to read now is -EAGAIN; a pending error is
-answered as that error once (-ECONNRESET, ...); not connected,
--ENOTCONN.
+the receive buffer unless peeking (section 11). An empty success
+means the peer has closed and everything was read. Subsequent
+receives also return EOF. Nothing to read now gives -EAGAIN.
+The daemon returns a pending error once. An unconnected socket
+gives -ENOTCONN.
 
 SHUTDOWN. As shutdown(2).
 
@@ -302,8 +301,8 @@ starts with no sockets; ids of the old one are never seen again.
 
 Everything else of the socket family is answered by the kernel
 (ENOSYS, or the errors of section 3) until its grain: listen and
-accept (n2e), the other options (n2d). Datagrams, bind and names
-are 1.1's (section 9).
+accept (n2e). Datagrams, bind and names are 1.1's (section 9).
+Section 11 lists the additional socket options.
 
 
 9. Version 1.1: datagrams and names
@@ -414,7 +413,7 @@ re-registers the UDP port and discards queued datagrams. A missing
 or unknown device gives -ENODEV, an incompatible local address
 -EADDRNOTAVAIL, and an otherwise valid device on another stack
 -EINVAL once an endpoint exists.
-Any other option is the kernel's ENOPROTOOPT, not sent.
+With a 1.1 daemon other options give ENOPROTOOPT locally.
 
 What a 1.1 kernel sends besides section 8's:
 
@@ -503,3 +502,34 @@ may have left state. It cannot undo a final send or restore a dequeued
 datagram. A daemon must also release the bytes on CLOSE and connection
 loss. netd drops state on a failed reply write and sweeps transfers
 idle for over a minute in case a dying caller lost its abort.
+
+11. Daemon version 1.3 — socket options and stream peek
+------------------------------------------------------
+
+INIT still advertises the kernel's 1.2 opcode set. NOTIFY_INIT
+minor 3 or later tells the kernel that the daemon understands
+additional values in existing fields. There are no new opcodes.
+With an older daemon these options give ENOPROTOOPT and a stream
+peek gives EOPNOTSUPP before RECV can consume any data.
+
+RECV flags may carry NETSOCK_RECV_PEEK (0x2). The daemon copies
+the stream prefix without advancing the read position. IN remains
+set while data is queued. An empty open stream gives -EAGAIN and
+an exhausted stream gives zero bytes, as for an ordinary RECV.
+MSG_DONTWAIT controls the kernel's retry alone.
+
+GETSOCKOPT and SETSOCKOPT use Linux levels and names. The length
+is the full value size even when the caller has less output room.
+A scalar is a 4-byte int. IPPROTO_TCP (6) on streams accepts
+TCP_NODELAY (1), TCP_KEEPIDLE (4), TCP_KEEPINTVL (5) and TCP_KEEPCNT
+(6). Idle and interval are 1..32767 seconds and count is 1..127.
+SOL_SOCKET (1) adds SO_SNDBUF (7), SO_RCVBUF (8), SO_KEEPALIVE (9)
+and SO_REUSEPORT (15). SO_LINGER (13) has two 32-bit ints, enable
+and seconds. SO_RCVTIMEO (20) and SO_SNDTIMEO (21) have two signed
+64-bit fields, seconds and microseconds. All use little endian.
+
+The daemon stores the timeouts. On the first readiness wait after
+a timeout has been set, the kernel requests the relevant timeval.
+The resulting deadline covers subsequent waits in the call. A zero
+value disables the deadline. This bounds waits for network readiness
+only. A request awaiting the daemon's reply follows section 1.

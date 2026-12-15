@@ -3753,12 +3753,19 @@ Implementations:
     names ("local socket, names", below).
   the daemon's sockets (sock_glue.c, inet_sock_ops; n2c): shutdown,
     getsockopt and setsockopt (SO_TYPE the kernel's; SO_ERROR,
-    SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE the daemon's),
+    the SOL_SOCKET settings and TCP options the daemon's),
     send_check and recv_check (MSG_OOB refused, MSG_PEEK on UDP
-    only), the empty datagram, bind and getname. UDP with zero
-    receive room stages the reply in recv_check, before name
-    copyout. MSG_TRUNC on input changes only a successful syscall's
-    result, never the chunk counts or the sizes of copies.
+    and with daemon 1.3 on TCP), the empty datagram, bind and
+    getname. Every fixed option has a checked wire size of 4, 8
+    or 16 bytes. A short reply gives EIO before copyout.
+    A timed readiness wait in trusted glue samples wseq before
+    the word and sleeps only if the sequence still matches under
+    the channel lock. It holds the file reference and no lock.
+    Each stream write keeps its deadline across chunks under
+    stage_serial. Expiry preserves any partial count.
+    UDP with zero receive room stages the reply in recv_check
+    before name copyout. Input MSG_TRUNC changes only a successful
+    syscall's result, never chunk counts or copy sizes.
 
 From n2c the call's state carries an address both ways (`name`,
 `namelen`): bind's and a send's destination as the dispatcher copied

@@ -1218,10 +1218,8 @@ def socketpair : Stmt :=
 def shutdown : Stmt := plain "ret = sys_shutdown(a0, a1)"
 
 /-- `SOCK_NAME_MAX`: the most bytes of an address copied in or out
-(a struct sockaddr_storage, files/sock.h); `SOCK_DEVNAME_MAX`, of
-SO_BINDTODEVICE's name (IFNAMSIZ - 1). -/
+(a struct sockaddr_storage, files/sock.h). -/
 def sockNameMax : Expr := .sym "SOCK_NAME_MAX" 128
-def sockDevnameMax : Expr := .sym "SOCK_DEVNAME_MAX" 15
 
 /-- A send's destination, the scratch area's first `n` bytes, kept in
 the call's state for the family's write. -/
@@ -1457,7 +1455,8 @@ def setsockopt : Stmt :=
 
 Arms at the end of `cases`, so no earlier pc moves but sendmsg's and
 recvmsg's own: sendto and recvfrom with an address, and setsockopt of
-SO_BINDTODEVICE, are cases of their own after the earlier arms, whose
+structured values or SO_BINDTODEVICE, are cases of their own after
+the earlier arms, whose
 conditions are narrowed to the other shapes. -/
 
 def sysBind : Expr := .sym "SYS_bind" 49
@@ -1510,15 +1509,18 @@ def recvfromName : Stmt :=
            (.call "ret = sys_recv_end(ret)" (result "ret"))))
      .skip)
 
-/-- `setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, name, len)`: the
-name's bytes, `len` cut to SOCK_DEVNAME_MAX (`sock_devname_len`,
-EINVAL for a negative one), in, and the family's setsockopt. -/
+/-- The variable-length arm also serves linger (8 bytes) and
+the two timevals (16). The primitive limits device names to 15. -/
 def setsockoptDev : Stmt :=
-  nameIn "n = sock_devname_len(a4)" sockDevnameMax (.assign "p" (.var "a3"))
+  nameIn "n = sock_devname_len(a4)" (.lit 16) (.assign "p" (.var "a3"))
     (plain "ret = sys_setsockopt_buf(a0, a1, a2, n)")
 
-/-- setsockopt's case for SO_BINDTODEVICE at SOL_SOCKET. -/
-def isDevOpt : Cond := .and (.eq (.var "a1") solSocket) (.eq (.var "a2") soBindtodevice)
+/-- Options outside the variable-length arm. -/
+def scalarOpt : Cond :=
+  .or (.ne (.var "a1") solSocket)
+    (.and (.ne (.var "a2") soBindtodevice)
+      (.and (.ne (.var "a2") (.lit 13))
+        (.and (.ne (.var "a2") (.lit 20)) (.ne (.var "a2") (.lit 21)))))
 
 /-! ### Listeners (files/sockcall.c, files/sock_glue.c; PLAN.md, n2f.2)
 
@@ -1718,7 +1720,7 @@ def cases : List (Cond × Stmt) :=
    (on sysSendmsg, sendmsg),
    (on sysRecvmsg, recvmsg),
    (on sysGetsockopt, getsockopt),
-   (.and (on sysSetsockopt) (.or (.ne (.var "a1") solSocket) (.ne (.var "a2") soBindtodevice)), setsockopt),
+   (.and (on sysSetsockopt) scalarOpt, setsockopt),
    (on sysStatfs, statfs),
    (on sysFstatfs, fstatfs),
    (on sysChmod, chmod),
@@ -3445,7 +3447,7 @@ theorem prog_eq : prog =
       .jmp 1663,   -- 1661
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1662
       .jmp 2299,   -- 1663
-      .br (.and (.eq (.var "nr") (.sym "SYS_setsockopt" 54)) (.or (.ne (.var "a1") (.sym "SOL_SOCKET" 1)) (.ne (.var "a2") (.sym "SO_BINDTODEVICE" 25)))) 1678,   -- 1664
+      .br (.and (.eq (.var "nr") (.sym "SYS_setsockopt" 54)) scalarOpt) 1678,   -- 1664
       .br (.lt (.var "a4") (.lit 4)) 1668,   -- 1665
       .choose "ret" (.lit 18446744073709551616),   -- 1666
       .jmp 1677,   -- 1667
@@ -3896,7 +3898,7 @@ theorem prog_eq : prog =
       .jmp 2299,   -- 2112
       .br (.eq (.var "nr") (.sym "SYS_setsockopt" 54)) 2131,   -- 2113
       .choose "n" (.lit 18446744073709551616),   -- 2114
-      .br (.lt (.var "n") (.add (.sym "SOCK_DEVNAME_MAX" 15) (.lit 1))) 2129,   -- 2115
+      .br (.lt (.var "n") (.add (.lit 16) (.lit 1))) 2129,   -- 2115
       .br (.eq (.var "n") (.lit 0)) 2119,   -- 2116
       .choose "ret" (.lit 18446744073709551616),   -- 2117
       .jmp 2128,   -- 2118
@@ -4246,7 +4248,7 @@ def siteRecvfromNBuf : Nat := 2073  -- ret = sys_read(a0, p, n), recvfrom's with
 def siteRfromLenIn : Nat := 2081  -- left = copy_in_scratch(p, 4), recvfrom's address length
 def siteRfromName : Nat := 2092  -- left = copy_out_scratch(p, n), recvfrom's source
 def siteRfromLenOut : Nat := 2098  -- left = copy_out_scratch(q, 4), recvfrom's address length
-def siteDevnameIn : Nat := 2121  -- left = copy_in_scratch(p, n), SO_BINDTODEVICE's name
+def siteDevnameIn : Nat := 2121  -- left = copy_in_scratch(p, n), structured option or device name
 def siteAcceptLenIn : Nat := 2141  -- left = copy_in_scratch(p, 4), accept's address length
 def siteAcceptOut : Nat := 2152  -- left = copy_out_scratch(p, n), accept's address
 def siteAcceptLenOut : Nat := 2158  -- left = copy_out_scratch(q, 4), accept's address length
@@ -4780,7 +4782,7 @@ def InvCpu (c : Cpu) : Prop :=
   (2090 ≤ c.pc ∧ c.pc ≤ 2092 → c.l "p" + c.l "n" ≤ T) ∧
   (c.pc = siteRfromName → c.l "n" ≤ 512 ∧ c.l "p" + c.l "n" ≤ T) ∧
   (c.pc = siteRfromLenOut → c.l "q" + 4 ≤ T) ∧
-  (2116 ≤ c.pc ∧ c.pc ≤ 2121 → c.l "n" ≤ 15) ∧
+  (2116 ≤ c.pc ∧ c.pc ≤ 2121 → c.l "n" ≤ 16) ∧
   (c.pc = siteDevnameIn → c.l "n" ≤ 512 ∧ c.l "p" + c.l "n" ≤ T) ∧
   (2140 ≤ c.pc ∧ c.pc ≤ 2158 → c.l "q" + 4 ≤ T) ∧
   (c.pc = siteAcceptLenIn → c.l "p" + 4 ≤ T) ∧

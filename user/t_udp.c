@@ -1,5 +1,6 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
-/* A differential test (test/diff/run.sh, syscall/ABI.md) of datagram
+/* A differential test (test/diff/run.sh, syscall/ABI.md) of TCP
+ * options, nonblocking connect, stream peek and timeout, datagram
  * sockets and socket names (PLAN.md, n2c; doc/sock-survey.md): UDP on
  * the loopback, bind, sendto, recvfrom, connect, send and recv on a
  * datagram socket, sendmsg and recvmsg with msg_name, getsockname and
@@ -29,6 +30,8 @@
 #include <fcntl.h>
 #include <net/if.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <sys/time.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdint.h>
@@ -56,6 +59,7 @@ static const char *en(int e)
     case 0: return "0";
     case EAGAIN: return "EAGAIN";
     case EINVAL: return "EINVAL";
+    case EDOM: return "EDOM";
     case EBADF: return "EBADF";
     case EFAULT: return "EFAULT";
     case ENOSYS: return "ENOSYS";
@@ -241,7 +245,7 @@ static void start_netd(void)
         dup2(fd, 0);
         dup2(fd, 1);
         dup2(fd, 2);
-        char *argv[] = { "netd", "-config", "/dev/null", "-dev", "none", "-nebula", "none", "-serve", "0", 0 };
+        char *argv[] = { "netd", "-config", "/dev/null", "-dev", "none", "-nebula", "none", "-serve", "0", "-loop-echo", "19090", 0 };
         char *envp[] = { "GOMAXPROCS=2", 0 };
         execve("/bin/netd", argv, envp);
         _exit(127);
@@ -821,6 +825,121 @@ static void large(void)
     close(cli);
 }
 
+static void tcp_options(void)
+{
+    int s = (int)sk(SOCK_STREAM, 0);
+    static const struct { int level, opt, value; } cases[] = {
+        { IPPROTO_TCP, TCP_NODELAY, 1 }, { SOL_SOCKET, SO_KEEPALIVE, 1 },
+        { IPPROTO_TCP, TCP_KEEPIDLE, 32767 }, { IPPROTO_TCP, TCP_KEEPINTVL, 32767 },
+        { IPPROTO_TCP, TCP_KEEPCNT, 127 }, { SOL_SOCKET, SO_REUSEPORT, 1 },
+        { SOL_SOCKET, SO_SNDBUF, 8192 }, { SOL_SOCKET, SO_RCVBUF, 16384 },
+        { SOL_SOCKET, SO_SNDBUF, 1 }, { SOL_SOCKET, SO_RCVBUF, 1 },
+        { SOL_SOCKET, SO_SNDBUF, 1 << 24 }, { SOL_SOCKET, SO_RCVBUF, 1 << 24 },
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        int level = cases[i].level, opt = cases[i].opt, v = cases[i].value;
+        long r = sso(s, level, opt, v);
+        printf("t: tcp option %d/%d set %d %s, get %ld\n", level, opt, v, ans(r), gso(s, level, opt));
+        if (level == IPPROTO_TCP && opt != TCP_NODELAY) {
+            long low = sso(s, level, opt, 0);
+            long high = sso(s, level, opt, v + 1);
+            printf("t: tcp keep %d low %s high %s unchanged %ld\n", opt, ans(low), ans(high), gso(s, level, opt));
+        }
+    }
+    struct linger l = { 1, 3 }, got = { 0 };
+    socklen_t n = sizeof got;
+    long a = E(setsockopt(s, SOL_SOCKET, SO_LINGER, &l, sizeof l));
+    long b = E(getsockopt(s, SOL_SOCKET, SO_LINGER, &got, &n));
+    printf("t: tcp linger %s %s len %u on %d sec %d short %s\n", ans(a), ans(b), n, got.l_onoff,
+           got.l_linger, ans(sso(s, SOL_SOCKET, SO_LINGER, 1)));
+    for (int opt = SO_RCVTIMEO; opt <= SO_SNDTIMEO; opt++) {
+        struct timeval tv = { 1, 100000 }, out = { 0 };
+        n = sizeof out;
+        a = E(setsockopt(s, SOL_SOCKET, opt, &tv, sizeof tv));
+        b = E(getsockopt(s, SOL_SOCKET, opt, &out, &n));
+        tv.tv_usec = 1000000;
+        long bad = E(setsockopt(s, SOL_SOCKET, opt, &tv, sizeof tv));
+        printf("t: tcp timeout %d %s %s len %u sec %ld usec %ld bad %s short %s\n",
+               opt, ans(a), ans(b), n, (long)out.tv_sec, (long)out.tv_usec, ans(bad), ans(sso(s, SOL_SOCKET, opt, 1)));
+    }
+    close(s);
+    s = (int)sk(SOCK_DGRAM, 0);
+    struct timeval timeout = { 0, 100000 };
+    long set = E(setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout));
+    char buf;
+    long timed = E(recv(s, &buf, 1, 0));
+    printf("t: udp timeout set %s recv %s\n", ans(set), ans(timed));
+    close(s);
+}
+
+static int tcp_dial(int port)
+{
+    int s = (int)sk(SOCK_STREAM | SOCK_NONBLOCK, 0);
+    struct sockaddr_in addr = in4("127.0.0.1", port);
+    long c = connect_(s, &addr, sizeof addr);
+    struct pollfd p = { .fd = s, .events = POLLOUT };
+    long r = E(poll(&p, 1, 5000));
+    long err = gso(s, SOL_SOCKET, SO_ERROR);
+    printf("t: tcp port %d in progress %d poll %ld out %d error %ld cleared %ld\n",
+           port, c == -EINPROGRESS, r, !!(p.revents & POLLOUT), err, gso(s, SOL_SOCKET, SO_ERROR));
+    return s;
+}
+
+/* Linux accepts locally. On Punix netd's one-shot loopback echo
+ * supplies the peer until AF_INET listen and accept are available. */
+static void tcp_peek(void)
+{
+    close(tcp_dial(P9));
+    int listener = -1, peer = -1;
+    if (!ours) {
+        struct sockaddr_in addr = in4("127.0.0.1", 19090);
+        listener = (int)sk(SOCK_STREAM, 0);
+        bind_(listener, &addr, sizeof addr);
+        listen(listener, 1);
+    }
+    int s = tcp_dial(19090);
+    if (!ours)
+        peer = accept(listener, NULL, NULL);
+    fcntl(s, F_SETFL, 0);
+    struct timeval tv = { 0, 100000 };
+    long set = E(setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv));
+    char a[6] = { 0 }, b[6] = { 0 }, c[6] = { 0 };
+    long empty = E(recv(s, a, 5, MSG_PEEK | MSG_DONTWAIT));
+    struct timespec start, end;
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    long timeout = E(read(s, a, 5));
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    long elapsed = (end.tv_sec - start.tv_sec) * 1000000000L + end.tv_nsec - start.tv_nsec;
+    long timed_recv = E(recv(s, a, 5, 0));
+    printf("t: tcp empty peek %s timeout set %s read %s waited %d recv %s\n",
+           ans(empty), ans(set), ans(timeout), elapsed >= 90000000L, ans(timed_recv));
+    tv.tv_sec = 3;
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    long sent = E(write(s, "hello", 5));
+    if (!ours) {
+        char data[5];
+        if (read(peer, data, 5) == 5)
+            write(peer, data, 5);
+    }
+    long first = E(recv(s, a, 5, MSG_PEEK));
+    struct iovec iov[] = { { b, 2 }, { b + 2, 3 } };
+    struct msghdr msg = { .msg_iov = iov, .msg_iovlen = 2 };
+    long second = E(recvmsg(s, &msg, MSG_PEEK));
+    long consumed = E(read(s, c, 5));
+    empty = E(recv(s, a, 5, MSG_PEEK | MSG_DONTWAIT));
+    printf("t: tcp sent %ld peek %ld %s recvmsg %ld %s read %ld %s empty %s\n",
+           sent, first, a, second, b, consumed, c, ans(empty));
+    shutdown(s, SHUT_WR);
+    if (!ours) {
+        close(peer);
+        close(listener);
+    }
+    long eof = E(recv(s, a, 5, MSG_PEEK));
+    long again = E(recv(s, b, 5, MSG_PEEK | MSG_DONTWAIT));
+    printf("t: tcp eof peek %s again %s read %s\n", ans(eof), ans(again), ans(E(read(s, c, 5))));
+    close(s);
+}
+
 static void streams(void)
 {
     int s = (int)sk(SOCK_STREAM, 0);
@@ -880,6 +999,8 @@ int main(void)
     peek();
     large();
     streams();
+    tcp_options();
+    tcp_peek();
     others();
     printf("t: done\n");
     for (;;)
