@@ -756,4 +756,25 @@ theorem retry_guard (id : Nat) (l : Loc) :
     simp [retryGuard, wp, Cond.eval, Expr.eval]
     grind)
 
+/-- Once input is staged a write that crosses the old EOF must
+    pass the tail gate. Test without adding the possibly huge offset. -/
+def growth : Stmt :=
+  .ite (.and (.ne (.var "len") (.lit 0))
+    (.or (.ne (.var "append") (.lit 0))
+      (.or (.lt (.var "size") (.var "off"))
+           (.lt (.sub (.var "size") (.var "off")) (.var "len")))))
+    (.assign "r" (.lit 1)) (.assign "r" (.lit 0))
+
+def growthProg : List Instr := compile growth 0
+
+open Model.Seq in
+theorem growth_gate (id : Nat) (l : Loc) :
+    Tr (fun _ _ => none) id growth.size (fun _ x => x = l) growth
+      (fun _ x => x "r" ≠ 0 ↔ l "len" ≠ 0 ∧
+        (l "append" ≠ 0 ∨ l "size" < l "off" + l "len")) :=
+  Tr.wp (fun _ _ h => by
+    subst h
+    simp [growth, wp, Cond.eval, Expr.eval]
+    grind)
+
 end Files.RW

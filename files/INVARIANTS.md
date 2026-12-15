@@ -1827,24 +1827,23 @@ files/vfs.h's KATTR_* mask, FUSE's SETATTR's bits) is one section
 of the node's lock, its frames freed after. chown of a
 non-directory clears S_ISUID, and S_ISGID where the group may
 execute, as measured.
-A truncation to n (setattr's size; an O_TRUNC open is the one to
-0) is one section of the node's lock: to 0 the index taken out
-whole (tmpfs_index_detach); to less than the size, page pg - 1
-zeroed from n % FRAME_SIZE where that is not 0 (tmpfs_page_zero),
-pg the first page wholly at or past n, then every page from pg out
-of the index (tmpfs_index_cut: the frames of the leaf that holds pg
-freed in the section, the leaves wholly past it moved into a tree
-of their own), then the size stored; the detached tree is freed
-after the release, a frame at a time (tmpfs_tree_free). So the
-section is a page zeroed and at most 3 * TMPFS_SLOTS frames freed or
-slots moved, whatever the file's size, and nothing is masked; a
-larger n takes no frame (every frame's bytes at or past the size
-are zeros). The two functions are emitted from files/
-tmpfs_pages.lean with the index's other four; what is proved of
-them is that program's (below). pread64 and pwrite64 take the
-node's lock alone, not the position lock, across one call, and
-move bytes at their own offset (files/calls.c, pio; files/vfs.c,
-file_pos_word), so the position is neither read nor written.
+Size changes on tmpfs serialize at the node gate. Intent excludes other
+changers and new fork builders. After builders drain, invalidation
+advances the epoch. A shrink takes the whole index out of circulation,
+retaining all slot charges while proc sweeps without files locks. A
+nonzero cut restores the tree under the lock and runs tmpfs_index_cut
+before reopening admission. Zero takes the root outright. A detached
+tree passes to tmpfs_tree_free. Each removed data slot drops its own
+reference and refunds exactly one charge. Index frames remain exclusive.
+
+A shared store may dirty the suffix beyond EOF. The byte bound in the
+index model describes ordinary I/O and the cleared tail at publication.
+Before exposing those bytes, growth revokes cached tail aliases and
+zeros the suffix. An extending write stages a chunk before the walk.
+Other position users back out of both locks on intent, keeping append
+and position stable until commit. Explicit offsets use only the data
+lock. No copy fault waits for a sweep under either lock.
+
 What a racing lookup is promised, in the form of "The mount table
 after boot" above. Each of the four operations answers for the
 directory as it is at one instant, its release: a lookup's answer is
@@ -2715,18 +2714,23 @@ file (a position) are adaptive classes in the files layer, never
 nested with each other, taken under proc (a signal's sender never
 takes them) and above vm (exec maps frames with none of them held;
 a positioned read takes the file's lock, then the filesystem's
-operation may take frame to allocate). No vm path calls into files
-(there is no page cache yet), which is what settles the files/vm
-cycle for now: files above vm, one direction. When a page cache
-arrives, vm asks files for a page by a call that holds no lock of
-files; PLAN.md, decision 16.
-Private paging (PEB-1204). page_read borrows a pinned vnode, a FUSE
-open description when needed and an exclusive frame. It fills at most
-one page, zeros the suffix and reports zero valid bytes at EOF. tmpfs
-holds tmpnode over the read including sparse holes. FUSE uses a fresh
-request with the retained fh, without changing position or using the
-caller's staging buffers. Only an empty READ needs GETATTR. Errors
-leave ownership with the caller.
+operation may take frame to allocate). The pager enters files from
+proc with space released. VM never calls files under space.
+
+File paging (PEB-1207). The canonical object owns an odd ID, data slots,
+epoch, gate and reverse lists. Tmpfs read and write use the same frames
+as page_get. A hit takes a transient share under tmpnode. A shared hole
+requires a charged slot even on read. A private hole may use a zero
+snapshot. Writable exposure updates modification times. Unsynchronized
+concurrent stores can give mixed snapshots.
+
+Initramfs hard links share one permanent cache. A clean fill copies
+immutable archive bytes under its object lock and pads the last page.
+Mutable FUSE still uses the private page_read path with a retained
+handle and no files lock. The emitted page_cache decisions and
+tmpfs_pages index proofs cover slot selection and accounting. The frame
+reference protocol and reverse sweep supply separate lifetime
+guarantees.
 
 Before a positioned transfer, tmpfs explicit offset or pipe bracket,
 prepare the checked range unlocked. A bad suffix can precede EOF or a

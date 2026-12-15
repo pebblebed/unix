@@ -2,6 +2,7 @@
 import model.Print
 import scheduler.sleepq_inv
 import scheduler.sleepq_same
+import scheduler.sleepq_checked
 
 /-! The printer's entry point for scheduler/sleepq.c, kept apart from the
 proof modules so that an edit to model/Print.lean rebuilds the
@@ -55,11 +56,15 @@ def nextOnFn : Fn :=
 def dequeueWakeFn : Fn :=
   { name := "dequeue_wake", params := "uint64_t dq, struct thread *dt, uint64_t reason",
     paramNames := ["dq", "dt", "reason"], body := dequeueWake, retType := "static void" }
+def sampleFn : Fn :=
+  { name := "sleepq_sample", params := "uint32_t *value, uint64_t addr, struct futex_check *check",
+    paramNames := ["value", "addr", "check"], body := sample, retType := "static uint64_t",
+    retVal := some (.var "left"), extraLocals := ["left", "changed"] }
 def waitFn : Fn :=
   { name := "sleepq_wait_any",
     params := "struct wchan c, const uint64_t *word, uint64_t uaddr, uint64_t expected, uint64_t ticks,\n" ++
-              "                         uint64_t flags",
-    paramNames := ["c", "word", "uaddr", "expected", "ticks", "flags"], body := wait,
+              "                         uint64_t flags, struct futex_check *check",
+    paramNames := ["c", "word", "uaddr", "expected", "ticks", "flags", "check"], body := wait,
     retType := "uint64_t", retVal := some (.var "r"), extraLocals := ["i", "fault", "uv"] }
 def wakeLockedFn : Fn :=
   { name := "sleepq_wake_locked", params := "struct wchan c, uint64_t n", paramNames := ["c", "n"],
@@ -74,8 +79,8 @@ def wakeFn : Fn :=
   { name := "sleepq_wake", params := "struct wchan c, uint64_t n", paramNames := ["c", "n"], body := wake,
     retType := "uint64_t", retVal := some (.var "woken"), extraLocals := ["woken"] }
 def requeueFn : Fn :=
-  { name := "sleepq_requeue", params := "struct wchan c, struct wchan d, uint64_t nwake, uint64_t nmove",
-    paramNames := ["c", "d", "nwake", "nmove"], body := requeue, retType := "uint64_t",
+  { name := "sleepq_requeue", params := "struct wchan c, struct wchan d, uint64_t nwake, uint64_t nmove, struct futex_batch *batch",
+    paramNames := ["c", "d", "nwake", "nmove", "batch"], body := conditional, retType := "uint64_t",
     retVal := some (.var "done"), extraLocals := ["done", "i", "j"] }
 def kickFn : Fn :=
   { name := "sleepq_kick", params := "struct thread *kt, uint64_t kr", paramNames := ["kt", "kr"], body := kick }
@@ -109,6 +114,6 @@ end Scheduler.Sleepq
 def main : IO Unit :=
   IO.print (Model.emit Scheduler.Sleepq.ctx Scheduler.Sleepq.header
     [Scheduler.Sleepq.enqueueFn, Scheduler.Sleepq.unlinkFn, Scheduler.Sleepq.nextOnFn,
-     Scheduler.Sleepq.dequeueWakeFn, Scheduler.Sleepq.waitFn, Scheduler.Sleepq.wakeLockedFn,
+     Scheduler.Sleepq.dequeueWakeFn, Scheduler.Sleepq.sampleFn, Scheduler.Sleepq.waitFn, Scheduler.Sleepq.wakeLockedFn,
      Scheduler.Sleepq.acquireFn, Scheduler.Sleepq.releaseFn, Scheduler.Sleepq.wakeFn,
      Scheduler.Sleepq.requeueFn, Scheduler.Sleepq.kickFn])

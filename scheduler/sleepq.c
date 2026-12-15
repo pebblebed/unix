@@ -24,13 +24,14 @@ static void enqueue(uint64_t eq, struct thread *et);
 static void unlink(uint64_t uq, struct thread *ut);
 static struct thread * next_on(uint64_t nq, struct wchan c);
 static void dequeue_wake(uint64_t dq, struct thread *dt, uint64_t reason);
+static uint64_t sleepq_sample(uint32_t *value, uint64_t addr, struct futex_check *check);
 uint64_t sleepq_wait_any(struct wchan c, const uint64_t *word, uint64_t uaddr, uint64_t expected, uint64_t ticks,
-                         uint64_t flags);
+                         uint64_t flags, struct futex_check *check);
 uint64_t sleepq_wake_locked(struct wchan c, uint64_t n);
 void sleepq_acquire(struct wchan c);
 void sleepq_release(struct wchan c);
 uint64_t sleepq_wake(struct wchan c, uint64_t n);
-uint64_t sleepq_requeue(struct wchan c, struct wchan d, uint64_t nwake, uint64_t nmove);
+uint64_t sleepq_requeue(struct wchan c, struct wchan d, uint64_t nwake, uint64_t nmove, struct futex_batch *batch);
 void sleepq_kick(struct thread *kt, uint64_t kr);
 
 static void enqueue(uint64_t eq, struct thread *et)
@@ -95,8 +96,22 @@ static void dequeue_wake(uint64_t dq, struct thread *dt, uint64_t reason)
     sched_wake(dt);
 }
 
+static uint64_t sleepq_sample(uint32_t *value, uint64_t addr, struct futex_check *check)
+{
+    uint64_t left;
+    uint64_t changed;
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    left = uaccess_copy_in(value, (const void *)addr, sizeof *value);
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    changed = sleepq_stale(check);
+    if (changed != 0) {
+        left = 1;
+    }
+    return left;
+}
+
 uint64_t sleepq_wait_any(struct wchan c, const uint64_t *word, uint64_t uaddr, uint64_t expected, uint64_t ticks,
-                         uint64_t flags)
+                         uint64_t flags, struct futex_check *check)
 {
     uint64_t i;
     uint64_t fault;
@@ -121,7 +136,7 @@ uint64_t sleepq_wait_any(struct wchan c, const uint64_t *word, uint64_t uaddr, u
         }
     } else {
         if (uaddr != 0) {
-            fault = uaccess_copy_in(&uv, (const void *)uaddr, sizeof uv);
+            fault = sleepq_sample(&uv, uaddr, check);
             if (fault != 0) {
                 r = SLEEPQ_FAULT;
             } else {
@@ -213,7 +228,7 @@ uint64_t sleepq_wake(struct wchan c, uint64_t n)
     return woken;
 }
 
-uint64_t sleepq_requeue(struct wchan c, struct wchan d, uint64_t nwake, uint64_t nmove)
+uint64_t sleepq_requeue(struct wchan c, struct wchan d, uint64_t nwake, uint64_t nmove, struct futex_batch *batch)
 {
     uint64_t done;
     uint64_t i;
@@ -239,44 +254,47 @@ uint64_t sleepq_requeue(struct wchan c, struct wchan d, uint64_t nwake, uint64_t
     if (hi != lo) {
         corelock_acquire(SQ_LOCK(hi));
     }
-    done = sleepq_wake_locked(c, nwake);
-    if (c.a == d.a && c.b == d.b) {
-        nc = sq_head[i];
-        moved = 0;
-        while (nc != THREAD_NONE && moved < nmove) {
-            wa = nc->wchan.a;
-            wb = nc->wchan.b;
-            if (wa == c.a && wb == c.b) {
-                moved = moved + 1;
-            }
-            nc = nc->chan_next;
-        }
-        done = done + moved;
-    } else {
-        more = 1;
-        while (more != 0) {
-            nc = THREAD_NONE;
-            if (0 < nmove) {
-                nc = next_on(i, c);
-            }
-            if (nc != THREAD_NONE) {
-                __atomic_thread_fence(__ATOMIC_SEQ_CST);
-                mk = __atomic_load_n(&nc->sq_mark, __ATOMIC_ACQUIRE);
-                if (mk != 0) {
-                    dequeue_wake(i, nc, mk);
-                } else {
-                    if (i != j) {
-                        unlink(i, nc);
-                        enqueue(j, nc);
-                        (void)__atomic_exchange_n(&nc->sq_idx, j, __ATOMIC_ACQ_REL);
-                    }
-                    nc->wchan.a = d.a;
-                    nc->wchan.b = d.b;
+    done = sleepq_compare(batch);
+    if (done == 0) {
+        done = sleepq_wake_locked(c, nwake);
+        if (c.a == d.a && c.b == d.b) {
+            nc = sq_head[i];
+            moved = 0;
+            while (nc != THREAD_NONE && moved < nmove) {
+                wa = nc->wchan.a;
+                wb = nc->wchan.b;
+                if (wa == c.a && wb == c.b) {
+                    moved = moved + 1;
                 }
-                nmove = nmove - 1;
-                done = done + 1;
-            } else {
-                more = 0;
+                nc = nc->chan_next;
+            }
+            done = done + moved;
+        } else {
+            more = 1;
+            while (more != 0) {
+                nc = THREAD_NONE;
+                if (0 < nmove) {
+                    nc = next_on(i, c);
+                }
+                if (nc != THREAD_NONE) {
+                    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+                    mk = __atomic_load_n(&nc->sq_mark, __ATOMIC_ACQUIRE);
+                    if (mk != 0) {
+                        dequeue_wake(i, nc, mk);
+                    } else {
+                        if (i != j) {
+                            unlink(i, nc);
+                            enqueue(j, nc);
+                            (void)__atomic_exchange_n(&nc->sq_idx, j, __ATOMIC_ACQ_REL);
+                        }
+                        sleepq_move_key(nc, d, batch);
+                        nc->wchan.b = d.b;
+                    }
+                    nmove = nmove - 1;
+                    done = done + 1;
+                } else {
+                    more = 0;
+                }
             }
         }
     }

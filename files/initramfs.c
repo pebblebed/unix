@@ -27,6 +27,7 @@
  * a link in the middle of a path is a non-directory. */
 #include <stddef.h>
 #include "files/vfs.h"
+#include "vm/space.h"
 #include "memory_management/page_alloc/frame.h"
 #include "syscall/syscall.h"
 #include "memory_management/slab_alloc/slab.h"
@@ -61,6 +62,11 @@ static struct inode *node_new(struct mount *m, struct inode *parent, const char 
         return NULL;
     memset(n, 0, sizeof *n);
     n->v.ops = &initramfs_vops;
+    n->page_lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_TMPNODE);
+    if (S_ISREG(mode)) {
+        n->canonical = n;
+        cache_init(&n->v, &n->cache, &n->page_lock);
+    }
     n->v.mnt = m;
     n->v.mode = mode;
     n->v.ino = ino;
@@ -83,6 +89,20 @@ static struct inode *node_new(struct mount *m, struct inode *parent, const char 
 
 /* The data entry of a hard-linked inode has arrived: every node of
  * the archive inode made before it takes the bytes. */
+static struct inode *prior_link(struct inode *dir, struct inode *node, uint64_t ino)
+{
+    for (struct inode *c = dir->children; c; c = c->next) {
+        if (c != node && S_ISREG(c->v.mode) && c->v.nlink > 1 && c->aino == ino)
+            return c->canonical;
+        if (S_ISDIR(c->v.mode)) {
+            struct inode *p = prior_link(c, node, ino);
+            if (p)
+                return p;
+        }
+    }
+    return NULL;
+}
+
 static void link_fill(struct inode *d, uint64_t aino, const uint8_t *data, uint64_t size)
 {
     for (struct inode *c = d->children; c != NULL; c = c->next) {
@@ -176,7 +196,43 @@ static uint64_t ifs_page_read(struct vnode *v, struct file *f, uint64_t off,
     return 0;
 }
 
+/* Permanent archive nodes own their clean slots. Fill is a bounded
+ * memory copy under the object lock, so there is no loser allocation. */
+struct clean_page {
+    uint64_t off;
+    struct frame *frame;
+    struct clean_page *next;
+};
+
+static uint64_t ifs_page_get(struct vnode *v, uint64_t off, bool shared, struct frame **out)
+{
+    (void)shared;
+    struct inode *n = node_of(v)->canonical;
+    struct clean_page **head = &n->pages[(off / FRAME_SIZE) % 32], *p = *head;
+    while (p && p->off != off)
+        p = p->next;
+    if (cache_action(p != NULL, 1) == 1) {
+        if (__atomic_load_n(&frame_nfree, __ATOMIC_RELAXED) <= USER_FRAME_RESERVE ||
+            !(p = kmalloc(sizeof *p)))
+            return ERR(ENOMEM);
+        p->frame = frame_alloc(FRAME_OWNER_USER);
+        if (!p->frame) {
+            kfree(p);
+            return ERR(ENOMEM);
+        }
+        struct page_info info;
+        ifs_page_read(v, NULL, off, p->frame, &info);
+        p->off = off;
+        p->next = *head;
+        *head = p;
+    }
+    frame_share(p->frame);
+    *out = p->frame;
+    return 0;
+}
+
 static const struct vnode_ops initramfs_vops = {
+    .page_get = ifs_page_get,
     .page_read = ifs_page_read,
     .lookup = ifs_lookup, .read = ifs_read, .readdir = ifs_readdir, .readlink = ifs_readlink,
     .release = ifs_release,
@@ -311,6 +367,16 @@ static uint64_t ifs_mount(struct mount *m, const void *source, uint64_t len, str
                 if (nlink > 1) {                     /* a hard link: one of several names */
                     n->v.nlink = nlink;
                     n->aino = aino;
+                    struct inode *p = prior_link(root, n, aino);
+                    if (p) {
+                        n->canonical = p;
+                        n->v.obj_id = p->v.obj_id;
+                        n->v.cache = p->v.cache;
+                        if (!size) {
+                            n->data = p->data;
+                            n->v.size = p->v.size;
+                        }
+                    }
                     if (size > 0)
                         link_fill(root, aino, n->data, size);
                 }

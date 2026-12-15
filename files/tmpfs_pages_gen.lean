@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Print
+import files.page_cache
 import files.tmpfs_pages_thm
 
 /-! The printer's entry point for files/tmpfs_pages.c, kept apart
@@ -75,6 +76,16 @@ def resizeFn : Fn :=
     paramNames := ["tf", "goal"], body := resizeS,
     retType := "uint64_t", retVal := some (.var "r") }
 
+def cache_actionFn : Fn :=
+  { name := "cache_action", params := "uint64_t hit, uint64_t shared",
+    paramNames := ["hit", "shared"], body := Decision.cache_action.body,
+    retType := "uint64_t", retVal := some (.var "r") }
+
+def cache_detachFn : Fn :=
+  { name := "cache_detach", params := "uint64_t first, uint64_t index",
+    paramNames := ["first", "index"], body := Decision.cache_detach.body,
+    retType := "uint64_t", retVal := some (.var "r") }
+
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from files/tmpfs_pages.lean by `lake build
@@ -109,4 +120,4 @@ end Files.TmpfsPages
 def main : IO Unit :=
   IO.print (Model.emit Files.TmpfsPages.ctx Files.TmpfsPages.header
     [Files.TmpfsPages.findFn, Files.TmpfsPages.makeFn, Files.TmpfsPages.detachFn, Files.TmpfsPages.treeFreeFn,
-     Files.TmpfsPages.zeroFn, Files.TmpfsPages.cutFn, Files.TmpfsPages.resizeFn])
+     Files.TmpfsPages.zeroFn, Files.TmpfsPages.cutFn, Files.TmpfsPages.resizeFn, Files.TmpfsPages.cache_actionFn, Files.TmpfsPages.cache_detachFn])

@@ -28,7 +28,7 @@ def ctx : Ctx where
 def shareFn : Fn :=
   { name := "frame_share", params := "struct frame *f", paramNames := ["f"], body := share }
 def dropFn : Fn :=
-  { name := "frame_drop", params := "struct frame *f", paramNames := ["f"], body := drop }
+  { name := "frame_drop", params := "struct frame *f", paramNames := ["f"], body := drop, extraLocals := ["d"] }
 def soleFn : Fn :=
   { name := "frame_sole", params := "struct frame *f", paramNames := ["f"], body := sole,
     retType := "bool", returns := some (.eq (.var "s") (.var "d")) }

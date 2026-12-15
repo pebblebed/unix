@@ -238,32 +238,39 @@ table's, dropped by the wait4 that collects it or at once when its
 parent is gone, an exiting last thread's own and a vfork parent's,
 "A group's record outlives every wake of it" below.)
 
-Private mappings (V2.g2, PEB-1204). Each mm owns sorted disjoint page
-intervals. A split advances the right file offset, preserves the
-absolute clipping end and pins the vnode and optional FUSE file again.
-A merge requires contiguous backing offsets, matching permissions,
-flags, clipping end and handle. A detached node carries its pins until
-drained after unlocking. Exec splices image and stack records
-before any segment PTE exists. The image has a single owner until
-publication. It needs neither the mm lock nor a TLB invalidation.
+File mappings (PEB-1207). Each mm owns sorted disjoint intervals. Splits
+advance offsets and copy vnode, writer and FUSE pins. The intrusive link
+lies outside the value snapshot. Removal zaps PTEs before unlink. A
+split inherits visit debt and a merge takes the older visit. New empty
+records need no visit. Once an mm has been swept, edits cannot create
+new debt in that epoch.
 
-Only a missing translation sends a fault to proc_fault. The first mm
-section checks rights, probes space again and pins a value snapshot.
-Allocation and page_read run unlocked. The second section validates all
-semantic fields and an empty PTE before accepting either bytes or an
-error. Rival fills and stale results restart. The backing size is
-sampled by the read alone. An unrelated edit cannot invalidate the
-snapshot. Repeated edits can starve an attempt.
+A missing translation snapshots pins under mm. Cache lookup runs with mm
+released. Publication takes mm, object and space in order. It checks the
+edit sequence, record, extent, epoch and empty PTE. Indexed slots never
+change identity within an epoch. A stale result, including an error,
+loses its pins and retries. Mutable FUSE keeps the unlocked private
+fill.
 
-Fork copies and pins the list before sharing translations. Failure
-drains the unpublished prefix after releasing the parent lock. Last put
-detaches the executable and space, evicts the space, drains mapping
-pins and then puts the independent executable reference. The mm model
-counts mapping pins as external holders. pager_model.lean proves the
-separate vnode ledger and publication protocol. vma.lean and pager.lean
-supply the emitted cursor and fill decisions in mm.c. List
-manipulation, allocation, the correspondence of C fields to model
-values and filesystem reads remain trusted.
+Fork reserves every object before copying. A conflict drops the prefix
+and parent lock before waiting. Success exposes child links only after
+initializing the child space and count. Failure destroys provisional
+translations before releasing reservations. A walker takes a positive
+count by CAS under the object lock, then finds all aliases under mm.
+Last put keeps weak links until space retirement. A zero-count lookup
+waits for unlink. Releases that may destroy an mm run unlocked.
+
+The group count proof describes the original callers. rmap_model adds
+walker lifetimes and coverage. rmap.lean checks neighbour updates, visit
+and offset decisions and publication and unwind consequences.
+Allocation, lock adapters and correspondence of the C records to these
+projections remain trusted.
+
+Unflagged futex calls resolve both keys in one mm section and release mm
+before any queue lock. Edits bracket PTE and list changes with odd and
+even sequence values. The queue validates a sample against the saved
+even value. A fault or stale sample can retry before progress only.
+Flagged private resolution skips mm.
 
 One mm a space (PLAN.md, m6). The address space as clone shares
 it is the mm (proc/mm.h): the space, one lock (class mm) and the

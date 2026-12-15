@@ -437,7 +437,7 @@ bodies):
                        Cost: every event on any file wakes every
                        waiter, which scans its whole list, at most
                        EPOLL_WATCH_MAX probes
-    mmap           9   Anonymous memory or private regular files.
+    mmap           9   Anonymous memory or regular files.
                        The kernel ignores the hint and allocates down
                        toward the heap ceiling. MAP_FIXED replaces only
                        covered mmap space. A hole or an address outside
@@ -449,31 +449,31 @@ bodies):
                        unaligned file offset gives EINVAL. The rounded
                        extent must fit below the signed offset limit
                        (EOVERFLOW). A missing descriptor or O_PATH
-                       gives EBADF, write-only EACCES. File MAP_SHARED
-                       and files without a pager give ENODEV. W+X gives
-                       EPERM even where Linux allows it. PROT_NONE
-                       reserves addresses without making translations.
-                       MAP_PRIVATE supports initramfs, tmpfs and FUSE.
-                       The first access fetches a private page at the
-                       mapped offset, independent of the open position.
-                       A mapping survives close and unlink. Changes
-                       stay private. A partial last page reads zero
-                       after EOF. A page wholly beyond EOF or a failed
-                       read gives SIGBUS with BUS_ADRERR and the fault
-                       address. A hole gives SEGV_MAPERR and denied
-                       access SEGV_ACCERR. A kernel copy instead
-                       returns a short count or EFAULT. Fork shares
-                       resident frames copy-on-write and copies
-                       unfaulted records.
-                       Until V2.g4 and V2.g5, each touched private file
-                       page costs a private frame per process. There is
-                       no eviction under pressure or sharing of program
-                       text between independent processes. Touching
-                       more unique pages than RAM ends in OOM SIGKILL.
-                       A truncate affects future reads. It does not
-                       revoke resident copies or prevent an in-flight
-                       fill from installing bytes observed before the
-                       shrink.
+                       gives EBADF. All file maps require read access.
+                       Shared write requires O_RDWR. Missing rights give
+                       EACCES even on a read-only mount, where a writer
+                       open fails with EROFS. Files without a pager and
+                       shared FUSE mappings give ENODEV. W+X gives
+                       EPERM. PROT_NONE reserves addresses.
+
+                       MAP_SHARED maps tmpfs data directly and initramfs
+                       data read-only. Independent opens, fork and
+                       aliases see the same bytes. Close and unlink
+                       preserve mappings. A writer open retained by a
+                       mapping still excludes exec and read-only
+                       remount.
+
+                       MAP_PRIVATE supports both and FUSE. Cached pages
+                       detach on private write. A tmpfs shrink revokes
+                       even private copies on whole pages beyond EOF. It
+                       clears the last cached page's tail and preserves
+                       detached copies of that page. Growth clears old
+                       tail bytes again. Shared holes consume quota on
+                       first access. Quota exhaustion, access wholly
+                       beyond EOF and backing errors give SIGBUS with
+                       BUS_ADRERR and the fault address. A kernel copy
+                       can return a short count or EFAULT. Cache pages
+                       have no pressure eviction yet.
                        Anonymous pages start untouched. Reads use the
                        shared zero frame and writes allocate private
                        frames. Page tables for these runs are reserved
@@ -487,7 +487,8 @@ bodies):
                        fork sharing on later widening. Check allocation
                        and overcommit before changing the range.
                        Preserve MAP_NORESERVE. File pages stay absent
-                       until touched.
+                       until touched. A shared mapping without
+                       write rights cannot gain them (EACCES).
     munmap        11   whatever is mapped in the range, and the
                        reservations trimmed; 0 for a range with
                        nothing in it, as Linux. The cost is the
@@ -617,7 +618,7 @@ bodies):
                        line to draw; a program that yields to
                        let a nicer process run will spin here
     madvise       28   MADV_NORMAL and MADV_FREE do nothing.
-                       MADV_DONTNEED discards private file pages. The
+                       MADV_DONTNEED drops file translations. The
                        next access fetches current backing data.
                        Anonymous pages return to zero. Permissions stay
                        unchanged. Holes give ENOMEM after applying the
@@ -818,32 +819,24 @@ bodies):
                        of a wait; 0 probes; SIGKILL is the group's
     futex         202  FUTEX_WAIT with a relative timeout (EAGAIN,
                        ETIMEDOUT, EINTR, EFAULT as on Linux),
-                       FUTEX_WAKE, FUTEX_REQUEUE, each with or
-                       without FUTEX_PRIVATE_FLAG, which names the
-                       same key (no mapping is shared); the word is
-                       read under the sleep queue's lock, so no wake
-                       after a store is lost (PLAN.md, decision 12),
-                       and a word in a page not yet touched reads
-                       zero: the page is faulted in and the wait
-                       made again (m5b);
-                       wakes and moves are in batches of
-                       FUTEX_BATCH. Requeue to the same word wakes up to
-                       the requested wake count and counts up to the move
-                       count among the waiters left on that word. A
-                       FUTEX_REQUEUE between distinct words does not move a
-                       waiter whose wait is ending (its timeout has
-                       fired or a signal was posted): it ends that
-                       wait where it is, the waiter returning
-                       ETIMEDOUT or EINTR, and counts it among the
-                       moved, as Linux counts a waiter it moves
-                       before the waiter takes itself off; a later
-                       wake on the second word does not find it,
-                       which on Linux it may or may not (t_thread's
-                       requeue lines hold on both); CMP_REQUEUE,
-                       WAKE_OP, the bitset
-                       forms, the PI forms and FUTEX_CLOCK_REALTIME
-                       on a wait are ENOSYS (musl reports no
-                       PTHREAD_PRIO_INHERIT)
+                       FUTEX_WAKE, FUTEX_REQUEUE and FUTEX_CMP_REQUEUE.
+                       With FUTEX_PRIVATE_FLAG the key is the space and
+                       virtual address. Without it shared file words use
+                       object identity and byte offset. Other mappings
+                       use private keys. Missing mappings during lookup
+                       give EFAULT. WAIT compares under the queue lock.
+                       A missing translation can be prepared after
+                       unlock and retried.
+
+                       CMP_REQUEUE compares the low 32 bits of val3
+                       before the first batch. A mismatch gives EAGAIN
+                       without wakes or moves. Batches of FUTEX_BATCH
+                       can interleave with other calls. Requeue to an
+                       alias of the same word counts remaining waiters
+                       up to the move limit. A move can finish a marked
+                       wait in place and count it. WAKE_OP, bitset and
+                       PI operations and FUTEX_CLOCK_REALTIME on WAIT
+                       give ENOSYS.
     set_tid_address 218  the word is zeroed and futex-woken when the
                        thread leaves its group; a pointer that fails
                        the check is kept as NULL

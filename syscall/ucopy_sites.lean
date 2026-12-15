@@ -93,7 +93,8 @@ the dispatcher and of the bodies, computed from the statements.
   a buffer of FPSTATE_LEN bytes. syscall/INVARIANTS.md lists them.
 * The three sites in `outside`: the futex word (`sys_futex` passes
   the pointer through proc/sys.c to scheduler/sleepq.c's emitted
-  wait, whose text reads four bytes at the address it was given);
+  sleepq_sample for WAIT and CMP_REQUEUE. Both paths read four
+  bytes at the original address, never at the destination);
   and the two kept pointers (set_tid_address's and clone's child tid
   word, stored in the thread and written at its exit by
   `copy_out_word`, an emitted body, with the stored value).

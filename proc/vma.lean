@@ -78,3 +78,22 @@ theorem fork_pins (xs ys : Table) (node : Nat) :
   omega
 
 end Proc.Vma
+
+namespace Decision.vma_access
+open Model Model.Seq
+
+def body : Stmt :=
+  .ite (.and (.ne (.var "readable") (.lit 0))
+        (.or (.eq (.var "need") (.lit 0)) (.ne (.var "writable") (.lit 0))))
+    (.assign "r" (.lit 1)) (.assign "r" (.lit 0))
+
+def prog : List Instr := compile body 0
+
+theorem correct (l : Loc) (id : Nat) :
+    Tr (fun _ _ => none) id body.size (fun _ x => x = l) body
+      (fun _ x => x "r" = if l "readable" ≠ 0 ∧ (l "need" = 0 ∨ l "writable" ≠ 0) then 1 else 0) :=
+  Tr.wp (fun _ _ h => by
+    subst h
+    simp [body, wp, Cond.eval, Expr.eval] <;> grind)
+
+end Decision.vma_access

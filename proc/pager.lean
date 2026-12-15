@@ -57,3 +57,21 @@ theorem finish {p i sz : Nat} {m : State} {t : Ticket} {ok : Bool}
     exact ⟨_,act,discard_clean act⟩
 
 end Proc.PagerDecision
+
+namespace Decision.pager_cacheable
+open Model Model.Seq
+
+def body : Stmt :=
+  .ite (.and (.ne (.var "extent") (.lit 0)) (.eq (.var "clipped") (.lit 0)))
+    (.assign "r" (.lit 1)) (.assign "r" (.lit 0))
+
+def prog : List Instr := compile body 0
+
+theorem correct (l : Loc) (id : Nat) :
+    Tr (fun _ _ => none) id body.size (fun _ x => x = l) body
+      (fun _ x => x "r" = if l "extent" ≠ 0 ∧ l "clipped" = 0 then 1 else 0) :=
+  Tr.wp (fun _ _ h => by
+    subst h
+    simp [body, wp, Cond.eval, Expr.eval] <;> grind)
+
+end Decision.pager_cacheable

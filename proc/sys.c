@@ -260,19 +260,50 @@ static bool timespec_ticks(uint64_t *ticks)
     return true;
 }
 
-static struct wchan futex_chan(uint64_t uaddr)
+static struct vma *lookup(struct mm *, uint64_t);
+_Static_assert(_Alignof(struct space) >= 2, "even private futex namespace");
+
+static bool futex_chan(struct mm *m, uint64_t addr, struct wchan *out)
 {
-    return (struct wchan){ (uint64_t)me()->proc->space, uaddr };
+    struct vma *v = lookup(m, addr);
+    if (!v || v->end - addr < 4)
+        return false;
+    bool shared = v->vn && (v->flags & MAP_SHARED);
+    if (shared && (!(v->vn->obj_id & 1) || v->file_off > (1ull << 63) - (v->end - v->va)))
+        panic("invalid shared futex mapping");
+    out->a = futex_domain((uintptr_t)m->space, shared ? v->vn->obj_id : 0, shared);
+    out->b = futex_offset(addr, v->va, v->file_off, shared);
+    return true;
 }
 
-/* futex(w, op, val, timeout, uaddr2, val3). The dispatcher has
- * checked w; the word is read under the sleep queue's lock by the
- * non-faulting site, so a store by another thread followed by its
- * wake is never missed (scheduler/sleepq.h). The key is the space
- * and the address: private and shared name the same key, there
- * being no shared mapping. A wake or requeue of many is cut into
- * batches of FUTEX_BATCH with the lock dropped between. The same-word
- * move share is a single read-only scan after the final wake batch. */
+static bool futex_keys(bool priv, uint64_t a, uint64_t b, struct wchan *c,
+                       struct wchan *d, struct futex_check *check)
+{
+    struct proc *p = me()->proc;
+    *check = (struct futex_check){0};
+    if (priv) {
+        *c = (struct wchan){ (uintptr_t)p->space, a };
+        if (d)
+            *d = (struct wchan){ (uintptr_t)p->space, b };
+        return true;
+    }
+    struct mm *m = p->mm;
+    adaptive_acquire(&m->lock);
+    bool ok = futex_chan(m, a, c) && (!d || futex_chan(m, b, d));
+    check->edits = &m->edits;
+    check->saved = m->edits;
+    adaptive_release(&m->lock);
+    return ok;
+}
+
+void futex_clear_wake(uint64_t addr)
+{
+    struct wchan c;
+    struct futex_check check;
+    if (futex_keys(false, addr, 0, &c, NULL, &check))
+        sleepq_wake(c, 1);
+}
+
 uint64_t sys_futex(uint64_t w, uint64_t op, uint64_t val, bool timeout, uint64_t a3, uint64_t uaddr2,
                    uint64_t val3)
 {
@@ -282,8 +313,9 @@ uint64_t sys_futex(uint64_t w, uint64_t op, uint64_t val, bool timeout, uint64_t
     if ((w & 3) != 0)
         return ERR(EINVAL);
     uint64_t cmd = op & FUTEX_CMD_MASK;
-    struct wchan c = futex_chan(w);
-    (void)val3;
+    struct wchan c;
+    struct futex_check check;
+    bool priv = op & FUTEX_PRIVATE_FLAG;
     switch (cmd) {
     case FUTEX_WAIT: {
         if (op & FUTEX_CLOCK_REALTIME)
@@ -291,21 +323,23 @@ uint64_t sys_futex(uint64_t w, uint64_t op, uint64_t val, bool timeout, uint64_t
         uint64_t ticks = 0;
         if (timeout && !timespec_ticks(&ticks))
             return ERR(EINVAL);
-        /* The word is read under the sleep queue's lock, where a
-         * fault cannot be answered: one in a page not yet touched
-         * (vm/space.h, space_map_zero; the word then reads zero)
-         * comes back SLEEPQ_FAULT with the thread not queued and
-         * the lock dropped. Here, in thread context, the page is
-         * given what a read fault gives it and the wait is made
-         * again, whole; a word that is not the program's to read
-         * is refused and is EFAULT as it was. The page can go again
-         * only by the group's own unmap or MADV_DONTNEED between
-         * the two, so the tries are few; UACCESS_COW_TRIES bounds
-         * them. */
+        if (!w)
+            return ERR(EFAULT);
+        uint64_t start = clock_ns(CLOCK_MONOTONIC) / TICK_NS;
         for (unsigned tries = 0; ; tries++) {
-            uint64_t r = sleepq_wait_user(c, w, (uint32_t)val, ticks);
+            if (!futex_keys(priv, w, 0, &c, NULL, &check))
+                return ERR(EFAULT);
+            uint64_t elapsed = clock_ns(CLOCK_MONOTONIC) / TICK_NS - start;
+            if (ticks && elapsed >= ticks)
+                return ERR(ETIMEDOUT);
+            uint64_t r = sleepq_wait_user(c, w, (uint32_t)val, ticks ? ticks - elapsed : 0, &check);
+            struct thread *t = me();
+            if (t->moved_space) {
+                space_header_put(t->moved_space);
+                t->moved_space = NULL;
+            }
             if (r == SLEEPQ_FAULT && tries < UACCESS_COW_TRIES &&
-                uaccess_fault_in_read((const void *)w, sizeof(uint32_t)) != 0)
+                (check.stale || uaccess_fault_in_read((const void *)w, sizeof(uint32_t)) != 0))
                 continue;
             switch (r) {
             case SLEEPQ_AGAIN:   return ERR(EAGAIN);
@@ -319,6 +353,8 @@ uint64_t sys_futex(uint64_t w, uint64_t op, uint64_t val, bool timeout, uint64_t
     case FUTEX_WAKE: {
         if (val > (uint64_t)INT32_MAX)
             return ERR(EINVAL);
+        if (!futex_keys(priv, w, 0, &c, NULL, &check))
+            return ERR(EFAULT);
         uint64_t want = val, woken = 0;
         while (want > 0) {
             uint64_t n = want < FUTEX_BATCH ? want : FUTEX_BATCH;
@@ -330,26 +366,42 @@ uint64_t sys_futex(uint64_t w, uint64_t op, uint64_t val, bool timeout, uint64_t
         }
         return woken;
     }
-    case FUTEX_REQUEUE: {
-        if ((uaddr2 & 3) != 0 || uaddr2 >= USER_TOP - 4)
+    case FUTEX_REQUEUE:
+    case FUTEX_CMP_REQUEUE: {
+        if (uaddr2 & 3)
             return ERR(EINVAL);
+        if (uaddr2 > USER_TOP - 4 || (cmd == FUTEX_CMP_REQUEUE && !w))
+            return ERR(EFAULT);
         if (val > (uint64_t)INT32_MAX || a3 > (uint64_t)INT32_MAX)
             return ERR(EINVAL);
-        struct wchan d = futex_chan(uaddr2);
+        struct wchan d;
+        struct space *drops[FUTEX_BATCH];
+        unsigned tries = 0;
+retry:
+        if (!futex_keys(priv, w, uaddr2, &c, &d, &check))
+            return ERR(EFAULT);
+        struct futex_batch batch = { .check = check, .drops = drops,
+            .addr = cmd == FUTEX_CMP_REQUEUE ? w : 0, .expected = (uint32_t)val3 };
         uint64_t nwake = val, nmove = a3, done = 0;
         bool same = wchan_eq(c, d);
         if (same && nwake > THREADS_MAX)
             nwake = THREADS_MAX;
-        while (nwake + nmove > 0) {
+        while (nwake + nmove > 0 || batch.addr) {
             uint64_t kw = nwake < FUTEX_BATCH ? nwake : FUTEX_BATCH;
-            /* Count sleepers left on the same channel once, under the
-             * lock of the final wake batch. A full count leaves them there. */
-            if (same && kw == nwake)
-                return done + sleepq_requeue(c, d, kw, nmove);
-            uint64_t km = nmove < FUTEX_BATCH - kw ? nmove : FUTEX_BATCH - kw;
-            uint64_t got = sleepq_requeue(c, d, kw, km);
+            bool final = same && kw == nwake;
+            uint64_t km = final || nmove < FUTEX_BATCH - kw ? nmove : FUTEX_BATCH - kw;
+            uint64_t got = sleepq_requeue(c, d, kw, km, &batch);
+            while (batch.count)
+                space_header_put(drops[--batch.count]);
+            if (IS_ERR(got)) {
+                if (got == ERR(EFAULT) && batch.addr && tries++ < UACCESS_COW_TRIES &&
+                    (batch.check.stale || uaccess_fault_in_read((const void *)w, 4)))
+                    goto retry;
+                return got;
+            }
+            batch.addr = 0;
             done += got;
-            if (got < kw + km)
+            if (final || got < kw + km)
                 break;
             nwake -= kw;
             nmove -= km;
@@ -357,7 +409,7 @@ uint64_t sys_futex(uint64_t w, uint64_t op, uint64_t val, bool timeout, uint64_t
         return done;
     }
     default:
-        return ERR(ENOSYS);                          /* CMP_REQUEUE, WAKE_OP, the bitset forms, the PI forms */
+        return ERR(ENOSYS);                          /* WAKE_OP, the bitset forms, the PI forms */
     }
 }
 
@@ -635,6 +687,9 @@ static bool edit(struct mm *m, uint64_t a, uint64_t b, const struct vma *in,
         }
     }
 
+    if (m->edits >= UINT64_MAX - 1)
+        panic("mm edit sequence overflow");
+    __atomic_add_fetch(&m->edits, 1, __ATOMIC_SEQ_CST);
     struct vma **at = &m->head, *prev = NULL;
     while (*at && (*at)->end <= a) {
         prev = *at;
@@ -646,6 +701,7 @@ static bool edit(struct mm *m, uint64_t a, uint64_t b, const struct vma *in,
             at = &(*at)->next;
         if (parts[i]) {
             struct vma *v = *at;
+            rmap_link(m, parts[i], v);
             parts[i]->next = v->next;
             v->next = parts[i];
             v->end = cuts[i];
@@ -661,6 +717,13 @@ static bool edit(struct mm *m, uint64_t a, uint64_t b, const struct vma *in,
         for (struct vma *v = *mid; v && v->va < b; v = v->next) {
             if (v->prot == prot)
                 continue;
+            bool shared = v->vn && (v->flags & MAP_SHARED);
+            if (shared && (prot & PROT_WRITE)) {
+                struct page_cache *c = v->vn->cache;
+                adaptive_acquire(c->lock);
+                v->vn->ops->page_dirty(v->vn);
+                adaptive_release(c->lock);
+            }
             uint64_t sp = space_prot_of(prot);
             for (uint64_t p = v->va; p < v->end; ) {
                 uint64_t q = space_next_mapped(s, p, v->end);
@@ -669,27 +732,30 @@ static bool edit(struct mm *m, uint64_t a, uint64_t b, const struct vma *in,
                     panic("mprotect lost reserved tables");
                 if (q == v->end)
                     break;
-                space_protect_user(s, q, sp);
+                space_protect_user(s, q, sp, shared);
                 p = q + PAGE_SIZE;
             }
             v->prot = prot;
         }
     } else {
-        while (*mid && (*mid)->va < b) {
-            struct vma *v = *mid;
-            *mid = v->next;
-            retire(dead, v);
-            m->nvma--;
-        }
-        if (add) {
-            add->next = *mid;
-            *mid = add;
-            m->nvma++;
-        }
         if (zero)
             space_remap_zero(s, a, pages, space_prot_of(in->prot));
         else if (!image && (!in || a >= m->mmap_next))
             unmap_pages(s, a, pages);
+        while (*mid && (*mid)->va < b) {
+            struct vma *v = *mid;
+            *mid = v->next;
+            rmap_remove(v, NULL);
+            retire(dead, v);
+            m->nvma--;
+        }
+        if (add) {
+            rmap_link(m, add, NULL);
+            add->next = *mid;
+            *mid = add;
+            m->nvma++;
+        }
+
     }
     struct vma *v = prev ? prev : *mid;
     while (v && v->next && v->end <= b) {
@@ -700,9 +766,11 @@ static bool edit(struct mm *m, uint64_t a, uint64_t b, const struct vma *in,
         }
         v->end = r->end;
         v->next = r->next;
+        rmap_remove(r, v);
         retire(dead, r);
         m->nvma--;
     }
+    __atomic_add_fetch(&m->edits, 1, __ATOMIC_SEQ_CST);
     return true;
 fail:
     if (protect && prot)
@@ -715,12 +783,14 @@ fail:
     return false;
 }
 
-/* Single owner, no lock or public mmap accounting. Failure after
+/* Single owner, no public mmap accounting. Failure after
  * any number of splices unwinds through mm_put. */
 bool mm_image_insert(struct mm *m, const struct vma *v)
 {
     struct vma *dead = NULL;
+    adaptive_acquire(&m->lock);
     bool ok = edit(m, v->va, v->end, v, false, 0, &dead);
+    mm_unlock(m);
     vma_drain(dead);
     return ok;
 }
@@ -761,6 +831,12 @@ static bool dying(void)
                  __atomic_load_n(&p->exec_pending, __ATOMIC_ACQUIRE));
 }
 
+static struct frame *fault_frame(void)
+{
+    return __atomic_load_n(&frame_nfree, __ATOMIC_RELAXED) > USER_FRAME_RESERVE ?
+           frame_alloc(FRAME_OWNER_USER) : FRAME_NONE;
+}
+
 uint64_t proc_fault(struct mm *m, uintptr_t page, uint64_t kind)
 {
     lockorder_pager();
@@ -787,45 +863,99 @@ uint64_t proc_fault(struct mm *m, uintptr_t page, uint64_t kind)
         }
         struct vma snap = *v;
         snap.next = NULL;
+        struct vnode *vn = snap.vn;
+        struct page_cache *c = vn->cache;
+        uint64_t epoch = 0, edits = m->edits;
+        if (c) {
+            adaptive_acquire(c->lock);
+            if (c->invalidating) {
+                uint64_t seq = c->seq;
+                vnode_get(vn);
+                adaptive_release(c->lock);
+                mm_unlock(m);
+                cache_wait(c, seq);
+                vnode_put(vn);
+                continue;
+            }
+            epoch = c->epoch;
+            adaptive_release(c->lock);
+        }
         vma_pin(&snap);
         mm_unlock(m);
 
         lockorder_pager();
-        struct frame *f = __atomic_load_n(&frame_nfree, __ATOMIC_RELAXED) > USER_FRAME_RESERVE ?
-                          frame_alloc(FRAME_OWNER_USER) : FRAME_NONE;
-        if (!f) {
-            vma_drop(&snap);
-            return SPACE_FAULT_NOMEM;
-        }
         uint64_t off = snap.file_off + (page - snap.va);
-        struct page_info info;
-        uint64_t err = snap.vn->ops->page_read(snap.vn, snap.handle, off, f, &info);
-        if (!err && snap.file_end > off && snap.file_end - off < PAGE_SIZE) {
-            uint64_t keep = snap.file_end - off;
-            memset((uint8_t *)frame_virt(f) + keep, 0, PAGE_SIZE - keep);
+        bool shared = snap.flags & MAP_SHARED;
+        bool clipped = snap.file_end > off && snap.file_end - off < PAGE_SIZE;
+        struct frame *f = NULL;
+        struct page_info info = {0};
+        uint64_t err = 0;
+        bool cached = false;
+        if (c) {
+            adaptive_acquire(c->lock);
+            if (rmap_current(epoch, c->epoch, c->invalidating) && off < vn->size) {
+                info.valid = vn->size - off;
+                err = vn->ops->page_get(vn, off, shared, &f);
+                cached = f != NULL;
+            }
+            adaptive_release(c->lock);
+        }
+        if (!err && (!c || (info.valid && (!f || clipped)))) {
+            struct frame *src = f;
+            f = fault_frame();
+            if (!f)
+                err = ERR(ENOMEM);
+            else if (!c)
+                err = vn->ops->page_read(vn, snap.handle, off, f, &info);
+            else if (src) {
+                for (unsigned i = 0; i < PAGE_SIZE; i++)
+                    ((uint8_t *)frame_virt(f))[i] =
+                        __atomic_load_n((uint8_t *)frame_virt(src) + i, __ATOMIC_RELAXED);
+            } else
+                memset(frame_virt(f), 0, PAGE_SIZE);
+            if (src)
+                frame_drop(src);
+            if (!err && clipped) {
+                uint64_t keep = snap.file_end - off;
+                memset((uint8_t *)frame_virt(f) + keep, 0, PAGE_SIZE - keep);
+            }
         }
 
         adaptive_acquire(&m->lock);
+        if (c)
+            adaptive_acquire(c->lock);
         uint64_t old;
-        bool current = same_record(lookup(m, page), &snap) && !space_lookup(s, page, &old);
+        bool current = (!c || (rmap_current(epoch, c->epoch, c->invalidating) &&
+                               (off < vn->size) == (info.valid != 0))) &&
+                       edits == m->edits && same_record(lookup(m, page), &snap) &&
+                       !space_lookup(s, page, &old);
         bool data = !err && info.valid && off < snap.file_end;
         switch (pager_decide(current, data)) {
         case 0:
             break;  /* stale, including stale errors */
         case 1:
-            r = space_try_map(s, page, f, space_prot_of(snap.prot));
+            if (shared && (snap.prot & PROT_WRITE))
+                vn->ops->page_dirty(vn);
+            r = space_try_map(s, page, f, space_file_prot(space_prot_of(snap.prot), shared,
+                              pager_cacheable(cached, clipped)));
             break;
         case 2:
-            r = err == ERR(EINTR) && dying() ? SPACE_FAULT_INTERRUPTED : SPACE_FAULT_BUS;
+            r = err == ERR(ENOMEM) ? SPACE_FAULT_NOMEM :
+                err == ERR(EINTR) && dying() ? SPACE_FAULT_INTERRUPTED : SPACE_FAULT_BUS;
             break;
         default:
             panic("pager_decide: invalid result");
         }
+        if (c)
+            adaptive_release(c->lock);
         mm_unlock(m);
-        if (r != SPACE_FAULT_OK)
-            frame_free(f);
+        if (f && r != SPACE_FAULT_OK)
+            frame_drop(f);
         vma_drop(&snap);
-        if (r != SPACE_FAULT_ABSENT)
+        /* A prefault for copyout needs the COW step too. */
+        if (r != SPACE_FAULT_ABSENT &&
+            !(r == SPACE_FAULT_OK && cached && !clipped && !shared &&
+              (kind & SPACE_FAULT_WRITE)))
             return r;
         r = space_fault(s, page, kind);
         if (r != SPACE_FAULT_ABSENT)
@@ -882,11 +1012,11 @@ uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, ui
             r = ERR(EOVERFLOW);
             goto out;
         }
-        if (!file_readable(f)) {
+        if (!vma_access(file_readable(f), file_writable(f), (flags & MAP_SHARED) && (prot & PROT_WRITE))) {
             r = ERR(EACCES);
             goto out;
         }
-        if ((flags & MAP_SHARED) || (f->flags & FILE_STREAM) || !f->v || !S_ISREG(f->v->mode) || !f->v->ops->page_read) {
+        if (((flags & MAP_SHARED) && (!f->v || !f->v->ops->page_get)) || (f->flags & FILE_STREAM) || !f->v || !S_ISREG(f->v->mode) || !f->v->ops->page_read) {
             r = ERR(ENODEV);
             goto out;
         }
@@ -912,8 +1042,9 @@ uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, ui
     }
     struct vma v = {
         .va = addr, .end = addr + size, .prot = prot ? prot | PROT_READ : 0,
-        .flags = (flags & (MAP_PRIVATE | MAP_SHARED | MAP_ANONYMOUS | MAP_NORESERVE)) | VMA_MAYWRITE,
-        .vn = f ? f->v : NULL, .handle = f && f->v->ops->page_handle ? f : NULL,
+        .flags = (flags & (MAP_PRIVATE | MAP_SHARED | MAP_ANONYMOUS | MAP_NORESERVE)) |
+                 (f && (flags & MAP_SHARED) && !file_writable(f) ? 0 : VMA_MAYWRITE),
+        .vn = f ? f->v : NULL, .handle = f && (file_writable(f) || f->v->ops->page_handle) ? f : NULL,
         .file_off = f ? off : 0, .file_end = f ? UINT64_MAX : 0
     };
     r = ERR(ENOMEM);
@@ -963,6 +1094,13 @@ uint64_t sys_mprotect(uint64_t addr, uint64_t len, uint64_t prot)
         return ERR(EPERM);
     uint64_t b = addr + page_up(len);
     struct vma *dead = NULL;
+    if (prot & PROT_WRITE) {
+        for (struct vma *v = m->head; v && v->va < b; v = v->next)
+            if (addr < v->end && !(v->flags & VMA_MAYWRITE)) {
+                mm_unlock(m);
+                return ERR(EACCES);
+            }
+    }
     bool ok = covered(m, addr, b) && edit(m, addr, b, NULL, true, prot ? prot | PROT_READ : 0, &dead);
     mm_unlock(m);
     vma_drain(dead);

@@ -146,7 +146,7 @@ int main(void)
            bad(fd, P, 1, 0, 0), bad(-1, 0, 1, 2, 0), bad(-1, P, 1, 2, 1));
     int wx = bad(fd, P, 6, 2, 0), shared = bad(fd, P, 1, 1, 0);
     printf("d: W+X %d shared %d\n", wx, shared);
-    printf("t: mapping policy %d\n", ours ? (wx == EPERM && shared == ENODEV) : (!wx && !shared));
+    printf("t: mapping policy %d\n", ours ? (wx == EPERM && !shared) : (!wx && !shared));
     printf("t: offset bounds %d %d\n", bad(fd, P, 1, 2, -P), bad(fd, P, 1, 2, INT64_MIN));
     close(wo);
     close(path);

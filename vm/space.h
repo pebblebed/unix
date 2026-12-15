@@ -33,6 +33,7 @@ struct space {
     struct adaptive lock;       /* serialises the user half's mappers (class space, concurrency/LOCKORDER);
                                    mmu_upte makes tables under it */
     struct space_op op;         /* the in-flight record of the user half's one batch */
+    uint64_t header_refs; /* includes private requeue destinations */
     struct frame *tgone;        /* the page tables a trim in flight has detached, a chain through
                                    frame->vnext, FRAME_NONE outside one: the same record for
                                    tables (space_trim, below); under lock */
@@ -163,7 +164,7 @@ _Bool space_reserve(struct space *S, uintptr_t va, uint64_t n);
 /* A new space whose user half shares S's, copy-on-write (fork): every
  * mapped page of S is mapped at the same address in the new space,
  * the same frame with the same permission, the frame's share count
- * one higher (frame_share); a writable page goes to SPACE_PROT_COW in
+ * one higher (frame_share); a writable private page goes to SPACE_PROT_COW in
  * both, in S by a narrowing whose flush is done before the frame has
  * its second mapping. An untouched page of S is untouched in the new
  * space with the same permission: S's entry is not written, no frame
@@ -318,7 +319,11 @@ void space_remap_zero(struct space *S, uintptr_t va, uint64_t n, uint64_t prot);
  * writable on its first write; an untouched page takes prot in its
  * word, one store with no flush, and stays untouched. The caller holds S's mm lock from
  * its lookup of va (no unmap and no fork of S meanwhile). */
-void space_protect_user(struct space *S, uintptr_t va, uint64_t prot);
+void space_protect_user(struct space *S, uintptr_t va, uint64_t prot, _Bool shared);
+uint64_t space_file_prot(uint64_t, uint64_t, uint64_t);
+void space_unmap_match(struct space *, uintptr_t, struct frame *);
+void space_header_get(struct space *);
+void space_header_put(struct space *);
 
 /* A new space: a root whose kernel half is the kernel's and whose user
  * half is empty, in no CPU's set (tlb.lean's create and the map of

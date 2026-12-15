@@ -170,6 +170,9 @@ struct tmpfs_ent {
 struct tmpfs_node {
     struct vnode v;                 /* first: the vnode, the core's; its count is the references
                                        from outside the filesystem; in use while it is not zero */
+    struct page_cache cache;
+    bool wake_growth;
+    bool exposed;                  /* writable aliases may dirty the tail */
     struct vnode own;               /* the storage node, the filesystem's own record in a vnode's
                                        layout: its count is the names, the parent words and the uses'
                                        units; its nlink the records naming the node. What tmpfs_dir.c

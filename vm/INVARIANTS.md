@@ -1363,10 +1363,19 @@ outside a section, inside a lock body included, has nothing buffered,
 `cow_buffers_c_tso`; the owner word, moved by locked instructions
 only, names the holder in memory, `cow_owner_c_tso`).
 
-V2.g1 (doc/pager-design.md) places the file fault above space.
-proc/pager_model.lean proves safe publication to an empty abstract
-entry. The space lock, shootdown and C implementation remain to
-be connected in V2.g2.
+Shared file translations (PEB-1207). The cache and each PTE hold
+separate references. Only MAP_SHARED can install write permission on a
+tmpfs frame. Private file writes detach through COW. A private copy
+carries the USER tag. A shared writable tmpfs translation keeps write
+permission at fork. VM.FilePage.permission checks the decision used at
+install, upgrade and fork.
+
+A truncate compares the partial-page frame under space before removal,
+preserving detached copies. Whole pages include kept and private
+entries. Clear, fence and synchronous shootdown precede mapping drops.
+The shared path uses a batch array and never chains frames through
+vnext. A moved futex waiter can pin the allocation of a space header
+beyond destruction of its page tables.
 
 Not yet here: copy-on-write's fault and fork steps as emitted
 programs with their theorems (above); memory objects and a pager

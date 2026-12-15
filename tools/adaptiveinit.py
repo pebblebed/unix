@@ -82,6 +82,11 @@ HEADER = "concurrency/adaptive.h"
 # other shared class, any change to the sharer set, or a stale entry
 # here fails the check.
 SHARED_CLASSES = {
+    "ADAPTIVE_TMPNODE": (
+        {"struct inode::page_lock", "struct tmpfs_node::lock"},
+        "concurrency/LOCKORDER (files 7): each cache operation takes one object lock. "
+        "Fork reservations release it before visiting the next object. Sweeps drop it before mm.",
+    ),
     "ADAPTIVE_FILE": (
         {"struct file::pos_lock", "struct pipe::call"},
         "concurrency/LOCKORDER (files 2): a pipe's file carries FILE_STREAM, so pos_lock "

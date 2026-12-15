@@ -35,6 +35,7 @@ struct space *space_create(void)
     mmu_root_init(root);
     S->root = frame_phys(f);
     S->refs = 1;
+    S->header_refs = 1;
     S->cpus = 0;
     S->root_frame = f;
     S->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_SPACE);
@@ -244,7 +245,8 @@ bool space_map_zero(struct space *S, uintptr_t va, uint64_t n, uint64_t prot)
  *
  * A frame mapped in more than one space is held by each mapping
  * (frame_share, frame_drop: memory_management/page_alloc/share.lean),
- * and is writable in none: a writable page shared by a fork goes to
+ * with writable aliases allowed for MAP_SHARED. A fork takes a
+ * writable private page to
  * SPACE_PROT_COW in the parent, under the narrowing's protocol, and
  * is mapped SPACE_PROT_COW in the child. A write fault on such a page
  * makes it private: the sole holder's entry goes back to writable
@@ -363,7 +365,12 @@ static uint64_t fault_once(struct space *S, uintptr_t va, uint64_t kind)
         adaptive_release(&S->lock);
         return SPACE_FAULT_NOMEM;                    /* nothing taken, the entry as it was */
     }
-    memcpy(frame_virt(n), frame_virt(f), FRAME_SIZE);        /* f is writable nowhere: its bytes stand still */
+    /* A shared alias can change tmpfs bytes during the copy. */
+    if (f->owner == FRAME_OWNER_TMPFS) {
+        for (unsigned i = 0; i < FRAME_SIZE; i++)
+            ((uint8_t *)frame_virt(n))[i] = __atomic_load_n((uint8_t *)frame_virt(f) + i, __ATOMIC_RELAXED);
+    } else
+        memcpy(frame_virt(n), frame_virt(f), FRAME_SIZE);
     pte_write(e, 0);                                         /* unmap: the batch of one */
     tlb_unmap_fence();
     xcall2(XCALL_TLB_FLUSH, va, 1, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE));
@@ -444,7 +451,7 @@ uint64_t space_try_map(struct space *S, uintptr_t va, struct frame *f, uint64_t 
  * run's bound instead. An entry is read again under the lock, so one
  * a fault made private a moment ago is unmapped with the frame it
  * has now. */
-static void unmap_shared_run(struct space *S, uintptr_t va, uint64_t n)
+static void unmap_shared_run(struct space *S, uintptr_t va, uint64_t n, struct frame *match)
 {
     struct frame *gone[SPACE_RUN_MAX];
     uint64_t k = 0;
@@ -455,7 +462,7 @@ static void unmap_shared_run(struct space *S, uintptr_t va, uint64_t n)
     for (uint64_t i = 0; i < n; i++) {
         pte_t *e = mmu_upte_look(S, va + i * PAGE_SIZE);
         pte_t x = e != NULL ? pte_read(e) : 0;
-        if ((x & PTE_HELD) == 0)
+        if ((x & PTE_HELD) == 0 || (match && (!(x & PTE_MAPPED) || space_frame(x) != match)))
             continue;
         if (x & PTE_P)
             flush = true;
@@ -494,6 +501,11 @@ static int unmap_kind(struct space *S, uintptr_t va)
     return frame_sole(space_frame(x)) ? UNMAP_BATCH : UNMAP_BY_HAND;
 }
 
+void space_unmap_match(struct space *s, uintptr_t p, struct frame *f)
+{
+    unmap_shared_run(s, p, 1, f);
+}
+
 void space_unmap_pages(struct space *S, uintptr_t va, uint64_t n)
 {
     uintptr_t end = va + n * PAGE_SIZE, p = va;
@@ -515,7 +527,7 @@ void space_unmap_pages(struct space *S, uintptr_t va, uint64_t n)
         while (p + run * PAGE_SIZE < end && run < SPACE_RUN_MAX && unmap_kind(S, p + run * PAGE_SIZE) == kind)
             run++;
         if (kind == UNMAP_BY_HAND) {
-            unmap_shared_run(S, p, run);
+            unmap_shared_run(S, p, run, NULL);
             p += run * PAGE_SIZE;
             continue;
         }
@@ -658,7 +670,7 @@ void space_remap_zero(struct space *S, uintptr_t va, uint64_t n, uint64_t prot)
     }
 }
 
-void space_protect_user(struct space *S, uintptr_t va, uint64_t prot)
+void space_protect_user(struct space *S, uintptr_t va, uint64_t prot, bool shared)
 {
     /* An untouched page takes the permission in its word: one store
      * over an entry no CPU has cached, whichever way the rights go;
@@ -675,8 +687,8 @@ void space_protect_user(struct space *S, uintptr_t va, uint64_t prot)
                                                         out, of whichever group on the space */
     if (prot == SPACE_PROT_W) {
         pte_t x = entry_word(S, va);
-        if ((x & PTE_MAPPED) != 0 && !frame_sole(space_frame(x)))
-            prot = SPACE_PROT_COW;                   /* shared: writable on its first write */
+        if (x & PTE_MAPPED)
+            prot = space_file_prot(prot, shared, !frame_sole(space_frame(x)));
     }
     space_protect(S, va, prot);
 }
@@ -732,7 +744,9 @@ static void fork_page(uintptr_t va, pte_t seen, void *arg)
     }
     struct frame *f = space_frame(x);
     uint64_t prot = space_prot(x);
-    if (prot == SPACE_PROT_W) {
+    /* Only MAP_SHARED can install W on a tmpfs frame. All private
+     * writable copies have their own USER frame. */
+    if (prot != space_file_prot(prot, f->owner == FRAME_OWNER_TMPFS, 1)) {
         prot = SPACE_PROT_COW;
         pte_write(e, space_word(f, prot));
         tlb_unmap_fence();
@@ -784,5 +798,21 @@ void space_root_free(struct space *S)
             panic("space_destroy: root %lx still maps its user half", S->root);
     memset(root, 0, PAGE_SIZE);                       /* a free page has no entries */
     frame_free(S->root_frame);
-    kfree(S);
+    space_header_put(S);
+}
+
+void space_header_get(struct space *s)
+{
+    uint64_t n = __atomic_load_n(&s->header_refs, __ATOMIC_RELAXED);
+    do {
+        if (!n || n == UINT64_MAX)
+            panic("invalid space header count");
+    } while (!__atomic_compare_exchange_n(&s->header_refs, &n, n + 1, false,
+                                           __ATOMIC_ACQ_REL, __ATOMIC_RELAXED));
+}
+
+void space_header_put(struct space *s)
+{
+    if (__atomic_fetch_sub(&s->header_refs, 1, __ATOMIC_ACQ_REL) == 1)
+        kfree(s);
 }

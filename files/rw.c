@@ -23,6 +23,7 @@ uint64_t vfs_read_user(struct file *f, uint64_t p, uint64_t n);
 uint64_t vfs_getdents_user(struct file *f, uint64_t p, uint64_t n);
 uint64_t vfs_write_user(struct file *f, uint64_t p, uint64_t n);
 uint64_t file_retry(uint64_t used, uint64_t progress, uint64_t miss);
+uint64_t file_growth(uint64_t size, uint64_t off, uint64_t len, uint64_t append);
 
 uint64_t vfs_read_user(struct file *f, uint64_t p, uint64_t n)
 {
@@ -226,4 +227,15 @@ uint64_t file_retry(uint64_t used, uint64_t progress, uint64_t miss)
         retry = 0;
     }
     return retry;
+}
+
+uint64_t file_growth(uint64_t size, uint64_t off, uint64_t len, uint64_t append)
+{
+    uint64_t r;
+    if (len != 0 && (append != 0 || size < off || size - off < len)) {
+        r = 1;
+    } else {
+        r = 0;
+    }
+    return r;
 }

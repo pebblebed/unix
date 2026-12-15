@@ -61,3 +61,5 @@ uint64_t vfs_copy_in_chunk(uint64_t p, uint64_t n);
 uint64_t vfs_read_user(struct file *f, uint64_t p, uint64_t n);
 uint64_t vfs_getdents_user(struct file *f, uint64_t p, uint64_t n);
 uint64_t vfs_write_user(struct file *f, uint64_t p, uint64_t n);
+
+uint64_t file_growth(uint64_t, uint64_t, uint64_t, uint64_t);

@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Refine
+import model.Seq
 import model.Tactics
 import concurrency.adaptive_spec
 import vm.tlb
@@ -1992,3 +1993,26 @@ theorem install_empty (x : Leaf) (f : Nat) :
   cases x <;> simp [tryMap]
 
 end VM.Space
+
+namespace VM.FilePage
+open Model Model.Seq
+
+/-- Used at install, mprotect and fork. Only a private writable
+    translation with another owner needs narrowing. -/
+def protect : Stmt :=
+  .ite (.and (.eq (.var "prot") (.sym "SPACE_PROT_W" 1))
+        (.and (.eq (.var "shared") (.lit 0)) (.ne (.var "many") (.lit 0))))
+    (.assign "r" (.sym "SPACE_PROT_COW" 8)) (.assign "r" (.var "prot"))
+
+def prog : List Instr := compile protect 0
+
+theorem permission (l : Loc) (id : Nat) :
+    Tr (fun _ _ => none) id protect.size (fun _ x => x = l) protect
+      (fun _ x => x "r" =
+        if l "prot" = 1 ∧ l "shared" = 0 ∧ l "many" ≠ 0 then 8 else l "prot") :=
+  Tr.wp (fun _ _ h => by
+    subst h
+    simp [protect, wp, Cond.eval, Expr.eval]
+    grind)
+
+end VM.FilePage

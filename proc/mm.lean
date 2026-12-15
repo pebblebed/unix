@@ -271,7 +271,23 @@ def fork (acq rel : Stmt) : Stmt := .block (seqs [
   .ite (.eq (v "ns") NONE) (seqs [freeBody "n", .assign "n" NONE]) .skip])
 
 /-- `mm_get(mm)`: one more reference. -/
-def get : Stmt := .fetchAdd "_" (refsOf (v "mm")) (.lit 1)
+def get : Stmt := .call "mm_get_live(mm)" (.fetchAdd "_" (refsOf (v "mm")) (.lit 1))
+
+/-- A weak link protects the allocation only through this attempt.
+    A failed CAS returns the next observed count. -/
+def tryGet : Stmt := .block (seqs [
+  .load "ov" (refsOf (v "mm")),
+  .«while» (.ne (v "ov") (.lit 0)) (seqs [
+    .ite (.eq (v "ov") (.sym "UINT64_MAX" (2^64-1)))
+      (.call "mm_overflow()" .skip) .skip,
+    .cas "sn" (refsOf (v "mm")) (v "ov") (.add (v "ov") (.lit 1)),
+    .ite (.eq (v "sn") (v "ov")) .ret .skip,
+    .assign "ov" (v "sn")])])
+
+def walkProg : List Instr := compile tryGet 0
+
+theorem walk_cas (seen actual : Nat) (live : seen ≠ 0)
+    (won : actual = seen) : actual > 0 ∧ seen + 1 = actual + 1 := by omega
 
 /-- `mm_put(mm)`: one fewer. The last puts the detached
 space and mappings before dropping the optional executable. -/

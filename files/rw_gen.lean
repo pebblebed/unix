@@ -38,6 +38,11 @@ def retryFn : Fn :=
     paramNames := ["used", "progress", "miss"], body := retryGuard, retType := "uint64_t",
     retVal := some (.var "retry") }
 
+def file_growthFn : Fn :=
+  { name := "file_growth", params := "uint64_t size, uint64_t off, uint64_t len, uint64_t append",
+    paramNames := ["size", "off", "len", "append"], body := growth,
+    retType := "uint64_t", retVal := some (.var "r") }
+
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from files/rw.lean by `lake build rw_gen`. Do not edit.
@@ -64,4 +69,4 @@ def header : String :=
 end Files.RW
 
 def main : IO Unit :=
-  IO.print (Model.emit Files.RW.ctx Files.RW.header [Files.RW.readFn, Files.RW.getdentsFn, Files.RW.writeFn, Files.RW.retryFn])
+  IO.print (Model.emit Files.RW.ctx Files.RW.header [Files.RW.readFn, Files.RW.getdentsFn, Files.RW.writeFn, Files.RW.retryFn, Files.RW.file_growthFn])
