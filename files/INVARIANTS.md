@@ -779,6 +779,54 @@ file_is_path and fd.h's.
 The link to fdg.lean's invariant is proved ("The calls joined to the
 table", above).
 
+Advisory file locks (files/flock.c, trusted)
+--------------------------------------------
+
+The dispatcher routes the three record requests to sys_fcntl_lock
+after copying 32 bytes to thread scratch. files/fcntl.lean's
+lock_tr proves the lookup and put balance and EBADF for a missing
+or O_PATH file, assuming the same primitives as fcntl_tr and an
+arbitrary result from posix_lock. The range edits, waits and close
+hooks below are trusted. The dispatcher checks the copy ranges.
+Neither user copy holds a lock.
+
+mount_lock (files rank 5) protects each vnode's list, initially
+empty, ordered by first byte, and the list of sleeping requests.
+Each entry names either an open file or a descriptor table. Only
+entries of the same family and different owners can conflict, and
+only where their inclusive ranges overlap and one is exclusive.
+A POSIX owner's intervals are disjoint. Adjacent intervals of one
+type merge. Replacing a range can leave at most one right fragment
+and one new interval. Allocation precedes mutation, so ENOLCK
+leaves the previous intervals intact.
+
+The descriptor table identifies the group through exit and across
+threads. Fork copies slots into a fresh table. CLONE_FILES shares
+the owner. The PID recorded at grant is reported by F_GETLK.
+file_close_put is fdg.lean's closePut, one count decrement like
+filePut. After removal of a slot and before its put, it releases
+all that table's records on the vnode. This covers close, dup2
+and dup3 replacement, close on exec and the last fdtable_put.
+Ordinary temporary references never trigger this rule.
+
+A record grant checks that the same slot still names the held
+file under fd, then takes mount before editing. Thus a concurrent
+close either sees the grant or prevents it. A retry checks again.
+SEEK_CUR and SEEK_END sample position or size under file_pos_lock
+before either mutex. A waiter samples the vnode generation under
+mount, drops all locks and uses sleepq's interruptible word wait.
+Every removal or conversion advances the generation and wakes
+waiters. A reverse POSIX wait edge of the same generation gives
+EDEADLK. The waiting thread holds its file through removal of its
+stack entry. Longer wait cycles are outside this check.
+
+A flock entry pins the vnode until unlock or file_free, the last
+step of file_put after the ordinary vnode put. The pin is dropped
+outside mount. An open file has at most one entry and its pin is
+recorded in flock_v. A failed upgrade gives up the shared lock.
+A record is covered by a slot or the reference being closed, and
+a flock by its pin, so teardown reaches no vnode with entries.
+
 sys_openat (files/opencall.lean -> opencall.c; it was calls.c's,
 trusted) gets the open's vnode with a reference (open_resolve,
 calls.c, trusted: the path resolved by resolve, its last link

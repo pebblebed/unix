@@ -1,9 +1,13 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The trusted primitives of the emitted files/fcntl.c (files/fcntl.lean
- * names each by the text of its call; files/calls.c defines them). The
+ * names each by its call text, files/calls.c and files/flock.c
+ * define them). The
  * proof reads each one's answer as anything (a word of its own the
  * program never writes), so what it relies on is this list:
  *
+ * posix_lock(t, fd, f, cmd): consumes the record in thread scratch,
+ * replacing it on a successful query. May sleep. The file reference
+ * stays with the caller throughout.
  * file_status_flags(f): f->flags & (O_ACCMODE | O_APPEND | O_NONBLOCK
  *   | O_PATH), F_GETFL's answer. Reads a file the caller holds and
  *   touches no count.
@@ -22,7 +26,7 @@
 #pragma once
 #include <stdint.h>
 
-struct file;
+#include "files/flock.h"
 
 uint64_t file_status_flags(struct file *f);
 void file_set_status_flags(struct file *f, uint64_t arg);

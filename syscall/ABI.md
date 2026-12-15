@@ -226,10 +226,41 @@ bodies):
     fcntl         72   F_DUPFD, F_DUPFD_CLOEXEC (the minimum cut to
                        32 bits, EINVAL from RLIMIT_NOFILE, the
                        table's size), F_GETFD, F_SETFD,
-                       F_GETFL, F_SETFL (O_APPEND, O_NONBLOCK);
-                       others EINVAL; a descriptor not open is EBADF
-                       whatever the request, and an O_PATH one for
-                       any but the dups, F_GETFD, F_SETFD and F_GETFL
+                       F_GETFL, F_SETFL (O_APPEND, O_NONBLOCK),
+                       F_GETLK (5), F_SETLK (6), F_SETLKW (7).
+                       Other commands give EINVAL. A closed fd
+                       gives EBADF, as does O_PATH except for the
+                       dups, F_GETFD, F_SETFD and F_GETFL. Record
+                       commands first copy in struct flock, so a
+                       bad address can give EFAULT before EBADF.
+                       On x86-64 the record is 32 bytes. Type and
+                       whence are shorts at 0 and 2, start and len
+                       signed longs at 8 and 16, pid an int at 24.
+                       SEEK_SET, SEEK_CUR and SEEK_END are valid.
+                       Zero length extends to infinity, negative
+                       length ends just before the specified byte.
+                       A negative first byte gives EINVAL, signed
+                       offset overflow EOVERFLOW. F_RDLCK requires
+                       read access and F_WRLCK write access when
+                       setting. F_UNLCK removes a range. F_GETLK
+                       returns F_UNLCK or the conflicting type,
+                       SEEK_SET, start, length and holder PID.
+                       F_SETLK gives EAGAIN on conflict. F_SETLKW
+                       waits, with EINTR on signal and EDEADLK
+                       for a direct two-owner cycle. Locks belong
+                       to the process sharing the descriptor table.
+                       Fork starts with none. Closing any fd on the
+                       vnode releases all its owner's ranges there.
+    flock         73   LOCK_SH (1), LOCK_EX (2) or LOCK_UN (8),
+                       optionally with LOCK_NB (4). Invalid modes
+                       give EINVAL. A closed or O_PATH fd gives
+                       EBADF. Independent of record locks. Dup and
+                       fork share the open description's lock until
+                       unlock or final put. A conversion can lose
+                       the old lock. Conflicts wait interruptibly
+                       (EINTR) or give EAGAIN with LOCK_NB.
+                       Both families require a vnode here. Anonymous
+                       streams without one give EBADF.
     getcwd        79   the length with the NUL, ERANGE when the
                        buffer is too small (a size of 0 too);
                        at most SCRATCH_LEN bytes of path; across

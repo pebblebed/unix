@@ -258,4 +258,33 @@ theorem calls_eq :
 #guard_msgs in
 #print axioms calls_eq
 
+/-! The three record commands enter separately after the dispatcher's
+checked copy. As for F_GETFL, the primitive's result is arbitrary.
+The dispatcher alone reads or writes the user address. -/
+def lockS : Stmt :=
+  withTab (withFile
+    (.seq (.call pathCall pathBody)
+      (.seq (.ite (.ne (v "pa") (.lit 0)) (.assign "r" errEBADF)
+              (.call "r = posix_lock(t, fd, f, cmd)" (.load "r" (Ref.at "alock" (v "f")))))
+            (.call putCall putBody))))
+
+theorem lock_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
+    Tr B id lockS.size (fun g l => g = g0 ∧ l = l0) lockS (fun g l =>
+      g = g0 ∧ l "gets" = l "puts" ∧
+      (l "puts" ≠ 0 → l "putf" = g0 "afile" (l0 "fd")) ∧
+      l "r" = if g0 "atab" 0 = 0 ∨ g0 "afile" (l0 "fd") = 0 ∨
+          g0 "aopath" (g0 "afile" (l0 "fd")) ≠ 0 then 2 ^ 64 - 9
+        else g0 "alock" (g0 "afile" (l0 "fd"))) :=
+  Tr.wp (fun g l ⟨hg, hl⟩ => by
+    subst hg hl
+    obtain ⟨hgets, hputs, _⟩ := h0
+    simp only [lockS, withTab, withFile, tabBody, pathBody, lookupBody,
+      putBody, one, wp, v, NONE, errEBADF, Ref.at, Ref.scalar, Ref.eval,
+      Expr.eval, Cond.eval, inB, B, upd_apply, String.reduceEq,
+      ite_true, ite_false, true_and]
+    by_cases ht : g "atab" 0 = 0 <;>
+    by_cases hf : g "afile" (l "fd") = 0 <;>
+    by_cases ho : g "aopath" (g "afile" (l "fd")) = 0 <;>
+    simp [ht, hf, ho, hgets, hputs])
+
 end Files.Fcntl

@@ -45,6 +45,7 @@
  * takes a lock of a layer above files (concurrency/LOCKORDER). */
 #include <stddef.h>
 #include "files/vfs.h"
+#include "files/flock.h"
 #include "files/rw_prims.h"
 #include "files/vnode_prims.h"
 #include "files/pack_prims.h"
@@ -101,6 +102,8 @@ struct file *file_new(const struct file_ops *ops, uint64_t flags, void *priv)
 
 void file_free(struct file *f)
 {
+    if (f->flock_v != NULL)
+        flock_release(f);
     kfree(f);
 }
 
