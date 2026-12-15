@@ -3226,6 +3226,19 @@ Implementations:
     once (pipe_alloc.c makes them as two open files), which "the
     second" relies on. The pipe is the sleep queue's third client
     (decision 12) and shares its no-lost-wakeup obligation.
+    In pipe2_sleepq.lean [pipe.g5], the two orders under the
+    channel's sleep queue lock give `no_lost_wakeup`. If the wake
+    comes first, the compiled kernel word check returns SLEEPQ_AGAIN
+    before enqueue (`wait_code`, `stale_wait`). A wait blocks only
+    on the saved word with no mark or signal (`blocks_iff`). If it
+    blocks first, pipe_wake increments the word and calls
+    sleepq_wake_locked with the largest 64-bit count. The compiled
+    scan tests both channel words (`scan_code`). On the bucket list
+    the repeated dequeues reach every match in order and leave other
+    channels alone (`wake_all`, `every_sleeper`, using sleepq_cap.lean).
+    `blocked_due` and `paid_reaches` join the three waits to the debts
+    in pipe2_wakeup.lean. This models whole queue sections and
+    assumes the sequence word does not wrap during a wait.
     Its proof: pipe2.lean is the program (its first program,
     pipe.lean, and that one's proofs were deleted when it replaced
     them, PLAN.md, p3, step 2c), and of it, over the locks'
