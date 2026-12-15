@@ -2832,19 +2832,16 @@ reads a thread's level under the queue's lock, with the lenders
 the kernel has beside it since the lending switch
 (scheduler/whole4_jh.lean; Linear PEB-1165, 2026-12-14), and the
 default build's lock-order checker is counted in every link where
-its wrappers run masked. The figure at four CPUs is 21 786 steps
-(`intr_off_max_4`), its largest term the pass (20 270,
-`pass_max_4`), whose drain is a batch of DRAIN_BATCH = 16: no term
-has THREADS_MAX or ADAPTIVE_NCLASS. The pass's term is an over-count
-of about two: it counts a lender for every CPU as one more party at
-a run-queue lock, each CPU once in its pass and once lending though
-it is never both (the tighter count is Linear PEB-1188). Of the
-loop alone, a kernel that does not lend, the figure is 11 138
-(`intr_off_max_alone_4`; 11 113 before the pick's limit, Linear
-PEB-726, and down from 12 012 after PEB-1129 made the lock-order
-checker's class lookup and mixed check constant-time and removed
-`LOCKORDER_CHECK=0`), the pass 9 622 of it. The 6 924 this
-note carried was of the enqueue before 2026-11-16 and of no checker.
+its wrappers run masked. At four CPUs the default burst exercise
+sets the bound of 138 964 steps (`intr_off_max_4`). It arms 64
+callouts under one mask. The longest chain through a pass costs
+61 341 steps, including the pass's 58 254 (`pass_max_4`). The pass
+counts each CPU once as a lender and once in its pass (PEB-1188).
+The drain batch is 16. PEB-1128 adds compiled instruction charges
+with compiler headroom. tools/intrcheck.py reports slack for each
+bound. The charges include the lock-order wrappers
+and enqueue statistics. Without lenders the pass costs 32 822,
+and the burst still dominates (`intr_off_max_alone_4`).
 The scheduler's liveness family is of the same loop since that day
 (G8p's L3), but for starvation freedom among peers and the wake
 list's count of passes, which are still theorems of the loop before

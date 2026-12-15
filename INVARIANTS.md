@@ -131,13 +131,12 @@ next item.
 
 Interrupt latency. From a CPU's first unmask after boot, the kernel
 never runs with interrupts masked on that CPU for longer than
-INTR_OFF_MAX; panic and halt are excepted, which never unmask. The
-unit is the model step, of the CPU and of the CPUs it waits on: a
-masked stretch ends before the CPU and those it waits on while
-masked (a lock's holder, a cross-call's pusher) have taken
-INTR_OFF_MAX steps between them. A masked stretch does not end
-where the code that began it ends: a pass of the scheduler entered
-masked ends in the thread switched to, at that thread's own unmask,
+INTR_OFF_MAX. Panic and halt never unmask. The optional storm
+test's deliberate timed wait is outside the guarantee. The bound
+combines model steps and compiled instruction charges for the CPU
+and the CPUs it awaits (a lock holder or a cross-call pusher).
+A masked stretch can cross a switch. A pass of the scheduler
+entered masked ends at the incoming thread's own unmask,
 and the bound is of the whole chain. This constant is bound per
 architecture in arch/<arch>/INVARIANTS.md, as an expression in the
 named constants and the number of CPUs (the cap on threads is in no
@@ -152,24 +151,16 @@ What it is on x86_64, since 2026-11-28 (PLAN.md, G8p, Part 2),
 PEB-1129 (2026-12-01, constant-time lock-order lookup and removal of
 LOCKORDER_CHECK=0) and PEB-1165 (2026-12-14, the kernel that lends):
 INTR_OFF_MAX n = max (the longest stretch with no pass) (the longest
-head + a pass of the scheduler + the longest tail), 21 786 steps at
-four CPUs, 1 293 + 20 270 + 223. Theorems of the text the kernel
-runs: the pass (scheduler/whole4_jh.lean,
-joint_checked_pass_bounded: the loop whose enqueue reads a thread's
-level under the queue's lock, with lenders beside it, the checker
-inside it and inside the tenures it waits behind, a lender's among
-them); in the head the callout lock's wait and sections (4 * 293)
-and its two ends (23); in the tail the entry code's 64. By reading:
-the checker's own steps wherever charged (counts of its trusted C),
-the head's admission (94, its trips a theorem of the checker's
-model; constant in ADAPTIVE_NCLASS) and four steps to the ticket,
-and the tail's other 159: the return to ring 3 with its callees
-(122, re-read 2026-11-28 and corrected from 40), its wrapper (10)
-and the system call's edge (27). The terms by reading other than
-that return and the dispatch pair are as counted before and are to
-be re-derived (PEB-1128). Conditional on: a kernel whose checker has
-not panicked (it asserts what the count needs of the locks a CPU
-holds); the hardware's terms.
+head + a pass of the scheduler + the longest tail). At four CPUs
+the default boot's burst thread dominates with 138 964 steps
+(PEB-1128, 2026-12-15). It arms 64 callouts under one mask,
+660 + 64 * 2 161. The longest chain through the scheduler costs
+2 671 + 58 254 + 416 = 61 341 steps. The pass and waits are model
+theorems with compiled charges. tools/intrcheck.py checks the
+linked paths through callees against upper bounds with compiler
+headroom. The charges include the lock-order wrappers
+and home enqueue statistics. The mapping to the models and the
+completeness of the chains remain trusted.
 THE KERNEL LENDS (Linear PEB-1099, 2026-12-04), AND SINCE 2026-12-14
 THE NUMBER IS OF THE KERNEL THAT LENDS. A lender (a thread blocking
 on an adaptive lock) requeues the thread it lends to under that
@@ -178,22 +169,20 @@ pass can wait behind: 69 steps by the requeue's own count where the
 loop's longest is 53. That a lender's steps keep the pass's ranking
 is scheduler/whole4_jl.lean's joint_pass_bounded; the kernel's
 instance of it is whole4_jh.lean's, and the lender's own masked
-requeue is a stretch with no pass (1 152 at four CPUs, 26 of it its
-bracket, by reading). THE PASS'S TERM IS AN OVER-COUNT OF ABOUT TWO:
+requeue is a stretch with no pass (2 689 at four CPUs including
+its 34-instruction bracket). The pass counts parties twice because
 the theorem counts every lender as one more party at a run-queue
 lock, and the kernel is read with a lender for every CPU, each CPU
 once in its pass and once lending though it is never both (the
 owner, 2026-12-14: taken as it is; the tighter count is Linear
 PEB-1188). Of the loop alone, a kernel that does not lend, the
-figure is 11 138 (11 113 before the pick's limit, Linear PEB-726;
-12 012 before PEB-1129); it was the figure stated here from the
-lending switch until 2026-12-14 and was then a number of the kernel
-before the switch. (The run queues' own safety, no thread in two
+burst still dominates, with a smaller pass of 32 822 steps.
+(The run queues' own safety, no thread in two
 places, is proved of the loop and a lender together, at no more
 than NCPU = 4 CPUs (more: PEB-1177): scheduler/INVARIANTS.md,
 Linear PEB-1171.)
 arch/x86_64/INVARIANTS.md, INTR_OFF_MAX, has every
-term with its theorem or its lines and day. The 6 924 this file's
+term with its theorem or build check. The 6 924 this file's
 readers knew was of the enqueue before 2026-11-16, of no checker,
 and of a return to ring 3 whose callees were in no term.
 

@@ -8,8 +8,8 @@ chosen it is recorded here, with how it was obtained.
                  struck 2026-11-16; G8p, Part 2, L2, 2026-11-28 for
                  the text and the build it is of;
                  hal/intr_off_max.lean), in model steps of the CPU
-                 and of the CPUs it waits on and the lock-order
-                 checker's source steps charged to them, from a
+                 and of the CPUs it waits on, plus compiled
+                 instruction charges (PEB-1128), from a
                  CPU's first unmask after boot, panic and halt
                  excepted, on n CPUs:
                    INTR_OFF_MAX n = max (ALONE_MAX n)
@@ -47,7 +47,7 @@ chosen it is recorded here, with how it was obtained.
                  <= NCPU CPUs, in steps of the parties awaited plus the
                  checker's source steps charged to them, SCHED_MAX_CL n
                  m = DRAIN_BATCH * (44 + 109 (n + m)) + 376 + 654 (n +
-                 m), and the kernel's pass is SCHED_MAX_CL n n, 20 264
+                 m), and the source charge gives 20 264 steps
                  at n = 4. Of the loop alone, SCHED_MAX_C n =
                  DRAIN_BATCH * (60 + 93 n) + 472 + 558 n, 9 616 at n = 4
                  (4 908 in model steps alone; 25 more since the pick's
@@ -73,7 +73,7 @@ chosen it is recorded here, with how it was obtained.
                  sleep-queue lock; every serve of the one lock held.
                  Where a core lock is taken masked, every site
                  (tools/corelocksites.py lists the callers from
-                 build/kernel.elf: 177 calls in 52 functions;
+                 build/kernel.elf, 182 calls in 53 functions on clang 21.1.8;
                  tools/corelocksites.allow names the link for each
                  masked one): the pass (sched_enqueue_lent and
                  sched_pick, its acquires and releases; schedule's and
@@ -109,12 +109,12 @@ chosen it is recorded here, with how it was obtained.
                  tighter count is Linear PEB-1188). From the switch
                  until that day SCHED_MAX_C as a number, and
                  INTR_OFF_MAX with it, were of the kernel before the
-                 switch; Build.alone keeps them (intr_off_max_alone_4,
-                 pass_alone).
+                 switch. Build.alone now uses the same compiled
+                 charges for comparison.
                  Trusted for the checker's terms: the returning C paths
                  in concurrency/lockorder.c and corelock_prims.h have
-                 the operations in concurrency/lockorder_cost.lean; the
-                 flag helpers use intr.lean's three and two steps; each
+                 the operations in concurrency/lockorder_cost.lean.
+                 The build counts both flag helpers through ret. Each
                  awaited holder's drop finds its queue lock newest
                  (concurrency/lockorder_held.lean, rq_drop); core_class
                  is a function of the address, and between core_check
@@ -139,141 +139,76 @@ chosen it is recorded here, with how it was obtained.
                  scheduler inside it), or a head to the scheduler's
                  entry, a pass, and the tail of the thread switched
                  to, to its unmask. The terms and how each was
-                 obtained (T: a theorem of the link's own program;
-                 R: a count by reading, "Masked stretches with no
-                 model" below; O: owed, read off a model, no
-                 theorem):
-                   PASS_MAX n = SCHED_MAX_CL n n + FPU_SYNC_MAX, T
-                   (scheduler/whole4_jh.lean,
-                   joint_checked_pass_bounded, of the loop the kernel
-                   runs and its lenders; hal/fpu_masked.lean),
-                   SCHED_MAX_CL n m = DRAIN_BATCH * (44 + 109 (n + m)) +
-                   376 + 654 (n + m): the pass's drain takes at most
-                   DRAIN_BATCH = 16 threads off its wake list (proposed,
-                   X12b; scheduler/wakelist.h) and leaves the rest for
-                   the next pass; each of its DRAIN_BATCH + 6 queue
-                   operations is an admission (54) and within n + m
-                   tenures of 109, a requeue's 69 (the longest section
-                   of any party) and the checker's record and drop, 40;
-                   for any build, PASS_MAX_OF B n = SCHED_MAX_OF B.sched
-                   (n + B.lenders n) + FPU_SYNC_MAX (pass_of, given
-                   LENDER_TENURE_MAX <= B.sched.core; whole4_jl.lean,
-                   joint_pass_bounded; of the loop alone, pass_alone and
-                   whole4_pass.lean, checked_pass_bounded)
-                   heads: an interrupt, ENTRY_ASM_MAX (64, T:
-                   hal/entry.lean) + DISPATCH_MAX (7, R) and the
-                   dispatch's wrapper (13, R: lockorder_cost.lean,
-                   dispatchWrapIn and dispatchWrapBack) + max STUB_MAX
-                   (XCALL_STUB_MAX n) (T) + IRQ_EXIT_MAX (6, T:
-                   hal/masked_ends.lean); a fault to a fix-up or a
-                   ring-3 fault's way back, DISPATCH_FAULT_MAX (11, R)
-                   for the dispatch, and UACCESS_FIX_MAX (12, R) and
-                   USER_FAULT_MAX (8, R) in the stub's place; the system
-                   call's exit, SYSCALL_EDGE_MAX (27, R) + IRQ_EXIT_MAX;
-                   the plain callers (the idle loop, the yields and
-                   blocks, preempt_enable, the handoff's block),
-                   ENDS_MAX (13, T); make_runnable_here,
-                   MAKE_RUNNABLE_MAX (10, T) + WORK_OF K (n + lenders)
-                   (T: scheduler/whole4_jl.lean, joint_work_bounded, and
-                   whole4_jh.lean, joint_checked_work_bounded: one
-                   enqueue of the loop the kernel runs with the build's
-                   charges and its lenders among those awaited, 9 + adm
-                   + LKE, 906 at n = 4 in the kernel's build, 422 of the
-                   loop alone and 208 with no checker; it was
-                   loop_irq3's WORK n, of the enqueue before) +
-                   PREEMPT_ENABLE_MAX (13, T); a
-                   callout's segment, CALLOUT_SEG_MAX n +
-                   PREEMPT_ENABLE_MAX; sleep_ticks, that and
-                   SLEEP_TICKS_MAX (10, T); thread_exit, EXIT_MAX (12,
-                   T: whole, the push being one exchange and the link's
-                   store since X12d; of the emitted program itself,
-                   threads/thread_exit_bound.lean, exit_bounded)
-                   CALLOUT_SEG_MAX n = CALLOUT_ENTER_MAX (4, R: the mask
-                   to the ticket) + ADMISSION_CALLOUT (94: the wrapper's
-                   admission before the ticket; T of the checker's model
-                   for the order check's trips, at most CALLOUT_UNDER =
-                   4, lockorder_held.lean, callout_under; R for the
-                   count of the path, with mixed_check a single bitmask
-                   test independent of ADAPTIVE_NCLASS, PEB-1129) + n *
-                   (6 + CALLOUT_SECTION_MAX +
-                   22 + 18): the end of a spin, a section, the wrapper's
-                   record and its drop, for its own tenure and for at
-                   most n - 1 ahead, T (time/callout_wait_c.lean,
-                   lock_wait_charged: with a record and a drop charged
-                   in each tenure ahead and the waiter's own record at
-                   its entry, a CPU with a ticket is inside the section
-                   within CALLOUT_WAIT_OF K n = CALLOUT_WAIT_MAX n +
-                   record + (n - 1) * (record + drop) steps and charges
-                   of the CPUs whose tickets are served first;
-                   intr_off_max.lean, callout_seg_eq;
-                   time/callout_wait.lean, lock_wait_bounded, is the
-                   same with nothing charged, since X12c). 1 270 at n =
-                   4 (1 016 in model steps alone). Until then the n - 1
-                   tenures were the ticket lock's order by reading,
-                   proved of the run queue's lock only;
-                   CALLOUT_SECTION_MAX = 39 + 13 * CALLOUT_BATCH, T
-                   (time/callout_bound.lean: set_bounded,
-                   cancel_bounded, run_bounded), with no term in
-                   CALLOUTS_MAX since X12c (it was 22 + 6 *
-                   CALLOUTS_MAX): a list is doubly linked and in no
-                   order, so a set links at the head and a cancel
-                   unlinks through the back link, 25 steps each and no
-                   walk; the pass's section examines at most
-                   CALLOUT_BATCH = 16 callouts (proposed in X12c, the
-                   owner's to change: time/callout.h and
-                   time/callout.lean together), 13 steps each, then
-                   unmasks and comes back to its cursor. A callout's
-                   function is in no segment since X12a (i): it is
-                   called after the lock's release and the unmask
-                   (time/callout_thm.lean, fn_due), so the terms that
-                   were here for it are gone: KICK_MAX (a masked kick's
-                   rounds, each a wait behind n - 1 tenures of the
-                   sleep-queue lock) and SLEEPQ_SECTION_MAX, which was
-                   read off the requeue and never a theorem. No masked
-                   stretch takes a sleep-queue lock now (the other kick,
-                   a signal sender's, runs under proc_lock, unmasked; by
-                   reading)
-                   tails: the interrupt's exit, ENTRY_ASM_MAX +
-                   USER_RETURN_MAX (122, R, every callee's steps
-                   counted since L2; it was 40) and its wrapper (10, R:
-                   lockorder_cost.lean, userReturnWrap; nothing of the
-                   dispatch's: entry.S calls sched_irq_exit after
-                   intr_dispatch and its wrapper have returned, so
-                   they are the head's); the system call's,
-                   SYSCALL_EDGE_MAX more; the plain callers', ENDS_MAX
-                   + 2; thread_start's, 4 (T)
-                   alone: the system call's entry and user_enter (R;
-                   user_enter with USER_RETURN_MAX and its wrapper), a
-                   ring-3 fault to its unmask (R, with the dispatch's
-                   wrapper), XCALL_PUSH_MAX = 4 and XCALL_POLL_MAX n = 3
-                   + 16 (n - 1) (T: concurrency/xcall2_masked.lean),
-                   FPU_SYNC_MAX = 6 and THREAD_SELF_MAX = 1 (T),
-                   SHORT_MAX (9, R), LOCKORDER_MAX = 213 (R: the longest
-                   masked part of a core wrapper whose caller is not
-                   masked, lockorder_cost.lean, WRAPPER_MASKED_MAX: the
-                   drop of the oldest entry of a full record; it was 8 +
-                   12 * CORE_DEPTH = 200 until L2, read for the order
-                   check alone, whose own count is 206, and less than
-                   the drop's), SPACE_SWITCH_MAX = 9 (T:
-                   vm/space_switch_masked.lean, switch_bounded, of the
-                   emitted switch where it is entered unmasked: a
-                   copy's, and the initiator's own run of the eviction's
-                   handler; where its caller is masked it is a callee
-                   counted in place since L2: its 9 are in
-                   USER_RETURN_MAX's 122); a
-                   lender's requeue, LEND_BRACKET_MAX (26, R: the
-                   bracket's two ends, lender_prims.h) + LEND_CALL_MAX_C
-                   n n (T: scheduler/whole4_jh.lean,
-                   lender_checked_call_bounded, the call from its entry
-                   to its return: the lent admission, the wait behind
-                   the tenures of the n + n - 1 other parties, the
-                   requeue's section, the record and the drop; 1 126 at
-                   n = 4), the longest of these at n = 4, 1 152
+                 obtained (T for a theorem of the link's own model,
+                 B for the build check in tools/intrcheck.py).
+                 See "Compiled masked paths" below for the cuts.
+
+                 Pass (T, whole4_jl.lean, joint_pass_bounded).
+                   At N = n + n parties, n positive, pass_eq gives
+                   DRAIN_BATCH * (374 + 277 N) + 2356 + 1662 N
+                   plus FPU_SYNC_MAX (6, T) and DRAIN_BATCH + 1
+                   charges of ENQUEUE_HOME_MAX (68, B). The rank
+                   uses admission 384 and tenure 69 + 80 + 128,
+                   including every awaited record and drop. The
+                   home wrapper runs outside each lock. Count it
+                   once per drain trip and once at the finish.
+                   DRAIN_BATCH = 16. The serve fits the yield arm.
+
+                 Heads (Head.cost).
+                   Interrupt uses ENTRY_ASM_MAX (60, B), dispatch
+                   (16 + 42 + 7, B), max of STUB_MAX (167, T) and
+                   XCALL_STUB_MAX n (T), and IRQ_EXIT_MAX (6, T).
+                   Fault substitutes dispatch 32 + 42 + 7 and
+                   UACCESS_FIX_MAX + USER_FAULT_MAX (64 + 28, B)
+                   for normal dispatch and stub. Syscall exit uses
+                   SYSCALL_EDGE_MAX (32, B) and IRQ_EXIT_MAX.
+                   Plain callers use ENDS_MAX (13, T). Runnable
+                   adds MAKE_RUNNABLE_MAX (10, T), ENQUEUE_HOME_MAX
+                   (68, B), WORK_OF (T, joint_work_bounded) and
+                   PREEMPT_ENABLE_MAX (13, T). Exit uses EXIT_MAX
+                   (12, T, no CAS loop since X12d).
+                   Callout uses CALLOUT_SEG_MAX and preempt enable.
+                   Sleep uses SLEEP_TICKS_MAX (10, T), SET_MASKED_OF
+                   and preempt enable. See hal/masked_ends.lean.
+
+                 Callouts (T, callout_seg_eq, lock_wait_charged).
+                   A segment costs CALLOUT_ENTER_MAX (60, B) plus
+                   admission (480, B) plus n * (6 + 247 + 80 + 128).
+                   CALLOUT_SECTION_MAX = 39 + 13 * CALLOUT_BATCH,
+                   batch 16, bounds set and cancel (25 each) and
+                   run_due (T, time/callout_bound.lean). The wait
+                   includes up to n - 1 tenures ahead, the spin
+                   exit and the waiter's record. A function runs
+                   unmasked (fn_due). No list length in any term.
+                   SET_MASKED_OF for an already masked caller uses
+                   SET_BODY_MAX (84, B) plus admission, this charged
+                   wait and the caller's drop (128, B).
+
+                 Tails (Tail.cost).
+                   Interrupt uses ENTRY_ASM_MAX, USER_RETURN_MAX
+                   (280, B) and RETURN_WRAP (44, B). Syscall adds
+                   SYSCALL_EDGE_MAX for the possible shared exit.
+                   Plain adds RESTORE_MAX (9, B, intr_set)
+                   to ENDS_MAX.
+                   Start uses THREAD_START_MAX (4, T).
+
+                 Alone (Alone.cost).
+                   Syscall entry, user_enter and user fault use
+                   the corresponding edges above. XCALL_PUSH_MAX
+                   (4), XCALL_POLL_MAX n (3 + 16 (n - 1)), FPU_SYNC_MAX
+                   (6), THREAD_SELF_MAX (1) and SPACE_SWITCH_MAX (9)
+                   are T (xcall2_masked, fpu_masked and
+                   space_switch_masked). SHORT_MAX (32) and
+                   LOCKORDER_MAX (560) are B. Lender uses
+                   LEND_BRACKET_MAX (34, B) and LEND_CALL_MAX_OF
+                   (T, whole4_jq.lean, with admission 416).
+                   Burst uses BURST_BRACKET_MAX (660, B) plus
+                   BURST_COUNT (64, B) times SET_MASKED_OF.
                  Proved of the expression: the sum of the links'
                  constants along every such chain is at most it
                  (chain_bounded), arithmetic. Trusted: that the
-                 chains are these (below, "Masked stretches with no
-                 model", the last line); that a model step is a
+                 chains are these (below, "Compiled masked paths",
+                 the last line), that a model step is a
                  bounded number of instructions; that steps awaited
                  of other CPUs become time (Fq, IPI_MAX).
                  Also proved: the figure at n = 4
@@ -300,38 +235,25 @@ chosen it is recorded here, with how it was obtained.
                  kick_rounds; a timeout's kick to its return given
                  callout_cancel's synchrony, timeout_kick_rounds;
                  scheduler/INVARIANTS.md, "The kick's rounds").
-                 The terms marked R that were not re-read on
-                 2026-11-28 (every one but USER_RETURN_MAX, the
-                 dispatch pair and the checker's counts) are as
-                 counted before, a callee one step where their lines
-                 say so, and are to be re-derived: PEB-1128.
-                 At n = 4 the expression is 21 786 steps
-                 (intr_off_max_4): the head 1 293 (sleep_ticks and a
-                 callout segment of 1 270: the wrapper's admission, 94,
-                 four tenures of the callout lock, each at most 293, and
-                 the four steps to the ticket), the pass 20 270 (sixteen
-                 trips of the drain at 916, and 5 614), the tail 223
-                 (pass_max_4, head_max_4, tail_max_is); the longest
-                 stretch with no pass is the lender's, 1 152
-                 (alone_max_4). Of the loop alone it is 11 138, the pass
-                 9 622 (sixteen trips at 432, and 2 710;
-                 intr_off_max_alone_4, pass_max_alone_4): the figure
-                 stated here until 2026-12-14. Before the pick's limit
-                 (PEB-726) that was 11 113; before PEB-1129 it was
-                 12 012. Until L2 (2026-11-28) the figure here
-                 was 6 924, of the enqueue before 2026-11-16 and of no
-                 checker.
+                 At n = 4 the default burst is longest in both
+                 builds (PEB-1128, 2026-12-15). Each nested set
+                 costs 84 + 480 + 1 469 + 128 = 2 161. The burst
+                 costs 660 + 64 * 2 161 = 138 964 (burst_max_4,
+                 intr_off_max_4 and intr_off_max_alone_4).
+                 The longest chain through a pass costs 61 341.
+                 Its runnable head costs 2 671, pass 58 254 and
+                 syscall tail 416. A single callout segment costs
+                 2 384. Without lenders the pass costs 32 822.
+                 The previous figure of 21 786 used source charges
+                 and omitted the burst and enqueue statistics.
                  Before X12b it was 260 915, the pass 259 745 of it, a
                  drain of THREADS_MAX = 1024 threads. Before X12c it was
                  309 183, the head 49 307 (each tenure a walk of
                  CALLOUTS_MAX callouts). Before X12a (i) it was 16 339
                  591, the head 16 079 715 of it: the callout lock's wait
                  behind kicks, n * KICK_ROUNDS_MAX * (n - 1) *
-                 SLEEPQ_TENURE_MAX n. The largest term is the pass, and
-                 of it the drain's batch, DRAIN_BATCH * (44 + 109 (n +
-                 n)): 14 656 at n = 4. No term grows with THREADS_MAX
-                 since X12b
-                 (the drain in batches) or with CALLOUTS_MAX since X12c.
+                 SLEEPQ_TENURE_MAX n. No term grows with THREADS_MAX
+                 since X12b or with CALLOUTS_MAX since X12c.
   STUB_MAX       167 model steps of the stub's own CPU
                  (hal/stub_max.lean, stubs_bounded): the largest of
                  STUB_TICK_MAX = 167 (hal/timer_stub.lean; 127 until
@@ -466,8 +388,9 @@ chosen it is recorded here, with how it was obtained.
                  (scheduler/whole3_live.lean; and of the running
                  text scheduler/whole4_wait.lean, owner_work: the
                  kernel's enqueue is 40, the pick 53; in the
-                 default build a tenure is 53 + 22 + 18 = 93 with
-                 the checker's record and drop, INTR_OFF_MAX above)
+                 source model a tenure is 53 + 22 + 18 = 93.
+                 INTR_OFF_MAX uses the longer lender tenure and
+                 compiled wrapper charges, 69 + 62 + 91 = 222)
   NPRIO          4 (scheduler/runqueue.h); the proofs are parametric
   KVA_EXTENTS    11 = KVA_RUNS_MAX + 1 (vm/kva_region.h): the
                  region allocator's record pool, a record a free
@@ -707,90 +630,73 @@ chosen it is recorded here, with how it was obtained.
                  and the direct map are 2 MB leaves; the kernel
                  virtual area and all user memory are 4 KB leaves.
 
-Masked stretches with no model (PLAN.md, X10's item 3; X11d). Each
-is trusted asm or C that runs masked and that no Lean program has;
-its line is its count, by reading, in instructions of its text with a
-C callee one, and the constant of hal/intr_off_max.lean that carries
-it. A stretch not listed has a model and a theorem (above).
+Compiled masked paths (PEB-1128, 2026-12-15).
 
-  the system call's entry, SYSCALL to sti (hal/user_entry.S):
-    straight-line, 27 instructions.               SYSCALL_EDGE_MAX
-  the system call's exit, cli to sysretq (user_entry.S): 27, the
-    calls of sched_irq_exit and user_return_prepare
-    two of them.                                  SYSCALL_EDGE_MAX
-  user_enter and user_return_to, cli to their jump into the
-    interrupt's exit (user_entry.S): 27 and 4.    SYSCALL_EDGE_MAX
-  user_return_prepare (hal/user.c) with one masked pass of
-    proc_return_to_user (proc/signal.c): at most 122 loads,
-    tests, stores, calls and returns, every callee's own steps
-    among them; no loop but the pass's, which unmasks before it
-    takes a signal, parks or exits and so is masked for one
-    round's tests. RE-READ AND CORRECTED 2026-11-28 (G8p, L2):
-    the constant was 40, the same text with each callee one
-    step, and the callees' steps were in no term. Read:
-    hal/user.c 100 to 127 (52: the frame's and the thread's
-    tests 15; tss_set_rsp0, gdt.c 78 to 81, 4; the store; the
-    spaces' comparison 3; space_switch, 9, a theorem;
-    fpu_user_return's longer branch, fpu.c 36 to 49, 15; the
-    TLS base 2; the pass's call and the return); the pass's
-    last round, proc/signal.c 209 to 235 (70: thread_self 8;
-    leaving, 95 to 100, 9; proc_is_stopped, proc.c 1156, 5;
-    the pending words against the mask 6; syscall_no_handler,
-    171 to 179, on its longest way, a restart, 149 to 153,
-    and a saved mask put back, sigmask.c 20 to 30 and 96 to
-    108, 39; the rest its own tests and return). In the
-    default build its caller is bound to
-    __wrap_user_return_prepare (concurrency/lockorder.c),
-    whose none_held after it, ten steps more (thread_self's
-    seven, a test, a load and a test: lockorder_cost.lean,
-    userReturnWrap), is added where the constant is
-    used.                                         USER_RETURN_MAX
-  a ring-3 fault in user_fault (hal/user.c): two loads, the read
-    of CR2 and intr_set(true); and intr_disable and the
-    return on its two ways back.                  USER_FAULT_MAX
-  intr_dispatch to its handler's call and back (hal/trap.c,
-    emitted from trap.lean, whose theorems are of the routes,
-    not of a count): three loads, a mask, a test,
-    the call, the return. Corrected 2026-11-28 (G8p, L2): the
-    count is of the function's body; in the default build
-    its caller is bound to __wrap_intr_dispatch (concurrency/
-    lockorder.c), which counts the entry on the thread before
-    the call (thread_self's seven steps, a test, a load and a
-    store) and uncounts it after (three): thirteen more,
-    added where the constant is used (lockorder_cost.lean,
-    dispatchWrapIn, dispatchWrapBack). RE-READ 2026-11-28
-    (hal/trap.c 29 to 34): 7 stands for the handler's route.
-    The two routes with no handler are longer and had no
-    constant: a ring-3 fault's, two tests more, 9; a kernel
-    fault's to a fix-up, four tests, the call of
-    uaccess_fixup, the test of its answer and the return, 11
-    (trap.c 29 to 44). DISPATCH_FAULT_MAX = 11 is now used in
-    the fault's head and the ring-3 fault alone; neither is
-    the longest of its kind.          DISPATCH_MAX, DISPATCH_FAULT_MAX
-  uaccess_fixup's walk (hal/uaccess_fixup.c, emitted): a trip a
-    user-access site, two sites
-    (hal/uaccess_table.lean, image_sites).        UACCESS_FIX_MAX
-  the lock-order checker's masked parts in a caller that is not
-    masked (concurrency/lockorder.c; read against
-    concurrency/lockorder_cost.lean's paths). Corrected
-    2026-11-28 (G8p, L2): the constant was 8 + 12 * CORE_DEPTH =
-    200, the order check's trips alone; the three parts by
-    lockorder_cost's own counts are the order check over a full
-    record, 206 (checkMasked: a trip a held core lock, at most
-    CORE_DEPTH = 16, twelve operations a trip, and the mask,
-    the record's address, the test of the class and the loop's
-    ends); the record of the lock taken, 13; and core_drop, at
-    most 16 comparisons and 15 entry moves
-    (concurrency/lockorder_bound.lean, drop_bounded), 213
-    (DROP_MAX), the largest. A run-queue lock's drop is one
-    comparison and no move (lockorder_held.lean, rq_drop), and
-    where the caller is masked the work is the caller's link's
-    (the pass; make_runnable_here; a callout segment).
-                                                 LOCKORDER_MAX
-  preempt_disable, thread_may_block, the sleeper's reads: their
-    lines in concurrency/, threads/ and below (boot/start.c):
-    the flag's helpers around at most three loads
-    and a store.                                  SHORT_MAX
+Every make runs tools/intrcheck.py on build/kernel.elf. It compares
+longest returning paths to upper bounds in hal/intr_off_max.lean
+and concurrency/lockorder_cost.lean. It follows direct calls and
+tail jumps, allows both branch arms and counts even a separately
+printed lock prefix. Each count must be <= its Lean bound. The build
+reports the difference as slack. Instruction budgets include headroom
+over clang 18 and 21 at both -O1 and -O2. BURST_COUNT
+is a count of callouts from C. A DFS finds edges back to active nodes.
+Each loop gets its own back-edge budget from the table size or source
+limit, reset on entry. This allows a final test even when the compiler
+rotates the loop. The choice of roots, cuts, intr_set arguments and
+mapping of loop limits is trusted. The link theorems above
+remain in model steps. No whole-kernel instruction or time theorem
+follows from adding these charges.
+
+  ENTRY_ASM_MAX 60 covers stub_0 through stub_255 to iretq.
+    entry.lean's kernel_path and user_path use 64 fuel. The gate
+    calls dispatch, sched_irq_exit and wrapped return, each with
+    its own link. SYSCALL_EDGE_MAX 32 covers syscall_entry to sti,
+    cli to sysretq or the branch to intr_return_user, user_enter
+    and user_return_to. The latter paths share the gate's exit.
+  DISPATCH_MAX 16 includes the indirect tail transfer to the
+    separately bounded handler. DISPATCH_FAULT_MAX 32 includes
+    transfers to user_fault or uaccess_fixup. UACCESS_FIX_MAX 64
+    includes setup, two trips and return. The linked table has two
+    16-byte pairs (uaccess_table.lean, image_sites). USER_FAULT_MAX
+    28 covers the prologue through intr_set(true) and the shorter
+    remask, a tail jump to intr_disable.
+  USER_RETURN_MAX 280 replaces 122 source steps (40 before L2).
+    Check user_return_prepare and proc_return_to_user both from
+    entry and from the remask after parking or taking a signal.
+    Include inlined thread_self, restart, sigmask_resume, TSS,
+    space_switch, FPU and TLS. Stop on an actual unmask, including
+    the bad-rip path. A nested flag restore preserves the mask.
+  SHORT_MAX 32 covers the 18 inlined preempt_disable sites,
+    thread_may_block and kthread_sleeper, from cli through the
+    restore helper's return. LEND_BRACKET_MAX 34 covers the same
+    endpoints in sched_relevel around sched_requeue_lent.
+  ENQUEUE_HOME_MAX 68 covers sched_enqueue_home and its inlined
+    copy in make_runnable_here with thread_wake, including qback,
+    qback_hw and worse_picks. Only sched_enqueue_lent is separate.
+  CALLOUT_ENTER_MAX 60 covers the longest set, cancel or run_due
+    entry through the wrapper call, plus plain corelock_acquire
+    through a successful poll and return. Admission also pays this.
+    SET_BODY_MAX 84 covers the entire nested callout_set except the
+    lock wrappers. The default kthread_burst arms 64 callouts under
+    one mask (BURST in boot/start.c). BURST_BRACKET_MAX 660
+    includes the loop and both outer flag helpers. As in sleep_ticks,
+    no set wakes a thread or schedules before the mask is restored.
+  Lock order. The compiled admission budgets for queue, lender
+    and callout are 384, 416 and 480. The checker even allows the
+    other classes' lookup branches, including the four slot arenas.
+    The order loop visits at most 1, 2 and 4 entries respectively
+    (RQ_UNDER, RQ_UNDER_LENT, callout_under). Admission includes
+    real acquire. The successful spin exit and record cost at most 80,
+    including the extra preemption reference's release. Newest
+    drop costs at most 128 through real release with schedule separate.
+    Serve costs at most 56. The standalone check, record and drop masks
+    have budgets of 560, 24 and 384 at depth 16, up to 16 probes and
+    15 moves (drop_bounded). The entry wrappers add 42 before
+    dispatch, 7 after and 44 around user return, including thread_self. The
+    source costs remain model theorems (compiled_covers_model).
+
+Trusted correspondence for the remaining model links.
+
   the masked ends around a pass (scheduler/sched.c:
     sched_idle_loop, sched_yield, sched_irq_exit, thread_start,
     make_runnable_here; proc/sys.c: sys_sched_yield; scheduler/
@@ -802,21 +708,6 @@ it. A stretch not listed has a model and a theorem (above).
     read-modify-write an instruction (thread_exit's is
     emitted, and straight: threads/
     thread_exit_bound.lean).                      ENDS_MAX, EXIT_MAX
-  a callout segment before its ticket (time/callout.c: the mask,
-    the CPU, preempt_disable, the fetch-and-add;
-    time/callout.lean has them, pcs 91 to 94; the spin that
-    follows is in callout_wait.lean's theorem).   CALLOUT_ENTER_MAX
-  the lender's bracket around its requeue (scheduler/
-    lender_prims.h: lender_enter, lender_leave; hal/intr.h's
-    intr_disable and intr_set), read 2026-12-14 from
-    build/kernel.elf's sched_relevel, where lender_requeue is
-    inlined: twelve instructions from intr_disable's cli to the
-    call of sched_requeue_lent (the return, the CPU's word's
-    address, its test, its store, the argument) and fourteen
-    from that call's return to intr_set's sti (the word's test
-    and its clearing, the flag, the call and its test). The
-    two panics' arms do not return. The call between is a
-    theorem (scheduler/whole4_jh.lean).           LEND_BRACKET_MAX
   the reschedule and spurious handlers, the stubs' trusted
     bodies.                                       STUB_MAX, above
   ctx_switch, FXSAVE and FXRSTOR, wrmsr, the EOI, space_switch,
@@ -832,13 +723,13 @@ it. A stretch not listed has a model and a theorem (above).
     locked printk and returned without EOI, leaving its class and
     below silenced on that CPU.)             (outside scope)
   The chains. A masked stretch is one of hal/intr_off_max.lean's
-    shapes: X10's table of masking sites is complete (a search
-    of the sources; the compiler emits no cli); a stretch
+    shapes. We assume X10 with the lender and default burst is
+    complete outside the optional storm test's timed mask. A stretch
     crosses a switch only into a tail listed there; and
     need-resched is clear at a core lock's release under a
     mask taken with the preemption count at 0, unless the
     masked code itself woke a thread, so callout_set
-    inside sleep_ticks does not schedule.         (read)
+    inside sleep_ticks or kthread_burst does not schedule. (read)
 
 Memory model. x86 is total store order: stores may be delayed in a
 per-CPU buffer past later loads of other locations; locked
@@ -4136,8 +4027,8 @@ establishes is taken as an axiom by everything that runs after it.
     The loads after the call and the increment are AFTER the
     queue's lock is released (sched_enqueue_lent has returned): in
     no lock's tenure, and no tenure's count moves by them.
-    These are masked steps of a pass that no term of INTR_OFF_MAX
-    counts (owed with the pass's term, PEB-726). ASSUMED: t's qof
+    ENQUEUE_HOME_MAX now charges these masked steps on each
+    home enqueue (PEB-1128). ASSUMED: t's qof
     is 0 at the clear, so
     no requeue is writing the word. OF THE MODEL THIS IS A THEOREM
     since 2026-12-05 (Linear PEB-1171): scheduler/whole4_lh.lean,
@@ -4531,7 +4422,7 @@ establishes is taken as an axiom by everything that runs after it.
     masked stretch, new in the list of stretches with no pass: the
     bracket's two ends, the lent admission (within ADMISSION_MAX,
     lockorder_cost.lean, admission_lent_le), the wait for the
-    ticket (the tenures of at most n - 1 others), the requeue's
+    ticket (up to n + n - 1 other parties), the requeue's
     section (requeue_section_bounded: REQUEUE_SECTION_MAX, six
     steps longer since the count of loans taken back is in it,
     scheduler/INVARIANTS.md), the record and the drop
@@ -4539,10 +4430,9 @@ establishes is taken as an axiom by everything that runs after it.
     the run-queue lock being the newest entry at a lender's depth
     too). It is a stretch with no pass in INTR_OFF_MAX since 2026-12-14
     (Linear PEB-1165; hal/intr_off_max.lean, Alone.lend and lend_call):
-    LEND_BRACKET_MAX + LEND_CALL_MAX_C n n, 26 + 1 126 at n = 4, the
-    call a theorem (scheduler/whole4_jh.lean,
-    lender_checked_call_bounded) and the bracket a count by reading
-    ("Masked stretches with no model", above). The lender's two
+    LEND_BRACKET_MAX + LEND_CALL_MAX_OF with the compiled prices,
+    28 + 2 092 at n = 4. The call uses the lender theorem and the
+    bracket is build-checked ("Compiled masked paths"). The two
     sleep-queue drops
     after it are unmasked and in no bound. What reaches
     the allowance since the lending switch: every block on an

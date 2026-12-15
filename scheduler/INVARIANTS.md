@@ -365,9 +365,13 @@ Bounds, by their symbolic names.
   F       where every CPU steps in every F steps, a pass is over
           within F * S steps of all CPUs (schedule_fair). No theorem
           bounds F of the hardware.
-  INTR_OFF_MAX n   the longest masked stretch, the pass its largest
-          term (arch/x86_64/hal/intr_off_max.lean, chain_bounded;
-          which terms are by reading: INVARIANTS.md).
+  INTR_OFF_MAX n   the longest masked stretch. At four CPUs the
+          default burst dominates (138 964 steps). Paths through
+          the scheduler cost at most 61 341. The pass accounts for
+          58 254 with compiler headroom in the checked costs of
+          wrappers and sched_enqueue_home's qback and worse_picks
+          outside the lock (arch/x86_64/hal/intr_off_max.lean, pass_eq and
+          chain_bounded). The SCHED_MAX figures use source steps.
 Liveness. While a CPU's queue has a thread its running thread yields
 to (the running thread's own level or a better one; any level if
 the CPU runs its idle thread), that CPU claims a thread that was

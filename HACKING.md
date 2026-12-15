@@ -92,6 +92,9 @@ builds and post-link audits:
      instruction and symbol bindings).
    - `tools/stubcheck.py` against `tools/stubcheck.allow` (no interrupt
      stub or scheduler pass reaches an adaptive lock, block, or `files/`).
+   - `tools/intrcheck.py` tests nested and sequential loops, follows
+     linked paths through callees and reports slack against Lean upper
+     bounds for masked paths.
    - `tools/bringupcheck.py` against `tools/bringupcheck.allow` (every
      adaptive-lock site and intermediate path reachable from
      `start_kernel` before `boot_cpu_unmasked = true` is pinned with
@@ -147,7 +150,7 @@ Rules that follow
   modules importing the existing ones; split large step theorems into
   independent PC-window modules so Lake builds them in parallel.
 - **Never paper over audit failures**: if `census.py`, `stubcheck.py`,
-  `corelocksites.py`, `copy_len`, `walk_diff`, or `vnode_diff` flags
+  `intrcheck.py`, `corelocksites.py`, `copy_len`, `walk_diff`, or `vnode_diff` flags
   a genuine mismatch or violation, file it in Linear and fix the
   code/model—do not hide it in an `.allow` file. Delete stale `.allow`
   entries promptly.

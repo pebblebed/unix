@@ -187,7 +187,7 @@ LOCKORDER_LDFLAGS := --wrap=adaptive_acquire --wrap=adaptive_release \
 LOCKORDER_GLOBAL := vm/kstack.o
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
-all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck bringupcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck diffcheck stressconst
+all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck intrcheck bringupcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck diffcheck stressconst
 
 build/lockorder/vm/kstack.o: vm/kstack.o
 	@mkdir -p $(dir $@)
@@ -329,13 +329,19 @@ census: guarantees
 stubcheck: build/kernel.elf | census
 	python3 -I tools/stubcheck.py --objdump $(OBJDUMP)
 
+# Follow the linked masked paths through callees and compare with
+# intr_off_max.lean and lockorder_cost.lean (PEB-1128).
+intrcheck: build/kernel.elf | stubcheck
+	python3 -I tools/intrcheck.py --self-test
+	python3 -I tools/intrcheck.py --objdump $(OBJDUMP)
+
 # Every adaptive-lock site reachable before boot_cpu_unmasked = true
 # (tools/bringupcheck.py; Linear PEB-1122): pins the allow-listed
 # bring-up sites (with acquire counts and classes) and path functions
 # in build/kernel.elf, verifies console callbacks and the single
 # boot_cpu_unmasked writer, and runs its own doctored-input self-test.
 # Runs under NOCHECK=1 too.
-bringupcheck: build/kernel.elf | stubcheck
+bringupcheck: build/kernel.elf | intrcheck
 	python3 -I tools/bringupcheck.py --objdump $(OBJDUMP)
 
 # Every masked caller of a core lock has a term of INTR_OFF_MAX
@@ -478,4 +484,4 @@ clean:
 	$(MAKE) -C user clean
 
 FORCE:
-.PHONY: all run run-gui test disasm clean guarantees census stubcheck bringupcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck diffcheck stressconst lean user-progs $(GEN_DIRS) FORCE
+.PHONY: all run run-gui test disasm clean guarantees census stubcheck intrcheck bringupcheck corelocksites adaptiveinit lendersites sealcheck contractpin bodycheck diffcheck stressconst lean user-progs $(GEN_DIRS) FORCE
