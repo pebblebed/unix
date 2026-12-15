@@ -166,7 +166,13 @@ static void lifetime(void)
 }
 
 /* Punix rejects W+X before committing. Compare frame owners across
- * repeated failures in this same process, after warming the path. */
+ * repeated failures in this same process, after warming the path.
+ * The counts are the whole system's, and the kernel's spawner makes
+ * eight threads a round beside this loop, each with an exec buffer
+ * (owner 7). A round in which the thread words (16 to 18: cached
+ * stacks, cached units, live threads) moved is taken again; a leak
+ * stays in every round. On failure a "d: " line, not compared, names
+ * the words that moved. */
 static int rollback_frames(void)
 {
     start(hold, P);
@@ -174,15 +180,29 @@ static int rollback_frames(void)
     save(2 * P);
     int fd = open("/dev/null", O_RDONLY);
     unsigned long before[19], after[19];
-    for (int i = 0; i <= 64; i++) {
-        execl(PATH, PATH, (char *)NULL);
-        if (errno != ENOEXEC)
+    int ok = 0;
+    for (int round = 0; round < 8; round++) {
+        for (int i = 0; i <= 64; i++) {
+            execl(PATH, PATH, (char *)NULL);
+            if (errno != ENOEXEC)
+                return 0;
+            if (!i && ioctl(fd, 0x89f8, before))
+                return 0;
+        }
+        if (ioctl(fd, 0x89f8, after))
             return 0;
-        if (!i && ioctl(fd, 0x89f8, before))
-            return 0;
+        if (before[16] != after[16] || before[17] != after[17] || before[18] != after[18])
+            continue;
+        ok = before[4] == after[4] && before[6] == after[6] && before[7] == after[7];
+        break;
     }
-    int ok = !ioctl(fd, 0x89f8, after) && before[4] == after[4] &&
-             before[6] == after[6] && before[7] == after[7];
+    if (!ok) {
+        printf("d: rollback frames moved:");
+        for (int k = 0; k < 19; k++)
+            if (before[k] != after[k])
+                printf(" %d:%ld", k, (long)after[k] - (long)before[k]);
+        printf("\n");
+    }
     close(fd);
     return ok && !truncate(PATH, 0);
 }
