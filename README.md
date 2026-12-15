@@ -1599,9 +1599,8 @@ Map of the source tree:
                          hello and timers run to their ends; netstack's
                          gVisor stack on /dev/net0 answers a ping and
                          carries a TCP line each way (one iovec a
-                         writev); nebsvc's image is past EXEC_MAX_PAGES
-                         and its exec fails. The Nebula daemon (n1k) is
-                         in progress as of 2026-11-16
+                         writev). Go executables fault in from private
+                         image mappings (PEB-1206)
    time/                 tick, callouts, clocks; arch-independent half
                          of the timer interrupt
       tick.c             the tick stub: count, scheduler tick, post

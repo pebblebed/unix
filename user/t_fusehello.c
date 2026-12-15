@@ -111,7 +111,7 @@ int main(void)
             dup2(nul, 2);
             close(nul);
         }
-        execl("/bin/gohello", "gohello", "-direct", "-minimal", "/mnt/a", (char *)NULL);
+        execl("/bin/gohello", "gohello", "-direct", "-minimal", "-image", "/bin/hello", "/mnt/a", (char *)NULL);
         _exit(127);
     }
     show("fork", daemon < 0 ? -1 : 0);
@@ -151,6 +151,17 @@ int main(void)
             printf("t: ls: %s\n", names[i]);
         show("closedir", closedir(d));
     }
+
+    /* The loader drops its open before the first instruction.
+     * Demand reads still need a live handle through the last VMA. */
+    pid_t child = fork();
+    if (!child) {
+        execl("/mnt/a/hello", "hello", (char *)NULL);
+        _exit(100 + errno);
+    }
+    int ws;
+    printf("t: fuse exec %d\n", child > 0 && waitpid(child, &ws, 0) == child &&
+           WIFEXITED(ws) && WEXITSTATUS(ws) == 7);
 
     /* cat */
     int fd = open("/mnt/a/file.txt", O_RDONLY);

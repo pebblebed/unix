@@ -12,11 +12,6 @@
 #include "lib/string.h"
 #include "files/vfs.h"
 #include "vm/space.h"
-#include "memory_management/page_alloc/frame.h"
-#include "lib/panic.h"
-#include "syscall/syscall.h"
-#include "arch/x86_64/hal/page.h"
-#include "arch/x86_64/boot/layout.h"
 
 struct mm *mm_alloc(void)
 {
@@ -102,33 +97,4 @@ void mm_release_space(struct mm *m, struct space *sp)
     m->head = NULL;
     space_put(sp);
     vma_drain(v);
-}
-
-/* The unpublished eager image has already resolved PT_LOAD overlaps.
- * Recover its final runs, skipping holes and including lazy bss. */
-bool mm_seed(struct mm *m, uint64_t stack)
-{
-    struct vma *last = NULL;
-    for (uintptr_t p = 0; (p = space_next_mapped(m->space, p, USER_TOP)) < USER_TOP; p += PAGE_SIZE) {
-        uint64_t sp;
-        if (space_lookup(m->space, p, &sp) == FRAME_NONE)
-            panic("mm_seed: missing image page");
-        uint64_t prot = sp == SPACE_PROT_NONE ? 0 : PROT_READ |
-            (sp == SPACE_PROT_W ? PROT_WRITE : sp == SPACE_PROT_X ? PROT_EXEC : 0);
-        uint64_t flags = MAP_PRIVATE | MAP_ANONYMOUS | VMA_MAYWRITE | (p >= stack ? VMA_STACK : VMA_IMAGE);
-        if (last && last->end == p && last->flags == flags && last->prot == prot) {
-            last->end += PAGE_SIZE;
-            continue;
-        }
-        struct vma *v = vma_copy(&(struct vma){ .va = p, .end = p + PAGE_SIZE, .prot = prot, .flags = flags });
-        if (!v)
-            return false;
-        if (last)
-            last->next = v;
-        else
-            m->head = v;
-        last = v;
-        m->nvma++;
-    }
-    return true;
 }

@@ -2,20 +2,17 @@
  * Generated from proc/exec_load.lean by `lake build exec_load_gen`.
  * Do not edit. The Lean file holds the loader's walk of an image, the
  * proofs that for every image no arithmetic wraps (no_wrap), every
- * read is inside the file and its buffer or frame (ehdr_within,
- * phdrs_within, field_index, fill_within) and every page asked for
- * is a page of its segment between EXEC_MIN_ADDR and the stack
- * (frame_page, tail_page), and the printer that produced this text.
- * Segments are placed as Linux's mappings place them, the pages past
- * a segment's file bytes as zero pages. The primitives are
+ * header read stays in bounds (ehdr_within, phdrs_within,
+ * field_index) and every segment request describes its intervals,
+ * offset and clipping (segment_interval, byte_source, clipped_tail).
  * proc/exec_load_prims.h (proc/exec.c).
  */
 #include <stdint.h>
 #include "proc/exec_load_prims.h"
 
-uint64_t exec_elf_load(struct load *L, struct vnode *img, struct elf64_ehdr *eh, struct elf64_phdr *ph);
+uint64_t exec_elf_load(struct load *L, struct elf64_ehdr *eh, struct elf64_phdr *ph);
 
-uint64_t exec_elf_load(struct load *L, struct vnode *img, struct elf64_ehdr *eh, struct elf64_phdr *ph)
+uint64_t exec_elf_load(struct load *L, struct elf64_ehdr *eh, struct elf64_phdr *ph)
 {
     uint64_t len;
     uint64_t ok;
@@ -29,9 +26,6 @@ uint64_t exec_elf_load(struct load *L, struct vnode *img, struct elf64_ehdr *eh,
     uint64_t pva;
     uint64_t pfsz;
     uint64_t pmsz;
-    struct frame *fr;
-    uint64_t rd;
-    uint64_t zr;
     uint64_t r;
     uint64_t end;
     uint64_t phdr;
@@ -42,20 +36,18 @@ uint64_t exec_elf_load(struct load *L, struct vnode *img, struct elf64_ehdr *eh,
     uint64_t prot;
     uint64_t top;
     uint64_t page;
-    uint64_t fe;
-    uint64_t nb;
-    uint64_t zs;
-    uint64_t zo;
-    uint64_t zpage;
+    uint64_t stop;
+    uint64_t split;
+    uint64_t limit;
     uint64_t fend;
     r = 0;
     end = 0;
     phdr = 0;
-    len = exec_image_size(img);
+    len = exec_image_size(L);
     if (len < ELF_EHDR_SIZE) {
         r = ERR(ENOEXEC);
     } else {
-        ok = exec_read_ehdr(img, eh);
+        ok = exec_read_ehdr(L, eh);
         if (ok == 0) {
             r = ERR(ENOEXEC);
         } else {
@@ -73,7 +65,7 @@ uint64_t exec_elf_load(struct load *L, struct vnode *img, struct elf64_ehdr *eh,
                     if (len - phoff < phbytes) {
                         r = ERR(ENOEXEC);
                     } else {
-                        ok = exec_read_phdrs(img, ph, phoff, phnum);
+                        ok = exec_read_phdrs(L, ph, phoff, phnum);
                         if (ok == 0) {
                             r = ERR(ENOEXEC);
                         } else {
@@ -122,56 +114,19 @@ uint64_t exec_elf_load(struct load *L, struct vnode *img, struct elf64_ehdr *eh,
                                                                     end = top;
                                                                 }
                                                                 page = pva - vo;
-                                                                ok = 1;
+                                                                fo = poff - vo;
+                                                                stop = top + 4095 - (top + 4095) % (PAGE_SIZE);
+                                                                split = page;
                                                                 if (0 < pfsz) {
-                                                                    fo = poff - vo;
-                                                                    fe = pva + pfsz;
-                                                                    while (page < fe && ok == 1) {
-                                                                        fr = exec_page_frame(L, page, prot);
-                                                                        if (fr == 0) {
-                                                                            ok = 0;
-                                                                        } else {
-                                                                            nb = 0;
-                                                                            if (fo < len) {
-                                                                                nb = len - fo;
-                                                                                if (PAGE_SIZE < nb) {
-                                                                                    nb = PAGE_SIZE;
-                                                                                }
-                                                                            }
-                                                                            rd = exec_page_fill(img, fo, fr, nb);
-                                                                            if (rd == 0) {
-                                                                                ok = 0;
-                                                                            } else {
-                                                                                page = page + PAGE_SIZE;
-                                                                                fo = fo + PAGE_SIZE;
-                                                                            }
-                                                                        }
-                                                                    }
+                                                                    split = pva + pfsz + 4095 - (pva + pfsz + 4095) % (PAGE_SIZE);
                                                                 }
-                                                                if (ok == 1 && pfsz < pmsz) {
-                                                                    zs = pva + pfsz;
-                                                                    zo = (zs) % (PAGE_SIZE);
-                                                                    if (0 < pfsz && pw == 1 && zo != 0) {
-                                                                        zpage = zs - zo;
-                                                                        fr = exec_page_frame(L, zpage, prot);
-                                                                        if (fr == 0) {
-                                                                            ok = 0;
-                                                                        } else {
-                                                                            exec_frame_zero(fr, zo);
-                                                                        }
-                                                                    }
-                                                                    page = zs;
-                                                                    if (zo != 0) {
-                                                                        page = zs - zo + PAGE_SIZE;
-                                                                    }
-                                                                    while (page < top && ok == 1) {
-                                                                        zr = exec_zero_page(L, page, prot);
-                                                                        if (zr == 0) {
-                                                                            ok = 0;
-                                                                        } else {
-                                                                            page = page + PAGE_SIZE;
-                                                                        }
-                                                                    }
+                                                                limit = UINT64_MAX;
+                                                                if (pfsz < pmsz) {
+                                                                    limit = poff + pfsz;
+                                                                }
+                                                                ok = 1;
+                                                                if (0 < pmsz) {
+                                                                    ok = exec_segment(L, page, split, stop, fo, limit, prot);
                                                                 }
                                                                 if (ok == 0) {
                                                                     r = ERR(ENOMEM);

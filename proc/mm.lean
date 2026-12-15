@@ -83,7 +83,9 @@ proc/INVARIANTS.md lists it as what they must keep.
   with one thread to come. Last the thread is made runnable (`tbox`
   named with its group), or the record given back.
 * A thread execs (proc/exec.c): a space and its mm made first, with
-  nothing changed if either is not to be had; then its point of no
+  nothing changed if either is not to be had. A build failure
+  after mm_new takes the extra local edge proved by exec_abort in
+  mm_thm.lean, to the lost-race put. Otherwise the point of no
   return (proc_exec_sole_thread): it takes the group's mark, or,
   the mark another thread's, puts the mm it made and changes
   nothing; with the mark it waits until the group's count of
@@ -286,8 +288,9 @@ def put : Stmt := .block (seqs [
 
 /-- An image's executable vnode (optional: 0 for init's bootstrap mm),
 space and mm (proc_start_init; exec): `n`, or NULL with nothing kept
-(`space_create` fail, `elf_load`/`build_stack` fail including EINVAL,
-or `mm_new` fail each put both `S` and `E` once). -/
+(space or mm allocation failure returns all caller-held
+references). The early failure choice models giving up before
+mm_new. After mm_new the mm owns both references. -/
 def newImage : Stmt := seqs [
   .choose "E" (.lit (NV + 1)),
   .ite (.ne (v "E") NONE) (.fetchAdd "_" (vcntOf (v "E")) (.lit 1)) .skip,

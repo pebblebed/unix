@@ -23,9 +23,6 @@ cp -R "$src" "$dst"
 chmod -R u+w "$dst"
 patch -s -p1 -d "$dst" < "$here/nebula.patch"
 mkdir -p "$(dirname "$out")"
-# Built as Go builds it by default: its 4382 file-backed pages are
-# under this kernel's EXEC_MAX_PAGES since n1k2 (8192, proc/exec.c;
-# PLAN.md). NETD_GCFLAGS passes -gcflags if set (all=-l, inlining
-# off, was the default while the bound was 4096).
+# NETD_GCFLAGS passes -gcflags if set. Image pages fault in on use.
 (cd "$here" && go build -trimpath ${NETD_GCFLAGS+-gcflags="$NETD_GCFLAGS"} -o "$out" .)
 echo "netd: $out"

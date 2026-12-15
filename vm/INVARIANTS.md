@@ -998,8 +998,9 @@ section a page table. The walker finds such an entry not present
 and caches nothing for it (arch/x86_64/INVARIANTS.md, "A
 not-present entry is never cached"), and to tlb.lean it is an empty
 entry: writing it, changing the permission in it and clearing it
-are no step of the machine. Two users: an image's zero-filled part
-(proc/exec.c), and private anonymous memory (proc/sys.c): a page
+are no step of the machine. For an image's anonymous interval
+proc_fault installs an untouched entry for the faulting page alone
+before retrying space_fault. For other anonymous memory a page
 brk, mmap, mprotect of a reservation or MAP_FIXED gives is an
 untouched page, and MADV_DONTNEED makes a written page one again,
 in one step to every other thread of the group (space_zero_run,
@@ -1142,11 +1143,11 @@ What each operation does with an untouched page:
     the test in their text (vm/space.lean, `noFrame`) and the trust
     of space_entry (arch/x86_64/INVARIANTS.md, "vm/space_prims.h").
     What stays the callers' is that the panic is never reached.
-    space_map's callers map pages they know empty (exec's own
-    frames, after an unmap; the fork's mapped pages into a child
+    space_map's callers map pages they know empty (exec's fresh
+    stack frames and the fork's mapped pages into a child
     nothing else writes), space_unmap_run's the pages
     space_unmap_pages found mapped on a sole frame, space_protect's
-    pages space_protect_user or exec found mapped, each under the
+    pages space_protect_user found mapped, each under the
     space's mm lock or on a space no thread has yet, so no page
     becomes untouched, or is unmapped or mapped by another call,
     between the look and the call. The lock is one a space, not
@@ -1250,9 +1251,14 @@ the reserve; user_fault's SIGKILL; and proc/sys.c's choice of ranges
 and its order (tables, then the zero frame, then the unmap, then the
 map, under the space's mm lock, so nothing fails between the last
 two; for MADV_DONTNEED the zero frame, then space_zero_run).
-proc/exec_load.lean is untouched: exec_zero_page is the
-primitive it was, its C now one call of space_map_zero.
-Bounds. A first touch is two sections of the space's lock (adaptive:
+Exec constructs private image VMAs without reserving tables or
+installing entries. A missing file translation follows proc_fault
+and space_try_map. The validated fill has a private frame. Fork
+shares resident pages as usual, with writable pages copy-on-write.
+Missing pages stay absent in the child and fault from its pinned
+records. A missing bss page uses the anonymous path above.
+Bounds for an existing untouched entry follow. The first touch
+takes two sections of the space's lock (adaptive, with
 preemption and interrupts on) for a write, a look of at most four
 entries each, with a frame_alloc and a page zeroed between them
 under no lock, and one section for a read; one store; no fence, no

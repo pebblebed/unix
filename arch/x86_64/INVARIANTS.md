@@ -677,15 +677,10 @@ chosen it is recorded here, with how it was obtained.
                  path or argument's longest string, and the most
                  pointers read from argv or envp; the bounds the
                  dispatcher's proof carries to exec's five sites
-  EXEC_MAX_PAGES 8192 (proc/exec.c), chosen 2026-11-16 (PLAN.md,
-                 n1k2; 4096 before): the frames one exec fills, the
-                 file's pages, the tails and the stack; netd's 4382
-                 twice over. No section or masked stretch grows
-                 with it: each page is a frame_alloc, a lookup and
-                 a map, each its own section of the frame or space
-                 lock, and a fill with none, preemptible between;
-                 only the execve's time, EXEC_MAX_PAGES page steps.
-                 No theorem reads it (proc/exec_load.lean)
+  ELF_PHNUM_MAX  73 (proc/exec_load_prims.h), at most one frame of
+                 program headers. The unpublished mm takes at most
+                 two insertions per PT_LOAD and one for the stack.
+                 No loop over the segment's pages runs at exec.
   USER_FRAME_RESERVE 64 (vm/space.h), chosen 2026-11-16 (PLAN.md,
                  m5): with this many frames free or fewer, a
                  program's write that wants a frame (a zero page's
@@ -694,8 +689,8 @@ chosen it is recorded here, with how it was obtained.
                  The count is read under no lock, so at most one
                  fault a CPU passes the test together and the free
                  frames go at most MAX_CPUS below it by faults.
-                 Nothing else honours it: page tables, an exec's
-                 pages and the kernel's own allocations take the
+                 File fills check the reserve too. Page tables,
+                 the initial stack and kernel allocations can take the
                  last frame. A policy, the owner's to change or
                  strike; no theorem reads it. Chosen so that the
                  boot exercise's threads and a judge's probes,
@@ -1646,11 +1641,11 @@ establishes is taken as an axiom by everything that runs after it.
     a table present stays present (the destroy alone frees one),
     which is what lets a later space_map rely on it. Every mapper
     on a program's behalf reserves first and fails with ENOMEM on
-    false: proc/sys.c's map_zero_pages and mmap_fixed, proc/exec.c's
-    exec_page_frame and exec_zero_page, space_fork's page (the
-    fork then puts the half-made child and returns NULL; a parent
-    page already narrowed to copy-on-write is the parent's alone
-    again and writable at its next write fault). space_fault,
+    false: proc/sys.c's map_zero_pages, proc/exec.c's exec_stack_frame,
+    and space_fork's page. A failed fork puts the half-made
+    child and returns NULL. Any page narrowed to copy-on-write
+    belongs to the parent alone again and becomes writable at
+    its next write fault. space_fault,
     unmap_shared_run, space_protect_user and the fork's read of
     the parent's entry ask (mmu_upte_look) and make nothing.
     (New 2026-11-16, m3.) The zero frame (new here 2026-11-16, m5;
@@ -1675,8 +1670,7 @@ establishes is taken as an axiom by everything that runs after it.
     entry, so the store is no step of the machine. (Until m5b it
     was frame_share of the zero frame and the emitted space_map,
     and no entry was written by hand.) Its callers:
-    proc/exec.c's exec_zero_page (a page, in a space no CPU has
-    loaded) and proc/sys.c's map_zero_pages and mmap_fixed, under
+    proc/sys.c's map_zero_pages and protection changes, under
     the space's mm lock (and sys_madvise's until m5c: now
     space_zero_run, below). Trusted of the by-hand
     stores of or over an untouched word, each in a section of the
@@ -3454,13 +3448,13 @@ establishes is taken as an axiom by everything that runs after it.
     stay trusted as they were: proc/proc.c's do_clone (mm_get with
     CLONE_VM, mm_fork without, for a new group; a thread of the
     caller's group takes nothing), proc_start_init (mm_new over
-    init's space and NULL exe), the last thread out's mm_put;
-    proc/exec.c's exec_into (mm_new over the image's space and
-    executable vnode before the point of no return, putting both on
-    every early return and on mm_new failure; then the group's old mm
-    put, or, the group's mark another thread's, the new one:
-    "proc/proc.c's proc_exec_sole_thread", below);
-    proc/sys.c's mm_lock. The model's test is
+    init's space and NULL exe), the last thread out's mm_put,
+    proc/exec.c's exec_into and proc/sys.c's mm_lock.
+    Before reading headers, exec_into calls mm_new with the
+    image's space and vnode. It puts both if mm_new fails and
+    puts the new mm on any later failure, including a lost race
+    (see proc_exec_sole_thread below). A successful switch puts
+    the old mm. The model's test is
     read from them, and what it takes from them is
     proc/INVARIANTS.md's Relies-on list under "The mm's count",
     read against the C on 2026-11-25: a reference from mm_get or
@@ -4470,30 +4464,23 @@ establishes is taken as an axiom by everything that runs after it.
     relocation). The compiler's own memcpy and memset calls (struct
     copies and clears) reach those two emitted bodies.
   proc/exec.c, the loader's primitives (proc/exec_load_prims.h).
-    Trusted, of what the emitted exec_load.c calls: exec_image_size
-    is the file's length; exec_read_ehdr, exec_read_phdrs and
-    exec_page_fill read exactly the bytes they are asked for, at the
-    offset given, into the buffer or the frame given (the frame's
-    other bytes zeroed), or report failure, and touch nothing else
-    (the file's `read`, files/INVARIANTS.md); the elf_eh_ and elf_ph_
-    getters return the fields as read, _w and _x a flag bit as 0 or
-    1; elf_ehdr_static compares the header with constants;
-    exec_page_frame returns a frame of the image's own mapped at the
-    page, with the permission, making and mapping a zeroed one if
-    none is (or the zero frame is, which it unmaps first) and the
-    image has fewer than EXEC_MAX_PAGES frames, or NULL, and changes
-    the permission of one already there with space_protect, in a
-    space no CPU has loaded; it never returns the zero frame.
-    exec_zero_page makes the page an untouched page with the
-    segment's permission (space_map_zero; until m5b a mapping of
-    the zero frame), or
-    gives one already there the permission (space_protect_user), or
-    zeroes and keeps a frame of the image's own already there, and
-    fails when the image has EXEC_ZERO_MAX_PAGES zero pages. The zero
-    frame is vm's since m5 (above, "vm/space.c": space_zero_frame,
-    space_map_zero; exec_page_frame compares with
-    space_zero_frame_made). exec_frame_zero zeroes the frame from the
-    offset to its end; exec_load_set stores its arguments. exec_into, on
+    exec_image_size reads the vnode length or, for FUSE, the size
+    from image_handle's GETATTR. That call also supplies current
+    execute bits before the FUSE open. exec_read_ehdr and
+    exec_read_phdrs fill only the requested buffers at the given
+    offsets or fail. FUSE uses a private open file and its position
+    lock. Local reads take the data lock where present. elf_eh_ and
+    elf_ph_ getters report fields as read, _w and _x as bits.
+    elf_ehdr_static checks the fixed header fields.
+    exec_segment converts the effective permission to PROT_READ
+    with optional write or execute. It supplies private records to
+    proc/sys.c's mm_image_insert for each nonempty interval, file
+    first with the absolute limit and optional FUSE handle, then
+    anonymous. The trusted list edit preserves offsets and pins
+    on splits, drains retired records and skips PTE work in this
+    unpublished mm. On error mm_put releases even a partial list.
+    The stack record also precedes its PTEs. exec_load_set saves
+    its arguments and the program header size. exec_into, on
     ERR(EINVAL) from the loader, makes the caller its group's only
     thread and ends it with SIGSEGV (proc_fault_exit). Of what the
     emitted exec_stack.c calls (proc/exec_stack_prims.h):

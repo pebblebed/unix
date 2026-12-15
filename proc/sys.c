@@ -14,7 +14,7 @@
  * hands its checked word to the sleep queue unchanged, and to the
  * HAL's read fault-in when the queue could not read it.
  *
- * The ordered list under mm->lock covers the eager image, stack,
+ * The ordered list under mm->lock covers the image, stack,
  * heap and mmap area. The heap grows up to brk_start + USER_BRK_MAX.
  * New mappings descend from USER_MMAP_TOP without reusing holes.
  * MAP_FIXED requires continuous ownership within that mmap area.
@@ -615,7 +615,10 @@ static bool edit(struct mm *m, uint64_t a, uint64_t b, const struct vma *in,
         goto fail;
     uint64_t pages = (b - a) / PAGE_SIZE;
     struct space *s = m->space;
-    bool zero = in && !in->vn && in->prot;
+    /* Exec builds metadata before the first PTE. Even a very large
+     * bss needs no page tables until its first fault. */
+    bool image = in && (in->flags & (VMA_IMAGE | VMA_STACK));
+    bool zero = in && !image && !in->vn && in->prot;
     if (zero && (!space_zero_frame() || !space_reserve(s, a, pages)))
         goto fail;
     if (protect && prot) {
@@ -627,7 +630,7 @@ static bool edit(struct mm *m, uint64_t a, uint64_t b, const struct vma *in,
             if ((prot & PROT_WRITE) && !(v->prot & PROT_WRITE) &&
                 (!(v->flags & VMA_MAYWRITE) || overcommitted(n, prot, v->flags)))
                 goto fail;
-            if (!v->vn && !v->prot && (!space_zero_frame() || !space_reserve(s, lo, n)))
+            if (!v->vn && !(v->flags & VMA_IMAGE) && !v->prot && (!space_zero_frame() || !space_reserve(s, lo, n)))
                 goto fail;
         }
     }
@@ -661,7 +664,7 @@ static bool edit(struct mm *m, uint64_t a, uint64_t b, const struct vma *in,
             uint64_t sp = space_prot_of(prot);
             for (uint64_t p = v->va; p < v->end; ) {
                 uint64_t q = space_next_mapped(s, p, v->end);
-                if (!v->vn && prot && p < q &&
+                if (!v->vn && !(v->flags & VMA_IMAGE) && prot && p < q &&
                     !space_map_zero(s, p, (q - p) / PAGE_SIZE, sp))
                     panic("mprotect lost reserved tables");
                 if (q == v->end)
@@ -685,7 +688,7 @@ static bool edit(struct mm *m, uint64_t a, uint64_t b, const struct vma *in,
         }
         if (zero)
             space_remap_zero(s, a, pages, space_prot_of(in->prot));
-        else if (!in || a >= m->mmap_next)
+        else if (!image && (!in || a >= m->mmap_next))
             unmap_pages(s, a, pages);
     }
     struct vma *v = prev ? prev : *mid;
@@ -712,13 +715,24 @@ fail:
     return false;
 }
 
+/* Single owner, no lock or public mmap accounting. Failure after
+ * any number of splices unwinds through mm_put. */
+bool mm_image_insert(struct mm *m, const struct vma *v)
+{
+    struct vma *dead = NULL;
+    bool ok = edit(m, v->va, v->end, v, false, 0, &dead);
+    vma_drain(dead);
+    return ok;
+}
+
 uint64_t sys_brk(uint64_t addr)
 {
     struct mm *m = mm_lock();
     if (!m)
         return ERR(EPERM);
     struct vma *dead = NULL;
-    if (addr && addr >= m->brk_start && addr <= m->brk_start + USER_BRK_MAX) {
+    if (addr && addr >= m->brk_start && addr <= m->brk_start + USER_BRK_MAX &&
+        addr <= USER_MMAP_TOP) {
         uint64_t a = page_up(m->brk), b = page_up(addr);
         struct vma heap = { .va = a, .end = b, .prot = PROT_READ | PROT_WRITE,
             .flags = MAP_PRIVATE | MAP_ANONYMOUS | VMA_HEAP | VMA_MAYWRITE };

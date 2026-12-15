@@ -67,7 +67,8 @@ void vma_pin(const struct vma *);
 void vma_drop(const struct vma *);
 void vma_drain(struct vma *);
 struct vma *vma_copy(const struct vma *);
-_Bool mm_seed(struct mm *, uint64_t);
+/* Fixed replacement in a fresh exec mm, before any segment PTE. */
+_Bool mm_image_insert(struct mm *, const struct vma *);
 uint64_t proc_fault(struct mm *, uintptr_t, uint64_t);
 
 /* A new mm over S and optional executable image vnode E (NULL for

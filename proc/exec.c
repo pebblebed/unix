@@ -1,28 +1,12 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* exec: the thread's exec buffer the dispatcher's sites fill, the
- * embedded image table, the static ELF loader, and the switch of the
- * calling thread to the new image (proc/INVARIANTS.md, "exec is
- * atomic from user space"). Trusted C.
+ * static ELF loader and switch to the new image. Trusted C.
  *
- * Images. An executable is a regular file with an execute bit, found
- * by the file layer's path walk (files/vfs.h, vfs_lookup) and read
- * through its filesystem's `read`: the headers into kernel buffers,
- * each segment's bytes straight into the frames that will hold it.
- *
- * Loading. The walk of the image, every check of what it says and
- * all the arithmetic on its fields are exec_elf_load (exec_load.c,
- * emitted from exec_load.lean, where they are proved for every
- * image); this file has its primitives, which read the image and
- * make the pages. ET_EXEC for x86-64 with PT_LOAD segments only,
- * placed as Linux's mappings place them: each segment's file pages
- * are whole pages of the file (zero past its end), then zero pages
- * to its memory size, with the segment's permission, readable
- * always, writable or executable but not both; a later segment's
- * pages replace an earlier one's. The zero pages (the .bss) take no
- * frame at exec: each maps the one zero frame, copy-on-write if the
- * segment is writable, so a page's first write gives it a frame of
- * its own (vm/space.c, space_fault) and a read shares the zeros. An image whose segments cannot be
- * placed kills the caller with SIGSEGV, as there. The stack is EXEC_STACK_PAGES pages below USER_STACK_TOP,
+ * The emitted exec_elf_load checks hostile headers and requests
+ * private intervals in header order. Only the initial stack has
+ * PTEs before publication. File contents (including a clipped tail)
+ * and anonymous bss arrive through proc_fault. The stack occupies
+ * EXEC_STACK_PAGES pages below USER_STACK_TOP,
  * with argc, argv, envp and the auxiliary vector laid out as the SysV
  * ABI has them and the strings above. Everything is built in a fresh
  * space; only when it is complete does the thread take it: the
@@ -54,29 +38,6 @@
 #include "memory_management/slab_alloc/slab.h"
 #include "lib/string.h"
 #include "lib/panic.h"
-
-/* An image's two page bounds (proc/exec_load.lean's header). The
- * frames exec makes: the pages filled from the file, the tails and
- * the stack. The zero pages, which take no frame until written but a
- * page table's entry each: what bounds the tables an image's .bss
- * takes, as Linux's overcommit bounds a private writable mapping.
- *
- * EXEC_MAX_PAGES is 8192 (PLAN.md, n1k2; it was 4096): a Go program
- * of a network stack and Nebula (user/go/netd) is 4382 file pages as
- * Go builds it and the judge (user/t_bigro.c) 5129, so twice the
- * first. The file's pages are copied, not mapped from the initramfs
- * in place (newc aligns a file's data to four bytes, not a page, and
- * the archive's frames are in no allocator's hands), so the bound is
- * on what one exec may hold before the old image goes: both are
- * alive until the switch, and the frames are the frame pool's. The
- * copy is EXEC_MAX_PAGES page steps, each a frame_alloc, a lookup
- * and a map under the new space's lock, and a fill by the file's
- * read with no lock; nothing is held from one page to the next and
- * the thread may be preempted throughout, so no section and no
- * masked stretch grows with it (arch/x86_64/INVARIANTS.md,
- * Constants), only the execve's own time. */
-#define EXEC_MAX_PAGES       8192                    /* 32 MB of frames */
-#define EXEC_ZERO_MAX_PAGES  65536                   /* 256 MB of zero pages: 128 page tables */
 
 /* --- The exec buffer (threads/thread.h, thread->exec) --------------- */
 
@@ -128,15 +89,16 @@ uint64_t exec_env(uint64_t j, uint64_t w)
 
 /* --- The image ------------------------------------------------------ */
 
-/* The executable a path names: a regular file with an execute bit
- * (files/vfs.h), with a reference and deny-write hold for the caller. */
+/* The caller gets a reference and deny-write hold. A filesystem
+ * with a separate handle checks execute bits in image_handle. */
 static uint64_t image_open(const char *path, struct vnode **out)
 {
     struct vnode *v = NULL;
     uint64_t r = vfs_lookup(NULL, path, true, &v);
     if (IS_ERR(r))
         return r;
-    if (!S_ISREG(v->mode) || (v->mode & 0111) == 0 || v->ops->read == NULL) {
+    if (!S_ISREG(v->mode) || !v->ops->page_read ||
+        (!v->ops->page_handle && (!(v->mode & 0111) || !v->ops->read))) {
         vnode_put(v);
         return ERR(EACCES);
     }
@@ -148,9 +110,38 @@ static uint64_t image_open(const char *path, struct vnode **out)
     return 0;
 }
 
-/* Read exactly n bytes at off of the image, or fail. */
-static bool image_read(struct vnode *v, uint64_t off, void *buf, uint64_t n)
+/* FUSE can reuse a live vnode on lookup. Its original attributes
+ * may predate the last chmod or write. Sample under the image hold
+ * and use the same open description for headers and page faults. */
+static uint64_t image_handle(struct load *L)
 {
+    struct vnode *v = L->mm->exe;
+    if (!v->ops->page_handle)
+        return 0;
+    struct kstat st;
+    uint64_t r = vfs_getattr(v, &st);
+    if (r)
+        return r;
+    if (!S_ISREG(st.mode) || !(st.mode & 0111))
+        return ERR(EACCES);
+    L->handle_size = st.size;
+    return file_open_vnode(v, O_RDONLY, &L->handle);
+}
+
+/* Read exactly n bytes at off of the image, or fail. */
+static bool image_read(struct load *L, uint64_t off, void *buf, uint64_t n)
+{
+    struct vnode *v = L->mm->exe;
+    if (L->handle) {
+        /* This description is private until the header walk ends.
+         * Faults use page_read with an explicit offset. */
+        struct file *f = L->handle;
+        adaptive_acquire(&f->pos_lock);
+        f->pos = off;
+        uint64_t got = f->ops->read(f, buf, n);
+        adaptive_release(&f->pos_lock);
+        return got == n;
+    }
     if (v->ops->lock != NULL)                        /* a file that can change: its data lock around
                                                         the read (files/vfs.h, vnode_ops.lock) */
         v->ops->lock(v);
@@ -162,99 +153,38 @@ static bool image_read(struct vnode *v, uint64_t off, void *buf, uint64_t n)
 
 /* --- The loader's primitives (proc/exec_load_prims.h) ---------------- */
 
-uint64_t exec_image_size(struct vnode *img)
+uint64_t exec_image_size(struct load *L)
 {
-    return img->size;
+    return L->handle ? L->handle_size : L->mm->exe->size;
 }
 
-uint64_t exec_read_ehdr(struct vnode *img, struct elf64_ehdr *eh)
+uint64_t exec_read_ehdr(struct load *L, struct elf64_ehdr *eh)
 {
-    return image_read(img, 0, eh, sizeof *eh);
+    return image_read(L, 0, eh, sizeof *eh);
 }
 
-uint64_t exec_read_phdrs(struct vnode *img, struct elf64_phdr *ph, uint64_t phoff, uint64_t phnum)
+uint64_t exec_read_phdrs(struct load *L, struct elf64_phdr *ph, uint64_t phoff, uint64_t phnum)
 {
-    return image_read(img, phoff, ph, phnum * sizeof *ph);
+    return image_read(L, phoff, ph, phnum * sizeof *ph);
 }
 
-/* The zero frame is vm's (vm/space.h, space_zero_frame): one frame
- * of zeros no mapping of which is ever sole, shared with private
- * anonymous memory since PLAN.md's m5. Nothing in this file writes
- * it: exec_page_frame does not return it. */
-
-/* The frame of the image's own mapped at page va of L->S with prot:
- * made and mapped if absent, given prot if it had another; NULL if
- * memory is short or the image has its EXEC_MAX_PAGES frames. A page
- * that holds the zero frame (an earlier segment's .bss under this
- * one's file page or tail) is unmapped first and given a frame, so
- * the caller's fill never writes the zero frame. The space is not yet
- * any thread's, so the change of permission and the unmap reach no
- * CPU. */
-struct frame *exec_page_frame(struct load *L, uint64_t va, uint64_t prot)
+/* No segment has resident pages yet. Each splice replaces all
+ * overlapping pages, with slice() preserving the right offset. */
+uint64_t exec_segment(struct load *L, uint64_t page, uint64_t split, uint64_t stop,
+                      uint64_t fo, uint64_t limit, uint64_t prot)
 {
-    uint64_t have;
-    struct frame *f = space_lookup(L->S, va, &have);
-    if (f != FRAME_NONE && f == space_zero_frame_made()) {
-        space_unmap_pages(L->S, va, 1);              /* this mapping's reference to the zero frame */
-        f = FRAME_NONE;
-    }
-    if (f != FRAME_NONE) {
-        if (have != prot)
-            space_protect(L->S, va, prot);
-        return f;
-    }
-    if (L->pages >= EXEC_MAX_PAGES || !space_reserve(L->S, va, 1))
-        return NULL;                                 /* the page's tables before its frame (PLAN.md, m3) */
-    f = frame_alloc(FRAME_OWNER_USER);
-    if (f == FRAME_NONE)
-        return NULL;
-    memset(frame_virt(f), 0, FRAME_SIZE);
-    space_map(L->S, va, f, prot);
-    L->pages++;
-    return f;
-}
-
-/* Page va of L->S a zero page with prot: the zero frame mapped there,
- * copy-on-write if prot is writable; 0 if the zero frame cannot be
- * made or the image has its EXEC_ZERO_MAX_PAGES zero pages. A page
- * that already holds the zero frame is given prot; one that holds a
- * frame of the image's own (an earlier segment's file page) keeps it,
- * zeroed, with prot, as a later mapping's zero page replaces an
- * earlier one's contents. */
-uint64_t exec_zero_page(struct load *L, uint64_t va, uint64_t prot)
-{
-    struct frame *z = space_zero_frame();
-    if (z == FRAME_NONE)
-        return 0;
-    uint64_t have;
-    struct frame *f = space_lookup(L->S, va, &have);
-    if (f == z) {
-        if (have != prot)
-            space_protect_user(L->S, va, prot);      /* writable on a shared frame: copy-on-write */
-        return 1;
-    }
-    if (f != FRAME_NONE) {
-        memset(frame_virt(f), 0, FRAME_SIZE);
-        if (have != prot)
-            space_protect(L->S, va, prot);
-        return 1;
-    }
-    if (L->zero_pages >= EXEC_ZERO_MAX_PAGES || !space_reserve(L->S, va, 1))
-        return 0;                                    /* no frame for the page's tables: as no zero frame */
-    space_map_zero(L->S, va, 1, prot);               /* true: the zero frame is made */
-    L->zero_pages++;
-    return 1;
-}
-
-uint64_t exec_page_fill(struct vnode *img, uint64_t fo, struct frame *fr, uint64_t nb)
-{
-    memset(frame_virt(fr), 0, FRAME_SIZE);
-    return nb == 0 || image_read(img, fo, frame_virt(fr), nb);
-}
-
-void exec_frame_zero(struct frame *fr, uint64_t from)
-{
-    memset((uint8_t *)frame_virt(fr) + from, 0, FRAME_SIZE - from);
+    uint64_t access = PROT_READ | (prot == SPACE_PROT_W ? PROT_WRITE :
+                                   prot == SPACE_PROT_X ? PROT_EXEC : 0);
+    uint64_t flags = MAP_PRIVATE | VMA_IMAGE | VMA_MAYWRITE;
+    struct vma file = {
+        .va = page, .end = split, .prot = access, .flags = flags,
+        .vn = L->mm->exe, .handle = L->handle, .file_off = fo, .file_end = limit
+    };
+    struct vma zero = {
+        .va = split, .end = stop, .prot = access, .flags = flags | MAP_ANONYMOUS
+    };
+    return (page == split || mm_image_insert(L->mm, &file)) &&
+           (split == stop || mm_image_insert(L->mm, &zero));
 }
 
 void exec_load_set(struct load *L, uint64_t entry, uint64_t phdr, uint64_t end, uint64_t phnum)
@@ -267,13 +197,13 @@ void exec_load_set(struct load *L, uint64_t entry, uint64_t phdr, uint64_t end, 
 }
 
 /* The image into L's space: the emitted walk, with its two buffers. */
-static uint64_t elf_load(struct load *L, struct vnode *img)
+static uint64_t elf_load(struct load *L)
 {
     struct elf64_ehdr eh;
     struct frame *pf = frame_alloc(FRAME_OWNER_EXEC);   /* ELF_PHNUM_MAX program headers: a page holds them */
     if (pf == FRAME_NONE)
         return ERR(ENOMEM);
-    uint64_t r = exec_elf_load(L, img, &eh, frame_virt(pf));
+    uint64_t r = exec_elf_load(L, &eh, frame_virt(pf));
     frame_free(pf);
     return r;
 }
@@ -305,8 +235,16 @@ static void stack_write(struct stack_build *sb, uintptr_t va, const void *src, u
 
 uint64_t exec_stack_frame(struct stack_build *sb, uint64_t i, uint64_t page)
 {
-    sb->frames[i] = exec_page_frame(sb->L, page, SPACE_PROT_W);
-    return sb->frames[i] != NULL;
+    struct space *s = sb->L->mm->space;
+    if (!space_reserve(s, page, 1))
+        return 0;
+    struct frame *f = frame_alloc(FRAME_OWNER_USER);
+    if (f == FRAME_NONE)
+        return 0;
+    memset(frame_virt(f), 0, FRAME_SIZE);
+    space_map(s, page, f, SPACE_PROT_W);
+    sb->frames[i] = f;
+    return 1;
 }
 
 uint64_t exec_str_size(struct exec_buf *b, uint64_t slot)
@@ -385,49 +323,45 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     uint64_t r = image_open(b->path, &img);
     if (IS_ERR(r))
         return r;
-    struct load L = { 0 };
-    L.S = space_create();
-    if (L.S == NULL) {
+    struct space *space = space_create();
+    struct mm *m = space ? mm_new(space, img) : NULL;
+    if (!m) {
+        if (space)
+            space_put(space);
         vnode_image_put(img);
         return ERR(ENOMEM);
     }
-    r = elf_load(&L, img);
+    struct load L = { .mm = m };
+    r = image_handle(&L);
+    if (r) {
+        mm_put(m);
+        return r;
+    }
+    r = elf_load(&L);
+    if (L.handle)
+        file_put(L.handle);     /* surviving file VMAs own their pins */
     if (r == ERR(EINVAL)) {
-        /* An executable that cannot be placed. Linux finds this out
-         * past its point of no return and the caller dies of SIGSEGV;
-         * so here: the group's other threads leave, and this one
-         * takes the signal. Nothing of the old image is observed
-         * after. */
-        space_put(L.S);
-        vnode_image_put(img);
+        /* Linux discovers impossible placements past de_thread. */
+        mm_put(m);
         if (!proc_exec_sole_thread(p))
             proc_thread_exit(0);                     /* the group is leaving already: not this thread's signal */
         proc_fault_exit(SIGSEGV);
     }
+    struct vma stack = {
+        .va = EXEC_STACK_BASE, .end = USER_STACK_TOP, .prot = PROT_READ | PROT_WRITE,
+        .flags = MAP_PRIVATE | MAP_ANONYMOUS | VMA_STACK | VMA_MAYWRITE
+    };
     uint64_t rsp = 0;
-    if (r == 0)
+    if (!r && !mm_image_insert(m, &stack))
+        r = ERR(ENOMEM);
+    if (!r)
         r = build_stack(&L, b, argc, envc, &rsp);
-    if (r != 0) {
-        space_put(L.S);
-        vnode_image_put(img);
+    if (r) {
+        mm_put(m);
         return r;
-    }
-    /* The image's mm, before anything of the old one goes: a fresh
-     * account of the new space (no mapping given, no reservation),
-     * holding the image vnode's reference until the address space is
-     * freed, the heap from the page above the image. */
-    struct mm *m = mm_new(L.S, img);
-    if (m == NULL) {
-        space_put(L.S);
-        vnode_image_put(img);
-        return ERR(ENOMEM);
     }
     m->brk_start = m->brk = (L.end + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1);
     m->mmap_next = USER_MMAP_TOP;
-    if (!mm_seed(m, EXEC_STACK_BASE)) {
-        mm_put(m);
-        return ERR(ENOMEM);
-    }
     /* The point of no return: the other threads leave, the old mm
      * goes (and its space with it, unless another group shares it:
      * a vfork's parent, a CLONE_VM sibling), the frame is rewritten.
@@ -442,8 +376,8 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     }
     struct mm *old = p->mm;
     p->mm = m;
-    p->space = L.S;
-    t->space = L.S;                                  /* installed on the return to ring 3 */
+    p->space = space;
+    t->space = space;                                  /* installed on the return to ring 3 */
     mm_put(old);                                     /* the last group's: the space's put evicts this CPU's
                                                         lazy root; we stay in the kernel */
     adaptive_acquire(&proc_lock);                    /* dispositions back to the default, SIG_IGN kept */
