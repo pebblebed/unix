@@ -1154,6 +1154,7 @@ roots = [
   "files.pipe2_wake",
   "files.pipe2_wake_step",
   "files.pipe2_wakeup",
+  "files.pipe2_sleepq",
   "files.pipe2_tso",
   "files.pipe2_bound",
   "files.pipe2_gen",
