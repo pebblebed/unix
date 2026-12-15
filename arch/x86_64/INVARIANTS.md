@@ -2547,7 +2547,27 @@ establishes is taken as an axiom by everything that runs after it.
     sent only to a daemon whose NOTIFY_INIT said minor 1 or more,
     kept in the table's `minor`, written before `ready` publishes
     it) setsockopt, bind, getname, send_check, recv_check and
-    send_empty, each one request or none. A datagram socket is a
+    send_empty, each one request or none. From PEB-1065 (sent
+    only at minor 2 or more) listen and accept. NOTIFY_INIT is
+    claimed first (`ready` from 0 to 2 by a compare-and-swap),
+    then `minor` is written, then `ready` is 1; a socket is made
+    only at 1, so a refused second NOTIFY_INIT writes no version.
+    listen is one request with no body; SK_LISTEN is set on its
+    success and never cleared. accept takes the child's id from
+    sock_alloc before its request, never while it sleeps, and
+    gives it back (sock_free) on every path that makes no file;
+    where a reply came and no file was made it sends CLOSE
+    first. Where the request itself failed no CLOSE is sent: an
+    abandoned ACCEPT's child is the daemon's to release
+    (doc/netsock.md, 4), and a daemon that does not only keeps
+    an endpoint of its own. A reply is taken only at its exact
+    length, with 16 address bytes of AF_INET and a mask within
+    NETSOCK_EV_ALL, before sock_notify at sequence 1. The child
+    holds one reference to the table, counted before the file
+    is returned, and the listener's timeout marks; sys_accept
+    (files/sockcall.c) owns the file from there. accept sleeps
+    by sk_wait on the listener's word, as a receive does. A
+    datagram socket is a
     record file over the same table. With minor 2 or higher
     DG_SEND and DG_RECV use a fresh transfer id per attempt, from
     an atomic counter assumed not to wrap. DG_ABORT is a best-effort

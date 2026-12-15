@@ -5,8 +5,9 @@ Version 1.0, for the first cut: AF_INET stream sockets as a client
 (socket, connect, send, recv, SO_ERROR, shutdown, close). Version
 1.1 (n2c) adds datagram sockets and names (section 9). Version 1.2
 adds TCP servers (section 4) and full IPv4 UDP payloads (section 10).
-Daemon version 1.3 adds options and stream peek (section 11). The numbers
-and structures are files/netsock.h, which includes <stdint.h> alone;
+Daemon version 1.3 adds options and stream peek (section 11). The
+numbers and structures are files/netsock.h, which includes <stdint.h>
+alone;
 this file says what each message means, what the daemon must do and
 what the kernel does with what it is given. The kernel holds no
 protocol: it forwards calls and keeps, per socket, one word of
@@ -235,9 +236,9 @@ directions shut the mask includes HUP. Listener behavior is above.
 The kernel keeps one word per socket: a sequence number and a mask
 of NETSOCK_EV_IN, _OUT, _ERR, _HUP and _RDHUP (Linux's poll bits).
 It starts as sequence 0, mask 0. NOTIFY_READY, the initial ACCEPT
-mask and the connection's end update it. poll, select and epoll on a socket
-read the word and never ask the daemon; every blocking call sleeps
-on it. So the daemon's part is to keep it true.
+mask and the connection's end update it. poll, select and epoll on a
+socket read the word and never ask the daemon; every blocking call
+sleeps on it. So the daemon's part is to keep it true.
 
 For a stream client (including an accepted child as connected),
 the mask is

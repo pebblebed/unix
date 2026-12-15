@@ -21,9 +21,9 @@
  * Version 1.1 (PLAN.md, n2c) adds datagram sockets and names: SOCKET
  * of SOCK_DGRAM, BIND, SENDTO, RECVFROM, GETSOCKNAME, GETPEERNAME and
  * SETSOCKOPT, and GETSOCKOPT of SO_REUSEADDR and SO_BROADCAST. No
- * message of 1.0 changed. Version 1.2 adds TCP servers and multipart UDP transfers
- * without changing any earlier message. Version 1.3 adds options
- * and stream PEEK in the existing fields. */
+ * message of 1.0 changed. Version 1.2 adds TCP servers and multipart
+ * UDP transfers without changing any earlier message. Version 1.3
+ * adds options and stream PEEK in the existing fields. */
 #pragma once
 #include <stdint.h>
 

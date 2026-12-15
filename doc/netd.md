@@ -232,9 +232,10 @@ and every policy decision. The C client library of n1a's Q1, which
 this section used to describe, is not needed.
 
 netsock.go, the server (version 1.3 of the wire: AF_INET stream sockets
-as client or server, and from n2c datagram sockets, bind, the names and the
-options SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE). One goroutine
-reads the device a request at a time and answers each at once: INIT with
+as client or server, and from n2c datagram sockets, bind, the names and
+the options SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE). One
+goroutine reads the device a request at a time and answers each at
+once: INIT with
 NOTIFY_INIT; SOCKET, CONNECT, GETSOCKOPT, SEND, RECV and
 SHUTDOWN on gVisor's tcpip.Endpoint, whose calls never block (a connect
 answers -EINPROGRESS, a recv or send that cannot proceed -EAGAIN); from
@@ -243,8 +244,8 @@ datagram socket being a UDP endpoint. Version 1.2 adds DG_SEND,
 DG_RECV and DG_ABORT (doc/netsock.md section 10). netd keeps partial
 datagrams by transfer id under the socket lock and makes one endpoint
 call per datagram. CLOSE and DG_ABORT require no reply and ignore
-unknown ids. Opcodes above 19 get -ENOSYS. Other requests for an unknown id get -EBADF.
-A socket's endpoint is made at its
+unknown ids. Opcodes above 19 get -ENOSYS. Other requests for an
+unknown id get -EBADF. A socket's endpoint is made at its
 first bind, listen, connect or sendto, on the stack the
 rule below picks, with the options set so far. A datagram
 socket's readiness is live from SOCKET: OUT before it has an endpoint,
@@ -272,8 +273,9 @@ socket; a goroutine takes the queue and, per socket under its lock,
 computes the mask (doc/netsock.md, 5). A connecting stream has
 mask zero. A connected stream takes gVisor's readiness with ERR
 shown only while an error is pending. When the mask changes, netd
-draws the next sequence number and writes NOTIFY_READY. An answer that changes the
-mask writes it the same way before the reply. Writes the kernel
+draws the next sequence number and writes NOTIFY_READY. An answer
+that changes the mask writes it the same way before the reply. Writes
+the kernel
 answers ENOENT (a socket closed, a caller killed) are dropped.
 
 Which network (route.go, chooseNetwork). SO_BINDTODEVICE selects a
@@ -424,6 +426,7 @@ up lo on Linux. From the repository root after make, run
     user/go/netd/build.sh
     awk '$1 == "file" && $2 ~ /^bin\/t_/ && $2 != "bin/t_netsock" {next}
          $1 == "link" && $3 ~ /^bin\/t_/ {next}
-         {print}' user/initramfs.manifest user/t_udp.manifest > build/tcp.manifest
+         {print}' user/initramfs.manifest user/t_udp.manifest \
+        > build/tcp.manifest
     python3 -I tools/mkinitrd.py build/tcp.manifest build/tcp.cpio
     INITRD=build/tcp.cpio test/diff/run.sh build/kernel.bin t_netsock

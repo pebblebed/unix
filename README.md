@@ -2377,7 +2377,8 @@ Map of the source tree:
                          (the descriptor, the requests on a connection
                          of fuse.c's, socket and connect; from n2c
                          datagram sockets, bind, the names and the
-                         options) trusted; netsock.h, the wire (1.2);
+                         options; from PEB-1065 listen and accept)
+                         trusted; netsock.h, the wire (1.2);
                          sock_sim.py, the program on executions with
                          four mutants
       tmpfs_dir.lean     a tmpfs directory (PLAN.md, w2b and w2d): a
@@ -2556,6 +2557,11 @@ Map of the source tree:
       pipe2_tso.lean     the same under x86-TSO
       pipe2_bound.lean   a holder gives the pipe's lock up within
                          PIPE_MAX of its own steps
+      pipe2_c.lean       the same theorems of the program with a
+                         lock's bodies inlined at every call, for
+                         any lock that passes the contract's checks
+                         (PEB-1053); pipe2_c_tso.lean: the carry
+                         under x86-TSO
    doc/                  net-survey.md: what a user-space Go network
                          stack (Nebula over gVisor's netstack) needs of
                          this kernel, measured on the reference kernel

@@ -510,11 +510,12 @@ struct vnode *vfs_root(void)
 /* --- Path resolution ------------------------------------------------ */
 
 /* The walk itself is files/vnode.c's, generated from files/vnode.lean
- * with every reference it takes and drops: vfs_step, one component
- * down from a directory with mounts crossed (".." at a mount's root
- * goes to the covered vnode's parent; a vnode a mount covers is
- * replaced by that mount's root), and vfs_walk, a path from a vnode
- * to a vnode, following symbolic links (vfs_walk_run, its loop).
+ * with every reference it takes and drops: vfs_walk_step, one
+ * component down from a directory with mounts crossed (".." at a
+ * mount's root goes to the covered vnode's parent; a vnode a mount
+ * covers is replaced by that mount's root; vfs_step is vfs_path_of's,
+ * the same but for the crossing down), and vfs_walk, a path from a
+ * vnode to a vnode, following symbolic links (vfs_walk_run, its loop).
  * What they read of the path's text is files/path.c's, generated
  * from files/path.lean (files/vnode_prims.h); the frames of the
  * links being followed are below. */
@@ -536,7 +537,7 @@ bool walk_last(const struct walk_frames *wf, bool want_last)
 
 uint64_t walk_link(struct walk_frames *wf, const struct path_walk *ws, struct vnode *w, uint64_t wk, bool follow)
 {
-    /* vfs_step has crossed any covering mount and holds w. Clear
+    /* vfs_walk_step has crossed any covering mount and holds w. Clear
      * before the next component, even if that lookup will fail. */
     struct mount *m = w->mnt;
     if (!wf->umount && m != NULL && __atomic_load_n(&m->expire, __ATOMIC_ACQUIRE))
