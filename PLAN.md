@@ -264,10 +264,9 @@ memory up to the cap.
   tick/IPI, TSO, and doc restatements (`L1`–`L4`) all landed.
   Those two figures are of the loop alone. The kernel lends
   since the lending switch (`f9e9edf`): a masked pass can
-  wait behind a lender's requeue. The kernel's figures, of
-  the loop with a lender for every CPU, are committed
-  (`[PEB-1165]`, 2026-12-14, `d3dcadb7`): the pass 20,264 and
-  `INTR_OFF_MAX` 21,786 at 4 CPUs, a two-fold count (see
+  wait behind a lender's requeue. PEB-1165 counted 21,786
+  at four CPUs. PEB-1128 now gives 138,964 including the
+  default burst. The repriced pass costs 58,254 (see
   below). The lists stay well formed with a lender and the
   loop together (`[PEB-1171]`, `c575159`).
 - **The lock-order checker made constant-time (`[PEB-1129]`)**: a
@@ -637,12 +636,10 @@ memory up to the cap.
   THE NUMBERS ARE COMMITTED (2026-12-14, `d3dcadb7`, on the
   owner's word, the two-fold count taken as it is): at
   n = 4, m = 4 the checked pass 9,616 to 20,264 and
-  INTR_OFF_MAX 11,138 to 21,786 model steps; the lend
-  stretch is in INTR_OFF_MAX as a stretch with no pass,
-  a read bracket of 26 (its line in
-  `arch/x86_64/INVARIANTS.md`) and the lender's call with
-  its admission at ADMISSION_MAX (a lender may hold two
-  sleep-queue locks), 1,126, far below the pass's term.
+  INTR_OFF_MAX 11,138 to 21,786 model steps. PEB-1128
+  supersedes these latency figures. The default burst now
+  dominates both builds at 138,964. The lender's stretch
+  costs 2,689 including its compiled bracket of 34.
   The kernel's instance is `whole4_jh.lean`: the
   checker's steps witnessed at a lender's steps as at a
   CPU's, which the four theorems above did not have. The
@@ -895,9 +892,12 @@ Linear and `doc/plan-board.html`):
    exercised: TCG, KVM/AMD, KVM/Intel. The console lock's hold has
    no bound (`CONSOLE_MAX`); the serial port is still a guest exit
    a byte.
-3. **Audit hand-counted `INTR_OFF_MAX` terms (`[PEB-1128]`)**:
-   return-to-ring-3 was off by 3x (40 -> 122); re-derive the remaining
-   5–6 hand-counted terms.
+3. **Audit `INTR_OFF_MAX` terms (`[PEB-1128]`) — DONE**.
+   tools/intrcheck.py finds CFG back edges, follows callees and
+   reports slack against Lean upper bounds with compiler headroom.
+   The default burst arms 64 callouts under one mask. The
+   longest chain through a pass costs 61,341 at four CPUs,
+   including home enqueue statistics outside the queue lock.
 4. **The lock-order checker's 16-class cap (`[PEB-1118]`) — DONE**:
    the checker itself is constant-time (`[PEB-1129]`, done) and its
    mask is checked against `concurrency/LOCKORDER` (`[PEB-1147]`,

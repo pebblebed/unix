@@ -10,7 +10,8 @@ Calls inline their bodies. These words describe the successful C paths
 in lockorder.c and corelock_prims.h. A short-circuited range test may
 use fewer steps than lookupStart. Reading these words against C is the
 same trusted source-to-model correspondence as for the other masked ends.
-No instruction timing or compiler optimization enters this count.
+These are source-model theorems. The latency chain uses the larger
+compiled charges below. No instruction timing enters either count.
 -/
 set_option warningAsError true
 namespace Concurrency.LockOrder
@@ -104,9 +105,8 @@ def admissionCostLent (tests : Nat) (leaves : List Bool) : Nat :=
 admission of a run-queue-class lock over at most RQ_UNDER_LENT held
 locks, its first test the lender's longer one, costs no more than
 ADMISSION_MAX, which counts an order-check trip for every entry of a
-full record. So the checker's masked stretch at an acquire, the term
-INTR_OFF_MAX has for it, is not lengthened by a lender's second
-lock. -/
+full record. This is the source-model witness. The compiled
+admission for a lender uses LENT_ADM below. -/
 theorem admission_lent_le {rqOff pinOff off tests depth} {leaves : List Bool}
     (lookup : QueueLookup rqOff pinOff off tests) (h : DepthReach depth)
     (check : Forward depth 0 leaves.length) (gate : depth ≤ RQ_UNDER_LENT) :
@@ -304,9 +304,8 @@ theorem check_masked_is : checkMasked CORE_DEPTH = 206 := by decide
 `__wrap_intr_dispatch` counts the entry on the thread it interrupts
 before the call and uncounts it after; `__wrap_user_return_prepare`
 tests the thread's set of classes after the call. Both run masked,
-inside the gate, and the counts by reading of the functions they wrap
-(arch/x86_64/hal/intr_off_max.lean, DISPATCH_MAX and USER_RETURN_MAX)
-have none of this. -/
+inside the gate. The compiled DISPATCH_MAX and USER_RETURN_MAX omit
+the wrappers, which have their own compiled charges below. -/
 
 /-- `__wrap_intr_dispatch` to its call of the real dispatch. -/
 def dispatchWrapIn : List String :=
@@ -319,5 +318,48 @@ def userReturnWrap : List String := threadSelf ++ ["test no thread", "load lock_
 theorem entry_wraps_are :
     dispatchWrapIn.length = 10 ∧ dispatchWrapBack.length = 3 ∧ userReturnWrap.length = 10 := by
   decide
+
+/-! ## Compiled charges for interrupt latency (PEB-1128)
+
+tools/intrcheck.py checks linked returning paths against these upper bounds,
+including nested flag helpers, call/return instructions and tail jumps.
+The model above supplies trip limits and the placement of charges.
+The checker allows even infeasible class lookup branches, including
+slot_arena_owns_lock, with 1, 2 or 4 back edges per held scan
+plus a final test. The budgets include compiler headroom.
+Admission includes the real acquire through a successful poll and return.
+Record includes the successful spin exit and release of the extra
+preemption reference.
+Newest drop includes the real release with schedule charged separately.
+Serve includes the real serve. Thus some model steps are paid twice.
+
+The standalone masks use the full record (16 probes, 15 copies,
+conservatively allowing 16 back edges in each loop).
+The entry charges include inlined thread_self and both flag helpers.
+DISPATCH_IN also covers the no-thread tail jump. -/
+def RQ_ADM : Nat := 384
+def LENT_ADM : Nat := 416
+def CALLOUT_ADM : Nat := 480
+def RECORD_MAX : Nat := 80
+def NEWEST_DROP : Nat := 128
+def SERVE_MAX : Nat := 56
+def CHECK_MASK : Nat := 560
+def DROP_MASK : Nat := 384
+def RECORD_MASK : Nat := 24
+def DISPATCH_IN : Nat := 42
+def DISPATCH_BACK : Nat := 7
+def RETURN_WRAP : Nat := 44
+
+def COMPILED_MASK : Nat := max CHECK_MASK (max DROP_MASK RECORD_MASK)
+
+/-- The source-model charges fit in the corresponding ELF budgets. -/
+theorem compiled_covers_model :
+    ADMISSION_RQ ≤ RQ_ADM ∧ ADMISSION_MAX ≤ LENT_ADM ∧
+    ADMISSION_CALLOUT ≤ CALLOUT_ADM ∧ recordPath.length ≤ RECORD_MAX ∧
+    QUEUE_DROP_MAX ≤ NEWEST_DROP ∧ servePath.length ≤ SERVE_MAX ∧
+    checkMasked CORE_DEPTH ≤ CHECK_MASK ∧ DROP_MAX ≤ DROP_MASK ∧
+    recordMasked ≤ RECORD_MASK ∧ WRAPPER_MASKED_MAX ≤ COMPILED_MASK ∧
+    dispatchWrapIn.length ≤ DISPATCH_IN ∧ dispatchWrapBack.length ≤ DISPATCH_BACK ∧
+    userReturnWrap.length ≤ RETURN_WRAP := by decide
 
 end Concurrency.LockOrder
