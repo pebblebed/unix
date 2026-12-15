@@ -16,6 +16,8 @@
 #include "files/vfs.h"
 #include "files/fuse_fs.h"
 
+_Static_assert(FUSE_NODES_MAX == 1024, "fuse_node.lean: NT");
+
 struct vnode * fnode_get(struct fuse_nodes *t, uint64_t nodeid, struct vnode *nv);
 struct vnode * fnode_evict(struct fuse_nodes *t, struct fuse_evicted *o);
 
@@ -32,26 +34,26 @@ struct vnode * fnode_get(struct fuse_nodes *t, uint64_t nodeid, struct vnode *nv
     hit = FUSE_NODES_MAX;
     fr = FUSE_NODES_MAX;
     while (i < FUSE_NODES_MAX) {
-        k = __atomic_load_n(&t->nid[i], __ATOMIC_ACQUIRE);
+        k = __atomic_load_n(&fnode_slot(t, i)->nid, __ATOMIC_ACQUIRE);
         if (k == nodeid) {
             hit = i;
         }
-        q = __atomic_load_n(&t->nvn[i], __ATOMIC_ACQUIRE);
+        q = __atomic_load_n(&fnode_slot(t, i)->nvn, __ATOMIC_ACQUIRE);
         if (q == NULL) {
             fr = i;
         }
         i = i + 1;
     }
     if (hit != FUSE_NODES_MAX) {
-        r = __atomic_load_n(&t->nvn[hit], __ATOMIC_ACQUIRE);
+        r = __atomic_load_n(&fnode_slot(t, hit)->nvn, __ATOMIC_ACQUIRE);
         vnode_get(r);
-        (void)__atomic_fetch_add(&t->cnt[hit], 1, __ATOMIC_ACQ_REL);
+        (void)__atomic_fetch_add(&fnode_slot(t, hit)->cnt, 1, __ATOMIC_ACQ_REL);
     } else {
         if (fr != FUSE_NODES_MAX) {
             vnode_get(nv);
-            (void)__atomic_exchange_n(&t->nvn[fr], nv, __ATOMIC_ACQ_REL);
-            (void)__atomic_exchange_n(&t->cnt[fr], 1, __ATOMIC_ACQ_REL);
-            (void)__atomic_exchange_n(&t->nid[fr], nodeid, __ATOMIC_ACQ_REL);
+            (void)__atomic_exchange_n(&fnode_slot(t, fr)->nvn, nv, __ATOMIC_ACQ_REL);
+            (void)__atomic_exchange_n(&fnode_slot(t, fr)->cnt, 1, __ATOMIC_ACQ_REL);
+            (void)__atomic_exchange_n(&fnode_slot(t, fr)->nid, nodeid, __ATOMIC_ACQ_REL);
             r = nv;
         } else {
             r = NULL;
@@ -76,13 +78,13 @@ struct vnode * fnode_evict(struct fuse_nodes *t, struct fuse_evicted *o)
     ec = 0;
     while (i < FUSE_NODES_MAX) {
         if (r == NULL) {
-            x = __atomic_load_n(&t->nvn[i], __ATOMIC_ACQUIRE);
+            x = __atomic_load_n(&fnode_slot(t, i)->nvn, __ATOMIC_ACQUIRE);
             if (x != NULL) {
                 rc = __atomic_load_n(&x->refs, __ATOMIC_ACQUIRE);
                 if (rc == 1) {
-                    en = __atomic_exchange_n(&t->nid[i], 0, __ATOMIC_ACQ_REL);
-                    ec = __atomic_exchange_n(&t->cnt[i], 0, __ATOMIC_ACQ_REL);
-                    (void)__atomic_exchange_n(&t->nvn[i], NULL, __ATOMIC_ACQ_REL);
+                    en = __atomic_exchange_n(&fnode_slot(t, i)->nid, 0, __ATOMIC_ACQ_REL);
+                    ec = __atomic_exchange_n(&fnode_slot(t, i)->cnt, 0, __ATOMIC_ACQ_REL);
+                    (void)__atomic_exchange_n(&fnode_slot(t, i)->nvn, NULL, __ATOMIC_ACQ_REL);
                     r = x;
                 }
             }

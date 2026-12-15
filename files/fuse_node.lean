@@ -77,7 +77,7 @@ open Model Concurrency.Adaptive Concurrency.Adaptive.Spec
 def NV : Nat := 3
 def NN : Nat := 3
 /-- FUSE_NODES_MAX: the slots of a table. -/
-def NT : Nat := 64
+def NT : Nat := 1024
 
 def v (x : String) : Expr := .var x
 def NONE : Expr := .sym "NULL" 0
@@ -304,9 +304,9 @@ theorem prog_eq : prog =
       .jmp 68,   -- 67
       .jmp 63,   -- 68
       .assign "i" (.lit 0),   -- 69
-      .assign "hit" (.sym "FUSE_NODES_MAX" 64),   -- 70
-      .assign "fr" (.sym "FUSE_NODES_MAX" 64),   -- 71
-      .br (.lt (.var "i") (.sym "FUSE_NODES_MAX" 64)) 83,   -- 72
+      .assign "hit" (.sym "FUSE_NODES_MAX" NT),   -- 70
+      .assign "fr" (.sym "FUSE_NODES_MAX" NT),   -- 71
+      .br (.lt (.var "i") (.sym "FUSE_NODES_MAX" NT)) 83,   -- 72
       .load "k" (Ref.at "nid" (.var "i")),   -- 73
       .br (.eq (.var "k") (.var "nodeid")) 77,   -- 74
       .assign "hit" (.var "i"),   -- 75
@@ -317,13 +317,13 @@ theorem prog_eq : prog =
       .jmp 81,   -- 80
       .assign "i" (.add (.var "i") (.lit 1)),   -- 81
       .jmp 72,   -- 82
-      .br (.ne (.var "hit") (.sym "FUSE_NODES_MAX" 64)) 89,   -- 83
+      .br (.ne (.var "hit") (.sym "FUSE_NODES_MAX" NT)) 89,   -- 83
       .load "r" (Ref.at "nvn" (.var "hit")),   -- 84
       .fetchAdd "_" (Ref.at "vcnt" (.var "r")) (.lit 1),   -- 85
       .fetchAdd "_" (Ref.at "cnt" (.var "hit")) (.lit 1),   -- 86
       .fetchAdd "_" (Ref.at "owed" (.var "nodeid")) (.lit 1),   -- 87
       .jmp 98,   -- 88
-      .br (.ne (.var "fr") (.sym "FUSE_NODES_MAX" 64)) 97,   -- 89
+      .br (.ne (.var "fr") (.sym "FUSE_NODES_MAX" NT)) 97,   -- 89
       .fetchAdd "_" (Ref.at "vcnt" (.var "nv")) (.lit 1),   -- 90
       .xchg "_" (Ref.at "nvn" (.var "fr")) (.var "nv"),   -- 91
       .xchg "_" (Ref.at "cnt" (.var "fr")) (.lit 1),   -- 92
@@ -354,7 +354,7 @@ theorem prog_eq : prog =
       .assign "r" (.sym "NULL" 0),   -- 117
       .assign "en" (.lit 0),   -- 118
       .assign "ec" (.lit 0),   -- 119
-      .br (.lt (.var "i") (.sym "FUSE_NODES_MAX" 64)) 136,   -- 120
+      .br (.lt (.var "i") (.sym "FUSE_NODES_MAX" NT)) 136,   -- 120
       .br (.eq (.var "r") (.sym "NULL" 0)) 134,   -- 121
       .load "x" (Ref.at "nvn" (.var "i")),   -- 122
       .br (.ne (.var "x") (.sym "NULL" 0)) 133,   -- 123

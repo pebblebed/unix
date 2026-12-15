@@ -65,23 +65,23 @@ theorem node_mutex (h0 : Inv s0) (hr : Reach prog s0 s) (c c' : Fin n)
 theorem table (h0 : Inv s0) (hr : Reach prog s0 s) : Tab s.g := (Inv_reach' h0 hr).tab
 
 /-- A node id is in at most one slot. -/
-theorem nodeid_once (h0 : Inv s0) (hr : Reach prog s0 s) (i j : Nat) (hi : i < 64) (hj : j < 64)
+theorem nodeid_once (h0 : Inv s0) (hr : Reach prog s0 s) (i j : Nat) (hi : i < NT) (hj : j < NT)
     (e : s.g "nid" i = s.g "nid" j) (hz : s.g "nid" i ≠ 0) : i = j := by
   apply Classical.byContradiction
   intro hne
   exact (table h0 hr).nuq i j hi hj hne hz e
 
 /-- A vnode is in at most one slot. -/
-theorem vnode_once (h0 : Inv s0) (hr : Reach prog s0 s) (i j : Nat) (hi : i < 64) (hj : j < 64)
+theorem vnode_once (h0 : Inv s0) (hr : Reach prog s0 s) (i j : Nat) (hi : i < NT) (hj : j < NT)
     (e : s.g "nvn" i = s.g "nvn" j) (hz : s.g "nvn" i ≠ 0) : i = j :=
   (table h0 hr).vuq i j hi hj e hz
 
 theorem vnode_count (h0 : Inv s0) (hr : Reach prog s0 s) (x : Nat) (hx : 1 ≤ x) :
-    s.g "vcnt" x = s.g "ext" x + countBelow s.g "nvn" x 64 + cpuSum s.cpu (fun c => (heldV c).count x) :=
+    s.g "vcnt" x = s.g "ext" x + countBelow s.g "nvn" x NT + cpuSum s.cpu (fun c => (heldV c).count x) :=
   (Inv_reach' h0 hr).eq x hx
 
 /-- A vnode a slot names is not freed. -/
-theorem table_live (h0 : Inv s0) (hr : Reach prog s0 s) (i : Nat) (hi : i < 64) (hx : s.g "nvn" i ≠ 0) :
+theorem table_live (h0 : Inv s0) (hr : Reach prog s0 s) (i : Nat) (hi : i < NT) (hx : s.g "nvn" i ≠ 0) :
     1 ≤ s.g "vcnt" (s.g "nvn" i) :=
   (Inv_reach' h0 hr).tab_pos (Nat.pos_of_ne_zero hx) hi rfl
 
@@ -105,7 +105,7 @@ theorem get_live (h0 : Inv s0) (hr : Reach prog s0 s) (k : Fin n) :
 
 /-- While no CPU owns the lock, every slot's count is what is owed
 for its node id, and a slot with a vnode has a node id. -/
-theorem count_owed (h0 : Inv s0) (hr : Reach prog s0 s) (hf : s.g "owner" 0 = 0) (i : Nat) (hi : i < 64) :
+theorem count_owed (h0 : Inv s0) (hr : Reach prog s0 s) (hf : s.g "owner" 0 = 0) (i : Nat) (hi : i < NT) :
     (s.g "nid" i ≠ 0 → s.g "cnt" i = s.g "owed" (s.g "nid" i)) ∧ (s.g "nvn" i ≠ 0 → s.g "nid" i ≠ 0) :=
   (Inv_reach' h0 hr).cons hf i hi
 
@@ -126,14 +126,14 @@ theorem evict_idle (h0 : Inv s0) (hr : Reach prog s0 s) (k : Fin n) (hp : (s.cpu
   have hz := (h.cpu k).xnz2 (by omega)
   have hi := (h.cpu k).ie (by omega)
   have e1 := h.eq _ (Nat.pos_of_ne_zero hz)
-  have e2 := countBelow_pos s.g "nvn" _ 64 _ hi hx
+  have e2 := countBelow_pos s.g "nvn" _ NT _ hi hx
   refine ⟨by omega, fun c => ?_⟩
   have e3 := cpuSum_ge s.cpu (fun c' => (heldV c').count ((s.cpu k).l "x")) c
   omega
 
 /-- The vnode `fnode_get` puts in is in no slot before. -/
 theorem insert_new (h0 : Inv s0) (hr : Reach prog s0 s) (k : Fin n) (hp : (s.cpu k).pc = 91) (j : Nat)
-    (hj : j < 64) : s.g "nvn" j ≠ (s.cpu k).l "nv" :=
+    (hj : j < NT) : s.g "nvn" j ≠ (s.cpu k).l "nv" :=
   (Inv_reach' h0 hr).fresh2_out k hp hj
 
 /-! ## Under x86-TSO -/

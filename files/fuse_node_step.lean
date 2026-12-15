@@ -272,7 +272,7 @@ theorem step_80 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 80 ≤ (s.c
         · simp [Store.set_def, ei, hnz]
         · simpa [Store.set_def, ei] using h.tab.nv i hi
     · intro x hx
-      have hcb := countBelow_set s.g "nvn" x ((s.cpu k).l "fr") ((s.cpu k).l "nv") 64 hfb
+      have hcb := countBelow_set s.g "nvn" x ((s.cpu k).l "fr") ((s.cpu k).l "nv") NT hfb
       rw [hfr] at hcb
       have hx0 : ¬ (0 = x) := by omega
       simp only [hx0, ite_false, Nat.add_zero] at hcb
@@ -285,13 +285,13 @@ theorem step_80 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 80 ≤ (s.c
       exact (c_cons j hj (by omega)).other (Or.inl rfl) hjf
   · mtw hp "owed"      -- 93
       intro j hj hjf
-      exact (c_cons j hj hjf).owed_other (c_miss c_h64 j hj)
+      exact (c_cons j hj hjf).owed_other (c_miss c_hmiss j hj)
   · step_simp hp prog_eq      -- 94
     have hfb := (h.cpu k).frb (by omega)
     have hn := (h.cpu k).nid0 (by omega)
     have hnz := (h.cpu k).nvnz (by omega)
     have hdz := (h.cpu k).ndz (by omega)
-    have hms := (h.cpu k).miss (by omega) ((h.cpu k).h64 (by omega))
+    have hms := (h.cpu k).miss (by omega) ((h.cpu k).hmiss (by omega))
     refine Inv.tabw h k _ "nid" _ _ (by simp) rfl (by simp [heldP, hp]) ?_ ?_ ?_
     · (ecl hp) <;>
         (intro j hj _
@@ -417,7 +417,7 @@ theorem step_120 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 120 ≤ (s
         · subst ea; intro hc; exact absurd hn0 (by simpa [Store.set_def] using hc)
         · simpa [Store.set_def, ea] using h.tab.nv a ha
     · intro x hx
-      have hcb := countBelow_set s.g "nvn" x ((s.cpu k).l "i") 0 64 hie
+      have hcb := countBelow_set s.g "nvn" x ((s.cpu k).l "i") 0 NT hie
       rw [hxi] at hcb
       have hx0 : ¬ (0 = x) := by omega
       simp only [hx0, ite_false, Nat.add_zero] at hcb

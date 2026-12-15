@@ -12,7 +12,7 @@ adaptive lock's calls as their text, a call's body never printed
 (the proofs are of the lock's specification,
 concurrency/adaptive_spec.lean, and so are the bodies passed here:
 this module imports nothing of the real lock), not its `test`. A vnode is a number in the model and `struct vnode *` in the
-C; a slot's words are `t->nid[i]`, `t->nvn[i]` and `t->cnt[i]`, a
+C; a slot is reached by `fnode_slot(t, i)`, a
 vnode's count `x->refs`; `owed` is a ghost and has no C. Every word
 is loaded by an atomic load and written by an exchange or an
 increment. -/
@@ -26,7 +26,7 @@ def ctx : Ctx where
     if g = "vcnt" then s!"{i}->refs"
     else if g = "o_nodeid" then s!"{i}->nodeid"
     else if g = "o_count" then s!"{i}->count"
-    else s!"t->{g}[{i}]"
+    else s!"fnode_slot(t, {i})->{g}"
   prim    := fun p => p
   localType := fun x =>
     if x = "r" ∨ x = "nv" ∨ x = "x" ∨ x = "q" then "struct vnode *"
@@ -50,7 +50,7 @@ def evictFn : Fn :=
     retType := "struct vnode *", retVal := some (.var "r") }
 
 def header : String :=
-"/* Copyright 2026 Pebblebed Management Company, LLC.
+s!"/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from files/fuse_node.lean by `lake build fuse_node_gen`.
  * Do not edit. The Lean files hold a FUSE mount's node table: a
  * LOOKUP answer's vnode found or put in, and a vnode nothing holds
@@ -67,6 +67,8 @@ def header : String :=
 #include <stdint.h>
 #include \"files/vfs.h\"
 #include \"files/fuse_fs.h\"
+
+_Static_assert(FUSE_NODES_MAX == {NT}, \"fuse_node.lean: NT\");
 "
 
 end Files.FuseNode

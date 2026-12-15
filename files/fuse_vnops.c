@@ -49,7 +49,6 @@ extern uint64_t fuse_fatal(void);       /* files/fuse_glue.c: the calling thread
 _Static_assert(FUSE_DIR_BUF <= KMALLOC_MAX && FUSE_DIR_BUF <= FUSE_IO_MAX, "a READDIR's reply fits its buffer");
 _Static_assert(SYS_WRITE_MAX <= FUSE_IO_MAX, "a chunk's READ is within the connection's largest reply");
 _Static_assert(NAME_MAX + 1 <= FUSE_ARG_MAX, "a LOOKUP's name fits a request");
-_Static_assert(sizeof(struct fuse_nodes) <= KMALLOC_MAX, "the node table is one allocation");
 
 /* --- Requests -------------------------------------------------------- */
 
@@ -80,25 +79,30 @@ static void forget(struct fusefs *fs, uint64_t nodeid, uint64_t count)
 
 /* --- The instance's vnodes, counted (the table is files/fuse_node.c's) */
 
-/* The references to `n` its children in the table hold. Under the
- * table's lock. */
-static uint64_t kids(struct fuse_nodes *t, struct fuse_node *n)
-{
-    uint64_t k = 0;
-    for (uint64_t i = 0; i < FUSE_NODES_MAX; i++)
-        if (t->nvn[i] != NULL && fuse_node_of(t->nvn[i])->parent == n)
-            k++;
-    return k;
-}
-
+/* Count child references in linear time. Every parent is either
+ * the root or pinned in this table by its child. The lock excludes
+ * eviction and parent changes throughout all three passes. */
 uint64_t fusefs_held(struct fusefs *fs, uint64_t root_extra)
 {
     struct fuse_nodes *t = fs->nodes;
     adaptive_acquire(&t->lock);
-    uint64_t held = __atomic_load_n(&fs->root.v.refs, __ATOMIC_ACQUIRE) != root_extra + kids(t, &fs->root);
-    for (uint64_t i = 0; i < FUSE_NODES_MAX && !held; i++)
-        if (t->nvn[i] != NULL)
-            held = __atomic_load_n(&t->nvn[i]->refs, __ATOMIC_ACQUIRE) != 1 + kids(t, fuse_node_of(t->nvn[i]));
+    fs->root.children = 0;
+    for (uint64_t i = 0; i < FUSE_NODES_MAX; i++) {
+        struct vnode *v = fnode_slot(t, i)->nvn;
+        if (v != NULL)
+            fuse_node_of(v)->children = 0;
+    }
+    for (uint64_t i = 0; i < FUSE_NODES_MAX; i++) {
+        struct vnode *v = fnode_slot(t, i)->nvn;
+        if (v != NULL)
+            fuse_node_of(v)->parent->children++;
+    }
+    uint64_t held = __atomic_load_n(&fs->root.v.refs, __ATOMIC_ACQUIRE) != root_extra + fs->root.children;
+    for (uint64_t i = 0; i < FUSE_NODES_MAX && !held; i++) {
+        struct vnode *v = fnode_slot(t, i)->nvn;
+        if (v != NULL)
+            held = __atomic_load_n(&v->refs, __ATOMIC_ACQUIRE) != 1 + fuse_node_of(v)->children;
+    }
     adaptive_release(&t->lock);
     return held;
 }
@@ -113,8 +117,8 @@ void fusefs_drain(struct fusefs *fs)
         vnode_put(v);                   /* the last: its release frees it and puts its parent */
     }
     for (uint64_t i = 0; i < FUSE_NODES_MAX; i++)
-        if (fs->nodes->nvn[i] != NULL)
-            panic("fusefs: node %lu held at the unmount", fs->nodes->nid[i]);
+        if (fnode_slot(fs->nodes, i)->nvn != NULL)
+            panic("fusefs: node %lu held at the unmount", fnode_slot(fs->nodes, i)->nid);
 }
 
 /* --- Vnodes ---------------------------------------------------------- */
@@ -736,8 +740,8 @@ static uint64_t ff_read(struct file *f, void *buf, uint64_t n)
 {
     struct ffile *h = f->priv;
     struct fuse_node *nd = fuse_node_of(f->v);
-    if (n > FUSE_IO_MAX)
-        n = FUSE_IO_MAX;
+    if (n > nd->fs->max_read)
+        n = nd->fs->max_read;
     uint64_t *pos = file_pos_word(f);
     uint64_t r = pos == &f->pos ? pos_begin(f, h) : 0;
     if (r != 0)
@@ -938,7 +942,7 @@ static uint64_t ff_page_read(struct vnode *v, struct file *f, uint64_t off,
                                struct frame *dst, struct page_info *info)
 {
     uint8_t *buf = frame_virt(dst);
-    _Static_assert(FUSE_IO_MAX == FRAME_SIZE, "one request per page");
+    _Static_assert(FUSE_IO_MAX >= FRAME_SIZE, "one request per page");
     struct ffile *h = f->priv;
     struct fuse_node *nd = fuse_node_of(v);
     struct fuse_read_in in = { .fh = h->fh, .offset = off, .size = FRAME_SIZE, .flags = OPEN_FLAGS(f) };

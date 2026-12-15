@@ -1,5 +1,5 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
-/* A single regular file served by a child on a fresh mount each
+/* Regular files served by a child on a fresh mount each
  * round. DIRECT_IO keeps Linux's page cache out of the comparison.
  * The daemon reports protocol checks and ENOSYS suppression at exit. */
 #include <errno.h>
@@ -38,17 +38,18 @@ struct init_out {
 };
 enum { LOOKUP = 1, FORGET = 2, GETATTR = 3, OPEN = 14, READ = 15, WRITE = 16, RELEASE = 18,
        FSYNC = 20, FLUSH = 25, INIT = 26, OPENDIR = 27, RELEASEDIR = 29, FSYNCDIR = 30, DESTROY = 38 };
-enum { NORMAL, RDONLY, SHORT, LONG, MORE, PART, ZERO };
+enum { NORMAL, RDONLY, SHORT, LONG, MORE, PART, ZERO, SCALE };
+enum { LIVE = 128, TOTAL = 1040, PAYLOAD = 32768 };
 #define PATH "/mnt/a/f"
 #define HANDLE UINT64_C(0x123456789)
 static int dev, bad, ours;
-static _Alignas(8) char in[16384];
-static char data[12288];
+static _Alignas(8) char in[128 * 1024];
+static char data[PAYLOAD];
 static size_t size;
 
 static long put(uint64_t unique, int error, const void *body, size_t n)
 {
-    static char out[8192];
+    static char out[sizeof(struct out_header) + PAYLOAD];
     struct out_header h = { .len = (uint32_t)(sizeof h + n), .error = error, .unique = unique };
     memcpy(out, &h, sizeof h);
     if (n != 0)
@@ -58,15 +59,30 @@ static long put(uint64_t unique, int error, const void *body, size_t n)
 
 static struct attr attrs(uint64_t node)
 {
-    return (struct attr){ .ino = node, .nlink = 1, .blksize = 4096, .size = node == 1 ? 0 : size,
+    return (struct attr){ .ino = node, .nlink = 1, .blksize = 4096, .size = node == 1 ? 0 : node == 2 ? size : 1,
                           .mode = node == 1 ? S_IFDIR | 0755 : S_IFREG | 0666 };
+}
+
+/* An unknown ticket reaches the reply lookup at the record limit.
+ * One byte beyond it must fail in the gather, before lookup. */
+static int reply_limit(void)
+{
+    struct out_header h = { .len = sizeof h + PAYLOAD, .unique = 1ULL << 50 };
+    struct iovec v[] = { { &h, sizeof h }, { data, sizeof data }, { data, 1 } };
+    if (writev(dev, v, 2) != -1 || errno != ENOENT)
+        return 0;
+    if (put(h.unique, 0, data, sizeof data) != -1 || errno != ENOENT)
+        return 0;
+    h.len++;
+    return writev(dev, v, 3) == -1 && errno == EINVAL;
 }
 
 static void serve(void)
 {
+    int forgotten = 0;
     int syncs = 0, dirs = 0, flushes = 0, wrong = 0;
     for (;;) {
-        long n = read(dev, in, sizeof in);
+        long n = read(dev, in, bad == SCALE ? sizeof in : 8192);
         if (n < 0 && errno == EINTR)
             continue;
         if (n < 0) {
@@ -74,6 +90,8 @@ static void serve(void)
                 _exit(1);
             if (bad == NORMAL && (syncs != 5 || dirs != 2 || flushes != 2))
                 _exit(2);
+            if (bad == SCALE && ours && !forgotten)
+                _exit(4);
             _exit(wrong ? 3 : 0);
         }
         struct in_header *h = (void *)in;
@@ -82,12 +100,14 @@ static void serve(void)
         uint64_t u = h->unique;
         switch (h->opcode) {
         case INIT: {
-            struct init_out o = { .major = 7, .minor = 31, .max_write = 127, .time_gran = 1 };
+            struct init_out o = { .major = 7, .minor = 31, .max_write = bad == SCALE ? 8192 : 127, .time_gran = 1 };
+            if (bad == SCALE && ours && !reply_limit()) wrong = 1;
             put(u, 0, &o, sizeof o);
             break;
         }
         case LOOKUP: {
-            struct entry_out e = { .nodeid = 2, .attr = attrs(2) };
+            uint64_t id = bad == SCALE ? 2 + strtoul(arg, NULL, 10) : 2;
+            struct entry_out e = { .nodeid = id, .attr = attrs(id) };
             put(u, 0, &e, sizeof e);
             break;
         }
@@ -104,6 +124,12 @@ static void serve(void)
         }
         case READ: {
             struct read_in *r = arg;
+            if (bad == SCALE && h->nodeid > 2) {
+                unsigned char byte = h->nodeid;
+                if (r->fh != HANDLE + h->nodeid || r->offset != 0) wrong = 1;
+                put(u, 0, &byte, 1);
+                break;
+            }
             size_t off = r->offset < size ? r->offset : size;
             size_t k = size - off;
             put(u, 0, data + off, k < r->size ? k : r->size);
@@ -115,7 +141,7 @@ static void serve(void)
             uint32_t k = w->size;
             /* Linux can exceed a sub-page max_write. Here even the
              * smaller negotiated limit must hold for each request. */
-            if (len != sizeof *w + k || w->fh != HANDLE + 2 || k > (ours ? 127u : 4096u) ||
+            if (len != sizeof *w + k || w->fh != HANDLE + 2 || k > (bad == SCALE ? 8192u : ours ? 127u : 4096u) ||
                 w->offset > sizeof data || k > sizeof data - w->offset) {
                 wrong = 1;
                 put(u, -EIO, NULL, 0);
@@ -123,7 +149,7 @@ static void serve(void)
             }
             if (bad == PART && k > 2) k = 2;
             if (bad == ZERO) k = 0;
-            if (bad == NORMAL || bad == PART) {
+            if (bad == NORMAL || bad == PART || bad == SCALE) {
                 memcpy(data + w->offset, w + 1, k);
                 if (size < w->offset + k) size = w->offset + k;
             }
@@ -132,7 +158,7 @@ static void serve(void)
             break;
         }
         case FLUSH:
-            if (len != 24 || *(uint64_t *)arg != HANDLE + 2) wrong = 1;
+            if (len != 24 || *(uint64_t *)arg != HANDLE + h->nodeid) wrong = 1;
             put(u, ++flushes == 2 ? -ENOSYS : 0, NULL, 0);
             break;
         case FSYNC:
@@ -155,6 +181,12 @@ static void serve(void)
             put(u, 0, NULL, 0);
             break;
         case FORGET:
+            if (bad == SCALE && ours) {
+                if (h->nodeid < LIVE + 2 || h->nodeid >= TOTAL + 2 ||
+                    len != 8 || *(uint64_t *)arg != 1)
+                    wrong = 1;
+                forgotten++;
+            }
             break;
         default:
             put(u, -ENOSYS, NULL, 0);
@@ -273,6 +305,45 @@ static void exercise(void)
     close(fd);
 }
 
+/* Keep the first LIVE nodes pinned while new lookups force eviction.
+ * Node 2 carries the large transfer, others identify themselves. */
+static void scale(void)
+{
+    static unsigned char src[PAYLOAD], dst[PAYLOAD];
+    int fd[LIVE], opened = 0, checked = 0, closed = 0, looked = 0;
+    char path[48];
+    struct stat st;
+    if (start(SCALE) != 0) {
+        printf("t: scale mount failed\n");
+        return;
+    }
+    for (int i = 0; i < TOTAL; i++) {
+        snprintf(path, sizeof path, "/mnt/a/%d", i);
+        if (i < LIVE) {
+            fd[i] = open(path, O_RDWR);
+            if (fd[i] < 0) break;
+            opened++;
+        } else if (stat(path, &st) != 0 || st.st_ino != (ino_t)i + 2) {
+            break;
+        }
+        looked++;
+    }
+    for (size_t i = 0; i < sizeof src; i++)
+        src[i] = (unsigned char)(i * 13 + i / 256);
+    int large = opened && write(fd[0], src, sizeof src) == sizeof src &&
+                pread(fd[0], dst, sizeof dst, 0) == sizeof dst && !memcmp(src, dst, sizeof dst);
+    for (int i = 0; i < opened; i++) {
+        unsigned char byte;
+        if (fstat(fd[i], &st) == 0 && st.st_ino == (ino_t)i + 2 &&
+            pread(fd[i], &byte, 1, 0) == 1 && byte == (i ? i + 2 : src[0]))
+            checked++;
+    }
+    for (int i = 0; i < opened; i++)
+        closed += close(fd[i]) == 0;
+    printf("t: nodes %d open %d read and stat %d closed %d 32K %d daemon %d\n",
+           looked, opened, checked, closed, large, stop());
+}
+
 int main(void)
 {
     int ko = open("/lib/fuse.ko", O_RDONLY | O_CLOEXEC);
@@ -291,6 +362,7 @@ int main(void)
         printf("t: MS_RDONLY rdwr %ld\n", result(open(PATH, O_RDWR)));
         printf("t: readonly daemon %d\n", stop());
     }
+    scale();
     long before = ours ? free_frames() : 0;
     unsigned long was[19];
     memcpy(was, words, sizeof was);
@@ -306,6 +378,7 @@ int main(void)
         close(fd);
         printf("t: %s reply %ld position %ld daemon %d\n", names[b - SHORT], r, pos, stop());
     }
+    scale();
     long after = ours ? free_frames() : 0;
     /* Outside the thread units, allow the slab variation t_fusebad
      * allows; the d: line names the owner that moved. */

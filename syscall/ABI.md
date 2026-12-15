@@ -595,7 +595,7 @@ bodies):
                        iovecs gathered into one write of their
                        total: at most the device's message size
                        (/dev/net0 NET_FRAME_MAX, 1514, else
-                       EMSGSIZE; /dev/fuse FUSE_REPLY_MAX, 4112,
+                       EMSGSIZE; /dev/fuse FUSE_REPLY_MAX, 32784,
                        else EINVAL; IPv4 UDP 65507 with wire 1.2,
                        else EMSGSIZE), ENOMEM when the frames a
                        message over RECORD_SCRATCH (2048) is
@@ -1086,9 +1086,14 @@ bodies):
                        the daemon, the root's too), an open OPEN or
                        OPENDIR, a read READ, a getdents64 READDIR
                        (the daemon's records passed through, "."
-                       and ".." only if it gives them). WRITE uses
-                       at most 2008 payload bytes and respects a
-                       smaller nonzero max_write. O_APPEND gets EOF
+                       and ".." only if it gives them). Ordinary
+                       reads and writes use SYS_WRITE_MAX (256)
+                       byte chunks. READ respects max_read (4096
+                       through 32768, zero or absent means 32768).
+                       Page faults ask for 4096 bytes. WRITE fits
+                       the 2048-byte argument with its 40-byte
+                       header. A smaller nonzero INIT max_write
+                       splits a chunk further. O_APPEND gets EOF
                        by GETATTR per chunk, including for pwrite64.
                        Concurrent appends can race across opens.
                        Last put sends FLUSH before RELEASE for a
@@ -1116,7 +1121,7 @@ bodies):
                        error, another major, a minor under 23 or
                        not 64 bytes (the reference kernel takes
                        older minors and shorter answers); ENFILE
-                       with FUSE_NODES_MAX (64) vnodes of the mount
+                       with FUSE_NODES_MAX (1024) non-root vnodes
                        held; EROFS for a write open or O_TRUNC on
                        MS_RDONLY; EACCES for an
                        open of a device node and for an exec of a
@@ -1806,14 +1811,12 @@ the call's, an error not in (-512, 0], unique 0, a body with an
 error or longer than the request allows; ENOENT when unique names no
 request waiting (never read, answered already, taken back by a dying
 sender, expecting no reply, or after the abort). A reply is at most
-FUSE_REPLY_MAX, 4112 bytes (a header and FUSE_IO_MAX, one page: the
-most a READ or READDIR asks for), by writev, gathered whole; a longer
-writev is EINVAL with nothing answered (Linux's error for a reply
-longer than its request's; Linux then ends the request with EIO,
-this kernel leaves it awaiting a reply, the header not yet read). By
-write a reply is at most 4096 bytes (PIPE_BUF, the file layer's
-piece); a longer write is EINVAL. A request is at most
-FUSE_REQUEST_MAX, 2088 bytes.
+FUSE_REPLY_MAX, 32784 bytes including the header. Both write and
+writev gather up to this limit. A larger record fails with EINVAL
+and leaves the request awaiting a reply. Within the limit, a body
+larger than requested ends the request with EIO. A request is at
+most FUSE_REQUEST_MAX, 2088 bytes, so the minimum daemon read
+buffer of 8192 bytes still holds every request.
 poll: POLLOUT, and POLLIN with a request queued; POLLERR alone
 before the mount and after the abort. lseek ESPIPE; every ioctl
 ENOTTY (FUSE_DEV_IOC_CLONE among them). The last close aborts the
