@@ -1462,8 +1462,14 @@ includes faults and scheduling and can vary with host load.
     t_bigroexec         32 / 20        32 / 21     4.03 /  5.30
       t_bigro child   5162 / 20      5164 / 20   107.77 /  9.53
 
-Next, design shared pages and truncate revocation for g4 (PEB-1207).
-Clean eviction is g5 (PEB-1208), the VMA COW mark g6 (PEB-1205).
+PEB-1216 specifies g4 in doc/shared-pager-design.md and proves the
+protocol model in proc/rmap_model.lean. Implementation (PEB-1207)
+and clean eviction (g5, PEB-1208) remain open, followed by the VMA
+COW mark (g6, PEB-1205).
+
+Item 19 (Alpine userland) needs coherent shared file mappings and
+cross-process futex wakeups. See Row V2 and the t_mapshared plan
+in doc/shared-pager-design.md.
 
 Milestone summary
 -----------------
