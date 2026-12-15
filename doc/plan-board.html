@@ -176,12 +176,12 @@ code { font-family: var(--mono); font-size: 0.92em }
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-12-14, 21:58 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-12-15, 05:28 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>34</b><span>items built, 9 with open parts</span></div>
     <div class="stat"><b>2</b><span>rows in flight, of 38 open (82 pieces of work)</span></div>
     <div class="stat"><b>1</b><span>question open with the owner</span></div>
-    <div class="stat"><b>33%</b><span>of kernel C lines are emitted from proofs</span></div>
+    <div class="stat"><b>32%</b><span>of kernel C lines are emitted from proofs</span></div>
   </div>
 </header>
 
@@ -531,7 +531,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <li class="card landed"><h4>FUSE writes, directory changes and unmount proper (PEB-1057 to PEB-1059)</h4><p>LANDED 14 December in the main (pull request 19, commit 5ae0d5ef): a FUSE mount is writable. Writes, flush and sync, attribute changes, and making and removing files, directories, hard links and symbolic links all reach the daemon; the reply to a write is read by a proved reader. Three new differential programs (39, 95 and 70 lines) agree with Linux. FOUND AND MENDED the same day: the write program&#x27;s last check, that no frames were lost, failed 13 runs in 16 when run nearly alone; the batch&#x27;s gate had happened to pass it. It was the check, not a leak: ended daemons keep their kernel stacks until the reaper&#x27;s next pass, 200 ms away, and the check waited 20. It now counts what threads hold and passed 24 runs in 24, then the whole test set (commit f0c3dbe5). LEFT: rename on FUSE (the remainder of PEB-1058) and unmount proper (PEB-1059).</p><div class="tags"><span class="kind k-feature">Feature</span><span class="fly">landed</span></div></li>
 </ol></div>
 <div class="row" id="row-X6"><span class="code">X6</span><ol class="chain">
-<li class="card waits"><h4>File-backed memory: mapping a file, and exec that pages in on demand (V2, PEB-1202)</h4><p>Opened by the owner on 14 December and worked by a session of its own. Six pieces: the design; private mappings of a file; exec that maps its program instead of copying it; shared mappings; giving clean pages back under memory pressure; and moving the copy-on-write mark into the mapping record. LANDED 14 December, the first (PEB-1203, pull request 24, commit 6e08f07e): the design page and a proved model of the mapping records and of the page fault, which drops the address-space lock, asks the filesystem for the bytes, then rechecks before it installs. The model is of no kernel code yet and nothing the kernel runs changed. NEXT: private mappings of a file (PEB-1204), then exec on demand (PEB-1206).</p><div class="tags"><span class="kind k-feature">Feature</span><span class="after">after the core</span></div></li>
+<li class="card waits"><h4>File-backed memory: mapping a file, and exec that pages in on demand (V2, PEB-1202)</h4><p>Opened by the owner on 14 December and worked by a session of its own. Six pieces: the design; private mappings of a file; exec that maps its program instead of copying it; shared mappings; giving clean pages back under memory pressure; and moving the copy-on-write mark into the mapping record. LANDED 14 December, the first (PEB-1203, pull request 24, commit 6e08f07e): the design page and a proved model of the mapping records and of the page fault, which drops the address-space lock, asks the filesystem for the bytes, then rechecks before it installs. LANDED 15 December, the second (PEB-1204, pull requests 25 and 27, commit b02f75e4): a program can map a file privately, from the initramfs, tmpfs or a FUSE mount. A page is read from the file at its first touch, a write gets the program its own copy and never reaches the file, and a touch past the end of the file is SIGBUS, as on Linux. The kernel now keeps a sorted list of mapping records per address space in place of the old table of reservations; the list&#x27;s cursor and the fault&#x27;s last decision are emitted from proofs, the walk and the fault around them are trusted C. A copy to or from user memory made under a file&#x27;s lock no longer reads a file page there: the buffer is brought in before the lock, and a miss releases the lock and tries again, twice at most. The design took the seven changes from the review first (pull request 25). A new differential program (t_mmapfile) agrees with Linux. COST, stated in the ABI page: each program&#x27;s file pages are its own and stay until unmapped, until the fourth and fifth pieces. LANDED the same day, beside it: a running program&#x27;s file can no longer be opened for writing or truncated, and a file open for writing cannot be run; both answer ETXTBSY (PEB-1198, pull request 26), which exec on demand needs. NEXT: exec on demand (PEB-1206). Shared mappings and truncation need a design round first.</p><div class="tags"><span class="kind k-feature">Feature</span><span class="after">after the core</span></div></li>
 </ol></div>
 </div></section>
   </div>
@@ -546,21 +546,21 @@ code { font-family: var(--mono); font-size: 0.92em }
       <th scope="col" class="n">Emitted share</th><th scope="col" class="n">Lean</th>
       <th scope="col">Emitted files</th><th scope="col">Largest trusted</th><th scope="col">Row that retires it</th></tr></thead>
     <tbody>
-<tr><th scope="row"><code>arch/x86_64</code></th><td class="n">2,065</td><td class="n">7,050</td><td class="n">23%</td><td class="n">19,808</td><td>entry.S, fpu.c, intr.c, sigframe.c, sigreturn.c, trap.c, uaccess_fixup.c, uaccess_site.S, uaccess_wrap.c</td><td>start.c (the boot exercise), mmu.c, user.c, entry.S</td><td>Hardware facts stay axioms.</td></tr>
-<tr><th scope="row"><code>concurrency</code></th><td class="n">669</td><td class="n">1,200</td><td class="n">36%</td><td class="n">104,800</td><td>corelock.c, gatelock2.c, lend.c, xcall.c</td><td>headers, the lock and cross-call primitives, xcall_handlers.c, lockorder.c (the run-time order check)</td><td>I2: the lock-order checker&#x27;s cost in the bounds. The rest is emitted but for primitives and the handlers.</td></tr>
-<tr><th scope="row"><code>threads</code></th><td class="n">233</td><td class="n">677</td><td class="n">26%</td><td class="n">17,693</td><td>thread.c, thread_alloc.c, thread_life.c</td><td>thread_alloc.c (the cache); exit and the reaper are emitted</td><td>No open row.</td></tr>
+<tr><th scope="row"><code>arch/x86_64</code></th><td class="n">2,121</td><td class="n">7,095</td><td class="n">23%</td><td class="n">19,850</td><td>entry.S, fpu.c, intr.c, sigframe.c, sigreturn.c, trap.c, uaccess_fixup.c, uaccess_site.S, uaccess_wrap.c</td><td>start.c (the boot exercise), mmu.c, user.c, entry.S</td><td>Hardware facts stay axioms.</td></tr>
+<tr><th scope="row"><code>concurrency</code></th><td class="n">669</td><td class="n">1,211</td><td class="n">36%</td><td class="n">104,800</td><td>corelock.c, gatelock2.c, lend.c, xcall.c</td><td>headers, the lock and cross-call primitives, xcall_handlers.c, lockorder.c (the run-time order check)</td><td>I2: the lock-order checker&#x27;s cost in the bounds. The rest is emitted but for primitives and the handlers.</td></tr>
+<tr><th scope="row"><code>threads</code></th><td class="n">233</td><td class="n">679</td><td class="n">26%</td><td class="n">17,693</td><td>thread.c, thread_alloc.c, thread_life.c</td><td>thread_alloc.c (the cache); exit and the reaper are emitted</td><td>No open row.</td></tr>
 <tr><th scope="row"><code>scheduler</code></th><td class="n">698</td><td class="n">1,485</td><td class="n">32%</td><td class="n">98,543</td><td>loop.c, runqueue3.c, sleepq.c, wakelist.c</td><td>sched.c (glue around the loop), pollwait.c</td><td>S1 for the proofs. No row for sched.c.</td></tr>
 <tr><th scope="row"><code>time</code></th><td class="n">410</td><td class="n">291</td><td class="n">58%</td><td class="n">10,913</td><td>callout.c, epoch.c, handoff.c, tick.c</td><td>callout_glue.c and headers; callout.c and tick.c are emitted</td><td>I2 (the timer lock under the checker)</td></tr>
 <tr><th scope="row"><code>memory_management</code></th><td class="n">474</td><td class="n">460</td><td class="n">51%</td><td class="n">13,993</td><td>boot_alloc.c, frame.c, share.c, slab.c</td><td>boot_map.c, the tables, headers; the slab and the boot allocator are emitted</td><td>No open row.</td></tr>
-<tr><th scope="row"><code>vm</code></th><td class="n">547</td><td class="n">1,971</td><td class="n">22%</td><td class="n">28,923</td><td>kva.c, kva_region.c, slot_arena.c, space_switch.c, space_vm.c</td><td>space.c, kstack.c; the region allocator is emitted</td><td>A1 to A3</td></tr>
-<tr><th scope="row"><code>syscall</code></th><td class="n">2,991</td><td class="n">974</td><td class="n">75%</td><td class="n">9,188</td><td>dispatch.c, ucopy.c</td><td>syscall.h, dispatch_prims.h</td><td>No open row.</td></tr>
-<tr><th scope="row"><code>files</code></th><td class="n">7,146</td><td class="n">14,808</td><td class="n">33%</td><td class="n">153,537</td><td>cwdcall.c, epoll.c, eventfd.c, fcntl.c, fd.c, fdcall.c, fdtab.c, flight.c, fscontext.c, fuse.c, fuse_node.c, fuse_opts.c, fuse_reply.c, ifs.c, mem.c, mtab.c, mtabd.c, netdev.c, opencall.c, pack.c, path.c, pipe.c, pipe2call.c, pollscan.c, resolve.c, rw.c, sock.c, tmpfs_dir.c, tmpfs_held.c, tmpfs_opts.c, tmpfs_pages.c, unixname.c, vncall.c, vnode.c</td><td>vfs.c (the path&#x27;s text, the mount table), calls.c, tmpfs.c, fuse.c, sock.c, epoll.c; the pipe, the counts and the name pools are emitted</td><td>F1, F2 and F4; the call layer is PEB-1083 in Linear</td></tr>
-<tr><th scope="row"><code>proc</code></th><td class="n">992</td><td class="n">4,254</td><td class="n">19%</td><td class="n">21,053</td><td>exec_load.c, exec_stack.c, exitmark.c, mm.c, proc_table.c, proc_tree.c, sigfatal.c, sigmask.c, sigtake.c</td><td>proc.c, sys.c, exec.c, signal.c; the mm&#x27;s count is emitted</td><td>A2, T1, T3, G1</td></tr>
+<tr><th scope="row"><code>vm</code></th><td class="n">547</td><td class="n">1,999</td><td class="n">21%</td><td class="n">28,941</td><td>kva.c, kva_region.c, slot_arena.c, space_switch.c, space_vm.c</td><td>space.c, kstack.c; the region allocator is emitted</td><td>A1 to A3</td></tr>
+<tr><th scope="row"><code>syscall</code></th><td class="n">2,991</td><td class="n">977</td><td class="n">75%</td><td class="n">9,191</td><td>dispatch.c, ucopy.c</td><td>syscall.h, dispatch_prims.h</td><td>No open row.</td></tr>
+<tr><th scope="row"><code>files</code></th><td class="n">7,159</td><td class="n">15,096</td><td class="n">32%</td><td class="n">153,609</td><td>cwdcall.c, epoll.c, eventfd.c, fcntl.c, fd.c, fdcall.c, fdtab.c, flight.c, fscontext.c, fuse.c, fuse_node.c, fuse_opts.c, fuse_reply.c, ifs.c, mem.c, mtab.c, mtabd.c, netdev.c, opencall.c, pack.c, path.c, pipe.c, pipe2call.c, pollscan.c, resolve.c, rw.c, sock.c, tmpfs_dir.c, tmpfs_held.c, tmpfs_opts.c, tmpfs_pages.c, unixname.c, vncall.c, vnode.c</td><td>vfs.c (the path&#x27;s text, the mount table), calls.c, tmpfs.c, fuse.c, sock.c, epoll.c; the pipe, the counts and the name pools are emitted</td><td>F1, F2 and F4; the call layer is PEB-1083 in Linear</td></tr>
+<tr><th scope="row"><code>proc</code></th><td class="n">889</td><td class="n">4,593</td><td class="n">16%</td><td class="n">21,272</td><td>exec_load.c, exec_stack.c, exitmark.c, proc_table.c, proc_tree.c, sigfatal.c, sigmask.c, sigtake.c</td><td>proc.c, sys.c, exec.c, signal.c; the mm&#x27;s count is emitted</td><td>A2, T1, T3, G1</td></tr>
 <tr><th scope="row"><code>devices</code></th><td class="n">870</td><td class="n">2,370</td><td class="n">27%</td><td class="n">15,459</td><td>console_io.c, ldisc.c, pci_cfg.c, tty_io.c, virtq.c</td><td>tty.c, printk.c; tty_write and console_write are emitted</td><td>F3 for the console; the terminal is PEB-714 in Linear</td></tr>
 <tr><th scope="row"><code>lib</code></th><td class="n">122</td><td class="n">61</td><td class="n">67%</td><td class="n">893</td><td>string.c</td><td>strstr.c, panic.c; string.c&#x27;s five functions are emitted</td><td>No row.</td></tr>
     </tbody>
-    <tfoot><tr><th scope="row">All</th><td class="n">17,217</td><td class="n">35,601</td>
-      <td class="n">33%</td><td class="n">494,803</td>
+    <tfoot><tr><th scope="row">All</th><td class="n">17,183</td><td class="n">36,317</td>
+      <td class="n">32%</td><td class="n">495,157</td>
       <td colspan="3">Lines count less than what they guard: the emitted share is the locks, the scheduler, the queues, the shootdown, the cross-call, the allocators of frames and regions, the reference counts of files and vnodes, and every user pointer the dispatcher takes.</td></tr></tfoot>
   </table>
   </div>
@@ -569,7 +569,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (1292 lines)</summary>
+  <details class="archive"><summary>Show the handoff (1303 lines)</summary>
   <pre class="handoff">HANDOFF, 2026-12-02
 -------------------
 
@@ -611,7 +611,7 @@ gate from the root:
    `bodycheck`, `diffcheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 285 boot checks across SMP
    QEMU boots.
-3. `test/diff/run.sh build/kernel.bin` — 56 differential programs
+3. `test/diff/run.sh build/kernel.bin` — 57 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
 
 Work that passes the gate is committed and pushed directly to
@@ -651,9 +651,12 @@ proved model `proc/mm.lean` and emitted into `proc/mm.c`:
 `mm_new(S, E)` takes ownership of `E`&#x27;s reference (NULL for init&#x27;s
 bootstrap mm), `mm_fork(mm)` takes `vnode_get(ex)` under `mm-&gt;lock`
 (lock-free), and `mm_put(mm)` on the last reference exchanges
-`mm-&gt;exe` for NULL and calls `vnode_put(ex)` before `space_put` and
-`mm_free` (all five `mm_put` call sites run in thread context with
-interrupts on, preemption on, and no locks held). `proc/exec.c`
+`mm-&gt;exe` for NULL and calls `vnode_image_put(ex)` (since g2,
+after the space and the mapping pins and before `mm_free`; the
+deny-write hold of `[PEB-1198]` goes with the reference). The
+fork takes both through `vnode_image_get`. All sites run in
+thread context with
+interrupts on, preemption on, and no locks held. `proc/exec.c`
 (`exec_into`) transfers `img` into `mm_new(L.S, img)` before its point
 of no return (`proc_exec_sole_thread`) and puts `img` once on every
 early return (including `EINVAL` before `proc_fault_exit(SIGSEGV)`).
@@ -667,9 +670,17 @@ passes 300 runs and catches 19 mutants (adding `noexefork`,
 unlinked, exec away, forked child after parent exits, vfork child on
 mount, CLONE_VM sibling group, and a 200-iteration wait4-then-umount
 loop), and `user/t_tmpmount.c`&#x27;s running-program unmount line is
-promoted from `d:` to `t:`. ETXTBSY (write-open/truncate of a running
-program&#x27;s file and execve of a file open for writing) is deferred to a
-follow-up grain and kept as `d:` lines in `user/t_execimg.c`.
+promoted from `d:` to `t:`.
+
+**Executable exclusion (`[PEB-1198]`, x-etxtbsy)**. The signed vnode
+word counts writers up and executable holds down. Opposite signs
+refuse with ETXTBSY. VFS brackets truncate and O_TRUNC and keeps a
+writer unit until the last file_put. The emitted mm code copies
+and drops the image hold with the reference above. Trusted C in
+files/wcount.h implements the atomic model of files/wcount.lean
+(`conservation`, `fork_allowed`), checked by files/wcount_sim.c.
+All five probes in user/t_execimg.c are compared with Linux 6.12,
+along with error order, aliasing, rollback and mm lifetime.
 
 **The preceding remount work (`peb-1109-tmpfs-remount`, from
 `868a1952`)**: mount(2) with MS_REMOUNT on a tmpfs (`[PEB-1109]`)

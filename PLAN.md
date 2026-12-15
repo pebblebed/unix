@@ -65,7 +65,7 @@ gate from the root:
    `bodycheck`, `diffcheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 285 boot checks across SMP
    QEMU boots.
-3. `test/diff/run.sh build/kernel.bin` — 56 differential programs
+3. `test/diff/run.sh build/kernel.bin` — 57 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
 
 Work that passes the gate is committed and pushed directly to
@@ -105,8 +105,11 @@ proved model `proc/mm.lean` and emitted into `proc/mm.c`:
 `mm_new(S, E)` takes ownership of `E`'s reference (NULL for init's
 bootstrap mm), `mm_fork(mm)` takes `vnode_get(ex)` under `mm->lock`
 (lock-free), and `mm_put(mm)` on the last reference exchanges
-`mm->exe` for NULL and calls `vnode_put(ex)` (since g2, after
-`space_put` and before `mm_free`). All sites run in thread context with
+`mm->exe` for NULL and calls `vnode_image_put(ex)` (since g2,
+after the space and the mapping pins and before `mm_free`; the
+deny-write hold of `[PEB-1198]` goes with the reference). The
+fork takes both through `vnode_image_get`. All sites run in
+thread context with
 interrupts on, preemption on, and no locks held. `proc/exec.c`
 (`exec_into`) transfers `img` into `mm_new(L.S, img)` before its point
 of no return (`proc_exec_sole_thread`) and puts `img` once on every
@@ -1327,7 +1330,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `f0c3dbe5`; no
+under QEMU TCG, 4 CPUs, its gate clean at `b02f75e4`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
