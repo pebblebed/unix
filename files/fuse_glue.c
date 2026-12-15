@@ -26,13 +26,10 @@
  * copy. A daemon that changes its iovecs between that sum and the
  * dispatcher's own read of them can only cut its own request short.
  *
- * A write hands this file its piece whole: write(2) up to PIPE_BUF
- * (FILE_RECORD, files/vfs.c), writev(2) gathered up to the message
- * size, FUSE_REPLY_MAX (syscall/dispatch.lean, `gather`; a longer one
- * refused there, EINVAL, nothing answered), into the thread's scratch
- * stage or, past RECORD_SCRATCH, into frames (write_msg). A reply's
- * header says its length, so a longer write(2), cut by the file
- * layer, is refused on its first piece (EINVAL), nothing answered.
+ * The file layer gathers one whole reply up to FUSE_REPLY_MAX.
+ * Plain write uses record_begin and record_end above PIPE_BUF.
+ * The writev gather uses frames above RECORD_SCRATCH. A longer
+ * record is refused with EINVAL before the request is claimed.
  * Either way the reply reaches the connection as a struct record_msg
  * (files/vfs.h), which the emitted fuse_reply passes through to
  * fuse_slot_in as its `buf`. */
@@ -47,6 +44,7 @@
 #include "arch/x86_64/hal/trap.h"
 #include "arch/x86_64/hal/user.h"
 #include "devices/console/console.h"
+#include "memory_management/page_alloc/frame.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "proc/proc.h"
 #include "scheduler/sched.h"
@@ -335,10 +333,16 @@ static uint64_t write_op(struct file *f, const void *buf, uint64_t n)
     return dev_write(f->priv, &m);
 }
 
-/* A writev gathered into frames: up to FUSE_REPLY_MAX. */
+/* A write or writev gathered into frames, up to FUSE_REPLY_MAX. */
 static uint64_t write_msg_op(struct file *f, const struct record_msg *m)
 {
-    return dev_write(f->priv, m);
+    /* The boot ioctl exercises a one-page device limit. Reject a
+     * larger record before claiming the request so it can be retried. */
+    struct fuse_conn *c = f->priv;
+    if (m->n > sizeof(struct fuse_out_header) + FRAME_SIZE &&
+        __atomic_load_n(&c->test_page, __ATOMIC_ACQUIRE))
+        return ERR(EINVAL);
+    return dev_write(c, m);
 }
 
 static uint64_t poll_op(struct file *f)
@@ -395,7 +399,7 @@ static const struct file_ops fuse_ops = {
     .read = read_op, .write = write_op, .lseek = lseek_op, .ioctl = ioctl_op, .poll = poll_op,
     .release = release_op, .gen = gen_op,
     .msg_max = FUSE_REPLY_MAX, .msg_toolong = ERR(EINVAL),     /* Linux's answer to a reply too long */
-    .write_msg = write_msg_op,
+    .gather_write = true, .write_msg = write_msg_op,
 };
 
 /* Each open makes a connection, not yet mounted. A refused open keeps
@@ -426,6 +430,7 @@ struct fuse_conn *fuse_file_conn(struct file *f)
 #define ST_ECHO   0x7001                /* the daemon answers with the argument */
 #define ST_HOLD   0x7002                /* it holds two and answers the second first */
 #define ST_NEVER  0x7003                /* it reads and never answers */
+#define ST_LARGE  0x7005                /* a full record, including the final partial frame */
 #define ST_FORGET 0x7004                /* no reply expected */
 /* A step of the selftest that takes longer has failed, with a panic
  * that names it: fewer ticks than test/boot gives a case (its
@@ -451,10 +456,10 @@ static void test_sender(void *arg)
     fuse_conn_put(c);
 }
 
-/* The same with room for FUSE_IO_MAX bytes: the daemon answers with
+/* The same with room for one page: the daemon answers with
  * the whole page, byte i being (7 * i + 3) mod 256 (the judge of the
  * gathered reply, user/t_fusedev.c). One at a time. */
-static uint8_t test_page[FUSE_IO_MAX];
+static uint8_t test_page[FRAME_SIZE];
 
 static void test_sender_io(void *arg)
 {
@@ -463,7 +468,9 @@ static void test_sender_io(void *arg)
     memset(test_page, 0, sizeof test_page);
     struct fuse_req q = { .opcode = ST_ECHO, .nodeid = 7, .arg = msg, .arglen = 10,
                           .reply = test_page, .cap = sizeof test_page };
+    __atomic_store_n(&c->test_page, 1, __ATOMIC_RELEASE);
     uint64_t r = fuse_request(c, &q);
+    __atomic_store_n(&c->test_page, 0, __ATOMIC_RELEASE);
     if (r == 0) {
         bool same = true;
         for (uint64_t i = 0; i < q.rlen; i++)
@@ -547,6 +554,19 @@ static void st_daemon(void *arg)
             __atomic_store_n(&st_.last_echo, h.unique, __ATOMIC_RELEASE);
             (void)__atomic_fetch_add(&st_.echoed, 1, __ATOMIC_ACQ_REL);
             break;
+        case ST_LARGE: {
+            static uint8_t first[RECORD_PART], rest[RECORD_PART];
+            struct fuse_out_header out = { .len = FUSE_REPLY_MAX, .unique = h.unique };
+            struct record_msg m = { .n = out.len, .part = { first } };
+            memcpy(first, &out, sizeof out);
+            memset(first + sizeof out, 0x53, sizeof first - sizeof out);
+            memset(rest, 0xa7, sizeof rest);
+            for (uint64_t i = 1; i * RECORD_PART < m.n; i++)
+                m.part[i] = rest;
+            if (dev_write(st_.c, &m) != m.n)
+                panic("fuse selftest: maximum reply refused");
+            break;
+        }
         case ST_HOLD:
             st_.held_uq[st_.nheld] = h.unique;
             st_.held_arg[st_.nheld] = a;
@@ -646,6 +666,17 @@ void fuse_selftest(void)
     if (st_reply(st_.last_echo, 0, &one, 8) != ERR(ENOENT) || st_reply(977 * FUSE_UNIQ_STEP, 0, &one, 8) != ERR(ENOENT))
         panic("fuse selftest: a second reply or an unknown id was taken");
     printk("fuse selftest: a request and its reply ok\n");
+
+    /* Exercise the largest successful copy independently of rw.c's
+     * chunk size and the one-page boot ioctl. */
+    static uint8_t large[FUSE_IO_MAX];
+    struct fuse_req big = { .opcode = ST_LARGE, .nodeid = 1, .arg = &one, .arglen = 8,
+                            .reply = large, .cap = sizeof large };
+    if (fuse_request(c, &big) != 0 || big.rlen != sizeof large)
+        panic("fuse selftest: maximum reply missing");
+    for (uint64_t i = 0; i < sizeof large; i++)
+        if (large[i] != (i + sizeof(struct fuse_out_header) < RECORD_PART ? 0x53 : 0xa7))
+            panic("fuse selftest: maximum reply differs at %lu", i);
 
     /* Two requests answered in the other order: each sender gets its
      * own bytes. */

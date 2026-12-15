@@ -84,7 +84,7 @@ def madeP (c : Cpu) : Prop := (c.pc = 9 ∧ c.l "ok" = 0) ∨ c.pc = 10
 /-- The slot a holder is writing: the one `SlotC` is not claimed of. -/
 def exc (c : Cpu) : Nat :=
   if c.pc = 87 then c.l "hit" else if 92 ≤ c.pc ∧ c.pc ≤ 94 then c.l "fr"
-  else if 127 ≤ c.pc ∧ c.pc ≤ 129 then c.l "i" else 64
+  else if 127 ≤ c.pc ∧ c.pc ≤ 129 then c.l "i" else NT
 
 /-- A slot at rest: its count is what is owed for its node id, and
 a vnode in it has a node id. -/
@@ -116,22 +116,22 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   hv0g   : (58 ≤ c.pc ∧ c.pc ≤ 101) ∨ c.pc = 103 → c.l "hv" = 0
   ndz    : 60 ≤ c.pc ∧ c.pc ≤ 98 → c.l "nodeid" ≠ 0
   i0     : c.pc = 70 ∨ c.pc = 71 → c.l "i" = 0
-  ib     : 73 ≤ c.pc ∧ c.pc ≤ 81 → c.l "i" < 64
-  ib2    : c.pc = 72 ∨ c.pc = 82 → c.l "i" ≤ 64
+  ib     : 73 ≤ c.pc ∧ c.pc ≤ 81 → c.l "i" < NT
+  ib2    : c.pc = 72 ∨ c.pc = 82 → c.l "i" ≤ NT
   kq     : c.pc = 74 ∨ c.pc = 75 → c.l "k" = g "nid" (c.l "i")
   k75    : c.pc = 75 → c.l "k" = c.l "nodeid"
   q78    : c.pc = 78 ∨ c.pc = 79 → c.l "q" = g "nvn" (c.l "i")
   q79    : c.pc = 79 → c.l "q" = 0
-  hitF   : 71 ≤ c.pc ∧ c.pc ≤ 88 → c.l "hit" ≠ 64 → c.l "hit" < 64 ∧ g "nid" (c.l "hit") = c.l "nodeid"
-  nohitA : (71 ≤ c.pc ∧ c.pc ≤ 74) ∨ c.pc = 82 → c.l "hit" = 64 →
+  hitF   : 71 ≤ c.pc ∧ c.pc ≤ 88 → c.l "hit" ≠ NT → c.l "hit" < NT ∧ g "nid" (c.l "hit") = c.l "nodeid"
+  nohitA : (71 ≤ c.pc ∧ c.pc ≤ 74) ∨ c.pc = 82 → c.l "hit" = NT →
              ∀ j, j < c.l "i" → g "nid" j ≠ c.l "nodeid"
-  nohitB : 77 ≤ c.pc ∧ c.pc ≤ 81 → c.l "hit" = 64 → ∀ j, j < c.l "i" + 1 → g "nid" j ≠ c.l "nodeid"
-  miss   : c.pc = 83 ∨ (89 ≤ c.pc ∧ c.pc ≤ 94) → c.l "hit" = 64 → ∀ j, j < 64 → g "nid" j ≠ c.l "nodeid"
-  h76    : c.pc = 76 → c.l "hit" ≠ 64
-  h64    : 89 ≤ c.pc ∧ c.pc ≤ 97 → c.l "hit" = 64
-  hne    : 84 ≤ c.pc ∧ c.pc ≤ 88 → c.l "hit" ≠ 64
-  frF    : 72 ≤ c.pc ∧ c.pc ≤ 91 → c.l "fr" ≠ 64 → c.l "fr" < 64 ∧ g "nvn" (c.l "fr") = 0
-  frb    : 90 ≤ c.pc ∧ c.pc ≤ 94 → c.l "fr" < 64
+  nohitB : 77 ≤ c.pc ∧ c.pc ≤ 81 → c.l "hit" = NT → ∀ j, j < c.l "i" + 1 → g "nid" j ≠ c.l "nodeid"
+  miss   : c.pc = 83 ∨ (89 ≤ c.pc ∧ c.pc ≤ 94) → c.l "hit" = NT → ∀ j, j < NT → g "nid" j ≠ c.l "nodeid"
+  h76    : c.pc = 76 → c.l "hit" ≠ NT
+  hmiss  : 89 ≤ c.pc ∧ c.pc ≤ 97 → c.l "hit" = NT
+  hne    : 84 ≤ c.pc ∧ c.pc ≤ 88 → c.l "hit" ≠ NT
+  frF    : 72 ≤ c.pc ∧ c.pc ≤ 91 → c.l "fr" ≠ NT → c.l "fr" < NT ∧ g "nvn" (c.l "fr") = 0
+  frb    : 90 ≤ c.pc ∧ c.pc ≤ 94 → c.l "fr" < NT
   nid0   : 92 ≤ c.pc ∧ c.pc ≤ 94 → g "nid" (c.l "fr") = 0 ∧ g "nvn" (c.l "fr") = c.l "nv"
   c93    : c.pc = 93 ∨ c.pc = 94 → g "cnt" (c.l "fr") = 1
   c94    : c.pc = 94 → g "owed" (c.l "nodeid") = 1
@@ -140,30 +140,30 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   c87    : c.pc = 87 → g "cnt" (c.l "hit") = g "owed" (c.l "nodeid") + 1
   r96    : c.pc = 96 ∨ c.pc = 100 → c.l "r" = c.l "nv"
   hv0e   : 107 ≤ c.pc ∧ c.pc ≤ 139 → c.l "hv" = 0
-  ie     : 121 ≤ c.pc ∧ c.pc ≤ 134 → c.l "i" < 64
+  ie     : 121 ≤ c.pc ∧ c.pc ≤ 134 → c.l "i" < NT
   r0     : 122 ≤ c.pc ∧ c.pc ≤ 130 → c.l "r" = 0
   xi     : 123 ≤ c.pc ∧ c.pc ≤ 129 → g "nvn" (c.l "i") = c.l "x"
   xnz2   : 124 ≤ c.pc ∧ c.pc ≤ 130 → c.l "x" ≠ 0
   idle   : idleP c → g "vcnt" (c.l "x") = 1
-  enU    : 127 ≤ c.pc ∧ c.pc ≤ 128 → c.l "en" ≠ 0 ∧ ∀ j, j < 64 → j ≠ c.l "i" → g "nid" j ≠ c.l "en"
+  enU    : 127 ≤ c.pc ∧ c.pc ≤ 128 → c.l "en" ≠ 0 ∧ ∀ j, j < NT → j ≠ c.l "i" → g "nid" j ≠ c.l "en"
   n129   : 127 ≤ c.pc ∧ c.pc ≤ 129 → g "nid" (c.l "i") = 0
   ce127  : c.pc = 127 → g "cnt" (c.l "i") = g "owed" (c.l "en")
   ce128  : c.pc = 128 → c.l "ec" = g "owed" (c.l "en")
-  cons   : holding c → ∀ j, j < 64 → j ≠ exc c → SlotC g j
+  cons   : holding c → ∀ j, j < NT → j ≠ exc c → SlotC g j
 
 /-- The table's structure. -/
 structure Tab (g : Store) : Prop where
-  nuq : ∀ i j, i < 64 → j < 64 → i ≠ j → g "nid" i ≠ 0 → g "nid" i ≠ g "nid" j
-  vuq : ∀ i j, i < 64 → j < 64 → g "nvn" i = g "nvn" j → g "nvn" i ≠ 0 → i = j
-  nv  : ∀ i, i < 64 → g "nid" i ≠ 0 → g "nvn" i ≠ 0
+  nuq : ∀ i j, i < NT → j < NT → i ≠ j → g "nid" i ≠ 0 → g "nid" i ≠ g "nid" j
+  vuq : ∀ i j, i < NT → j < NT → g "nvn" i = g "nvn" j → g "nvn" i ≠ 0 → i = j
+  nv  : ∀ i, i < NT → g "nid" i ≠ 0 → g "nvn" i ≠ 0
 
 structure Inv (s : Sys n) : Prop where
   ids  : ∀ c, (s.cpu c).id = c.val
   cpu  : ∀ c, CpuOK s.g (s.cpu c)
   tab  : Tab s.g
-  eq   : ∀ x, 1 ≤ x → s.g "vcnt" x = s.g "ext" x + countBelow s.g "nvn" x 64 +
+  eq   : ∀ x, 1 ≤ x → s.g "vcnt" x = s.g "ext" x + countBelow s.g "nvn" x NT +
            cpuSum s.cpu (fun c => (heldV c).count x)
-  cons : s.g "owner" 0 = 0 → ∀ j, j < 64 → SlotC s.g j
+  cons : s.g "owner" 0 = 0 → ∀ j, j < NT → SlotC s.g j
 
 /-- Two holders of the lock are one CPU. -/
 theorem mutex {s : Sys n} (h : Inv s) (c c' : Fin n) (hc : holding (s.cpu c)) (hc' : holding (s.cpu c')) :
@@ -247,7 +247,7 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
   nohitB := fun hp hh j hj => by rw [(htab (Or.inl (by unfold heldP; omega))).1]; exact h.nohitB hp hh j hj
   miss := fun hp hh j hj => by rw [(htab (Or.inl (by unfold heldP; omega))).1]; exact h.miss hp hh j hj
   h76 := h.h76
-  h64 := h.h64
+  hmiss := h.hmiss
   hne := h.hne
   frF := fun hp hh => by rw [(htab (Or.inl (by unfold heldP; omega))).2.1]; exact h.frF hp hh
   frb := h.frb
@@ -307,9 +307,9 @@ theorem Inv.gen {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
     (hfr : ∀ c, c ≠ k → CpuOK g' (s.cpu c))
     (htab : Tab g')
     (heq : ∀ x, 1 ≤ x →
-      g' "vcnt" x + (heldV (s.cpu k)).count x + s.g "ext" x + countBelow s.g "nvn" x 64 =
-      s.g "vcnt" x + (heldV c').count x + g' "ext" x + countBelow g' "nvn" x 64)
-    (hcons : g' "owner" 0 = 0 → ∀ j, j < 64 → SlotC g' j) :
+      g' "vcnt" x + (heldV (s.cpu k)).count x + s.g "ext" x + countBelow s.g "nvn" x NT =
+      s.g "vcnt" x + (heldV c').count x + g' "ext" x + countBelow g' "nvn" x NT)
+    (hcons : g' "owner" 0 = 0 → ∀ j, j < NT → SlotC g' j) :
     Inv { g := g', cpu := upd s.cpu k c', ctx := s.ctx } where
   ids := ids_upd' h k c' hid
   cpu := fun c => by
@@ -321,7 +321,7 @@ theorem Inv.gen {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
     have e1 := h.eq x hx
     have e2 := heq x hx
     have e3 := cpuSum_upd s.cpu k c' (fun c => (heldV c).count x)
-    show g' "vcnt" x = g' "ext" x + countBelow g' "nvn" x 64 +
+    show g' "vcnt" x = g' "ext" x + countBelow g' "nvn" x NT +
       cpuSum (upd s.cpu k c') (fun c => (heldV c).count x)
     omega
   cons := hcons
@@ -334,10 +334,10 @@ theorem Inv.held_pos {s : Sys n} (h : Inv s) (k : Fin n) {x : Nat} (hx : 1 ≤ x
   omega
 
 /-- What the table names is counted in the vnode's count. -/
-theorem Inv.tab_pos {s : Sys n} (h : Inv s) {x i : Nat} (hx : 1 ≤ x) (hi : i < 64) (e : s.g "nvn" i = x) :
+theorem Inv.tab_pos {s : Sys n} (h : Inv s) {x i : Nat} (hx : 1 ≤ x) (hi : i < NT) (e : s.g "nvn" i = x) :
     1 ≤ s.g "vcnt" x := by
   have e1 := h.eq x hx
-  have e2 := countBelow_pos s.g "nvn" x 64 i hi e
+  have e2 := countBelow_pos s.g "nvn" x NT i hi e
   omega
 
 /-- A holder is the only one: no other CPU is inside a section. -/
@@ -361,7 +361,7 @@ is zero (the vnode is being made), `k` holds the vnode, or `k` is
 inside a section and the table names it. -/
 def Moves (s : Sys n) (k : Fin n) (y : Nat) : Prop :=
   s.g "vcnt" y = 0 ∨ 1 ≤ (heldV (s.cpu k)).count y ∨
-    (heldP (s.cpu k).pc ∧ ∃ i, i < 64 ∧ s.g "nvn" i = y)
+    (heldP (s.cpu k).pc ∧ ∃ i, i < NT ∧ s.g "nvn" i = y)
 
 /-- A vnode whose count another CPU's clauses speak of is not one a
 step of `k` can move the count of: every reference to it is that
@@ -393,7 +393,7 @@ theorem Inv.moves_other {s : Sys n} (h : Inv s) {k c : Fin n} (hck : c ≠ k) {y
     rcases hy with hy | hy | ⟨_, i, hi, hy⟩
     · omega
     · have := s2 ((s.cpu c).l "nv"); omega
-    · have := countBelow_pos s.g "nvn" _ 64 i hi hy
+    · have := countBelow_pos s.g "nvn" _ NT i hi hy
       have := s1 ((s.cpu c).l "nv"); omega
   · subst e
     rcases hf with hf | hf
@@ -407,7 +407,7 @@ theorem Inv.moves_other {s : Sys n} (h : Inv s) {k c : Fin n} (hck : c ≠ k) {y
       rcases hy with hy | hy | ⟨_, i, hi, hy⟩
       · omega
       · have := s2 ((s.cpu c).l "x"); omega
-      · have := countBelow_pos s.g "nvn" _ 64 i hi hy
+      · have := countBelow_pos s.g "nvn" _ NT i hi hy
         have := s1 ((s.cpu c).l "x"); omega
     · -- a vnode c's eviction found idle
       have hv := hc.idle hf
@@ -416,7 +416,7 @@ theorem Inv.moves_other {s : Sys n} (h : Inv s) {k c : Fin n} (hck : c ≠ k) {y
       have hnz := hc.xnz2 (by omega)
       have hi := hc.ie (by omega)
       have e1 := h.eq _ (Nat.pos_of_ne_zero hnz)
-      have := countBelow_pos s.g "nvn" _ 64 _ hi hx
+      have := countBelow_pos s.g "nvn" _ NT _ hi hx
       rcases hy with hy | hy | ⟨hk, _⟩
       · omega
       · have := cpuSum_ge s.cpu (fun c' => (heldV c').count ((s.cpu c).l "x")) k
@@ -449,7 +449,7 @@ theorem Inv.quiet {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
       intro hne
       exact (h.moves_other hck (hmv _ hne)).2 hf rfl
   · have e := heq x hx
-    have c1 : countBelow g' "nvn" x 64 = countBelow s.g "nvn" x 64 := countBelow_congr 64 (fun i _ => w2 i)
+    have c1 : countBelow g' "nvn" x NT = countBelow s.g "nvn" x NT := countBelow_congr NT (fun i _ => w2 i)
     omega
   · rw [w7] at ho
     exact (h.cons ho j hj).frame w1 w2 w3 w4
@@ -473,7 +473,7 @@ theorem Inv.acq {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (hid : c'.id = (s
     exfalso
     have := owner_held h hc
     rw [hl] at hfree; omega
-  · rw [hV x hx, hs _ (by decide), hs _ (by decide), countBelow_congr 64 (fun i _ => hs "nvn" (by decide) i)]
+  · rw [hV x hx, hs _ (by decide), hs _ (by decide), countBelow_congr NT (fun i _ => hs "nvn" (by decide) i)]
   · exfalso
     rw [hl] at ho
     simp [Store.set_def] at ho
@@ -481,7 +481,7 @@ theorem Inv.acq {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (hid : c'.id = (s
 
 /-- A release: the slots are at rest. -/
 theorem Inv.rel {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (hid : c'.id = (s.cpu k).id)
-    (hh : heldP (s.cpu k).pc) (he : exc (s.cpu k) = 64)
+    (hh : heldP (s.cpu k).pc) (he : exc (s.cpu k) = NT)
     (hk : CpuOK (s.g.set "owner" ((s.cpu k).l "l") 0) c')
     (hV : ∀ x, 1 ≤ x → (heldV c').count x = (heldV (s.cpu k)).count x) :
     Inv { g := s.g.set "owner" ((s.cpu k).l "l") 0, cpu := upd s.cpu k c', ctx := s.ctx } := by
@@ -493,7 +493,7 @@ theorem Inv.rel {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (hid : c'.id = (s
       (fun _ => ⟨hs _ (by decide), hs _ (by decide), hs _ (by decide), hs _ (by decide)⟩)
       (fun _ => hs _ (by decide) _) (fun _ => hs _ (by decide) _)
     exact absurd (mutex h c k hc (Or.inl hh)) hck
-  · rw [hV x hx, hs _ (by decide), hs _ (by decide), countBelow_congr 64 (fun i _ => hs "nvn" (by decide) i)]
+  · rw [hV x hx, hs _ (by decide), hs _ (by decide), countBelow_congr NT (fun i _ => hs "nvn" (by decide) i)]
   · exact ((h.cpu k).cons (Or.inl hh) j hj (by rw [he]; omega)).frame (hs _ (by decide)) (hs _ (by decide))
       (hs _ (by decide)) (hs _ (by decide))
 
@@ -506,8 +506,8 @@ theorem Inv.tabw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (w : String) (i 
     (hk : CpuOK (s.g.set w i u) c')
     (htab : Tab (s.g.set w i u))
     (heq : ∀ x, 1 ≤ x →
-      (heldV (s.cpu k)).count x + countBelow s.g "nvn" x 64 =
-      (heldV c').count x + countBelow (s.g.set w i u) "nvn" x 64) :
+      (heldV (s.cpu k)).count x + countBelow s.g "nvn" x NT =
+      (heldV c').count x + countBelow (s.g.set w i u) "nvn" x NT) :
     Inv { g := s.g.set w i u, cpu := upd s.cpu k c', ctx := s.ctx } := by
   have hs : ∀ w', w' ≠ w → ∀ j, (s.g.set w i u) w' j = s.g w' j :=
     fun w' hw' j => by simp [Store.set_def, hw']
@@ -538,7 +538,7 @@ theorem Inv.boot {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (u : Nat) (hid :
       (fun _ => ⟨hs _ (by decide), hs _ (by decide), hs _ (by decide), hs _ (by decide)⟩)
       (fun _ => hs _ (by decide) _) (fun _ => hs _ (by decide) _)
     simp [Store.set_def, id_ne h hck]
-  · rw [hV x hx, hs _ (by decide), hs _ (by decide), countBelow_congr 64 (fun i _ => hs "nvn" (by decide) i)]
+  · rw [hV x hx, hs _ (by decide), hs _ (by decide), countBelow_congr NT (fun i _ => hs "nvn" (by decide) i)]
   · rw [hs _ (by decide)] at ho
     exact (h.cons ho j hj).frame (hs _ (by decide)) (hs _ (by decide)) (hs _ (by decide)) (hs _ (by decide))
 
@@ -546,7 +546,7 @@ theorem Inv.boot {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (u : Nat) (hid :
 reference is the CPU's `nv`; the table does not name it, nothing
 keeps it elsewhere, and it is not also the CPU's hand. -/
 theorem Inv.fresh_le {s : Sys n} (h : Inv s) (k : Fin n) (hf : fresh1 (s.cpu k)) :
-    (heldV (s.cpu k)).count ((s.cpu k).l "nv") ≤ 1 ∧ countBelow s.g "nvn" ((s.cpu k).l "nv") 64 = 0 ∧
+    (heldV (s.cpu k)).count ((s.cpu k).l "nv") ≤ 1 ∧ countBelow s.g "nvn" ((s.cpu k).l "nv") NT = 0 ∧
       s.g "ext" ((s.cpu k).l "nv") = 0 := by
   have e1 := h.eq _ (Nat.pos_of_ne_zero hf.1)
   have e2 := (h.cpu k).f1 hf
@@ -566,10 +566,10 @@ theorem Inv.fresh_hv {s : Sys n} (h : Inv s) (k : Fin n) (hf : fresh1 (s.cpu k))
 
 /-- The table does not name a vnode a CPU made and nobody else
 knows. -/
-theorem Inv.fresh_out {s : Sys n} (h : Inv s) (k : Fin n) (hf : fresh1 (s.cpu k)) {j : Nat} (hj : j < 64) :
+theorem Inv.fresh_out {s : Sys n} (h : Inv s) (k : Fin n) (hf : fresh1 (s.cpu k)) {j : Nat} (hj : j < NT) :
     s.g "nvn" j ≠ (s.cpu k).l "nv" := fun e => by
   have := (h.fresh_le k hf).2.1
-  have := countBelow_pos s.g "nvn" _ 64 j hj e
+  have := countBelow_pos s.g "nvn" _ NT j hj e
   omega
 
 /-- The one word a count's store moves. -/
@@ -580,7 +580,7 @@ theorem moves_set {g : Store} {i u y : Nat} (hne : (g.set "vcnt" i u) "vcnt" y �
 
 /-- `fnode_get` holds its second reference to `nv`: the table does
 not name it yet. -/
-theorem Inv.fresh2_out {s : Sys n} (h : Inv s) (k : Fin n) (hp : (s.cpu k).pc = 91) {j : Nat} (hj : j < 64) :
+theorem Inv.fresh2_out {s : Sys n} (h : Inv s) (k : Fin n) (hp : (s.cpu k).pc = 91) {j : Nat} (hj : j < NT) :
     s.g "nvn" j ≠ (s.cpu k).l "nv" := fun e => by
   have hnz := (h.cpu k).nvnz (by omega)
   have e1 := h.eq _ (Nat.pos_of_ne_zero hnz)
@@ -589,7 +589,7 @@ theorem Inv.fresh2_out {s : Sys n} (h : Inv s) (k : Fin n) (hp : (s.cpu k).pc = 
   have e4 : 2 ≤ (heldV (s.cpu k)).count ((s.cpu k).l "nv") := by
     simp [heldV, hp]
     exact count_two _ _
-  have e5 := countBelow_pos s.g "nvn" _ 64 j hj e
+  have e5 := countBelow_pos s.g "nvn" _ NT j hj e
   omega
 
 /-- A slot at rest stays so under a write of another slot's word. -/
@@ -620,8 +620,8 @@ theorem Inv_init : Inv (init n) := by
   · have hx0 : ¬ (0 = x) := by omega
     have e : cpuSum (init n).cpu (fun c => (heldV c).count x) = 0 :=
       cpuSum_eq_zero (fun c => by simp [init, heldV, hx0])
-    have z1 : countBelow (init n).g "nvn" x 64 = 0 :=
-      countBelow_none _ _ _ 64 (fun j _ => by simp [init]; omega)
+    have z1 : countBelow (init n).g "nvn" x NT = 0 :=
+      countBelow_none _ _ _ NT (fun j _ => by simp [init]; omega)
     rw [e, z1]; simp [init]
   · simp [SlotC, init]
 
@@ -643,7 +643,7 @@ macro "kfacts" : tactic =>
              have hidk := h.ids k
              obtain ⟨c_cur, c_me, c_self, c_lp, c_holdsH, c_holdsT, c_nv0, c_x8, c_xa, c_x18, c_hv0, c_e2, c_x0, c_x38,
                c_x42, c_xnz, c_f1, c_f2, c_nvnz, c_hv0g, c_ndz, c_i0, c_ib, c_ib2, c_kq, c_k75,
-               c_q78, c_q79, c_hitF, c_nohitA, c_nohitB, c_miss, c_h76, c_h64, c_hne, c_frF, c_frb,
+               c_q78, c_q79, c_hitF, c_nohitA, c_nohitB, c_miss, c_h76, c_hmiss, c_hne, c_frF, c_frb,
                c_nid0, c_c93, c_c94, c_r85, c_rnz, c_c87, c_r96, c_hv0e, c_ie, c_r0, c_xi, c_xnz2,
                c_idle, c_enU, c_n129, c_ce127, c_ce128, c_cons⟩ := hk))
 

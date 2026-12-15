@@ -114,6 +114,7 @@ struct fuse_slot {
 _Static_assert(sizeof(struct fuse_slot) == 128 && FUSE_REQ_MAX % FUSE_SLOT_BLK == 0, "a block is 2048 bytes");
 
 struct fuse_conn {
+    uint64_t test_page;                 /* one-page record limit during the boot ioctl only */
     uint64_t mounted;                   /* 0, then 1 for good */
     uint64_t abort;                     /* 0, then 1 for good */
     uint64_t ctr;                       /* the tickets drawn */

@@ -2349,10 +2349,11 @@ daemon has answered. Every line the reference kernel's, unchanged
 by the emission. One difference, on a "d:" line: a program
 running from a file of the mount is EBUSY there and 0 here
 (syscall/ABI.md, umount2).
-FUSE: its unmount's busy (fuse_vnops.c, fusefs_held) counts who
-holds what over the node table, FUSE_NODES_MAX squared loads, a
-constant; the same two nodes would make it two loads as well, and
-u1h's unmount can take it or leave it: nothing here changes FUSE.
+FUSE counts child references under the node table lock at unmount
+(fuse_vnops.c, fusefs_held). Three passes of at most FUSE_NODES_MAX
+slots clear the counts, count the children and check the references.
+A child pins its parent. The lock keeps each parent pointer stable
+and excludes insertion and eviction during all three passes.
 
 Simulators: files/tmpfs_dir_sim.py and files/tmpfs_pages_sim.py
 (each the emitted program's listing with the invariant's clauses;
@@ -3568,8 +3569,11 @@ Implementations:
     connection is aborted. Several threads read at once: a request
     goes to the one whose compare-and-swap took it. The order is
     the slots', not the order of queueing (Linux's is first in,
-    first out). A write is one whole reply (the file is a record
-    file, so a writev's iovecs are gathered into one): EPERM before
+    first out). A write or writev is one whole reply. The record
+    gather stages up to FUSE_REPLY_MAX (16 + 32768) bytes, using
+    frames above PIPE_BUF for write and RECORD_SCRATCH for writev.
+    Larger records fail with EINVAL before claiming a request.
+    The sender's cap still bounds the copy. EPERM before
     the mount; shorter than its 16-byte header, a length that is
     not the write's, an error not in (-512, 0], or unique 0 (a
     notification: none is taken) EINVAL; then the request its
@@ -3643,8 +3647,11 @@ Implementations:
     or RELEASEDIR, waited for unless the
     thread is dying, when it is queued with no reply expected. read
     is one READ of the chunk's size at the position (at most
-    SYS_WRITE_MAX bytes a chunk: rw.c), the reply's bytes copied by
-    the connection into the chunk, never more than asked
+    SYS_WRITE_MAX bytes a chunk, within max_read). A file fault
+    asks for one frame. The mount clamps max_read to the range
+    FRAME_SIZE through FUSE_IO_MAX, defaulting to the latter.
+    For either READ the reply's bytes are copied by
+    the connection into the destination, never more than asked
     (fuse_req.cap; fuse_reply_read says so again). readdir is one
     READDIR of FUSE_DIR_BUF bytes at the position, into a buffer the
     open file keeps, walked by fuse_reply_dirents, which packs each
@@ -3718,8 +3725,14 @@ instructions.
 
 A FUSE mount's node table (files/fuse_node.lean -> fuse_node.c, with
 fuse_node_inv.lean, fuse_node_step.lean, fuse_node_thm.lean;
-PLAN.md, u1e). FUSE_NODES_MAX slots, each a node id, a vnode and a
-count, every word read and written under the table's lock
+PLAN.md, u1e). FUSE_NODES_MAX (1024) slots besides the root. The
+emitter checks the header against Lean's NT. The trusted fnode_slot
+maps i to block i / FUSE_NODE_BLK and offset i % FUSE_NODE_BLK.
+Each block holds 64 slots and fits KMALLOC_MAX. Mount allocates
+and clears all blocks before publication. A failed allocation or
+thread start frees every block acquired. Unmount drains the table
+before freeing the blocks. Each slot holds a node id, a vnode and
+a count, every word read and written under the table's lock
 (concurrency/LOCKORDER, class fuse, one lock a mount). The table
 holds a reference to each vnode in it, counted in the vnode's count
 like any other. fnode_get(t, nodeid, nv), nodeid not 0: nodeid's

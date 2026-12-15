@@ -53,7 +53,7 @@ _Static_assert(sizeof(struct fuse_mkdir_in) == 8, "struct fuse_mkdir_in");
 _Static_assert(sizeof(struct fuse_link_in) == 8, "struct fuse_link_in");
 
 #define FUSE_MINOR_OFFERED 31           /* INIT offers 7.31, and no flag */
-#define FUSE_NODES_MAX  64              /* the vnodes of one mount besides its root, at one time */
+#define FUSE_NODES_MAX  1024              /* the vnodes of one mount besides its root, at one time */
 #define FUSE_DIR_BUF    2048            /* a READDIR's size: KMALLOC_MAX, at most FUSE_IO_MAX */
 
 /* A FUSE vnode: the daemon's node `nodeid`, looked up in `parent`
@@ -64,25 +64,32 @@ struct fuse_node {
     struct vnode v;
     struct fusefs *fs;
     uint64_t nodeid;
+    uint64_t children;                  /* scratch for fusefs_held under the table lock */
     uint64_t forgotten;                 /* rejected table hits already given back, atomic */
     struct fuse_node *parent;
     char *text;                         /* a symbolic link's target (v.link), kmalloc'd */
 };
 
-/* The node table: which vnode is the daemon's node `nid[i]`, and how
- * many entry replies it has counted (`cnt[i]`, including rejected
- * hits already returned in fuse_node.forgotten). nvn[i] NULL: a free
- * slot. Every word under `lock`
- * (class fuse, files 6), read and written by files/fuse_node.c,
- * emitted from files/fuse_node.lean; read under it by
- * files/fuse_vnops.c's fusefs_held. The table holds one reference to
- * each vnode in it. */
+/* The table holds one reference per occupied slot. Blocks are
+ * allocated before publication and stay put through the final drain.
+ * The emitted operations and fusefs_held share the table lock. */
+struct fuse_node_slot {
+    uint64_t nid;                       /* daemon's node id, zero when free */
+    struct vnode *nvn;                  /* NULL when free */
+    uint64_t cnt;                       /* entry replies, including rejected hits */
+};
+
+#define FUSE_NODE_BLK 64
+#define FUSE_NODE_BLOCKS (FUSE_NODES_MAX / FUSE_NODE_BLK)
 struct fuse_nodes {
     struct adaptive lock;
-    uint64_t nid[FUSE_NODES_MAX];
-    struct vnode *nvn[FUSE_NODES_MAX];
-    uint64_t cnt[FUSE_NODES_MAX];
+    struct fuse_node_slot *blk[FUSE_NODE_BLOCKS];
 };
+
+static inline struct fuse_node_slot *fnode_slot(struct fuse_nodes *t, uint64_t i)
+{
+    return &t->blk[i / FUSE_NODE_BLK][i % FUSE_NODE_BLK];
+}
 
 /* INIT's state: asked and not answered; answered and taken; refused,
  * or the connection ended first. */

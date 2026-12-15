@@ -44,6 +44,7 @@
 #include "files/fuse_mount.h"
 #include "lib/panic.h"
 #include "lib/string.h"
+#include "memory_management/page_alloc/frame.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "scheduler/sched.h"
 #include "scheduler/sleepq.h"
@@ -61,7 +62,7 @@ static void init_thread(void *arg)
 {
     struct fusefs *f = arg;
     struct { uint32_t major, minor, max_readahead, flags; } in = {
-        .major = FUSE_KERNEL_VERSION, .minor = FUSE_MINOR_OFFERED, .max_readahead = FUSE_IO_MAX, .flags = 0,
+        .major = FUSE_KERNEL_VERSION, .minor = FUSE_MINOR_OFFERED, .max_readahead = FRAME_SIZE, .flags = 0,
     };
     uint8_t out[FUSE_INIT_OUT_SIZE];
     struct fuse_req q = { .opcode = FUSE_INIT, .nodeid = 0, .arg = &in, .arglen = sizeof in,
@@ -103,28 +104,58 @@ uint64_t fusefs_ready(struct fusefs *f)
     }
 }
 
+_Static_assert(FUSE_NODES_MAX % FUSE_NODE_BLK == 0 &&
+               FUSE_NODE_BLK * sizeof(struct fuse_node_slot) <= KMALLOC_MAX &&
+               sizeof(struct fuse_nodes) <= KMALLOC_MAX, "whole node blocks fit the allocator");
+
+static void nodes_free(struct fuse_nodes *t)
+{
+    for (uint64_t b = 0; b < FUSE_NODE_BLOCKS; b++)
+        if (t->blk[b] != NULL)
+            kfree(t->blk[b]);
+    kfree(t);
+}
+
+static struct fuse_nodes *nodes_new(void)
+{
+    struct fuse_nodes *t = kmalloc(sizeof *t);
+    if (t == NULL)
+        return NULL;
+    memset(t, 0, sizeof *t);
+    t->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_FUSE);
+    for (uint64_t b = 0; b < FUSE_NODE_BLOCKS; b++) {
+        size_t bytes = FUSE_NODE_BLK * sizeof(struct fuse_node_slot);
+        t->blk[b] = kmalloc(bytes);
+        if (t->blk[b] == NULL) {
+            nodes_free(t);
+            return NULL;
+        }
+        memset(t->blk[b], 0, bytes);
+    }
+    return t;
+}
+
 static uint64_t ff_mount(struct mount *m, const void *source, uint64_t len, struct vnode **root)
 {
     const struct fuse_mount_args *a = source;
     if (len != sizeof *a || a->conn == NULL || !S_ISDIR(a->rootmode))
         panic("fusefs: a mount with %lu bytes of arguments", len);   /* mountcall.c's, checked there */
     struct fusefs *f = kmalloc(sizeof *f);
-    struct fuse_nodes *t = kmalloc(sizeof *t);
-    if (f == NULL || t == NULL) {
-        if (f != NULL)
-            kfree(f);
-        if (t != NULL)
-            kfree(t);
+    if (f == NULL)
+        return ERR(ENOMEM);
+    memset(f, 0, sizeof *f);
+    f->nodes = nodes_new();
+    if (f->nodes == NULL) {
+        kfree(f);
         return ERR(ENOMEM);
     }
-    memset(f, 0, sizeof *f);
-    memset(t, 0, sizeof *t);
-    t->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_FUSE);
-    f->nodes = t;
     f->conn = fuse_conn_get(a->conn);
     f->uid = a->uid;
     f->gid = a->gid;
-    f->max_read = a->max_read;
+    /* As on Linux, max_read cannot cut a page fault short. */
+    f->max_read = a->max_read == 0 || a->max_read > FUSE_IO_MAX ? FUSE_IO_MAX : a->max_read;
+    if (f->max_read < FRAME_SIZE)
+        f->max_read = FRAME_SIZE;
     f->flags = a->flags;
     f->stflags = a->stflags;
     m->rdonly = (a->stflags & ST_RDONLY) != 0;
@@ -139,7 +170,7 @@ static uint64_t ff_mount(struct mount *m, const void *source, uint64_t len, stru
     f->root.v.refs = 2;                  /* the filesystem's own and the mount's */
     if (thread_create_try("fuseinit", init_thread, f, 1) == THREAD_NONE) {
         fuse_conn_put(f->conn);
-        kfree(t);
+        nodes_free(f->nodes);
         kfree(f);
         return ERR(ENOMEM);
     }
@@ -175,7 +206,7 @@ static void ff_unmount(struct mount *m)
         panic("fusefs: an instance torn down with %lu references", f->root.v.refs);
     fuse_conn_put(f->conn);
     m->priv = NULL;
-    kfree(f->nodes);
+    nodes_free(f->nodes);
     kfree(f);
 }
 

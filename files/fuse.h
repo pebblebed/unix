@@ -26,16 +26,11 @@
                                         /* the read side's limit: the most bytes of a request, its
                                            40-byte header counted (2088), what one read or readv of the
                                            descriptor delivers; staged in the exec buffer's pack */
-#define FUSE_IO_MAX     4096            /* the most payload the kernel asks a daemon for: a READ's
-                                           size and a READDIR's (one page each), the max_readahead
-                                           INIT offers and the max_write it takes (the daemon's cut
-                                           to this: BIG_WRITES refused, Linux's own cut then) */
+/* Reply payload ceiling and upper bound on negotiated file I/O.
+ * Requests share the smaller argument stage with /dev/netsock.
+ * Both write and writev gather a whole reply up to FUSE_REPLY_MAX. */
+#define FUSE_IO_MAX     32768
 #define FUSE_REPLY_MAX  (16 + FUSE_IO_MAX)
-                                        /* the most bytes of a reply, its 16-byte header counted
-                                           (4112): /dev/fuse's message size (file_ops.msg_max), which
-                                           a writev's reply is gathered into; a longer one is EINVAL.
-                                           write(2) hands the file at most PIPE_BUF, 4096 (files/
-                                           vfs.c), so a reply by write is at most that */
 #define FUSE_NOREPLY_MAX 56             /* the most argument bytes of a request that expects no reply:
                                            they are kept in the connection, the sender not waiting */
 #define FUSE_MIN_READ_BUFFER 8192       /* a read of /dev/fuse into less is EINVAL, as Linux's */
