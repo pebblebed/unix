@@ -232,7 +232,7 @@ and every policy decision. The C client library of n1a's Q1, which
 this section used to describe, is not needed.
 
 netsock.go, the server (version 1.3 of the wire: AF_INET stream sockets
-as a client, and from n2c datagram sockets, bind, the names and the
+as client or server, and from n2c datagram sockets, bind, the names and the
 options SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE). One goroutine
 reads the device a request at a time and answers each at once: INIT with
 NOTIFY_INIT; SOCKET, CONNECT, GETSOCKOPT, SEND, RECV and
@@ -243,23 +243,36 @@ datagram socket being a UDP endpoint. Version 1.2 adds DG_SEND,
 DG_RECV and DG_ABORT (doc/netsock.md section 10). netd keeps partial
 datagrams by transfer id under the socket lock and makes one endpoint
 call per datagram. CLOSE and DG_ABORT require no reply and ignore
-unknown ids. Opcodes 11 and 12 (LISTEN and ACCEPT, n2e's) and any
-above 19 get -ENOSYS. Other requests for an unknown id get -EBADF.
+unknown ids. Opcodes above 19 get -ENOSYS. Other requests for an unknown id get -EBADF.
 A socket's endpoint is made at its
-first bind, connect or (a datagram socket's) sendto, on the stack the
+first bind, listen, connect or sendto, on the stack the
 rule below picks, with the options set so far. A datagram
 socket's readiness is live from SOCKET: OUT before it has an endpoint,
 the endpoint's readiness after. One reader keeps a SOCKET's id in the
 table before the next request is read, so a CLOSE always finds the
 SOCKET it follows.
 
+TCP servers use LISTEN (11) and ACCEPT (12) from minor 2. netd
+advertises minor 3 to retain the option and peek extensions. LISTEN
+uses the stack chosen at bind. An implicit bind or deferred wildcard
+bind goes through chooseNetwork as a listener, so an unnamed listener
+requires the overlay unless a device was selected. Explicit loopback
+binds work without Nebula. Only EventIn contributes to a running
+listener's mask. A read shutdown drains the queue and changes the mask
+to OUT and HUP. A write shutdown leaves accept available.
+
+ACCEPT takes the child id from the kernel, registers the endpoint's
+own waiter queue and samples readiness under the child lock. The reply
+carries this first sample along with the peer address. A failed reply
+releases the endpoint immediately. A device disconnect stops the
+notification workers and closes the remaining sockets and queues.
+
 Readiness. Each endpoint's waiter queue has an entry that queues its
 socket; a goroutine takes the queue and, per socket under its lock,
-computes the mask (doc/netsock.md, 5: 0 with no connect or while one
-is in progress; else gVisor's readiness with ERR shown exactly while
-an error is pending, since gVisor shows ERR on every closed
-endpoint) and, if it is not the last drawn, draws the next sequence
-number with it and writes NOTIFY_READY. An answer that changes the
+computes the mask (doc/netsock.md, 5). A connecting stream has
+mask zero. A connected stream takes gVisor's readiness with ERR
+shown only while an error is pending. When the mask changes, netd
+draws the next sequence number and writes NOTIFY_READY. An answer that changes the
 mask writes it the same way before the reply. Writes the kernel
 answers ENOENT (a socket closed, a caller killed) are dropped.
 
@@ -362,14 +375,9 @@ n2b's kernel half (a7a6b99), 2026-11-16: every check ok, PASS; wget's
 page, nc's underlay line and the overlay's line through Nebula's
 inside, each exit 0, wget's and nc's lines the reference kernel's.
 
-What the probes call that this kernel does not serve yet: busybox nc
-calls shutdown(SHUT_WR) when its stdin (/dev/null) ends, and
-shutdown(2) is ENOSYS until n2f's family-neutral arms land; nc
-ignores the answer and reads on, and the host's line server sends
-its line without waiting for nc's end, so the run agrees with the
-reference kernel's. A peer that waits for the client's half-close
-(an echo to the end of input) would differ until then. wget calls
-shutdown only for HTTPS, which the probe does not use.
+Busybox nc calls shutdown(SHUT_WR) when its stdin (/dev/null) ends.
+The socket layer forwards SHUTDOWN to netd, so the peer sees EOF
+and nc can still read the reply. TestShutdown exercises that exchange.
 
 The datagram half (n2c). netsock_test.go's TestDatagrams and
 TestStreamNames: a fresh datagram socket's OUT before the SOCKET's
@@ -403,10 +411,19 @@ RECV passes peek to the endpoint's ReadOptions. The kernel handles
 blocking and deadlines so the server can keep answering requests.
 The optional -loop-echo port accepts one TCP connection on 127.0.0.1
 and echoes until EOF. Only t_udp enables it, to supply a peer for
-the differential test while AF_INET listen is unavailable.
+the UDP differential test.
 
-Left for later grains (doc/sock-survey.md, 3)
-- n2e, servers: BIND, LISTEN and ACCEPT, the listener's IN, with
-  route.go's listen cases (INADDR_ANY on the overlay only) applied;
-  the inner stack's TCP forwarder (Nebula's service) then shares
-  ports with netd's own listeners, which wants a look.
+TCP server tests
+----------------
+
+The boot image runs t_netsock with its scripted daemon. To compare
+real loopback connections with Linux, include netd in a separate
+image. t_netsock detects /bin/netd and starts it on Punix or brings
+up lo on Linux. From the repository root after make, run
+
+    user/go/netd/build.sh
+    awk '$1 == "file" && $2 ~ /^bin\/t_/ && $2 != "bin/t_netsock" {next}
+         $1 == "link" && $3 ~ /^bin\/t_/ {next}
+         {print}' user/initramfs.manifest user/t_udp.manifest > build/tcp.manifest
+    python3 -I tools/mkinitrd.py build/tcp.manifest build/tcp.cpio
+    INITRD=build/tcp.cpio test/diff/run.sh build/kernel.bin t_netsock

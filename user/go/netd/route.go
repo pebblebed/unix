@@ -22,7 +22,7 @@
 //     the local segment, loopback) to the underlay.
 //
 // chooseNetwork is the whole decision; the server applies it at the
-// first bind, connect or (a datagram's) sendto of a socket, which is
+// first bind, listen, connect or sendto of a socket, which is
 // when the socket's endpoint is made on the chosen stack (n2c). A
 // bind to INADDR_ANY with port 0 is a client's ephemeral bind, not a
 // listener's: it draws a port at the bind (PEB-1113; doc/netsock.md,
@@ -32,7 +32,9 @@
 // draws; the endpoint follows the network of its first connect or
 // sendto (rule 4), keeping the port, and stays on that network
 // afterwards. Without an overlay or a named device only the port
-// is reserved until a connect, sendto or device binding.
+// is reserved until a connect, sendto or device binding. LISTEN uses
+// rule 3 even for a deferred bind. An accepted endpoint stays on its
+// listener's stack regardless of the peer address.
 package main
 
 import (

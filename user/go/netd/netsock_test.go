@@ -405,8 +405,9 @@ var lo = [4]byte{127, 0, 0, 1}
 func TestInitAndUnknown(t *testing.T) {
 	r := newRig(t)
 	k := r.k
-	for op := uint32(opReservedLo); op <= opReservedHi; op++ {
-		if e, _ := k.call(op, 7, nil); e != -int32(syscall.ENOSYS) {
+	old := newRigWith(t, rigOpts{minor: 1}).k
+	for op := uint32(opListen); op <= opAccept; op++ {
+		if e, _ := old.call(op, 7, nil); e != -int32(syscall.ENOSYS) {
 			t.Errorf("opcode %d: %d, want -ENOSYS", op, e)
 		}
 	}
@@ -1863,4 +1864,167 @@ func TestTCPPeek(t *testing.T) {
 			t.Fatalf("recv %+v: %d %q", tc, e, v)
 		}
 	}
+}
+
+func TestTCPServer(t *testing.T) {
+	k := newRig(t).k
+	l := k.socket()
+	child := uint64(1) << 40
+	arg := make([]byte, 8)
+	binary.LittleEndian.PutUint64(arg, child)
+	if e, _ := k.call(opAccept, l, arg); e != -int32(syscall.EINVAL) {
+		t.Fatalf("unbound accept %d", e)
+	}
+	if e, _ := k.call(opBind, l, connectArg(lo, 0)); e != 0 {
+		t.Fatal(e)
+	}
+	if e, _ := k.call(opListen, l, u32s(0, 0)); e != 0 {
+		t.Fatal(e)
+	}
+	if e, b := k.call(opAccept, l, arg); e != -int32(syscall.EAGAIN) || len(b) != 0 {
+		t.Fatalf("empty accept %d %x", e, b)
+	}
+	if e, _ := k.call(opShutdown, l, u32s(syscall.SHUT_WR, 0)); e != 0 || k.word[l].mask != 0 {
+		t.Fatalf("listener SHUT_WR %d %+v", e, k.word[l])
+	}
+	e, addr := k.sockname(l, opSockname)
+	if e != 0 || addr.Port() == 0 {
+		t.Fatalf("listener address %d %v", e, addr)
+	}
+	c := k.connect(lo, addr.Port())
+	if m := k.waitFor(l, has(evIn)); m != evIn {
+		t.Fatalf("listener mask %#x", m)
+	}
+	if e, _ := k.call(opAccept, l, u32s(uint32(c), 0)); e != -int32(syscall.EINVAL) {
+		t.Fatal("duplicate id", e)
+	}
+	e, peer := k.sockname(c, opSockname)
+	if e != 0 {
+		t.Fatal(e)
+	}
+	e, b := k.call(opAccept, l, arg)
+	if e != 0 || len(b) != 24 || binary.LittleEndian.Uint32(b) != 16 || name(t, b, 8) != peer || k.word[l].mask != 0 {
+		t.Fatalf("accept %d %x, expected %v, listener %+v", e, b, peer, k.word[l])
+	}
+	if k.word[child].seq == 0 {
+		k.word[child] = ready{1, binary.LittleEndian.Uint32(b[4:])}
+	}
+	if k.word[child].mask&evOut == 0 {
+		t.Fatal("child not writable")
+	}
+	if e, p := k.sockname(child, opPeername); e != 0 || p != peer {
+		t.Fatal(e, p)
+	}
+	k.sendAll(child, []byte("hello"))
+	if e, _ := k.call(opShutdown, child, u32s(syscall.SHUT_WR, 0)); e != 0 {
+		t.Fatal(e)
+	}
+	if got := string(k.recvAll(c)); got != "hello" {
+		t.Fatalf("got %q", got)
+	}
+	k.sendAll(c, []byte("x"))
+	k.waitFor(child, has(evIn))
+	if e, b := k.call(opRecv, child, u32s(1, 0)); e != 0 || string(b) != "x" {
+		t.Fatal(e, b)
+	}
+	for _, how := range []uint32{syscall.SHUT_RD, syscall.SHUT_RDWR} {
+		if e, _ := k.call(opShutdown, l, u32s(how, 0)); e != 0 || k.word[l].mask != evOut|evHup {
+			t.Fatalf("listener shutdown %d: %d %+v", how, e, k.word[l])
+		}
+		if e, _ := k.call(opAccept, l, u32s(123, 0)); e != -int32(syscall.EINVAL) {
+			t.Fatal(e)
+		}
+		if e, _ := k.call(opListen, l, u32s(1, 0)); e != 0 || k.word[l].mask != 0 {
+			t.Fatal(e, k.word[l])
+		}
+	}
+	queued := k.connect(lo, addr.Port())
+	k.waitFor(l, has(evIn))
+	k.send(opClose, l, nil)
+	k.waitFor(queued, has(evHup|evErr|evRdhup))
+	for _, id := range []uint64{child, c, queued} {
+		k.send(opClose, id, nil)
+	}
+}
+
+func TestTCPListenRoute(t *testing.T) {
+	for _, down := range []bool{false, true} {
+		k := newRigWith(t, rigOpts{noOverlay: down}).k
+		l := k.socket()
+		e, _ := k.call(opListen, l, u32s(2, 0))
+		if down {
+			if e != -int32(syscall.EADDRNOTAVAIL) {
+				t.Fatalf("wildcard without overlay: %d", e)
+			}
+		} else {
+			if e != 0 {
+				t.Fatal(e)
+			}
+			e, a := k.sockname(l, opSockname)
+			if e != 0 || a.Port() == 0 {
+				t.Fatal(e, a)
+			}
+			c := k.connect([4]byte{192, 168, 100, 2}, a.Port())
+			k.waitFor(l, has(evIn))
+			k.send(opClose, c, nil)
+		}
+		k.send(opClose, l, nil)
+	}
+}
+
+func TestTCPReadShutdown(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	listen(t, r.under, loopNIC, lo, 7003, func(c net.Conn) { io.Copy(io.Discard, c) })
+	for _, how := range []uint32{syscall.SHUT_RD, syscall.SHUT_RDWR} {
+		id := k.connect(lo, 7003)
+		want := uint32(evIn | evOut | evRdhup)
+		if how == syscall.SHUT_RDWR {
+			want |= evHup
+		}
+		if e, _ := k.call(opShutdown, id, u32s(how, 0)); e != 0 || k.word[id].mask != want {
+			t.Fatalf("shutdown %d: %d mask %#x want %#x", how, e, k.word[id].mask, want)
+		}
+		if e, b := k.call(opRecv, id, u32s(1, 0)); e != 0 || len(b) != 0 {
+			t.Fatalf("recv %d %x", e, b)
+		}
+		if how == syscall.SHUT_RD {
+			k.sendAll(id, []byte("x"))
+		}
+		k.send(opClose, id, nil)
+	}
+}
+
+// The caller died after sending ACCEPT. The reply names an abandoned
+// request, so the kernel will never send CLOSE for the child.
+type lostAcceptDev struct{ msgDev }
+
+func (d lostAcceptDev) writeMsg(b []byte) error {
+	le := binary.LittleEndian
+	if len(b) == nsOutHdr+24 && le.Uint64(b[8:]) != 0 && le.Uint32(b[nsOutHdr+4:])&evOut != 0 {
+		return syscall.ENOENT
+	}
+	return d.msgDev.writeMsg(b)
+}
+
+func TestLostAccept(t *testing.T) {
+	k := newRigWith(t, rigOpts{dev: func(d msgDev) msgDev { return lostAcceptDev{d} }}).k
+	l := k.socket()
+	if e, _ := k.call(opBind, l, connectArg(lo, 7091)); e != 0 {
+		t.Fatal(e)
+	}
+	if e, _ := k.call(opListen, l, u32s(1, 0)); e != 0 {
+		t.Fatal(e)
+	}
+	c := k.connect(lo, 7091)
+	k.waitFor(l, has(evIn))
+	k.send(opAccept, l, u32s(123, 0))
+	if e, _ := k.call(opRecv, 123, u32s(1, 0)); e != -int32(syscall.EBADF) {
+		t.Fatalf("abandoned child: %d", e)
+	}
+	if b := k.recvAll(c); len(b) != 0 {
+		t.Fatalf("unexpected data: %x", b)
+	}
+	k.send(opClose, c, nil)
+	k.send(opClose, l, nil)
 }

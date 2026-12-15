@@ -5,7 +5,7 @@
  * and plays the daemon from a script, a peer that never touches a
  * network; a forked child is the client and makes the calls busybox
  * wget makes (socket, a blocking connect, writev, read, fcntl, close)
- * and the ones beside them. Four rounds, each a new open:
+ * and the ones beside them. Several rounds, each a new open:
  *
  *   good    the peer accepts a connect, takes a request, sends a page
  *           in pieces and closes; another connect is refused.
@@ -19,14 +19,20 @@
  *   timed   no readiness after EINPROGRESS or after a short send.
  *           The client checks expiry and the partial count.
  *
+ *   server  listener readiness, stale IN, accept, interrupts and shutdown.
+ *   lost    disconnect with an ACCEPT request outstanding.
+ *   old     a minor 1 daemon never sees either new opcode.
+ *
  * The rounds run twice; the second time nothing is printed, and the
  * kernel's frames and init's descriptors are compared with their
- * counts before it. Not in test/diff: the reference kernel has no
- * /dev/netsock. The judge with a real daemon and a real peer is
- * test/netd/run.sh's. */
+ * counts before it. The reference kernel has no /dev/netsock.
+ * With /bin/netd in the image (doc/netd.md), run a loopback TCP
+ * differential test instead, against Linux and the real daemon. */
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <net/if.h>
+#include <sys/utsname.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -47,7 +53,7 @@
 #define MEM_GETFRAMES 0x89f8            /* files/mem.h: this kernel's count */
 #define MEM_FRAMES_WORDS 19
 
-static int timed_failed;
+static int round_failed;
 static int quiet;                       /* the second pass: no lines */
 
 static void say(const char *fmt, ...)
@@ -73,7 +79,7 @@ static void nap(long ms)
 
 /* --- The daemon --------------------------------------------------------- */
 
-enum { GOOD, BAD, SILENT, TIMED };
+enum { GOOD, BAD, SILENT, TIMED, SERVER, LOST, OLD };
 #define TICK 20                         /* ms: the daemon's clock */
 
 struct dsock {
@@ -130,6 +136,61 @@ static struct dsock *find(uint64_t id)
 
 static const char page[] = "HTTP/1.0 200 OK\r\nContent-Length: 24\r\n\r\nhello from the stand-in\n";
 
+static struct sockaddr_in peer(void);
+
+/* Backlog selects the script. 1 leaves the queue empty, 2 advertises
+ * a stale IN then queues a connection on a tick, 3 queues at once. */
+static void server_request(struct dsock *s, const struct netsock_in_header *h, const uint8_t *arg, size_t n)
+{
+    int err = EINVAL;
+    if (h->opcode == NETSOCK_BIND && n == sizeof(struct netsock_bind_in)) {
+        err = 0;
+    } else if (h->opcode == NETSOCK_LISTEN && n == sizeof(struct netsock_listen_in)) {
+        struct netsock_listen_in a;
+        memcpy(&a, arg, n);
+        s->eof = 0;
+        s->stale_once = a.backlog == 2;
+        ready(s, a.backlog >= 2 ? POLLIN : 0);
+        err = 0;
+    } else if (h->opcode == NETSOCK_ACCEPT && n == sizeof(struct netsock_accept_in)) {
+        struct netsock_accept_in a;
+        memcpy(&a, arg, n);
+        if (mode == LOST) {
+            held_unique = h->unique;
+            return;
+        }
+        if (!s->eof && a.sock && !find(a.sock) && nds < 8) {
+            ready(s, 0);
+            if (s->stale_once) {
+                s->stale_once = 0;
+                s->data_at = now + 2;
+                err = EAGAIN;
+            } else {
+                struct dsock *child = &ds[nds++];
+                *child = (struct dsock){ .id = a.sock, .open = 1, .conn = 1, .seq = 1 };
+                struct netsock_accept_out o = { .addrlen = 16, .mask = POLLOUT };
+                struct sockaddr_in p = peer();
+                memcpy(o.addr, &p, sizeof p);
+                if (nds == 4)
+                    ready(child, POLLIN | POLLOUT);    /* overtakes sequence one */
+                msg(h->unique, 0, &o, sizeof o);
+                return;
+            }
+        }
+    } else if (h->opcode == NETSOCK_SHUTDOWN && n == sizeof(struct netsock_shutdown_in)) {
+        struct netsock_shutdown_in a;
+        memcpy(&a, arg, n);
+        if (a.how != SHUT_WR) {
+            s->eof = 1;
+            ready(s, s->conn ? POLLIN | POLLOUT | 0x2000 : POLLOUT | POLLHUP);
+        }
+        err = 0;
+    } else {
+        n_other++;
+    }
+    msg(h->unique, -err, 0, 0);
+}
+
 static void on_request(const struct netsock_in_header *h, const uint8_t *arg, size_t alen)
 {
     struct dsock *s = find(h->sock);
@@ -145,8 +206,14 @@ static void on_request(const struct netsock_in_header *h, const uint8_t *arg, si
             note("init again", msg(0, NETSOCK_NOTIFY_INIT, &ok, sizeof ok));
             note("notify code 9", msg(0, 9, &ok, sizeof ok));
         } else {
-            struct netsock_notify_init ok = { .major = a.major, .minor = mode == TIMED ? NETSOCK_OPTIONS_MINOR : 0 };
+            struct netsock_notify_init ok = { .major = a.major, .minor = mode == TIMED ? NETSOCK_OPTIONS_MINOR :
+                mode == OLD ? 1 : mode >= SERVER ? 2 : 0 };
             msg(0, NETSOCK_NOTIFY_INIT, &ok, sizeof ok);
+            if (mode == OLD) {
+                ok.minor = 2;
+                if (msg(0, NETSOCK_NOTIFY_INIT, &ok, sizeof ok) != -1 || errno != EINVAL)
+                    round_failed = 1;
+            }
         }
         if (mode == GOOD)
             say("d: netsock INIT: len %u, version %u.%u, max_send %u, max_recv %u, sock %lu, unique %s\n",
@@ -174,6 +241,10 @@ static void on_request(const struct netsock_in_header *h, const uint8_t *arg, si
     if (s == 0) {
         n_other++;
         msg(h->unique, -EBADF, 0, 0);
+        return;
+    }
+    if (mode >= SERVER) {
+        server_request(s, h, arg, alen);
         return;
     }
     if (mode == TIMED) {
@@ -343,7 +414,7 @@ static void on_tick(void)
         }
         if (s->data_at != 0 && now >= s->data_at) {
             s->data_at = 0;
-            ready(s, POLLIN | POLLOUT);
+            ready(s, mode == SERVER ? POLLIN : POLLIN | POLLOUT);
         }
         if (s->close_at != 0 && now >= s->close_at) {
             s->close_at = 0;
@@ -373,13 +444,14 @@ static void bad_notifications(void)
 static void client(void);
 static void round_(int m)
 {
-    static const char *const name[] = { "good", "bad", "silent", "timed" };
+    static const char *const name[] = { "good", "bad", "silent", "timed", "server", "lost", "old" };
     uint8_t buf[8192];
     int st = 0, did_bad = 0, end_at = 0;
     mode = m; now = 0; nds = 0; wres[0] = 0; held_unique = 0;
     n_init = n_socket = n_close = n_connect = n_gso = n_send = n_recv = n_other = 0;
     dfd = open("/dev/netsock", O_RDWR);
     if (dfd < 0) {
+        round_failed = 1;
         say("d: netsock open: %s\n", strerror(errno));
         return;
     }
@@ -416,6 +488,8 @@ static void round_(int m)
             did_bad = 1;
             bad_notifications();
         }
+        if (m == LOST && (held_unique || waitpid(c, &st, WNOHANG) == c))
+            break;
         if (m == SILENT) {
             if (end_at == 0 && held_unique != 0)
                 end_at = now + 10;                  /* both clients are asleep by then */
@@ -425,7 +499,7 @@ static void round_(int m)
             break;
         }
     }
-    if (m != SILENT) {                              /* the client's closes, queued before its exit */
+    if (m != SILENT && m != LOST) {                              /* the client's closes, queued before its exit */
         int idle = 0;
         while (idle < 3) {
             struct pollfd p = { .fd = dfd, .events = POLLIN };
@@ -442,13 +516,15 @@ static void round_(int m)
         }
     }
     close(dfd);
-    if (m == SILENT)
+    if (m == SILENT || (m == LOST && held_unique))
         waitpid(c, &st, 0);
     say("d: netsock %s: INIT %d, SOCKET %d, CONNECT %d, GETSOCKOPT %d, SEND %d, RECV %d, CLOSE %d, other %d;"
         " client exit %d\n", name[m], n_init, n_socket, n_connect, n_gso, n_send, n_recv, n_close, n_other,
         WIFEXITED(st) ? WEXITSTATUS(st) : -1);
-    if (m == TIMED && (!WIFEXITED(st) || WEXITSTATUS(st) != 0))
-        timed_failed = 1;
+    if ((m >= TIMED && (!WIFEXITED(st) || WEXITSTATUS(st) != 0)) ||
+        (m == SERVER && (n_close != nds || n_other || nds != 5)) ||
+        (m == LOST && !held_unique) || (m == OLD && n_other))
+        round_failed = 1;
     if (m == GOOD)
         say("d: netsock good: the peer got %lu bytes, sum %lu;%s\n", ds[0].sent, ds[0].sum, wres);
     if (m == BAD) {
@@ -652,6 +728,88 @@ static void client_silent(void)
         " %d\n", n, strerror(e), w, strerror(ew), ev, s3, strerror(e3), ks);
 }
 
+static void caught(int sig) { (void)sig; }
+
+#define CHECK(expr) do { if (!(expr)) { say("t: netsock server failed line %d errno %d\n", __LINE__, errno); _exit(1); } } while (0)
+
+static void client_server(void)
+{
+    int l = sock_when_ready();
+    CHECK(l >= 0);
+    if (mode == OLD) {
+        CHECK(listen(l, 1) == -1 && errno == EOPNOTSUPP);
+        CHECK(accept(l, NULL, NULL) == -1 && errno == EOPNOTSUPP);
+        close(l);
+        return;
+    }
+    if (mode == LOST) {
+        CHECK(listen(l, 3) == 0);
+        CHECK(accept(l, NULL, NULL) == -1 && errno == ENOTCONN);
+        CHECK(events(l) & POLLHUP);
+        close(l);
+        return;
+    }
+    CHECK(accept(l, NULL, NULL) == -1 && errno == EINVAL);
+    int d = socket(AF_INET, SOCK_DGRAM, 0);
+    CHECK(listen(d, 2) == -1 && errno == EOPNOTSUPP);
+    CHECK(accept(d, NULL, NULL) == -1 && errno == EOPNOTSUPP);
+    close(d);
+    struct sockaddr_in a = peer(), got;
+    socklen_t len = sizeof got;
+    CHECK(bind(l, (struct sockaddr *)&a, sizeof a) == 0);
+    CHECK(listen(l, 1) == 0 && events(l) == 0);
+    int ep = epoll_create1(0);
+    struct epoll_event ev = { .events = EPOLLIN };
+    CHECK(epoll_ctl(ep, EPOLL_CTL_ADD, l, &ev) == 0);
+    CHECK(fcntl(l, F_SETFL, O_NONBLOCK) == 0);
+    CHECK(accept(l, NULL, NULL) == -1 && errno == EAGAIN);
+    CHECK(listen(l, 2) == 0);
+    CHECK(accept(l, NULL, NULL) == -1 && errno == EAGAIN);
+    CHECK(epoll_wait(ep, &ev, 1, 2000) == 1 && ev.events == EPOLLIN);
+    CHECK(events(l) == POLLIN);
+    fd_set set;
+    FD_ZERO(&set);
+    FD_SET(l, &set);
+    struct timeval tv = {0};
+    CHECK(select(l + 1, &set, NULL, NULL, &tv) == 1 && FD_ISSET(l, &set));
+    int c = accept(l, (struct sockaddr *)&got, &len);
+    CHECK(c >= 0 && len == sizeof a && !memcmp(&a, &got, len));
+    CHECK(!(fcntl(c, F_GETFL) & O_NONBLOCK) && fcntl(c, F_GETFD) == 0);
+    CHECK(events(c) == POLLOUT && events(l) == 0 && epoll_wait(ep, &ev, 1, 0) == 0);
+    CHECK(shutdown(c, SHUT_RD) == 0 && (events(c) & POLLIN));
+    CHECK(shutdown(c, SHUT_WR) == 0 && shutdown(c, SHUT_RDWR) == 0);
+    close(c);
+    CHECK(fcntl(l, F_SETFL, 0) == 0);
+    struct sigaction sa = { .sa_handler = caught };
+    CHECK(sigaction(SIGUSR1, &sa, NULL) == 0);
+    pid_t pid = fork();
+    CHECK(pid >= 0);
+    if (!pid) {
+        nap(100);
+        kill(getppid(), SIGUSR1);
+        _exit(0);
+    }
+    CHECK(accept(l, NULL, NULL) == -1 && errno == EINTR);
+    waitpid(pid, NULL, 0);
+    CHECK(listen(l, 2) == 0);
+    int c2 = accept4(l, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
+    CHECK(c2 == c && (fcntl(c2, F_GETFL) & O_NONBLOCK) && fcntl(c2, F_GETFD) == FD_CLOEXEC);
+    CHECK(events(c2) == (POLLIN | POLLOUT));
+    close(c2);
+    CHECK(listen(l, 3) == 0 && shutdown(l, SHUT_WR) == 0 && events(l) == POLLIN);
+    CHECK(accept(l, (struct sockaddr *)1, &len) == -1 && errno == EFAULT);
+    CHECK(dup(l) == c);
+    close(c);
+    CHECK(shutdown(l, SHUT_RD) == 0 && events(l) == (POLLOUT | POLLHUP));
+    CHECK(accept(l, NULL, NULL) == -1 && errno == EINVAL);
+    CHECK(listen(l, 1) == 0 && shutdown(l, SHUT_RDWR) == 0);
+    CHECK(accept(l, NULL, NULL) == -1 && errno == EINVAL);
+    CHECK(listen(l, 3) == 0 && events(l) == POLLIN);
+    close(ep);
+    close(l);
+    say("t: netsock server ok\n");
+}
+
 static void client(void)
 {
     signal(SIGPIPE, SIG_IGN);
@@ -661,6 +819,8 @@ static void client(void)
         client_bad();
     else if (mode == SILENT)
         client_silent();
+    else if (mode >= SERVER)
+        client_server();
     else {
         struct sockaddr_in a = peer();
         struct timeval tv = { 0, 50000 };
@@ -711,13 +871,89 @@ static unsigned long frames_free(int fd)
     return b[0] + b[2];
 }
 
+/* As in t_udp, bring up Linux lo or start netd on loopback alone. */
+static void loopback_server(void)
+{
+    struct utsname u;
+    CHECK(uname(&u) == 0);
+    if (!strcmp(u.sysname, "Punix")) {
+        pid_t pid = fork();
+        CHECK(pid >= 0);
+        if (!pid) {
+            int fd = open("/dev/null", O_RDWR);
+            dup2(fd, 0);
+            dup2(fd, 1);
+            dup2(fd, 2);
+            char *argv[] = { "netd", "-config", "/dev/null", "-dev", "none",
+                             "-nebula", "none", "-serve", "0", NULL };
+            char *envp[] = { "GOMAXPROCS=2", NULL };
+            execve("/bin/netd", argv, envp);
+            _exit(127);
+        }
+    } else {
+        int d = socket(AF_INET, SOCK_DGRAM, 0);
+        struct ifreq r = { .ifr_name = "lo" };
+        CHECK(ioctl(d, SIOCGIFFLAGS, &r) == 0);
+        r.ifr_flags |= IFF_UP | IFF_RUNNING;
+        CHECK(ioctl(d, SIOCSIFFLAGS, &r) == 0);
+        close(d);
+    }
+    int l = sock_when_ready();
+    CHECK(l >= 0);
+    struct sockaddr_in a = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    socklen_t n = sizeof a;
+    CHECK(bind(l, (struct sockaddr *)&a, n) == 0 && listen(l, 4) == 0);
+    CHECK(getsockname(l, (struct sockaddr *)&a, &n) == 0 && a.sin_port);
+    CHECK(fcntl(l, F_SETFL, O_NONBLOCK) == 0);
+    CHECK(accept(l, NULL, NULL) < 0 && errno == EAGAIN);
+    CHECK(shutdown(l, SHUT_WR) == 0 && events(l) == 0);
+    say("t: empty listener and SHUT_WR ok\n");
+    for (int how = SHUT_RD; how <= SHUT_RDWR; how++) {
+        int c = socket(AF_INET, SOCK_STREAM, 0);
+        CHECK(connect(c, (struct sockaddr *)&a, n) == 0);
+        struct pollfd p = { .fd = l, .events = POLLIN };
+        CHECK(poll(&p, 1, 2000) == 1 && p.revents == POLLIN);
+        struct sockaddr_in peeraddr, local;
+        int s = accept4(l, (struct sockaddr *)&peeraddr, &n, SOCK_CLOEXEC);
+        CHECK(s >= 0 && n == sizeof local && fcntl(s, F_GETFD) == FD_CLOEXEC);
+        CHECK(!(fcntl(s, F_GETFL) & O_NONBLOCK) && events(l) == 0);
+        CHECK(getsockname(c, (struct sockaddr *)&local, &n) == 0);
+        CHECK(peeraddr.sin_port == local.sin_port && peeraddr.sin_addr.s_addr == local.sin_addr.s_addr);
+        char b;
+        CHECK(write(c, "x", 1) == 1 && read(s, &b, 1) == 1 && b == 'x');
+        CHECK(shutdown(s, how) == 0);
+        say("t: accepted stream shutdown %d events %#x\n", how, events(s));
+        if (how != SHUT_WR)
+            CHECK(read(s, &b, 1) == 0);
+        if (how == SHUT_RD)
+            CHECK(write(s, "y", 1) == 1 && read(c, &b, 1) == 1 && b == 'y');
+        else
+            CHECK(read(c, &b, 1) == 0);
+        close(s);
+        close(c);
+    }
+    CHECK(shutdown(l, SHUT_RD) == 0 && events(l) == (POLLOUT | POLLHUP));
+    CHECK(accept(l, NULL, NULL) == -1 && errno == EINVAL);
+    close(l);
+    say("t: done\n");
+}
+
 int main(void)
 {
+    struct stat st;
+    if (stat("/bin/netd", &st) == 0) {
+        loopback_server();
+        for (;;)
+            pause();
+    }
     int nul = open("/dev/null", O_RDWR);
     round_(GOOD);
     round_(BAD);
     round_(SILENT);
     round_(TIMED);
+    round_(SERVER);
+    round_(LOST);
+    round_(OLD);
     unsigned long before = frames_free(nul);
     unsigned long was[MEM_FRAMES_WORDS];
     memcpy(was, words, sizeof was);
@@ -728,6 +964,9 @@ int main(void)
     round_(BAD);
     round_(SILENT);
     round_(TIMED);
+    round_(SERVER);
+    round_(LOST);
+    round_(OLD);
     quiet = 0;
     unsigned long after = frames_free(nul);
     int low2 = dup(nul);
@@ -740,8 +979,8 @@ int main(void)
     say("t: netsock the rounds again: frames free %s (%ld), the lowest descriptor %s\n",
         same ? "as before" : "differ", same ? 0 : after != before ? (long)(after - before) : slab,
         low2 == low ? "as before" : "moved");
-    if (timed_failed)
-        say("t: netsock timeout check failed\n");
+    if (round_failed)
+        say("t: netsock round check failed\n");
     else
         say("t: netsock done\n");
     for (;;)
