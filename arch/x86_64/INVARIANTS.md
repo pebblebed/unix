@@ -2287,6 +2287,14 @@ establishes is taken as an axiom by everything that runs after it.
     repeats lookup after waking. The message owns a copy of the
     sender address. The lock protects the connected destination
     and its address snapshot. Endpoint numbers never wrap.
+    (o) A datagram pair sets each destination to the opposite
+    endpoint number before publication. The name lock serializes
+    changes to these numbers with sender checks and getpeername.
+    Zero means no peer. Disconnect leaves the pair count and ends
+    intact. The caller's file pins the pair record even after the
+    other end closes. A send to the original peer by number reads
+    its closed bit under the name lock, then uses the caller's tx
+    as in (a) after dropping that lock.
   files/tmpfs.c (PEB-1117). tmpfs_mksock calls tmpfs_make with
     S_IFSOCK and exclusive insertion. It hands the public vnode
     to bind with the same mount accounting as mkfifo. Unlink and

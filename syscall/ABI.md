@@ -1073,13 +1073,22 @@ bodies):
                        own copies whole, NULL EFAULT (n2f.2: the
                        two arms; before it 16 bytes were checked
                        whatever addrlen said). Then the family.
-                       AF_UNIX accepts 3 through 110 bytes of
-                       the right family, else EINVAL. Paths
+                       For AF_UNIX datagrams, AF_UNSPEC with
+                       at least two bytes disconnects the caller,
+                       even on a socketpair. It succeeds with no
+                       peer too. Then getpeername and sends with
+                       no destination give ENOTCONN. Streams and
+                       seqpackets reject AF_UNSPEC with EINVAL.
+                       Otherwise AF_UNIX needs 3 through 110 bytes
+                       of the right family, else EINVAL. Paths
                        follow links. Missing names give ENOENT,
                        a live path of another type EPROTOTYPE,
                        stale nodes ECONNREFUSED. Abstract names
                        are separate by type. A datagram connect
                        remembers the peer without a handshake.
+                       A connect or send to a datagram socket
+                       connected to someone else gives EPERM,
+                       including a bound end of a socketpair.
                        A stream or seqpacket needs a listener
                        (ECONNREFUSED), then a listening caller
                        gets EINVAL and a connected one EISCONN.

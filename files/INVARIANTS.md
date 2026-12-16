@@ -3602,6 +3602,11 @@ Implementations:
     destination is an endpoint number so neither reusing a name
     nor recycling a record redirects a send. No socket reference
     is held by a peer. The last pipe release drains unread records.
+    Both ends of a datagram socketpair start with the other end's
+    number as their destination. Under the name lock, connect and
+    send check that the receiver has no destination or that its
+    destination is the caller. AF_UNSPEC clears only the caller's
+    destination. US_CONN still records that the pair owns pipes.
     The pool. UNIX_NAMES_MAX name records and UNIX_BACKLOG_MAX
     cells a record, static, never freed, so a record's address is
     a record's for ever. A record is claimed for one socket by a

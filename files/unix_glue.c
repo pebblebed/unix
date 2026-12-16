@@ -148,7 +148,6 @@ struct unix_sock {
     uint64_t sent, rcvd;                /* a stream's bytes written and read by this socket; atomic adds */
     struct unix_msg *pend;              /* a stream's control record read and not yet due; exchanged */
     uint64_t closed;                    /* released; read by the peer */
-    uint64_t refused;                   /* a datagram socket has answered ECONNREFUSED once; exchanged */
     uint64_t passcred;                  /* SO_PASSCRED as set */
     uint64_t state;                     /* US_*; atomic or, and */
     uint64_t id;                        /* unique datagram endpoint, even after name reuse */
@@ -173,6 +172,7 @@ struct unix_pair {
 };
 
 /* The socket calls' numbers (Linux's). */
+#define AF_UNSPEC       0
 #define AF_UNIX         1
 #define UNIX_AUTOBIND_TRIES 64          /* names tried by one autobind before ENOSPC */
 #define SOCK_STREAM     1
@@ -344,8 +344,6 @@ static uint64_t write_refused(struct unix_sock *s, struct sock_call *c)
 {
     if ((ld(&s->shut) & SHUT_SEND) != 0)
         return epipe(s, c);
-    if (is_dgram(s) && ld(&s->peer->closed) != 0)
-        return __atomic_exchange_n(&s->refused, 1, __ATOMIC_ACQ_REL) != 0 ? ERR(ENOTCONN) : ERR(ECONNREFUSED);
     return 0;
 }
 
@@ -565,6 +563,16 @@ static uint64_t rec_read(struct file *f, void *buf, uint64_t k)
     return n;                                        /* 0 once the record is out: the call ends */
 }
 
+static uint64_t pair_write(struct unix_sock *s, struct sock_call *c, struct unix_msg *m, bool nb)
+{
+    struct file *tx = tx_get(s, &s->tx);
+    if (!tx)
+        return epipe(s, c);
+    uint64_t w = pipe_write(pipe_of(tx), &m, sizeof m, nb, 0);
+    file_put(tx);
+    return w;
+}
+
 /* One message of n bytes (0 for an empty one), with the call's files. */
 static uint64_t rec_send(struct file *f, const void *buf, uint64_t n)
 {
@@ -592,15 +600,8 @@ static uint64_t rec_send(struct file *f, const void *buf, uint64_t n)
     m->len = n;
     if (is_dgram(s) && (ld(&s->state) & US_NAMED))
         m->fromlen = name_out(s, m->from);
-    uint64_t w;
-    if (is_dgram(s) && (c->namelen || !connected(s))) {
-        w = dgram_write(s, c, m, nonblock(f, c));
-    } else {
-        struct file *tx = tx_get(s, &s->tx);
-        w = tx != NULL ? pipe_write(pipe_of(tx), &m, sizeof m, nonblock(f, c), 0) : epipe(s, c);
-        if (tx != NULL)
-            file_put(tx);
-    }
+    bool nb = nonblock(f, c);
+    uint64_t w = is_dgram(s) ? dgram_write(s, c, m, nb) : pair_write(s, c, m, nb);
     if (IS_ERR(w)) {                                 /* not queued: the message is still the call's */
         if (m->data != NULL)
             kfree(m->data);
@@ -900,6 +901,8 @@ static uint64_t pair_make(uint64_t type, uint64_t nb, struct file **f0, struct f
         pr->s[i].self = f[i];
         pr->s[i].peerpid = pr->pid;
         pr->s[i].state = US_CONN;
+        if (type == SOCK_DGRAM)
+            pr->s[i].dest = pr->s[i].peer->id;
     }
     *f0 = f[0];
     *f1 = f[1];
@@ -1096,6 +1099,12 @@ static uint64_t name_out(struct unix_sock *s, uint8_t *out)
     return addr_out(ld(&s->state) & US_NAMED ? &s->addr : NULL, out);
 }
 
+/* Under unix_name_lock, even for a pair whose ends have no names. */
+static bool dgram_allows(struct unix_sock *to, struct unix_sock *from)
+{
+    return !to->dest || to->dest == from->id;
+}
+
 /* A connected datagram names an endpoint even across unlink.
  * A fresh bind, even in the same record, gets a different id. */
 static uint64_t dgram_connect(struct unix_sock *s, const struct unix_addr *a)
@@ -1105,7 +1114,7 @@ static uint64_t dgram_connect(struct unix_sock *s, const struct unix_addr *a)
     uint64_t x = find_name(a, &r);
     if (!x) {
         struct unix_sock *to = (struct unix_sock *)ld(&unix_names[r].owner);
-        if (to->dest && to->dest != s->id) {
+        if (!dgram_allows(to, s)) {
             x = ERR(EPERM);
         } else {
             s->dest = to->id;
@@ -1132,6 +1141,19 @@ static uint64_t dgram_write(struct unix_sock *s, struct sock_call *c, struct uni
         adaptive_acquire(&unix_name_lock);
         if (c->namelen) {
             x = find_name(&a, &r);
+        } else if (s->dest == s->peer->id) {
+            /* The pair keeps the peer record alive even after close.
+             * Use our own write end, never the peer's released ends. */
+            if (ld(&s->peer->closed)) {
+                s->dest = 0;
+                x = ERR(ECONNREFUSED);
+            } else if (!dgram_allows(s->peer, s)) {
+                x = ERR(EPERM);
+            } else if (ld(&s->peer->shut) & SHUT_RCV) {
+                x = ERR(EPIPE);
+            }
+            adaptive_release(&unix_name_lock);
+            return x ? x : pair_write(s, c, m, nb);
         } else {
             x = s->dest ? ERR(ECONNREFUSED) : ERR(ENOTCONN);
             for (uint64_t j = 1; s->dest && j <= UNIX_NAMES_MAX; j++) {
@@ -1147,7 +1169,7 @@ static uint64_t dgram_write(struct unix_sock *s, struct sock_call *c, struct uni
         }
         if (!x) {
             struct unix_sock *to = (struct unix_sock *)ld(&unix_names[r].owner);
-            if (to->dest && to->dest != s->id)
+            if (!dgram_allows(to, s))
                 x = ERR(EPERM);
             else if (ld(&to->shut) & SHUT_RCV)
                 x = ERR(EPIPE);
@@ -1336,7 +1358,18 @@ static uint64_t connect_name(struct file *f, struct unix_addr *a)
 static uint64_t unix_connect(struct file *f, const uint8_t *addr, uint64_t len)
 {
     struct unix_addr a;
-    uint64_t x = resolve_name(f->priv, addr, len, &a);
+    struct unix_sock *s = f->priv;
+    uint16_t family;
+    if (is_dgram(s) && len >= sizeof family) {
+        memcpy(&family, addr, sizeof family);
+        if (family == AF_UNSPEC) {
+            adaptive_acquire(&unix_name_lock);
+            s->dest = 0;
+            adaptive_release(&unix_name_lock);
+            return 0;
+        }
+    }
+    uint64_t x = resolve_name(s, addr, len, &a);
     if (x)
         return x;
     x = connect_name(f, &a);
@@ -1387,13 +1420,15 @@ static uint64_t unix_accept(struct file *f, uint64_t nonblock, struct file **out
 static uint64_t unix_getname(struct file *f, uint64_t peer, uint8_t *name, uint64_t *len)
 {
     struct unix_sock *s = f->priv;
-    if (peer && is_dgram(s) && !connected(s)) {
+    if (peer && is_dgram(s)) {
         adaptive_acquire(&unix_name_lock);
-        bool named = s->dest != 0;
-        if (named)
+        bool has_peer = s->dest != 0;
+        if (s->dest == s->peer->id)
+            *len = name_out(s->peer, name);
+        else if (has_peer)
             *len = addr_out(&s->remote, name);
         adaptive_release(&unix_name_lock);
-        return named ? 0 : ERR(ENOTCONN);
+        return has_peer ? 0 : ERR(ENOTCONN);
     }
     if (peer != 0) {
         if (!connected(s))
