@@ -1318,6 +1318,20 @@ bodies):
                        gid= and mode= parsed and not applied
                        (measured); MS_RDONLY beside the data's ro and
                        rw, rw in the data not undoing MS_RDONLY.
+                       On tmpfs a file read, getdents64, readlink
+                       and following a link update atime according
+                       to the mount flags (PEB-1237). MS_NOATIME
+                       suppresses updates and MS_NODIRATIME does
+                       so for directories. MS_STRICTATIME overrides
+                       MS_NOATIME and updates even a fresh atime.
+                       Read-only mounts suppress all such updates.
+                       The default MS_RELATIME updates atime when
+                       at least a day old or no later than mtime
+                       or ctime. A remount with none of these four
+                       atime flags keeps the policy. MS_RELATIME
+                       explicitly restores the default. statfs
+                       reports strict with both ST_NOATIME and
+                       ST_RELATIME clear (user/t_tmpmount.c).
                        A remount may lower size=, nr_blocks= or
                        nr_inodes= to the amount charged, including
                        equality. Below that amount it answers EINVAL.
@@ -1509,7 +1523,7 @@ bodies):
                        the node is freed (ENOSPC if full). The
                        directory's mtime and ctime move. Following
                        the link and reading it with readlink both
-                       apply relatime to its atime. O_CREAT through
+                       use the mount's atime policy. O_CREAT through
                        a dangling link makes its target (openat).
                        PEB-1106 items 3 and 4 remain deferred.
                        The proved copy bounds limit paths and

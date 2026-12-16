@@ -71,6 +71,9 @@ _Static_assert(sizeof(struct kstatfs) == 120, "struct statfs is 120 bytes");
 #define ST_NODIRATIME   2048
 #define ST_RELATIME     4096
 #define ST_NOSYMFOLLOW  0x2000
+/* Private to the tmpfs remount request, never returned by statfs. */
+#define TMPFS_KEEP_ATIME (1ull << 63)
+
 #define RAMFS_MAGIC         0x858458f6
 #define PIPEFS_MAGIC        0x50495045
 #define ANON_INODE_FS_MAGIC 0x09041934
@@ -239,7 +242,8 @@ struct vnode_ops {
      * directory, in place of the core's two, which forward to `read`
      * and `readdir` above. The tmpfs fills reg_fops with the core's
      * regular file's three bodies and a release of its own (the
-     * writer open's count, files/tmpfs.c). NULL: the core's.
+     * writer open's count, files/tmpfs.c). Its dir_fops accounts
+     * for atime on getdents but not a reverse walk. NULL: the core's.
      * `nodev`: a device node
      * of this filesystem is not a device (EACCES at its open, as
      * Linux's on a mount with MS_NODEV). */

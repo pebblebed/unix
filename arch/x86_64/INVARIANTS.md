@@ -3006,7 +3006,8 @@ establishes is taken as an axiom by everything that runs after it.
     directly and returns the page via the ordinary index teardown.
     In vfs.c walk_push calls readlink with zero capacity on a
     followed link with that operation. tmpfs_readlink copies at
-    most the capacity and applies relatime under the node lock.
+    most the capacity and applies the mount's atime policy under
+    the node lock.
     Neither operation changes the text or its lifetime.
     tmpfs_dir_insert's
     `nw` obligation (PEB-1105). tmpfs_make passes nw 1 only
@@ -3099,6 +3100,19 @@ establishes is taken as an axiom by everything that runs after it.
     read-only stores the word with an exchange and reads the writer
     open's count after it, EBUSY with the word put back on a count not
     zero, before checking either limit. EINVAL also restores the word.
+    Trusted for PEB-1237 (mountcall.c, tmpfs.c). mount_stflags
+    gives strict priority over noatime and noatime over relatime.
+    With no atime option on remount it passes TMPFS_KEEP_ATIME.
+    Under mount_lock tmpfs_remount replaces that private bit with
+    the old atime bits before publishing stflags. Under the node
+    lock accessed reads stflags with acquire ordering for files,
+    directories and links. It skips read-only mounts, ST_NOATIME
+    and directories with ST_NODIRATIME. Only ST_RELATIME gates
+    the update on the age of atime or its order with mtime and
+    ctime. tmpfs_getdents releases the node lock before readdir.
+    Its done starts at zero and grows by dirent_pack's answer
+    within n. Only a packed entry advances the cookie. Directory
+    read returns EISDIR and SEEK_CUR uses seek_pos as in dir_ops.
     Trusted for PEB-1196 (files/tmpfs.c). At mount used is zero,
     room equals limit, the root alone is charged and bnone selects
     frame_count for a missing page limit. After publication the

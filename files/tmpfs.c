@@ -84,6 +84,7 @@
 #include "files/tmpfs_prims.h"
 #include "files/tmpfs_opts.h"
 #include "files/mtab_prims.h"
+#include "files/pack_prims.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "memory_management/page_alloc/frame.h"
 #include "vm/space.h"
@@ -224,19 +225,19 @@ static void dir_changed(struct tmpfs_node *d)
     adaptive_release(&d->lock);
 }
 
-/* A read's atime, by relatime's rule (Linux's default for a mount,
- * and the reference kernel's for a tmpfs mounted on /tmp): updated
- * when it is not after the mtime or the ctime, or is a day old; never
- * on a read-only mount (Linux's atime_needs_update). The caller holds
- * the node's lock. */
+/* The caller holds the node lock. Sample the same flags as statfs.
+ * Strict atime has neither ST_NOATIME nor ST_RELATIME set. */
 static void accessed(struct tmpfs_node *n)
 {
-    if (vnode_rdonly(&n->v))
+    uint64_t flags = __atomic_load_n(&n->tf->stflags, __ATOMIC_ACQUIRE);
+    if (vnode_rdonly(&n->v) || (flags & ST_NOATIME) ||
+        ((flags & ST_NODIRATIME) && S_ISDIR(n->v.mode)))
         return;
     uint64_t t[2];
     now(t);
     uint64_t day[2] = { n->atime[0] + 24 * 3600, n->atime[1] };
-    if (tle(n->atime, n->mtime) || tle(n->atime, n->ctime) || tle(day, t))
+    if (!(flags & ST_RELATIME) || tle(n->atime, n->mtime) ||
+        tle(n->atime, n->ctime) || tle(day, t))
         tset(n->atime, t);
 }
 
@@ -693,7 +694,7 @@ static uint64_t tmpfs_link(struct vnode *v, struct vnode *dir, const char *name,
 }
 
 /* A link's text (vnode_ops.readlink): at most n bytes of it, no NUL;
- * readlink and walk_push both apply relatime, even for a walk
+ * readlink and walk_push both apply the mount policy, even for a walk
  * whose target turns out to be missing. */
 static uint64_t tmpfs_readlink(struct vnode *v, char *buf, uint64_t n)
 {
@@ -788,7 +789,7 @@ static uint64_t size_of(struct vnode *v) { return __atomic_load_n(&v->size, __AT
 
 /* Bytes [off, off + n) of the file, cut into runs of one page: a
  * page with a frame is copied, a hole is zeros; the atime by
- * relatime's rule. The caller holds the node's lock (the core's
+ * the mount's rule. The caller holds the node's lock (the core's
  * read and pread64, files/calls.c; exec's image_read). */
 static uint64_t tmpfs_read(struct vnode *v, uint64_t off, void *buf, uint64_t n)
 {
@@ -1170,6 +1171,53 @@ static const struct file_ops tmpfs_regfile_ops = {
     .release = tmpfs_file_release,
 };
 
+/* Only a directory read through an open file counts as an access.
+ * The reverse walk for getcwd calls tmpfs_readdir directly. As in
+ * vfs.c's dir_ops, advance the cookie only for a whole record. */
+static uint64_t tmpfs_getdents(struct file *f, void *buf, uint64_t n)
+{
+    struct tmpfs_node *d = node_of(f->v);
+    adaptive_acquire(&d->lock);
+    accessed(d);
+    adaptive_release(&d->lock);
+
+    uint64_t done = 0;
+    for (;;) {
+        struct kdirent de;
+        uint64_t pos = f->pos;
+        uint64_t r = tmpfs_readdir(f->v, &pos, &de);
+        if (IS_ERR(r) || !r)
+            return done ? done : r;
+        uint64_t len = dirent_pack(buf, done, n, de.ino, pos, de.type, de.name, de.namelen);
+        if (!len)
+            return done ? done : ERR(EINVAL);
+        done += len;
+        f->pos = pos;
+    }
+}
+
+static uint64_t tmpfs_dir_read(struct file *f, void *buf, uint64_t n)
+{
+    (void)f; (void)buf; (void)n;
+    return ERR(EISDIR);
+}
+
+static uint64_t tmpfs_dir_lseek(struct file *f, uint64_t off, uint64_t whence)
+{
+    if (whence == 1) {
+        off = seek_pos(f->pos, off);
+        if (off == UINT64_MAX)
+            return ERR(EINVAL);
+    } else if (whence != 0)
+        return ERR(EINVAL);
+    f->pos = off;
+    return off;
+}
+
+static const struct file_ops tmpfs_dir_ops = {
+    .read = tmpfs_dir_read, .readdir = tmpfs_getdents, .lseek = tmpfs_dir_lseek,
+};
+
 static uint64_t tmpfs_page_read(struct vnode *v, struct file *f, uint64_t off,
                                struct frame *dst, struct page_info *info)
 {
@@ -1194,6 +1242,7 @@ static const struct vnode_ops tmpfs_vops = {
     .fsync = tmpfs_fsync, .mksock = tmpfs_mksock, .mkfifo = tmpfs_mkfifo,
     .mkdir = tmpfs_mkdir, .rmdir = tmpfs_rmdir, .rename = tmpfs_rename, .link = tmpfs_link,
     .symlink = tmpfs_symlink, .readlink = tmpfs_readlink, .reg_fops = &tmpfs_regfile_ops,
+    .dir_fops = &tmpfs_dir_ops,
 };
 
 /* The storage node's table: the core never sees one, so it has the
@@ -1514,6 +1563,11 @@ uint64_t tmpfs_remount(struct mount *m, const char *s, uint64_t len, uint64_t sr
                 (void)__atomic_exchange_n(&tf->bnone, a.pages == 0, __ATOMIC_ACQ_REL);
             if (o.ino_set)
                 (void)__atomic_exchange_n(&tf->nlimit, a.inodes, __ATOMIC_ACQ_REL);
+            if (a.stflags & TMPFS_KEEP_ATIME) {
+                uint64_t old = __atomic_load_n(&tf->stflags, __ATOMIC_ACQUIRE);
+                a.stflags = (a.stflags & ~TMPFS_KEEP_ATIME) |
+                            (old & (ST_NOATIME | ST_NODIRATIME | ST_RELATIME));
+            }
             (void)__atomic_exchange_n(&tf->stflags, a.stflags, __ATOMIC_ACQ_REL);
             if (!stored)
                 (void)__atomic_exchange_n(&m->rdonly, now ? 1 : 0, __ATOMIC_SEQ_CST);
