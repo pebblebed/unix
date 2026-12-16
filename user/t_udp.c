@@ -1078,8 +1078,12 @@ static void tcp_bursts(void)
         int s = connect(c, (struct sockaddr *)&a, len) ? -1 : accept(l, NULL, NULL);
         struct large_ctx ctx = { .fd = s, .data = data, .len = sizeof data, .reader = pthread_self(), .done = 0 };
         pthread_t th_send, th_sig;
-        pthread_create(&th_send, NULL, large_sender, &ctx);
         pthread_create(&th_sig, NULL, large_signaler, &ctx);
+        while (!usr1_count) {
+            struct timespec ts = { 0, 1000000 };
+            nanosleep(&ts, NULL);
+        }
+        pthread_create(&th_send, NULL, large_sender, &ctx);
         memset(buf, 0, sizeof buf);
         size_t total = 0;
         while (total < sizeof buf) {
