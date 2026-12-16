@@ -72,6 +72,10 @@ static int recovery(int fd)
             return 0;
         if (!units_born(before, after))
             return frames_loose(before) == frames_loose(after) && before[6] == after[6];
+        /* This attempt's own forks took new units because the last
+         * one's are not reaped yet. Let the reaper (REAP_TICKS,
+         * 200 ms) run. */
+        usleep(500000);
     }
     return 0;
 }
