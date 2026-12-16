@@ -2726,6 +2726,8 @@ Map of the source tree:
                          libraries from a local image and runs a
                          smoke script as init (doc/
                          alpine-bringup.md); not in the gate
+      alpine/shell.sh    launches Alpine login ash on the serial
+                         console (see doc/alpine-bringup.md)
       reclaim/run.py     the eviction scanner on the host, across a
                          held fault pin (run by files' make check)
    tools/                toolchain, QEMU runners; mkinitrd.py writes

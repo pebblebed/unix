@@ -1,5 +1,6 @@
 # Copyright 2026 Pebblebed Management Company, LLC.
 """Select Alpine executables and libraries without unpacking onto the host."""
+import argparse
 import gzip
 import hashlib
 import os
@@ -42,19 +43,22 @@ def newc(data):
         pos = (end + 3) & ~3
 
 
-def read_source(path):
+def read_source(path, overlay=False):
     print(path, hashlib.sha256(path.read_bytes()).hexdigest())
-    if not tarfile.is_tarfile(path):
+    if not overlay and not tarfile.is_tarfile(path):
         return dict(newc(gzip.decompress(path.read_bytes())))
     files = {}
     with tarfile.open(path) as archive:
         for item in archive:
             name = item.name.removeprefix("./")
-            if not selected(name):
+            if overlay:
+                if not name.startswith(("usr/", "lib/")) or ".." in name.split("/"):
+                    continue
+            elif not selected(name):
                 continue
             if item.issym():
                 files[name] = (0o120777, item.linkname.encode())
-            elif item.isfile():
+            elif item.isfile() or item.islnk():
                 files[name] = (stat.S_IFREG | item.mode, archive.extractfile(item).read())
     return files
 
@@ -71,13 +75,24 @@ def check_program(name, data):
     sys.exit(f"expected Alpine dynamic x86-64 ELF: {name}")
 
 
-def main(source, output):
+def main(source, output, shell=False):
     files = read_source(source)
+    if overlay := os.environ.get("ALPINE_TOOLCHAIN_TAR"):
+        for name, value in read_source(Path(overlay), overlay=True).items():
+            files.setdefault(name, value)
+            for parent in Path(name).parents:
+                if parent != Path("."):
+                    files.setdefault(str(parent), (0o40755, b""))
     for name in [loader, "bin/busybox"]:
         if name not in files:
             sys.exit(f"missing {name}")
-    for name in sorted((programs & files.keys()) | {loader}):
-        data = files[name][1]
+    tools = {"usr/bin/gcc", "usr/bin/make", "usr/bin/python3"}
+    for name in sorted(((programs | tools) & files.keys()) | {loader}):
+        mode, data = files[name]
+        if stat.S_ISLNK(mode):
+            # Alpine packages use relative links such as python3 -> python3.12.
+            target = Path(name).parent / data.decode()
+            data = files[str(target).lstrip("/")][1]
         if name != loader:
             check_program(name, data)
         print(name, hashlib.sha256(data).hexdigest())
@@ -92,8 +107,14 @@ def main(source, output):
     # Punix uses init= verbatim as argv[0]. A leading dash makes ash
     # source /etc/profile before it tries to read an interactive line.
     files["-ash"] = (0o120777, b"bin/busybox")
-    files["etc/profile"] = (0o100644, b"exec /bin/ash /smoke.sh\n")
-    files["smoke.sh"] = (0o100644, here.joinpath("smoke.sh").read_bytes())
+    if shell:
+        files["etc/profile"] = (0o100644, b"export PATH=/bin:/sbin:/usr/bin\n")
+    else:
+        files["etc/profile"] = (0o100644, b"exec /bin/ash /smoke.sh\n")
+        files["smoke.sh"] = (0o100644, here.joinpath("smoke.sh").read_bytes())
+        if netd := os.environ.get("ALPINE_NETD"):
+            files["bin/netd"] = (0o100755, Path(netd).read_bytes())
+            files["dev/netsock"] = (0o20600, b"", (10, 230))
     if package := os.environ.get("ALPINE_KEYS_APK"):
         if "sbin/apk" not in files:
             sys.exit("ALPINE_KEYS_APK requires sbin/apk")
@@ -107,4 +128,9 @@ def main(source, output):
 
 
 if __name__ == "__main__":
-    main(*map(Path, sys.argv[1:]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--shell", action="store_true")
+    args = parser.parse_args()
+    main(args.source, args.output, args.shell)

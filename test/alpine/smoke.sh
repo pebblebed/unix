@@ -98,5 +98,90 @@ fi
 if [ -x /usr/bin/scanelf ]; then
     scanelf -i /bin/busybox | busybox grep 'ET_DYN /lib/ld-musl-x86_64.so.1'
 fi
+
+# Grow a single awk record beyond the musl mmap threshold.
+busybox head -c 524288 /dev/zero | busybox tr "\000" a |
+    busybox awk '{print length}' | busybox grep -x 524288
+
+echo '--- tmpfs FIFO ---'
+busybox mkfifo channel
+[ -p channel ]
+( echo rendezvous > channel ) &
+writer=$!
+busybox cat channel > received
+wait "$writer"
+busybox grep -x rendezvous received
+
+echo '--- TCP loopback ---'
+wait_ready() {
+    until busybox grep -q "$1" "$2"; do
+        kill -0 "$3" || { busybox cat "$2"; exit 1; }
+        busybox sleep 0.1
+    done
+}
+# Keep the socket service running for the lifetime of the VM.
+/bin/netd -dev none -nebula none > netd.log 2>&1 &
+wait_ready 'netsock: kernel ' netd.log "$!"
+echo 'Alpine TCP' > message
+busybox nc -nv -l -s 127.0.0.1 -p 8123 < message > /dev/null 2> listener.log &
+server=$!
+wait_ready 'listening on' listener.log "$server"
+busybox nc -n 127.0.0.1 8123 < /dev/null > reply
+wait "$server"
+busybox cmp message reply
+echo 'TCP OK'
+
+if [ -x /usr/bin/python3 ]; then
+    python3 --version
+    python3 -B -c 'import json, sqlite3, math
+db = sqlite3.connect(":memory:")
+print(json.dumps(db.execute("select ?", (math.sqrt(81),)).fetchone()))' |
+        busybox grep -Fx '[9.0]'
+fi
+if [ -x /usr/bin/make ]; then
+    make --version
+fi
+if [ -x /usr/bin/gcc ]; then
+    gcc --version
+    busybox cat > hello.c <<'EOF'
+#include <fcntl.h>
+#include <stdio.h>
+#include <unistd.h>
+
+int main(void)
+{
+    int dir = open(".", O_RDONLY | O_DIRECTORY);
+    if (dir < 0 || chdir("/") || fchdir(dir) || access("hello.c", R_OK))
+        return 1;
+    close(dir);
+    puts("Hello from Alpine");
+}
+EOF
+    # The normal collect2 invocation exceeds the exec argument limits.
+    gcc -c hello.c -o hello.o
+    ld -dynamic-linker /lib/ld-musl-x86_64.so.1 -o hello \
+        /usr/lib/crt1.o /usr/lib/crti.o hello.o -lc /usr/lib/crtn.o
+    readelf -l hello |
+        busybox grep -F 'Requesting program interpreter: /lib/ld-musl-x86_64.so.1'
+    ./hello | busybox grep -x 'Hello from Alpine'
+fi
+
+echo '--- chroot and pivot_root ---'
+busybox mkdir bin lib etc old
+busybox cp /bin/busybox bin/
+busybox cp /lib/ld-musl-x86_64.so.1 lib/
+busybox chroot /mnt /bin/busybox ash -ec '
+    [ ! -e /smoke.sh ]
+    echo chroot > /etc/test
+'
+busybox grep -x chroot etc/test
+busybox pivot_root . old
+cd /
+[ -f /old/smoke.sh ]
+/bin/busybox ash -ec '
+    /bin/busybox grep -x chroot /etc/test
+    echo writable > /etc/test
+    /bin/busybox grep -x writable /etc/test
+'
 trap - EXIT
 echo ALPINE OK

@@ -1,103 +1,85 @@
 # Alpine 3.21 on Punix
 
-## Reproduce the runs
+## Offline smoke test
 
 From the repository root, with Python 3.9+ and qemu-system-x86_64
 on PATH, run
 
-    make -j8 build/kernel.bin
+    LEAN_NUM_THREADS=2 LEAN_THREADS=2 make -j4 build/kernel.bin
     test/alpine/run.sh build/kernel.bin
     PUNIX_ACCEL=kvm test/alpine/run.sh build/kernel.bin
 
-The default is TCG. The KVM run needs read/write access to /dev/kvm.
-Both use tools/accel.sh, four CPUs, 128 MiB and no NIC. Neither
-downloads anything. The default input is
+TCG is the default. KVM requires read/write access to /dev/kvm.
+Both use tools/accel.sh, four CPUs, 256 MiB and no NIC. The default
+Alpine input is
 
     /home/kma/src/linux-images/alpine-3.21/initramfs-virt
 
-Set ALPINE_ROOTFS to another gzip newc image or a local x86_64
-Alpine 3.21 minirootfs tarball. For example, after caching the
-tarball in build/alpine, repeat both commands with
+Punix delegates TCP to netd even for loopback. The launcher uses
+ALPINE_NETD or build/netd/netd. If neither is supplied, it builds
+the daemon in a temporary directory using user/go/netd/build.sh
+with GOPROXY=off. This needs Go with the toolchain and modules
+already cached. On a cold host, stage a matching netd binary in
+advance and point ALPINE_NETD at it. No guest or host downloads
+are part of the test.
 
-    tarball=alpine-minirootfs-3.21.10-x86_64.tar.gz
-    export ALPINE_ROOTFS=build/alpine/$tarball
+The packer prints SHA-256 digests and copies selected Alpine
+programs, musl, shared libraries, links and signing keys into a
+newc image. It checks the x86-64 ELF interpreter against
+/lib/ld-musl-x86_64.so.1. The image includes console devices,
+the socket service and the test script. There are no repositories
+or preinstalled package database. The launcher removes its scratch
+directory on exit. Redirect stdout to build/alpine-tcg.log to save
+the serial transcript.
 
-The tarball came from the Alpine mirror under
-`https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/`.
-Its SHA-256 matched the adjacent .sha256 file. The two inputs had
-these SHA-256 digests, initramfs first.
+Punix passes init= as argv[0]. The relative link `-ash` selects
+BusyBox login ash. Its /etc/profile execs /bin/ash /smoke.sh
+before the first interactive read. The host requires ALPINE OK
+and PID 1 status zero, then terminates QEMU. Timeout (300 seconds),
+early EOF, panic, halt, unhandled exception, Alpine user fault or
+ENOSYS for 25 or 259 fails the run. The kernel deliberately faults
+one thread at 0x10000000 during the earlier ring 3 selftest.
 
-    c412a2a81a042b0ca1f9bda0b4dd8c1c0073a3cab8c57a15c9efa31dc632367d
-    d225c786541b5ae5ba006ef541701d9ecc7e732bd16317c08adfb93212345efa
+## Interactive launcher
 
-To exercise a real signed package, optionally cache
-`alpine-keys-2.5-r0.apk` from
-`https://dl-cdn.alpinelinux.org/alpine/v3.21/main/x86_64/`.
-The tested SHA-256 was
+    test/alpine/shell.sh build/kernel.bin
+    PUNIX_ACCEL=kvm test/alpine/shell.sh build/kernel.bin
 
-    f68a8cf46058b77d2ebccc33fec2a645d8da9e3791ffc385cf80403ec4810512
+This profile sets PATH and returns to ash. It omits the smoke
+script and netd. Type Ctrl-A then x to quit QEMU via its
+`-serial mon:stdio` multiplexer, even after PID 1 dies.
 
-Run with either root and either accelerator, for example
+On a049913b both TCG and KVM failed before a usable prompt.
+The fault falls just below the 64 KiB stack at 0x7ffffffef000.
+Ctrl-A x exited QEMU with host status zero. PR #47 (PEB-1221)
+proposes an 8 MiB stack. Retest once it lands. Job control may
+remain disabled.
 
-    export ALPINE_KEYS_APK=build/alpine/alpine-keys-2.5-r0.apk
-    test/alpine/run.sh build/kernel.bin
+    -ash: can't access tty; job control turned off
+    user: thread 43 killed by a page fault at 7ffffffee800, rip 5555555e968d
+    proc: pid 1 exited with status b and no parent
+    QEMU: Terminated
 
-Each run prints input and executable digests and leaves root.cpio
-and serial.log under a unique directory in build/alpine. The packer
-copies programs, the loader, shared libraries, library links and
-signing keys directly from the archive. It checks each x86-64 ELF
-program's PT_INTERP for /lib/ld-musl-x86_64.so.1. It uses
-tools/mkinitrd.py to write deterministic newc entries.
-BusyBox, musl and apk were byte-identical across the two sources.
-No host or Punix programs are installed.
-This is a small test root with console devices and
-a script, without Alpine's package state, repositories or services.
+## Results on a049913b
 
-Punix passes init= as argv[0] with no script argument. The relative
-name `-ash` links to BusyBox at the root. Its leading dash selects
-a login shell, so /etc/profile can exec /bin/ash /smoke.sh before
-the first interactive read. Ash runs as PID 1. The host requires
-both ALPINE OK and Punix's status-zero exit record before stopping
-QEMU. A timeout (120 seconds), early EOF, panic, halt, unhandled
-exception or user fault after the ring 3 selftest fails the run.
-The kernel deliberately kills one thread at 0x10000000 during that
-selftest, before starting Alpine.
+TCG ran the final harness after a full kernel build. The KVM
+results are from the earlier run using the checked-in C with
+NOCHECK=1, before the host reboot. Both kernels had SHA-256
 
-## Results on 520906a4
+    8505d7bb1156c8da26feae5cc4d2fcad85c13dbe4ca18b89d8e2689644e3886b
 
 | Input | TCG | KVM | ENOSYS numbers |
 | --- | --- | --- | --- |
-| initramfs-virt | PASS | PASS | 40, 99, 259 |
-| minirootfs 3.21.10 | PASS | PASS | 40, 99, 157, 259, 272 |
+| initramfs-virt | PASS | PASS | 38, 40, 99, 157 |
+| minirootfs 3.21.10 + alpine-keys | PASS | PASS | 38, 40, 99, 157, 272 |
+| initramfs + GCC overlay | PASS | PASS | 38, 40, 99, 157 |
 
-Each cell passed with and without ALPINE_KEYS_APK (eight boots).
-All eight had PID 1 status zero, no panic, halt or unhandled exception
-and no Alpine user fault. The host sends QEMU SIGTERM after the guest
-exit record. The SHA-256 of build/kernel.bin was
-
-    dfbb9e750d13a7a27f02c8d670cfefd96a464ed8321b45bc5725c3e69eeefac8
-
-Both sources ran dynamic BusyBox ash, apk and ssl_client. The
-initramfs also ran kmod and nlplug-findfs. The minirootfs added
-getconf (4096-byte pages), getent (numeric loopback), iconv (UTF-8
-round trip) and scanelf (BusyBox interpreter). For ssl_client and
-nlplug-findfs the checks cover usage output only.
-
-BusyBox ran uname -a and env, listed /proc with ls, read self/maps
-and self/status with cat, and resolved self/exe with readlink.
-A subshell sorted three lines through head and tail. A second
-pipeline used grep, sed and awk. wc counted three lines. On a
-fresh tmpfs mounted at /mnt, dd copied 17 bytes. After ln, ln -s,
-mv and truncate, stat reported four bytes and two hard links.
-Reading the symlink returned beta. flock ran an ash command under
-a lock. tar created and extracted an archive and cmp checked the
-restored contents. Lock contention was outside this test.
-
-Selected serial lines across runs, including the optional install
+Each PASS includes PID 1 status zero and no guest panic, unhandled
+exception or Alpine fault. Neither mknodat (259) nor mremap (25)
+appeared in the ENOSYS log. Selected serial lines across runs
 
     BusyBox v1.37.0 (2025-11-23 13:10:04 UTC) multi-call binary.
     Punix punix 6.12.0-punix #1 SMP Punix x86_64 Linux
-    /bin/busybox
     apk-tools 2.14.13, compiled for x86_64.
     OK: 0 MiB in 0 packages
     /alpine-keys.apk: 0 - OK
@@ -105,56 +87,170 @@ Selected serial lines across runs, including the optional install
     OK: 0 MiB in 1 packages
     kmod version 33
     ET_DYN /lib/ld-musl-x86_64.so.1 /bin/busybox
+    524288
+    --- tmpfs FIFO ---
+    rendezvous
+    --- TCP loopback ---
+    TCP OK
+    --- chroot and pivot_root ---
+    chroot
+    chroot
+    writable
     ALPINE OK
     proc: pid 1 exited with status 0 and no parent
 
-## Gaps by impact
+Both inputs ran dynamic BusyBox, apk and ssl_client. The initramfs
+added kmod and nlplug-findfs. The minirootfs added getconf (4096),
+getent (numeric loopback), iconv (UTF-8 round trip) and scanelf.
+The ssl_client and nlplug-findfs probes only checked usage text.
+
+BusyBox exercised /proc/self/{maps,status,exe}, ps, env, pipelines,
+subshells, sort, sed, awk, dd, links, rename, truncate, flock and
+a tar round trip. A 512 KiB record made awk grow its input buffer.
+Host strace with the same Alpine BusyBox and musl showed three
+MREMAP_MAYMOVE calls growing 196608 bytes to 659456. Punix checked
+the resulting length and absence of ENOSYS. Its log does not count
+successful remaps or establish whether file pages were evicted.
+
+BusyBox mkfifo created a named pipe on /mnt (tmpfs). Ash checked
+its type, started a background writer, read to EOF with cat, waited
+for the writer and checked the payload. For TCP, netd ran with
+`-dev none -nebula none`. An nc listener bound 127.0.0.1:8123,
+accepted a second nc's connection and sent a file checked by cmp.
+A wildcard bind returned Address not available without an overlay.
+The test waits for both services to announce readiness. It leaves
+netd running until QEMU exits. An earlier attempt to terminate and
+wait for netd stalled after TCP OK.
+
+The script copied BusyBox and musl to /mnt. BusyBox chroot ran
+ash there, checked that /smoke.sh was hidden and wrote /etc/test.
+After `pivot_root . old`, PID 1 changed to /, found /old/smoke.sh
+and executed a fresh dynamic ash. It verified the previous contents,
+overwrote /etc/test and read back writable using the new BusyBox.
+
+## Local packages and alternate roots
+
+The host fetched the optional inputs under /tmp/alpine-probe from
+`https://dl-cdn.alpinelinux.org/alpine/v3.21/`. Use releases/x86_64
+for the minirootfs and main/x86_64 for APKINDEX.tar.gz and packages.
+The SHA-256 digests below cover initramfs-virt, the minirootfs and
+alpine-keys in that order.
+
+    c412a2a81a042b0ca1f9bda0b4dd8c1c0073a3cab8c57a15c9efa31dc632367d
+    d225c786541b5ae5ba006ef541701d9ecc7e732bd16317c08adfb93212345efa
+    f68a8cf46058b77d2ebccc33fec2a645d8da9e3791ffc385cf80403ec4810512
+
+    d=/tmp/alpine-probe
+    ALPINE_ROOTFS=$d/alpine-minirootfs-3.21.10-x86_64.tar.gz \
+    ALPINE_KEYS_APK=$d/alpine-keys-2.5-r0.apk \
+        test/alpine/run.sh build/kernel.bin
+
+ALPINE_ROOTFS also accepts gzip newc. Both inputs contained
+byte-identical BusyBox, musl and apk. apk --help returned 1 with
+usage. Offline `apk --initdb` created lib/apk/db/installed on
+tmpfs. Adding busybox without an index returned the expected 1
+and "busybox (no such package)". The optional signed package
+passed apk verify and installed with --force-non-repository.
+apk info -e found it and cmp verified an extracted key. This
+package needs no dependencies or scripts. Repository resolution,
+install scripts, triggers, DNS and TLS remain untested.
+
+## Toolchain probes
+
+ALPINE_TOOLCHAIN_TAR adds files under usr/ and lib/ from a trusted
+local tar archive. Existing Alpine files win. Use a root-relative
+tree with package symlinks intact. Pack Python and GCC separately
+so a Python fault cannot hide a compiler result. No program was
+rebuilt on the host.
+
+To recreate the overlays, cache these x86_64 .apk files in
+/tmp/alpine-probe. Each name below omits the .apk suffix.
+
+    python3-3.12.16-r0 sqlite-libs-3.48.0-r4 libexpat-2.11.0-r0
+    libbz2-1.0.8-r6 libffi-3.8.2-r0 gdbm-1.24-r0
+    readline-8.2.13-r0 xz-libs-5.8.5-r0
+
+    gcc-14.2.0-r4 musl-dev-1.2.5-r12 binutils-2.43.1-r3
+    make-4.4.1-r2 libgcc-14.2.0-r4 libstdc++-14.2.0-r4
+    gmp-6.3.0-r2 isl26-0.26-r1 mpc1-1.3.1-r1 mpfr4-4.2.1-r0
+    jansson-2.14-r4 zstd-libs-1.6.0-r1
+
+With Bash and GNU tar, in a fresh directory with those packages,
+extract their usr trees and select the C compiler, headers, startup
+objects and linker. These are probe subsets of the packages.
+
+    (
+        set -e
+        cd /tmp/alpine-probe
+        mkdir -p py cc
+        for a in {python3,sqlite-libs,libexpat,libbz2,libffi,gdbm,readline,xz-libs}-*.apk; do
+            tar xf "$a" -C py usr
+        done
+        tar czf py.tar.gz -C py usr
+        for a in {gcc,musl-dev,binutils,make,libgcc,libstdc++,gmp,isl26,mpc1,mpfr4,jansson,zstd-libs}-*.apk; do
+            tar xf "$a" -C cc usr
+        done
+        cd cc
+        tar --hard-dereference -cf ../cc.tar \
+            usr/bin/{make,gcc,as,ld,readelf} usr/include \
+            usr/lib/{*.so*,*.o,libssp_nonshared.a} \
+            usr/lib/gcc/*/*/{*.o,*.a,include} \
+            usr/libexec/gcc/*/*/{cc1,collect2,liblto_plugin.so,lto-wrapper}
+    )
+
+From the repository root, run each command independently.
+
+    ALPINE_TOOLCHAIN_TAR=/tmp/alpine-probe/cc.tar \
+        test/alpine/run.sh build/kernel.bin
+    ALPINE_TOOLCHAIN_TAR=/tmp/alpine-probe/py.tar.gz \
+        test/alpine/run.sh build/kernel.bin
+
+GNU Make printed its version. GCC compiled a stdio hello-world
+on tmpfs inside Punix. A normal `gcc hello.c -o hello` failed at
+collect2 with E2BIG ("posix_spawn: Argument list too long"). Punix
+limits argv and envp to 32 entries each and strings to 256 bytes.
+The failing limit was not isolated. Running `gcc -c` and invoking
+Alpine ld directly with the musl startup objects worked. An extra
+`ld-musl-x86_64.so.1 --list ./hello` check rejected the executable
+as "Not a valid dynamic program". Alpine readelf confirmed the
+interpreter and the kernel ran the program successfully.
+The final TCG run also checked fchdir in the compiled program.
+It opened the working directory, changed to /, returned by file
+descriptor and found hello.c before printing the greeting.
+
+    GNU Make 4.4.1
+    gcc (Alpine 14.2.0) 14.2.0
+          [Requesting program interpreter: /lib/ld-musl-x86_64.so.1]
+    Hello from Alpine
+
+On TCG and KVM, Python printed its version. The next invocation,
+`python3 -B -c` with imports of json, sqlite3 and math, faulted below
+the stack before printing the expected JSON result of a SQLite
+query for sqrt(81). An isolated retry with -S also faulted.
+The full run logged 38, 40, 99 and 157. The isolated Python probes
+logged no ENOSYS. Retest after PEB-1221. The fault address suggests
+stack exhaustion but does not identify which imports completed.
+
+    Python 3.12.16
+    user: thread 154 killed by a page fault at 7ffffffeead8, rip 7fffffb974a5
+    FAIL: user fault
+
+## Remaining ENOSYS calls
 
 Punix logs the first unimplemented call per number below 512 per
-boot (proc/sys.c). For example, the default run printed
+boot. The phase indicates where the first report appeared.
 
-    syscall: 259 is not implemented (ENOSYS), from pid 53
-
-These are all observed numbers, ranked by likely impact on further
-bring-up. A first caller does not establish a total call count.
-
-| Risk | x86-64 syscall | First observed effect |
+| x86-64 number | Name | Observation |
 | --- | --- | --- |
-| High | 259 mknodat | apk --initdb continued without it. |
-| Medium | 99 sysinfo | ps exited zero with only a header. |
-| Medium | 157 prctl | scanelf printed the interpreter anyway. |
-| Medium | 272 unshare | Same scanelf run, no namespace support. |
-| Low | 40 sendfile | cat still returned the maps via fallback. |
+| 38 | setitimer | nc transferred the complete message. |
+| 40 | sendfile | cat read self/maps via fallback. |
+| 99 | sysinfo | ps printed only its header. GCC still compiled. |
+| 157 | prctl | netd started. On minirootfs scanelf ran first. |
+| 272 | unshare | scanelf still reported BusyBox's interpreter. |
 
-1. **Repository installs remain untested.** apk --version worked.
-   apk --help printed usage and returned 1, also observed with
-   Alpine musl on the host. An offline empty add with --initdb
-   created lib/apk/db/installed on tmpfs and returned zero despite
-   mknodat. A subsequent offline add busybox returned 1 with
-   `busybox (no such package)`, expected with no index or package.
-   With the optional package, apk verify passed using the root
-   image's keys. A plain local add returned 99 because tmpfs would
-   lose the package on reboot. With --force-non-repository, apk
-   installed the signed package. apk info -e found it and cmp
-   verified an extracted key. No extra ENOSYS appeared. This case
-   needs no dependencies or install scripts. Next test DNS, TLS,
-   index downloads, dependency resolution, scripts and triggers.
-   Neither gcc nor python3 was in either input.
-   Compilation, imports and extension loading remain untested.
-2. **Interactive ash failed.** With init=/bin/ash, PID 1 reported
-   no controlling tty and died with status b at 0x7ffffffee800
-   (RIP 0x5555555e968d), just below the 64 KiB stack starting at
-   0x7ffffffef000. This suggests stack exhaustion. The absolute
-   spelling init=/bin/-ash gave `-ash: applet not found` (127).
-   The login shell still warns that job control is off. Scripted
-   execution succeeds.
-3. **Process visibility is partial.** ps printed only
-   `PID   USER     TIME  COMMAND`. Punix lacks /proc/PID/stat.
-   The log alone cannot attribute the missing rows to sysinfo.
-   Both executable ranges in self/maps carry the BusyBox path,
-   including the high mapping where the interpreter is expected.
-   Use PT_INTERP and scanelf to identify the loader.
-4. **Mount and timing details.** Mounting tmpfs over /tmp returned
-   Resource busy because Punix mounts it at boot. /proc is also
-   already mounted. The short dd sometimes reported zero elapsed
-   seconds and 0B/s even though cmp verified all 17 bytes.
+Punix also lacks /proc/PID/stat, so the log alone cannot attribute
+the missing ps rows to sysinfo. Both executable ranges in self/maps
+carry the BusyBox path, even where the loader is expected.
+PR #48 (PEB-1222) addresses sysinfo and proc reporting. Retest ps
+and check the syscall list after it lands. Both PRs were in review
+and neither change is part of the measurements above.
