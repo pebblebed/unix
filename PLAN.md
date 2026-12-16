@@ -31,7 +31,7 @@ HANDOFF, 2026-12-02
 synchronisation, scheduling, interrupt delivery, address spaces,
 threads, processes, signals, and the file abstraction—before starting
 new work above it. Higher-level features (local socket paths, more
-networking) are filed in Linear and held; tmpfs rename and FUSE
+networking) were filed in Linear and held; tmpfs rename and FUSE
 writes were released by the owner and landed 2026-12-14. Item 19
 (an Alpine userland, opened by the owner 2026-12-15) releases what
 it needs: a read-only /proc, FUSE rename, TCP socket options,
@@ -69,7 +69,7 @@ line (`[PEB-1151]`, seen twice, mended); `t_thread` hung on
 the reference kernel (`[PEB-1159]`, once); `t_netsock`'s
 frame count in the boot checks (`[PEB-1146]`, once)). The
 gate from the root:
-1. `make` — zero warnings, 86 emitted-file match checks, census,
+1. `make` — zero warnings, 89 emitted-file match checks, census,
    `stubcheck`, `corelocksites`, `sealcheck`, `contractpin`,
    `bodycheck`, `diffcheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 285 boot checks across SMP
@@ -1340,7 +1340,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `75a96de3`; no
+under QEMU TCG, 4 CPUs, its gate clean at `8f25494d`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
@@ -1357,7 +1357,7 @@ wake enters is left to `[PEB-726]`. Measurements: commits
 What runs
 ---------
 
-- **ABI & workloads**: 135 Linux 6.12 x86_64 syscalls (`syscall/ABI.md`).
+- **ABI & workloads**: 136 Linux 6.12 x86_64 syscalls (`syscall/ABI.md`).
   Runs `busybox`/`ash` with job control, static `musl` 1.2.5 binaries,
   Go 1.27.4 programs (`t_gohello`, `t_gotimers`, `go-fuse`), and a
   user-space Go network stack (`user/go/netd`: Nebula + gVisor
@@ -1371,7 +1371,8 @@ What runs
   proved under the name lock (`[PEB-1105]`), `mount`/`umount`,
   `MS_RDONLY`, remount, constant-time unmount busy count), read-only
   FUSE, pipes,
-  `epoll`/`poll`/`select`, `eventfd`, `AF_UNIX` abstract sockets,
+  `epoll`/`poll`/`select`, `eventfd`, `AF_UNIX` sockets (abstract
+  and path names, named datagrams),
   TTY/serial/PS2 keyboard, ChaCha20 `getrandom` (`RDSEED`), and
   permanent runtime lock-order checking (`concurrency/lockorder.c`).
 
@@ -1495,7 +1496,15 @@ not run by it; doc/alpine-bringup.md has the gaps). mremap
 (PEB-1209, t_mremap) serves musl's realloc of large blocks:
 the argument checks, the plan and the page move with its undo
 are emitted (proc/mremap.lean, vm/mremap.lean); sys_mremap is
-trusted C.
+trusted C. Landed 2026-12-16 at `8f25494d`: sysinfo, /proc/PID's
+stat, cmdline and status, and each mapping's own path in maps
+(PEB-1222); AF_UNIX path names and named datagrams, with accept's
+order and the wake calls proved (PEB-1117; two datagram answers
+still differ from Linux, PEB-1224); and the Alpine harness over
+FIFOs, loopback TCP, chroot and pivot_root (PEB-1223). Held: the
+8 MiB growing stack (PEB-1221), for a chance failure in its test.
+Until it lands Alpine's interactive shell faults on the 64 KiB
+stack.
 
 Milestone summary
 -----------------
@@ -1509,8 +1518,8 @@ Milestone summary
 | Frame/slab allocators, KVA, TLB shootdown, spaces, COW | Mostly done | `[PEB-1111]`, `[PEB-730]`; `cow*.lean` unemitted |
 | Threads, processes, `mm`, exec, signals | Mostly done | Dynamic ELF (`[PEB-1210]`), shared file pages (`[PEB-1207]`); `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |
 | VFS, fd tables, vnodes, pipes, `epoll`/`poll`, TTY | Mostly done | The pipe's theorems at the kernel's lock (`[PEB-1053]`) and its wakeups joined to the sleep queue (`[PEB-1054]`), getcwd under a covered ancestor (`[PEB-1107]`); contracts & joins: `[PEB-1123]`/`[PEB-1078]` |
-| `tmpfs`, `mount`/`umount`, FUSE | Core done | Writable FUSE (regular writes, sync, metadata/SETATTR, directory and link changes: `[PEB-1057]`, `[PEB-1058]`, rename included); tmpfs rename family done (w2e, `[PEB-1060]`); a read-only /proc (`[PEB-1211]`); flock and record locks (`[PEB-1212]`); a FUSE table of 1024 nodes, 32 KiB replies (`[PEB-1214]`); tmpfs remount done (`[PEB-1109]`) |
-| Userspace (musl, busybox, Go, `netd`, `AF_UNIX`) | Working | TCP socket options and stream MSG_PEEK done (`[PEB-1215]`); TCP servers: listen, accept, accept4 (`[PEB-1065]`); the rest of `[PEB-1064]` open under Item 19 |
+| `tmpfs`, `mount`/`umount`, FUSE | Core done | Writable FUSE (regular writes, sync, metadata/SETATTR, directory and link changes: `[PEB-1057]`, `[PEB-1058]`, rename included); tmpfs rename family done (w2e, `[PEB-1060]`); a read-only /proc (`[PEB-1211]`, `[PEB-1222]`); flock and record locks (`[PEB-1212]`); a FUSE table of 1024 nodes, 32 KiB replies (`[PEB-1214]`); tmpfs remount done (`[PEB-1109]`) |
+| Userspace (musl, busybox, Go, `netd`, `AF_UNIX`) | Working | TCP socket options and stream MSG_PEEK done (`[PEB-1215]`); TCP servers: listen, accept, accept4 (`[PEB-1065]`); `AF_UNIX` path names and named datagrams (`[PEB-1117]`; `[PEB-1224]` open); the rest of `[PEB-1064]` open under Item 19 |
 
 For the full lane map, module conflict tags, per-directory census,
 and archived decisions, open `doc/plan-board.html` or query Linear.
