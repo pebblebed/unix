@@ -639,6 +639,12 @@ uint64_t walk_push(struct walk_frames *wf, struct path_walk *ws, struct vnode *w
         panic("vfs: a walk with %lu frames open", wf->depth);   /* vfs_walk_run's count of links */
     if (w->link == NULL)
         panic("vfs: a link with no text");                      /* the vnode's link (files/vfs.h) */
+    /* Account for the access only once we commit to following.
+     * A zero-byte readlink touches atime without copying the text. */
+    if (w->ops->readlink != NULL) {
+        char unused;
+        w->ops->readlink(w, &unused, 0);
+    }
     wf->fr[wf->depth].rest = ws->p;
     wf->fr[wf->depth].link = w;
     wf->depth++;
@@ -669,8 +675,9 @@ uint64_t walk_wants_dir(const struct walk_frames *wf, struct vnode *cur)
 /* The lookups. vfs_lookup and vfs_lookup_root pass vfs_walk their
  * caller's `follow`: whether a symbolic link that is the path's last
  * component is followed (PLAN.md, F4f: stat, faccessat, chdir, exec
- * and open without O_NOFOLLOW follow; lstat, newfstatat with
- * AT_SYMLINK_NOFOLLOW, readlinkat and open with O_NOFOLLOW do not).
+ * and ordinary opens follow. lstat, newfstatat with
+ * AT_SYMLINK_NOFOLLOW, readlinkat, O_NOFOLLOW and exclusive
+ * creates leave the last link itself).
  * vfs_lookup_parent passes false: its caller acts on the name. A link
  * anywhere else in a path, and a last one before a slash, is
  * followed whatever is passed. */

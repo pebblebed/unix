@@ -2957,7 +2957,12 @@ establishes is taken as an axiom by everything that runs after it.
     say, and answer Linux's errors in the order user/t_tmpfs.c
     measured; the dirfd is Linux's int (its low 32 bits, sign
     extended), mkdir's mode is masked by umask, and open_resolve
-    hands back one reference or none. mkdir drops the caller's
+    hands back one reference or none. open_atflags suppresses the
+    last follow for O_NOFOLLOW or O_CREAT with O_EXCL and no O_PATH.
+    For a create with a trailing slash open_resolve walks only to
+    the parent and drops its reference on success. This leaves a
+    final link's atime untouched (user/t_tmplink.c).
+    mkdir drops the caller's
     setuid/setgid bits and keeps sticky; a setgid parent's group,
     read under its node lock, is inherited by a new file and a
     directory, and its setgid bit by a directory.
@@ -2991,13 +2996,19 @@ establishes is taken as an axiom by everything that runs after it.
     create's mode by the context's umask word, read with one load.
     proc/sys.c's clock_ns is exported (proc/proc.h).
     The links (PLAN.md, w2f; files/INVARIANTS.md, "Links").
-    tmpfs.c: symlink makes a node S_IFLNK | 0777 whose text, tlen
-    bytes (1 to PATH_MAX_KERNEL - 1) copied into a kmalloc'd buffer
-    with its NUL, and size tlen are stored before tmpfs_dir_insert
-    publishes its name and never after; release and the unmount free
-    the text with the node; readlink copies at most n bytes of it and
-    sets the atime under the node's lock; getattr answers 8 blocks
-    for a text of TMPFS_SHORT_LINK bytes or more. tmpfs_dir_insert's
+    In tmpfs.c symlink makes an S_IFLNK | 0777 node. Before
+    insertion link_text sets the immutable size and copies the text
+    with its NUL. Short texts use kmalloc. At TMPFS_SHORT_LINK
+    bytes or more, page zero holds the text and pages is one.
+    The bound including the NUL fits a frame. Make and find run
+    under the private node's lock. Failure drops the node. Release
+    and unmount call free_contents, which frees only short texts
+    directly and returns the page via the ordinary index teardown.
+    In vfs.c walk_push calls readlink with zero capacity on a
+    followed link with that operation. tmpfs_readlink copies at
+    most the capacity and applies relatime under the node lock.
+    Neither operation changes the text or its lifetime.
+    tmpfs_dir_insert's
     `nw` obligation (PEB-1105). tmpfs_make passes nw 1 only
     for a node returned by node_new. Its allocation and field
     initialization publish no pointer. The new node stays private

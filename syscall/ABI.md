@@ -201,11 +201,12 @@ bodies):
                        path's last component is answered itself
                        (mode 0120777, size the target's length), as
                        newfstatat's AT_SYMLINK_NOFOLLOW, readlinkat
-                       and openat's O_NOFOLLOW; stat, faccessat,
-                       chdir, execve and openat follow it (PLAN.md,
-                       F4f). A link elsewhere in a path, and a last
-                       one before a slash, is followed by every
-                       call, as Linux: its target from the root or
+                       and openat's O_NOFOLLOW or exclusive create.
+                       stat, faccessat, chdir, execve and other
+                       opens follow it (PLAN.md, F4f). A lookup
+                       follows a link before a slash, but a create
+                       with a trailing slash stops at the parent.
+                       The target is read from the root or
                        from the link's directory, at most 40 in one
                        lookup, ELOOP for the next and for a loop
     lseek          8   SEEK_SET, SEEK_CUR, SEEK_END on a regular
@@ -313,8 +314,10 @@ bodies):
                        empties a regular file whatever the access
                        mode (O_PATH drops both); O_CREAT with
                        O_DIRECTORY EINVAL before the path is
-                       looked at; O_CREAT of a path ending in a
-                       slash EISDIR; a missing parent ENOENT; a
+                       looked at. O_CREAT with a trailing slash
+                       gives EISDIR (EEXIST with O_EXCL for just
+                       slashes or a final dot or dot-dot). A
+                       missing parent gives ENOENT. A
                        directory under O_CREAT or O_TRUNC, or
                        opened to write, EISDIR. O_CREAT through a
                        dangling link (PLAN.md, w2f) makes the link's
@@ -1501,18 +1504,21 @@ bodies):
                        on the initramfs; nr_inodes ENOSPC. The link
                        has mode 0777 whatever the umask, nlink 1,
                        st_size its text's length, st_blocks 8 for
-                       a text of 128 bytes or more (the reference
-                       kernel keeps it in a page) and 0 below; the
-                       directory's mtime and ctime move. The walk
-                       follows it as the initramfs's links (lstat
-                       above), readlink answers its text and moves
-                       its atime by relatime's rule. O_CREAT through
+                       a text of 128 bytes or more and 0 below.
+                       A long text takes one page of size= until
+                       the node is freed (ENOSPC if full). The
+                       directory's mtime and ctime move. Following
+                       the link and reading it with readlink both
+                       apply relatime to its atime. O_CREAT through
                        a dangling link makes its target (openat).
-                       Differences: a text of 256 bytes or more
-                       ENAMETOOLONG (Linux's limit is a page); a
-                       long text's page is not charged to size=;
-                       a walk through a link does not move its
-                       atime (Linux's does)
+                       PEB-1106 items 3 and 4 remain deferred.
+                       The proved copy bounds limit paths and
+                       link texts to 255 bytes (Linux allows 4095).
+                       The dispatcher copies the first string via
+                       vfs_path2_in and the second via vfs_path_in
+                       (exec_path) before processing either, so
+                       a fault on the second can precede an error
+                       on the first (see linkat).
     socketpair   53    AF_UNIX only (any other family
                        EAFNOSUPPORT), SOCK_STREAM, SOCK_SEQPACKET,
                        SOCK_DGRAM (and SOCK_RAW, a datagram socket,

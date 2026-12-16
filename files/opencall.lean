@@ -90,11 +90,11 @@ calls_fdg.lean and calls_vn.lean join by, and it is
 kept.
 
 Symbolic links (grain F4f, PLAN.md): the resolve's atflags are
-`open_atflags(flags)`, AT_SYMLINK_NOFOLLOW exactly when the flags
-hold O_NOFOLLOW (opencall_prims.h), so a link that is the path's last
-component is followed unless O_NOFOLLOW is asked, as Linux's
-build_open_flags drops LOOKUP_FOLLOW. A link resolved itself then
-meets the tests in this order: ENOTDIR for O_DIRECTORY (a link is no
+`open_atflags(flags)`, AT_SYMLINK_NOFOLLOW for O_NOFOLLOW or an
+exclusive create (O_CREAT and O_EXCL without O_PATH). With a
+trailing slash a create walks only to the parent (opencall_prims.h).
+An exclusive create refuses a final link with EEXIST. Otherwise a
+link resolved itself meets ENOTDIR for O_DIRECTORY (a link is no
 directory) before anything of the link's own, and then the open,
 whose file_for_vnode (vfs.c, trusted) answers ELOOP for a link
 without O_PATH (Linux's may_open) and with O_PATH opens the link

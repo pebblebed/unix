@@ -92,11 +92,14 @@ arrives at (mounts crossed first, as Linux orders it) is followed:
 always where it is not the path's last component, or a slash comes
 after it, or it is met in another link's target; as the last
 component where the caller follows (PLAN.md, F4f): stat, faccessat,
-chdir, execve and openat without O_NOFOLLOW follow; lstat,
-newfstatat with AT_SYMLINK_NOFOLLOW, readlinkat and openat with
-O_NOFOLLOW answer a last link itself. The target is read from the context's root where it is
-absolute and from the directory the link is in where it is not, the
-rest of the path after it; at most SYMLINK_MAX (40, Linux's
+chdir and execve follow. lstat, newfstatat with AT_SYMLINK_NOFOLLOW
+and readlinkat answer a last link itself. openat follows unless
+O_NOFOLLOW or an exclusive create (O_CREAT and O_EXCL without
+O_PATH) asks for the link itself. With a trailing slash a create
+walks only to the parent, so the walk never reaches the last name.
+An absolute target starts at the context's root and a relative
+one at the directory the link is in. The rest of the path follows
+the target. At most SYMLINK_MAX (40, Linux's
 MAXSYMLINKS) links are followed in one walk and the forty-first is
 ELOOP, which is also what a loop of links answers. A component
 longer than
@@ -876,8 +879,9 @@ a flock by its pin, so teardown reaches no vnode with entries.
 sys_openat (files/opencall.lean -> opencall.c; it was calls.c's,
 trusted) gets the open's vnode with a reference (open_resolve,
 calls.c, trusted: the path resolved by resolve, its last link
-followed unless O_NOFOLLOW; or, for O_CREAT where the path names
-nothing, the file its directory's filesystem makes, vnode_ops.create,
+followed unless O_NOFOLLOW or an exclusive create as above, or
+for O_CREAT where the path names nothing, the file its directory's
+filesystem makes, vnode_ops.create,
 the directory found by vfs_lookup_parent: "The tmpfs", above),
 refuses in this order a create where the filesystem makes nothing
 or the directory is on a read-only mount (EROFS: the initramfs, a
@@ -2123,8 +2127,8 @@ finds the node from: every vnode tmpfs.c hands these programs is
 one, "A tmpfs's busy answer is a count" below); and tmpfs_dir_insert's
 `nw` flag (PEB-1105): tmpfs_make passes nw 1 only for a freshly
 allocated node of node_new that no other thread can reach until the
-insert publishes it (files/tmpfs.c:299-327, 507-543), and tmpfs_link
-passes nw 0 (files/tmpfs.c:622; arch/x86_64/INVARIANTS.md).
+insert publishes it. tmpfs_link passes nw 0 (see the trusted C
+ledger in arch/x86_64/INVARIANTS.md).
 Not proved: the two modules' and files/vnode.lean's counts as one
 equation (each is of its own words, joined by the count they share,
 as the mount table's is); the order of cookies and that a listing
@@ -2194,13 +2198,36 @@ published link leaves nlink at least two (a node whose last name was
 removed is never given a name again), a refusal is either a removed
 directory or nlink 0 with the caller's record in no list, and nlink
 equals the records naming it. create_names takes nw ≠ 0 (tmpfs_make)
-and keeps its dead-directory-only refusal. A symbolic link is a node
-of its own (S_IFLNK, mode 0777) whose text
-is copied into kernel memory, with its size, before the insert
-publishes its name, never written after, and freed at its release:
-files/vfs.h's rule for vnode.link, so the walk (files/vfs.c, the
-trusted walk_push) follows a tmpfs link as an initramfs one, with no
-lock. The core refuses a directory (EPERM) and a node of another
+and keeps its dead-directory-only refusal.
+
+A symbolic link (PEB-1106) is a node of its own (S_IFLNK, mode
+0777). Before publication link_text sets its immutable size and
+NUL-terminated text. Below TMPFS_SHORT_LINK (128 bytes excluding
+the NUL) the text lives in a slab allocation. Otherwise the private
+node gets page zero by tmpfs_page_make and tmpfs_page_find under
+its lock. PATH_MAX_KERNEL fits in one frame including the NUL.
+No truncation or write can change a link. A long link holds one
+page regardless of the number of names or open references.
+
+The page proofs above apply unchanged. charge_is and capacity
+count the data page against size= even across resize. Index frames
+have no charge. On failure tmpfs_make drops the private node, so
+even a partial index or a lost insertion race goes through release.
+At last put or unmount free_contents frees a short text directly
+and detaches the index under the node lock. tmpfs_tree_free frees
+it outside the lock (detach_empty, free_clean), returning the data
+charge. The choice of storage and these calls are trusted C.
+user/t_tmplink.c checks the boundary, both free block counts,
+ENOSPC, the last close and recovery of data and index frames.
+
+A walk holds a reference while reading the immutable vnode.link.
+Only a follow reaches walk_push, which requests a zero-byte
+readlink before walking the target. On tmpfs this takes the link's
+lock alone to apply the same relatime rule as readlink, even if
+the target is missing. A read-only mount keeps the old time.
+The text itself needs no lock.
+
+The core refuses a directory (EPERM) and a node of another
 mount (EXDEV) before the filesystem is asked, which refuses both
 again; a node whose nlink has reached 0 is refused ENOENT inside
 tmpfs_dir_insert under the name lock (nw 0), so a link racing the

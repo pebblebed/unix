@@ -42,6 +42,7 @@
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
+#include "frame_words.h"
 
 /* A buffer of a ring of eight, so that one line can print several
  * answers of one helper. */
@@ -374,6 +375,101 @@ static void hard_links(void)
            res(rmdir("/tmp/sub")));
 }
 
+/* Set the link's own times. Wait past the ctime tick so a second
+ * access distinguishes default relatime from strictatime. */
+static void link_times(const char *path, int follow)
+{
+    struct timespec old[2] = { { 1, 0 }, { 1, 0 } };
+    struct stat a, b, c, target;
+    char buf[8];
+    int set = utimensat(AT_FDCWD, path, old, AT_SYMLINK_NOFOLLOW);
+    int kept = !set && !lstat(path, &a) && a.st_atime == 1;
+    nap();
+    long first = follow ? stat(path, &target) : readlink(path, buf, sizeof buf);
+    int moved = !lstat(path, &b) && kept && later(a.st_atim, b.st_atim);
+    nap();
+    long second = follow ? stat(path, &target) : readlink(path, buf, sizeof buf);
+    int same_time = !lstat(path, &c) && moved && b.st_atime == c.st_atime &&
+                    b.st_atim.tv_nsec == c.st_atim.tv_nsec;
+    printf("t: %s %s: lstat kept %d, accesses ok %d, atime up %d then kept %d\n",
+           follow ? "follow" : "readlink", path, kept, first >= 0 && second >= 0, moved, same_time);
+}
+
+/* Reset and inspect the link itself even when open sees a slash. */
+static void link_open(const char *path, int flags, int slash)
+{
+    struct timespec old[2] = { { 1, 0 }, { 1, 0 } };
+    struct stat st;
+    char name[64];
+    snprintf(name, sizeof name, "%s%s", path, slash ? "/" : "");
+    int set = utimensat(AT_FDCWD, path, old, AT_SYMLINK_NOFOLLOW);
+    const char *answer = op(name, flags);
+    const char *times = set || lstat(path, &st) ? "failed" :
+                        st.st_atime == 1 && st.st_atim.tv_nsec == 0 ? "kept" : "moved";
+    const char *how = flags & O_PATH ? "O_EXCL|O_PATH" : flags & O_EXCL ? "O_EXCL" : "O_NOFOLLOW";
+    printf("t: open %s O_CREAT|%s: %s, atime %s\n", name, how, answer, times);
+}
+
+/* Only the tmpfs data and index owners matter here. Kernel thread
+ * units use neither. Linux has no frame census. */
+static long link_frames(void)
+{
+    unsigned long w[FRAME_WORDS];
+    int fd = open("/dev/null", O_RDONLY);
+    if (fd < 0)
+        return -1;
+    long frames = frame_words_quiet(fd, w) ? 0 : (long)(w[14] + w[15]);
+    close(fd);
+    return frames;
+}
+
+static void room(const char *when)
+{
+    struct statfs f;
+    if (statfs("/tmp/m", &f))
+        printf("t: %s statfs failed\n", when);
+    else
+        printf("t: %s free %ld available %ld\n", when, (long)f.f_bfree, (long)f.f_bavail);
+}
+
+static void link_pages(void)
+{
+    char target[129];
+    memset(target, '/', 128);
+    target[128] = 0;
+    mkdir("/tmp/m", 0755);
+    long frames = link_frames();
+    printf("t: one page mount: %s\n", res(mount("tmpfs", "/tmp/m", "tmpfs", 0, "size=4096")));
+    printf("t: 127 bytes: %s\n", res(sys_symlink(target + 1, "/tmp/m/s")));
+    room("short");
+    printf("t: 128 bytes: %s\n", res(sys_symlink(target, "/tmp/m/l")));
+    room("long");
+    link_times("/tmp/m/l", 1);
+    long nodes = ffree("/tmp/m");
+    printf("t: full existing: %s\n", res(sys_symlink(target, "/tmp/m/l")));
+    printf("t: full new: %s\n", res(sys_symlink(target, "/tmp/m/new")));
+    printf("t: failed link: %s, nodes back %d\n", lst("/tmp/m/new"), ffree("/tmp/m") == nodes);
+    printf("t: full hard link: %s\n", res(sys_link("/tmp/m/l", "/tmp/m/alias")));
+    unlink("/tmp/m/l");
+    room("one name left");
+    int fd = open("/tmp/m/alias", O_PATH | O_NOFOLLOW);
+    unlink("/tmp/m/alias");
+    room("held without names");
+    close(fd);
+    room("last close");
+    printf("t: link frames back %d\n", link_frames() == frames);
+    printf("t: reuse %s\n", res(sys_symlink(target, "/tmp/m/l")));
+    struct timespec old[2] = { { 1, 0 }, { 1, 0 } };
+    struct stat s;
+    int set = utimensat(AT_FDCWD, "/tmp/m/l", old, AT_SYMLINK_NOFOLLOW);
+    printf("t: remount read-only: %s\n", res(mount("tmpfs", "/tmp/m", "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    printf("t: read-only follow kept atime %d\n", !set && !stat("/tmp/m/l", &s) &&
+           !lstat("/tmp/m/l", &s) && s.st_atime == 1);
+    printf("t: unmount with long link: %s\n", res(umount("/tmp/m")));
+    printf("t: unmount frames back %d\n", link_frames() == frames);
+    rmdir("/tmp/m");
+}
+
 static void symlinks(void)
 {
     put("/tmp/f", "target bytes");
@@ -393,6 +489,8 @@ static void symlinks(void)
         printf("t: the link's owner %u:%u; its times all set %d\n", (unsigned)x.st_uid, (unsigned)x.st_gid,
                x.st_mtim.tv_sec != 0 && x.st_ctim.tv_sec != 0 && x.st_atim.tv_sec != 0);
     }
+    link_times("/tmp/s", 1);
+    link_times("/tmp/s", 0);
     printf("t: readlink s: \"%s\"; into 4 bytes: \"%s\"; of f: %s; of /tmp: %s\n", rl("/tmp/s", 299),
            rl("/tmp/s", 4), rl("/tmp/f", 299), rl("/tmp", 299));
     printf("t: read through s: \"%s\"\n", text("/tmp/s"));
@@ -455,10 +553,20 @@ static void symlinks(void)
     /* dangling, loops, chains */
     printf("t: a dangling link: %s; lstat %s; stat %s; open %s\n", res(sys_symlink("/tmp/made", "/tmp/dang")),
            lst("/tmp/dang"), st("/tmp/dang"), op("/tmp/dang", O_RDONLY));
-    printf("t: O_CREAT|O_EXCL through it: %s; made %s\n", op("/tmp/dang", O_CREAT | O_EXCL | O_WRONLY),
-           st("/tmp/made"));
-    printf("t: O_CREAT|O_NOFOLLOW through it: %s; made %s\n", op("/tmp/dang", O_CREAT | O_NOFOLLOW | O_WRONLY),
-           st("/tmp/made"));
+    int excl = O_CREAT | O_EXCL | O_RDWR;
+    link_open("/tmp/s", excl, 0);
+    link_open("/tmp/dang", excl, 0);
+    printf("t: made after O_EXCL: %s\n", st("/tmp/made"));
+    link_open("/tmp/dang", O_CREAT | O_NOFOLLOW | O_RDWR, 0);
+    printf("t: made after O_NOFOLLOW: %s\n", st("/tmp/made"));
+    link_open("/tmp/s", excl, 1);
+    link_open("/tmp/dang", excl, 1);
+    link_open("/tmp/dl", excl, 1);
+    link_open("/tmp/s", O_PATH | O_CREAT | O_EXCL, 0);
+    link_open("/tmp/dang", O_PATH | O_CREAT | O_EXCL, 0);
+    link_open("/tmp/dl", O_PATH | O_CREAT | O_EXCL, 1);
+    printf("t: O_CREAT|O_EXCL with slash: root %s, dot %s, missing parent %s, file parent %s\n",
+           op("/", excl), op("/tmp/./", excl), op("/tmp/nodir/x/", excl), op("/tmp/f/x/", excl));
     printf("t: O_CREAT through it: %s; made %s, mode %s; dang still %s\n", op("/tmp/dang", O_CREAT | O_WRONLY),
            st("/tmp/made"), lst("/tmp/made"), lst("/tmp/dang"));
     printf("t: O_CREAT again: %s; O_CREAT|O_EXCL now: %s\n", op("/tmp/dang", O_CREAT | O_WRONLY),
@@ -475,6 +583,7 @@ static void symlinks(void)
            op("/tmp/ddir", O_CREAT | O_WRONLY));
     sys_symlink("loop2", "/tmp/loop1");
     sys_symlink("loop1", "/tmp/loop2");
+    link_open("/tmp/loop1", excl, 0);
     printf("t: a loop: stat %s; lstat %s; open %s; O_CREAT %s; a path through it %s\n", st("/tmp/loop1"),
            lst("/tmp/loop1"), op("/tmp/loop1", O_RDONLY), op("/tmp/loop1", O_CREAT | O_WRONLY), st("/tmp/loop1/x"));
     printf("t: O_NOFOLLOW of s: %s; O_NOFOLLOW|O_PATH: %s\n", op("/tmp/s", O_RDONLY | O_NOFOLLOW),
@@ -578,6 +687,7 @@ int main(void)
     printf("t: at the start /tmp lists:%s\n", listing("/tmp"));
     hard_links();
     symlinks();
+    link_pages();
     small_mount();
     printf("t: at the end /tmp lists:%s\n", listing("/tmp"));
     printf("t: done\n");

@@ -80,9 +80,9 @@ followed, which is AT_SYMLINK_NOFOLLOW's absence (grain F4f, PLAN.md;
 resolve_prims.h). The callers say which they want through atflags:
 stat and faccessat pass theirs (lstat and newfstatat's
 AT_SYMLINK_NOFOLLOW come from the dispatcher), readlinkat passes
-AT_SYMLINK_NOFOLLOW, openat passes it for O_NOFOLLOW (files/
-opencall.lean). The model's lookup answers anything whatever the
-flag, so which flag each lookup is given is the program's text,
+AT_SYMLINK_NOFOLLOW, and openat passes it for O_NOFOLLOW or an
+exclusive create (files/opencall.lean). The model's lookup answers
+anything for either flag. The choice of flag is program text,
 pinned by `calls_eq`, not a fact about the answer; that the walk
 follows as the flag says is files/vnode.lean's walk (F4d), trusted
 in vfs.c's lookups.

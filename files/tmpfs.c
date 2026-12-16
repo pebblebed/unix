@@ -91,6 +91,7 @@
 #include "lib/string.h"
 #include "lib/panic.h"
 
+_Static_assert(PATH_MAX_KERNEL <= FRAME_SIZE, "link and NUL must fit in page zero");
 _Static_assert(TMPFS_SLOTS * sizeof(struct frame *) == FRAME_SIZE, "an index frame is TMPFS_SLOTS slots");
 _Static_assert(offsetof(struct tmpfs_node, v) == 0, "a tmpfs node is its vnode");
 
@@ -355,6 +356,18 @@ static struct vnode *hand_out(struct tmpfs_node *n)
     return &n->v;
 }
 
+/* Both last put and unmount reach this with no readers. A short
+ * text is a slab allocation. A long one belongs to the page tree. */
+static void free_contents(struct tmpfs_node *n)
+{
+    if (n->v.link != NULL && n->v.size < TMPFS_SHORT_LINK)
+        kfree((void *)n->v.link);
+    adaptive_acquire(&n->lock);
+    struct frame *rt = tmpfs_index_detach(n);
+    adaptive_release(&n->lock);
+    tmpfs_tree_free(n->tf, rt);
+}
+
 /* The storage count's zero (files/vnode.c's vnode_put of the storage
  * node): nothing names the node, no directory (a name is a
  * reference), no use (a use has a unit) and no one inside the
@@ -371,12 +384,7 @@ static void tmpfs_release(struct vnode *x)
     if (__atomic_load_n(&v->refs, __ATOMIC_ACQUIRE) != 0)
         panic("tmpfs: a node released with %lu references from outside", v->refs);
     struct vnode *parent = tmpfs_dir_orphan(tf, x);
-    adaptive_acquire(&n->lock);                      /* no one contends: tmpfs_index_detach's caller holds it */
-    struct frame *rt = tmpfs_index_detach(n);
-    adaptive_release(&n->lock);
-    tmpfs_tree_free(tf, rt);
-    if (v->link != NULL)
-        kfree((void *)v->link);                      /* a link's text, the node's own */
+    free_contents(n);
     names_uncharge(tf, __atomic_exchange_n(&n->xnames, 0, __ATOMIC_ACQ_REL));
     kfree(n);
     node_uncharge(tf);                               /* the last of this node's touches of the mount; the
@@ -484,6 +492,37 @@ static uint64_t tmpfs_readdir(struct vnode *dir, uint64_t *pos, struct kdirent *
     return 1;
 }
 
+/* Private until insertion. Use the ordinary page index for a long
+ * text so release and unmount refund it like any other data page.
+ * Even a failed make may leave index frames for release to free. */
+static uint64_t link_text(struct tmpfs_node *n, const char *text, uint64_t len)
+{
+    char *t;
+    if (len < TMPFS_SHORT_LINK) {
+        t = kmalloc(len + 1);
+        if (t == NULL)
+            return ERR(ENOMEM);
+    } else {
+        adaptive_acquire(&n->lock);
+        uint64_t err = tmpfs_page_make(n->tf, n, 0, 0);
+        if (err) {
+            adaptive_release(&n->lock);
+            return err;
+        }
+        struct frame *f = tmpfs_page_find(n, 0, 0);
+        if (f == NULL)
+            panic("tmpfs: a link page made and not found");
+        t = frame_virt(f);
+        n->pages = 1;
+        adaptive_release(&n->lock);
+    }
+    memcpy(t, text, len);
+    t[len] = 0;
+    n->v.link = t;
+    n->v.size = len;
+    return 0;
+}
+
 /* A new node of type `kind` (S_IFREG, S_IFDIR, or S_IFLNK with its
  * text, tlen bytes at text) under the name, or the node the name
  * names where it is there and excl is false. A link's text is copied
@@ -519,9 +558,14 @@ static uint64_t tmpfs_make(struct vnode *dir, const char *name, uint64_t len, ui
     }
     adaptive_release(&d->lock);
     struct tmpfs_node *n = node_new(d->tf, kind | bits, &err);
-    if (n == NULL && err == ERR(ENOSPC)) {           /* at the node limit: a name that is there is still
-                                                        answered, as the reference kernel's lookup comes
-                                                        before its charge (EEXIST, or the node) */
+    if (n != NULL && kind == S_IFLNK)
+        err = link_text(n, text, tlen);
+    if (err) {
+        if (n != NULL)
+            vnode_put(own_of(n));
+        if (err != ERR(ENOSPC))
+            return err;
+        /* At either limit a name already there still wins. */
         struct vnode *x = tmpfs_dir_lookup(d->tf, own_of(d), name, len);
         if (x == NULL)
             return err;
@@ -533,24 +577,12 @@ static uint64_t tmpfs_make(struct vnode *dir, const char *name, uint64_t len, ui
         return 0;
     }
     struct tmpfs_ent *e = kmalloc(sizeof *e);
-    char *t = kind == S_IFLNK && n != NULL ? kmalloc(tlen + 1) : NULL;
-    if (n == NULL || e == NULL || (kind == S_IFLNK && t == NULL)) {
-        if (n != NULL)
-            vnode_put(own_of(n));                    /* the one reference: released */
-        if (e != NULL)
-            kfree(e);
-        if (t != NULL)
-            kfree(t);
+    if (e == NULL) {
+        vnode_put(own_of(n));
         return ERR(ENOMEM);
     }
     memset(e, 0, sizeof *e);
     n->gid = gid;                                   /* private until the insert publishes the name */
-    if (t != NULL) {
-        memcpy(t, text, tlen);
-        t[tlen] = 0;
-        n->v.link = t;                               /* the release frees it */
-        n->v.size = tlen;
-    }
     struct vnode *was = tmpfs_dir_insert(d->tf, own_of(d), e, own_of(n), directory, 1, name, len, &err);
     if (was == NULL && err == 0) {                   /* made: the record is the list's, the node named */
         dir_changed(d);
@@ -661,8 +693,8 @@ static uint64_t tmpfs_link(struct vnode *v, struct vnode *dir, const char *name,
 }
 
 /* A link's text (vnode_ops.readlink): at most n bytes of it, no NUL;
- * the atime by relatime's rule, as a read's (Linux's readlink touches
- * it; a walk through the link does not here: syscall/ABI.md). */
+ * readlink and walk_push both apply relatime, even for a walk
+ * whose target turns out to be missing. */
 static uint64_t tmpfs_readlink(struct vnode *v, char *buf, uint64_t n)
 {
     if (v->link == NULL)
@@ -1100,8 +1132,6 @@ static uint64_t tmpfs_getattr(struct vnode *v, struct kstat *st)
     st->uid = n->uid;
     st->gid = n->gid;
     st->blocks = n->pages * (FRAME_SIZE / 512);
-    if (S_ISLNK(v->mode) && v->size >= TMPFS_SHORT_LINK)
-        st->blocks = FRAME_SIZE / 512;               /* the reference kernel keeps a longer text in a page */
     st->atime[0] = n->atime[0];
     st->atime[1] = n->atime[1];
     st->mtime[0] = n->mtime[0];
@@ -1363,12 +1393,7 @@ static void node_free(struct tmpfs *tf, struct tmpfs_node *n)
     if (n->own.refs != 0 || n->v.refs != 0)
         panic("tmpfs: an unmount found node %lu with %lu storage references and %lu from outside",
               n->v.ino, n->own.refs, n->v.refs);
-    adaptive_acquire(&n->lock);
-    struct frame *rt = tmpfs_index_detach(n);
-    adaptive_release(&n->lock);
-    tmpfs_tree_free(tf, rt);
-    if (n->v.link != NULL)
-        kfree((void *)n->v.link);
+    free_contents(n);
     names_uncharge(tf, n->xnames);
     kfree(n);
     node_uncharge(tf);

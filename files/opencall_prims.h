@@ -10,25 +10,26 @@
  * open_resolve(dirfd, flags, mode, &r): the open's vnode with a
  *   reference, the caller's, and r 0 where the path named it or
  *   OPEN_MADE where this call's create answered it; or NULL, no
- *   reference, and the error in r. It is vn_resolve(dirfd,
- *   open_atflags(flags), &r) (files/vncall_prims.h; the last
- *   component followed unless O_NOFOLLOW), and, where that names
- *   nothing and the open creates (O_CREAT without O_PATH), the
+ *   reference, and the error in r. After the create checks below,
+ *   it is vn_resolve(dirfd, open_atflags(flags), &r) as specified
+ *   in files/vncall_prims.h. Where that names nothing and the open
+ *   creates (O_CREAT without O_PATH), the
  *   parent directory found by vfs_lookup_parent and the file asked
  *   of its filesystem (vnode_ops.create, files/vfs.h: the name's
  *   search and making one step, O_EXCL's refusal the filesystem's).
- *   Linux's answers in its order: O_CREAT with O_DIRECTORY is EINVAL
- *   before the path is read; a path ending in a slash under O_CREAT
- *   is EISDIR once its parent is found; a parent that is missing or
- *   not a directory is the walk's ENOENT or ENOTDIR. Where the
+ *   A create with O_DIRECTORY gets EINVAL before lookup. For a
+ *   create with a trailing slash only the parent is walked. Its
+ *   errors stand. Otherwise the answer is EISDIR except for O_EXCL
+ *   on the root or a final dot or dot-dot (EEXIST). Where the
  *   parent's filesystem has no create, or the parent is on a
  *   read-only mount (files/vfs.h, vnode_rdonly), r is ENOENT and
  *   the fact is kept for open_creates in the thread's scratch area,
  *   which no other primitive of an open touches. Trusted: the one call that
  *   takes a vnode count, and the parent walk's (until PLAN.md's g6;
  *   files/INVARIANTS.md, "The tmpfs").
- * open_atflags(flags): AT_SYMLINK_NOFOLLOW when (flags & O_NOFOLLOW)
- *   != 0, else 0. Reads its argument only; open_resolve's.
+ * open_atflags(flags) gives AT_SYMLINK_NOFOLLOW for O_NOFOLLOW or
+ *   an exclusive create (O_CREAT and O_EXCL without O_PATH), else
+ *   zero. It reads only its argument.
  * The five yes-or-no reads, each reading the flags, a vnode the
  *   caller holds and what is said here, and touching no count
  *   (creating: O_CREAT without O_PATH, which drops it as Linux's
