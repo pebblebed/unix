@@ -33,6 +33,7 @@
 #include <netinet/tcp.h>
 #include <sys/time.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -940,12 +941,48 @@ static void tcp_peek(void)
     close(s);
 }
 
+static volatile sig_atomic_t usr1_count;
+static void usr1_handler(int sig) { (void)sig; usr1_count++; }
+
+struct large_ctx {
+    int fd;
+    const unsigned char *data;
+    size_t len;
+    pthread_t reader;
+    volatile int done;
+};
+
+static void *large_sender(void *arg)
+{
+    struct large_ctx *c = arg;
+    size_t off = 0;
+    while (off < c->len) {
+        long w = send(c->fd, c->data + off, c->len - off, MSG_NOSIGNAL);
+        if (w <= 0)
+            break;
+        off += (size_t)w;
+    }
+    close(c->fd);
+    return NULL;
+}
+
+static void *large_signaler(void *arg)
+{
+    struct large_ctx *c = arg;
+    while (!c->done) {
+        pthread_kill(c->reader, SIGUSR1);
+        struct timespec ts = { 0, 1000000 };
+        nanosleep(&ts, NULL);
+    }
+    return NULL;
+}
+
 /* A single send can empty netd's receive queue into the reader's
  * stage. Keep the peer open through the first read in half the cases
  * so a FIN cannot supply readiness for the rest of that stage. */
 static void tcp_bursts(void)
 {
-    static unsigned char data[4096], buf[4096];
+    static unsigned char data[65536], buf[65536];
     for (size_t i = 0; i < sizeof data; i++)
         data[i] = (i * 37 + i / 256) & 255;
     int l = socket(AF_INET, SOCK_STREAM, 0);
@@ -957,8 +994,8 @@ static void tcp_bursts(void)
         close(l);
         return;
     }
-    enum { RECV, READ, READV, RECVMSG, PEEK, NOPS };
-    const char *ops[NOPS] = { "recv", "read", "readv", "recvmsg", "peek" };
+    enum { RECV, READ, READV, RECVMSG, PEEK, PEEKMSG, NOPS };
+    const char *ops[NOPS] = { "recv", "read", "readv", "recvmsg", "peek", "peekmsg" };
     for (int fin = 0; fin <= 1; fin++) {
         for (int op = 0; op < NOPS; op++) {
             int c = socket(AF_INET, SOCK_STREAM, 0);
@@ -970,8 +1007,10 @@ static void tcp_bursts(void)
             struct timeval tv = { 1, 0 };
             setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
             memset(buf, 0, sizeof buf);
-            struct iovec v[] = { { buf, 100 }, { buf + 100, n - 100 } };
-            struct msghdr msg = { .msg_iov = v, .msg_iovlen = 2 };
+            struct iovec v[] = {
+                { buf, 100 }, { buf + 100, 200 }, { buf + 300, 300 }, { buf + 600, n - 600 }
+            };
+            struct msghdr msg = { .msg_iov = v, .msg_iovlen = 4 };
             /* A peek fault after one good chunk must leave every byte
              * available to the next call. Linux may fault the whole
              * segment, Punix counts the copied prefix. */
@@ -984,14 +1023,16 @@ static void tcp_bursts(void)
                 memset(buf, 0, sizeof buf);
             }
             long first = op == READ ? read(c, buf, n) :
-                         op == READV ? readv(c, v, 2) :
+                         op == READV ? readv(c, v, 4) :
                          op == RECVMSG ? recvmsg(c, &msg, 0) :
+                         op == PEEKMSG ? recvmsg(c, &msg, MSG_PEEK) :
                          recv(c, buf, n, op == PEEK ? MSG_PEEK : 0);
             if (!fin)
                 close(s);
             ok &= first > 0 && first <= n && !memcmp(buf, data, first);
-            long total = op == PEEK ? 0 : first;
-            if (op == PEEK) {
+            int is_peek = op == PEEK || op == PEEKMSG;
+            long total = is_peek ? 0 : first;
+            if (is_peek) {
                 ok &= first == n;
                 memset(buf, 0, sizeof buf);
             }
@@ -1008,6 +1049,99 @@ static void tcp_bursts(void)
                 printf("t: burst sent %ld first %ld next %ld total %ld\n", sent, first, next, total);
             close(c);
         }
+    }
+
+    /* Consuming mid-buffer fault: Linux may return -EFAULT or the copied
+     * prefix; Punix returns the copied prefix. Verify copied bytes match. */
+    {
+        int c = socket(AF_INET, SOCK_STREAM, 0);
+        int s = connect(c, (struct sockaddr *)&a, len) ? -1 : accept(l, NULL, NULL);
+        long sent = send(s, data, 1024, MSG_NOSIGNAL);
+        close(s);
+        memset(buf, 0, 1024);
+        struct iovec bad[] = { { buf, 256 }, { (void *)16, 768 } };
+        struct msghdr fault = { .msg_iov = bad, .msg_iovlen = 2 };
+        long r = E(recvmsg(c, &fault, 0));
+        int ok = sent == 1024 && (r == -EFAULT || r == 256) && !memcmp(buf, data, 256);
+        printf("t: tcp burst consume fault ok %d\n", ok);
+        close(c);
+    }
+
+    /* 64 KiB stream transfer compared byte-for-byte with SIGUSR1 arriving
+     * between chunks. */
+    {
+        struct sigaction sa = { .sa_handler = usr1_handler };
+        sigemptyset(&sa.sa_mask);
+        sigaction(SIGUSR1, &sa, NULL);
+        usr1_count = 0;
+        int c = socket(AF_INET, SOCK_STREAM, 0);
+        int s = connect(c, (struct sockaddr *)&a, len) ? -1 : accept(l, NULL, NULL);
+        struct large_ctx ctx = { .fd = s, .data = data, .len = sizeof data, .reader = pthread_self(), .done = 0 };
+        pthread_t th_send, th_sig;
+        pthread_create(&th_sig, NULL, large_signaler, &ctx);
+        while (!usr1_count) {
+            struct timespec ts = { 0, 1000000 };
+            nanosleep(&ts, NULL);
+        }
+        pthread_create(&th_send, NULL, large_sender, &ctx);
+        memset(buf, 0, sizeof buf);
+        size_t total = 0;
+        while (total < sizeof buf) {
+            size_t want = sizeof buf - total;
+            if (want > 2048)
+                want = 2048;
+            long r = recv(c, buf + total, want, 0);
+            if (r < 0 && errno == EINTR)
+                continue;
+            if (r <= 0)
+                break;
+            total += (size_t)r;
+        }
+        ctx.done = 1;
+        pthread_join(th_send, NULL);
+        pthread_join(th_sig, NULL);
+        int ok = total == sizeof data && !memcmp(buf, data, sizeof data) &&
+                 read(c, buf, 1) == 0 && usr1_count > 0;
+        printf("t: tcp 64k signal content ok %d\n", ok);
+        close(c);
+    }
+
+    /* UDP and AF_UNIX (stream + datagram) >256-byte bursts via 4-buffer
+     * recvmsg and MSG_PEEK: verify none share the truncation bug. */
+    {
+        int u1 = socket(AF_INET, SOCK_DGRAM, 0), u2 = socket(AF_INET, SOCK_DGRAM, 0);
+        struct sockaddr_in ua = in4("127.0.0.1", 0);
+        socklen_t ulen = sizeof ua;
+        int uok = !bind(u1, (struct sockaddr *)&ua, ulen) &&
+                  !getsockname(u1, (struct sockaddr *)&ua, &ulen) &&
+                  sendto(u2, data, 1024, 0, (struct sockaddr *)&ua, ulen) == 1024;
+        memset(buf, 0, 1024);
+        struct iovec v[] = {
+            { buf, 100 }, { buf + 100, 200 }, { buf + 300, 300 }, { buf + 600, 424 }
+        };
+        struct msghdr m = { .msg_iov = v, .msg_iovlen = 4 };
+        uok &= recvmsg(u1, &m, MSG_PEEK) == 1024 && !memcmp(buf, data, 1024);
+        memset(buf, 0, 1024);
+        uok &= recvmsg(u1, &m, 0) == 1024 && !memcmp(buf, data, 1024);
+        close(u1);
+        close(u2);
+
+        int xs[2], xd[2];
+        int xok = !socketpair(AF_UNIX, SOCK_STREAM, 0, xs) &&
+                  send(xs[0], data, 1024, 0) == 1024;
+        memset(buf, 0, 1024);
+        long xr = recvmsg(xs[1], &m, 0);
+        xok &= xr == 1024 && !memcmp(buf, data, 1024);
+        close(xs[0]);
+        close(xs[1]);
+
+        xok &= !socketpair(AF_UNIX, SOCK_DGRAM, 0, xd) &&
+               send(xd[0], data, 1024, 0) == 1024;
+        memset(buf, 0, 1024);
+        xok &= recvmsg(xd[1], &m, 0) == 1024 && !memcmp(buf, data, 1024);
+        close(xd[0]);
+        close(xd[1]);
+        printf("t: udp and unix 1024 bursts ok %d %d\n", uok, xok);
     }
     close(l);
 }
