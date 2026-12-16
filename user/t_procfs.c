@@ -3,7 +3,9 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stddef.h>
 #include <stdio.h>
+#include <sys/sysinfo.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/epoll.h>
@@ -73,9 +75,79 @@ static int contents(const char *path)
     return ok;
 }
 
-static int maps(void *addr)
+/* musl adds 256 reserved bytes. Linux writes only the UAPI size. */
+enum { SYSINFO_BYTES = 112 };
+_Static_assert(SYS_sysinfo == 99 && sizeof(struct sysinfo) >= SYSINFO_BYTES &&
+               offsetof(struct sysinfo, uptime) == 0 &&
+               offsetof(struct sysinfo, loads) == 8 &&
+               offsetof(struct sysinfo, totalram) == 32 &&
+               offsetof(struct sysinfo, freeram) == 40 &&
+               offsetof(struct sysinfo, sharedram) == 48 &&
+               offsetof(struct sysinfo, bufferram) == 56 &&
+               offsetof(struct sysinfo, totalswap) == 64 &&
+               offsetof(struct sysinfo, freeswap) == 72 &&
+               offsetof(struct sysinfo, procs) == 80 &&
+               offsetof(struct sysinfo, totalhigh) == 88 &&
+               offsetof(struct sysinfo, freehigh) == 96 &&
+               offsetof(struct sysinfo, mem_unit) == 104, "sysinfo ABI");
+
+static int system_info(int punix)
 {
-    if (!contents("/proc/self/maps") || !strstr(data, EXE) || !strstr(data, "[stack]"))
+    struct sysinfo info;
+    memset(&info, 0xa5, sizeof info);
+    if (syscall(SYS_sysinfo, &info) || !info.totalram || !info.freeram ||
+        info.freeram > info.totalram || !info.procs || !info.mem_unit ||
+        (punix && (info.mem_unit != 4096 || info.loads[0] || info.totalswap)))
+        return 0;
+    unsigned char *bytes = (void *)&info;
+    for (size_t i = SYSINFO_BYTES; i < sizeof info; i++)
+        if (bytes[i] != 0xa5)
+            return 0;
+    char *a = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (a == MAP_FAILED)
+        return 0;
+    char *end = a + 4096;
+    int ok = !mprotect(end, 4096, PROT_NONE) &&
+             !syscall(SYS_sysinfo, end - SYSINFO_BYTES) &&
+             syscall(SYS_sysinfo, end - SYSINFO_BYTES + 1) == -1 && errno == EFAULT &&
+             syscall(SYS_sysinfo, -1L) == -1 && errno == EFAULT;
+    munmap(a, 8192);
+    return ok;
+}
+
+static int cmdline(const char *path)
+{
+    char buf[128];
+    int fd = open(path, O_RDONLY);
+    ssize_t n = read(fd, buf, sizeof buf);
+    close(fd);
+    return n > 0 && buf[n - 1] == 0 && (!strcmp(buf, EXE) || !strcmp(buf, "t_procfs"));
+}
+
+static int process_stat(const char *path, int pid, int parent)
+{
+    if (!contents(path) || atoi(data) != pid)
+        return 0;
+    char *comm = strchr(data, ' '), *end = strrchr(data, ')');
+    if (!comm || !end || strncmp(comm, " (t_procfs) ", 12) ||
+        (end[2] != 'R' && !(pid != getpid() && end[2] == 'S')) || end[3] != ' ')
+        return 0;
+    char *p = end + 4;
+    unsigned long long fields[53];
+    for (int i = 4; i <= 52; i++) {
+        fields[i] = strtoull(p, &end, 10);
+        if (end == p || *end != (i == 52 ? '\n' : ' '))
+            return 0;
+        p = end + 1;
+    }
+    return !*p && (int)fields[4] == parent && (int)fields[5] == getpgrp() &&
+           (int)fields[6] == getsid(0) && fields[20] == 1 && fields[23] &&
+           fields[24] <= fields[23] / 4096;
+}
+
+static int maps(const char *path, void *addr)
+{
+    if (!contents(path) || !strstr(data, EXE) || !strstr(data, "[stack]"))
         return 0;
     unsigned long last = 0;
     int found = 0;
@@ -151,6 +223,8 @@ static int rounds(void)
 {
     char buf[64];
     for (int i = 0; i < 128; i++) {
+        if (!contents("/proc/self/stat") || !cmdline("/proc/self/cmdline"))
+            return 0;
         int fd = open("/proc/self/maps", O_RDONLY);
         if (read(fd, buf, sizeof buf) <= 0 || close(fd) || !listed("/proc", "self"))
             return 0;
@@ -176,6 +250,10 @@ int main(void)
            listed("/proc/self", "maps") && listed("/proc/self", "status"));
     printf("t: pid %d root %d\n", link_is("/proc/self", pid),
            listed("/proc", pid) && listed("/proc", "cpuinfo") && listed("/proc", "meminfo"));
+    printf("t: sysinfo %d\n", system_info(boot_proc));
+    printf("t: stat %d cmdline %d\n", listed("/proc/self", "stat") &&
+           process_stat("/proc/self/stat", getpid(), getppid()),
+           listed("/proc/self", "cmdline") && cmdline("/proc/self/cmdline"));
     int exe = open("/proc/self/exe", O_RDONLY);
     printf("t: exe %d stat %d open %d\n", link_is(path, EXE) && link_is("/proc/self/exe", EXE),
            !stat(EXE, &image) && !stat(path, &st) && st.st_ino == image.st_ino && st.st_dev == image.st_dev,
@@ -192,7 +270,10 @@ int main(void)
     close(copy);
     void *addr = mmap(NULL, 4096, PROT_READ, MAP_PRIVATE, fd, 0);
     close(fd);
-    printf("t: closed %d maps %d\n", lstat(path, &st) < 0 && errno == ENOENT, maps(addr));
+    char numeric[64];
+    snprintf(numeric, sizeof numeric, "/proc/%s/maps", pid);
+    printf("t: closed %d maps %d\n", lstat(path, &st) < 0 && errno == ENOENT,
+           maps("/proc/self/maps", addr) && maps(numeric, addr));
     munmap(addr, 4096);
     unlink(FILEPATH);
     printf("t: long maps %d pipes and sockets %d\n", long_maps(), pseudo_links());
@@ -222,11 +303,15 @@ int main(void)
     close(p[0]);
     snprintf(path, sizeof path, "/proc/%d", child);
     int live = child > 0 && !stat(path, &st) && S_ISDIR(st.st_mode);
+    snprintf(path, sizeof path, "/proc/%d/stat", child);
+    live &= process_stat(path, child, getpid());
+    snprintf(path, sizeof path, "/proc/%d/cmdline", child);
+    live &= cmdline(path);
     snprintf(path, sizeof path, "/proc/%d/status", child);
     live &= contents(path) && field("\nPid:", child) && field("PPid:", getpid());
     snprintf(path, sizeof path, "/proc/%d/exe", child);
     live &= link_is(path, EXE);
-    snprintf(path, sizeof path, "/proc/%d", child);
+    snprintf(path, sizeof path, "/proc/%d/stat", child);
     close(p[1]);
     waitpid(child, NULL, 0);
     printf("t: child %d gone %d\n", live, stat(path, &st) < 0 && errno == ENOENT);
