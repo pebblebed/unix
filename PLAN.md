@@ -145,6 +145,15 @@ files/wcount.h implements the atomic model of files/wcount.lean
 All five probes in user/t_execimg.c are compared with Linux 6.12,
 along with error order, aliasing, rollback and mm lifetime.
 
+**Tmpfs links (`[PEB-1106]`, items 1 and 2)**. Targets of at least
+128 bytes use one page of `size=` until the node dies. A follow
+applies relatime as readlink does. user/t_tmplink.c checks both
+against Linux 6.12. Items 3 and 4 await dispatcher work after
+PR #51. Raising the 255-byte path and link text limit changes
+the proved copy bounds for exec_path, vfs_path_in and vfs_path2_in.
+Matching fault order requires splitting the dispatcher's eager
+two-path copy so the first walk can fail before the second copy.
+
 **The preceding remount work (`peb-1109-tmpfs-remount`, from
 `868a1952`)**: mount(2) with MS_REMOUNT on a tmpfs (`[PEB-1109]`)
 — a filled tmpfs made

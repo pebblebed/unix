@@ -639,6 +639,12 @@ uint64_t walk_push(struct walk_frames *wf, struct path_walk *ws, struct vnode *w
         panic("vfs: a walk with %lu frames open", wf->depth);   /* vfs_walk_run's count of links */
     if (w->link == NULL)
         panic("vfs: a link with no text");                      /* the vnode's link (files/vfs.h) */
+    /* Account for the access only once we commit to following.
+     * A zero-byte readlink touches atime without copying the text. */
+    if (w->ops->readlink != NULL) {
+        char unused;
+        w->ops->readlink(w, &unused, 0);
+    }
     wf->fr[wf->depth].rest = ws->p;
     wf->fr[wf->depth].link = w;
     wf->depth++;

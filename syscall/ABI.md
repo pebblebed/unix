@@ -1476,18 +1476,21 @@ bodies):
                        on the initramfs; nr_inodes ENOSPC. The link
                        has mode 0777 whatever the umask, nlink 1,
                        st_size its text's length, st_blocks 8 for
-                       a text of 128 bytes or more (the reference
-                       kernel keeps it in a page) and 0 below; the
-                       directory's mtime and ctime move. The walk
-                       follows it as the initramfs's links (lstat
-                       above), readlink answers its text and moves
-                       its atime by relatime's rule. O_CREAT through
+                       a text of 128 bytes or more and 0 below.
+                       A long text takes one page of size= until
+                       the node is freed (ENOSPC if full). The
+                       directory's mtime and ctime move. Following
+                       the link and reading it with readlink both
+                       apply relatime to its atime. O_CREAT through
                        a dangling link makes its target (openat).
-                       Differences: a text of 256 bytes or more
-                       ENAMETOOLONG (Linux's limit is a page); a
-                       long text's page is not charged to size=;
-                       a walk through a link does not move its
-                       atime (Linux's does)
+                       PEB-1106 items 3 and 4 remain deferred.
+                       The proved copy bounds limit paths and
+                       link texts to 255 bytes (Linux allows 4095).
+                       The dispatcher copies the first string via
+                       vfs_path2_in and the second via vfs_path_in
+                       (exec_path) before processing either, so
+                       a fault on the second can precede an error
+                       on the first (see linkat).
     socketpair   53    AF_UNIX only (any other family
                        EAFNOSUPPORT), SOCK_STREAM, SOCK_SEQPACKET,
                        SOCK_DGRAM (and SOCK_RAW, a datagram socket,
