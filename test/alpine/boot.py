@@ -33,8 +33,8 @@ def boot(vm, log):
                 sys.exit("FAIL: smoke script or init exit")
             calls = re.findall(rb"syscall: (\d+) is not implemented", data)
             missing = sorted(set(map(int, calls)))
-            if {25, 259}.intersection(missing):
-                sys.exit(f"FAIL: mremap or mknodat missing, ENOSYS: {missing}")
+            if {25, 99, 259}.intersection(missing):
+                sys.exit(f"FAIL: mremap, sysinfo or mknodat missing, ENOSYS: {missing}")
             return missing
 
 
