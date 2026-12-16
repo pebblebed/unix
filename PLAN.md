@@ -1351,7 +1351,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `3b1411ee`; no
+under QEMU TCG, 4 CPUs, its gate clean at `8e08dbc7`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
@@ -1522,6 +1522,14 @@ string and 128 KiB in all (PEB-1225, t_exec), staged in frames
 that live for the call. With it Alpine's own `gcc hello.c -o
 hello` links and the program runs. Alpine's Python 3.12 runs with
 json, sqlite3, a child process and a local socket (PEB-1226).
+Also landed: faccessat2 at `8e08dbc7` (PEB-1238, t_file), and an
+Alpine shell on a writable tmpfs root with networking on request
+(PEB-1239, test/alpine/shell.sh).
+
+**Open and serious (PEB-1240)**: a TCP receive can lose data.
+recv(1024) of 1024 bytes sent at once returns 256 and then end of
+file, with no error. Reproduced here on `75d60953`. It stops
+`apk update` from the public servers. The mend is in work.
 
 Milestone summary
 -----------------
