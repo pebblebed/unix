@@ -74,7 +74,7 @@ gate from the root:
    `bodycheck`, `diffcheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 285 boot checks across SMP
    QEMU boots.
-3. `test/diff/run.sh build/kernel.bin` — 65 differential programs
+3. `test/diff/run.sh build/kernel.bin` — 66 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
 
 Work that passes the gate is committed and pushed directly to
@@ -1340,7 +1340,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `8f25494d`; no
+under QEMU TCG, 4 CPUs, its gate clean at `c00aaa5a`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
@@ -1501,10 +1501,11 @@ stat, cmdline and status, and each mapping's own path in maps
 (PEB-1222); AF_UNIX path names and named datagrams, with accept's
 order and the wake calls proved (PEB-1117; two datagram answers
 still differ from Linux, PEB-1224); and the Alpine harness over
-FIFOs, loopback TCP, chroot and pivot_root (PEB-1223). Held: the
-8 MiB growing stack (PEB-1221), for a chance failure in its test.
-Until it lands Alpine's interactive shell faults on the 64 KiB
-stack.
+FIFOs, loopback TCP, chroot and pivot_root (PEB-1223). Landed the
+same day at `c00aaa5a`: a user stack that grows on demand to 8 MiB
+above a guard page (PEB-1221, t_stackgrow). Alpine's interactive
+shell now reaches its prompt; its Python and GCC are not yet
+retried on the new stack.
 
 Milestone summary
 -----------------

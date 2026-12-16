@@ -51,9 +51,11 @@ script and netd. Type Ctrl-A then x to quit QEMU via its
 
 On a049913b both TCG and KVM failed before a usable prompt.
 The fault falls just below the 64 KiB stack at 0x7ffffffef000.
-Ctrl-A x exited QEMU with host status zero. PR #47 (PEB-1221)
-proposes an 8 MiB stack. Retest once it lands. Job control may
-remain disabled.
+Ctrl-A x exited QEMU with host status zero.
+
+Retested under TCG at c00aaa5a, with the 8 MiB stack of PEB-1221:
+the shell reaches its prompt and runs commands. Job control stays
+disabled. On a049913b it ended like this:
 
     -ash: can't access tty; job control turned off
     user: thread 43 killed by a page fault at 7ffffffee800, rip 5555555e968d
