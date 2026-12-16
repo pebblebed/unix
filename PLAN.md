@@ -50,9 +50,10 @@ than its siblings for its whole life: old program text
 under a new kernel stack's top page, which the emulator
 makes slow to write; no wrong kernel state, nothing on
 hardware. Open beside it: one catch on an instrumented
-kernel of a CPU taking no interrupt (`[PEB-1184]`), and
-judges that compare the whole kernel's frame counts race
-its thread cache (`[PEB-1219]`, the mend in test). The
+kernel of a CPU taking no interrupt (`[PEB-1184]`). Judges
+that compared the whole kernel's frame counts raced its
+thread cache and an unlocked count: mended in the tests
+(`[PEB-1219]`, `75a96de3`). The
 calibration's panic on an overloaded host is mended by
 a longer try (`[PEB-1185]`, `72514f1`); on such a host
 its rule took a long period in 13 boots of 100, and a
@@ -73,7 +74,7 @@ gate from the root:
    `bodycheck`, `diffcheck`, and `Guarantees.lean`.
 2. `test/boot/run.sh build/kernel.bin` — 285 boot checks across SMP
    QEMU boots.
-3. `test/diff/run.sh build/kernel.bin` — 64 differential programs
+3. `test/diff/run.sh build/kernel.bin` — 65 differential programs
    agreeing line-for-line with Alpine Linux 6.12.115.
 
 Work that passes the gate is committed and pushed directly to
@@ -1339,7 +1340,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `c230ecff`; no
+under QEMU TCG, 4 CPUs, its gate clean at `75a96de3`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
@@ -1356,7 +1357,7 @@ wake enters is left to `[PEB-726]`. Measurements: commits
 What runs
 ---------
 
-- **ABI & workloads**: 126 Linux 6.12 x86_64 syscalls (`syscall/ABI.md`).
+- **ABI & workloads**: 135 Linux 6.12 x86_64 syscalls (`syscall/ABI.md`).
   Runs `busybox`/`ash` with job control, static `musl` 1.2.5 binaries,
   Go 1.27.4 programs (`t_gohello`, `t_gotimers`, `go-fuse`), and a
   user-space Go network stack (`user/go/netd`: Nebula + gVisor
@@ -1490,7 +1491,11 @@ ET_DYN and PT_INTERP, t_dynexec), flock and POSIX record locks
 32 KiB replies (PEB-1214). A close of a file with no record lock
 takes no mount lock (PEB-1217). A harness runs Alpine 3.21's own
 busybox, musl and apk (PEB-1218: test/alpine, beside the gate and
-not run by it; doc/alpine-bringup.md has the gaps).
+not run by it; doc/alpine-bringup.md has the gaps). mremap
+(PEB-1209, t_mremap) serves musl's realloc of large blocks:
+the argument checks, the plan and the page move with its undo
+are emitted (proc/mremap.lean, vm/mremap.lean); sys_mremap is
+trusted C.
 
 Milestone summary
 -----------------
