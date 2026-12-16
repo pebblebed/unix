@@ -226,11 +226,13 @@ From the repository root, run each command independently.
 GNU Make printed its version. GCC compiled a stdio hello-world
 on tmpfs inside Punix. A normal `gcc hello.c -o hello` failed at
 collect2 with E2BIG ("posix_spawn: Argument list too long"). Punix
-limits argv and envp to 32 entries each and each string to 256
-bytes including its terminating NUL.
-PR #51 (PEB-1225) raises the execve argument and environment
-budget to 128 KiB and unblocks `gcc hello.c -o hello`. The kernel
-tested here predates that change. Running `gcc -c` and invoking
+then limited argv and envp to 32 entries each and each string to
+256 bytes including its terminating NUL.
+PR #51 (PEB-1225), merged after this run, raises the limits to
+512 entries, 4096 bytes a string and 128 KiB in all. With it
+`gcc hello.c -o hello` links in one step and the program runs (the
+same smoke script and overlay under TCG, its link step replaced by
+that command). On 089b1730, running `gcc -c` and invoking
 Alpine ld directly with the musl startup objects worked. An earlier
 `ld-musl-x86_64.so.1 --list ./hello` check rejected the executable
 as "Not a valid dynamic program". Alpine readelf confirmed the

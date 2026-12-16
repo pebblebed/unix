@@ -187,7 +187,8 @@ int main(void)
     puts("Hello from Alpine");
 }
 EOF
-    # The normal collect2 invocation exceeds the exec argument limits.
+    # Linked by hand since before PEB-1225, when the normal collect2
+    # invocation exceeded the exec argument limits.
     gcc -c hello.c -o hello.o
     ld -dynamic-linker /lib/ld-musl-x86_64.so.1 -o hello \
         /usr/lib/crt1.o /usr/lib/crti.o hello.o -lc /usr/lib/crtn.o
