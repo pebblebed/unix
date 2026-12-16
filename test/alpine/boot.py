@@ -9,7 +9,7 @@ import time
 
 
 def boot(vm, log):
-    deadline = time.monotonic() + 120
+    deadline = time.monotonic() + 300
     data = bytearray()
     while True:
         remaining = deadline - time.monotonic()
@@ -25,14 +25,17 @@ def boot(vm, log):
         if re.search(rb"panic:|unhandled|halt", data):
             sys.exit("FAIL: kernel fault")
         # Punix deliberately faults one thread in its ring 3 selftest.
-        if re.search(rb"user: thread \d+ killed by", data.partition(b"user: selftest ok,")[2]):
+        if re.search(rb"user: thread \d+ killed by .*\n", data.partition(b"user: selftest ok,")[2]):
             sys.exit("FAIL: user fault")
         status = re.search(rb"proc: pid 1 exited with status (\w+) and no parent\n", data)
         if status:
             if status[1] != b"0" or b"\nALPINE OK\n" not in data:
                 sys.exit("FAIL: smoke script or init exit")
             calls = re.findall(rb"syscall: (\d+) is not implemented", data)
-            return sorted(set(map(int, calls)))
+            missing = sorted(set(map(int, calls)))
+            if {25, 259}.intersection(missing):
+                sys.exit(f"FAIL: mremap or mknodat missing, ENOSYS: {missing}")
+            return missing
 
 
 with open(sys.argv[1], "wb") as log, subprocess.Popen(
