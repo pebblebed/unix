@@ -50,6 +50,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
+#include <sys/syscall.h>
 #include <sys/uio.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -916,6 +917,99 @@ static void percents(void)
            b1k == (b100 * 1024 + 99) / 100, b1 == (b100 + 99) / 100, b101 == (b100 * 101 + 99) / 100);
 }
 
+/* PEB-1237. Each operation has its own inode. Keep both descriptors
+ * open across the remounts. Each pair of digits reports whether
+ * atime advanced on the first access and on the second. */
+static int access_times(int fd, int dir, const char *name)
+{
+    static const char *paths[] = { D "/f", D "/dir", D "/link", D "/follow" };
+    struct timespec old[2] = { { 1, 0 }, { 1, 0 } };
+    struct timespec last[4];
+    char changes[4][3] = { 0 };
+    struct statfs fs;
+    struct stat st;
+    if (statfs(D, &fs))
+        return -1;
+    for (int i = 0; i < 4; i++) {
+        if (utimensat(AT_FDCWD, paths[i], old, AT_SYMLINK_NOFOLLOW) ||
+            lstat(paths[i], &st) || st.st_atime != 1 || st.st_atim.tv_nsec)
+            return -1;
+        last[i] = st.st_atim;
+    }
+    for (int pass = 0; pass < 2; pass++) {
+        char buf[256];
+        /* Wait past the ctime tick, then past the first read. */
+        usleep(30000);
+        if (lseek(fd, 0, SEEK_SET) || read(fd, buf, 1) != 1 ||
+            lseek(dir, 0, SEEK_SET) || syscall(SYS_getdents64, dir, buf, sizeof buf) <= 0 ||
+            readlink(D "/link", buf, sizeof buf) != 1 || stat(D "/follow", &st))
+            return -1;
+        for (int i = 0; i < 4; i++) {
+            if (lstat(paths[i], &st))
+                return -1;
+            struct timespec t = st.st_atim;
+            int moved = t.tv_sec > last[i].tv_sec ||
+                        (t.tv_sec == last[i].tv_sec && t.tv_nsec > last[i].tv_nsec);
+            changes[i][pass] = moved ? '1' : '0';
+            last[i] = t;
+        }
+    }
+    printf("t: atime %s flags %#lx read %s dents %s readlink %s follow %s\n",
+           name, (unsigned long)fs.f_flags, changes[0], changes[1], changes[2], changes[3]);
+    return 0;
+}
+
+static void mount_times(void)
+{
+    static const struct { const char *name; unsigned long flags; } cases[] = {
+        { "default", 0 },
+        { "remount noatime", MS_REMOUNT | MS_NOATIME },
+        { "bare after noatime", MS_REMOUNT },
+        { "remount relatime", MS_REMOUNT | MS_RELATIME },
+        { "remount strict", MS_REMOUNT | MS_STRICTATIME },
+        { "remount both", MS_REMOUNT | MS_NOATIME | MS_STRICTATIME },
+        { "noatime", MS_NOATIME },
+        { "restore relatime", MS_REMOUNT | MS_RELATIME },
+        { "strict", MS_STRICTATIME },
+        { "bare after strict", MS_REMOUNT },
+        { "remount nodiratime", MS_REMOUNT | MS_NODIRATIME },
+        { "both", MS_NOATIME | MS_STRICTATIME },
+        { "remount no+rel", MS_REMOUNT | MS_NOATIME | MS_RELATIME },
+        { "remount strict+dir", MS_REMOUNT | MS_STRICTATIME | MS_NODIRATIME },
+        { "bare after strict+dir", MS_REMOUNT },
+    };
+    int fd = -1, dir = -1;
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        unsigned long flags = cases[i].flags;
+        if (!(flags & MS_REMOUNT)) {
+            if (i) {
+                close(fd);
+                close(dir);
+                printf("t: atime umount %s\n", res(umount2(D, 0)));
+            }
+            if (mount("tmpfs", D, "tmpfs", flags, NULL))
+                goto fail;
+            fd = open(D "/f", O_CREAT | O_RDWR, 0600);
+            if (fd < 0 || write(fd, "x", 1) != 1 || mkdir(D "/dir", 0700) ||
+                symlink("f", D "/link") || symlink("f", D "/follow"))
+                goto fail;
+            dir = open(D "/dir", O_DIRECTORY | O_RDONLY);
+            if (dir < 0)
+                goto fail;
+        } else if (mount("tmpfs", D, NULL, flags, NULL))
+            goto fail;
+        if (access_times(fd, dir, cases[i].name))
+            goto fail;
+        continue;
+fail:
+        printf("t: atime %s failed %s\n", cases[i].name, en(errno));
+        break;
+    }
+    close(fd);
+    close(dir);
+    printf("t: atime umount %s\n", res(umount2(D, 0)));
+}
+
 int main(void)
 {
     struct statfs f;
@@ -947,6 +1041,7 @@ int main(void)
     rdonly();
     remounts();
     shrinking();
+    mount_times();
     printf("t: done\n");
     fflush(stdout);
     for (;;)

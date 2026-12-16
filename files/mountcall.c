@@ -88,6 +88,8 @@ static uint64_t type_kind(bool have_type)
     return TYPE_OTHER;
 }
 
+#define MS_RELATIME (1u << 21)
+
 /* statfs's f_flags of a new mount with mount(2)'s flags, as the
  * reference kernel's path_mount turns them into the mount's flags
  * (relatime unless MS_NOATIME or MS_STRICTATIME) and flags_by_mnt
@@ -108,12 +110,15 @@ static uint64_t mount_stflags(uint64_t flags)
         st |= ST_SYNCHRONOUS;
     if (flags & MS_MANDLOCK)
         st |= ST_MANDLOCK;
-    if (flags & MS_NOATIME)
-        st |= ST_NOATIME;
+    /* Strict wins even when MS_NOATIME is also given. A remount
+     * with no atime flags keeps all three bits under mount_lock. */
+    if ((flags & MS_REMOUNT) &&
+        !(flags & (MS_NOATIME | MS_NODIRATIME | MS_RELATIME | MS_STRICTATIME)))
+        st |= TMPFS_KEEP_ATIME;
+    else if (!(flags & MS_STRICTATIME))
+        st |= flags & MS_NOATIME ? ST_NOATIME : ST_RELATIME;
     if (flags & MS_NODIRATIME)
         st |= ST_NODIRATIME;
-    if (!(flags & (MS_NOATIME | MS_STRICTATIME)))
-        st |= ST_RELATIME;
     if (flags & MS_NOSYMFOLLOW)
         st |= ST_NOSYMFOLLOW;
     return st;

@@ -1817,10 +1817,14 @@ Zero removes a limit. These are the measured answers on Linux,
 including a hard link, and a failure leaves both limits and the
 flags as they were (PEB-1196, user/t_tmpmount.c).
 uid=, gid= and mode= are parsed and not applied (measured:
-the root keeps its mode and owner); the flag words as at a mount's,
-MS_RDONLY beside the data's ro and rw (rw in the data does not undo
-MS_RDONLY, as at a mount's). statfs then answers the new f_flags and
-limits.
+the root keeps its mode and owner). The flags follow the mount
+rules, with one exception. A remount giving none of MS_NOATIME,
+MS_NODIRATIME, MS_RELATIME and MS_STRICTATIME keeps the three
+atime bits. tmpfs_remount takes them from stflags under mount_lock
+before publishing the new flags. MS_RELATIME restores the default.
+As at mount time, MS_RDONLY or ro makes the mount read-only.
+The data's rw does not undo MS_RDONLY. statfs then answers the
+new f_flags and limits.
 
 Page capacity (emitted). At publication used is zero and room is
 limit. The only subsequent writes to these three words are in
@@ -1970,11 +1974,22 @@ the directory's mtime and ctime and the node's ctime; a write that
 takes a byte, an O_TRUNC open (of an empty file too), a truncation
 (to the size it was too) the mtime and the ctime; chmod and chown
 the ctime; utimensat what it is given, UTIME_NOW the clock's, and
-the ctime; a read, an exec's among them, the atime by relatime's
-rule (when it is not after the mtime or the ctime, or is a day
-old: Linux's default for a mount). setattr (vnode_ops.setattr,
-files/vfs.h's KATTR_* mask, FUSE's SETATTR's bits) is one section
-of the node's lock, its frames freed after. chown of a
+the ctime.
+
+For file reads (including exec), directory reads through an open
+file, readlink and link follows, accessed samples stflags with an
+acquire load under the node lock. A read-only mount or ST_NOATIME
+keeps atime, as does ST_NODIRATIME for directories. ST_RELATIME
+updates it when it is no later than mtime or ctime or is a day
+old. Strict atime records the clock on every access.
+MS_STRICTATIME takes precedence over MS_NOATIME, which takes
+precedence over MS_RELATIME (Linux 6.12, user/t_tmpmount.c).
+The directory read releases the node lock before looking up any
+entry under the name lock. A reverse walk takes no such sample.
+
+setattr (vnode_ops.setattr, files/vfs.h's KATTR_* mask, FUSE's
+SETATTR's bits) is one section of the node's lock, its frames
+freed after. chown of a
 non-directory clears S_ISUID, and S_ISGID where the group may
 execute, as measured.
 Size changes on tmpfs serialize at the node gate. Intent excludes other
@@ -2229,7 +2244,7 @@ ENOSPC, the last close and recovery of data and index frames.
 A walk holds a reference while reading the immutable vnode.link.
 Only a follow reaches walk_push, which requests a zero-byte
 readlink before walking the target. On tmpfs this takes the link's
-lock alone to apply the same relatime rule as readlink, even if
+lock alone to apply the same mount policy as readlink, even if
 the target is missing. A read-only mount keeps the old time.
 The text itself needs no lock.
 
@@ -3247,6 +3262,9 @@ Implementations:
     a write operation on the vnode or its reg_fops.
   directory (vfs.c, dir_ops): read EISDIR; readdir packing the
     vnode's entries; lseek SEEK_SET and SEEK_CUR on the entry index.
+    tmpfs_dir_ops has the same contract and updates atime once per
+    getdents chunk. Like dir_readdir, tmpfs_getdents starts done at
+    zero and adds only the length returned by dirent_pack.
   O_PATH (vfs.c, path_ops): nothing; a handle on the vnode for
     fstat, dup and the at-calls.
   /dev/null and /dev/zero (memdev.c over mem.c, major 1): read 0,
