@@ -75,7 +75,7 @@ range `sites` gives its site, in the direction it gives, into or out
 of a kernel buffer of its own (the thread's scratch area, exec
 buffer or chunk buffer, a local word; proc/sys.c, proc/exec.c,
 files/vfs.c, hal/fpu.c, scheduler/sleepq.c): the string copies move
-one byte at a time and stop at the NUL or at EXEC_STR_MAX, the word
+one byte at a time and stop at the NUL or at the site's bound, the word
 copies move eight or four bytes, the scratch copies exactly the
 length named; that is inspection of trusted C, as it was. That
 `rw.lean`'s `p` and `n` are the dispatcher's at the call (the text
@@ -120,9 +120,9 @@ def sites : List Site := [
   ⟨siteWritevBuf, .fromUser, fun c => c.l "p", fun c => c.l "n"⟩,  -- sys_write: one iovec's range
   ⟨sitePath, .fromUser, fun c => c.l "p", fun _ => 256⟩,  -- exec_path: bytes to the NUL
   ⟨siteArgWord, .fromUser, fun c => c.l "v" + 8 * c.l "i", fun _ => 8⟩,  -- copy_in_word: an argv pointer
-  ⟨siteArg, .fromUser, fun c => c.l "w", fun _ => 256⟩,  -- exec_arg: bytes to the NUL
+  ⟨siteArg, .fromUser, fun c => c.l "w", fun _ => 4096⟩,  -- exec_arg: bytes to the NUL
   ⟨siteEnvWord, .fromUser, fun c => c.l "e" + 8 * c.l "j", fun _ => 8⟩,  -- copy_in_word: an envp pointer
-  ⟨siteEnv, .fromUser, fun c => c.l "w", fun _ => 256⟩,  -- exec_env: bytes to the NUL
+  ⟨siteEnv, .fromUser, fun c => c.l "w", fun _ => 4096⟩,  -- exec_env: bytes to the NUL
   ⟨siteWaitStatus, .toUser, fun c => c.l "p", fun _ => 4⟩,  -- copy_out_word: wait4's status
   ⟨siteCloneCtid, .toUser, fun c => c.l "q", fun c => (if c.l "q" = 0 then 0 else 4)⟩,  -- sys_clone: the child's exit clears *ctid
   ⟨siteCloneTid, .toUser, fun c => c.l "p", fun _ => 4⟩,  -- clone_settid: the parent's tid word
@@ -293,7 +293,7 @@ def sites : List Site := [
 
 /-- Every site dispatch.lean names is in the table. -/
 theorem sites_pcs : sites.map (·.pc) =
-    [12, 27, 34, 42, 125, 133, 143, 158, 168, 191, 220, 222, 245, 252, 266, 273, 287, 294, 307, 318, 331, 350,
+    [12, 27, 34, 42, 125, 131, 141, 156, 166, 191, 220, 222, 245, 252, 266, 273, 287, 294, 307, 318, 331, 350,
     371, 386, 410, 416, 445, 452, 463, 471, 492, 497, 514, 526, 539, 546, 554, 579, 590, 609, 620, 628, 641,
     649, 662, 670, 684, 703, 714, 734, 745, 764, 774, 797, 807, 824, 837, 849, 874, 894, 902, 919, 927, 948,
     966, 980, 994, 1009, 1016, 1023, 1031, 1047, 1055, 1076, 1092, 1095, 1110, 1132, 1158, 70, 77, 93, 1189,

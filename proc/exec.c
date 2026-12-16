@@ -49,32 +49,90 @@ static struct exec_buf *buf(void)
     return b;
 }
 
+/* Each vector gets a frame of slots. Once a string is on the
+ * new stack its slot can hold its user address instead. */
+union exec_slot {
+    struct { uint32_t off, len; } str;
+    uint64_t addr;
+};
+
+_Static_assert(EXEC_ARGV_MAX * sizeof(union exec_slot) <= FRAME_SIZE, "one frame per vector");
+_Static_assert(EXEC_ARG_STR_MAX <= FRAME_SIZE, "one input frame");
+_Static_assert(sizeof(((struct exec_buf *)0)->args.pages) / sizeof(struct frame *) *
+               FRAME_SIZE == EXEC_ARG_MAX, "staging capacity");
+
 void exec_begin(void)
 {
     struct exec_buf *b = buf();
-    b->used = 0;
+    memset(&b->args, 0, sizeof b->args);
     b->path[0] = 0;
 }
 
-/* The string copy (copy_in_str: a NUL-terminated user string of at
- * most max bytes, a byte at a time, so no byte past the NUL is
- * touched; 0, ERR(EFAULT), or ERR(E2BIG) without a NUL within max),
- * exec_path and the word copies copy_in_word and copy_out_word are
- * emitted (syscall/ucopy.c, from syscall/ucopy.lean). pack_str hands
- * copy_in_str the pointer the dispatcher checked, unchanged, with
- * EXEC_STR_MAX and that many bytes of the pack. */
+void exec_end(void)
+{
+    struct exec_buf *b = buf();
+    if (b->args.input)
+        frame_free(b->args.input);
+    for (unsigned i = 0; i < 2; i++)
+        if (b->args.slots[i])
+            frame_free(b->args.slots[i]);
+    for (unsigned i = 0; i < (b->args.used + PAGE_SIZE - 1) / PAGE_SIZE; i++)
+        frame_free(b->args.pages[i]);
+}
 
+static union exec_slot *arg_slot(struct exec_buf *b, uint64_t slot)
+{
+    union exec_slot *v = frame_virt(b->args.slots[slot / EXEC_ARGV_MAX]);
+    return &v[slot % EXEC_ARGV_MAX];
+}
+
+/* Account for every byte as it is appended, including the NUL.
+ * Even after a partial append, used covers every allocated page. */
+static uint64_t append_str(struct exec_buf *b, uint64_t slot, const char *str)
+{
+    uint64_t len = strlen(str) + 1;
+    if (len > EXEC_ARG_MAX - b->args.used)
+        return ERR(E2BIG);
+    struct frame **v = &b->args.slots[slot / EXEC_ARGV_MAX];
+    if (!*v) {
+        *v = frame_alloc(FRAME_OWNER_EXEC);
+        if (!*v)
+            return ERR(ENOMEM);
+    }
+    union exec_slot *entry = arg_slot(b, slot);
+    entry->str.off = b->args.used;
+    entry->str.len = len;
+    while (len) {
+        uint64_t i = b->args.used / PAGE_SIZE, off = b->args.used % PAGE_SIZE;
+        if (!off) {
+            b->args.pages[i] = frame_alloc(FRAME_OWNER_EXEC);
+            if (!b->args.pages[i])
+                return ERR(ENOMEM);
+        }
+        uint64_t n = PAGE_SIZE - off;
+        if (n > len)
+            n = len;
+        memcpy((char *)frame_virt(b->args.pages[i]) + off, str, n);
+        b->args.used += n;
+        str += n;
+        len -= n;
+    }
+    return 0;
+}
+
+/* Keep the checked user pointer and bound unchanged. The input
+ * frame lets a string cross staging pages without a second user read. */
 static uint64_t pack_str(uint64_t slot, uint64_t w)
 {
     struct exec_buf *b = buf();
-    if (b->used + EXEC_STR_MAX > sizeof b->pack)
-        return ERR(E2BIG);
-    uint64_t r = copy_in_str(&b->pack[b->used], w, EXEC_STR_MAX);
-    if (r != 0)
-        return r;
-    b->off[slot] = (uint16_t)b->used;
-    b->used += strlen(&b->pack[b->used]) + 1;
-    return 0;
+    if (!b->args.input) {
+        b->args.input = frame_alloc(FRAME_OWNER_EXEC);
+        if (!b->args.input)
+            return ERR(ENOMEM);
+    }
+    char *str = frame_virt(b->args.input);
+    uint64_t r = copy_in_str(str, w, EXEC_ARG_STR_MAX);
+    return r ? r : append_str(b, slot, str);
 }
 
 uint64_t exec_arg(uint64_t i, uint64_t w)
@@ -344,22 +402,32 @@ uint64_t exec_stack_frame(struct stack_build *sb, uint64_t i, uint64_t page)
 
 uint64_t exec_str_size(struct exec_buf *b, uint64_t slot)
 {
-    return strlen(&b->pack[b->off[slot]]) + 1;
+    return arg_slot(b, slot)->str.len;
 }
 
 void exec_stack_put(struct stack_build *sb, uint64_t sp, struct exec_buf *b, uint64_t slot, uint64_t n)
 {
-    stack_write(sb, sp, &b->pack[b->off[slot]], n);
+    uint64_t pos = arg_slot(b, slot)->str.off;
+    while (n) {
+        uint64_t off = pos % PAGE_SIZE, part = PAGE_SIZE - off;
+        if (part > n)
+            part = n;
+        const char *page = frame_virt(b->args.pages[pos / PAGE_SIZE]);
+        stack_write(sb, sp, page + off, part);
+        pos += part;
+        sp += part;
+        n -= part;
+    }
 }
 
 void exec_stack_note(struct stack_build *sb, uint64_t slot, uint64_t sp)
 {
-    sb->noted[slot] = sp;
+    arg_slot(sb->args, slot)->addr = sp;
 }
 
 uint64_t exec_stack_noted(struct stack_build *sb, uint64_t slot)
 {
-    return sb->noted[slot];
+    return arg_slot(sb->args, slot)->addr;
 }
 
 void exec_stack_random(struct stack_build *sb, uint64_t sp)
@@ -374,7 +442,7 @@ void exec_stack_random(struct stack_build *sb, uint64_t sp)
  * The extra space holds seven pairs and a separate exec filename. */
 #define VECTOR_SHIFT (7 * 16 + EXEC_STR_MAX)
 _Static_assert(VECTOR_SHIFT % 16 == 0 &&
-               VECTOR_SHIFT + 2 * EXEC_ARGV_MAX * EXEC_STR_MAX + 16 + 15 + 8 +
+               VECTOR_SHIFT + EXEC_ARG_MAX + 16 + 15 + 8 +
                (EXEC_STACK_FIXED_WORDS + 2 * EXEC_ARGV_MAX) * 8 <= EXEC_STACK_PAGES * PAGE_SIZE,
                "expanded vectors fit even with maximal strings and padding");
 
@@ -418,10 +486,10 @@ static uint64_t build_stack(struct load *L, struct exec_buf *b, uint64_t argc, u
     /* The pack counts terminators. The emitted layout rounds the
      * strings plus AT_RANDOM and the vector block separately to
      * 16 bytes. Include the trusted extension before mapping pages. */
-    uint64_t strings = (b->used + 16 + 15) & ~15ull;
+    uint64_t strings = (b->args.used + 16 + 15) & ~15ull;
     uint64_t vectors = ((argc + envc + EXEC_STACK_FIXED_WORDS) * 8 + 15) & ~15ull;
     struct stack_build sb = {
-        .L = L, .lowest = USER_STACK_TOP - strings - vectors - VECTOR_SHIFT
+        .L = L, .args = b, .lowest = USER_STACK_TOP - strings - vectors - VECTOR_SHIFT
     };
     uint64_t r = exec_stack_build(&sb, b, argc, envc);
     if (r == 0)
@@ -441,9 +509,10 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     struct exec_buf *b = buf();
     if (p == NULL)
         return ERR(EPERM);
-    if (proc_leaving(p))                             /* killed already, by another thread's exec past its
-                                                        mark, an exit_group or a fatal signal: nothing made */
+    if (proc_leaving(p)) {
+        exec_end();
         proc_thread_exit(0);
+    }
     struct vnode *img = NULL;
     uint64_t r = image_open(b->path, &img);
     if (IS_ERR(r))
@@ -467,6 +536,7 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     if (L.fatal) {
         /* Linux discovers impossible placements past de_thread. */
         mm_put(m);
+        exec_end();
         if (!proc_exec_sole_thread(p))
             proc_thread_exit(0);                     /* the group is leaving already: not this thread's signal */
         proc_fault_exit(SIGSEGV);
@@ -494,6 +564,7 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
      * ring 3, as on the reference kernel. */
     if (!proc_exec_sole_thread(p)) {
         mm_put(m);
+        exec_end();
         proc_thread_exit(0);
     }
     struct mm *old = p->mm;
@@ -547,14 +618,11 @@ uint64_t exec_image_kernel(const char *name, struct trap_frame *f)
     if (n > EXEC_STR_MAX)
         return ERR(E2BIG);
     memcpy(b->path, name, n);
-    memcpy(b->pack, name, n);
-    b->off[0] = 0;
-    b->used = n;
-    for (unsigned i = 0; i < 2; i++) {
-        uint64_t len = strlen(env[i]) + 1;
-        memcpy(&b->pack[b->used], env[i], len);
-        b->off[EXEC_ARGV_MAX + i] = (uint16_t)b->used;
-        b->used += len;
-    }
-    return exec_into(1, 2, f);
+    uint64_t r = append_str(b, 0, name);
+    for (unsigned i = 0; !r && i < 2; i++)
+        r = append_str(b, EXEC_ARGV_MAX + i, env[i]);
+    if (!r)
+        r = exec_into(1, 2, f);
+    exec_end();
+    return r;
 }

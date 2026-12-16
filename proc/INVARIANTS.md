@@ -959,7 +959,7 @@ supplies the initial RIP and AT_BASE when present.
 The private anonymous stack spans USER_STACK_SIZE (8 MiB) below
 USER_STACK_TOP. USER_MMAP_TOP is one page below USER_STACK_BASE.
 The loader, brk, mmap and mremap leave that guard unmapped.
-The initial layout occupies only the top EXEC_STACK_PAGES window.
+The initial layout fits in the top EXEC_STACK_PAGES (35 pages).
 Trusted build_stack rounds the packed strings plus random bytes
 and the vectors separately to 16 bytes and includes VECTOR_SHIFT.
 Only pages intersecting that layout get frames at exec. On a
@@ -967,11 +967,17 @@ later fault, fault_attempt in sys.c maps an absent stack page
 through map_zero_pages. Reads see zeros and the first write takes
 a private frame. Fork shares resident pages copy-on-write.
 
-The initial stack fits, whatever the arguments. The argument and
-environment counts and every string's size are checked before any
-byte is copied (more than EXEC_ARGV_MAX of either, or a string of
-size 0 or over EXEC_STR_MAX, is E2BIG); every write of the layout
-lies inside the initial window; the vectors (argc,
+The thread's one-frame exec buffer tracks temporary frames during
+execve. A private input page receives one user string at a time.
+The two slot pages and up to 32 data pages grow on demand. Each
+slot holds a byte offset and length until the string is copied,
+then its address on the new stack. exec_end releases all staging
+on return or before a nonreturning exit from exec_into.
+
+The layout checks both counts against EXEC_ARGV_MAX. Before each
+copy it checks that the length is positive, at most EXEC_ARG_STR_MAX
+and within the bytes left of EXEC_ARG_MAX. A violation is E2BIG.
+Every write lies inside the initial window. The vectors (argc,
 argv, envp, the auxiliary vector) lie at or above rsp and below the
 strings. rsp is 16-byte aligned. The seven-pair reference layout
 is proved for any counts and sizes

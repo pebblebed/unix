@@ -69,10 +69,10 @@ CALLEES = {
     "exec_path": (0, "EXEC_STR_MAX", "syscall/ucopy.c, emitted: a byte at a time from p, "
                   "EXEC_STR_MAX bytes at most (ucopy_sites.lean, sitePath's span)"),
     "vfs_path_in": (0, "EXEC_STR_MAX", "files/calls.c, trusted: exec_path(p)"),
-    "exec_arg": (1, "EXEC_STR_MAX", "proc/exec.c, trusted: pack_str(i, w), "
-                 "copy_in_str(.., w, EXEC_STR_MAX)"),
-    "exec_env": (1, "EXEC_STR_MAX", "proc/exec.c, trusted: pack_str(EXEC_ARGV_MAX + j, w), "
-                 "copy_in_str(.., w, EXEC_STR_MAX)"),
+    "exec_arg": (1, "EXEC_ARG_STR_MAX", "proc/exec.c, trusted: pack_str(i, w), "
+                 "copy_in_str(.., w, EXEC_ARG_STR_MAX)"),
+    "exec_env": (1, "EXEC_ARG_STR_MAX", "proc/exec.c, trusted: pack_str(EXEC_ARGV_MAX + j, w), "
+                 "copy_in_str(.., w, EXEC_ARG_STR_MAX)"),
     "mount_type_in": (0, "EXEC_STR_MAX", "files/mountcall.c, trusted: "
                       "copy_in_str(ucopy_chunk(), p, EXEC_STR_MAX)"),
     "vfs_path2_in": (0, "EXEC_STR_MAX", "files/calls.c, trusted: "

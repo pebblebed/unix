@@ -382,12 +382,14 @@
 #define SEGV_ACCERR  2
 #define BUS_ADRERR   2
 
-/* execve's bounds: a path or an argument string is at most
- * EXEC_STR_MAX bytes with its NUL; argv and envp hold at most
+/* execve's bounds: path and argument limits include the NUL.
+ * EXEC_ARG_MAX counts both sets of strings together. argv and envp hold at most
  * EXEC_ARGV_MAX pointers each, the NUL pointer among them, so each
  * vector is read from EXEC_ARGV_BYTES of user memory at most. */
 #define EXEC_STR_MAX    256
-#define EXEC_ARGV_MAX   32
+#define EXEC_ARG_STR_MAX 4096
+#define EXEC_ARG_MAX     131072
+#define EXEC_ARGV_MAX    512
 #define EXEC_ARGV_BYTES (8 * EXEC_ARGV_MAX)
 
 /* clone flags (Linux). */

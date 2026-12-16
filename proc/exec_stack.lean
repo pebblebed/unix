@@ -18,8 +18,9 @@ vector, with rsp at argc and 16-byte aligned.
 
 The counts and every string's size are checked here, before any
 copy: more than EXEC_ARGV_MAX arguments or environment strings, or a
-string whose size is 0 or more than EXEC_STR_MAX, is ERR(E2BIG). The
-model draws both counts and each size as any 64-bit number, so what
+string whose size is 0 or more than EXEC_ARG_STR_MAX, or a total above
+EXEC_ARG_MAX, is ERR(E2BIG). The model draws both counts and each
+size as any 64-bit number, so what
 is proved rests on these checks and not on what filled the exec
 buffer. In every reachable state:
 
@@ -34,8 +35,8 @@ buffer. In every reachable state:
 * `frame_site`: the calls cover the EXEC_STACK_PAGES window.
 * `done_rsp`: rsp is 16-byte aligned and inside the stack.
 
-So a stack always fits: the strings take at most 2 * EXEC_ARGV_MAX *
-EXEC_STR_MAX bytes and the vectors at most 81 words, well inside the
+So a stack always fits: the strings take at most EXEC_ARG_MAX
+bytes and the vectors at most 1041 words, well inside the
 EXEC_STACK_PAGES pages, and no write is refused for room.
 
 What is assumed beyond the model: the primitives
@@ -57,11 +58,12 @@ variable {n : Nat}
 def e2big : Expr := .sym "ERR(E2BIG)" (2 ^ 64 - 7)
 def enomem : Expr := .sym "ERR(ENOMEM)" (2 ^ 64 - 12)
 def pageSize : Expr := .sym "PAGE_SIZE" 4096
-def stackBase : Expr := .sym "EXEC_STACK_BASE" 140737488285696
+def stackBase : Expr := .sym "EXEC_STACK_BASE" 140737488207872
 def stackTop : Expr := .sym "USER_STACK_TOP" 140737488351232
-def stackPages : Expr := .sym "EXEC_STACK_PAGES" 16
-def argvMax : Expr := .sym "EXEC_ARGV_MAX" 32
-def strMax : Expr := .sym "EXEC_STR_MAX" 256
+def stackPages : Expr := .sym "EXEC_STACK_PAGES" 35
+def argvMax : Expr := .sym "EXEC_ARGV_MAX" 512
+def packMax : Expr := .sym "EXEC_ARG_MAX" 131072
+def strMax : Expr := .sym "EXEC_ARG_STR_MAX" 4096
 /-- argc, the two terminators and the auxiliary vector's seven pairs. -/
 def fixedWords : Expr := .sym "EXEC_STACK_FIXED_WORDS" 17
 def auxBytes : Expr := .sym "EXEC_AUXV_BYTES" 112
@@ -103,10 +105,12 @@ def frames : Stmt :=
         .call frameCall (flag "ok"),
         .ite (.eq (.var "ok") (.lit 1)) (.assign "i" (.add (.var "i") (.lit 1))) .skip ]) ]
 
-/-- One string, its size checked before it is copied: down from `sp`. -/
+/-- One string, down from `sp`. Write the remaining byte count as
+`sp + packMax - stackTop` so C evaluates it in the same order. -/
 def putString (sizeCall putCall noteCall : String) : Stmt :=
   .seq (.call sizeCall (word "n"))
-    (.ite (.or (.eq (.var "n") (.lit 0)) (.lt strMax (.var "n"))) (.assign "r" e2big)
+    (.ite (.or (.eq (.var "n") (.lit 0)) (.or (.lt strMax (.var "n"))
+        (.lt (.sub (.add (.var "sp") packMax) stackTop) (.var "n")))) (.assign "r" e2big)
       (seqs [
         .assign "sp" (.sub (.var "sp") (.var "n")),
         .prim putCall,
@@ -182,13 +186,13 @@ def progL : List Instr :=
       .choose "argc" (.lit 18446744073709551616),   -- 1
       .choose "envc" (.lit 18446744073709551616),   -- 2
       .assign "r" (.lit 0),   -- 3
-      .br (.or (.lt (.sym "EXEC_ARGV_MAX" 32) (.var "argc")) (.lt (.sym "EXEC_ARGV_MAX" 32) (.var "envc"))) 7,   -- 4
+      .br (.or (.lt (.sym "EXEC_ARGV_MAX" 512) (.var "argc")) (.lt (.sym "EXEC_ARGV_MAX" 512) (.var "envc"))) 7,   -- 4
       .assign "r" (.sym "ERR(E2BIG)" 18446744073709551609),   -- 5
       .jmp 78,   -- 6
       .assign "i" (.lit 0),   -- 7
       .assign "ok" (.lit 1),   -- 8
-      .br (.and (.lt (.var "i") (.sym "EXEC_STACK_PAGES" 16)) (.eq (.var "ok") (.lit 1))) 16,   -- 9
-      .assign "page" (.add (.sym "EXEC_STACK_BASE" 140737488285696) (.mul (.var "i") (.sym "PAGE_SIZE" 4096))),   -- 10
+      .br (.and (.lt (.var "i") (.sym "EXEC_STACK_PAGES" 35)) (.eq (.var "ok") (.lit 1))) 16,   -- 9
+      .assign "page" (.add (.sym "EXEC_STACK_BASE" 140737488207872) (.mul (.var "i") (.sym "PAGE_SIZE" 4096))),   -- 10
       .choose "ok" (.lit 2),   -- 11
       .br (.eq (.var "ok") (.lit 1)) 15,   -- 12
       .assign "i" (.add (.var "i") (.lit 1)),   -- 13
@@ -201,7 +205,7 @@ def progL : List Instr :=
       .assign "i" (.lit 0),   -- 20
       .br (.and (.lt (.var "i") (.var "argc")) (.eq (.var "r") (.lit 0))) 31,   -- 21
       .choose "n" (.lit 18446744073709551616),   -- 22
-      .br (.or (.eq (.var "n") (.lit 0)) (.lt (.sym "EXEC_STR_MAX" 256) (.var "n"))) 26,   -- 23
+      .br (.or (.eq (.var "n") (.lit 0)) (.or (.lt (.sym "EXEC_ARG_STR_MAX" 4096) (.var "n")) (.lt (.sub (.add (.var "sp") (.sym "EXEC_ARG_MAX" 131072)) (.sym "USER_STACK_TOP" 140737488351232)) (.var "n")))) 26,   -- 23
       .assign "r" (.sym "ERR(E2BIG)" 18446744073709551609),   -- 24
       .jmp 29,   -- 25
       .assign "sp" (.sub (.var "sp") (.var "n")),   -- 26
@@ -211,9 +215,9 @@ def progL : List Instr :=
       .jmp 21,   -- 30
       .assign "j" (.lit 0),   -- 31
       .br (.and (.lt (.var "j") (.var "envc")) (.eq (.var "r") (.lit 0))) 43,   -- 32
-      .assign "slot" (.add (.sym "EXEC_ARGV_MAX" 32) (.var "j")),   -- 33
+      .assign "slot" (.add (.sym "EXEC_ARGV_MAX" 512) (.var "j")),   -- 33
       .choose "n" (.lit 18446744073709551616),   -- 34
-      .br (.or (.eq (.var "n") (.lit 0)) (.lt (.sym "EXEC_STR_MAX" 256) (.var "n"))) 38,   -- 35
+      .br (.or (.eq (.var "n") (.lit 0)) (.or (.lt (.sym "EXEC_ARG_STR_MAX" 4096) (.var "n")) (.lt (.sub (.add (.var "sp") (.sym "EXEC_ARG_MAX" 131072)) (.sym "USER_STACK_TOP" 140737488351232)) (.var "n")))) 38,   -- 35
       .assign "r" (.sym "ERR(E2BIG)" 18446744073709551609),   -- 36
       .jmp 41,   -- 37
       .assign "sp" (.sub (.var "sp") (.var "n")),   -- 38
@@ -245,7 +249,7 @@ def progL : List Instr :=
       .assign "at" (.add (.var "at") (.lit 8)),   -- 64
       .assign "j" (.lit 0),   -- 65
       .br (.lt (.var "j") (.var "envc")) 73,   -- 66
-      .assign "slot" (.add (.sym "EXEC_ARGV_MAX" 32) (.var "j")),   -- 67
+      .assign "slot" (.add (.sym "EXEC_ARGV_MAX" 512) (.var "j")),   -- 67
       .choose "w" (.lit 18446744073709551616),   -- 68
       .prim "exec_stack_word(sb, at, w)",   -- 69
       .assign "at" (.add (.var "at") (.lit 8)),   -- 70
@@ -268,28 +272,28 @@ theorem prog_length : progL.length = 79 := by decide
 /-! ## The invariant -/
 
 def InvCpu (c : Cpu) : Prop :=
-  (7 ≤ c.pc ∧ c.pc ≤ 77 → c.l "argc" ≤ 32 ∧ c.l "envc" ≤ 32) ∧
-  (8 ≤ c.pc ∧ c.pc ≤ 15 → c.l "i" ≤ 16) ∧
-  (10 ≤ c.pc ∧ c.pc ≤ 13 → c.l "i" < 16) ∧
-  (c.pc = 11 → c.l "page" = 140737488285696 + c.l "i" * 4096) ∧
+  (7 ≤ c.pc ∧ c.pc ≤ 77 → c.l "argc" ≤ 512 ∧ c.l "envc" ≤ 512) ∧
+  (8 ≤ c.pc ∧ c.pc ≤ 15 → c.l "i" ≤ 35) ∧
+  (10 ≤ c.pc ∧ c.pc ≤ 13 → c.l "i" < 35) ∧
+  (c.pc = 11 → c.l "page" = 140737488207872 + c.l "i" * 4096) ∧
   (c.pc = 20 → c.l "sp" = 140737488351232) ∧
-  ((21 ≤ c.pc ∧ c.pc ≤ 26) ∨ c.pc = 30 → 140737488351232 ≤ c.l "sp" + 256 * c.l "i" ∧ c.l "sp" ≤ 140737488351232 ∧ c.l "i" ≤ c.l "argc") ∧
+  ((21 ≤ c.pc ∧ c.pc ≤ 26) ∨ c.pc = 30 → 140737488351232 ≤ c.l "sp" + 131072 ∧ c.l "sp" ≤ 140737488351232 ∧ c.l "i" ≤ c.l "argc") ∧
   (22 ≤ c.pc ∧ c.pc ≤ 29 → c.l "i" < c.l "argc") ∧
-  (c.pc = 26 → 1 ≤ c.l "n" ∧ c.l "n" ≤ 256) ∧
-  (27 ≤ c.pc ∧ c.pc ≤ 28 → 140737488351232 ≤ c.l "sp" + 256 * c.l "i" + 256 ∧ c.l "sp" + c.l "n" ≤ 140737488351232 ∧ 1 ≤ c.l "n" ∧ c.l "n" ≤ 256) ∧
-  (c.pc = 29 → 140737488351232 ≤ c.l "sp" + 256 * c.l "i" + 256 ∧ c.l "sp" ≤ 140737488351232) ∧
-  (c.pc = 31 → 140737488351232 ≤ c.l "sp" + 256 * c.l "argc" ∧ c.l "sp" ≤ 140737488351232) ∧
+  (c.pc = 26 → 140737488351232 + c.l "n" ≤ c.l "sp" + 131072 ∧ 1 ≤ c.l "n" ∧ c.l "n" ≤ 4096) ∧
+  (27 ≤ c.pc ∧ c.pc ≤ 28 → 140737488351232 ≤ c.l "sp" + 131072 ∧ c.l "sp" + c.l "n" ≤ 140737488351232 ∧ 1 ≤ c.l "n" ∧ c.l "n" ≤ 4096) ∧
+  (c.pc = 29 → 140737488351232 ≤ c.l "sp" + 131072 ∧ c.l "sp" ≤ 140737488351232) ∧
+  (c.pc = 31 → 140737488351232 ≤ c.l "sp" + 131072 ∧ c.l "sp" ≤ 140737488351232) ∧
   ((32 ≤ c.pc ∧ c.pc ≤ 38) ∨ c.pc = 42 →
-    140737488351232 ≤ c.l "sp" + 256 * c.l "argc" + 256 * c.l "j" ∧ c.l "sp" ≤ 140737488351232 ∧ c.l "j" ≤ c.l "envc") ∧
+    140737488351232 ≤ c.l "sp" + 131072 ∧ c.l "sp" ≤ 140737488351232 ∧ c.l "j" ≤ c.l "envc") ∧
   (33 ≤ c.pc ∧ c.pc ≤ 41 → c.l "j" < c.l "envc") ∧
-  (34 ≤ c.pc ∧ c.pc ≤ 40 → c.l "slot" = 32 + c.l "j") ∧
-  (c.pc = 38 → 1 ≤ c.l "n" ∧ c.l "n" ≤ 256) ∧
+  (34 ≤ c.pc ∧ c.pc ≤ 40 → c.l "slot" = 512 + c.l "j") ∧
+  (c.pc = 38 → 140737488351232 + c.l "n" ≤ c.l "sp" + 131072 ∧ 1 ≤ c.l "n" ∧ c.l "n" ≤ 4096) ∧
   (39 ≤ c.pc ∧ c.pc ≤ 40 →
-    140737488351232 ≤ c.l "sp" + 256 * c.l "argc" + 256 * c.l "j" + 256 ∧ c.l "sp" + c.l "n" ≤ 140737488351232 ∧ 1 ≤ c.l "n" ∧ c.l "n" ≤ 256) ∧
-  (c.pc = 41 → 140737488351232 ≤ c.l "sp" + 256 * c.l "argc" + 256 * c.l "j" + 256 ∧ c.l "sp" ≤ 140737488351232) ∧
-  (c.pc = 43 ∨ c.pc = 44 → 140737488351232 ≤ c.l "sp" + 256 * c.l "argc" + 256 * c.l "envc" ∧ c.l "sp" ≤ 140737488351232) ∧
-  (c.pc = 45 ∨ c.pc = 46 → 140737488351232 ≤ c.l "sp" + 16400 ∧ c.l "sp" + 16 ≤ 140737488351232) ∧
-  (47 ≤ c.pc ∧ c.pc ≤ 77 → 140737488351232 ≤ c.l "rnd" + 16400 ∧ c.l "rnd" + 16 ≤ 140737488351232) ∧
+    140737488351232 ≤ c.l "sp" + 131072 ∧ c.l "sp" + c.l "n" ≤ 140737488351232 ∧ 1 ≤ c.l "n" ∧ c.l "n" ≤ 4096) ∧
+  (c.pc = 41 → 140737488351232 ≤ c.l "sp" + 131072 ∧ c.l "sp" ≤ 140737488351232) ∧
+  (c.pc = 43 ∨ c.pc = 44 → 140737488351232 ≤ c.l "sp" + 131072 ∧ c.l "sp" ≤ 140737488351232) ∧
+  (c.pc = 45 ∨ c.pc = 46 → 140737488351232 ≤ c.l "sp" + 131088 ∧ c.l "sp" + 16 ≤ 140737488351232) ∧
+  (47 ≤ c.pc ∧ c.pc ≤ 77 → 140737488351232 ≤ c.l "rnd" + 131088 ∧ c.l "rnd" + 16 ≤ 140737488351232) ∧
   (c.pc = 47 ∨ c.pc = 48 → c.l "sp" = c.l "rnd") ∧
   (48 ≤ c.pc ∧ c.pc ≤ 77 → c.l "words" = c.l "argc" + c.l "envc" + 17) ∧
   (c.pc = 49 → c.l "sp" % 16 = 0 ∧ c.l "sp" ≤ c.l "rnd" ∧ c.l "rnd" < c.l "sp" + 16) ∧
@@ -306,7 +310,7 @@ def InvCpu (c : Cpu) : Prop :=
   (c.pc = 65 → c.l "at" = c.l "sp" + 16 + 8 * c.l "argc") ∧
   ((66 ≤ c.pc ∧ c.pc ≤ 70) ∨ c.pc = 72 → c.l "at" = c.l "sp" + 16 + 8 * c.l "argc" + 8 * c.l "j" ∧ c.l "j" ≤ c.l "envc") ∧
   (67 ≤ c.pc ∧ c.pc ≤ 71 → c.l "j" < c.l "envc") ∧
-  (68 ≤ c.pc ∧ c.pc ≤ 70 → c.l "slot" = 32 + c.l "j") ∧
+  (68 ≤ c.pc ∧ c.pc ≤ 70 → c.l "slot" = 512 + c.l "j") ∧
   (c.pc = 71 → c.l "at" = c.l "sp" + 24 + 8 * c.l "argc" + 8 * c.l "j") ∧
   (c.pc = 73 ∨ c.pc = 74 → c.l "at" = c.l "sp" + 16 + 8 * c.l "argc" + 8 * c.l "envc") ∧
   (c.pc = 75 → c.l "at" = c.l "sp" + 24 + 8 * c.l "argc" + 8 * c.l "envc")
@@ -426,37 +430,37 @@ macro "at_site " hc:ident hs:ident : tactic =>
 /-- A page inside the initial EXEC_STACK_PAGES window. -/
 theorem frame_site (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     (hs : (s.cpu c).pc = 11) :
-    (s.cpu c).l "i" < 16 ∧ (s.cpu c).l "page" = 140737488285696 + (s.cpu c).l "i" * 4096 ∧
+    (s.cpu c).l "i" < 35 ∧ (s.cpu c).l "page" = 140737488207872 + (s.cpu c).l "i" * 4096 ∧
     (s.cpu c).l "page" + 4096 ≤ 140737488351232 := by
   have hc := stack_inv n h c
   at_site hc hs
 
-/-- A string's copy: at most EXEC_STR_MAX bytes, inside the stack. -/
+/-- A string's copy: at most EXEC_ARG_STR_MAX bytes, inside the stack. -/
 theorem put_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     (hs : (s.cpu c).pc = 27 ∨ (s.cpu c).pc = 39) :
-    140737488285696 ≤ (s.cpu c).l "sp" ∧ (s.cpu c).l "sp" + (s.cpu c).l "n" ≤ 140737488351232 ∧
-    1 ≤ (s.cpu c).l "n" ∧ (s.cpu c).l "n" ≤ 256 := by
+    140737488207872 ≤ (s.cpu c).l "sp" ∧ (s.cpu c).l "sp" + (s.cpu c).l "n" ≤ 140737488351232 ∧
+    1 ≤ (s.cpu c).l "n" ∧ (s.cpu c).l "n" ≤ 4096 := by
   have hc := stack_inv n h c
   rcases hs with hs | hs <;> at_site hc hs
 
 /-- An argument's slot in the pack and in the pointers' array. -/
 theorem arg_slot (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     (hs : (s.cpu c).pc = 22 ∨ (s.cpu c).pc = 27 ∨ (s.cpu c).pc = 28 ∨ (s.cpu c).pc = 58) :
-    (s.cpu c).l "i" < 32 := by
+    (s.cpu c).l "i" < 512 := by
   have hc := stack_inv n h c
   rcases hs with hs | hs | hs | hs <;> at_site hc hs
 
 /-- An environment string's slot, after the arguments'. -/
 theorem env_slot (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     (hs : (s.cpu c).pc = 34 ∨ (s.cpu c).pc = 39 ∨ (s.cpu c).pc = 40 ∨ (s.cpu c).pc = 68) :
-    (s.cpu c).l "slot" = 32 + (s.cpu c).l "j" ∧ (s.cpu c).l "slot" < 64 := by
+    (s.cpu c).l "slot" = 512 + (s.cpu c).l "j" ∧ (s.cpu c).l "slot" < 1024 := by
   have hc := stack_inv n h c
   rcases hs with hs | hs | hs | hs <;> at_site hc hs
 
 /-- The sixteen random bytes: inside the stack. -/
 theorem random_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     (hs : (s.cpu c).pc = 45) :
-    140737488285696 ≤ (s.cpu c).l "sp" ∧ (s.cpu c).l "sp" + 16 ≤ 140737488351232 := by
+    140737488207872 ≤ (s.cpu c).l "sp" ∧ (s.cpu c).l "sp" + 16 ≤ 140737488351232 := by
   have hc := stack_inv n h c
   at_site hc hs
 
@@ -465,7 +469,7 @@ and below the strings. -/
 theorem word_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     (hs : (s.cpu c).pc = 54 ∨ (s.cpu c).pc = 59 ∨ (s.cpu c).pc = 63 ∨ (s.cpu c).pc = 69 ∨
       (s.cpu c).pc = 73) :
-    140737488285696 ≤ (s.cpu c).l "at" ∧ (s.cpu c).l "sp" ≤ (s.cpu c).l "at" ∧
+    140737488207872 ≤ (s.cpu c).l "at" ∧ (s.cpu c).l "sp" ≤ (s.cpu c).l "at" ∧
     (s.cpu c).l "at" + 8 ≤ (s.cpu c).l "rnd" ∧ (s.cpu c).l "rnd" + 16 ≤ 140737488351232 ∧
     (s.cpu c).l "at" % 8 = 0 := by
   have hc := stack_inv n h c
@@ -475,7 +479,7 @@ theorem word_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n
 strings. -/
 theorem auxv_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     (hs : (s.cpu c).pc = 75) :
-    140737488285696 ≤ (s.cpu c).l "at" ∧ (s.cpu c).l "at" + 112 ≤ (s.cpu c).l "rnd" ∧
+    140737488207872 ≤ (s.cpu c).l "at" ∧ (s.cpu c).l "at" + 112 ≤ (s.cpu c).l "rnd" ∧
     (s.cpu c).l "rnd" + 16 ≤ 140737488351232 := by
   have hc := stack_inv n h c
   at_site hc hs
@@ -483,7 +487,7 @@ theorem auxv_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n
 /-- rsp: 16-byte aligned, inside the stack. -/
 theorem done_rsp (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     (hs : (s.cpu c).pc = 76) :
-    (s.cpu c).l "sp" % 16 = 0 ∧ 140737488285696 ≤ (s.cpu c).l "sp" ∧
+    (s.cpu c).l "sp" % 16 = 0 ∧ 140737488207872 ≤ (s.cpu c).l "sp" ∧
     (s.cpu c).l "sp" < 140737488351232 := by
   have hc := stack_inv n h c
   at_site hc hs

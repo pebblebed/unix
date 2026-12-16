@@ -46,7 +46,7 @@ struct tty;
 #define USER_STACK_SIZE  (8ull << 20)
 #define USER_STACK_BASE  (USER_STACK_TOP - USER_STACK_SIZE)
 #define USER_MMAP_TOP    (USER_STACK_BASE - PAGE_SIZE)
-#define EXEC_STACK_PAGES 16  /* window for the proved initial layout */
+#define EXEC_STACK_PAGES 35  /* window for the proved initial layout */
 
 /* The one lock over every group's fields but the wait channels
  * (class proc, concurrency/LOCKORDER). */

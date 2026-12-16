@@ -84,7 +84,7 @@ the dispatcher and of the bodies, computed from the statements.
   the pointer on unchanged with a constant bound: `vfs_path_in`
   (files/calls.c) to `exec_path`, `vfs_path2_in` to `copy_in_str`
   with EXEC_STR_MAX and the chunk buffer, `exec_arg` and `exec_env`
-  (proc/exec.c, `pack_str`) to `copy_in_str` with EXEC_STR_MAX and a
+  (proc/exec.c, `pack_str`) to `copy_in_str` with EXEC_ARG_STR_MAX and a
   buffer of that many bytes; `mount_type_in` and `mount_data_in`
   (files/mountcall.c) to `copy_in_str` with EXEC_STR_MAX and the
   chunk buffer, and with SCRATCH_LEN and the scratch area;
@@ -378,10 +378,10 @@ theorem site_calls :
   (77, "left = copy_in_word(v + 16 * j + 8, &w)"),
   (93, "left = vfs_copy_in_chunk(p + i, k)"),
   (125, "left = exec_path(p)"),
-  (133, "left = copy_in_word(v + 8 * i, &w)"),
-  (143, "left = exec_arg(i, w)"),
-  (158, "left = copy_in_word(e + 8 * j, &w)"),
-  (168, "left = exec_env(j, w)"),
+  (131, "left = copy_in_word(v + 8 * i, &w)"),
+  (141, "left = exec_arg(i, w)"),
+  (156, "left = copy_in_word(e + 8 * j, &w)"),
+  (166, "left = exec_env(j, w)"),
   (191, "left = copy_out_word(p, st)"),
   (220, "ret = sys_clone(a0, a1, a2, a3, a4)"),
   (222, "left = clone_settid(p, ret)"),

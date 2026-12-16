@@ -14,11 +14,16 @@
  * kernel has an init exit to react to. */
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <sys/auxv.h>
+#include <sys/utsname.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+#include "frame_words.h"
 
 #define MAXIMG 64
 
@@ -27,8 +32,134 @@ static int by_name(const void *a, const void *b)
     return strcmp(*(const char *const *)a, *(const char *const *)b);
 }
 
-int main(void)
+/* Each vector fills exactly 64 KiB. A maximum-size string straddles
+ * the first page boundary. Different contents catch reordered slots. */
+#define NSTR 128
+#define SELF "/bin/t_exec"
+static char data[2][65536], over[4097];
+static char *av[513], *ev[513];
+
+static void fill(char **v, int env)
 {
+    char *p = data[env];
+    for (int i = 0; i < NSTR; i++) {
+        int n = i < 8 ? 64 : i == 8 ? 4096 : 512;
+        v[i] = p;
+        int k = snprintf(p, n, env ? "VAR%d=" : "arg%d:", i);
+        memset(p + k, 'A' + i % 26, n - k - 1);
+        p[n - 1] = 0;
+        p += n;
+    }
+    v[NSTR] = NULL;
+}
+
+static int check_child(int argc, char **argv)
+{
+    const char *name = (const char *)getauxval(AT_EXECFN);
+    if (argc != NSTR || !name || strcmp(name, SELF))
+        return 1;
+    for (int i = 0; i < NSTR; i++)
+        if (!environ[i] || strcmp(av[i], argv[i]) || strcmp(ev[i], environ[i]))
+            return 1;
+    return argv[NSTR] || environ[NSTR];
+}
+
+static int large_exec(void)
+{
+    pid_t pid = fork();
+    if (pid == 0) {
+        execve(SELF, av, ev);
+        _exit(2);
+    }
+    int st;
+    return pid > 0 && waitpid(pid, &st, 0) == pid && WIFEXITED(st) && !WEXITSTATUS(st);
+}
+
+static int fails(const char *path, int error)
+{
+    return execve(path, av, ev) == -1 && errno == error;
+}
+
+static int rejected(int ours)
+{
+    int ok = fails("/missing-exec", ENOENT);
+    char *saved = av[64];
+    av[64] = (char *)1;
+    ok &= fails(SELF, EFAULT);
+    av[64] = saved;
+    saved = ev[64];
+    ev[64] = (char *)1;
+    ok &= fails(SELF, EFAULT);
+    ev[64] = saved;
+
+    /* Linux accepts larger vectors. Check Punix's three limits
+     * before lookup so a missed check cannot replace init. */
+    if (ours) {
+        ev[NSTR] = "";
+        ok &= fails("/missing-exec", E2BIG);
+        ev[NSTR] = NULL;
+        /* Leave room in the pack to isolate the other limits. */
+        char *first = ev[0];
+        ev[0] = NULL;
+        saved = av[64];
+        av[64] = over;
+        ok &= fails("/missing-exec", E2BIG);
+        av[64] = saved;
+        av[NSTR] = "";
+        ok &= fails("/missing-exec", E2BIG);
+        av[NSTR] = NULL;
+        ev[0] = first;
+    }
+    return ok;
+}
+
+static int argmax(void)
+{
+    struct utsname u;
+    if (uname(&u))
+        return 0;
+    int ours = strcmp(u.sysname, "Linux") != 0;
+    int fd = open("/dev/null", O_RDWR);
+    unsigned long before[FRAME_WORDS], after[FRAME_WORDS];
+    memset(over, 'x', sizeof over - 1);
+    for (int i = NSTR + 1; i < 512; i++)
+        av[i] = "";
+    /* Warm the caller's demand-paged text, data and stack. */
+    int ok = 0;
+    if (!rejected(ours) || !large_exec())
+        goto out;
+    for (int i = 0; i < FRAME_TRIES; i++) {
+        if (ours && frame_words_quiet(fd, before))
+            break;
+        if (!rejected(ours) || !large_exec())
+            break;
+        if (!ours) {
+            ok = 1;
+            break;
+        }
+        if (frame_words_quiet(fd, after))
+            break;
+        if (units_born(before, after)) {
+            usleep(500000);
+            continue;
+        }
+        /* Word 7 counts all FRAME_OWNER_EXEC pages, including staging. */
+        ok = before[7] == after[7] && frames_loose(before) == frames_loose(after);
+        break;
+    }
+out:
+    if (fd >= 0)
+        close(fd);
+    return ok;
+}
+
+int main(int argc, char **argv)
+{
+    fill(av, 0);
+    fill(ev, 1);
+    if (argc > 1)
+        return check_child(argc, argv);
+    printf("t: large exec and frame recovery %d\n", argmax());
     static char names[MAXIMG][32];
     const char *order[MAXIMG];
     int n = 0;

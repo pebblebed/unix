@@ -277,11 +277,12 @@ uint64_t copy_out_random(uint64_t p, uint64_t n);
  * EXEC_STR_MAX bytes to its NUL; precondition p + EXEC_STR_MAX <=
  * USER_TOP); read one pointer of a vector (precondition: the word is
  * inside the user half; writev reads its iovecs with it too); copy
- * argument or environment string i (at most EXEC_STR_MAX bytes;
- * precondition w + EXEC_STR_MAX <= USER_TOP). copy_in_word and the
+ * argument or environment string i (at most EXEC_ARG_STR_MAX bytes;
+ * precondition w + EXEC_ARG_STR_MAX <= USER_TOP). copy_in_word and the
  * string copies report a fault as nonzero; a string longer than
- * EXEC_STR_MAX counts as a fault too. */
+ * EXEC_ARG_STR_MAX returns E2BIG. */
 void exec_begin(void);
+void exec_end(void);
 uint64_t exec_path(uint64_t p);
 uint64_t copy_in_word(uint64_t q, uint64_t *w);
 uint64_t exec_arg(uint64_t i, uint64_t w);

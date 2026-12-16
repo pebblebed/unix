@@ -1072,7 +1072,7 @@ theorem calls_eq : callTexts dispatch =
     "ret = sys_mremap(a0, a1, a2, a3, a4)",
     "ret = sys_sysinfo()", "left = copy_out_scratch(q, SYSINFO_LEN)"] := by
   decide
-theorem prims_eq : primNames dispatch = ["record_put", "record_done", "exec_begin", "sys_exit", "sys_exit_group", "sys_send_name", "record_put",
+theorem prims_eq : primNames dispatch = ["record_put", "record_done", "exec_begin", "exec_end", "sys_exit", "sys_exit_group", "sys_send_name", "record_put",
     "record_done", "sys_getsockopt_put", "sock_name_put", "sock_name_put", "sys_send_name", "sys_send_name",
     "sock_name_put", "sock_name_put", "sys_accept_abort", "sock_name_put", "sys_accept_abort", "sys_enosys"] := by decide
 
