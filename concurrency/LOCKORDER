@@ -371,7 +371,7 @@ once bound in arch/x86_64/INVARIANTS.md.
   files      3     adaptive UNIXNAME_MAX unixname  the local sockets' name
                                             lock (files/unixname.c,
                                             unix_name_lock in files/
-                                            unix_glue.c; n2f.2; split
+                                            unix_glue.c; n2f.3; split
                                             from pipe in PEB-1118 at
                                             equal rank so nesting either
                                             way still panics):
@@ -379,17 +379,16 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             a record's name and its
                                             queue's cells; taken in a
                                             thread with no lock held;
-                                            a section is one scan of
-                                            UNIX_NAMES_MAX names or of
-                                            UNIX_BACKLOG_MAX cells and
-                                            at most four exchanges;
-                                            nothing taken, slept on or
-                                            called under it but the
-                                            comparison and the copy of
-                                            a name; a waiter sleeps and
-                                            a waker wakes after its
-                                            release; never nested with
-                                            pipe
+                                            one scan of UNIX_NAMES_MAX
+                                            names and one of either
+                                            UNIX_BACKLOG_MAX cells or
+                                            UNIX_NAMES_MAX types on a
+                                            path miss. Datagram peers
+                                            and two end references
+                                            (file_get) are taken here.
+                                            No nested lock or sleep.
+                                            Pipe calls, file_put and
+                                            VFS walks run outside it.
   files      4     adaptive EPOLL_MAX epoll one epoll's interest list
                                             (files/epoll.c); nothing
                                             taken under it: a scan

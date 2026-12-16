@@ -183,7 +183,7 @@ theorem step_80 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 80 ≤ (s.c
     have ho := ((h.cpu k).own (by simp [ownP, hp]) ((h.cpu k).crn (by omega))).2
     have hj := (h.cpu k).dj (by omega)
     have hd := ((h.cpu k).dlt (by omega)).step
-    refine Inv.qw h k _ _ _ rfl (by omega) (Or.inl rfl) ?_ ?_
+    refine Inv.qw h k _ _ _ rfl (by omega) (Or.inl rfl) (Or.inl rfl) ?_ ?_
     · ecl hp
     · intro x hx
       by_cases he : s.g "q" ((s.cpu k).l "r" * 32 + (s.cpu k).l "j") = x <;> hcore hp      -- 80
@@ -208,7 +208,7 @@ theorem step_80 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 80 ≤ (s.c
     have ho := ((h.cpu k).own (by simp [ownP, hp]) ((h.cpu k).crn (by omega))).2
     have hj := (h.cpu k).dj (by omega)
     have hd := ((h.cpu k).dlt (by omega)).step
-    refine Inv.qw h k _ _ _ rfl (by omega) (Or.inl rfl) ?_ ?_
+    refine Inv.qw h k _ _ _ rfl (by omega) (Or.inl rfl) (Or.inl rfl) ?_ ?_
     · ecl hp
     · intro x hx
       by_cases he : s.g "q" ((s.cpu k).l "r" * 32 + (s.cpu k).l "j") = x <;> hcore hp      -- 97
@@ -349,7 +349,11 @@ theorem step_180 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 180 ≤ (s
   · mloc hp      -- 187
   · mbr hp      -- 188
   · mloc hp      -- 189
-  · mloc hp      -- 190
+  · step_simp hp prog_eq
+    refine Inv.quiet h k _ _ rfl ?_ (Or.inr ⟨Or.inl (by simp [heldP, hp]), by simp [scanP]⟩) ?_ ?_
+    · efr
+    · ecl hp
+    · hsame hp      -- 190
   · step_simp hp prog_eq
     have hr := (h.cpu k).rnz (by omega)
     obtain ⟨hkey, hr64⟩ := (h.cpu k).cf (by omega) hr
@@ -358,7 +362,7 @@ theorem step_180 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 180 ≤ (s
     have hdiv : ((s.cpu k).l "r" * 32 + (s.cpu k).l "fj") / 32 = (s.cpu k).l "r" := by omega
     by_cases hc : s.g "q" ((s.cpu k).l "r" * 32 + (s.cpu k).l "fj") = 0
     · simp only [hc, ite_true]
-      refine Inv.qw h k _ _ _ rfl (by omega) (Or.inr (by rw [hdiv, hkey]; exact hknz)) ?_ ?_
+      refine Inv.qw h k _ _ _ rfl (by omega) (Or.inr (Or.inl (by simp [heldP, hp]))) (Or.inr (by rw [hdiv, hkey]; exact hknz)) ?_ ?_
       · ecl hp
       · intro x hx
         by_cases he : (s.cpu k).l "e" = x <;> hcore hp
@@ -409,12 +413,21 @@ theorem step_220 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 220 ≤ (s
   pc_cases (s.cpu k).pc : 220 .. 240 with hp
   · omega
   · mloc hp      -- 220
-  · mloc hp      -- 221
-  · mbr hp      -- 222
+  · mlocw hp (have z : Best s.g ((s.cpu k).l "r") 0 ((s.cpu k).l "hb") ((s.cpu k).l "bs") :=
+      fun _ hj => by omega)      -- 221
+  · mbrw hp (have fin : ¬ (s.cpu k).l "j" < 32 → Best s.g ((s.cpu k).l "r") 32 ((s.cpu k).l "hb") ((s.cpu k).l "bs") :=
+      fun hj i hi => (h.cpu k).best (by omega) i (by omega))      -- 222
   · mloc hp      -- 223
-  · mbr hp      -- 224
+  · mbrw hp (have empty := fun he : (s.cpu k).l "c" = 0 =>
+      ((h.cpu k).best (by omega)).skip (Or.inl ((h.cpu k).readQ hp he)))      -- 224
   · mloc hp      -- 225
-  · mbr hp      -- 226
+  · mbrw hp (
+      have stamp := (h.cpu k).readS (by omega)
+      have better := fun he : (s.cpu k).l "hb" = 0 ∨ (s.cpu k).l "s" < (s.cpu k).l "bs" =>
+        ((h.cpu k).best (by omega)).take (by omega)
+      have worse := fun he : ¬ ((s.cpu k).l "hb" = 0 ∨ (s.cpu k).l "s" < (s.cpu k).l "bs") =>
+        ((h.cpu k).best (by omega)).skip (Or.inr (by omega))
+      rw [← stamp] at better)      -- 226
   · mloc hp      -- 227
   · mloc hp      -- 228
   · mloc hp      -- 229
@@ -427,7 +440,7 @@ theorem step_220 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 220 ≤ (s
   · step_simp hp prog_eq
     have hr64 := (h.cpu k).ar (by omega)
     have hbj := (h.cpu k).a228 (by omega)
-    refine Inv.qw h k _ _ _ rfl (by omega) (Or.inl rfl) ?_ ?_
+    refine Inv.qw h k _ _ _ rfl (by omega) (Or.inl rfl) (Or.inl rfl) ?_ ?_
     · ecl hp
     · intro x hx
       by_cases he : s.g "q" ((s.cpu k).l "r" * 32 + (s.cpu k).l "bj") = x <;> hcore hp      -- 236

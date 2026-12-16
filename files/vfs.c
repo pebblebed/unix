@@ -369,7 +369,7 @@ struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
         *err = ERR(ELOOP);                           /* a link resolved itself (O_NOFOLLOW): may_open */
         return NULL;
     } else {
-        *err = ERR(ENXIO);                           /* a fifo: not openable here */
+        *err = ERR(ENXIO);                           /* socket nodes and unsupported kinds */
         return NULL;
     }
     struct file *f = file_new(ops, flags & ~(uint64_t)O_TRUNC, NULL);

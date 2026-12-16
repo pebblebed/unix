@@ -2936,6 +2936,12 @@ Implementations:
     a node or a page is left counted. statfs: TMPFS_MAGIC, the
     limits and what is not charged (0s for none), NAME_MAX, the
     flags.
+    tmpfs_mksock uses tmpfs_make with exclusive insertion and
+    S_IFSOCK. The ordinary directory record owns the name and
+    supplies DT_SOCK. The public vnode handed out to bind counts
+    against unmount even if rename or unlink removes the entry.
+    Its last put releases that hold. file_for_vnode returns ENXIO
+    for ordinary opens and still admits O_PATH.
   fuse (fuse_mount.c, trusted; mountcall.c's mount(2) its one
     caller; PLAN.md, u1d, u1e): `source` is a struct
     fuse_mount_args, a /dev/fuse connection (fuse.h) and the options
@@ -3572,9 +3578,21 @@ Implementations:
     goes); pipe2call.lean's two second halves for socketpair's
     descriptors.
   local socket, names (unixname.c, emitted from unixname.lean;
-    unix_glue.c, trusted, its callers; PLAN.md, n2f.2): socket(2),
-    bind, listen, connect, accept and accept4 on abstract names for
-    stream and seqpacket sockets.
+    unix_glue.c, trusted, its callers, n2f.3). Bind publishes
+    socket type and either an abstract byte string or a pinned
+    vnode. A filesystem lookup follows links and holds its own
+    vnode reference through use of the key. The bound socket owns
+    the reference from mksock until release, past unpublication.
+    Address queries report the spelling at bind even after rename.
+    A standalone datagram socket owns both ends of its receive
+    pipe. Under the name lock a sender finds a published record
+    and takes references to both ends. The pipe operation runs
+    outside that lock. At capacity the writer drops the reader
+    before waiting on wseq so a closing receiver can wake it.
+    Each message saves its sender's address bytes. A connected
+    destination is an endpoint number so neither reusing a name
+    nor recycling a record redirects a send. No socket reference
+    is held by a peer. The last pipe release drains unread records.
     The pool. UNIX_NAMES_MAX name records and UNIX_BACKLOG_MAX
     cells a record, static, never freed, so a record's address is
     a record's for ever. A record is claimed for one socket by a
@@ -3598,14 +3616,18 @@ Implementations:
     unpublication, whose drain finds what it queued, or after it,
     and refused; a free record has no name, no backlog and no
     connection (free_empty).
-    Trusted, by arch/x86_64/INVARIANTS.md's lines for unix_glue.c
-    ((f) to (l)): that a name's bytes are the model's key; the
-    sockets' states; that the callers keep the discipline the
-    model's test stands for; the embryo's making and its hand to
-    accept's file; the two waits. Not proved: that accept takes the
-    connection that waited longest (the least stamp, by the scan's
-    text; unixname_sim.py checks it); no lost wakeup of the two
-    waits (argued as an eventfd's); any bound in steps.
+    accept_fifo proves the stamp of the cell taken is at most
+    every occupied cell's stamp. Enqueue draws the next stamp
+    under the same lock. wake_accept, wake_connect and wake_close
+    prove that enqueue, taking a connection and unpublication
+    reach the same record's wake after finitely many local steps,
+    allowing other CPUs to run between any two.
+    Trusted by the ledger for unix_glue.c are the key comparison,
+    socket states, token discipline, embryo handoff, no counter
+    wrap and the sleep channel operations. Progress assumes the
+    caller continues running. The program proves the sequence
+    increment. The primitive wakes all sleepers under the channel
+    lock, and a waiter checks the sampled word before sleeping.
     A listener's poll is POLLIN with a cell not empty; its gen is
     its record's wait word, counted up by unix_name_wake before the
     notify at every connection queued, taken or refused: what
@@ -3998,8 +4020,8 @@ Implementations:
   local sockets (unix_glue.c, unix_sock_ops): shutdown, the options
     as measured, SCM_RIGHTS in send_ctl and recv_ctl, the empty
     datagram, and call_end freeing a message the call still holds;
-    from n2f.2 bind, getname, connect, listen and accept on abstract
-    names ("local socket, names", below).
+    bind, getname, connect, listen and accept on abstract and
+    filesystem names ("local socket, names", above).
   the daemon's sockets (sock_glue.c, inet_sock_ops; n2c): shutdown,
     getsockopt and setsockopt (SO_TYPE the kernel's; SO_ERROR,
     the SOL_SOCKET settings and TCP options the daemon's),

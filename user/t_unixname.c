@@ -1,6 +1,6 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* A differential test (test/diff/run.sh, syscall/ABI.md) of local
- * sockets with abstract names (PLAN.md, n2f.2; doc/sock-survey.md):
+ * sockets with abstract names and filesystem paths (n2f.3):
  * socket(AF_UNIX), bind to "\0name", listen with its backlog, accept
  * and accept4, connect to a name, for SOCK_STREAM and SOCK_SEQPACKET:
  * a server and a client, bytes both ways, end of file, a second
@@ -11,11 +11,10 @@
  * 1.2.5, run as init on the reference kernel and on this one; no
  * typed input. One "t: " line per fact, each computed before it is
  * printed, and nothing a kernel chooses (an autobound name, a pid, a
- * descriptor's number) is printed. One line says whether the kernel
- * the program runs on (uname) answers as it documents where this
- * kernel differs on purpose: a datagram socket's names. The frames
- * line compares this kernel's own count of the frames pipes and the
- * slab hold before and after a pass (/dev/null's MEM_GETFRAMES); the
+ * descriptor's number) is printed. Filesystem cases use tmpfs and
+ * check socket nodes, lifetime across rename and unlink, and named
+ * datagrams. The frames line uses frame_words.h for the recovery
+ * of the pipes and loose frames (/dev/null's MEM_GETFRAMES). The
  * reference kernel has none and prints the same words. It ends by
  * sleeping, so neither kernel has an init exit to react to. */
 #include <errno.h>
@@ -33,20 +32,22 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/un.h>
-#include <sys/utsname.h>
+#include <sys/mount.h>
+#include <dirent.h>
 #include <time.h>
 #include <unistd.h>
-
-#define MEM_GETFRAMES 0x89f8                         /* files/mem.h: this kernel's count */
-#define MEM_FRAMES_WORDS 19
-
-static int ours;                                     /* uname says Punix */
+#include "frame_words.h"
 
 static const char *en(int e)
 {
     static char other[8][24];
     static int k;
     switch (e) {
+    case EBUSY: return "EBUSY";
+    case ENOENT: return "ENOENT";
+    case ENOTDIR: return "ENOTDIR";
+    case ENXIO: return "ENXIO";
+    case EROFS: return "EROFS";
     case 0: return "0";
     case EAGAIN: return "EAGAIN";
     case EINVAL: return "EINVAL";
@@ -183,31 +184,6 @@ static long optint(int fd, int opt)
     socklen_t l = sizeof v;
     long r = E(getsockopt(fd, SOL_SOCKET, opt, &v, &l));
     return r < 0 ? r : v;
-}
-
-/* --- this kernel's frames ------------------------------------------ */
-
-struct held { unsigned long slab, pipe; };
-static int frames_fd = -1;
-
-static struct held frames_held(void)
-{
-    struct held h = { 0, 0 };
-    unsigned long a[MEM_FRAMES_WORDS], b[MEM_FRAMES_WORDS];
-    memset(a, 0, sizeof a);
-    if (frames_fd < 0 || ioctl(frames_fd, MEM_GETFRAMES, a) != 0)
-        return h;
-    for (int tries = 0; tries < 50; tries++) {       /* two readings that agree */
-        ms(20);
-        memset(b, 0, sizeof b);
-        ioctl(frames_fd, MEM_GETFRAMES, b);
-        if (memcmp(a, b, sizeof a) == 0)
-            break;
-        memcpy(a, b, sizeof a);
-    }
-    h.slab = a[3 + 3];
-    h.pipe = a[3 + 9];
-    return h;
 }
 
 /* --- the lines ------------------------------------------------------ */
@@ -492,23 +468,28 @@ static void t_accept4(void)
 static void t_queue(void)
 {
     int l = (int)lis(SOCK_STREAM, "tn-q", 8);
-    int c[3];
-    char b[3][4];
+    int c[4];
+    char b[4][4];
     memset(b, 0, sizeof b);
     for (int i = 0; i < 3; i++) {
         c[i] = (int)cli(SOCK_STREAM, "tn-q");
         char ch = (char)('1' + i);
         write(c[i], &ch, 1);
     }
-    int s[3];
-    for (int i = 0; i < 3; i++) {
+    int s[4];
+    for (int i = 0; i < 4; i++) {
         s[i] = (int)E(accept(l, 0, 0));
         read(s[i], b[i], 1);
+        if (!i) {
+            /* Reuse the first cell while two older clients wait. */
+            c[3] = (int)cli(SOCK_STREAM, "tn-q");
+            write(c[3], "4", 1);
+        }
     }
     fcntl(l, F_SETFL, O_NONBLOCK);
-    printf("t: queue: three clients accepted in order %s%s%s; then %s; poll %#x\n", b[0], b[1], b[2],
+    printf("t: queue: accepted across reuse %s%s%s%s; then %s; poll %#x\n", b[0], b[1], b[2], b[3],
            ans(E(accept(l, 0, 0))), pev(l, POLLIN));
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
         close(c[i]);
         close(s[i]);
     }
@@ -692,12 +673,150 @@ static void t_close(void)
     close(c4); close((int)a4); close(d);
 }
 
-static void t_differs(void)
+#define DIRNAME "/mnt/a"
+#define SERVER DIRNAME "/server"
+#define CLIENT DIRNAME "/client"
+#define MOVED DIRNAME "/moved"
+
+static long path_call(int fd, const char *path, int binding)
 {
-    int d = (int)E(socket(AF_UNIX, SOCK_DGRAM, 0));
-    long b = bindn(d, "tn-dgram");
-    printf("t: a datagram socket's name is as documented: %d\n", d >= 0 && (ours ? b == -EOPNOTSUPP : b == 0));
+    struct sockaddr_un a = { .sun_family = AF_UNIX };
+    strcpy(a.sun_path, path);
+    return binding ? E(bind(fd, (struct sockaddr *)&a, sizeof a)) :
+                     E(connect(fd, (struct sockaddr *)&a, sizeof a));
+}
+
+static int matches(struct sockaddr_un *a, socklen_t len, const char *path)
+{
+    return len == offsetof(struct sockaddr_un, sun_path) + strlen(path) + 1 &&
+           a->sun_family == AF_UNIX && !strcmp(a->sun_path, path);
+}
+
+static int named(int fd, int peer, const char *path)
+{
+    struct sockaddr_un a;
+    socklen_t len = sizeof a;
+    int r = peer ? getpeername(fd, (struct sockaddr *)&a, &len) :
+                   getsockname(fd, (struct sockaddr *)&a, &len);
+    return !r && matches(&a, len, path);
+}
+
+static void paths(int type)
+{
+    int l = sk(type | SOCK_NONBLOCK), c = sk(type), d = sk(SOCK_DGRAM);
+    long b = path_call(l, SERVER, 1), dupbind = path_call(c, SERVER, 1);
+    long idle = path_call(c, SERVER, 0), mismatch = path_call(d, SERVER, 0);
+    struct stat st;
+    int node = !stat(SERVER, &st) && S_ISSOCK(st.st_mode);
+    int linknode = !lstat(SERVER, &st) && S_ISSOCK(st.st_mode);
+    long op = E(open(SERVER, O_RDONLY));
+    if (op >= 0)
+        close(op);
+    int listed = 0;
+    DIR *dir = opendir(DIRNAME);
+    if (dir) {
+        struct dirent *de;
+        while ((de = readdir(dir)))
+            if (!strcmp(de->d_name, "server"))
+                listed = de->d_type == DT_SOCK;
+        closedir(dir);
+    }
+    printf("t: path %d bind %s duplicate %s stat %d %d dir %d open %s idle %s mismatch %s\n",
+           type, ans(b), ans(dupbind), node, linknode, listed, ans(op), ans(idle), ans(mismatch));
+    long bad = path_call(c, SERVER "/x", 1), missing = path_call(c, DIRNAME "/absent/x", 1);
+    long cb = path_call(c, CLIENT, 1), listenrc = E(listen(l, 1));
+    long mv = E(rename(SERVER, MOVED)), gone = path_call(c, SERVER, 0);
+    long conn = path_call(c, MOVED, 0);
+    struct sockaddr_un a;
+    socklen_t len = sizeof a;
+    long s = E(accept(l, (struct sockaddr *)&a, &len));
+    printf("t: parent %s %s client %s listen %s rename %s old %s connect %s accept %s names %d%d%d%d%d\n",
+           ans(bad), ans(missing), ans(cb), ans(listenrc), ans(mv), ans(gone), ans(conn), FD(s),
+           s >= 0 && matches(&a, len, CLIENT), named(c, 0, CLIENT), named(c, 1, SERVER),
+           named(s, 0, SERVER), named(s, 1, CLIENT));
+    long u = E(unlink(MOVED)), uc = E(unlink(CLIENT)), busy = E(umount(DIRNAME));
+    long again = path_call(d, MOVED, 1);
+    char ch = 0;
+    long sent = E(send(c, "z", 1, 0)), got = E(recv(s, &ch, 1, MSG_DONTWAIT));
+    printf("t: unlink %s %s unmount %s reuse %s data %s %s %d\n",
+           ans(u), ans(uc), ans(busy), ans(again), ans(sent), ans(got), ch == 'z');
+    close(l); close(c); close(s); close(d);
+    int fresh = sk(type);
+    long stale = path_call(fresh, MOVED, 0);
+    long taken = path_call(fresh, MOVED, 1);
+    printf("t: stale path connect %s bind %s\n", ans(stale), ans(taken));
+    close(fresh);
+    unlink(MOVED);
+}
+
+static void datagrams(void)
+{
+    int d = sk(SOCK_DGRAM), c = sk(SOCK_DGRAM), stream = sk(SOCK_STREAM);
+    struct sockaddr_un a = { .sun_family = AF_UNIX, .sun_path = SERVER };
+    long b = path_call(d, SERVER, 1), mismatch = path_call(stream, SERVER, 0);
+    long cb = 0, conn = 0;
+    for (int i = 0; i < 3; i++) {
+        if (i == 1)
+            cb = path_call(c, CLIENT, 1);
+        if (i == 2)
+            conn = path_call(c, SERVER, 0);
+        long tx = i == 2 ? E(send(c, "a", 1, 0)) :
+                           E(sendto(c, "a", 1, 0, (struct sockaddr *)&a, sizeof a));
+        struct sockaddr_un from;
+        socklen_t len = sizeof from;
+        char ch = 0;
+        long rx = E(recvfrom(d, &ch, 1, MSG_DONTWAIT, (struct sockaddr *)&from, &len));
+        printf("t: datagram %d sent %s received %s byte %d from %u correct %d\n",
+               i, ans(tx), ans(rx), ch == 'a', len, i ? matches(&from, len, CLIENT) : len == 0);
+    }
+    printf("t: datagram binds %s %s mismatch %s connect %s peer %d\n",
+           ans(b), ans(cb), ans(mismatch), ans(conn), named(c, 1, SERVER));
     close(d);
+    long stale = path_call(stream, SERVER, 0), dead = E(send(c, "b", 1, 0));
+    long to = E(sendto(c, "c", 1, 0, (struct sockaddr *)&a, sizeof a));
+    printf("t: stale connect %s send %s sendto %s\n", ans(stale), ans(dead), ans(to));
+    close(c); close(stream);
+    unlink(SERVER); unlink(CLIENT);
+
+    /* A connected sender follows its old peer across unlink. */
+    d = sk(SOCK_DGRAM);
+    c = sk(SOCK_DGRAM);
+    int other = sk(SOCK_DGRAM);
+    b = path_call(d, SERVER, 1);
+    conn = path_call(c, SERVER, 0);
+    long gone = E(unlink(SERVER)), replacement = path_call(other, SERVER, 1);
+    long sent = E(send(c, "x", 1, 0));
+    char ch;
+    long old = E(recv(d, &ch, 1, MSG_DONTWAIT));
+    close(d);
+    long refused = E(send(c, "y", 1, 0));
+    long empty = E(recv(other, &ch, 1, MSG_DONTWAIT));
+    printf("t: datagram reuse %s %s %s %s sent %s original %s closed %s new %s\n",
+           ans(b), ans(conn), ans(gone), ans(replacement), ans(sent), ans(old), ans(refused), ans(empty));
+    close(c); close(other); unlink(SERVER);
+}
+
+static void filesystem(void)
+{
+    long m = E(mount("tmpfs", DIRNAME, "tmpfs", 0, NULL));
+    paths(SOCK_STREAM);
+    paths(SOCK_SEQPACKET);
+    datagrams();
+    long u = E(umount(DIRNAME));
+    long ro = E(mount("tmpfs", DIRNAME, "tmpfs", MS_RDONLY, NULL));
+    int d = sk(SOCK_DGRAM);
+    long b = path_call(d, SERVER, 1);
+    close(d);
+    printf("t: tmpfs mount %s unmount %s ro %s bind %s unmount %s\n",
+           ans(m), ans(u), ans(ro), ans(b), ans(E(umount(DIRNAME))));
+    d = sk(SOCK_DGRAM);
+    int c = sk(SOCK_DGRAM);
+    long ab = bindn(d, "tn-dgram"), ac = connn(c, "tn-dgram");
+    long tx = E(send(c, "x", 1, 0));
+    char ch;
+    long rx = E(recv(d, &ch, 1, MSG_DONTWAIT));
+    printf("t: abstract datagram %s %s %s %s\n", ans(ab), ans(ac), ans(tx), ans(rx));
+    close(c); close(d);
 }
 
 static void all(void)
@@ -715,17 +834,14 @@ static void all(void)
     t_backlog();
     t_poll();
     t_close();
-    t_differs();
+    filesystem();
 }
 
 int main(void)
 {
-    struct utsname u;
     setvbuf(stdout, 0, _IOLBF, 0);
-    uname(&u);
-    ours = strcmp(u.sysname, "Linux") != 0;
     signal(SIGPIPE, SIG_IGN);
-    frames_fd = open("/dev/null", O_RDONLY);
+    int frames_fd = open("/dev/null", O_RDONLY);
     /* Once through with the lines discarded, so every cache the first
      * use fills (slabs, the descriptor table's growth, a thread's
      * stacks) is full before the frames are counted. */
@@ -739,12 +855,32 @@ int main(void)
         close(keep);
         close(nul);
     }
-    struct held before = frames_held();
-    all();
-    struct held after = frames_held();
-    int back = before.pipe == after.pipe && after.slab <= before.slab + 1;
-    if (!back)
-        printf("m: slab %lu, pipes %lu before; %lu, %lu after\n", before.slab, before.pipe, after.slab, after.pipe);
+    unsigned long before[FRAME_WORDS], after[FRAME_WORDS];
+    int back = 0;
+    for (int i = 0; i < FRAME_TRIES; i++) {
+        int keep = -1;
+        if (i) {
+            keep = dup(1);
+            int nul = open("/dev/null", O_WRONLY);
+            dup2(nul, 1);
+            close(nul);
+        }
+        int census = !frame_words_quiet(frames_fd, before);
+        all();
+        if (i) {
+            dup2(keep, 1);
+            close(keep);
+        }
+        if (!census) {
+            back = 1;
+            break;
+        }
+        if (!frame_words_quiet(frames_fd, after) && !units_born(before, after)) {
+            /* Word 9 is FRAME_OWNER_PIPE in frame.h. */
+            back = before[9] == after[9] && frames_loose(after) >= frames_loose(before);
+            break;
+        }
+    }
     printf("t: frames back: %d\n", back);
     printf("t: done\n");
     for (;;)

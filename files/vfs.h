@@ -86,6 +86,7 @@ _Static_assert(sizeof(struct kstat) == 144, "struct stat is 144 bytes on x86_64"
 #define S_IFIFO  0010000
 #define S_IFLNK  0120000
 #define S_IFSOCK 0140000
+#define S_ISSOCK(m) (((m) & S_IFMT) == S_IFSOCK)
 #define S_ISFIFO(m) (((m) & S_IFMT) == S_IFIFO)
 #define S_ISDIR(m) (((m) & S_IFMT) == S_IFDIR)
 #define S_ISCHR(m) (((m) & S_IFMT) == S_IFCHR)
@@ -106,6 +107,7 @@ struct kdirent {
 #define DT_DIR     4
 #define DT_REG     8
 #define DT_LNK     10
+#define DT_SOCK    12
 
 /* --- vnode_ops: one table per filesystem ---------------------------- */
 
@@ -145,6 +147,7 @@ struct kdirent {
  *   ERR(EEXIST) where the name is there and excl is true. The search
  *   and the making are one step against every other operation on
  *   the directory: two creates of one name make one file.
+ * `mksock`: as mkdir, creating a socket node for AF_UNIX bind.
  * `mkfifo`: as mkdir, creating a named pipe. Only tmpfs supplies it.
  * `mkdir(dir, name, len, mode, &out)`: a new directory; ERR(EEXIST).
  * `unlink(dir, name, len)`: the name, of a node that is not a
@@ -245,6 +248,7 @@ struct vnode_ops {
     bool nodev;
     uint64_t (*create)(struct vnode *dir, const char *name, uint64_t len, uint32_t mode, bool excl,
                        struct vnode **out);
+    uint64_t (*mksock)(struct vnode *, const char *, uint64_t, uint32_t, struct vnode **);
     uint64_t (*mkfifo)(struct vnode *, const char *, uint64_t, uint32_t, struct vnode **);
     uint64_t (*mkdir)(struct vnode *dir, const char *name, uint64_t len, uint32_t mode, struct vnode **out);
     uint64_t (*unlink)(struct vnode *dir, const char *name, uint64_t len);

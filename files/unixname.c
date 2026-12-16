@@ -8,7 +8,8 @@
  * taken back, the cells drained, the record freed); the proofs
  * (unixname_inv, unixname_step, unixname_thm: name_mutex,
  * name_unique, pair_count, queued_live, connect_lands, free_empty,
- * enqueue_fills, accept_empties, and unixname_tso, the same under
+ * accept_fifo, wake_accept, wake_connect, wake_close and
+ * unixname_tso, the same under
  * x86-TSO: the program has no plain store) and the printer that
  * produced this text. The lock is the adaptive lock through its
  * specification (concurrency/adaptive_spec.lean); the pool, the
@@ -25,6 +26,7 @@
 uint64_t unix_name_alloc(uint64_t tok);
 uint64_t unix_name_bind(uint64_t r, uint64_t key);
 void unix_name_listen(uint64_t r, uint64_t bl);
+uint64_t unix_name_lookup(uint64_t key);
 uint64_t unix_name_connect(uint64_t key, uint64_t e);
 uint64_t unix_name_accept(uint64_t r);
 void unix_name_unbind(uint64_t r);
@@ -82,20 +84,11 @@ void unix_name_listen(uint64_t r, uint64_t bl)
     (void)__atomic_exchange_n(&unix_names[r].backlog, bl, __ATOMIC_ACQ_REL);
 }
 
-uint64_t unix_name_connect(uint64_t key, uint64_t e)
+uint64_t unix_name_lookup(uint64_t key)
 {
     uint64_t k2;
     uint64_t r;
     uint64_t j;
-    uint64_t x;
-    uint64_t bl;
-    uint64_t cn;
-    uint64_t hf;
-    uint64_t fj;
-    uint64_t c;
-    uint64_t s;
-    uint64_t ok;
-    adaptive_acquire(&unix_name_lock);
     r = 0;
     j = 1;
     while (j < UNIX_NAMES_MAX + 1) {
@@ -105,6 +98,23 @@ uint64_t unix_name_connect(uint64_t key, uint64_t e)
         }
         j = j + 1;
     }
+    return r;
+}
+
+uint64_t unix_name_connect(uint64_t key, uint64_t e)
+{
+    uint64_t r;
+    uint64_t x;
+    uint64_t bl;
+    uint64_t cn;
+    uint64_t hf;
+    uint64_t fj;
+    uint64_t j;
+    uint64_t c;
+    uint64_t s;
+    uint64_t ok;
+    adaptive_acquire(&unix_name_lock);
+    r = unix_name_lookup(key);
     x = ERR(ECONNREFUSED);
     if (r != 0) {
         bl = __atomic_load_n(&unix_names[r].backlog, __ATOMIC_ACQUIRE);

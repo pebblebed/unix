@@ -168,6 +168,8 @@ struct tmpfs_ent {
  * permission bits of v.mode (whose type bits are never written
  * after the node is made, and are read with no lock). */
 struct tmpfs_node {
+    /* For S_IFSOCK this public vnode identifies the binding.
+     * All endpoint state lives in the socket layer. */
     struct vnode v;                 /* first: the vnode, the core's; its count is the references
                                        from outside the filesystem; in use while it is not zero */
     struct page_cache cache;

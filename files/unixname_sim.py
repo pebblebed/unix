@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Pebblebed Management Company, LLC.
 """files/unixname.lean's program on executions, with the invariant of
-files/unixname_inv.lean (PLAN.md, n2f.2).
+files/unixname_inv.lean (PLAN.md, n2f.3).
 
 The program is read from the `prog_eq` literal of files/unixname.lean,
 with UNIX_NAMES_MAX and UNIX_BACKLOG_MAX read as NR and NB below (the
@@ -160,7 +160,8 @@ def step(prog, g, c, rng, evs, mutant):
     elif op == ".jmp":
         nxt = ins[1]
     elif op == ".choose":
-        l[ins[1]] = rng.randrange(ev(ins[2], c))
+        # Sample one abstract and one path key so collisions are frequent.
+        l[ins[1]] = rng.choice((0, 3)) if ins[1] == "key" else rng.randrange(ev(ins[2], c))
     elif op == ".assign":
         l[ins[1]] = ev(ins[2], c)
         if pc == PC_HANDOFF and mutant == "nohold":
@@ -376,6 +377,28 @@ def check(g, cpus, globals_only=False):
             need("ab", L("bj") < NB)
         if 228 <= p <= 229 or p == 236:
             need("a228", L("bj") < NB)
+        if 219 <= p <= 221:
+            need("initB", L("hb") == 0)
+        if 222 <= p <= 236:
+            base = L("r") * NB
+            end = NB if p >= 234 else L("j") + int(227 <= p <= 232)
+            taking = 227 <= p <= 229
+            stamp = L("s") if taking else L("bs")
+            for j in range(end):
+                if G("q", base + j):
+                    need("best", (taking or L("hb")) and stamp <= G("qs", base + j))
+            if p == 224 and not L("c"):
+                need("readQ", G("q", base + L("j")) == 0)
+            if 226 <= p <= 228:
+                need("readS", L("s") == G("qs", base + L("j")))
+            if p == 228:
+                need("newJ", L("bj") == L("j"))
+            if p == 229:
+                need("newS", L("bs") == L("s") == G("qs", base + L("bj")))
+            if (p <= 227 or p >= 230) and L("hb"):
+                need("chosen", L("bs") == G("qs", base + L("bj")))
+            if p == 236:
+                need("picked", L("hb") != 0)
         if p == 235:
             need("e235", L("e") == 0)
     if not globals_only and sum(1 for c in cpus if holding(c)) > 1:

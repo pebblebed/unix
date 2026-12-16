@@ -18,12 +18,12 @@
 #define UNIX_QUEUE_MAX 512
 #define SCM_MAX_FD     253
 
-/* Names (PLAN.md, n2f.2): at most UNIX_NAMES_MAX local sockets are
+/* Names (PLAN.md, n2f.3): at most UNIX_NAMES_MAX local sockets are
  * bound at once (a bind beyond them answers ENOMEM), and a listener
  * holds at most UNIX_BACKLOG_MAX connections waiting to be accepted
  * (its backlog and one, cut to this). The values are
  * files/unixname.lean's NR and NB. A name is at most UNIX_PATH_MAX
- * bytes, the reference kernel's sun_path. */
+ * bytes of input, plus a terminator for a filesystem path. */
 #define UNIX_NAMES_MAX   64
 #define UNIX_BACKLOG_MAX 32
 #define UNIX_PATH_MAX    108
@@ -62,6 +62,8 @@ void flight_drop(struct file **c);
 uint64_t unix_name_alloc(uint64_t tok);
 uint64_t unix_name_bind(uint64_t r, uint64_t key);
 void unix_name_listen(uint64_t r, uint64_t bl);
+/* Caller holds unix_name_lock. Zero means no published key. */
+uint64_t unix_name_lookup(uint64_t key);
 uint64_t unix_name_connect(uint64_t key, uint64_t e);
 uint64_t unix_name_accept(uint64_t r);
 void unix_name_unbind(uint64_t r);

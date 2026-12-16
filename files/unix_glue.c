@@ -47,7 +47,7 @@
  * is read only while the state says this call's read took a record.
  * Nothing of the pack is trusted before that.
  *
- * Names (PLAN.md, n2f.2): a socket made by socket(2) is one half of a
+ * Stream and seqpacket names. A new socket is one half of a
  * pair whose other half does not exist yet. Its states, bits of
  * `state` that are only ever set: US_NAMED (it has a name, `addr`),
  * US_BOUND (it owns the name record `rec` of files/unixname.c, the
@@ -72,11 +72,17 @@
  * address), and the close runs at the file's release, with no other
  * call on the socket in flight.
  *
- * Locks: the socket file's position lock around two words; the
- * pipes' own inside pipe.c; the name lock inside unixname.c and, for
- * two lookups, here (name_listening). Nothing here sleeps but inside
- * pipe_read and pipe_write and in the two waits on a record's wait
- * word, with no lock of this file held. */
+ * A standalone datagram socket starts with one receive pipe.
+ * It holds both ends and a connected peer's numeric identity.
+ * The name lock protects publication, peer selection and taking
+ * references to those ends. All VFS operations, file puts and
+ * pipe calls take place outside it. A bound socket keeps the
+ * public vnode returned by mksock until after unpublication.
+ * The pathname bytes are for reporting the original address.
+ *
+ * Locks: the socket file's position lock around two words, the
+ * pipes' own inside pipe.c and the name lock for the table.
+ * Sleep on pipe or listener channels with none of these held. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -118,6 +124,8 @@ struct unix_msg {
     uint64_t len;
     uint64_t pos;
     uint64_t nfiles;
+    uint64_t fromlen;
+    uint8_t from[SOCK_NAME_MAX];
     uint8_t *data;                      /* len bytes, kmalloc; NULL with none */
     struct file **cell;                 /* nfiles cells, kmalloc; NULL with none */
 };
@@ -143,6 +151,9 @@ struct unix_sock {
     uint64_t refused;                   /* a datagram socket has answered ECONNREFUSED once; exchanged */
     uint64_t passcred;                  /* SO_PASSCRED as set */
     uint64_t state;                     /* US_*; atomic or, and */
+    uint64_t id;                        /* unique datagram endpoint, even after name reuse */
+    uint64_t dest;                      /* connected datagram peer id, under unix_name_lock */
+    struct unix_addr remote;            /* peer name snapshot, under unix_name_lock */
     uint64_t rec;                       /* its name record, written before US_BOUND is set */
     uint64_t peerpid;                   /* SO_PEERCRED's pid, written before US_CONN is set */
     struct unix_addr addr;              /* its name, written before US_NAMED is set, never after */
@@ -190,6 +201,7 @@ struct unix_pair {
 #define MSG_CMSG_CLOEXEC 0x40000000
 #define UNIX_BUF_REPORTED 212992        /* SO_SNDBUF and SO_RCVBUF as the reference kernel answers them */
 
+_Static_assert(2 + UNIX_PATH_MAX + 1 <= SOCK_NAME_MAX, "family, sun_path and trailing NUL");
 _Static_assert(UNIX_QUEUE_MAX == PIPE_SIZE / 8, "a record pipe holds PIPE_SIZE / 8 records");
 _Static_assert(8 <= PIPE_BUF && PIPE_SIZE % 8 == 0, "a record is written whole and the ring holds whole records");
 _Static_assert(UNIX_MSG_MAX <= KMALLOC_MAX && SCM_MAX_FD * sizeof(struct file *) <= KMALLOC_MAX &&
@@ -199,7 +211,7 @@ _Static_assert(UNIX_MSG_MAX <= KMALLOC_MAX && SCM_MAX_FD * sizeof(struct file *)
 
 /* A record read's stage: the record's bytes for the call's chunks,
  * at the pack's start, valid while the call's state says a record
- * was taken (sock_sock_call()->record). */
+ * was taken (sock_call()->record). */
 struct unix_stage {
     uint64_t len, off;
     uint8_t data[UNIX_MSG_MAX];
@@ -503,12 +515,15 @@ static uint64_t stream_write(struct file *f, const void *buf, uint64_t n)
 
 /* --- a datagram or seqpacket socket's operations ----------------------- */
 
+static uint64_t name_out(struct unix_sock *s, uint8_t *out);
+static uint64_t dgram_write(struct unix_sock *s, struct sock_call *c, struct unix_msg *m, bool nb);
+
 static uint64_t rec_read(struct file *f, void *buf, uint64_t k)
 {
     struct unix_sock *s = f->priv;
     struct sock_call *c = sock_call();
     struct unix_stage *st = stage();
-    if (!connected(s))
+    if (!is_dgram(s) && !connected(s))
         return ERR(ENOTCONN);
     if (c->began == 0) {
         struct unix_msg *m;
@@ -532,6 +547,8 @@ static uint64_t rec_read(struct file *f, void *buf, uint64_t k)
             panic("unix: a record of %lu bytes", r);
         if (m->len > UNIX_MSG_MAX)
             panic("unix: a message of %lu bytes", m->len);
+        c->namelen = m->fromlen;
+        memcpy(c->name, m->from, m->fromlen);
         st->len = m->len;
         st->off = 0;
         if (m->len != 0)
@@ -553,7 +570,7 @@ static uint64_t rec_send(struct file *f, const void *buf, uint64_t n)
 {
     struct unix_sock *s = f->priv;
     struct sock_call *c = sock_call();
-    if (!connected(s))
+    if (!is_dgram(s) && !connected(s))
         return ERR(ENOTCONN);
     if (n > UNIX_MSG_MAX)
         return ERR(EMSGSIZE);
@@ -573,10 +590,17 @@ static uint64_t rec_send(struct file *f, const void *buf, uint64_t n)
         memcpy(m->data, buf, n);
     }
     m->len = n;
-    struct file *tx = tx_get(s, &s->tx);
-    uint64_t w = tx != NULL ? pipe_write(pipe_of(tx), &m, sizeof m, nonblock(f, c), 0) : epipe(s, c);
-    if (tx != NULL)
-        file_put(tx);
+    if (is_dgram(s) && (ld(&s->state) & US_NAMED))
+        m->fromlen = name_out(s, m->from);
+    uint64_t w;
+    if (is_dgram(s) && (c->namelen || !connected(s))) {
+        w = dgram_write(s, c, m, nonblock(f, c));
+    } else {
+        struct file *tx = tx_get(s, &s->tx);
+        w = tx != NULL ? pipe_write(pipe_of(tx), &m, sizeof m, nonblock(f, c), 0) : epipe(s, c);
+        if (tx != NULL)
+            file_put(tx);
+    }
     if (IS_ERR(w)) {                                 /* not queued: the message is still the call's */
         if (m->data != NULL)
             kfree(m->data);
@@ -614,6 +638,8 @@ static uint64_t sock_poll(struct file *f)
     uint64_t ev = 0;
     uint64_t shut = ld(&s->shut);
     uint64_t st = ld(&s->state);
+    if (is_dgram(s) && !(st & US_CONN))
+        return POLLOUT | (pipe_read_poll(pipe_of(s->rx)) & POLLIN);
     if ((st & US_CONN) == 0) {
         /* A listener is readable with a connection waiting and never
          * writable; a socket not yet connected is hung up and
@@ -659,6 +685,8 @@ static uint64_t sock_gen(struct file *f)
     uint64_t st = ld(&s->state), g = ld(&s->gen);
     if ((st & US_BOUND) != 0)
         g += ld(&unix_names[s->rec].seq);
+    if (is_dgram(s) && !(st & US_CONN))
+        g += ld(&pipe_of(s->rx)->rseq);
     if ((st & US_CONN) != 0)
         g += __atomic_load_n(&pipe_of(s->rx)->rseq, __ATOMIC_ACQUIRE) +
              __atomic_load_n(&pipe_of(s->keep_rd)->wseq, __ATOMIC_ACQUIRE);
@@ -708,6 +736,7 @@ static void sock_drop(struct unix_sock *s, bool embryo)
     bool conn = !is_dgram(s);
     bool unread = embryo;
     if (!connected(s)) {
+        sock_ends_put(s);
         pair_put(s->pair);
         return;
     }
@@ -751,6 +780,8 @@ static void sock_release(struct file *f)
         while ((e = unix_name_drain(s->rec)) != 0)
             sock_drop((struct unix_sock *)e, true);
         unix_name_free(s->rec);
+        if (s->addr.node)
+            vnode_put(s->addr.node);
     }
     sock_drop(s, false);
 }
@@ -800,6 +831,11 @@ static struct unix_pair *pair_new(uint64_t type)
         return NULL;
     memset(pr, 0, sizeof *pr);
     pr->type = type;
+    static uint64_t next_id;
+    if (type == SOCK_DGRAM) {
+        pr->s[0].id = __atomic_add_fetch(&next_id, 2, __ATOMIC_RELAXED);
+        pr->s[1].id = pr->s[0].id - 1;
+    }
     pr->refs = 1;
     pr->pid = my_pid();
     for (int i = 0; i < 2; i++) {
@@ -929,7 +965,11 @@ uint64_t unix_name_same(uint64_t j, uint64_t key)
 {
     const struct unix_addr *a = (const struct unix_addr *)key;
     struct unix_name_rec *n = &unix_names[j];
-    if (ld(&n->bound) == 0 || n->addr.type != a->type || n->addr.len != a->len ||
+    if (!ld(&n->bound) || n->addr.type != a->type)
+        return 0;
+    if (a->node || n->addr.node)
+        return a->node == n->addr.node ? key : 0;
+    if (n->addr.len != a->len ||
         memcmp(n->addr.name, a->name, a->len) != 0)
         return 0;
     return key;
@@ -956,23 +996,19 @@ void unix_name_wake(uint64_t r)
     poll_notify();                      /* a poll, select or epoll on the listener may now be ready */
 }
 
-/* Whether a record is published under the name and listens, and its
- * listener's pid as of the listen: a look of this file's own, for
- * the errors a connect answers before it makes anything and for the
- * client's SO_PEERCRED. What it finds may be gone by the time the
- * caller acts; unix_name_connect is what decides. */
-static bool name_listening(const struct unix_addr *a, uint64_t *pid)
+/* Under the name lock. Only a live path binding can mismatch.
+ * Abstract namespaces are disjoint by type. */
+static uint64_t find_name(const struct unix_addr *a, uint64_t *r)
 {
-    bool yes = false;
-    adaptive_acquire(&unix_name_lock);
-    for (uint64_t j = 1; j <= UNIX_NAMES_MAX; j++) {
-        if (unix_name_same(j, (uint64_t)a) != 0 && ld(&unix_names[j].backlog) != 0) {
-            yes = true;
-            *pid = ld(&unix_names[j].pid);
-        }
+    *r = unix_name_lookup((uint64_t)a);
+    if (*r)
+        return 0;
+    if (a->node) {
+        for (uint64_t j = 1; j <= UNIX_NAMES_MAX; j++)
+            if (ld(&unix_names[j].bound) && unix_names[j].addr.node == a->node)
+                return ERR(EPROTOTYPE);
     }
-    adaptive_release(&unix_name_lock);
-    return yes;
+    return ERR(ECONNREFUSED);
 }
 
 /* --- names: the family's bind, listen, connect, accept ------------------ */
@@ -1005,26 +1041,146 @@ static uint64_t addr_parse(struct unix_sock *s, const uint8_t *addr, uint64_t le
     a->type = s->pair->type;
     a->len = len - 2;
     memcpy(a->name, addr + 2, len - 2);
+    if (a->name[0])
+        a->len = strlen((const char *)a->name) + 1;
     return 0;
 }
 
-/* A socket's name as a struct sockaddr_un: the family, and the name's
- * bytes if it has one; the length. */
-static uint64_t name_out(struct unix_sock *s, uint8_t *out)
+static uint64_t resolve_name(struct unix_sock *s, const uint8_t *addr, uint64_t len, struct unix_addr *a)
+{
+    uint64_t x = addr_parse(s, addr, len, a);
+    if (x || !a->name[0])
+        return x;
+    return vfs_lookup(NULL, (const char *)a->name, true, &a->node);
+}
+
+/* The exclusive insert hands its public vnode reference to the
+ * binding. A racing insert still gets EADDRINUSE. */
+static uint64_t make_path(struct unix_addr *a)
+{
+    struct vnode *dir, *old;
+    const char *base;
+    uint64_t n;
+    uint64_t x = vfs_lookup_parent(NULL, (const char *)a->name, &dir, &base, &n);
+    if (x)
+        return x;
+    if (!n || (n == 1 && base[0] == '.') || (n == 2 && !memcmp(base, "..", 2))) {
+        x = ERR(EEXIST);
+    } else {
+        x = dir->ops->lookup ? dir->ops->lookup(dir, base, n, &old) : ERR(ENOTDIR);
+        if (!x) {
+            vnode_put(old);
+            x = ERR(EEXIST);
+        } else if (x == ERR(ENOENT) && base[n] != '/') {
+            uint32_t mode = 0777 & ~__atomic_load_n(&me_proc()->fs->umask, __ATOMIC_ACQUIRE);
+            x = vnode_rdonly(dir) || !dir->ops->mksock ? ERR(EROFS) :
+                dir->ops->mksock(dir, base, n, mode, &a->node);
+        }
+    }
+    vnode_put(dir);
+    return x == ERR(EEXIST) ? ERR(EADDRINUSE) : x;
+}
+
+static uint64_t addr_out(const struct unix_addr *a, uint8_t *out)
 {
     uint16_t family = AF_UNIX;
     memcpy(out, &family, sizeof family);
-    if ((ld(&s->state) & US_NAMED) == 0)
+    if (!a)
         return 2;
-    memcpy(out + 2, s->addr.name, s->addr.len);
-    return 2 + s->addr.len;
+    memcpy(out + 2, a->name, a->len);
+    return 2 + a->len;
+}
+
+static uint64_t name_out(struct unix_sock *s, uint8_t *out)
+{
+    return addr_out(ld(&s->state) & US_NAMED ? &s->addr : NULL, out);
+}
+
+/* A connected datagram names an endpoint even across unlink.
+ * A fresh bind, even in the same record, gets a different id. */
+static uint64_t dgram_connect(struct unix_sock *s, const struct unix_addr *a)
+{
+    uint64_t r;
+    adaptive_acquire(&unix_name_lock);
+    uint64_t x = find_name(a, &r);
+    if (!x) {
+        struct unix_sock *to = (struct unix_sock *)ld(&unix_names[r].owner);
+        if (to->dest && to->dest != s->id) {
+            x = ERR(EPERM);
+        } else {
+            s->dest = to->id;
+            s->remote = unix_names[r].addr;
+            s->remote.node = NULL;
+        }
+    }
+    adaptive_release(&unix_name_lock);
+    return x;
+}
+
+/* Take both pipe ends while publication guarantees their lifetime.
+ * Drop the reader before sleeping so close can wake a full writer.
+ * No file_put, VFS operation or pipe lock under the name lock. */
+static uint64_t dgram_write(struct unix_sock *s, struct sock_call *c, struct unix_msg *m, bool nb)
+{
+    struct unix_addr a = {0};
+    uint64_t x = c->namelen ? resolve_name(s, c->name, c->namelen, &a) : 0;
+    if (x)
+        return x;
+    for (;;) {
+        struct file *rd = NULL, *wr = NULL;
+        uint64_t r = 0;
+        adaptive_acquire(&unix_name_lock);
+        if (c->namelen) {
+            x = find_name(&a, &r);
+        } else {
+            x = s->dest ? ERR(ECONNREFUSED) : ERR(ENOTCONN);
+            for (uint64_t j = 1; s->dest && j <= UNIX_NAMES_MAX; j++) {
+                if (ld(&unix_names[j].bound) &&
+                    ((struct unix_sock *)ld(&unix_names[j].owner))->id == s->dest) {
+                    r = j;
+                    x = 0;
+                    break;
+                }
+            }
+            if (x)
+                s->dest = 0;
+        }
+        if (!x) {
+            struct unix_sock *to = (struct unix_sock *)ld(&unix_names[r].owner);
+            if (to->dest && to->dest != s->id)
+                x = ERR(EPERM);
+            else if (ld(&to->shut) & SHUT_RCV)
+                x = ERR(EPIPE);
+            else {
+                rd = file_get(to->rx);
+                wr = file_get(to->keep_wr);
+            }
+        }
+        adaptive_release(&unix_name_lock);
+        if (x)
+            break;
+        struct pipe *p = pipe_of(wr);
+        uint64_t sq = ld(&p->wseq);
+        x = pipe_write(p, &m, sizeof m, 1, 0);
+        file_put(rd);
+        bool wait = !nb && x == ERR(EAGAIN);
+        if (wait && sleepq_wait(pipe_wchan(p), &p->wseq, sq, 0, 0) == SLEEPQ_INTR) {
+            x = ERR(ERESTARTSYS);
+            wait = false;
+        }
+        file_put(wr);
+        if (!wait)
+            break;
+    }
+    if (a.node)
+        vnode_put(a.node);
+    return x;
 }
 
 /* bind(2). An address of the family alone asks for a name of the
  * kernel's choosing (autobind: a NUL and five hex digits, as the
  * reference kernel's), and is no error on a socket that has a name.
- * Abstract names only: a path (a first byte not NUL) and a datagram
- * socket are EOPNOTSUPP (syscall/ABI.md). */
+ * A pathname creates its node before publishing the key. */
 static uint64_t unix_bind(struct file *f, const uint8_t *addr, uint64_t len)
 {
     struct unix_sock *s = f->priv;
@@ -1037,11 +1193,7 @@ static uint64_t unix_bind(struct file *f, const uint8_t *addr, uint64_t len)
         uint64_t e = addr_parse(s, addr, len, &a);
         if (e != 0)
             return e;
-        if (a.name[0] != 0)
-            return ERR(EOPNOTSUPP);
     }
-    if (is_dgram(s))
-        return ERR(EOPNOTSUPP);
     if (!busy_enter(s))
         return ERR(EINVAL);
     uint64_t x;
@@ -1067,9 +1219,13 @@ static uint64_t unix_bind(struct file *f, const uint8_t *addr, uint64_t len)
                 if (x == ERR(EADDRINUSE))
                     x = ERR(ENOSPC);
             } else {
-                x = unix_name_bind(r, (uint64_t)&a);
+                x = a.name[0] ? make_path(&a) : 0;
+                if (!x)
+                    x = unix_name_bind(r, (uint64_t)&a);
             }
             if (x != 0) {
+                if (a.node)
+                    vnode_put(a.node);
                 unix_name_free(r);                   /* claimed and never published */
             } else {
                 s->addr = a;
@@ -1105,25 +1261,28 @@ static uint64_t unix_listen(struct file *f, uint64_t backlog)
     return x;
 }
 
-/* connect(2) to a name. The errors in the reference kernel's order:
- * the address; no listener there (ECONNREFUSED: also a datagram
- * socket and a path, which nothing here can be bound to); the
- * socket's own state. Then the pair's pipes are made and the other
- * half, the embryo, set up whole (connected, carrying the listener's
- * name) before unix_name_connect may hand it to an accept. At a full
- * queue a non-blocking socket answers EAGAIN and another sleeps on
- * the record's wait word, read before the second look. */
-static uint64_t unix_connect(struct file *f, const uint8_t *addr, uint64_t len)
+/* The preliminary lookup snapshots the original spelling even
+ * after rename. The emitted enqueue checks the key again. */
+static uint64_t connect_name(struct file *f, struct unix_addr *a)
 {
     struct unix_sock *s = f->priv, *e = s->peer;
     struct unix_pair *pr = s->pair;
-    struct unix_addr a;
-    uint64_t pid = 0;
-    uint64_t x = addr_parse(s, addr, len, &a);
-    if (x != 0)
+    uint64_t pid = 0, r;
+    if (is_dgram(s))
+        return dgram_connect(s, a);
+    adaptive_acquire(&unix_name_lock);
+    uint64_t x = find_name(a, &r);
+    if (!x) {
+        if (!ld(&unix_names[r].backlog))
+            x = ERR(ECONNREFUSED);
+        else {
+            pid = ld(&unix_names[r].pid);
+            *a = unix_names[r].addr;
+        }
+    }
+    adaptive_release(&unix_name_lock);
+    if (x)
         return x;
-    if (is_dgram(s) || a.name[0] != 0 || !name_listening(&a, &pid))
-        return ERR(ECONNREFUSED);
     if (!busy_enter(s))
         return ERR(EALREADY);
     uint64_t st = ld(&s->state);
@@ -1137,13 +1296,14 @@ static uint64_t unix_connect(struct file *f, const uint8_t *addr, uint64_t len)
         busy_leave(s);
         return x;
     }
-    e->addr = a;
+    e->addr = *a;
+    e->addr.node = NULL;
     e->peerpid = my_pid();
     e->state = US_NAMED | US_CONN;
     s->peerpid = pid;
     (void)__atomic_fetch_add(&pr->refs, 1, __ATOMIC_ACQ_REL);      /* the embryo's half */
     for (;;) {
-        x = unix_name_connect((uint64_t)&a, (uint64_t)e);
+        x = unix_name_connect((uint64_t)a, (uint64_t)e);
         if (x == 0 || IS_ERR(x))
             break;
         if ((f->flags & O_NONBLOCK) != 0) {
@@ -1151,7 +1311,7 @@ static uint64_t unix_connect(struct file *f, const uint8_t *addr, uint64_t len)
             break;
         }
         uint64_t r = x, sq = ld(&unix_names[r].seq);
-        x = unix_name_connect((uint64_t)&a, (uint64_t)e);
+        x = unix_name_connect((uint64_t)a, (uint64_t)e);
         if (x == 0 || IS_ERR(x))
             break;
         if (x == r && sleepq_wait(name_chan(r), &unix_names[r].seq, sq, 0, 0) == SLEEPQ_INTR) {
@@ -1170,6 +1330,18 @@ static uint64_t unix_connect(struct file *f, const uint8_t *addr, uint64_t len)
         poll_notify();
     }
     busy_leave(s);
+    return x;
+}
+
+static uint64_t unix_connect(struct file *f, const uint8_t *addr, uint64_t len)
+{
+    struct unix_addr a;
+    uint64_t x = resolve_name(f->priv, addr, len, &a);
+    if (x)
+        return x;
+    x = connect_name(f, &a);
+    if (a.node)
+        vnode_put(a.node);
     return x;
 }
 
@@ -1215,6 +1387,14 @@ static uint64_t unix_accept(struct file *f, uint64_t nonblock, struct file **out
 static uint64_t unix_getname(struct file *f, uint64_t peer, uint8_t *name, uint64_t *len)
 {
     struct unix_sock *s = f->priv;
+    if (peer && is_dgram(s) && !connected(s)) {
+        adaptive_acquire(&unix_name_lock);
+        bool named = s->dest != 0;
+        if (named)
+            *len = addr_out(&s->remote, name);
+        adaptive_release(&unix_name_lock);
+        return named ? 0 : ERR(ENOTCONN);
+    }
     if (peer != 0) {
         if (!connected(s))
             return ERR(ENOTCONN);
@@ -1225,7 +1405,7 @@ static uint64_t unix_getname(struct file *f, uint64_t peer, uint8_t *name, uint6
 }
 
 /* socket(AF_UNIX, type, protocol): files/sock_glue.c's maker for the
- * family. One half of a pair with no ends. */
+ * family. Only a datagram socket needs its pipe immediately. */
 uint64_t unix_make(uint64_t type, uint64_t protocol, uint64_t nonblock, struct file **out)
 {
     if (type >= SOCK_MAX)
@@ -1243,6 +1423,16 @@ uint64_t unix_make(uint64_t type, uint64_t protocol, uint64_t nonblock, struct f
     if (f == NULL) {
         kfree(pr);
         return ERR(ENOMEM);
+    }
+    if (type == SOCK_DGRAM) {
+        struct unix_sock *s = &pr->s[0];
+        uint64_t x = pipe_create(0, &s->rx, &s->keep_wr);
+        if (x) {
+            kfree(f);
+            kfree(pr);
+            return x;
+        }
+        pipe_of(s->rx)->drain = unix_drain;
     }
     pr->s[0].self = f;
     *out = f;
@@ -1289,15 +1479,12 @@ static uint64_t unix_shutdown(struct file *f, uint64_t how)
 }
 
 /* An address is the connected stream's EISCONN, ignored by a
- * seqpacket socket as the reference kernel ignores it, and not yet
- * taken by a datagram socket (cut 2: names). */
+ * seqpacket socket and a destination for a datagram. */
 static uint64_t unix_send_check(struct file *f, uint64_t flags, bool has_name)
 {
     struct unix_sock *s = f->priv;
     if (has_name && is_stream(s))
         return connected(s) ? ERR(EISCONN) : ERR(EOPNOTSUPP);
-    if (has_name && is_dgram(s))
-        return ERR(EOPNOTSUPP);
     if ((flags & MSG_OOB) != 0)
         return ERR(EOPNOTSUPP);
     return 0;

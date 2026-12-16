@@ -4,7 +4,7 @@ import files.unixname_step
 /-!
 # files/unixname_thm.lean
 
-What files/unixname.lean's invariant says of a run (PLAN.md, n2f.2).
+What files/unixname.lean's invariant says of a run (PLAN.md, n2f.3).
 Of every state reached, any number of CPUs, each forever claiming and
 binding a record, setting its backlog, closing it, making pairs,
 connecting them to any key and accepting from any record:
@@ -25,6 +25,12 @@ connecting them to any key and accepting from any record:
   cell changes nothing; an accept's and a drain's exchange leave the
   cell empty and the CPU with what it held. With `pair_count`: a
   connection queued is taken once.
+* `lookup_typed`: the shared lookup can return only the requested
+  type and name, including a path reached through another spelling.
+* `accept_fifo`: at the exchange every occupied cell has a stamp
+  at least as large as the chosen cell's. The wake paths after
+  enqueue, accept and unpublication are `wake_accept`,
+  `wake_connect` and `wake_close`.
 * `connect_lands`: at its enqueue a connect names a cell of a record
   that is claimed and published under the key it asked for: never a
   free record's cell, never a record unpublished by a close (a
@@ -42,12 +48,10 @@ unixname.lean, "A name is a key"); the test's discipline is the
 callers' (files/unix_glue.c: a record is bound, listened on, closed
 and freed by the socket that claimed it, the close with no other
 call on that socket in flight; a token is not 0 and is one socket's);
-a count does not wrap. Not stated: that an accept takes the
-connection that waited longest (the least stamp among the cells, by
-the text of the scan under the lock; files/unixname_sim.py checks it
-on executions); any bound in steps (every loop here is a scan of the
-pool or of a record's cells, UNIX_NAMES_MAX or UNIX_BACKLOG_MAX
-passes).
+counts and stamps do not wrap. WakeAfter proves the call to the
+trusted wake primitive on the right record, assuming the CPU takes
+the remaining local steps. The channel implementation and scheduling
+of a woken waiter are outside this program.
 -/
 
 set_option warningAsError true
@@ -102,6 +106,19 @@ theorem freed_unqueued {s : Sys n} (hr : Reach prog (init n) s) (x : Nat) (hx : 
   refine ⟨by omega, fun i hi hc => ?_, fun k => ?_⟩
   · have := queued_live hr i x hi hx hc; omega
   · have := held_live hr k x hx; omega
+
+/-- At the end of the emitted lookup a nonzero result matches
+both components of the key. In particular, a path of another
+type and an abstract name cannot match a path key. -/
+theorem lookup_typed {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
+    (hp : (s.cpu k).pc = 168) (found : (s.cpu k).l "r" ≠ 0)
+    (t u : Fin 3) (a b : Name)
+    (request : (s.cpu k).l "key" = keyOf t a)
+    (record : s.g "nkey" ((s.cpu k).l "r") = keyOf u b) :
+    t = u ∧ a = b := by
+  have same := ((Inv_reach hr).cpu k).cf (by omega) found
+  apply (key_same t u a b).mp
+  exact request.symm.trans (same.1.symm.trans record)
 
 /-- A connect's enqueue names a cell of a record that is claimed and
 published under the key asked for, inside the pool. -/
@@ -163,6 +180,87 @@ theorem drain_empties (s : Sys n) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 80 
   · step_simp hp prog_eq
     simp [Store.set_def]
 
+set_option maxRecDepth 100000 in
+/-- Enqueue draws its age from a fetch-add in the critical
+section. Each draw advances the record's counter, even at reuse. -/
+theorem stamp_draw (s : Sys n) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 189) :
+    ((step prog s k v).cpu k).l "s" = s.g "nstamp" ((s.cpu k).l "r") ∧
+    (step prog s k v).g "nstamp" ((s.cpu k).l "r") = s.g "nstamp" ((s.cpu k).l "r") + 1 := by
+  step_simp hp prog_eq
+  simp [Store.set_def]
+
+set_option maxRecDepth 100000 in
+/-- The next instruction stamps precisely the slot used by the CAS. -/
+theorem stamp_slot (s : Sys n) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 190) :
+    (step prog s k v).g "qs" ((s.cpu k).l "r" * 32 + (s.cpu k).l "fj") = (s.cpu k).l "s" := by
+  step_simp hp prog_eq
+  simp [Store.set_def]
+
+/-- The exchange takes the least enqueue stamp among occupied
+cells. The minimum covers even a sparse queue with reused slots.
+A concurrent drain can remove a candidate but cannot add a cell. -/
+theorem accept_fifo {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 236) (i : Nat) (hi : i < 32)
+    (hn : s.g "q" ((s.cpu k).l "r" * 32 + i) ≠ 0) :
+    ((step prog s k v).cpu k).l "e" = s.g "q" ((s.cpu k).l "r" * 32 + (s.cpu k).l "bj") ∧
+    s.g "qs" ((s.cpu k).l "r" * 32 + (s.cpu k).l "bj") ≤ s.g "qs" ((s.cpu k).l "r" * 32 + i) := by
+  have c := (Inv_reach hr).cpu k
+  refine ⟨(accept_empties s k v hp).2, ?_⟩
+  rw [← c.chosen (by omega) (c.picked hp)]
+  exact (c.endB (by omega) i hi hn).2
+
+/-! A wake is the emitted fetchAdd on the listener's sequence
+word. Each local step quantifies over a fresh system with just
+this CPU fixed. Other CPUs may run arbitrarily between steps.
+Progress requires the caller to keep running. -/
+
+def WakeAfter (r : Nat) : Nat → Cpu → Prop
+  | 0, c => ∀ {m} (s : Sys m) (k : Fin m) (v : Nat), s.cpu k = c →
+      (step prog s k v).g "nseq" r = s.g "nseq" r + 1
+  | d+1, c => ∀ {m} (s : Sys m) (k : Fin m) (v : Nat), s.cpu k = c →
+      WakeAfter r d ((step prog s k v).cpu k)
+
+section
+set_option maxRecDepth 100000
+set_option maxHeartbeats 2000000
+
+macro "advance_wake" : tactic =>
+  `(tactic| (
+    rw [WakeAfter]
+    intro m sys i val eq
+    simp only [step, eq, prog_eq, List.getElem?_cons_succ, List.getElem?_cons_zero,
+      execInstr, Expr.eval, Cond.eval, Ref.eval, Ref.at, upd_same, upd_apply,
+      String.reduceEq, Nat.reduceAdd, ite_false, ite_true, Store.set_def,
+      and_self, beq_self_eq_true]))
+
+/-- A successful enqueue reaches the accept wake on the ninth
+subsequent local instruction, even if the listener closes. -/
+theorem wake_accept (s : Sys n) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 191)
+    (he : s.g "q" ((s.cpu k).l "r" * 32 + (s.cpu k).l "fj") = 0) :
+    WakeAfter ((s.cpu k).l "r") 8 ((step prog s k v).cpu k) := by
+  step_simp hp prog_eq
+  simp only [upd_same, he, Nat.reduceAdd]
+  iterate 9 advance_wake
+
+/-- Taking a queued connection makes room for blocked connects. -/
+theorem wake_connect (s : Sys n) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 236)
+    (he : s.g "q" ((s.cpu k).l "r" * 32 + (s.cpu k).l "bj") ≠ 0) :
+    WakeAfter ((s.cpu k).l "r") 3 ((step prog s k v).cpu k) := by
+  step_simp hp prog_eq
+  simp only [upd_same, Nat.reduceAdd]
+  iterate 3 advance_wake
+  simp [he]
+  advance_wake
+
+/-- Unpublication wakes both classes of waiter at any queue depth. -/
+theorem wake_close (s : Sys n) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 73) :
+    WakeAfter ((s.cpu k).l "r") 2 ((step prog s k v).cpu k) := by
+  step_simp hp prog_eq
+  simp only [upd_same, Nat.reduceAdd]
+  iterate 3 advance_wake
+
+end
+
 /-! ## x86-TSO -/
 
 /-- The program has no plain store. -/
@@ -193,5 +291,16 @@ theorem free_empty_tso {T : SysT n} (h : ReachT prog (initT n) T) (r : Nat) (h0 
 #guard_msgs in #print axioms connect_lands
 /-- info: 'Files.Unixname.unixname_tso' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms unixname_tso
+
+/-- info: 'Files.Unixname.lookup_typed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms lookup_typed
+/-- info: 'Files.Unixname.accept_fifo' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms accept_fifo
+/-- info: 'Files.Unixname.wake_accept' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms wake_accept
+/-- info: 'Files.Unixname.wake_connect' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms wake_connect
+/-- info: 'Files.Unixname.wake_close' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms wake_close
 
 end Files.Unixname

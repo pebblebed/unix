@@ -1030,7 +1030,7 @@ bodies):
                        readiness from creation. listen, accept
                        and accept4 on these sockets are EOPNOTSUPP
                        until n2e.
-                       AF_UNIX (n2f.2; files/unix_glue.c over the
+                       AF_UNIX (n2f.3; files/unix_glue.c over the
                        emitted files/unixname.c; measured, user/
                        t_unixname.c): SOCK_STREAM, SOCK_SEQPACKET
                        and SOCK_DGRAM (SOCK_RAW is taken as
@@ -1038,19 +1038,14 @@ bodies):
                        or more EINVAL, another type
                        ESOCKTNOSUPPORT, another protocol
                        EPROTONOSUPPORT: a local socket not yet
-                       connected, in the kernel, no daemon. Until
-                       it is connected: a stream's read EINVAL, a
-                       seqpacket's ENOTCONN, a write ENOTCONN,
-                       getpeername ENOTCONN, shutdown 0, poll
-                       POLLOUT|POLLHUP; connected, it is cut 1's
-                       pair (socketpair, below). Names are
-                       abstract names only ("\0name", no inode):
-                       a path is n2f.3's. A datagram socket's
-                       names are not served: its bind is
-                       EOPNOTSUPP and its connect ECONNREFUSED,
-                       where Linux binds and connects (no surveyed
-                       program names a datagram socket abstractly;
-                       syslog's /dev/log is a path)
+                       connected, in the kernel, no daemon.
+                       Before connection a stream read gives
+                       EINVAL, a seqpacket read ENOTCONN and
+                       either polls POLLOUT|POLLHUP. A datagram
+                       socket can receive as soon as it binds.
+                       A send with no destination or peer gives
+                       ENOTCONN. All three types support abstract
+                       and filesystem names.
     connect      42    the socket looked up (EBADF, ENOTSOCK), the
                        address copied in: addrlen bytes, as bind's
                        (negative or over 128 EINVAL; a fault
@@ -1059,17 +1054,17 @@ bodies):
                        own copies whole, NULL EFAULT (n2f.2: the
                        two arms; before it 16 bytes were checked
                        whatever addrlen said). Then the family.
-                       AF_UNIX (n2f.2), to an abstract name, the
-                       errors in Linux's order as measured: an
-                       address of two bytes or fewer, of more than
-                       110, or of another family EINVAL; no socket
-                       of the caller's type listening under the
-                       name ECONNREFUSED (none bound to it; one
-                       bound that never listened; a listener of
-                       another type; one shut for reading; a
-                       path); then a listening caller EINVAL and a
-                       connected one EISCONN. The connection is
-                       made at once and the caller may write
+                       AF_UNIX accepts 3 through 110 bytes of
+                       the right family, else EINVAL. Paths
+                       follow links. Missing names give ENOENT,
+                       a live path of another type EPROTOTYPE,
+                       stale nodes ECONNREFUSED. Abstract names
+                       are separate by type. A datagram connect
+                       remembers the peer without a handshake.
+                       A stream or seqpacket needs a listener
+                       (ECONNREFUSED), then a listening caller
+                       gets EINVAL and a connected one EISCONN.
+                       The caller can write immediately,
                        before the listener accepts. At a listener
                        whose backlog is full a non-blocking socket
                        answers EAGAIN and another sleeps until an
@@ -1536,14 +1531,17 @@ bodies):
                        AF_UNSPEC taken as AF_INET, as Linux's UDP),
                        a TCP socket ignores it, a local stream one
                        answers EISCONN, a seqpacket one ignores it
-                       and a local datagram one EOPNOTSUPP (n2f's
-                       cut 2). recvfrom's, after the bytes: the
-                       length word read (EFAULT; negative EINVAL),
+                       and a local datagram uses the supplied
+                       address or its connected peer. A closed
+                       peer gives ECONNREFUSED. recvfrom reports
+                       the sender address saved at send time,
+                       zero bytes for an unnamed sender. The
+                       length is read (EFAULT, negative EINVAL),
                        the source cut to it copied out and its
                        whole length written back, an error there
                        the call's in place of the count with the
                        datagram gone, as Linux; a source with none
-                       (a TCP or local socket) writes length 0
+                       (e.g. a TCP socket) writes length 0
     sendmsg      46    one message of the iovecs (at most
     recvmsg      47    WRITEV_IOV_MAX, 16; Linux 1024) and control
                        of at most SOCK_CTL_MAX (2048) bytes (ENOBUFS
@@ -1662,26 +1660,28 @@ bodies):
                        outside the gate); the differential judge
                        (user/t_udp.c) runs netd with no device and no
                        Nebula, so it judges the no-overlay path.
-                       AF_UNIX (n2f.2), as measured: an address of
-                       two bytes or fewer, of more than 110 or of
-                       another family EINVAL; a socket that has a
-                       name EINVAL; a name a socket of the same
-                       type has EADDRINUSE (a name is its bytes
-                       and its length, and a stream's and a
-                       seqpacket's are different names); an
-                       address of the family alone is autobind, a
-                       NUL and five hex digits of the kernel's
-                       choosing (ENOSPC after 64 taken names in a
-                       row, where Linux tries them all), and 0 on
-                       a socket that has a name. A connected
-                       socket may be bound. The name is free again
-                       at the close of the socket that bound it.
-                       This kernel's own: at most UNIX_NAMES_MAX
-                       (64) sockets are bound at once, ENOMEM
-                       beyond; a path (a first byte not NUL) and a
-                       datagram socket EOPNOTSUPP
+                       AF_UNIX accepts a family and up to 108
+                       name bytes. Wrong family, invalid length
+                       or rebinding gives EINVAL. Family alone
+                       autobinds a NUL and five hex digits
+                       (ENOSPC after 64 collisions), succeeding
+                       unchanged for an already named socket.
+                       An initial NUL selects an abstract name.
+                       All bytes count, separately by type.
+                       Otherwise bind creates a tmpfs S_IFSOCK
+                       node with mode 0777 masked by umask.
+                       Existing names give EADDRINUSE, missing
+                       parents ENOENT, a non-directory ENOTDIR
+                       and a read-only mount EROFS. Directory
+                       entries report DT_SOCK. Ordinary opens
+                       give ENXIO. Rename preserves the binding,
+                       unlink leaves existing connections intact
+                       and close leaves a stale node until unlink.
+                       The binding keeps the mount busy through
+                       last close. At most UNIX_NAMES_MAX (64)
+                       bindings, ENOMEM beyond.
     listen       50    the socket looked up (EBADF, ENOTSOCK), then
-                       the family. AF_UNIX (n2f.2): a socket with
+                       the family. AF_UNIX (n2f.3): a socket with
                        no name, or connected, EINVAL; a datagram
                        socket EOPNOTSUPP; else 0, and again to
                        change the backlog. backlog + 1
@@ -1696,7 +1696,7 @@ bodies):
     accept4      288   (SOCK_NONBLOCK and SOCK_CLOEXEC, which are
                        the new descriptor's; any other EINVAL), a
                        socket (ENOTSOCK), a descriptor reserved
-                       (EMFILE), then the family. AF_UNIX (n2f.2):
+                       (EMFILE), then the family. AF_UNIX (n2f.3):
                        a socket that does not listen EINVAL; the
                        connection that waited longest, or, with
                        none, EAGAIN on a non-blocking listener and
@@ -1720,9 +1720,10 @@ bodies):
                        read (EFAULT; negative EINVAL), the name cut
                        to it copied out and its whole length written
                        back, as Linux. AF_INET: 16 bytes, 0.0.0.0:0
-                       for an unbound socket. AF_UNIX (n2f.2): a
+                       for an unbound socket. AF_UNIX (n2f.3): a
                        struct sockaddr_un's first bytes, the
-                       family and the name with its NUL; two bytes
+                       family and original bound name (including
+                       a path's terminating NUL), two bytes
                        for a socket with no name (a pair's, a
                        client's); getsockopt's SO_ACCEPTCONN says
                        whether the socket listens and SO_PEERCRED
