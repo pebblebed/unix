@@ -5,8 +5,8 @@
  * the C's. Every address, size and index these are given is the
  * emitted code's, proved inside its range:
  *
- *   exec_stack_frame    make page `page` of the stack in the load's
- *                       space, writable, and keep its frame as the
+ *   exec_stack_frame    skip pages below the initial layout. Make
+ *                       each other page writable and keep it as the
  *                       stack's i-th; 0 if it cannot be had. Called
  *                       with i below EXEC_STACK_PAGES and the page
  *                       that index names (frame_site).
@@ -39,14 +39,17 @@ struct stack_build {
     struct load *L;
     struct frame *frames[EXEC_STACK_PAGES];
     uint64_t noted[2 * EXEC_ARGV_MAX];
+    uint64_t lowest;  /* first byte of the initial vectors */
     uint64_t rsp;
 };
 
+#define EXEC_STACK_BASE (USER_STACK_TOP - EXEC_STACK_PAGES * PAGE_SIZE)
 #define EXEC_AUXV_PAIRS        7
 #define EXEC_AUXV_BYTES        (EXEC_AUXV_PAIRS * 16)
 #define EXEC_STACK_FIXED_WORDS (3 + 2 * EXEC_AUXV_PAIRS)   /* argc, two terminators, the pairs */
 
 /* The model's numbers are the C's. */
+_Static_assert(EXEC_STACK_BASE >= USER_STACK_BASE, "layout fits stack VMA");
 _Static_assert(USER_STACK_TOP == 140737488351232 && EXEC_STACK_BASE == 140737488285696,
                "exec_stack.lean: the stack's range");
 _Static_assert(EXEC_STACK_PAGES == 16 && EXEC_ARGV_MAX == 32 && EXEC_STR_MAX == 256,

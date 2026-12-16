@@ -93,10 +93,10 @@ uint64_t exec_elf_load(struct load *L, struct elf64_ehdr *eh, struct elf64_phdr 
                                                 if (pmsz < pfsz) {
                                                     r = ERR(EINVAL);
                                                 } else {
-                                                    if (EXEC_STACK_BASE < pva || pva == EXEC_STACK_BASE) {
+                                                    if (USER_MMAP_TOP < pva || pva == USER_MMAP_TOP) {
                                                         r = ERR(EINVAL);
                                                     } else {
-                                                        if (EXEC_STACK_BASE - pva < pmsz) {
+                                                        if (USER_MMAP_TOP - pva < pmsz) {
                                                             r = ERR(EINVAL);
                                                         } else {
                                                             if (pva < EXEC_MIN_ADDR) {

@@ -782,8 +782,13 @@ bodies):
                        A file page starting at or beyond EOF gives
                        SIGBUS on access, including instruction
                        fetch. Partial EOF pages end in zeros.
-                       The stack stays fixed. The virtual address
-                       range and USER_VMA_MAX bound placement.
+                       Exec reserves an 8 MiB private stack and
+                       maps only the initial arguments, environment
+                       and auxiliary data. Deeper pages read as
+                       zero and take frames on write. The guard
+                       page below the stack faults with SIGSEGV.
+                       The virtual address range and
+                       USER_VMA_MAX bound placement.
                        ENOMEM during construction leaves the old
                        image intact. Faults need memory for only
                        the touched pages and tables. FUSE mappings
@@ -966,7 +971,7 @@ bodies):
     exit_group   231
     set_robust_list 273  accepted and kept nowhere (no futexes)
     prlimit64    302   pid 0 or the caller's; RLIMIT_STACK is the
-                       exec stack, RLIMIT_NOFILE the descriptor
+                       8 MiB exec stack, RLIMIT_NOFILE the descriptor
                        table's size (FD_MAX, 1024), soft and hard
                        alike (the differential test compares the
                        soft limit), the rest

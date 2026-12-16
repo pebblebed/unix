@@ -5,8 +5,8 @@
  * The emitted exec_elf_load checks hostile headers and requests
  * private intervals in header order. Only the initial stack has
  * PTEs before publication. File contents (including a clipped tail)
- * and anonymous bss arrive through proc_fault. The stack occupies
- * EXEC_STACK_PAGES pages below USER_STACK_TOP,
+ * and anonymous bss arrive through proc_fault. The stack grows
+ * on demand below the initial layout at USER_STACK_TOP,
  * with argc, argv, envp and the auxiliary vector laid out as the SysV
  * ABI has them and the strings above. Everything is built in a fresh
  * space; only when it is complete does the thread take it: the
@@ -312,7 +312,7 @@ static uint64_t elf_load(struct load *L, char *scratch)
 static void stack_write(struct stack_build *sb, uintptr_t va, const void *src, uint64_t len)
 {
     while (len > 0) {
-        if (va < EXEC_STACK_BASE || va >= USER_STACK_TOP)
+        if (va < EXEC_STACK_BASE || va < sb->lowest || va >= USER_STACK_TOP)
             panic("exec: a stack write at %lx", (unsigned long)va);
         uint64_t idx = (va - EXEC_STACK_BASE) >> PAGE_SHIFT;
         uint64_t off = va & (PAGE_SIZE - 1);
@@ -328,6 +328,8 @@ static void stack_write(struct stack_build *sb, uintptr_t va, const void *src, u
 
 uint64_t exec_stack_frame(struct stack_build *sb, uint64_t i, uint64_t page)
 {
+    if (page + PAGE_SIZE <= sb->lowest)
+        return 1;
     struct space *s = sb->L->mm->space;
     if (!space_reserve(s, page, 1))
         return 0;
@@ -413,7 +415,14 @@ void exec_stack_done(struct stack_build *sb, uint64_t sp)
 
 static uint64_t build_stack(struct load *L, struct exec_buf *b, uint64_t argc, uint64_t envc, uint64_t *rsp)
 {
-    struct stack_build sb = { .L = L };
+    /* The pack counts terminators. The emitted layout rounds the
+     * strings plus AT_RANDOM and the vector block separately to
+     * 16 bytes. Include the trusted extension before mapping pages. */
+    uint64_t strings = (b->used + 16 + 15) & ~15ull;
+    uint64_t vectors = ((argc + envc + EXEC_STACK_FIXED_WORDS) * 8 + 15) & ~15ull;
+    struct stack_build sb = {
+        .L = L, .lowest = USER_STACK_TOP - strings - vectors - VECTOR_SHIFT
+    };
     uint64_t r = exec_stack_build(&sb, b, argc, envc);
     if (r == 0)
         *rsp = sb.rsp;
@@ -463,7 +472,7 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
         proc_fault_exit(SIGSEGV);
     }
     struct vma stack = {
-        .va = EXEC_STACK_BASE, .end = USER_STACK_TOP, .prot = PROT_READ | PROT_WRITE,
+        .va = USER_STACK_BASE, .end = USER_STACK_TOP, .prot = PROT_READ | PROT_WRITE,
         .flags = MAP_PRIVATE | MAP_ANONYMOUS | VMA_STACK | VMA_MAYWRITE
     };
     uint64_t rsp = 0;

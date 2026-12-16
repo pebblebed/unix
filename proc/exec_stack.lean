@@ -10,7 +10,7 @@ import model.Tactics
 The initial stack of a new image (proc/INVARIANTS.md, "An image is
 hostile"): `exec_stack_build`, written in the shared language of
 model/Lang.lean, proved against model/Sem.lean, and printed to
-exec_stack.c by exec_stack_gen.lean. It makes the stack's pages,
+exec_stack.c by exec_stack_gen.lean. It visits the layout pages,
 copies the argument and environment strings to the top of the stack,
 and lays the vectors out below them as the SysV x86-64 ABI has them:
 argc, argv and its terminator, envp and its terminator, the auxiliary
@@ -31,7 +31,7 @@ buffer. In every reachable state:
 * `arg_slot`, `env_slot`: a string is read from, and its address
   kept in, a slot below the arrays' sizes: arguments in the first
   EXEC_ARGV_MAX slots, the environment in the next.
-* `frame_site`: the pages made are the stack's EXEC_STACK_PAGES.
+* `frame_site`: the calls cover the EXEC_STACK_PAGES window.
 * `done_rsp`: rsp is 16-byte aligned and inside the stack.
 
 So a stack always fits: the strings take at most 2 * EXEC_ARGV_MAX *
@@ -92,7 +92,7 @@ def seqs : List Stmt → Stmt
 
 def next8 : Stmt := .assign "at" (.add (.var "at") (.lit 8))
 
-/-- The stack's pages, each made and kept for the writes. -/
+/-- Visit the layout window. The primitive skips unused pages. -/
 def frames : Stmt :=
   seqs [
     .assign "i" (.lit 0),
@@ -423,7 +423,7 @@ macro "at_site " hc:ident hs:ident : tactic =>
                  or_false, false_or, or_true, true_or] at $hc:ident
       omega))
 
-/-- A page of the stack: one of its EXEC_STACK_PAGES, inside it. -/
+/-- A page inside the initial EXEC_STACK_PAGES window. -/
 theorem frame_site (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     (hs : (s.cpu c).pc = 11) :
     (s.cpu c).l "i" < 16 ∧ (s.cpu c).l "page" = 140737488285696 + (s.cpu c).l "i" * 4096 ∧

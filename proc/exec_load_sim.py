@@ -4,7 +4,7 @@
 # program is read from proc/exec_load.lean's progL literal and run by
 # model/Sem.lean's semantics for one CPU; every value the image
 # supplies (a header field, a program header's) is drawn hostile:
-# boundaries of the file, of a page, of the stack's base, of 2^64.
+# boundaries of the file, of a page, of the stack guard, of 2^64.
 #
 # Checked at every instruction: no sum or product reaches 2^64, no
 # difference goes below zero, every local is a uint64_t. Checked at
@@ -23,7 +23,7 @@ import os, re, random, sys
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'exec_load.lean')
 W = 2 ** 64
 PAGE = 4096
-SB = 140737488285696            # EXEC_STACK_BASE
+SB = 140737479958528            # USER_MMAP_TOP
 TOP = 140737488355328           # USER_TOP
 MIN = 65536                     # EXEC_MIN_ADDR
 
@@ -103,7 +103,7 @@ def site(pc, l):
     def a_page(x):
         need(x % PAGE == 0, 'not a page', pc, l)
         need(MIN <= x, 'a page below EXEC_MIN_ADDR', pc, l)
-        need(x + PAGE <= SB, 'a page at or above the stack', pc, l)
+        need(x + PAGE <= SB, 'a page at or above the stack guard', pc, l)
         need(p0 <= x < g('pva') + g('pmsz'), 'a page outside the segment', pc, l)
         need(g('prot') <= 2 and g('prot') == g('pw') + 2 * g('px'), 'not the segment\'s permission', pc, l)
     if pc == 8:

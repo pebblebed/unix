@@ -67,7 +67,6 @@ struct load {
 #define ELF_PHNUM_MAX   73                           /* program headers read: a page holds them, Linux's bound */
 #define ELF_EHDR_SIZE   64
 #define ELF_PHDR_SIZE   56
-#define EXEC_STACK_BASE (USER_STACK_TOP - EXEC_STACK_PAGES * PAGE_SIZE)
 #define EXEC_MIN_ADDR   UINT64_C(65536)              /* no segment below it: Linux's mmap_min_addr */
 #define EXEC_OFF_MAX    (UINT64_C(1) << 63)          /* file offsets are below it: Linux's loff_t is signed */
 
@@ -78,8 +77,8 @@ _Static_assert(sizeof(struct elf64_ehdr) == ELF_EHDR_SIZE, "exec_load.lean: the 
 _Static_assert(sizeof(struct elf64_phdr) == ELF_PHDR_SIZE, "exec_load.lean: a program header's size");
 _Static_assert(PAGE_SIZE == 4096, "exec_load.lean: PAGE_SIZE");
 _Static_assert(USER_TOP == 140737488355328, "exec_load.lean: USER_TOP");
-_Static_assert(EXEC_STACK_BASE == 140737488285696, "exec_load.lean: EXEC_STACK_BASE");
-_Static_assert(EXEC_STACK_BASE % PAGE_SIZE == 0 && EXEC_STACK_BASE < USER_TOP, "exec_load.lean: the stack's base");
+_Static_assert(USER_MMAP_TOP == 140737479958528, "exec_load.lean: USER_MMAP_TOP");
+_Static_assert(USER_MMAP_TOP % PAGE_SIZE == 0 && USER_MMAP_TOP < USER_TOP, "exec_load.lean: stack guard");
 _Static_assert(PT_LOAD == 1 && SPACE_PROT_R == 0 && SPACE_PROT_W == 1 && SPACE_PROT_X == 2,
                "exec_load.lean: PT_LOAD and the permissions");
 _Static_assert(ERR(ENOEXEC) == 18446744073709551608u && ERR(ENOMEM) == 18446744073709551604u &&

@@ -122,11 +122,10 @@ uint64_t sys_prlimit64(uint64_t pid, uint64_t resource, bool has_new, bool has_o
         return ERR(EINVAL);
     uint64_t lim[2] = { RLIM_INFINITY, RLIM_INFINITY };
     if (resource == RLIMIT_STACK)
-        lim[0] = lim[1] = (uint64_t)EXEC_STACK_PAGES * PAGE_SIZE;
+        lim[0] = lim[1] = USER_STACK_SIZE;
     else if (resource == RLIMIT_NOFILE)
         lim[0] = lim[1] = FD_MAX;                    /* the table's size, by name (files/fd.h) */
-    (void)has_new;                                   /* a new limit is accepted and not kept: nothing
-                                                        enforces one yet (syscall/ABI.md) */
+    (void)has_new;                                   /* accept updates without changing the fixed limits */
     if (has_old)
         memcpy(scratch(), lim, sizeof lim);
     return 0;

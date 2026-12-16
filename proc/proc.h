@@ -39,12 +39,14 @@ struct trap_frame;
 struct tty;
 
 /* The user half beyond the image (proc/exec.c, proc/sys.c): a guard
- * page at the top, the stack of EXEC_STACK_PAGES below it, another
+ * page at the top, the USER_STACK_SIZE reservation below it, another
  * guard, then the mmap area growing down from USER_MMAP_TOP; the heap
  * starts at the page above the image. */
 #define USER_STACK_TOP   (USER_TOP - PAGE_SIZE)
-#define EXEC_STACK_PAGES 16
-#define USER_MMAP_TOP    (USER_STACK_TOP - EXEC_STACK_PAGES * PAGE_SIZE - PAGE_SIZE)
+#define USER_STACK_SIZE  (8ull << 20)
+#define USER_STACK_BASE  (USER_STACK_TOP - USER_STACK_SIZE)
+#define USER_MMAP_TOP    (USER_STACK_BASE - PAGE_SIZE)
+#define EXEC_STACK_PAGES 16  /* window for the proved initial layout */
 
 /* The one lock over every group's fields but the wait channels
  * (class proc, concurrency/LOCKORDER). */

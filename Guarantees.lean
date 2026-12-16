@@ -353,7 +353,7 @@ theorem exec_segment_interval (n : Nat) {s : Sys n}
     l "page" ≤ l "split" ∧ l "split" ≤ l "stop" ∧ l "page" < l "stop" ∧
     l "pva" + l "pmsz" ≤ l "stop" ∧
     l "stop" < l "pva" + l "pmsz" + 4096 ∧
-    l "stop" ≤ 140737488285696 ∧
+    l "stop" ≤ 140737479958528 ∧
     (l "pfsz" = 0 ↔ l "split" = l "page") ∧
     (0 < l "pfsz" → l "pva" + l "pfsz" ≤ l "split" ∧
       l "split" < l "pva" + l "pfsz" + 4096) ∧
@@ -385,8 +385,8 @@ theorem exec_set_result (n : Nat) {s : Sys n}
     (h : Reach prog (init n) s) (c : Fin n)
     (hs : (s.cpu c).pc = 129) :
     (s.cpu c).l "entry" < 140737488355328 ∧
-    (s.cpu c).l "end" ≤ 140737488285696 ∧
-    (s.cpu c).l "phdr" < 140737488285696 ∧
+    (s.cpu c).l "end" ≤ 140737479958528 ∧
+    (s.cpu c).l "phdr" < 140737479958528 ∧
     1 ≤ (s.cpu c).l "phnum" ∧ (s.cpu c).l "phnum" ≤ 73 :=
   Proc.ExecLoad.set_result n h c hs
 

@@ -19,6 +19,12 @@
  * takes the stretch again while units_born says a unit was, at most
  * FRAME_TRIES times, and fails if no stretch was free of one.
  *
+ * A stretch that itself forks or makes threads must wait out the
+ * reaper (REAP_TICKS, 200 ms) before a retry. Exited threads return
+ * to the thread cache only when the reaper runs, so back-to-back
+ * retries that finish within one reap period can find the cache
+ * empty and birth a new unit on every attempt.
+ *
  * Two more things move a word and are no leak (measured on
  * 2026-12-15 over 6,000 rounds of t_chroot's 64 FIFO opens: the free
  * frames never ended lower, and no owner but these moved):
