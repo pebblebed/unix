@@ -31,7 +31,8 @@ Directories have mode 0555. The root lists cpuinfo, meminfo, self
 and numeric process directories through reaping. If the covered
 initramfs directory supplies a regular mounts file, proc also
 exports that static table for df. self links to the
-caller's decimal pid. Each process offers exe, fd, maps and status.
+caller's decimal pid. Each process offers cmdline, exe, fd,
+maps, stat and status.
 The fd directory lists descriptor numbers. self and exe have mode
 0777 and descriptor links 0700. Links use ordinary path resolution.
 A named executable or descriptor can be opened again by path.
@@ -44,10 +45,19 @@ Text files have mode 0444 and stat size zero. Each open snapshots
 its text or directory listing. Reopen to refresh it. Reads, preads
 and seeks use byte offsets for text. cpuinfo lists online CPUs.
 meminfo reports total and free frames in kB and uses free memory
-as available. maps lists VMAs in address order. Eager image ranges
-use the executable path with offset zero, since the loader keeps
-no segment offsets. status reports the executable basename, group
-state (running, stopped or zombie), ids and live thread count.
+as available. maps lists VMAs in address order with the offset and
+current path of each backing vnode, including the ELF interpreter.
+Anonymous regions have no path, with labels for heap and stack.
+
+stat has 52 fields. The parenthesized comm is the first 15 bytes of
+the executable basename, or unknown without a name. cmdline returns
+this comm with a trailing NUL because argv is not retained. A zombie
+has an empty cmdline. status and stat report running if any thread
+is runnable or running, sleeping otherwise, with stopped and zombie
+states taking precedence. stat reports parent, group, session, tty,
+live thread count, mapped bytes and resident pages excluding the
+shared zero frame. Untracked counters and times read as zero.
+status includes the name, ids, state and thread count.
 The kernel has only root credentials. During exec's mm exchange a
 lookup of exe or open of maps may return ENOENT.
 
@@ -860,6 +870,10 @@ bodies):
                        any other who EINVAL before the pointer is
                        looked at, then EFAULT, in Linux's order.
                        times (100) is ENOSYS
+    sysinfo       99   112 bytes on x86-64. Boot seconds rounded up,
+                       total and free RAM in bytes, live threads,
+                       mem_unit 1. Other fields zero. A bad
+                       destination gives EFAULT.
     getuid       102   0: there is one user
     getgid       104   0
     geteuid      107   0

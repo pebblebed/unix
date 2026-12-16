@@ -2712,7 +2712,13 @@ establishes is taken as an axiom by everything that runs after it.
     replacing_mm is clear: proc/proc.c brackets exec's swap). No
     lock is held across vfs_path_of; tmp_name's walk takes the
     tmpfs's name lock alone; no node holds a process, a table or an
-    mm past the call that made it.
+    mm past the call that made it. For stat and status it samples
+    thread states atomically under proc_lock. A pinned mm supplies
+    the name for cmdline, stat and status and the VMA walk for stat
+    and maps. Each copied VMA pins its own backing for the reverse
+    walk. sys_sysinfo (PEB-1222) fills 112 scratch bytes from boot
+    time, frame counts in bytes and the live thread count under
+    proc_lock. The emitted dispatcher checks and copies the result.
   files/flock.c and files/flock.h, advisory locks (PEB-1212;
     files/INVARIANTS.md, "Advisory file locks"; syscall/ABI.md):
     flock(2) and fcntl's three record requests. Trusted whole:

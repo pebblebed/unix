@@ -13,6 +13,7 @@ int shared_answer(void)
 #include <string.h>
 #include <sys/auxv.h>
 #include <sys/ioctl.h>
+#include <sys/mount.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -44,6 +45,15 @@ int main(int argc, char **argv)
     if (!base || (base & 4095) || memcmp((void *)base, ELFMAG, SELFMAG) ||
         shared_answer() != 42)
         return 3;
+    char maps[4096];
+    int fd = open("/proc/self/maps", O_RDONLY);
+    ssize_t n = read(fd, maps, sizeof maps - 1);
+    close(fd);
+    if (n <= 0)
+        return 5;
+    maps[n] = 0;
+    if (!strstr(maps, argv[1]) || !strstr(maps, "/lib/ld-musl-x86_64.so.1"))
+        return 6;
 #else
     if (base || eh->e_type != ET_DYN)
         return 4;
@@ -134,6 +144,8 @@ int main(void)
     struct utsname u;
     uname(&u);
     int punix = !strcmp(u.sysname, "Punix");
+    if (!punix)
+        mount("proc", "/proc", "proc", MS_RDONLY, NULL);
     setbuf(stdout, NULL);
     printf("t: static pie %d\n", run("/bin/staticpie"));
     printf("t: dynamic pie %d\n", run("/bin/dynpie"));

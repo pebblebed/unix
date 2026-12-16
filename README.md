@@ -2500,9 +2500,9 @@ Map of the source tree:
                          mount lock; trusted
       procfs.c           the filesystem type "proc", read-only, on
                          /proc at boot (procfs.h: its magic): self,
-                         a process's exe, fd, maps and status,
-                         cpuinfo and meminfo, each open a snapshot;
-                         trusted
+                         a process's cmdline, exe, fd, maps, stat
+                         and status, cpuinfo, meminfo and sysinfo(2),
+                         each open a snapshot; trusted
       tmpfs.h            the tmpfs's structures and the three emitted
                          files' functions, with their contracts
       tmpfs_prims.h      the primitives the two emitted files call

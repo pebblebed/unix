@@ -76,6 +76,7 @@
 #define SYS_wait4           61
 #define SYS_kill            62
 #define SYS_getrusage       98
+#define SYS_sysinfo         99
 #define SYS_uname           63
 #define SYS_getuid          102
 #define SYS_getgid          104
@@ -287,6 +288,7 @@
  * the kernel's sigset_t, struct kernel_sigaction, struct rlimit64. */
 #define UTS_FIELD     65
 #define UTS_LEN       (6 * UTS_FIELD)
+#define SYSINFO_LEN   112
 #define TIMESPEC_LEN  16
 #define UTIMENS_LEN   32                  /* utimensat's two timespecs, atime then mtime */
 #define SIGSET_LEN    8

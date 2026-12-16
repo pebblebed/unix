@@ -15,12 +15,17 @@
 #include "arch/x86_64/hal/cpu_prims.h"
 #include "arch/x86_64/hal/smp.h"
 #include "memory_management/slab_alloc/slab.h"
+#include "devices/tty/tty.h"
+#include "syscall/dispatch_prims.h"
+#include "syscall/ucopy_prims.h"
+#include "vm/space.h"
 #include "lib/string.h"
 
-enum kind { ROOT, SELF, CPUINFO, MEMINFO, MOUNTS, PID, EXE, MAPS, STATUS, FD, LINK };
+enum kind { ROOT, SELF, CPUINFO, MEMINFO, MOUNTS, PID, EXE, MAPS, STATUS, STAT, CMDLINE, FD, LINK };
 static const char *const names[] = {
     [SELF] = "self", [CPUINFO] = "cpuinfo", [MEMINFO] = "meminfo",
-    [MOUNTS] = "mounts", [EXE] = "exe", [MAPS] = "maps", [STATUS] = "status", [FD] = "fd",
+    [MOUNTS] = "mounts", [EXE] = "exe", [MAPS] = "maps", [STATUS] = "status",
+    [STAT] = "stat", [CMDLINE] = "cmdline", [FD] = "fd",
 };
 
 struct node {
@@ -451,7 +456,76 @@ static void meminfo(struct snapshot *s)
     emit(s, " kB\n");
 }
 
-static uint64_t status(struct snapshot *s, uint64_t pid)
+/* Linux 6.12 x86-64 UAPI. Name both alignment gaps so every byte
+ * copied to scratch is initialized. */
+struct linux_sysinfo {
+    int64_t uptime;
+    uint64_t loads[3], totalram, freeram, sharedram, bufferram, totalswap, freeswap;
+    uint16_t procs, pad;
+    uint32_t align;
+    uint64_t totalhigh, freehigh;
+    uint32_t mem_unit, tail;
+};
+
+_Static_assert(sizeof(struct linux_sysinfo) == SYSINFO_LEN && SYSINFO_LEN <= SCRATCH_LEN &&
+               offsetof(struct linux_sysinfo, totalram) == 32 &&
+               offsetof(struct linux_sysinfo, freeram) == 40 &&
+               offsetof(struct linux_sysinfo, procs) == 80 &&
+               offsetof(struct linux_sysinfo, totalhigh) == 88 &&
+               offsetof(struct linux_sysinfo, mem_unit) == 104, "sysinfo ABI");
+
+uint64_t sys_sysinfo(void)
+{
+    uint64_t ns = clock_ns(CLOCK_BOOTTIME);
+    struct linux_sysinfo info = {
+        .uptime = ns / 1000000000 + (ns % 1000000000 != 0),
+        .totalram = (uint64_t)frame_count * PAGE_SIZE,
+        .freeram = (uint64_t)__atomic_load_n(&frame_nfree, __ATOMIC_RELAXED) * PAGE_SIZE,
+        .mem_unit = 1,
+    };
+    adaptive_acquire(&proc_lock);
+    for (struct proc *p = all_procs; p; p = p->next_all)
+        if (p->state == PROC_LIVE) {
+            uint64_t n = p->nthreads;
+            uint64_t room = UINT16_MAX - info.procs;
+            info.procs += (uint16_t)(n < room ? n : room);
+        }
+    adaptive_release(&proc_lock);
+    memcpy(ucopy_scratch(), &info, sizeof info);
+    return 0;
+}
+
+/* Sample scheduler states while membership is stable. */
+static const char *process_state(struct proc *p)
+{
+    if (p->state == PROC_ZOMBIE)
+        return "Z (zombie)";
+    if (p->stopped)
+        return "T (stopped)";
+    for (struct thread *t = p->threads; t; t = t->group_next)
+        if (__atomic_load_n(&t->state, __ATOMIC_RELAXED) != THREAD_BLOCKED)
+            return "R (running)";
+    return "S (sleeping)";
+}
+
+static void memory_usage(struct mm *m, uint64_t *bytes, uint64_t *rss)
+{
+    adaptive_acquire(&m->lock);
+    for (struct vma *v = m->head; v; v = v->next) {
+        *bytes += v->end - v->va;
+        uintptr_t a = v->va;
+        while ((a = space_next_mapped(m->space, a, v->end)) < v->end) {
+            uint64_t prot;
+            struct frame *f = space_lookup(m->space, a, &prot);
+            if (f && f != space_zero_frame_made())
+                (*rss)++;
+            a += PAGE_SIZE;
+        }
+    }
+    adaptive_release(&m->lock);
+}
+
+static uint64_t process_info(struct snapshot *s, uint64_t pid, enum kind kind)
 {
     adaptive_acquire(&proc_lock);
     struct proc *p = proc_table_find(pid);
@@ -461,11 +535,14 @@ static uint64_t status(struct snapshot *s, uint64_t pid)
     }
     uint64_t parent = p->parent ? p->parent->pid : 0;
     uint64_t threads = p->nthreads;
-    const char *state = p->state == PROC_ZOMBIE ? "Z (zombie)" :
-                        p->stopped ? "T (stopped)" : "R (running)";
+    const char *state = process_state(p);
+    uint64_t pgid = p->pgid, sid = p->sid;
+    bool tty = p->ctty != NULL;
+    uint64_t fg = tty ? p->ctty->pgrp : 0;
     struct mm *m = pin_mm(p);
     adaptive_release(&proc_lock);
 
+    uint64_t bytes = 0, rss = 0;
     char path[PATH_MAX_KERNEL];
     const char *name = "unknown";
     if (m) {
@@ -475,10 +552,46 @@ static uint64_t status(struct snapshot *s, uint64_t pid)
                 if (*c == '/')
                     name = c + 1;
         }
+        if (kind == STAT)
+            memory_usage(m, &bytes, &rss);
         mm_put(m);
     }
+    size_t len = strlen(name);
+    if (len > 15)
+        len = 15;
+    if (kind == CMDLINE) {
+        /* No saved argv. Return one NUL-terminated comm. */
+        if (*state != 'Z') {
+            append(s, name, len);
+            append(s, "", 1);
+        }
+        return 0;
+    }
+    if (kind == STAT) {
+        /* Index by Linux field number. Untracked counters are zero. */
+        uint64_t fields[53] = {
+            [4] = parent, [5] = pgid, [6] = sid,
+            [7] = tty ? (5 << 8) | 1 : 0, [8] = fg,
+            [18] = 20, [20] = threads, [23] = bytes, [24] = rss,
+            [25] = UINT64_MAX, [38] = SIGCHLD,
+        };
+        decimal(s, pid);
+        emit(s, " (");
+        append(s, name, len);
+        emit(s, ") ");
+        append(s, state, 1);
+        for (unsigned i = 4; i <= 52; i++) {
+            emit(s, " ");
+            if (i == 8 && !fg)
+                emit(s, "-1");
+            else
+                decimal(s, fields[i]);
+        }
+        emit(s, "\n");
+        return 0;
+    }
     emit(s, "Name:\t");
-    for (unsigned i = 0; i < 15 && name[i]; i++) {
+    for (unsigned i = 0; i < len; i++) {
         if (name[i] == '\n')
             emit(s, "\\n");
         else
@@ -498,9 +611,9 @@ static uint64_t status(struct snapshot *s, uint64_t pid)
     return 0;
 }
 
-static void mapping(struct snapshot *s, const struct vma *v, struct vnode *exe)
+static void mapping(struct snapshot *s, const struct vma *v)
 {
-    struct vnode *file = v->flags & VMA_IMAGE ? exe : v->vn;
+    struct vnode *file = v->vn;
     uint64_t dev = file && file->mnt ? file->mnt->dev : 0;
     hex(s, v->va, 8);
     emit(s, "-");
@@ -557,7 +670,7 @@ static uint64_t maps(struct snapshot *s, uint64_t pid)
     }
     adaptive_release(&m->lock);
     for (struct vma *v = head; v && !r && !s->failed; v = v->next)
-        mapping(s, v, m->exe);
+        mapping(s, v);
     vma_drain(head);
     mm_put(m);
     return r;
@@ -565,13 +678,31 @@ static uint64_t maps(struct snapshot *s, uint64_t pid)
 
 static uint64_t directory(struct snapshot *s, struct node *d)
 {
-    adaptive_acquire(&proc_lock);
     if (d->kind == ROOT) {
-        for (struct proc *p = all_procs; p; p = p->next_all)
-            append(s, &p->pid, sizeof p->pid);
-        adaptive_release(&proc_lock);
-        return 0;
+        /* Grow outside proc_lock and retry the snapshot if needed. */
+        _Static_assert(PIECE % sizeof(uint64_t) == 0, "whole pids");
+        for (;;) {
+            struct piece *b = kmalloc(sizeof *b);
+            if (!b)
+                return ERR(ENOMEM);
+            b->next = s->head;
+            s->head = b;
+            s->len = 0;
+            adaptive_acquire(&proc_lock);
+            struct proc *p = all_procs;
+            for (; p && b; p = p->next_all) {
+                memcpy(b->data + s->len % PIECE, &p->pid, sizeof p->pid);
+                s->len += sizeof p->pid;
+                if (!(s->len % PIECE))
+                    b = b->next;
+            }
+            bool complete = !p;
+            adaptive_release(&proc_lock);
+            if (complete)
+                return 0;
+        }
     }
+    adaptive_acquire(&proc_lock);
     struct proc *p = proc_table_find(d->pid);
     if (!p) {
         adaptive_release(&proc_lock);
@@ -609,7 +740,7 @@ static uint64_t open_file(struct file *f)
         append(s, table->data, table->v.size);
         break;
     }
-    case STATUS: r = status(s, n->pid); break;
+    case STAT: case CMDLINE: case STATUS: r = process_info(s, n->pid, n->kind); break;
     case MAPS: r = maps(s, n->pid); break;
     default: r = directory(s, n); break;
     }

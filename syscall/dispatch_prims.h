@@ -329,6 +329,9 @@ uint64_t sys_nanosleep(void);
 uint64_t sys_uname(void);
 uint64_t sys_arch_prctl_get_fs(void);
 
+/* files/procfs.c fills SYSINFO_LEN bytes of scratch. */
+uint64_t sys_sysinfo(void);
+
 /* Signals (proc/signal.c). sigaltstack over the scratch area. For
  * rt_sigreturn: the user address of the frame's ucontext (the stack
  * pointer at the call), which the dispatcher checks before

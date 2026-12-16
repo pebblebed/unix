@@ -1656,6 +1656,15 @@ All reverse walks and final puts run outside these locks. A tmpfs
 file has no parent pointer, so a search under the name lock finds
 one current name below the mount's path.
 
+stat, status and cmdline snapshot group fields under proc_lock.
+Thread state is sampled atomically while membership is stable.
+The mm pin lets stat count mapped bytes and resident pages under
+the mm lock. maps resolves each copied VMA's own vnode after
+unlocking. The root listing retries with more storage allocated
+outside proc_lock. sys_sysinfo counts live threads under that
+lock and samples the free frame counter atomically. It initializes
+all 112 bytes of the scratch result before dispatch copies it out.
+
 The snapshot belongs to the open file. Its last put frees every
 piece, including on a failed open or descriptor install. Reads,
 preads and getdents take no process, descriptor or mm lock. They
