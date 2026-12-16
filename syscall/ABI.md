@@ -376,6 +376,9 @@ bodies):
                        uses effective IDs (also root). With
                        AT_EMPTY_PATH, "" names dirfd's file
                        (including O_PATH) or the cwd for AT_FDCWD.
+                       A descriptor with no vnode (a pipe, a
+                       socket, an epoll) gives ENOTDIR there,
+                       where Linux checks its inode (PEB-1241).
                        Other flag or mode bits give EINVAL before
                        the pathname is read. A null pointer gives
                        EFAULT even with AT_EMPTY_PATH.
