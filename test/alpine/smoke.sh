@@ -187,11 +187,7 @@ int main(void)
     puts("Hello from Alpine");
 }
 EOF
-    # Linked by hand since before PEB-1225, when the normal collect2
-    # invocation exceeded the exec argument limits.
-    gcc -c hello.c -o hello.o
-    ld -dynamic-linker /lib/ld-musl-x86_64.so.1 -o hello \
-        /usr/lib/crt1.o /usr/lib/crti.o hello.o -lc /usr/lib/crtn.o
+    gcc hello.c -o hello
     readelf -l hello |
         busybox grep -F 'Requesting program interpreter: /lib/ld-musl-x86_64.so.1'
     ./hello | busybox grep -x 'Hello from Alpine'
