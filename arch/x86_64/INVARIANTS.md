@@ -2496,7 +2496,10 @@ establishes is taken as an axiom by everything that runs after it.
     address. No lock is taken in the file. The socket file's read
     stages one RECV's bytes (at most NS_STAGE, 2048) in the calling
     thread's exec buffer's pack, valid for the call that took them
-    (thread.stage_serial), as /dev/fuse's read stages a request; a
+    (thread.stage_serial). With staged_read set, sk_read_op must
+    serve every continuation from that reply alone. It advances
+    off by at most len - off and returns zero at exhaustion, even
+    across iovecs. sk_poll_op reads no thread stage. A stream
     write's SEND is built in one slab object of FUSE_ARG_MAX bytes,
     freed before the call returns. sys_connect reads SOCKADDR_IN_LEN
     bytes of the scratch area, which the dispatcher's site filled
@@ -3266,11 +3269,12 @@ establishes is taken as an axiom by everything that runs after it.
     k (a panic above it, which lets rw.lean draw `got` below k + 1),
     answering end 1 (every file's piece is one chunk, consumed by its
     read; off must be 0, a panic otherwise) and fin when the count is
-    short of k; past the call's first byte (first 0) a file with a
-    poll operation, but a record file (FILE_RECORD, whose read resumes
-    the record it began), is read only when poll answers readable, hung
-    up or in error, and otherwise the peek answers 0 with fin, so a
-    read waits only for its first byte. The poll and the read are not one
+    short of k. Past the first byte (first 0), read_ready lets
+    FILE_RECORD and staged_read files finish the current record
+    or reply without polling. All others with a poll operation
+    need readable, hung up or in error to continue. Otherwise
+    the peek answers 0 with fin, so a read waits only for its
+    first byte. The poll and the read are not one
     step: another reader of the same file between them can still make
     the read wait, as before (a pipe's call mutex closes it for a
     pipe, whose peek answers itself). file_read_commit(f, n) takes

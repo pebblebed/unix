@@ -3517,7 +3517,16 @@ Implementations:
     of the readiness word (`word_owed`, `owe_paid`, sock_wake): the
     hypothesis epoll_wake.lean makes of a file, with the daemon as
     the source of the change. What is not said anywhere: that the
-    daemon notifies. Datagram sockets (n2c, the wire's 1.1) are
+    daemon notifies.
+    A TCP read stages one RECV reply per system call. Its first
+    chunk may wait. Later chunks and iovecs drain the same reply,
+    even after the daemon clears POLLIN. An exhausted stage ends
+    the call. Only a new call can ask for more. MSG_PEEK follows
+    the same offsets and leaves the bytes queued at the daemon.
+    A copy fault stops the call with the stream's copied prefix,
+    or EFAULT if empty. A consuming RECV has already taken the
+    whole reply, so its uncopied suffix is lost on a fault.
+    Datagram sockets (n2c, the wire's 1.1) are
     slots of the same table and the same word, the word live from
     SOCKET; nothing of the emitted program changed for them. A
     datagram socket is a record file (sock_glue.c's dgram_ops): a

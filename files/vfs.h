@@ -371,6 +371,7 @@ struct file_ops {
     uint64_t (*poll)(struct file *f);                 /* the POLL* events ready now; NULL: always IN and OUT */
     void (*release)(struct file *f);
     uint64_t (*gen)(struct file *f);                  /* the event generation (below); NULL: none */
+    bool staged_read;                                 /* after the first chunk, read only drains this call's stage */
     /* A record file's messages (FILE_RECORD, below). */
     bool gather_write;                                /* gather plain writes over PIPE_BUF as one record */
     uint64_t msg_max;                                 /* the most bytes of one message: 1..RECORD_MSG_MAX */

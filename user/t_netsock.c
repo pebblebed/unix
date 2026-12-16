@@ -49,9 +49,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "../files/netsock.h"
-
-#define MEM_GETFRAMES 0x89f8            /* files/mem.h: this kernel's count */
-#define MEM_FRAMES_WORDS 19
+#include "frame_words.h"
 
 static int round_failed;
 static int quiet;                       /* the second pass: no lines */
@@ -745,7 +743,10 @@ static void client_server(void)
     if (mode == LOST) {
         CHECK(listen(l, 3) == 0);
         CHECK(accept(l, NULL, NULL) == -1 && errno == ENOTCONN);
-        CHECK(events(l) & POLLHUP);
+        /* fuse_abort wakes accept before sock_abort publishes HUP.
+         * Ignore the listener's old POLLIN while waiting for HUP. */
+        struct pollfd p = { .fd = l };
+        CHECK(poll(&p, 1, 2000) == 1 && (p.revents & POLLHUP));
         close(l);
         return;
     }
@@ -843,32 +844,10 @@ static void client(void)
 
 /* --- The count ---------------------------------------------------------- */
 
-static unsigned long words[MEM_FRAMES_WORDS];      /* frames_free's last census */
-
-/* The frames that are free or the slab's (frame.h's owner 2), at a
- * settled moment. The slab gives a page back when its last object
- * goes, so how many pages the same objects lie on depends on the
- * order they were made in, and the timed round's waits vary it: on
- * one kernel the slab held 48 to 52 pages here over 16 boots, did
- * not move in 1.5 s of idleness, and came out of the second rounds
- * one page up or one down in 1 boot of 5, no other owner's count
- * moving. The slab's own pages are compared apart, within the
- * four frames user/t_fusebad.c allows. */
-static unsigned long frames_free(int fd)
+static void rounds(void)
 {
-    unsigned long a[MEM_FRAMES_WORDS], b[MEM_FRAMES_WORDS];
-    memset(a, 0, sizeof a);
-    ioctl(fd, MEM_GETFRAMES, a);
-    for (int i = 0; i < 40; i++) {                  /* two reads 50 ms apart that agree */
-        nap(50);
-        memset(b, 0, sizeof b);
-        ioctl(fd, MEM_GETFRAMES, b);
-        if (b[0] == a[0])
-            break;
-        memcpy(a, b, sizeof a);
-    }
-    memcpy(words, b, sizeof words);
-    return b[0] + b[2];
+    for (int m = GOOD; m <= OLD; m++)
+        round_(m);
 }
 
 /* As in t_udp, bring up Linux lo or start netd on loopback alone. */
@@ -947,37 +926,31 @@ int main(void)
             pause();
     }
     int nul = open("/dev/null", O_RDWR);
-    round_(GOOD);
-    round_(BAD);
-    round_(SILENT);
-    round_(TIMED);
-    round_(SERVER);
-    round_(LOST);
-    round_(OLD);
-    unsigned long before = frames_free(nul);
-    unsigned long was[MEM_FRAMES_WORDS];
-    memcpy(was, words, sizeof was);
+    rounds();
+    unsigned long was[FRAME_WORDS], words[FRAME_WORDS];
     int low = dup(nul);
     close(low);
     quiet = 1;
-    round_(GOOD);
-    round_(BAD);
-    round_(SILENT);
-    round_(TIMED);
-    round_(SERVER);
-    round_(LOST);
-    round_(OLD);
+    for (int pass = 1; ; pass++) {
+        if (pass > 1)
+            usleep(500000);             /* the rounds fork, wait for the reaper */
+        CHECK(frame_words_quiet(nul, was) == 0);
+        rounds();
+        CHECK(frame_words_quiet(nul, words) == 0);
+        if (!units_born(was, words) || pass == FRAME_TRIES)
+            break;
+    }
     quiet = 0;
-    unsigned long after = frames_free(nul);
     int low2 = dup(nul);
     close(low2);
+    long delta = frames_loose(words) - frames_loose(was);
     long slab = (long)words[2] - (long)was[2];
-    int same = after == before && slab <= 4 && slab >= -4;
-    for (int i = 0; !same && i < MEM_FRAMES_WORDS; i++)             /* which count, when it fails */
+    int same = !units_born(was, words) && !delta && slab <= 4 && slab >= -4;
+    for (int i = 0; !same && i < FRAME_WORDS; i++)
         if (words[i] != was[i])
             say("d: netsock frames: word %d moved %ld\n", i, (long)words[i] - (long)was[i]);
     say("t: netsock the rounds again: frames free %s (%ld), the lowest descriptor %s\n",
-        same ? "as before" : "differ", same ? 0 : after != before ? (long)(after - before) : slab,
+        same ? "as before" : "differ", same ? 0 : delta ? delta : slab,
         low2 == low ? "as before" : "moved");
     if (round_failed)
         say("t: netsock round check failed\n");
