@@ -28,11 +28,12 @@ busybox awk '
     $1 ~ /^[0-9]+$/ && $1 > 1 && /busybox/ { child = 1; print }
     END { exit !(init && child) }
 ' processes
-# free reports KiB. Allow for reserved memory in the 256 MiB VM.
-busybox free | busybox awk '
+# free reports KiB. Allow for reserved memory in the guest.
+busybox free | busybox awk -v mib="$1" '
     $1 == "Mem:" {
         print
-        ok = $2 >= 240 * 1024 && $2 <= 256 * 1024 && $4 > 0 && $4 < $2
+        ok = $2 >= (mib - 16) * 1024 && $2 <= mib * 1024 &&
+             $4 > 0 && $4 < $2
     }
     END { exit !ok }
 '

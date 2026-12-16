@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import os
 from pathlib import Path
+import re
 import stat
 import struct
 import sys
@@ -153,7 +154,14 @@ def main(source, output, shell=False, net=False):
     if shell:
         files["etc/profile"] = (0o100644, shell_profile)
     else:
-        files["etc/profile"] = (0o100644, b"exec /bin/ash /smoke.sh\n")
+        # Check the guest's memory total against the launcher's -m.
+        size = re.fullmatch(r"([1-9][0-9]*)([MG]?)",
+                            os.environ.get("ALPINE_MEM", "256M"))
+        if not size:
+            sys.exit("smoke: use ALPINE_MEM in MiB or GiB (512M or 1G)")
+        mib = int(size[1]) * (1024 if size[2] == "G" else 1)
+        profile = f"exec /bin/ash /smoke.sh {mib}\n"
+        files["etc/profile"] = (0o100644, profile.encode())
         files["smoke.sh"] = (0o100644, here.joinpath("smoke.sh").read_bytes())
     netd = os.environ.get("ALPINE_NETD")
     if net and not netd:

@@ -10,8 +10,10 @@ on PATH, run
     PUNIX_ACCEL=kvm test/alpine/run.sh build/kernel.bin
 
 TCG is the default. KVM requires read/write access to /dev/kvm.
-Both use tools/accel.sh, four CPUs, 256 MiB and no NIC. The default
-Alpine input is
+Both use tools/accel.sh, four CPUs and no NIC. Both launchers
+default to 256 MiB. Set `ALPINE_MEM` to change guest RAM, for
+example `512M` or `1G`. The smoke test checks the requested size
+with up to 16 MiB reserved. The default Alpine input is
 
     /home/kma/src/linux-images/alpine-3.21/initramfs-virt
 
@@ -87,56 +89,94 @@ with "unrecognized option: initdb". At the prompt use
     apk add alpine-keys
     apk info -e alpine-keys
 
-### TCG HTTP test and short reads
+## Live internet demo
 
-DNS resolved dl-cdn.alpinelinux.org, but both public indexes
-reported "IO ERROR" and `apk update` exited 4. A local Python
-HTTP server also reproduced incomplete transfers. A small file
-arrived intact. With the full index, wget reported "connection
-closed prematurely" and apk reported "IO ERROR".
+From the host, give the writable tmpfs more room.
 
-A smaller reproducer uses a host TCP server on 127.0.0.1. After
-reading one request byte it calls `sendall(b'a' * 1024)`, waits
-half a second and closes. In the guest Python overlay, connect to
-10.0.2.2 on the same port and send one byte. Repeated recv(1024)
-returned lengths 256, 0, 0 without an errno. On a fresh connection
-recv(256) returned 256, 256, 256, 256, 0. Check whether the
-read_ready test in files/vfs.c can end the call while sk_read_op
-in files/sock_glue.c still has staged bytes.
+    ALPINE_MEM=512M test/alpine/shell.sh build/kernel.bin --net
 
-To repeat the successful transfer, put Alpine v3.21 main's signed
-APKINDEX.tar.gz and alpine-keys-2.5-r0.apk in build/repo/x86_64.
-Run this Python server from the repository root. It pauses after
-headers and between writes to avoid the short reads.
+At the ash prompt, select just the v3.21 main repository.
 
-    import http.server
-    import time
-
-    class Handler(http.server.SimpleHTTPRequestHandler):
-        def copyfile(self, source, out):
-            time.sleep(0.2)
-            while data := source.read(256):
-                out.write(data)
-                time.sleep(0.04)
-            time.sleep(0.5)
-
-    from functools import partial
-    serve = partial(Handler, directory="build/repo")
-    http.server.ThreadingHTTPServer(
-        ("127.0.0.1", 18543), serve).serve_forever()
-
-In the `--net` guest, replace the repository list for this boot.
-
-    repo=http://10.0.2.2:18543
+    repo=http://dl-cdn.alpinelinux.org/alpine/v3.21/main
     echo "$repo" > /etc/apk/repositories
-    wget -O /tmp/keys.apk "$repo/x86_64/alpine-keys-2.5-r0.apk"
+    apk update && apk add python3
+    python3 -c 'import json, math; print(json.dumps([math.sqrt(81)]))'
+    apk add jq
+    echo '{"ok":true}' | jq .ok
+
+To build and run a C program in the same shell, use
+
+    apk add gcc musl-dev
+    echo 'int main(void){return 0;}' > /tmp/a.c
+    gcc /tmp/a.c -o /tmp/a && /tmp/a && echo C-OK
+
+### Live results on 96a1a9ab
+
+With TCG and 512 MiB, ash reached the prompt in 1.68 s. DHCP gave
+the guest 10.0.2.15. With only main enabled, apk fetched the signed
+index from dl-cdn.alpinelinux.org without the earlier IO ERROR.
+This boot used no overlay or local packages. Host wall times below
+run from submitting each command to receiving its exit status.
+
+| Command or probe | Seconds | Result |
+| --- | ---: | --- |
+| apk update | 1.19 | 5,542 packages |
+| apk add jq | 1.66 | jq 1.8.2-r0, 1 MiB in 3 packages total |
+| jq .ok | 0.09 | true |
+| apk add python3 | 30.57 | 3.12.16-r0, 45 MiB in 23 packages total |
+| Python JSON and math | 0.80 | [9.0] |
+| apk add gcc musl-dev | 76.86 | 206 MiB in 34 packages total |
+| Compile, link and run | 0.53 | C-OK |
+
+All commands returned zero. We installed jq first, then Python,
+then GCC 14.2.0-r4 and musl-dev 1.2.5-r12 in the same guest.
+Of 524,160 KiB reported by free, 434,976 were free at the prompt,
+372,632 after Python and 194,532 after the compiler install.
+
+A fresh 512 MiB boot reached ash in 1.85 s. With both default
+repositories enabled, apk update listed 25,398 packages in 5.01 s.
+Installing Python first took 21.98 s (44 MiB in 21 packages).
+The same JSON probe printed `[9.0]` in 0.62 s.
+
+Python nonblocking sockets still hit PEB-1242 (FIONBIO). The
+following probe raised `OSError: [Errno 25] Not a tty` and exited
+1 in 0.21 s without an additional ENOSYS line.
+
+    python3 -c 'import socket; socket.socket().setblocking(False)'
+
+### Local HTTP test
+
+On the host, put the signed v3.21 main x86_64 index and package in
+build/repo/x86_64 as APKINDEX.tar.gz and alpine-keys-2.5-r0.apk.
+Start a standard Python server with no delays or chunk limits.
+
+    python3 -m http.server 18543 --bind 127.0.0.1 --directory build/repo
+
+In a fresh `--net` guest, use QEMU's address for the host.
+
+    echo http://10.0.2.2:18543 > /etc/apk/repositories
     apk update
     apk add alpine-keys
     apk info -e alpine-keys
 
-On 658c4614, wget saved all 13,327 bytes, apk update listed 5,542
-packages and apk add installed alpine-keys 2.5-r0. Both apk commands
-returned zero and apk info printed alpine-keys.
+On 96a1a9ab the 512 MiB guest reached ash in 1.86 s. The server
+returned HTTP 200 for both files. The 487,577-byte index yielded
+5,542 packages in 2.40 s. The 13,327-byte package installed in
+0.45 s. The lookup printed alpine-keys in 0.05 s. All three
+commands returned zero without the old 256-byte pacing workaround.
+
+### TCG regression checks on 96a1a9ab
+
+All offline runs used `-nic none`. The default smoke passed in
+2.37 s with 262,016 KiB reported by free. With ALPINE_MEM=512M it
+passed in 1.86 s with 524,160 KiB. At 256 MiB the cached Python
+and GCC overlays passed separately in 6.16 s and 2.98 s.
+The offline shell reached ash in 1.51 s. An awk pipeline printed
+ALPINE and a login subshell saw files created in /etc and /dev/shm.
+
+Each smoke logged ENOSYS 40, 157 and 38. The offline shell logged
+only 40. The live and local HTTP shells logged 40 and 157. All
+boots ended with PID 1 status zero.
 
 ## Results on 089b1730
 
