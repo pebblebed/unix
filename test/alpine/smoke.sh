@@ -14,6 +14,7 @@ busybox env | busybox grep '^PWD=/mnt$'
 echo '--- proc ---'
 busybox cat /proc/self/maps > maps
 busybox grep 'r-xp .* /bin/busybox$' maps
+busybox grep 'r-xp .* /lib/ld-musl-x86_64\.so\.1$' maps
 busybox grep '\[stack\]$' maps
 busybox cat /proc/self/status > status
 busybox grep '^Name:.*busybox$' status
@@ -22,7 +23,20 @@ busybox readlink /proc/self/exe | busybox grep -x /bin/busybox
 busybox ls -1 /proc | busybox grep -x self
 busybox ps > processes
 busybox grep '^PID .*COMMAND' processes
-busybox wc -l processes
+busybox awk '
+    $1 == 1 && /busybox/ { init = 1; print }
+    $1 ~ /^[0-9]+$/ && $1 > 1 && /busybox/ { child = 1; print }
+    END { exit !(init && child) }
+' processes
+# free reports KiB. Allow for reserved memory in the 256 MiB VM.
+busybox free | busybox awk '
+    $1 == "Mem:" {
+        print
+        ok = $2 >= 240 * 1024 && $2 <= 256 * 1024 && $4 > 0 && $4 < $2
+    }
+    END { exit !ok }
+'
+busybox uptime | busybox grep ' up [0-9].*load average:'
 
 echo '--- pipelines and tmpfs ---'
 printf 'beta\nalpha\ngamma\n' > words
@@ -137,6 +151,22 @@ if [ -x /usr/bin/python3 ]; then
 db = sqlite3.connect(":memory:")
 print(json.dumps(db.execute("select ?", (math.sqrt(81),)).fetchone()))' |
         busybox grep -Fx '[9.0]'
+    # A single -c argument longer than 255 bytes fails on 089b1730.
+    python3 -B - <<'PY'
+import os, socket, subprocess
+assert os.getcwd() == "/mnt"
+assert subprocess.check_output(["/bin/busybox", "echo", "child"]) == b"child\n"
+with socket.socket(socket.AF_UNIX) as server, socket.socket(socket.AF_UNIX) as client:
+    server.bind("/mnt/sock")
+    server.listen()
+    client.connect("/mnt/sock")
+    peer, _ = server.accept()
+    with peer:
+        client.sendall(b"x")
+        assert peer.recv(1) == b"x"
+os.unlink("/mnt/sock")
+print("AF_UNIX OK")
+PY
 fi
 if [ -x /usr/bin/make ]; then
     make --version

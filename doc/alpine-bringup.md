@@ -37,8 +37,9 @@ BusyBox login ash. Its /etc/profile execs /bin/ash /smoke.sh
 before the first interactive read. The host requires ALPINE OK
 and PID 1 status zero, then terminates QEMU. Timeout (300 seconds),
 early EOF, panic, halt, unhandled exception, Alpine user fault or
-ENOSYS for 25 or 259 fails the run. The kernel deliberately faults
-one thread at 0x10000000 during the earlier ring 3 selftest.
+ENOSYS for mremap (25), sysinfo (99) or mknodat (259) fails the run.
+The kernel deliberately faults one thread at 0x10000000 during the
+earlier ring 3 selftest.
 
 ## Interactive launcher
 
@@ -49,36 +50,45 @@ This profile sets PATH and returns to ash. It omits the smoke
 script and netd. Type Ctrl-A then x to quit QEMU via its
 `-serial mon:stdio` multiplexer, even after PID 1 dies.
 
-On a049913b both TCG and KVM failed before a usable prompt.
-The fault falls just below the 64 KiB stack at 0x7ffffffef000.
-Ctrl-A x exited QEMU with host status zero.
+On `089b1730` under TCG, login ash reached the prompt with job
+control disabled. The stack now grows on demand to 8 MiB. The
+fault below the old 64 KiB stack on `a049913b` did not recur.
+Try these commands at the prompt.
 
-Retested under TCG at c00aaa5a, with the 8 MiB stack of PEB-1221:
-the shell reaches its prompt and runs commands. Job control stays
-disabled. On a049913b it ended like this:
+    echo ok
+    busybox ps
+    busybox free
+    busybox uptime
+    (echo pipeline) | busybox tr a-z A-Z
+    exit 0
 
-    -ash: can't access tty; job control turned off
-    user: thread 43 killed by a page fault at 7ffffffee800, rip 5555555e968d
-    proc: pid 1 exited with status b and no parent
-    QEMU: Terminated
+The shell printed ok, showed BusyBox at PIDs 1 and 2, reported
+262016 KiB total and 243836 KiB free, showed 0 min up and printed
+PIPELINE. Punix reported PID 1 status zero. Ctrl-A x then returned
+host status zero.
 
-## Results on a049913b
+## Results on 089b1730
 
-TCG ran the final harness after a full kernel build. The KVM
-results are from the earlier run using the checked-in C with
-NOCHECK=1, before the host reboot. Both kernels had SHA-256
+The full kernel build produced this SHA-256 digest.
 
-    8505d7bb1156c8da26feae5cc4d2fcad85c13dbe4ca18b89d8e2689644e3886b
+    0ff10409a770b643479b4a577085cf6c4a0ab802f6d8a12c242ea7f5ace9c862
 
-| Input | TCG | KVM | ENOSYS numbers |
-| --- | --- | --- | --- |
-| initramfs-virt | PASS | PASS | 38, 40, 99, 157 |
-| minirootfs 3.21.10 + alpine-keys | PASS | PASS | 38, 40, 99, 157, 272 |
-| initramfs + GCC overlay | PASS | PASS | 38, 40, 99, 157 |
+| Input | TCG | ENOSYS numbers |
+| --- | --- | --- |
+| initramfs-virt | PASS twice | 38, 40, 157 |
+| minirootfs 3.21.10 + alpine-keys | PASS | 38, 40, 157, 272 |
+| initramfs + Python overlay | PASS | 38, 40, 157 |
+| initramfs + GCC overlay | PASS | 38, 40, 157 |
 
-Each PASS includes PID 1 status zero and no guest panic, unhandled
-exception or Alpine fault. Neither mknodat (259) nor mremap (25)
-appeared in the ENOSYS log. Selected serial lines across runs
+Each run ended with PID 1 status zero. None logged ENOSYS for 25,
+99 or 259. On `a049913b`, ps printed only its header and sysinfo
+returned ENOSYS. The smoke test now requires BusyBox rows for PID 1
+and a child, a memory total of 240 to 256 MiB with some RAM in use
+and some free, and uptime with a load average. It checks separate
+executable mappings for /bin/busybox and /lib/ld-musl-x86_64.so.1
+in /proc/self/maps.
+
+Selected serial lines across runs follow.
 
     BusyBox v1.37.0 (2025-11-23 13:10:04 UTC) multi-call binary.
     Punix punix 6.12.0-punix #1 SMP Punix x86_64 Linux
@@ -211,12 +221,17 @@ From the repository root, run each command independently.
     ALPINE_TOOLCHAIN_TAR=/tmp/alpine-probe/py.tar.gz \
         test/alpine/run.sh build/kernel.bin
 
+### GCC 14.2 on 089b1730
+
 GNU Make printed its version. GCC compiled a stdio hello-world
 on tmpfs inside Punix. A normal `gcc hello.c -o hello` failed at
 collect2 with E2BIG ("posix_spawn: Argument list too long"). Punix
-limits argv and envp to 32 entries each and strings to 256 bytes.
-The failing limit was not isolated. Running `gcc -c` and invoking
-Alpine ld directly with the musl startup objects worked. An extra
+limits argv and envp to 32 entries each and each string to 256
+bytes including its terminating NUL.
+PR #51 (PEB-1225) raises the execve argument and environment
+budget to 128 KiB and unblocks `gcc hello.c -o hello`. The kernel
+tested here predates that change. Running `gcc -c` and invoking
+Alpine ld directly with the musl startup objects worked. An earlier
 `ld-musl-x86_64.so.1 --list ./hello` check rejected the executable
 as "Not a valid dynamic program". Alpine readelf confirmed the
 interpreter and the kernel ran the program successfully.
@@ -229,34 +244,70 @@ descriptor and found hello.c before printing the greeting.
           [Requesting program interpreter: /lib/ld-musl-x86_64.so.1]
     Hello from Alpine
 
-On TCG and KVM, Python printed its version. The next invocation,
-`python3 -B -c` with imports of json, sqlite3 and math, faulted below
-the stack before printing the expected JSON result of a SQLite
-query for sqrt(81). An isolated retry with -S also faulted.
-The full run logged 38, 40, 99 and 157. The isolated Python probes
-logged no ENOSYS. Retest after PEB-1221. The fault address suggests
-stack exhaustion but does not identify which imports completed.
+### Python 3.12.16 on 089b1730
+
+`python3 --version` and the following command both succeeded on TCG.
+The earlier run on `a049913b` faulted before printing the result.
+
+    python3 -B -c 'import json, sqlite3, math
+    db = sqlite3.connect(":memory:")
+    row = db.execute("select ?", (math.sqrt(81),)).fetchone()
+    print(json.dumps(row))'
+
+The smoke test also checks os.getcwd(), captures a BusyBox child's
+output with subprocess.check_output and sends a byte through an
+AF_UNIX stream bound to /mnt/sock on tmpfs. Passing this second
+script as a single long `-c` argument hit E2BIG (ash status 126).
+It now reads from stdin. To isolate the limit, the REPL ran
+`subprocess.call(["/bin/busybox", "true", "a"*n])`. At n = 255 it
+returned 0. At n = 256 it raised OSError (errno 7).
+
+The Python overlay printed these lines.
 
     Python 3.12.16
-    user: thread 154 killed by a page fault at 7ffffffeead8, rip 7fffffb974a5
-    FAIL: user fault
+    [9.0]
+    AF_UNIX OK
+
+For an interactive probe, start the shell with the same overlay.
+
+    ALPINE_TOOLCHAIN_TAR=/tmp/alpine-probe/py.tar.gz \
+        test/alpine/shell.sh build/kernel.bin
+
+At the ash prompt, run
+
+    busybox mount -t tmpfs tmpfs /mnt
+    cd /mnt
+    python3 -B -i
+
+The REPL returned `[9.0]` for the query above, `/mnt` for getcwd,
+`b'child\n'` for a BusyBox echo subprocess and `b'unix'` for a
+four-byte socket transfer. This boot logged no ENOSYS. A separate
+probe committed a SQLite row to test.db, closed the database and
+read back `(42,)` after reopening it. socketpair() worked too.
+Starting and joining a Python thread worked despite ENOSYS 324.
+
+The next failure was `multiprocessing.Queue()`. Creating its
+SemLock raised `FileNotFoundError: [Errno 2] No such file or directory`.
+The packed image lacks /dev/shm and its root is read-only. In a
+scratch image with dev/shm added to the directory list in pack.py,
+mounting tmpfs there before starting Python let the queue return
+42. The queue feeder thread also triggered ENOSYS 324.
+
+    busybox mount -t tmpfs tmpfs /dev/shm
+    python3 -B -c 'import multiprocessing as mp
+    q = mp.Queue()
+    q.put(42)
+    print(q.get(timeout=2))'
 
 ## Remaining ENOSYS calls
 
 Punix logs the first unimplemented call per number below 512 per
-boot. The phase indicates where the first report appeared.
+boot. The table includes the extra interactive Python probes.
 
 | x86-64 number | Name | Observation |
 | --- | --- | --- |
 | 38 | setitimer | nc transferred the complete message. |
 | 40 | sendfile | cat read self/maps via fallback. |
-| 99 | sysinfo | ps printed only its header. GCC still compiled. |
 | 157 | prctl | netd started. On minirootfs scanelf ran first. |
 | 272 | unshare | scanelf still reported BusyBox's interpreter. |
-
-Punix also lacks /proc/PID/stat, so the log alone cannot attribute
-the missing ps rows to sysinfo. Both executable ranges in self/maps
-carry the BusyBox path, even where the loader is expected.
-PR #48 (PEB-1222) addresses sysinfo and proc reporting. Retest ps
-and check the syscall list after it lands. Both PRs were in review
-and neither change is part of the measurements above.
+| 324 | membarrier | Only in the extra Python threading probes. |
