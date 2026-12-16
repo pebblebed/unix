@@ -2936,7 +2936,12 @@ establishes is taken as an axiom by everything that runs after it.
     say, and answer Linux's errors in the order user/t_tmpfs.c
     measured; the dirfd is Linux's int (its low 32 bits, sign
     extended), mkdir's mode is masked by umask, and open_resolve
-    hands back one reference or none. mkdir drops the caller's
+    hands back one reference or none. open_atflags suppresses the
+    last follow for O_NOFOLLOW or O_CREAT with O_EXCL and no O_PATH.
+    For a create with a trailing slash open_resolve walks only to
+    the parent and drops its reference on success. This leaves a
+    final link's atime untouched (user/t_tmplink.c).
+    mkdir drops the caller's
     setuid/setgid bits and keeps sticky; a setgid parent's group,
     read under its node lock, is inherited by a new file and a
     directory, and its setgid bit by a directory.

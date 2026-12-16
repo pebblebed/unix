@@ -81,10 +81,12 @@ to the parent. Its `nmout` and `nlout` are the walk's `name` and
 `namelen` (the C's arguments; `name` is also `vfs_step`'s parameter,
 so the walk's own are kept under the callee's names).
 
-One thing the transcription reads otherwise than the C: `walk_link`
+The transcription differs from the C in two places. `walk_link`
 reads the byte after the component before it tests `wk`, where the C
-reads it only for a last component; the byte is the text's either
-way.
+reads it only for a last component. The byte is the text's either
+way. In C, `walk_push` calls the link's `readlink`, when present,
+with zero capacity to update atime. `pushB` omits that call as the
+model tracks no timestamps.
 
 `walk_push`'s `path_begin(ws, w->link)` is files/path.lean's reader
 again, its `path` loaded from the link's text address (`vlink`).

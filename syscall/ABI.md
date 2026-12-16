@@ -201,11 +201,12 @@ bodies):
                        path's last component is answered itself
                        (mode 0120777, size the target's length), as
                        newfstatat's AT_SYMLINK_NOFOLLOW, readlinkat
-                       and openat's O_NOFOLLOW; stat, faccessat,
-                       chdir, execve and openat follow it (PLAN.md,
-                       F4f). A link elsewhere in a path, and a last
-                       one before a slash, is followed by every
-                       call, as Linux: its target from the root or
+                       and openat's O_NOFOLLOW or exclusive create.
+                       stat, faccessat, chdir, execve and other
+                       opens follow it (PLAN.md, F4f). A lookup
+                       follows a link before a slash, but a create
+                       with a trailing slash stops at the parent.
+                       The target is read from the root or
                        from the link's directory, at most 40 in one
                        lookup, ELOOP for the next and for a loop
     lseek          8   SEEK_SET, SEEK_CUR, SEEK_END on a regular
@@ -313,8 +314,10 @@ bodies):
                        empties a regular file whatever the access
                        mode (O_PATH drops both); O_CREAT with
                        O_DIRECTORY EINVAL before the path is
-                       looked at; O_CREAT of a path ending in a
-                       slash EISDIR; a missing parent ENOENT; a
+                       looked at. O_CREAT with a trailing slash
+                       gives EISDIR (EEXIST with O_EXCL for just
+                       slashes or a final dot or dot-dot). A
+                       missing parent gives ENOENT. A
                        directory under O_CREAT or O_TRUNC, or
                        opened to write, EISDIR. O_CREAT through a
                        dangling link (PLAN.md, w2f) makes the link's

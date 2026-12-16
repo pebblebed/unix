@@ -395,6 +395,21 @@ static void link_times(const char *path, int follow)
            follow ? "follow" : "readlink", path, kept, first >= 0 && second >= 0, moved, same_time);
 }
 
+/* Reset and inspect the link itself even when open sees a slash. */
+static void link_open(const char *path, int flags, int slash)
+{
+    struct timespec old[2] = { { 1, 0 }, { 1, 0 } };
+    struct stat st;
+    char name[64];
+    snprintf(name, sizeof name, "%s%s", path, slash ? "/" : "");
+    int set = utimensat(AT_FDCWD, path, old, AT_SYMLINK_NOFOLLOW);
+    const char *answer = op(name, flags);
+    const char *times = set || lstat(path, &st) ? "failed" :
+                        st.st_atime == 1 && st.st_atim.tv_nsec == 0 ? "kept" : "moved";
+    const char *how = flags & O_PATH ? "O_EXCL|O_PATH" : flags & O_EXCL ? "O_EXCL" : "O_NOFOLLOW";
+    printf("t: open %s O_CREAT|%s: %s, atime %s\n", name, how, answer, times);
+}
+
 /* Only the tmpfs data and index owners matter here. Kernel thread
  * units use neither. Linux has no frame census. */
 static long link_frames(void)
@@ -538,10 +553,20 @@ static void symlinks(void)
     /* dangling, loops, chains */
     printf("t: a dangling link: %s; lstat %s; stat %s; open %s\n", res(sys_symlink("/tmp/made", "/tmp/dang")),
            lst("/tmp/dang"), st("/tmp/dang"), op("/tmp/dang", O_RDONLY));
-    printf("t: O_CREAT|O_EXCL through it: %s; made %s\n", op("/tmp/dang", O_CREAT | O_EXCL | O_WRONLY),
-           st("/tmp/made"));
-    printf("t: O_CREAT|O_NOFOLLOW through it: %s; made %s\n", op("/tmp/dang", O_CREAT | O_NOFOLLOW | O_WRONLY),
-           st("/tmp/made"));
+    int excl = O_CREAT | O_EXCL | O_RDWR;
+    link_open("/tmp/s", excl, 0);
+    link_open("/tmp/dang", excl, 0);
+    printf("t: made after O_EXCL: %s\n", st("/tmp/made"));
+    link_open("/tmp/dang", O_CREAT | O_NOFOLLOW | O_RDWR, 0);
+    printf("t: made after O_NOFOLLOW: %s\n", st("/tmp/made"));
+    link_open("/tmp/s", excl, 1);
+    link_open("/tmp/dang", excl, 1);
+    link_open("/tmp/dl", excl, 1);
+    link_open("/tmp/s", O_PATH | O_CREAT | O_EXCL, 0);
+    link_open("/tmp/dang", O_PATH | O_CREAT | O_EXCL, 0);
+    link_open("/tmp/dl", O_PATH | O_CREAT | O_EXCL, 1);
+    printf("t: O_CREAT|O_EXCL with slash: root %s, dot %s, missing parent %s, file parent %s\n",
+           op("/", excl), op("/tmp/./", excl), op("/tmp/nodir/x/", excl), op("/tmp/f/x/", excl));
     printf("t: O_CREAT through it: %s; made %s, mode %s; dang still %s\n", op("/tmp/dang", O_CREAT | O_WRONLY),
            st("/tmp/made"), lst("/tmp/made"), lst("/tmp/dang"));
     printf("t: O_CREAT again: %s; O_CREAT|O_EXCL now: %s\n", op("/tmp/dang", O_CREAT | O_WRONLY),
@@ -558,6 +583,7 @@ static void symlinks(void)
            op("/tmp/ddir", O_CREAT | O_WRONLY));
     sys_symlink("loop2", "/tmp/loop1");
     sys_symlink("loop1", "/tmp/loop2");
+    link_open("/tmp/loop1", excl, 0);
     printf("t: a loop: stat %s; lstat %s; open %s; O_CREAT %s; a path through it %s\n", st("/tmp/loop1"),
            lst("/tmp/loop1"), op("/tmp/loop1", O_RDONLY), op("/tmp/loop1", O_CREAT | O_WRONLY), st("/tmp/loop1/x"));
     printf("t: O_NOFOLLOW of s: %s; O_NOFOLLOW|O_PATH: %s\n", op("/tmp/s", O_RDONLY | O_NOFOLLOW),

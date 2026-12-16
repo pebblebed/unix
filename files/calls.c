@@ -224,10 +224,14 @@ bool resolve_follows(uint64_t atflags) { return (atflags & AT_SYMLINK_NOFOLLOW) 
  * the vnode put once, the file the slot's or put). Here are the
  * primitives it calls, with their contracts in files/opencall_prims.h. */
 
-uint64_t open_atflags(uint64_t flags) { return (flags & O_NOFOLLOW) ? AT_SYMLINK_NOFOLLOW : 0; }
-
 /* O_CREAT as Linux's build_open_flags leaves it: O_PATH drops it. */
 static bool creating(uint64_t flags) { return (flags & O_CREAT) && !(flags & O_PATH); }
+
+uint64_t open_atflags(uint64_t flags)
+{
+    bool exclusive = creating(flags) && (flags & O_EXCL);
+    return (flags & O_NOFOLLOW) || exclusive ? AT_SYMLINK_NOFOLLOW : 0;
+}
 
 /* The parent directory of the path in the thread's buffer and the
  * path's last name (vfs_lookup_parent, from dirfd as resolve's
@@ -336,16 +340,32 @@ static struct vnode *create_through(struct vnode *dir, struct vnode *lnk, uint64
  * filesystem's one step, so nothing between the two walks is relied
  * on. Linux's answers, in its order
  * (open_last_lookups, do_open): O_CREAT with O_DIRECTORY is EINVAL
- * before the path is read; a path that ends in a slash is EISDIR
- * under O_CREAT, whatever is or is not there, once its parent is
- * found (a directory there is EISDIR by open_truncates_dir); a
- * missing or unsearchable parent is the walk's error. */
+ * before lookup. For O_CREAT a slash after an ordinary name gives
+ * EISDIR as soon as the parent is found. A full walk would follow
+ * a link before the slash even with AT_SYMLINK_NOFOLLOW, touching
+ * its atime. Slashes alone and the dots name existing directories,
+ * so O_EXCL gets EEXIST there. */
 struct vnode *open_resolve(uint64_t dirfd, uint64_t flags, uint64_t mode, uint64_t *r)
 {
     refused_set(0);
-    if (creating(flags) && (flags & O_DIRECTORY)) {
-        *r = ERR(EINVAL);
-        return NULL;
+    if (creating(flags)) {
+        if (flags & O_DIRECTORY) {
+            *r = ERR(EINVAL);
+            return NULL;
+        }
+        size_t len = strlen(path());
+        if (len && path()[len - 1] == '/') {
+            struct vnode *dir;
+            const char *name;
+            uint64_t namelen;
+            *r = parent_of(dirfd, &dir, &name, &namelen);
+            if (*r == 0) {
+                bool existing = namelen == 0 || dots(name, namelen);
+                *r = existing && (flags & O_EXCL) ? ERR(EEXIST) : ERR(EISDIR);
+                vnode_put(dir);
+            }
+            return NULL;
+        }
     }
     struct vnode *v = vn_resolve(dirfd, open_atflags(flags), r);
     if (v != NULL) {
@@ -364,8 +384,6 @@ struct vnode *open_resolve(uint64_t dirfd, uint64_t flags, uint64_t mode, uint64
     if (namelen == 0 || dots(name, namelen)) {       /* a path of slashes or dots names a directory:
                                                         it changed between the walks */
         *r = was;
-    } else if (name[namelen] == '/') {
-        *r = ERR(EISDIR);
     } else if (was != ERR(ENOENT)) {
         *r = was;
     } else if (dir->ops->create == NULL || vnode_rdonly(dir)) {

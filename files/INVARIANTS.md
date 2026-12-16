@@ -92,11 +92,14 @@ arrives at (mounts crossed first, as Linux orders it) is followed:
 always where it is not the path's last component, or a slash comes
 after it, or it is met in another link's target; as the last
 component where the caller follows (PLAN.md, F4f): stat, faccessat,
-chdir, execve and openat without O_NOFOLLOW follow; lstat,
-newfstatat with AT_SYMLINK_NOFOLLOW, readlinkat and openat with
-O_NOFOLLOW answer a last link itself. The target is read from the context's root where it is
-absolute and from the directory the link is in where it is not, the
-rest of the path after it; at most SYMLINK_MAX (40, Linux's
+chdir and execve follow. lstat, newfstatat with AT_SYMLINK_NOFOLLOW
+and readlinkat answer a last link itself. openat follows unless
+O_NOFOLLOW or an exclusive create (O_CREAT and O_EXCL without
+O_PATH) asks for the link itself. With a trailing slash a create
+walks only to the parent, so the walk never reaches the last name.
+An absolute target starts at the context's root and a relative
+one at the directory the link is in. The rest of the path follows
+the target. At most SYMLINK_MAX (40, Linux's
 MAXSYMLINKS) links are followed in one walk and the forty-first is
 ELOOP, which is also what a loop of links answers. A component
 longer than
@@ -876,8 +879,9 @@ a flock by its pin, so teardown reaches no vnode with entries.
 sys_openat (files/opencall.lean -> opencall.c; it was calls.c's,
 trusted) gets the open's vnode with a reference (open_resolve,
 calls.c, trusted: the path resolved by resolve, its last link
-followed unless O_NOFOLLOW; or, for O_CREAT where the path names
-nothing, the file its directory's filesystem makes, vnode_ops.create,
+followed unless O_NOFOLLOW or an exclusive create as above, or
+for O_CREAT where the path names nothing, the file its directory's
+filesystem makes, vnode_ops.create,
 the directory found by vfs_lookup_parent: "The tmpfs", above),
 refuses in this order a create where the filesystem makes nothing
 or the directory is on a read-only mount (EROFS: the initramfs, a
