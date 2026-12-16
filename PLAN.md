@@ -1340,7 +1340,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `c00aaa5a`; no
+under QEMU TCG, 4 CPUs, its gate clean at `e9a31154`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
@@ -1504,8 +1504,12 @@ still differ from Linux, PEB-1224); and the Alpine harness over
 FIFOs, loopback TCP, chroot and pivot_root (PEB-1223). Landed the
 same day at `c00aaa5a`: a user stack that grows on demand to 8 MiB
 above a guard page (PEB-1221, t_stackgrow). Alpine's interactive
-shell now reaches its prompt; its Python and GCC are not yet
-retried on the new stack.
+shell now reaches its prompt. Landed the same day, gated at
+`e9a31154`: execve takes 512 pointers a vector, 4096 bytes a
+string and 128 KiB in all (PEB-1225, t_exec), staged in frames
+that live for the call. With it Alpine's own `gcc hello.c -o
+hello` links and the program runs. Alpine's Python 3.12 runs with
+json, sqlite3, a child process and a local socket (PEB-1226).
 
 Milestone summary
 -----------------
