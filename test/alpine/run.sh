@@ -3,15 +3,20 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/../../tools/accel.sh"
-kernel=${1:?usage: test/alpine/run.sh build/kernel.bin}
+kernel=${1:?usage: test/alpine/run.sh build/kernel.bin [--shell [--net]]}
+shift
+case "$*" in
+    ""|--shell|"--shell --net") ;;
+    *) echo "usage: $0 build/kernel.bin [--shell [--net]]" >&2; exit 2 ;;
+esac
 source=${ALPINE_ROOTFS:-/home/kma/src/linux-images/alpine-3.21/initramfs-virt}
 out=$here/../../build/alpine
 mkdir -p "$out"
 work=$(mktemp -d "$out/${PUNIX_ACCEL:-tcg}.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-shift
 mode=${1:-}
-if [ "$mode" != --shell ]; then
+net=${2:-}
+if [ "$mode" != --shell ] || [ "$net" = --net ]; then
     # The kernel delegates TCP to netd, even for guest loopback.
     if [ -z "${ALPINE_NETD:-}" ]; then
         ALPINE_NETD=$here/../../build/netd/netd
@@ -28,9 +33,14 @@ if [ "$mode" != --shell ]; then
 fi
 python3 "$here/pack.py" "$source" "$work/root.cpio" "$@"
 # accel.sh supplies two words.
-set -- qemu-system-x86_64 $qemu_accel -cpu max -smp 4 -m 256M -nic none \
+set -- qemu-system-x86_64 $qemu_accel -cpu max -smp 4 -m 256M \
     -kernel "$kernel" -initrd "$work/root.cpio" -append init=-ash \
     -display none -no-reboot
+if [ "$net" = --net ]; then
+    set -- "$@" -netdev user,id=n0,ipv6=off -device virtio-net-pci,addr=4,netdev=n0
+else
+    set -- "$@" -nic none
+fi
 if [ "$mode" = --shell ]; then
     echo 'Press Ctrl-A then x to exit QEMU.'
     "$@" -serial mon:stdio

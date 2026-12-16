@@ -75,7 +75,50 @@ def check_program(name, data):
     sys.exit(f"expected Alpine dynamic x86-64 ELF: {name}")
 
 
-def main(source, output, shell=False):
+# Only the initial login sees this profile. Drop it from the new root
+# before starting interactive ash so even a login subshell is safe.
+shell_profile = b"""
+[ "$$" -eq 1 ] || return
+set -e
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/root TERM=vt100
+busybox mount -t tmpfs tmpfs /mnt
+cd /mnt
+busybox mkdir old dev dev/shm proc tmp root var mnt run
+busybox cp -R /bin /sbin /lib /usr /etc .
+busybox rm etc/profile
+for node in /dev/*; do
+    busybox ln -s "/old$node" "dev/${node##*/}"
+done
+busybox pivot_root . old
+cd /
+busybox mount -t proc proc /proc
+busybox mount -t tmpfs tmpfs /dev/shm
+busybox chmod 1777 /tmp /dev/shm
+/bin/busybox --install -s /bin
+if [ -x /sbin/apk ]; then
+    apk --initdb --no-network --no-progress --repositories-file /dev/null add
+fi
+if [ -x /bin/netd ]; then
+    : > /var/netd.log
+    /bin/netd -dev /dev/net0 -nebula none </dev/null >>/var/netd.log 2>&1 &
+    daemon=$!
+    tries=0
+    until grep -q 'netsock: kernel ' /var/netd.log &&
+          grep -q 'dhcp: lease ' /var/netd.log; do
+        if ! kill -0 "$daemon" || [ "$tries" -ge 100 ]; then
+            echo 'Network not ready. See /var/netd.log.'
+            break
+        fi
+        sleep 0.1
+        tries=$((tries + 1))
+    done
+    grep 'dhcp: lease ' /var/netd.log || cat /var/netd.log
+fi
+exec /bin/ash -i
+"""
+
+
+def main(source, output, shell=False, net=False):
     files = read_source(source)
     if overlay := os.environ.get("ALPINE_TOOLCHAIN_TAR"):
         for name, value in read_source(Path(overlay), overlay=True).items():
@@ -108,13 +151,23 @@ def main(source, output, shell=False):
     # source /etc/profile before it tries to read an interactive line.
     files["-ash"] = (0o120777, b"bin/busybox")
     if shell:
-        files["etc/profile"] = (0o100644, b"export PATH=/bin:/sbin:/usr/bin\n")
+        files["etc/profile"] = (0o100644, shell_profile)
     else:
         files["etc/profile"] = (0o100644, b"exec /bin/ash /smoke.sh\n")
         files["smoke.sh"] = (0o100644, here.joinpath("smoke.sh").read_bytes())
-        if netd := os.environ.get("ALPINE_NETD"):
-            files["bin/netd"] = (0o100755, Path(netd).read_bytes())
-            files["dev/netsock"] = (0o20600, b"", (10, 230))
+    netd = os.environ.get("ALPINE_NETD")
+    if net and not netd:
+        sys.exit("--net requires ALPINE_NETD")
+    if net or (not shell and netd):
+        files["bin/netd"] = (0o100755, Path(netd).read_bytes())
+        files["dev/netsock"] = (0o20600, b"", (10, 230))
+    if net:
+        files["dev/net0"] = (0o20600, b"", (10, 0))
+        files["etc/resolv.conf"] = (0o100644, b"nameserver 127.0.0.1\n")
+        files["etc/apk/repositories"] = (0o100644, (
+            b"http://dl-cdn.alpinelinux.org/alpine/v3.21/main\n"
+            b"http://dl-cdn.alpinelinux.org/alpine/v3.21/community\n"))
+
     if package := os.environ.get("ALPINE_KEYS_APK"):
         if "sbin/apk" not in files:
             sys.exit("ALPINE_KEYS_APK requires sbin/apk")
@@ -128,9 +181,12 @@ def main(source, output, shell=False):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--shell", action="store_true")
+    parser.add_argument("--net", action="store_true")
     args = parser.parse_args()
-    main(args.source, args.output, args.shell)
+    if args.net and not args.shell:
+        parser.error("--net requires --shell")
+    main(args.source, args.output, args.shell, args.net)

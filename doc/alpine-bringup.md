@@ -44,28 +44,99 @@ earlier ring 3 selftest.
 ## Interactive launcher
 
     test/alpine/shell.sh build/kernel.bin
-    PUNIX_ACCEL=kvm test/alpine/shell.sh build/kernel.bin
+    test/alpine/shell.sh build/kernel.bin --net
 
-This profile sets PATH and returns to ash. It omits the smoke
-script and netd. Type Ctrl-A then x to quit QEMU via its
-`-serial mon:stdio` multiplexer, even after PID 1 dies.
+The shell starts offline by default. PID 1 copies the Alpine
+programs, libraries, keys and any overlay onto tmpfs and runs
+`pivot_root`. The original image remains under /old. Device links
+point into /old/dev. The new root has its own proc mount and a
+separate tmpfs on /dev/shm. The startup profile is absent from the
+new /etc so a login subshell leaves the session intact.
 
-On `089b1730` under TCG, login ash reached the prompt with job
-control disabled. The stack now grows on demand to 8 MiB. The
-fault below the old 64 KiB stack on `a049913b` did not recur.
-Try these commands at the prompt.
+BusyBox installs its applets under /bin. Try these at the prompt.
 
-    echo ok
-    busybox ps
-    busybox free
-    busybox uptime
-    (echo pipeline) | busybox tr a-z A-Z
+    ls /
+    cat /proc/self/status
+    ps
+    free
+    uptime
+    echo alpine | awk '{print toupper($1)}'
+    vi --help
+    mkdir /root/hi
+    touch /etc/foo /dev/shm/test
+    ash -l -c 'ls /root /dev/shm'
     exit 0
 
-The shell printed ok, showed BusyBox at PIDs 1 and 2, reported
-262016 KiB total and 243836 KiB free, showed 0 min up and printed
-PIPELINE. Punix reported PID 1 status zero. Ctrl-A x then returned
-host status zero.
+Punix reports PID 1 status zero. Press Ctrl-A then x to quit QEMU.
+Job control is disabled. All changes disappear when the VM exits.
+
+### Networking and packages
+
+Only `--net` attaches a virtio NIC with QEMU user networking. The
+shell starts netd without Nebula and waits up to about ten seconds
+for a DHCP lease and the socket service. Check /var/netd.log for
+details. netd answers DNS on 127.0.0.1. The default repositories
+are Alpine v3.21 main and community over HTTP.
+
+The shell initializes an empty database offline. The files copied
+from the boot image are outside apk's package database. apk-tools
+2.14.13 accepts `--initdb` with `add` and rejects `apk --initdb update`
+with "unrecognized option: initdb". At the prompt use
+
+    apk update
+    apk add alpine-keys
+    apk info -e alpine-keys
+
+### TCG HTTP test and short reads
+
+DNS resolved dl-cdn.alpinelinux.org, but both public indexes
+reported "IO ERROR" and `apk update` exited 4. A local Python
+HTTP server also reproduced incomplete transfers. A small file
+arrived intact. With the full index, wget reported "connection
+closed prematurely" and apk reported "IO ERROR".
+
+A smaller reproducer uses a host TCP server on 127.0.0.1. After
+reading one request byte it calls `sendall(b'a' * 1024)`, waits
+half a second and closes. In the guest Python overlay, connect to
+10.0.2.2 on the same port and send one byte. Repeated recv(1024)
+returned lengths 256, 0, 0 without an errno. On a fresh connection
+recv(256) returned 256, 256, 256, 256, 0. Check whether the
+read_ready test in files/vfs.c can end the call while sk_read_op
+in files/sock_glue.c still has staged bytes.
+
+To repeat the successful transfer, put Alpine v3.21 main's signed
+APKINDEX.tar.gz and alpine-keys-2.5-r0.apk in build/repo/x86_64.
+Run this Python server from the repository root. It pauses after
+headers and between writes to avoid the short reads.
+
+    import http.server
+    import time
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def copyfile(self, source, out):
+            time.sleep(0.2)
+            while data := source.read(256):
+                out.write(data)
+                time.sleep(0.04)
+            time.sleep(0.5)
+
+    from functools import partial
+    serve = partial(Handler, directory="build/repo")
+    http.server.ThreadingHTTPServer(
+        ("127.0.0.1", 18543), serve).serve_forever()
+
+In the `--net` guest, replace the repository list for this boot.
+
+    repo=http://10.0.2.2:18543
+    echo "$repo" > /etc/apk/repositories
+    wget -O /tmp/keys.apk "$repo/x86_64/alpine-keys-2.5-r0.apk"
+    apk update
+    apk add alpine-keys
+    apk info -e alpine-keys
+
+On 658c4614, wget saved all 13,327 bytes, apk update listed 5,542
+packages and apk add installed alpine-keys 2.5-r0. Both apk commands
+returned zero and apk info printed alpine-keys.
 
 ## Results on 089b1730
 
@@ -164,8 +235,8 @@ tmpfs. Adding busybox without an index returned the expected 1
 and "busybox (no such package)". The optional signed package
 passed apk verify and installed with --force-non-repository.
 apk info -e found it and cmp verified an extracted key. This
-package needs no dependencies or scripts. Repository resolution,
-install scripts, triggers, DNS and TLS remain untested.
+package needs no dependencies or scripts. The offline test skips
+repository resolution, install scripts, triggers, DNS and TLS.
 
 ## Toolchain probes
 
@@ -221,25 +292,16 @@ From the repository root, run each command independently.
     ALPINE_TOOLCHAIN_TAR=/tmp/alpine-probe/py.tar.gz \
         test/alpine/run.sh build/kernel.bin
 
-### GCC 14.2 on 089b1730
+### GCC 14.2 on main
 
-GNU Make printed its version. GCC compiled a stdio hello-world
-on tmpfs inside Punix. A normal `gcc hello.c -o hello` failed at
-collect2 with E2BIG ("posix_spawn: Argument list too long"). Punix
-then limited argv and envp to 32 entries each and each string to
-256 bytes including its terminating NUL.
-PR #51 (PEB-1225), merged after this run, raises the limits to
-512 entries, 4096 bytes a string and 128 KiB in all. With it
-`gcc hello.c -o hello` links in one step and the program runs (the
-same smoke script and overlay under TCG, its link step replaced by
-that command). On 089b1730, running `gcc -c` and invoking
-Alpine ld directly with the musl startup objects worked. An earlier
-`ld-musl-x86_64.so.1 --list ./hello` check rejected the executable
-as "Not a valid dynamic program". Alpine readelf confirmed the
-interpreter and the kernel ran the program successfully.
-The final TCG run also checked fchdir in the compiled program.
-It opened the working directory, changed to /, returned by file
-descriptor and found hello.c before printing the greeting.
+The smoke script now runs `gcc hello.c -o hello` on tmpfs. PEB-1225
+raised the exec limits to 512 entries, 4096 bytes a string and
+128 KiB in all. This lets collect2 link the program in one step.
+On 089b1730 it failed with E2BIG and the test had to invoke ld
+directly. Alpine readelf checks the interpreter before the test
+runs the program. The program checks fchdir by opening the working
+directory, changing to /, returning by file descriptor and finding
+hello.c before printing the greeting.
 
     GNU Make 4.4.1
     gcc (Alpine 14.2.0) 14.2.0
@@ -277,7 +339,6 @@ For an interactive probe, start the shell with the same overlay.
 
 At the ash prompt, run
 
-    busybox mount -t tmpfs tmpfs /mnt
     cd /mnt
     python3 -B -i
 
@@ -288,14 +349,10 @@ probe committed a SQLite row to test.db, closed the database and
 read back `(42,)` after reopening it. socketpair() worked too.
 Starting and joining a Python thread worked despite ENOSYS 324.
 
-The next failure was `multiprocessing.Queue()`. Creating its
-SemLock raised `FileNotFoundError: [Errno 2] No such file or directory`.
-The packed image lacks /dev/shm and its root is read-only. In a
-scratch image with dev/shm added to the directory list in pack.py,
-mounting tmpfs there before starting Python let the queue return
-42. The queue feeder thread also triggered ENOSYS 324.
+The diskless shell mounts /dev/shm before the prompt. The following
+queue test now returns 42. The queue feeder thread still triggers
+ENOSYS 324.
 
-    busybox mount -t tmpfs tmpfs /dev/shm
     python3 -B -c 'import multiprocessing as mp
     q = mp.Queue()
     q.put(42)
