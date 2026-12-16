@@ -526,14 +526,27 @@ static uint64_t rec_read(struct file *f, void *buf, uint64_t k)
     if (c->began == 0) {
         struct unix_msg *m;
         struct pipe *p = pipe_of(s->rx);
-        uint64_t r = pipe_read(p, &m, sizeof m, 1);
-        if (r == ERR(EAGAIN)) {
-            if ((ld(&s->shut) & SHUT_RCV) != 0)
+        uint64_t r;
+        /* A datagram reset wakes the same channel as an arriving
+         * record. Sample before both checks to avoid a lost wake. */
+        for (;;) {
+            uint64_t sq = ld(&p->rseq);
+            if (is_dgram(s)) {
+                uint64_t e = __atomic_exchange_n(&s->err, 0, __ATOMIC_ACQ_REL);
+                if (e)
+                    return ERR(e);
+            }
+            r = pipe_read(p, &m, sizeof m, 1);
+            if (r != ERR(EAGAIN))
+                break;
+            if (ld(&s->shut) & SHUT_RCV) {
                 r = 0;
-            else if (nonblock(f, c))
-                return ERR(EAGAIN);
-            else
-                r = pipe_read(p, &m, sizeof m, 0);
+                break;
+            }
+            if (nonblock(f, c))
+                return r;
+            if (sleepq_wait(pipe_rchan(p), &p->rseq, sq, 0, 0) == SLEEPQ_INTR)
+                return ERR(ERESTARTSYS);
         }
         if (IS_ERR(r))
             return r;
@@ -640,7 +653,7 @@ static uint64_t sock_poll(struct file *f)
     uint64_t shut = ld(&s->shut);
     uint64_t st = ld(&s->state);
     if (is_dgram(s) && !(st & US_CONN))
-        return POLLOUT | (pipe_read_poll(pipe_of(s->rx)) & POLLIN);
+        return POLLOUT | (pipe_read_poll(pipe_of(s->rx)) & POLLIN) | (ld(&s->err) ? POLLERR : 0);
     if ((st & US_CONN) == 0) {
         /* A listener is readable with a connection waiting and never
          * writable; a socket not yet connected is hung up and
@@ -1105,14 +1118,60 @@ static bool dgram_allows(struct unix_sock *to, struct unix_sock *from)
     return !to->dest || to->dest == from->id;
 }
 
-/* A connected datagram names an endpoint even across unlink.
- * A fresh bind, even in the same record, gets a different id. */
+/* Under unix_name_lock. A fresh bind, even in the same record,
+ * gets a different endpoint number. */
+static uint64_t dgram_record(uint64_t id)
+{
+    for (uint64_t j = 1; j <= UNIX_NAMES_MAX; j++)
+        if (ld(&unix_names[j].bound) &&
+            ((struct unix_sock *)ld(&unix_names[j].owner))->id == id)
+            return j;
+    return 0;
+}
+
+static void dgram_disconnected(struct unix_sock *s, uint64_t old)
+{
+    /* Never nest the name and pipe locks. Bound the drain even if
+     * senders refill the pipe. rec_try hands us one whole message
+     * with neither lock held, so flight_drop can put its files. */
+    struct unix_msg *m = rec_try(s->rx);
+    if (!m)
+        return;
+    msg_free(m);
+    for (uint64_t i = 1; i < UNIX_QUEUE_MAX && (m = rec_try(s->rx)) != NULL; i++)
+        msg_free(m);
+
+    /* Look up the old endpoint afresh. The pair pins its other
+     * half, but only our keep_rd survives that half's close. */
+    struct file *rd = NULL;
+    adaptive_acquire(&unix_name_lock);
+    struct unix_sock *peer = s->peer;
+    if (old != peer->id) {
+        uint64_t r = dgram_record(old);
+        peer = r ? (struct unix_sock *)ld(&unix_names[r].owner) : NULL;
+    }
+    if (peer && peer->dest == s->id && !ld(&peer->closed)) {
+        rd = file_get(peer == s->peer ? s->keep_rd : peer->rx);
+        (void)__atomic_exchange_n(&peer->err, ECONNRESET, __ATOMIC_ACQ_REL);
+    }
+    adaptive_release(&unix_name_lock);
+    if (rd) {
+        struct pipe *p = pipe_of(rd);
+        pipe_wake(pipe_rchan(p), &p->rseq);
+        file_put(rd);
+    }
+}
+
+/* NULL is AF_UNSPEC. Only a successful change leaves the old peer. */
 static uint64_t dgram_connect(struct unix_sock *s, const struct unix_addr *a)
 {
     uint64_t r;
     adaptive_acquire(&unix_name_lock);
-    uint64_t x = find_name(a, &r);
-    if (!x) {
+    uint64_t old = s->dest;
+    uint64_t x = a ? find_name(a, &r) : 0;
+    if (!a) {
+        s->dest = 0;
+    } else if (!x) {
         struct unix_sock *to = (struct unix_sock *)ld(&unix_names[r].owner);
         if (!dgram_allows(to, s)) {
             x = ERR(EPERM);
@@ -1122,7 +1181,10 @@ static uint64_t dgram_connect(struct unix_sock *s, const struct unix_addr *a)
             s->remote.node = NULL;
         }
     }
+    bool left = old && old != s->dest;
     adaptive_release(&unix_name_lock);
+    if (left)
+        dgram_disconnected(s, old);
     return x;
 }
 
@@ -1155,15 +1217,8 @@ static uint64_t dgram_write(struct unix_sock *s, struct sock_call *c, struct uni
             adaptive_release(&unix_name_lock);
             return x ? x : pair_write(s, c, m, nb);
         } else {
-            x = s->dest ? ERR(ECONNREFUSED) : ERR(ENOTCONN);
-            for (uint64_t j = 1; s->dest && j <= UNIX_NAMES_MAX; j++) {
-                if (ld(&unix_names[j].bound) &&
-                    ((struct unix_sock *)ld(&unix_names[j].owner))->id == s->dest) {
-                    r = j;
-                    x = 0;
-                    break;
-                }
-            }
+            r = s->dest ? dgram_record(s->dest) : 0;
+            x = r ? 0 : s->dest ? ERR(ECONNREFUSED) : ERR(ENOTCONN);
             if (x)
                 s->dest = 0;
         }
@@ -1362,12 +1417,8 @@ static uint64_t unix_connect(struct file *f, const uint8_t *addr, uint64_t len)
     uint16_t family;
     if (is_dgram(s) && len >= sizeof family) {
         memcpy(&family, addr, sizeof family);
-        if (family == AF_UNSPEC) {
-            adaptive_acquire(&unix_name_lock);
-            s->dest = 0;
-            adaptive_release(&unix_name_lock);
-            return 0;
-        }
+        if (family == AF_UNSPEC)
+            return dgram_connect(s, NULL);
     }
     uint64_t x = resolve_name(s, addr, len, &a);
     if (x)

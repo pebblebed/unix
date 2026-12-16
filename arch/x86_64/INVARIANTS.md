@@ -2186,8 +2186,8 @@ establishes is taken as an axiom by everything that runs after it.
     one asks for eight bytes; pipe_free's walk (unix_drain) reads
     whole records between head and head + len. So a message's
     address is read at most once (files/pipe2_bytes.lean), by the
-    one that frees it: a receive, the receiver's release, or the
-    walk at the pipe's free.
+    one that frees it: a receive, a datagram disconnect, the
+    receiver's release, or the walk at the pipe's free.
     (c) Cells. A file passed by SCM_RIGHTS is looked up with a
     reference (fd_file) and that reference is given to a cell by
     flight_park, or put when the park or the send is refused; a
@@ -2295,6 +2295,18 @@ establishes is taken as an axiom by everything that runs after it.
     other end closes. A send to the original peer by number reads
     its closed bit under the name lock, then uses the caller's tx
     as in (a) after dropping that lock.
+    (p) dgram_disconnected carries only the old endpoint number
+    out of the name lock. The caller pins rx. Each rec_try takes
+    one record under the pipe lock and msg_free runs with neither
+    lock held, including across flight_drop. Send checks and pipe
+    writes are separate, so a racing write can join the drain or
+    arrive after it, even with an older peer check.
+    After a nonempty drain the name lock protects a fresh lookup
+    and the reverse destination check. For a reset, file_get pins
+    the published peer's rx or the caller's keep_rd for a pair.
+    After unlocking, pipe_wake advances rseq and wakes readers and
+    poll before file_put. A datagram reader samples rseq before
+    checking the error and queue and waits only on that sample.
   files/tmpfs.c (PEB-1117). tmpfs_mksock calls tmpfs_make with
     S_IFSOCK and exclusive insertion. It hands the public vnode
     to bind with the same mount accounting as mkfifo. Unlink and

@@ -1079,6 +1079,18 @@ bodies):
                        peer too. Then getpeername and sends with
                        no destination give ENOTCONN. Streams and
                        seqpackets reject AF_UNSPEC with EINVAL.
+                       Leaving a datagram peer by AF_UNSPEC or
+                       connecting elsewhere drops unread incoming
+                       messages and their SCM_RIGHTS. Connecting
+                       to the same peer or disconnecting with no
+                       peer preserves the queue. If any messages
+                       were dropped and the old peer still points
+                       back, it gets POLLERR and ECONNRESET once
+                       through SO_ERROR or recv. It can still send
+                       after the caller disconnects. A send racing
+                       the change may be dropped or remain queued
+                       because the pipe drain runs after the name
+                       lock is released.
                        Otherwise AF_UNIX needs 3 through 110 bytes
                        of the right family, else EINVAL. Paths
                        follow links. Missing names give ENOENT,

@@ -3607,6 +3607,24 @@ Implementations:
     send check that the receiver has no destination or that its
     destination is the caller. AF_UNSPEC clears only the caller's
     destination. US_CONN still records that the pair owns pipes.
+    Leaving a nonzero destination for another or for zero saves
+    the old number under unix_name_lock. After unlocking, the
+    caller drains its own rx with rec_try until empty or until
+    UNIX_QUEUE_MAX messages have been taken. Each pipe_read owns
+    one whole record on success and releases the pipe lock before
+    msg_free drops any carried files. Neither lock covers file_put.
+    The two locks never nest.
+    After dropping at least one message, the caller checks under
+    the name lock whether the old endpoint still points back.
+    Only then does it set ECONNRESET there and pin the read end
+    for a wake after unlocking. SO_ERROR or a datagram read takes
+    the error once. Until then poll reports POLLERR.
+    The destination change and the drain are separate. A sender
+    admitted before the change can enqueue after it. Even a send
+    admitted by the new destination check can be drained if it
+    arrives before the drain finishes. A send that queues later
+    survives this drain. The bound prevents continual refills
+    from keeping the caller in the loop.
     The pool. UNIX_NAMES_MAX name records and UNIX_BACKLOG_MAX
     cells a record, static, never freed, so a record's address is
     a record's for ever. A record is claimed for one socket by a
