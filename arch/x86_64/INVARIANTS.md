@@ -2717,8 +2717,8 @@ establishes is taken as an axiom by everything that runs after it.
     the name for cmdline, stat and status and the VMA walk for stat
     and maps. Each copied VMA pins its own backing for the reverse
     walk. sys_sysinfo (PEB-1222) fills 112 scratch bytes from boot
-    time, frame counts and the live process count under proc_lock.
-    The emitted dispatcher checks and copies the result.
+    time, frame counts in bytes and the live thread count under
+    proc_lock. The emitted dispatcher checks and copies the result.
   files/flock.c and files/flock.h, advisory locks (PEB-1212;
     files/INVARIANTS.md, "Advisory file locks"; syscall/ABI.md):
     flock(2) and fcntl's three record requests. Trusted whole:

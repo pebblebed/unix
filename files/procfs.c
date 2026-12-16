@@ -479,14 +479,17 @@ uint64_t sys_sysinfo(void)
     uint64_t ns = clock_ns(CLOCK_BOOTTIME);
     struct linux_sysinfo info = {
         .uptime = ns / 1000000000 + (ns % 1000000000 != 0),
-        .totalram = frame_count,
-        .freeram = __atomic_load_n(&frame_nfree, __ATOMIC_RELAXED),
-        .mem_unit = PAGE_SIZE,
+        .totalram = (uint64_t)frame_count * PAGE_SIZE,
+        .freeram = (uint64_t)__atomic_load_n(&frame_nfree, __ATOMIC_RELAXED) * PAGE_SIZE,
+        .mem_unit = 1,
     };
     adaptive_acquire(&proc_lock);
     for (struct proc *p = all_procs; p; p = p->next_all)
-        if (p->state == PROC_LIVE && info.procs < UINT16_MAX)
-            info.procs++;
+        if (p->state == PROC_LIVE) {
+            uint64_t n = p->nthreads;
+            uint64_t room = UINT16_MAX - info.procs;
+            info.procs += (uint16_t)(n < room ? n : room);
+        }
     adaptive_release(&proc_lock);
     memcpy(ucopy_scratch(), &info, sizeof info);
     return 0;

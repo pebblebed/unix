@@ -3,6 +3,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <sys/sysinfo.h>
@@ -91,26 +92,70 @@ _Static_assert(SYS_sysinfo == 99 && sizeof(struct sysinfo) >= SYSINFO_BYTES &&
                offsetof(struct sysinfo, freehigh) == 96 &&
                offsetof(struct sysinfo, mem_unit) == 104, "sysinfo ABI");
 
-static int system_info(int punix)
+struct sysinfo_wait {
+    int ready[2];
+    int release[2];
+};
+
+static void *sysinfo_worker(void *arg)
+{
+    struct sysinfo_wait *w = arg;
+    char c = 'x';
+    if (write(w->ready[1], &c, 1) == 1)
+        (void)read(w->release[0], &c, 1);
+    return NULL;
+}
+
+static int system_info(void)
 {
     struct sysinfo info;
     memset(&info, 0xa5, sizeof info);
-    if (syscall(SYS_sysinfo, &info) || !info.totalram || !info.freeram ||
-        info.freeram > info.totalram || !info.procs || !info.mem_unit ||
-        (punix && (info.mem_unit != 4096 || info.loads[0] || info.totalswap)))
+    if (syscall(SYS_sysinfo, &info) || info.mem_unit != 1 ||
+        info.totalram < (16UL << 20) || info.totalram > (64UL << 30) ||
+        !info.freeram || info.freeram > info.totalram || !info.procs)
         return 0;
     unsigned char *bytes = (void *)&info;
     for (size_t i = SYSINFO_BYTES; i < sizeof info; i++)
         if (bytes[i] != 0xa5)
             return 0;
+
+    enum { NTHREADS = 5 };
+    struct sysinfo_wait w;
+    if (pipe(w.ready) || pipe(w.release))
+        return 0;
+    pthread_t th[NTHREADS];
+    int made = 0;
+    for (; made < NTHREADS; made++)
+        if (pthread_create(&th[made], NULL, sysinfo_worker, &w))
+            break;
+    int ok = made == NTHREADS;
+    for (int i = 0; i < made; i++) {
+        char c;
+        if (read(w.ready[0], &c, 1) != 1)
+            ok = 0;
+    }
+    struct sysinfo with_threads;
+    if (ok && (syscall(SYS_sysinfo, &with_threads) ||
+               with_threads.mem_unit != 1 ||
+               with_threads.procs < info.procs + NTHREADS))
+        ok = 0;
+    close(w.release[1]);
+    for (int i = 0; i < made; i++)
+        pthread_join(th[i], NULL);
+    close(w.release[0]);
+    close(w.ready[0]);
+    close(w.ready[1]);
+    if (!ok)
+        return 0;
+
     char *a = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (a == MAP_FAILED)
         return 0;
     char *end = a + 4096;
-    int ok = !mprotect(end, 4096, PROT_NONE) &&
-             !syscall(SYS_sysinfo, end - SYSINFO_BYTES) &&
-             syscall(SYS_sysinfo, end - SYSINFO_BYTES + 1) == -1 && errno == EFAULT &&
-             syscall(SYS_sysinfo, -1L) == -1 && errno == EFAULT;
+    ok = !mprotect(end, 4096, PROT_NONE) &&
+         !syscall(SYS_sysinfo, end - SYSINFO_BYTES) &&
+         syscall(SYS_sysinfo, end - SYSINFO_BYTES + 1) == -1 && errno == EFAULT &&
+         syscall(SYS_sysinfo, -1L) == -1 && errno == EFAULT;
     munmap(a, 8192);
     return ok;
 }
@@ -250,7 +295,7 @@ int main(void)
            listed("/proc/self", "maps") && listed("/proc/self", "status"));
     printf("t: pid %d root %d\n", link_is("/proc/self", pid),
            listed("/proc", pid) && listed("/proc", "cpuinfo") && listed("/proc", "meminfo"));
-    printf("t: sysinfo %d\n", system_info(boot_proc));
+    printf("t: sysinfo %d\n", system_info());
     printf("t: stat %d cmdline %d\n", listed("/proc/self", "stat") &&
            process_stat("/proc/self/stat", getpid(), getppid()),
            listed("/proc/self", "cmdline") && cmdline("/proc/self/cmdline"));

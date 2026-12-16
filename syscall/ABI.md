@@ -871,9 +871,9 @@ bodies):
                        looked at, then EFAULT, in Linux's order.
                        times (100) is ENOSYS
     sysinfo       99   112 bytes on x86-64. Boot seconds rounded up,
-                       total and free frames, live processes
-                       (one per pid), page size as mem_unit. Other
-                       fields zero. A bad destination gives EFAULT.
+                       total and free RAM in bytes, live threads,
+                       mem_unit 1. Other fields zero. A bad
+                       destination gives EFAULT.
     getuid       102   0: there is one user
     getgid       104   0
     geteuid      107   0
