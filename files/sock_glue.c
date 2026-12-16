@@ -547,6 +547,9 @@ static uint64_t sk_send(struct sock *sk, const uint8_t *buf, uint64_t n, uint64_
     return err;
 }
 
+/* staged_read: only the first chunk may wait. Keep the serial even
+ * at exhaustion so a later chunk or iovec ends this call without
+ * issuing another RECV (which would repeat a peek's prefix). */
 static uint64_t sk_read_op(struct file *f, void *buf, uint64_t n)
 {
     struct sock *sk = f->priv;
@@ -1180,7 +1183,7 @@ static const struct sock_ops inet_sock_ops = {
 };
 
 static const struct file_ops sock_ops = {
-    .read = sk_read_op, .write = sk_write_op, .lseek = sk_lseek_op, .poll = sk_poll_op,
+    .read = sk_read_op, .staged_read = true, .write = sk_write_op, .lseek = sk_lseek_op, .poll = sk_poll_op,
     .release = sk_release_op, .gen = sk_gen_op, .sock = &inet_sock_ops,
 };
 

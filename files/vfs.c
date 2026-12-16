@@ -893,11 +893,12 @@ static uint64_t read_chunk(struct file *f, uint64_t k, uint64_t *err)
 }
 
 /* Whether a read of f would find something now, or end: a file with
- * no poll operation always would (it never waits); one with it, when
- * poll answers readable, hung up or in error. */
+ * no poll operation never waits. A record or staged read continues
+ * from this call's bytes, returning zero when exhausted. Poll only
+ * describes what a new call could take. */
 static bool read_ready(struct file *f)
 {
-    if (f->ops->poll == NULL)
+    if ((f->flags & FILE_RECORD) || f->ops->staged_read || f->ops->poll == NULL)
         return true;
     return (f->ops->poll(f) & (POLLIN | POLLHUP | POLLERR)) != 0;
 }
@@ -914,11 +915,8 @@ static bool read_ready(struct file *f)
  * read as delivered (so `off` is 0 and *end is 1), and a short chunk
  * stops the call; past the call's first byte a file that could wait is
  * read only when its poll says it would not, and otherwise the call
- * stops with what it has. A record file (FILE_RECORD: a datagram or
- * seqpacket socket, the netd and FUSE devices) is read on: its read
- * resumes the record it began chunk by chunk, the rest of which is
- * there, and a short chunk ends it, where its poll speaks of the next
- * record. */
+ * stops with what it has. Record files and staged streams can always
+ * finish the current reply without waiting (read_ready above). */
 uint64_t file_read_peek(struct file *f, uint64_t off, uint64_t k, uint64_t want, uint64_t first,
                         uint64_t *end, uint64_t *fin, uint64_t *err)
 {
@@ -939,7 +937,7 @@ uint64_t file_read_peek(struct file *f, uint64_t off, uint64_t k, uint64_t want,
     if (off != 0)
         panic("file_read_peek: %lu into a piece of one chunk", off);
     *end = 1;
-    if (!first && (f->flags & FILE_RECORD) == 0 && !read_ready(f)) {
+    if (!first && !read_ready(f)) {
         *fin = 1;
         *err = 0;
         return 0;

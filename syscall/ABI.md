@@ -1028,7 +1028,14 @@ bodies):
                        sockets. On a stream, read, readv, write
                        and writev are RECV and SEND (a read takes at
                        most 2048 bytes a call, a write goes in
-                       pieces of 2040); blocking calls sleep on the
+                       pieces of 2040). A read drains its reply
+                       across chunks and iovecs even if POLLIN
+                       clears. A copy fault returns the copied
+                       count or EFAULT if none. Except on MSG_PEEK,
+                       the uncopied part of that reply is lost.
+                       Linux can instead return EFAULT and keep
+                       the whole segment queued.
+                       Blocking calls sleep on the
                        socket's readiness, which the daemon's
                        notifications write, and any signal ends the
                        sleep; O_NONBLOCK by fcntl; poll, select and

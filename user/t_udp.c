@@ -886,7 +886,7 @@ static int tcp_dial(int port)
 }
 
 /* Linux accepts locally. On Punix netd's one-shot loopback echo
- * supplies the peer until AF_INET listen and accept are available. */
+ * supplies the peer. */
 static void tcp_peek(void)
 {
     close(tcp_dial(P9));
@@ -938,6 +938,78 @@ static void tcp_peek(void)
     long again = E(recv(s, b, 5, MSG_PEEK | MSG_DONTWAIT));
     printf("t: tcp eof peek %s again %s read %s\n", ans(eof), ans(again), ans(E(read(s, c, 5))));
     close(s);
+}
+
+/* A single send can empty netd's receive queue into the reader's
+ * stage. Keep the peer open through the first read in half the cases
+ * so a FIN cannot supply readiness for the rest of that stage. */
+static void tcp_bursts(void)
+{
+    static unsigned char data[4096], buf[4096];
+    for (size_t i = 0; i < sizeof data; i++)
+        data[i] = (i * 37 + i / 256) & 255;
+    int l = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in a = in4("127.0.0.1", 0);
+    socklen_t len = sizeof a;
+    if (bind(l, (struct sockaddr *)&a, len) || listen(l, 4) ||
+        getsockname(l, (struct sockaddr *)&a, &len)) {
+        printf("t: tcp burst listener failed\n");
+        close(l);
+        return;
+    }
+    enum { RECV, READ, READV, RECVMSG, PEEK, NOPS };
+    const char *ops[NOPS] = { "recv", "read", "readv", "recvmsg", "peek" };
+    for (int fin = 0; fin <= 1; fin++) {
+        for (int op = 0; op < NOPS; op++) {
+            int c = socket(AF_INET, SOCK_STREAM, 0);
+            int s = connect(c, (struct sockaddr *)&a, len) ? -1 : accept(l, NULL, NULL);
+            int n = op == READ ? 4096 : 1024;
+            long sent = send(s, data, n, MSG_NOSIGNAL);
+            if (fin)
+                close(s);
+            struct timeval tv = { 1, 0 };
+            setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+            memset(buf, 0, sizeof buf);
+            struct iovec v[] = { { buf, 100 }, { buf + 100, n - 100 } };
+            struct msghdr msg = { .msg_iov = v, .msg_iovlen = 2 };
+            /* A peek fault after one good chunk must leave every byte
+             * available to the next call. Linux may fault the whole
+             * segment, Punix counts the copied prefix. */
+            int ok = sent == n;
+            if (op == PEEK) {
+                struct iovec bad[] = { { buf, 256 }, { (void *)16, n - 256 } };
+                struct msghdr fault = { .msg_iov = bad, .msg_iovlen = 2 };
+                long r = E(recvmsg(c, &fault, MSG_PEEK));
+                ok &= (r == -EFAULT || r == 256) && !memcmp(buf, data, 256);
+                memset(buf, 0, sizeof buf);
+            }
+            long first = op == READ ? read(c, buf, n) :
+                         op == READV ? readv(c, v, 2) :
+                         op == RECVMSG ? recvmsg(c, &msg, 0) :
+                         recv(c, buf, n, op == PEEK ? MSG_PEEK : 0);
+            if (!fin)
+                close(s);
+            ok &= first > 0 && first <= n && !memcmp(buf, data, first);
+            long total = op == PEEK ? 0 : first;
+            if (op == PEEK) {
+                ok &= first == n;
+                memset(buf, 0, sizeof buf);
+            }
+            long next = -1;
+            while (total >= 0 && total < n) {
+                next = recv(c, buf + total, n - total, 0);
+                if (next <= 0)
+                    break;
+                total += next;
+            }
+            ok &= total == n && !memcmp(buf, data, n) && read(c, buf, 1) == 0;
+            printf("t: tcp burst %s %d close %d ok %d\n", ops[op], n, fin, ok);
+            if (!ok)
+                printf("t: burst sent %ld first %ld next %ld total %ld\n", sent, first, next, total);
+            close(c);
+        }
+    }
+    close(l);
 }
 
 static void streams(void)
@@ -1001,6 +1073,7 @@ int main(void)
     streams();
     tcp_options();
     tcp_peek();
+    tcp_bursts();
     others();
     printf("t: done\n");
     for (;;)
