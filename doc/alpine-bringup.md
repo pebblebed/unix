@@ -183,11 +183,14 @@ objects and linker. These are probe subsets of the packages.
         set -e
         cd /tmp/alpine-probe
         mkdir -p py cc
-        for a in {python3,sqlite-libs,libexpat,libbz2,libffi,gdbm,readline,xz-libs}-*.apk; do
+        for a in {python3,sqlite-libs,libexpat,libbz2}-*.apk \
+                 {libffi,gdbm,readline,xz-libs}-*.apk; do
             tar xf "$a" -C py usr
         done
         tar czf py.tar.gz -C py usr
-        for a in {gcc,musl-dev,binutils,make,libgcc,libstdc++,gmp,isl26,mpc1,mpfr4,jansson,zstd-libs}-*.apk; do
+        for a in {gcc,musl-dev,binutils,make,libgcc}-*.apk \
+                 {libstdc++,gmp,isl26,mpc1,mpfr4}-*.apk \
+                 {jansson,zstd-libs}-*.apk; do
             tar xf "$a" -C cc usr
         done
         cd cc
@@ -195,7 +198,8 @@ objects and linker. These are probe subsets of the packages.
             usr/bin/{make,gcc,as,ld,readelf} usr/include \
             usr/lib/{*.so*,*.o,libssp_nonshared.a} \
             usr/lib/gcc/*/*/{*.o,*.a,include} \
-            usr/libexec/gcc/*/*/{cc1,collect2,liblto_plugin.so,lto-wrapper}
+            usr/libexec/gcc/*/*/{cc1,collect2} \
+            usr/libexec/gcc/*/*/{liblto_plugin.so,lto-wrapper}
     )
 
 From the repository root, run each command independently.
