@@ -597,10 +597,11 @@ chosen it is recorded here, with how it was obtained.
   SYS_WRITE_MAX  256 (syscall/syscall.h): the most bytes one write
                  takes, the bound the dispatcher's proof carries to
                  the copy primitive (syscall/dispatch.lean)
-  EXEC_STR_MAX   256, EXEC_ARGV_MAX 32 (syscall/syscall.h): an exec
-                 path or argument's longest string, and the most
-                 pointers read from argv or envp; the bounds the
-                 dispatcher's proof carries to exec's five sites
+  EXEC_STR_MAX   256 bytes per path. EXEC_ARG_STR_MAX is 4096
+                 bytes per argument or environment string.
+                 EXEC_ARGV_MAX is 512 pointers per vector,
+                 including the null pointer (syscall/syscall.h).
+                 The dispatcher checks all five copy sites.
   ELF_PHNUM_MAX  73 (proc/exec_load_prims.h), at most one frame of
                  program headers per image. Main and interpreter
                  reuse that frame, also for the EXEC_PATH_MAX byte
@@ -4499,6 +4500,18 @@ establishes is taken as an axiom by everything that runs after it.
     object calls nothing (llvm-objdump -dr shows no call and no
     relocation). The compiler's own memcpy and memset calls (struct
     copies and clears) reach those two emitted bodies.
+  proc/exec.c, argument staging. exec_begin clears the frame
+    pointers in the thread's pack area. Only this call uses it.
+    pack_str passes the checked pointer unchanged to copy_in_str
+    with EXEC_ARG_STR_MAX and a private frame of that size.
+    append_str counts the NUL against EXEC_ARG_MAX (128 KiB).
+    Each vector gets a frame of offset and length pairs on first
+    use. The dispatcher supplies indices below EXEC_ARGV_MAX.
+    The used byte count covers every allocated data page even
+    on partial failure. exec_end frees those pages, both slot
+    frames and the input frame if present. The dispatcher runs
+    it after staging on success or error, as does the kernel's
+    init path. exec_into runs it before nonreturning exits.
   proc/exec.c, the loader's primitives (proc/exec_load_prims.h).
     exec_image_size reads the vnode length or, for FUSE, the size
     from image_handle's GETATTR. That call also supplies current
@@ -4549,7 +4562,8 @@ establishes is taken as an axiom by everything that runs after it.
     bytes for AT_EXECFN below the random bytes. Static assertions
     check the size, alignment and worst case stack use. stack_write
     panics outside that layout. exec_stack_note and exec_stack_noted
-    store and load one slot of the build record. The primitives
+    reuse each slot for the user address after copying its
+    string from the staged pages. The primitives
     header's static assertions are that the numbers exec_load.lean
     holds (the sizes, PAGE_SIZE, USER_TOP, USER_MMAP_TOP, the
     errors) are the C's.

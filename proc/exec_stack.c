@@ -47,7 +47,7 @@ uint64_t exec_stack_build(struct stack_build *sb, struct exec_buf *b, uint64_t a
             i = 0;
             while (i < argc && r == 0) {
                 n = exec_str_size(b, i);
-                if (n == 0 || EXEC_STR_MAX < n) {
+                if (n == 0 || EXEC_ARG_STR_MAX < n || sp + EXEC_ARG_MAX - USER_STACK_TOP < n) {
                     r = ERR(E2BIG);
                 } else {
                     sp = sp - n;
@@ -60,7 +60,7 @@ uint64_t exec_stack_build(struct stack_build *sb, struct exec_buf *b, uint64_t a
             while (j < envc && r == 0) {
                 slot = EXEC_ARGV_MAX + j;
                 n = exec_str_size(b, slot);
-                if (n == 0 || EXEC_STR_MAX < n) {
+                if (n == 0 || EXEC_ARG_STR_MAX < n || sp + EXEC_ARG_MAX - USER_STACK_TOP < n) {
                     r = ERR(E2BIG);
                 } else {
                     sp = sp - n;

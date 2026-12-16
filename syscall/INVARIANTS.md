@@ -100,9 +100,9 @@ CPUMASK_LEN, the pointer checked after the primitive so the errors
 come in Linux's order; readlinkat's and readlink's copy out of
 `len` bytes, the link's length cut to `n`, the size cut to
 SCRATCH_LEN, and `[q, q + len)` checked straight before it
-(`readlink_out_checked`); execve's path, each
-argv and envp pointer read (`v + 8 * i` with `i < EXEC_ARGV_MAX`) and
-each string pointer so read, each with EXEC_STR_MAX or eight bytes;
+(`readlink_out_checked`); execve's path with EXEC_STR_MAX, each
+argv and envp pointer read with eight bytes (`v + 8 * i` with
+`i < EXEC_ARGV_MAX`) and each string with EXEC_ARG_STR_MAX;
 wait4's status word, four bytes and not NULL, in both of wait4's
 cases (no rusage; a rusage, the case at the end); the struct rusage
 of wait4 and getrusage (RUSAGE_LEN), its range checked straight
@@ -238,8 +238,8 @@ mount_type_in and mount_data_in (files/mountcall.c, to copy_in_str
 with EXEC_STR_MAX and the chunk buffer, SCRATCH_LEN and the scratch
 area: two sites), vfs_path2_in (files/calls.c, to copy_in_str with
 EXEC_STR_MAX and the chunk buffer: seven sites), pack_str
-(proc/exec.c, exec_arg and exec_env to copy_in_str with EXEC_STR_MAX
-and that many bytes of the pack), clone_settid (proc/proc.c, to
+(proc/exec.c, exec_arg and exec_env to copy_in_str with
+EXEC_ARG_STR_MAX and a private page), clone_settid (proc/proc.c, to
 copy_out_word, its answer ignored, before it makes the thread
 sys_clone prepared: proc/INVARIANTS.md, "The tid word before the
 child") and copy_in_fpu (arch/x86_64/hal/fpu_image.c, to

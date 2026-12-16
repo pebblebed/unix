@@ -51,8 +51,8 @@ whose emitted copies stay inside it (files/rw.lean, `copy_within`:
 the composition is the file layer's half of the argument); a chunk
 of a getrandom is at most SYS_WRITE_MAX bytes of a range checked
 whole; an iovec or a vector word is inside the vector's checked
-bytes; a path or a string has EXEC_STR_MAX bytes; a structure its
-fixed size; getcwd's copy out has the length its primitive reported,
+bytes; paths have EXEC_STR_MAX bytes, arguments EXEC_ARG_STR_MAX;
+a structure its fixed size; getcwd's copy out has the length its primitive reported,
 drawn at most the checked size; readlinkat's and readlink's has the
 link's length cut to the size and to SCRATCH_LEN, its range checked
 straight before it; sched_getaffinity's mask the count its
@@ -106,12 +106,13 @@ def userTop : Expr := .sym "USER_TOP" 0x0000800000000000
 /-- `SYS_WRITE_MAX`: the most bytes one copy of a write or a getrandom
 takes; longer ranges go in chunks. -/
 def writeMax : Expr := .sym "SYS_WRITE_MAX" 256
-/-- `EXEC_STR_MAX`: the most bytes of an exec path or argument, NUL
+/-- `EXEC_STR_MAX`: the most bytes of an exec path, NUL
 included; `EXEC_ARGV_MAX` pointers are read from argv or envp, the
 NUL terminator among them, so each vector is `EXEC_ARGV_BYTES` long. -/
 def strMax : Expr := .sym "EXEC_STR_MAX" 256
-def argvMax : Expr := .sym "EXEC_ARGV_MAX" 32
-def argvBytes : Expr := .sym "EXEC_ARGV_BYTES" 256
+def argStrMax : Expr := .sym "EXEC_ARG_STR_MAX" 4096
+def argvMax : Expr := .sym "EXEC_ARGV_MAX" 512
+def argvBytes : Expr := .sym "EXEC_ARGV_BYTES" 4096
 /-- `WRITEV_IOV_MAX`: the most iovecs one writev takes (16 bytes each,
 `WRITEV_IOV_BYTES` in all). -/
 def iovMax : Expr := .sym "WRITEV_IOV_MAX" 16
@@ -467,7 +468,7 @@ def vecLoop (idx cnt : String) (wordCall strCall : String) : Stmt :=
         (.assign "ret" (.var "left"))
         (.ite (.eq (.var "w") (.lit 0))
            (.seq (.assign cnt (.var idx)) (.assign idx argvMax))
-           (.ite (below "w" strMax)
+           (.ite (below "w" argStrMax)
               (.seq (.call strCall (flag "left"))
               (.seq (.ite (.ne (.var "left") (.lit 0)) (.assign "ret" (.var "left")) .skip)
                     (.assign idx (.add (.var idx) (.lit 1)))))
@@ -478,7 +479,8 @@ def vecLoop (idx cnt : String) (wordCall strCall : String) : Stmt :=
 /-- `execve(path, argv, envp)`: the three pointers checked, the path
 and the two vectors copied into the thread's exec buffer through the
 sites, then the image built and the frame rewritten by the trusted
-`sys_exec_image`, which returns 0 or an error. -/
+`sys_exec_image`, which returns 0 or an error. Release staging even
+when a copy fails before reaching the loader. -/
 def execve : Stmt :=
   .seq (.assign "p" (.var "a0"))
   (.seq (.assign "v" (.var "a1"))
@@ -486,14 +488,14 @@ def execve : Stmt :=
   (.ite (.and (below "p" strMax) (.and (below "v" argvBytes) (below "e" argvBytes)))
      (.seq (.prim "exec_begin")
      (.seq (.call execPathCall (flag "left"))
-     (.ite (.ne (.var "left") (.lit 0))
-        (.assign "ret" (.var "left"))
-        (.seq (.assign "ret" (.lit 0))
+     (.seq (.assign "ret" (.var "left"))
+     (.seq (.ite (.eq (.var "ret") (.lit 0))
         (.seq (vecLoop "i" "argc" argWordCall argStrCall)
         (.seq (.ite (.eq (.var "ret") (.lit 0))
                  (vecLoop "j" "envc" envWordCall envStrCall) .skip)
               (.ite (.eq (.var "ret") (.lit 0))
-                 (.call "ret = sys_exec_image(argc, envc)" (result "ret")) .skip)))))))
+                 (.call "ret = sys_exec_image(argc, envc)" (result "ret")) .skip))) .skip)
+        (.prim "exec_end")))))
      (.assign "ret" efault))))
 
 /-- `wait4(pid, status, options, rusage)` with no rusage (the case's
@@ -1934,66 +1936,66 @@ theorem prog_eq : prog =
       .assign "p" (.var "a0"),   -- 120
       .assign "v" (.var "a1"),   -- 121
       .assign "e" (.var "a2"),   -- 122
-      .br (.and (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) (.and (.lt (.var "v") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_ARGV_BYTES" 256)) (.lit 1))) (.lt (.var "e") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_ARGV_BYTES" 256)) (.lit 1))))) 184,   -- 123
+      .br (.and (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) (.and (.lt (.var "v") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_ARGV_BYTES" 4096)) (.lit 1))) (.lt (.var "e") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_ARGV_BYTES" 4096)) (.lit 1))))) 184,   -- 123
       .prim "exec_begin",   -- 124
       .choose "left" (.lit 2),   -- 125
-      .br (.ne (.var "left") (.lit 0)) 129,   -- 126
-      .assign "ret" (.var "left"),   -- 127
-      .jmp 183,   -- 128
-      .assign "ret" (.lit 0),   -- 129
-      .assign "i" (.lit 0),   -- 130
-      .assign "argc" (.sym "EXEC_ARGV_MAX" 32),   -- 131
-      .br (.and (.lt (.var "i") (.sym "EXEC_ARGV_MAX" 32)) (.eq (.var "ret") (.lit 0))) 151,   -- 132
-      .choose "left" (.lit 2),   -- 133
-      .choose "w" (.lit 18446744073709551616),   -- 134
-      .br (.ne (.var "left") (.lit 0)) 138,   -- 135
-      .assign "ret" (.var "left"),   -- 136
-      .jmp 150,   -- 137
-      .br (.eq (.var "w") (.lit 0)) 142,   -- 138
-      .assign "argc" (.var "i"),   -- 139
-      .assign "i" (.sym "EXEC_ARGV_MAX" 32),   -- 140
-      .jmp 150,   -- 141
-      .br (.lt (.var "w") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 149,   -- 142
-      .choose "left" (.lit 2),   -- 143
-      .br (.ne (.var "left") (.lit 0)) 147,   -- 144
-      .assign "ret" (.var "left"),   -- 145
-      .jmp 147,   -- 146
-      .assign "i" (.add (.var "i") (.lit 1)),   -- 147
-      .jmp 150,   -- 148
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 149
-      .jmp 132,   -- 150
-      .br (.and (.eq (.var "ret") (.lit 0)) (.eq (.var "argc") (.sym "EXEC_ARGV_MAX" 32))) 154,   -- 151
-      .assign "ret" (.sym "ERR(E2BIG)" 18446744073709551609),   -- 152
-      .jmp 154,   -- 153
-      .br (.eq (.var "ret") (.lit 0)) 180,   -- 154
-      .assign "j" (.lit 0),   -- 155
-      .assign "envc" (.sym "EXEC_ARGV_MAX" 32),   -- 156
-      .br (.and (.lt (.var "j") (.sym "EXEC_ARGV_MAX" 32)) (.eq (.var "ret") (.lit 0))) 176,   -- 157
-      .choose "left" (.lit 2),   -- 158
-      .choose "w" (.lit 18446744073709551616),   -- 159
-      .br (.ne (.var "left") (.lit 0)) 163,   -- 160
-      .assign "ret" (.var "left"),   -- 161
-      .jmp 175,   -- 162
-      .br (.eq (.var "w") (.lit 0)) 167,   -- 163
-      .assign "envc" (.var "j"),   -- 164
-      .assign "j" (.sym "EXEC_ARGV_MAX" 32),   -- 165
-      .jmp 175,   -- 166
-      .br (.lt (.var "w") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 174,   -- 167
-      .choose "left" (.lit 2),   -- 168
-      .br (.ne (.var "left") (.lit 0)) 172,   -- 169
-      .assign "ret" (.var "left"),   -- 170
-      .jmp 172,   -- 171
-      .assign "j" (.add (.var "j") (.lit 1)),   -- 172
-      .jmp 175,   -- 173
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 174
-      .jmp 157,   -- 175
-      .br (.and (.eq (.var "ret") (.lit 0)) (.eq (.var "envc") (.sym "EXEC_ARGV_MAX" 32))) 179,   -- 176
-      .assign "ret" (.sym "ERR(E2BIG)" 18446744073709551609),   -- 177
-      .jmp 179,   -- 178
-      .jmp 180,   -- 179
-      .br (.eq (.var "ret") (.lit 0)) 183,   -- 180
-      .choose "ret" (.lit 18446744073709551616),   -- 181
-      .jmp 183,   -- 182
+      .assign "ret" (.var "left"),   -- 126
+      .br (.eq (.var "ret") (.lit 0)) 182,   -- 127
+      .assign "i" (.lit 0),   -- 128
+      .assign "argc" (.sym "EXEC_ARGV_MAX" 512),   -- 129
+      .br (.and (.lt (.var "i") (.sym "EXEC_ARGV_MAX" 512)) (.eq (.var "ret") (.lit 0))) 149,   -- 130
+      .choose "left" (.lit 2),   -- 131
+      .choose "w" (.lit 18446744073709551616),   -- 132
+      .br (.ne (.var "left") (.lit 0)) 136,   -- 133
+      .assign "ret" (.var "left"),   -- 134
+      .jmp 148,   -- 135
+      .br (.eq (.var "w") (.lit 0)) 140,   -- 136
+      .assign "argc" (.var "i"),   -- 137
+      .assign "i" (.sym "EXEC_ARGV_MAX" 512),   -- 138
+      .jmp 148,   -- 139
+      .br (.lt (.var "w") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_ARG_STR_MAX" 4096)) (.lit 1))) 147,   -- 140
+      .choose "left" (.lit 2),   -- 141
+      .br (.ne (.var "left") (.lit 0)) 145,   -- 142
+      .assign "ret" (.var "left"),   -- 143
+      .jmp 145,   -- 144
+      .assign "i" (.add (.var "i") (.lit 1)),   -- 145
+      .jmp 148,   -- 146
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 147
+      .jmp 130,   -- 148
+      .br (.and (.eq (.var "ret") (.lit 0)) (.eq (.var "argc") (.sym "EXEC_ARGV_MAX" 512))) 152,   -- 149
+      .assign "ret" (.sym "ERR(E2BIG)" 18446744073709551609),   -- 150
+      .jmp 152,   -- 151
+      .br (.eq (.var "ret") (.lit 0)) 178,   -- 152
+      .assign "j" (.lit 0),   -- 153
+      .assign "envc" (.sym "EXEC_ARGV_MAX" 512),   -- 154
+      .br (.and (.lt (.var "j") (.sym "EXEC_ARGV_MAX" 512)) (.eq (.var "ret") (.lit 0))) 174,   -- 155
+      .choose "left" (.lit 2),   -- 156
+      .choose "w" (.lit 18446744073709551616),   -- 157
+      .br (.ne (.var "left") (.lit 0)) 161,   -- 158
+      .assign "ret" (.var "left"),   -- 159
+      .jmp 173,   -- 160
+      .br (.eq (.var "w") (.lit 0)) 165,   -- 161
+      .assign "envc" (.var "j"),   -- 162
+      .assign "j" (.sym "EXEC_ARGV_MAX" 512),   -- 163
+      .jmp 173,   -- 164
+      .br (.lt (.var "w") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_ARG_STR_MAX" 4096)) (.lit 1))) 172,   -- 165
+      .choose "left" (.lit 2),   -- 166
+      .br (.ne (.var "left") (.lit 0)) 170,   -- 167
+      .assign "ret" (.var "left"),   -- 168
+      .jmp 170,   -- 169
+      .assign "j" (.add (.var "j") (.lit 1)),   -- 170
+      .jmp 173,   -- 171
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 172
+      .jmp 155,   -- 173
+      .br (.and (.eq (.var "ret") (.lit 0)) (.eq (.var "envc") (.sym "EXEC_ARGV_MAX" 512))) 177,   -- 174
+      .assign "ret" (.sym "ERR(E2BIG)" 18446744073709551609),   -- 175
+      .jmp 177,   -- 176
+      .jmp 178,   -- 177
+      .br (.eq (.var "ret") (.lit 0)) 181,   -- 178
+      .choose "ret" (.lit 18446744073709551616),   -- 179
+      .jmp 181,   -- 180
+      .jmp 182,   -- 181
+      .prim "exec_end",   -- 182
       .jmp 185,   -- 183
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 184
       .jmp 2394,   -- 185
@@ -4217,10 +4219,10 @@ the calls that keep a pointer for a later use (set_tid_address,
 clone's ctid, futex's word). -/
 
 def sitePath : Nat := 125          -- left = exec_path(p)
-def siteArgWord : Nat := 133       -- left = copy_in_word(v + 8 * i, &w); its word is 113
-def siteArg : Nat := 143           -- left = exec_arg(i, w)
-def siteEnvWord : Nat := 158      -- left = copy_in_word(e + 8 * j, &w); its word is 138
-def siteEnv : Nat := 168          -- left = exec_env(j, w)
+def siteArgWord : Nat := 131       -- left = copy_in_word(v + 8 * i, &w); its word is 132
+def siteArg : Nat := 141           -- left = exec_arg(i, w)
+def siteEnvWord : Nat := 156      -- left = copy_in_word(e + 8 * j, &w); its word is 157
+def siteEnv : Nat := 166          -- left = exec_env(j, w)
 def siteWaitStatus : Nat := 191   -- left = copy_out_word(p, st)
 def siteSigactionIn : Nat := 245  -- left = copy_in_scratch(p, SIGACTION_LEN)
 def siteSigactionOut : Nat := 252 -- left = copy_out_scratch(q, SIGACTION_LEN)
@@ -4726,12 +4728,12 @@ def InvCpu (c : Cpu) : Prop :=
   (c.pc = 348 → 256 < c.l "k" ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
   (349 ≤ c.pc ∧ c.pc ≤ 352 → c.l "k" ≤ 256 ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
   (c.pc = siteRandom → c.l "k" ≤ 256 ∧ c.l "p" + c.l "i" + c.l "k" ≤ T) ∧
-  (execRange c.pc → c.l "p" + 256 ≤ T ∧ c.l "v" + 256 ≤ T ∧ c.l "e" + 256 ≤ T) ∧
+  (execRange c.pc → c.l "p" + 256 ≤ T ∧ c.l "v" + 4096 ≤ T ∧ c.l "e" + 4096 ≤ T) ∧
   (c.pc = sitePath → c.l "p" + 256 ≤ T) ∧
   (c.pc = siteArgWord → c.l "v" + 8 * c.l "i" + 8 ≤ T) ∧
-  (c.pc = siteArg → c.l "w" + 256 ≤ T) ∧
+  (c.pc = siteArg → c.l "w" + 4096 ≤ T) ∧
   (c.pc = siteEnvWord → c.l "e" + 8 * c.l "j" + 8 ≤ T) ∧
-  (c.pc = siteEnv → c.l "w" + 256 ≤ T) ∧
+  (c.pc = siteEnv → c.l "w" + 4096 ≤ T) ∧
   (waitRange c.pc → c.l "p" = 0 ∨ c.l "p" + 4 ≤ T) ∧
   (c.pc = siteWaitStatus → c.l "p" ≠ 0 ∧ c.l "p" + 4 ≤ T) ∧
   (243 ≤ c.pc ∧ c.pc ≤ 257 → (c.l "p" = 0 ∨ c.l "p" + 32 ≤ T) ∧ (c.l "q" = 0 ∨ c.l "q" + 32 ≤ T)) ∧

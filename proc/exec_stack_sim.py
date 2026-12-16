@@ -22,22 +22,22 @@ G = {'__file__': os.path.join(HERE, 'exec_load_sim.py'), '__name__': 'exec_stack
 exec(compile(_text, G['__file__'], 'exec'), G)
 PROG, ev, cond, need, Bad, W = (G[x] for x in ('PROG', 'ev', 'cond', 'need', 'Bad', 'W'))
 
-B, T, PAGE = 140737488285696, 140737488351232, 4096
+B, T, PAGE = 140737488207872, 140737488351232, 4096
 
 def site(pc, l):
     g = lambda x: l.get(x, 0)
     def inside(a, n):
         need(B <= a and a + n <= T, 'a write outside the stack', pc, l)
     if pc == 11:
-        need(g('i') < 16 and g('page') == B + g('i') * PAGE and g('page') + PAGE <= T, 'a page outside the stack', pc, l)
+        need(g('i') < 35 and g('page') == B + g('i') * PAGE and g('page') + PAGE <= T, 'a page outside the stack', pc, l)
         return 'frame'
     if pc in (27, 39):
         inside(g('sp'), g('n'))
-        need(1 <= g('n') <= 256, 'a string longer than its slot', pc, l)
-        need((g('i') < 32) if pc == 27 else (g('slot') == 32 + g('j') and g('slot') < 64), 'a slot outside the pack', pc, l)
+        need(1 <= g('n') <= 4096 and T - g('sp') <= 131072, 'a string longer than its slot', pc, l)
+        need((g('i') < 512) if pc == 27 else (g('slot') == 512 + g('j') and g('slot') < 1024), 'a slot outside the pack', pc, l)
         return 'put'
     if pc in (28, 40):
-        need((g('i') < 32) if pc == 28 else (g('slot') < 64), 'a pointer noted outside its array', pc, l); return 'note'
+        need((g('i') < 512) if pc == 28 else (g('slot') < 1024), 'a pointer noted outside its array', pc, l); return 'note'
     if pc == 45:
         inside(g('sp'), 16); return 'random'
     if pc in (54, 59, 63, 69, 73):
@@ -45,7 +45,7 @@ def site(pc, l):
         need(g('at') + 8 <= g('rnd') and g('at') % 8 == 0 and g('sp') <= g('at'), 'a vector word among the strings', pc, l)
         return 'word'
     if pc in (58, 68):
-        need((g('i') < 32) if pc == 58 else (g('slot') < 64), 'a pointer read outside its array', pc, l); return 'noted'
+        need((g('i') < 512) if pc == 58 else (g('slot') < 1024), 'a pointer read outside its array', pc, l); return 'noted'
     if pc == 75:
         inside(g('at'), 112)
         need(g('at') + 112 <= g('rnd'), 'the auxiliary vector among the strings', pc, l); return 'auxv'
@@ -68,10 +68,10 @@ def run(rng, stats, friendly):
             if b == 2:
                 v = 1 if rng.random() < 0.99 else 0
             else:
-                v = rng.choice((0, 1, 2, 31, 32, 33, 255, 256, 257, 4096, W - 1, rng.randrange(W)))
+                v = rng.choice((0, 1, 2, 31, 32, 33, 511, 512, 513, 4095, 4096, 4097, W - 1, rng.randrange(W)))
                 if friendly:
-                    if x in ('argc', 'envc'): v = rng.choice((0, 1, 5, 31, 32))
-                    if x == 'n': v = rng.choice((1, 2, 17, 255, 256, 256, 256)) if rng.random() < 0.999 else 0
+                    if x in ('argc', 'envc'): v = rng.choice((0, 1, 5, 31, 32, 128, 511, 512))
+                    if x == 'n': v = rng.choice((1, 2, 17, 255, 256, 4095, 4096)) if rng.random() < 0.999 else 0
             l[x] = v % b; pc += 1
         elif op == '.br':
             pc = pc + 1 if cond(l, ins[1], pc) else ins[2]

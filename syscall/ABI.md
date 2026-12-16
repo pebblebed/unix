@@ -745,8 +745,12 @@ bodies):
     execve        59   a regular file with an execute bit, by path
                        (ENOENT, EACCES for a directory or a file
                        without one); at most EXEC_ARGV_MAX pointers
-                       per vector,
-                       EXEC_STR_MAX bytes per string, else E2BIG;
+                       (512 including the null) per vector.
+                       Each argument or environment string fits
+                       EXEC_ARG_STR_MAX (4096 bytes) and all fit
+                       EXEC_ARG_MAX (128 KiB), counting NULs.
+                       Exceeding these limits returns E2BIG.
+                       Paths retain EXEC_STR_MAX (256 bytes).
                        ET_EXEC or ET_DYN, static or with one
                        PT_INTERP. The interpreter needs the same
                        permissions and writer exclusion at open.

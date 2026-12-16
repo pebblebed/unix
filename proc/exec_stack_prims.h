@@ -15,7 +15,7 @@
  *   exec_stack_put      copy the n bytes of that string to user
  *                       address sp of the stack. Called with the
  *                       bytes inside the stack and n at most
- *                       EXEC_STR_MAX (put_within).
+ *                       EXEC_ARG_STR_MAX (put_within).
  *   exec_stack_note, exec_stack_noted
  *                       keep, and give back, the address a slot's
  *                       string was put at. Called with a slot below
@@ -38,7 +38,7 @@
 struct stack_build {
     struct load *L;
     struct frame *frames[EXEC_STACK_PAGES];
-    uint64_t noted[2 * EXEC_ARGV_MAX];
+    struct exec_buf *args;
     uint64_t lowest;  /* first byte of the initial vectors */
     uint64_t rsp;
 };
@@ -50,13 +50,13 @@ struct stack_build {
 
 /* The model's numbers are the C's. */
 _Static_assert(EXEC_STACK_BASE >= USER_STACK_BASE, "layout fits stack VMA");
-_Static_assert(USER_STACK_TOP == 140737488351232 && EXEC_STACK_BASE == 140737488285696,
+_Static_assert(USER_STACK_TOP == 140737488351232 && EXEC_STACK_BASE == 140737488207872,
                "exec_stack.lean: the stack's range");
-_Static_assert(EXEC_STACK_PAGES == 16 && EXEC_ARGV_MAX == 32 && EXEC_STR_MAX == 256,
+_Static_assert(EXEC_STACK_PAGES == 35 && EXEC_ARGV_MAX == 512 &&
+               EXEC_ARG_STR_MAX == 4096 && EXEC_ARG_MAX == 131072,
                "exec_stack.lean: the stack's pages and the limits");
 _Static_assert(EXEC_STACK_FIXED_WORDS == 17 && EXEC_AUXV_BYTES == 112, "exec_stack.lean: the vectors");
 _Static_assert(ERR(E2BIG) == 18446744073709551609u, "exec_stack.lean: the error");
-_Static_assert(EXEC_BUF_SLOTS >= 2 * EXEC_ARGV_MAX, "exec_stack.lean: the pack's slots");
 
 uint64_t exec_stack_frame(struct stack_build *sb, uint64_t i, uint64_t page);
 uint64_t exec_str_size(struct exec_buf *b, uint64_t slot);

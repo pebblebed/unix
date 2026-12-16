@@ -167,10 +167,8 @@ uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, ui
                 if (p < USER_TOP - EXEC_STR_MAX + 1 && v < USER_TOP - EXEC_ARGV_BYTES + 1 && e < USER_TOP - EXEC_ARGV_BYTES + 1) {
                     exec_begin();
                     left = exec_path(p);
-                    if (left != 0) {
-                        ret = left;
-                    } else {
-                        ret = 0;
+                    ret = left;
+                    if (ret == 0) {
                         i = 0;
                         argc = EXEC_ARGV_MAX;
                         while (i < EXEC_ARGV_MAX && ret == 0) {
@@ -182,7 +180,7 @@ uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, ui
                                     argc = i;
                                     i = EXEC_ARGV_MAX;
                                 } else {
-                                    if (w < USER_TOP - EXEC_STR_MAX + 1) {
+                                    if (w < USER_TOP - EXEC_ARG_STR_MAX + 1) {
                                         left = exec_arg(i, w);
                                         if (left != 0) {
                                             ret = left;
@@ -209,7 +207,7 @@ uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, ui
                                         envc = j;
                                         j = EXEC_ARGV_MAX;
                                     } else {
-                                        if (w < USER_TOP - EXEC_STR_MAX + 1) {
+                                        if (w < USER_TOP - EXEC_ARG_STR_MAX + 1) {
                                             left = exec_env(j, w);
                                             if (left != 0) {
                                                 ret = left;
@@ -229,6 +227,7 @@ uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, ui
                             ret = sys_exec_image(argc, envc);
                         }
                     }
+                    exec_end();
                 } else {
                     ret = ERR(EFAULT);
                 }

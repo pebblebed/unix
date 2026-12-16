@@ -219,24 +219,16 @@ struct thread {
     uint64_t io_progress;             /* earlier vectors of this syscall */
 };
 
-/* The exec buffer: the path and the packed argument and environment
- * strings the dispatcher's copies deliver, with each string's offset
- * (proc/exec.c), and the scratch area the structure-copying calls
- * move a structure through (proc/sys.c, copy_in_scratch and
- * copy_out_scratch). One frame. The pack is execve's alone while an
- * execve runs (exec_begin resets it) and idle otherwise, when
- * select and pselect6 keep their descriptor sets in its first bytes
- * for the length of the call (files/calls.c, SEL_AREA). */
+/* One frame per thread. Exec uses the pack area for pointers to
+ * temporary frames (proc/exec.c). Other calls, including select
+ * and socket I/O, use the same space for their own staging. */
 #define EXEC_BUF_STR_MAX 256                  /* EXEC_STR_MAX, syscall/syscall.h */
-#define EXEC_BUF_SLOTS   64                   /* 2 * EXEC_ARGV_MAX */
 #define EXEC_BUF_SCRATCH 512                  /* SCRATCH_LEN */
 #define EXEC_BUF_CHUNK   256                  /* SYS_WRITE_MAX: the file layer's chunk (files/rw.lean) */
 struct exec_buf {
     char path[EXEC_BUF_STR_MAX];              /* exec's path, and every other call's (open, stat, ...) */
-    uint16_t off[EXEC_BUF_SLOTS];
     _Alignas(16) uint8_t scratch[EXEC_BUF_SCRATCH];
     _Alignas(16) uint8_t chunk[EXEC_BUF_CHUNK];   /* the chunk between user memory and a file */
-    uint64_t used;
     /* pread64's and pwrite64's offset (files/calls.c): while pio_on,
      * the core's regular-file read and write (files/vfs.c) move bytes
      * at pio_off and advance it, and the open file's position is
@@ -244,7 +236,15 @@ struct exec_buf {
      * around one call. */
     uint64_t pio_on;
     uint64_t pio_off;
-    char pack[4096 - EXEC_BUF_STR_MAX - 2 * EXEC_BUF_SLOTS - EXEC_BUF_SCRATCH - EXEC_BUF_CHUNK - 24];
+    union {
+        char pack[4096 - EXEC_BUF_STR_MAX - EXEC_BUF_SCRATCH - EXEC_BUF_CHUNK - 16];
+        struct {
+            struct frame *input;
+            struct frame *slots[2];
+            struct frame *pages[32];
+            uint64_t used;
+        } args;
+    };
 };
 _Static_assert(sizeof(struct exec_buf) == 4096, "an exec buffer is one frame");
 
