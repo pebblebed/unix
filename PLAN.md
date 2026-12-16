@@ -1340,7 +1340,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `e9a31154`; no
+under QEMU TCG, 4 CPUs, its gate clean at `9d53bd3c`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
@@ -1499,8 +1499,9 @@ are emitted (proc/mremap.lean, vm/mremap.lean); sys_mremap is
 trusted C. Landed 2026-12-16 at `8f25494d`: sysinfo, /proc/PID's
 stat, cmdline and status, and each mapping's own path in maps
 (PEB-1222); AF_UNIX path names and named datagrams, with accept's
-order and the wake calls proved (PEB-1117; two datagram answers
-still differ from Linux, PEB-1224); and the Alpine harness over
+order and the wake calls proved (PEB-1117; a datagram socket's
+disconnect and its refusal of third parties followed at
+`9d53bd3c`, PEB-1224, t_unixname); and the Alpine harness over
 FIFOs, loopback TCP, chroot and pivot_root (PEB-1223). Landed the
 same day at `c00aaa5a`: a user stack that grows on demand to 8 MiB
 above a guard page (PEB-1221, t_stackgrow). Alpine's interactive
@@ -1524,7 +1525,7 @@ Milestone summary
 | Threads, processes, `mm`, exec, signals | Mostly done | Dynamic ELF (`[PEB-1210]`), shared file pages (`[PEB-1207]`); `[PEB-1086]`/`[PEB-1087]`/`[PEB-1091]`/`[PEB-1111]` |
 | VFS, fd tables, vnodes, pipes, `epoll`/`poll`, TTY | Mostly done | The pipe's theorems at the kernel's lock (`[PEB-1053]`) and its wakeups joined to the sleep queue (`[PEB-1054]`), getcwd under a covered ancestor (`[PEB-1107]`); contracts & joins: `[PEB-1123]`/`[PEB-1078]` |
 | `tmpfs`, `mount`/`umount`, FUSE | Core done | Writable FUSE (regular writes, sync, metadata/SETATTR, directory and link changes: `[PEB-1057]`, `[PEB-1058]`, rename included); tmpfs rename family done (w2e, `[PEB-1060]`); a read-only /proc (`[PEB-1211]`, `[PEB-1222]`); flock and record locks (`[PEB-1212]`); a FUSE table of 1024 nodes, 32 KiB replies (`[PEB-1214]`); tmpfs remount done (`[PEB-1109]`) |
-| Userspace (musl, busybox, Go, `netd`, `AF_UNIX`) | Working | TCP socket options and stream MSG_PEEK done (`[PEB-1215]`); TCP servers: listen, accept, accept4 (`[PEB-1065]`); `AF_UNIX` path names and named datagrams (`[PEB-1117]`; `[PEB-1224]` open); the rest of `[PEB-1064]` open under Item 19 |
+| Userspace (musl, busybox, Go, `netd`, `AF_UNIX`) | Working | TCP socket options and stream MSG_PEEK done (`[PEB-1215]`); TCP servers: listen, accept, accept4 (`[PEB-1065]`); `AF_UNIX` path names and named datagrams (`[PEB-1117]`, `[PEB-1224]`); the rest of `[PEB-1064]` open under Item 19 |
 
 For the full lane map, module conflict tags, per-directory census,
 and archived decisions, open `doc/plan-board.html` or query Linear.
