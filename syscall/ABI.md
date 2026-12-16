@@ -367,9 +367,18 @@ bodies):
     faccessat    269   F_OK, R_OK (every file), W_OK (EROFS but on a
                        device, writable tmpfs or regular file on
                        writable FUSE), X_OK (a directory, as
-                       root on Linux,
-                       or some execute bit); the flags are not read
-                       (faccessat2 is ENOSYS)
+                       root on Linux, or some execute bit).
+                       Syscall 269 takes no flags.
+    faccessat2   439   As faccessat with three optional flags.
+                       AT_SYMLINK_NOFOLLOW tests the last link
+                       itself, even if dangling. A trailing slash
+                       still requires a directory. AT_EACCESS
+                       uses effective IDs (also root). With
+                       AT_EMPTY_PATH, "" names dirfd's file
+                       (including O_PATH) or the cwd for AT_FDCWD.
+                       Other flag or mode bits give EINVAL before
+                       the pathname is read. A null pointer gives
+                       EFAULT even with AT_EMPTY_PATH.
     dup3         292   O_CLOEXEC; the same descriptor EINVAL; EBUSY
                        as dup2
     pipe2        293   O_CLOEXEC and O_NONBLOCK, others EINVAL; the

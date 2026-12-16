@@ -39,6 +39,7 @@
 #define SYS_newfstatat      262
 #define SYS_readlinkat      267
 #define SYS_faccessat       269
+#define SYS_faccessat2      439
 #define SYS_dup3            292
 #define SYS_epoll_wait      232
 #define SYS_epoll_ctl       233
@@ -267,6 +268,7 @@
 #define RENAME_NOREPLACE    1u
 #define AT_FDCWD            ((uint64_t)-100)   /* the at-calls' "relative to the cwd" */
 #define AT_SYMLINK_NOFOLLOW 0x100
+#define AT_EACCESS          0x200
 #define AT_REMOVEDIR        0x200
 #define AT_SYMLINK_FOLLOW   0x400
 #define AT_EMPTY_PATH       0x1000
@@ -518,6 +520,9 @@
  * INT_ARG_MAX (readlinkat's size). */
 #define INT_ARG_SPAN 0x100000000ULL
 #define INT_ARG_MAX  0x7fffffffULL
+
+/* faccessat2 checks both int arguments before copying the path. */
+uint64_t faccessat2_args_ok(uint64_t mode, uint64_t flags);
 
 /* Advisory locks. Record commands use thread scratch. */
 uint64_t sys_flock(uint64_t fd, uint64_t op);

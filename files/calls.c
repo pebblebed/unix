@@ -1143,6 +1143,14 @@ void file_set_status_flags(struct file *f, uint64_t arg)
  * CAP_DAC_OVERRIDE) or has some execute bit. */
 bool vn_access_mode_ok(uint64_t mode) { return (mode & ~(uint64_t)(R_OK | W_OK | X_OK)) == 0; }
 
+/* The dispatcher has narrowed both arguments to Linux ints.
+ * Real and effective IDs are both root. */
+uint64_t faccessat2_args_ok(uint64_t mode, uint64_t flags)
+{
+    return vn_access_mode_ok(mode) &&
+           !(flags & ~(uint64_t)(AT_SYMLINK_NOFOLLOW | AT_EACCESS | AT_EMPTY_PATH));
+}
+
 /* Whether nothing of v can be written: a regular file whose
  * filesystem has no write, a directory whose filesystem makes no
  * name, anything else that is no device (the initramfs's); and
