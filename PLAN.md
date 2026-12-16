@@ -148,9 +148,11 @@ along with error order, aliasing, rollback and mm lifetime.
 **Tmpfs links (`[PEB-1106]`, items 1 and 2)**. Targets of at least
 128 bytes use one page of `size=` until the node dies. A follow
 applies relatime as readlink does. user/t_tmplink.c checks both
-against Linux 6.12. Items 3 and 4 await dispatcher work after
-PR #51. Raising the 255-byte path and link text limit changes
-the proved copy bounds for exec_path, vfs_path_in and vfs_path2_in.
+against Linux 6.12. Landed 2026-12-16 at `3b1411ee`, with an
+exclusive create that no longer follows its last link. Items 3
+and 4 are open and are dispatcher work. Raising the 255-byte path
+and link text limit changes the proved copy bounds for exec_path,
+vfs_path_in and vfs_path2_in.
 Matching fault order requires splitting the dispatcher's eager
 two-path copy so the first walk can fail before the second copy.
 
@@ -1349,7 +1351,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `9d53bd3c`; no
+under QEMU TCG, 4 CPUs, its gate clean at `3b1411ee`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
