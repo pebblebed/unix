@@ -937,7 +937,7 @@ header reads and field accesses in the emitted walk. interp_within
 bounds the saved name range by the file and scratch page. no_wrap
 includes biasing each PT_LOAD and the entry. segment_interval proves the
 partition into aligned private intervals between EXEC_MIN_ADDR and
-EXEC_STACK_BASE, with a single W^X permission. byte_source proves
+USER_MMAP_TOP, with a single W^X permission. byte_source proves
 congruence for each byte including the leading prefix. clipped_tail
 identifies exactly the bytes admitted by the ELF limit. set_result
 bounds the entry, end and program header address. load_inv_tso
@@ -956,11 +956,22 @@ replace a covered interval explicitly. The main file supplies the
 heap end, AT_PHDR, AT_PHNUM, AT_PHENT and AT_ENTRY. The interpreter
 supplies the initial RIP and AT_BASE when present.
 
+The private anonymous stack spans USER_STACK_SIZE (8 MiB) below
+USER_STACK_TOP. USER_MMAP_TOP is one page below USER_STACK_BASE.
+The loader, brk, mmap and mremap leave that guard unmapped.
+The initial layout occupies only the top EXEC_STACK_PAGES window.
+Trusted build_stack rounds the packed strings plus random bytes
+and the vectors separately to 16 bytes and includes VECTOR_SHIFT.
+Only pages intersecting that layout get frames at exec. On a
+later fault, fault_attempt in sys.c maps an absent stack page
+through map_zero_pages. Reads see zeros and the first write takes
+a private frame. Fork shares resident pages copy-on-write.
+
 The initial stack fits, whatever the arguments. The argument and
 environment counts and every string's size are checked before any
 byte is copied (more than EXEC_ARGV_MAX of either, or a string of
 size 0 or over EXEC_STR_MAX, is E2BIG); every write of the layout
-lies inside the stack's EXEC_STACK_PAGES pages; the vectors (argc,
+lies inside the initial window; the vectors (argc,
 argv, envp, the auxiliary vector) lie at or above rsp and below the
 strings. rsp is 16-byte aligned. The seven-pair reference layout
 is proved for any counts and sizes
@@ -1011,8 +1022,9 @@ sizes leave the file page whole. A partial page ends in zeros at
 the earlier of the limit and EOF. A wholly missing file page gives
 SIGBUS on access. The rest up to the rounded memory end is anonymous
 demand zero, from the rounded-down start for a pure bss segment.
-Empty segments install nothing. Only the initial stack is resident
-at publication. brk starts at the main image's rounded end.
+Empty segments install nothing. Only stack pages holding the initial
+layout are resident at publication. brk starts at the main image's
+rounded end.
 
 FUSE headers use a private open description under its position
 lock. Surviving file records each pin that description before the

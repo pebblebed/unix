@@ -36,8 +36,8 @@ def enomem : Expr := .sym "ERR(ENOMEM)" (2 ^ 64 - 12)
 point of no return, as on Linux. -/
 def einval : Expr := .sym "ERR(EINVAL)" (2 ^ 64 - 22)
 def pageSize : Expr := .sym "PAGE_SIZE" 4096
-/-- The lowest address of the initial stack: no segment reaches it. -/
-def stackBase : Expr := .sym "EXEC_STACK_BASE" 140737488285696
+/-- The base of the lower stack guard: no segment reaches it. -/
+def mmapTop : Expr := .sym "USER_MMAP_TOP" 140737479958528
 def userTop : Expr := .sym "USER_TOP" 140737488355328
 /-- The lowest address a segment may have (Linux's mmap_min_addr). -/
 def minAddr : Expr := .sym "EXEC_MIN_ADDR" 65536
@@ -125,7 +125,7 @@ def place : Stmt :=
 
 /-- One PT_LOAD segment, its fields read. A segment writable and
 executable is refused; one that cannot be placed (more file bytes
-than memory, reaching the stack's base or wrapping, below
+than memory, reaching the stack guard or wrapping, below
 EXEC_MIN_ADDR, a file offset past EXEC_OFF_MAX or not congruent to
 its address in the page) is ERR(EINVAL). -/
 def segment : Stmt :=
@@ -135,8 +135,8 @@ def segment : Stmt :=
     chain [
       (.and (.eq (.var "pw") (.lit 1)) (.eq (.var "px") (.lit 1)), .assign "r" enoexec),
       (.lt (.var "pmsz") (.var "pfsz"), .assign "r" einval),
-      (.or (.lt stackBase (.var "pva")) (.eq (.var "pva") stackBase), .assign "r" einval),
-      (.lt (.sub stackBase (.var "pva")) (.var "pmsz"), .assign "r" einval),
+      (.or (.lt mmapTop (.var "pva")) (.eq (.var "pva") mmapTop), .assign "r" einval),
+      (.lt (.sub mmapTop (.var "pva")) (.var "pmsz"), .assign "r" einval),
       (.lt (.var "pva") minAddr, .assign "r" einval),
       (.or (.lt offMax (.var "poff")) (.eq (.var "poff") offMax), .assign "r" einval),
       (.ne (.var "vo") (.var "fo"), .assign "r" einval) ]
@@ -271,10 +271,10 @@ def progL : List Instr :=
       .br (.lt (.var "pmsz") (.var "pfsz")) 52,   -- 49
       .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 50
       .jmp 100,   -- 51
-      .br (.or (.lt (.sym "EXEC_STACK_BASE" 140737488285696) (.var "pva")) (.eq (.var "pva") (.sym "EXEC_STACK_BASE" 140737488285696))) 55,   -- 52
+      .br (.or (.lt (.sym "USER_MMAP_TOP" 140737479958528) (.var "pva")) (.eq (.var "pva") (.sym "USER_MMAP_TOP" 140737479958528))) 55,   -- 52
       .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 53
       .jmp 100,   -- 54
-      .br (.lt (.sub (.sym "EXEC_STACK_BASE" 140737488285696) (.var "pva")) (.var "pmsz")) 58,   -- 55
+      .br (.lt (.sub (.sym "USER_MMAP_TOP" 140737479958528) (.var "pva")) (.var "pmsz")) 58,   -- 55
       .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 56
       .jmp 100,   -- 57
       .br (.lt (.var "pva") (.sym "EXEC_MIN_ADDR" 65536)) 61,   -- 58
@@ -364,8 +364,8 @@ theorem prog_length : progL.length = 132 := by decide
 By pc (progL). At 91 all arguments to exec_segment are live. -/
 def InvCpu (c : Cpu) : Prop :=
   (5 ≤ c.pc ∧ c.pc ≤ 130 → c.l "len" < 18446744073709551616) ∧
-  (3 ≤ c.pc ∧ c.pc ≤ 130 → c.l "end" ≤ 140737488285696) ∧
-  (4 ≤ c.pc ∧ c.pc ≤ 130 → c.l "phdr" < 140737488285696) ∧
+  (3 ≤ c.pc ∧ c.pc ≤ 130 → c.l "end" ≤ 140737479958528) ∧
+  (4 ≤ c.pc ∧ c.pc ≤ 130 → c.l "phdr" < 140737479958528) ∧
   (c.pc = 8 → 64 ≤ c.l "len") ∧
   (c.pc = 7 ∨ c.pc = 11 ∨ c.pc = 15 ∨ c.pc = 21 ∨ c.pc = 25 ∨ c.pc = 29 ∨ c.pc = 125 → c.l "r" ≠ 0) ∧
   (22 ≤ c.pc ∧ c.pc ≤ 126 → 1 ≤ c.l "phnum" ∧ c.l "phnum" ≤ 73 ∧ c.l "phoff" ≤ c.l "len") ∧
@@ -386,8 +386,8 @@ def InvCpu (c : Cpu) : Prop :=
   (46 ≤ c.pc ∧ c.pc ≤ 64 → c.l "fo" = c.l "poff" % 4096) ∧
   (49 ≤ c.pc ∧ c.pc ≤ 99 → c.l "pw" + c.l "px" ≤ 1) ∧
   (52 ≤ c.pc ∧ c.pc ≤ 99 → c.l "pfsz" ≤ c.l "pmsz") ∧
-  (55 ≤ c.pc ∧ c.pc ≤ 99 → c.l "pva" < 140737488285696) ∧
-  (58 ≤ c.pc ∧ c.pc ≤ 99 → c.l "pva" + c.l "pmsz" ≤ 140737488285696) ∧
+  (55 ≤ c.pc ∧ c.pc ≤ 99 → c.l "pva" < 140737479958528) ∧
+  (58 ≤ c.pc ∧ c.pc ≤ 99 → c.l "pva" + c.l "pmsz" ≤ 140737479958528) ∧
   (61 ≤ c.pc ∧ c.pc ≤ 99 → 65536 ≤ c.l "pva") ∧
   (64 ≤ c.pc ∧ c.pc ≤ 99 → c.l "poff" < 9223372036854775808) ∧
   (67 ≤ c.pc ∧ c.pc ≤ 99 → c.l "poff" % 4096 = c.l "pva" % 4096) ∧
@@ -585,7 +585,7 @@ theorem segment_interval (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : 
     l "page" % 4096 = 0 ∧ l "split" % 4096 = 0 ∧ l "stop" % 4096 = 0 ∧
     l "page" ≤ l "split" ∧ l "split" ≤ l "stop" ∧ l "page" < l "stop" ∧
     l "pva" + l "pmsz" ≤ l "stop" ∧ l "stop" < l "pva" + l "pmsz" + 4096 ∧
-    l "stop" ≤ 140737488285696 ∧
+    l "stop" ≤ 140737479958528 ∧
     (l "pfsz" = 0 ↔ l "split" = l "page") ∧
     (0 < l "pfsz" → l "pva" + l "pfsz" ≤ l "split" ∧
       l "split" < l "pva" + l "pfsz" + 4096) ∧
@@ -620,7 +620,7 @@ theorem clipped_tail (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin 
 theorem set_result (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     (hs : (s.cpu c).pc = 129) :
     (s.cpu c).l "entry" < 140737488355328 ∧
-    (s.cpu c).l "end" ≤ 140737488285696 ∧ (s.cpu c).l "phdr" < 140737488285696 ∧
+    (s.cpu c).l "end" ≤ 140737479958528 ∧ (s.cpu c).l "phdr" < 140737479958528 ∧
     1 ≤ (s.cpu c).l "phnum" ∧ (s.cpu c).l "phnum" ≤ 73 := by
   have hc := load_inv n h c
   at_site hc hs

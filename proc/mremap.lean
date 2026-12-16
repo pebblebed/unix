@@ -39,7 +39,7 @@ open Model Model.Seq
 
 def pageSize : Expr := .sym "PAGE_SIZE" 4096
 def userTop : Expr := .sym "USER_TOP" 0x0000800000000000
-def userMmapTop : Expr := .sym "USER_MMAP_TOP" 0x00007ffffffee000
+def userMmapTop : Expr := .sym "USER_MMAP_TOP" 0x00007fffff7fe000
 def sizeMax : Expr := .sym "MREMAP_SIZE_MAX" 0xfffffffffffff000
 def fileOffMax : Expr := .sym "MREMAP_FILE_OFF_MAX" (2 ^ 63)
 
@@ -131,8 +131,8 @@ def validateSpec (oldAddr oldSize newSize flags newAddr : Nat) : Nat :=
     let newLen := pageUp newSize
     if (flags = 5 ∨ flags = 7) ∧ oldLen ≠ newLen then 2 ^ 64 - 22
     else if flags = 3 ∨ flags = 7 then
-      if newAddr % 4096 = 0 ∧ newAddr ≠ 0 ∧ newAddr < 0x00007ffffffee000 then
-        if 0x00007ffffffee000 - newAddr < newLen then 2 ^ 64 - 22
+      if newAddr % 4096 = 0 ∧ newAddr ≠ 0 ∧ newAddr < 0x00007fffff7fe000 then
+        if 0x00007fffff7fe000 - newAddr < newLen then 2 ^ 64 - 22
         else if oldAddr < 0x0000800000000000 then
           if 0x0000800000000000 - oldAddr < oldLen then 2 ^ 64 - 14
           else if oldAddr < newAddr + newLen ∧ newAddr < oldAddr + oldLen then 2 ^ 64 - 22
@@ -206,10 +206,10 @@ theorem validate_tr (l : Loc) (id : Nat) :
   by_cases h5 : l "flags" = 3 ∨ l "flags" = 7
   · apply ite_true_wp (by simp [isFixedCond, Cond.eval, Expr.eval, hfl]; omega)
     simp only [h5, ite_true]
-    by_cases h6 : l "new_addr" % 4096 = 0 ∧ l "new_addr" ≠ 0 ∧ l "new_addr" < 0x00007ffffffee000
+    by_cases h6 : l "new_addr" % 4096 = 0 ∧ l "new_addr" ≠ 0 ∧ l "new_addr" < 0x00007fffff7fe000
     · apply ite_true_wp (by simp [pageSize, userMmapTop, Cond.eval, Expr.eval, hna]; omega)
       simp only [h6.1, h6.2.1, h6.2.2, ne_eq, not_false_eq_true, and_self, ite_true]
-      by_cases h7 : 0x00007ffffffee000 - l "new_addr" < pageUp (l "new_size")
+      by_cases h7 : 0x00007fffff7fe000 - l "new_addr" < pageUp (l "new_size")
       · apply ite_true_wp (by simp [userMmapTop, Cond.eval, Expr.eval, hna, hnewL, h7])
         simp [errEinval, wp, Expr.eval, upd, h7]
       apply ite_false_wp (by simp [userMmapTop, Cond.eval, Expr.eval, hna, hnewL, h7])
@@ -268,7 +268,7 @@ theorem validate_ok_props {oldAddr oldSize newSize flags newAddr : Nat}
     oldAddr + pageUp oldSize ≤ 0x0000800000000000 ∧
     pageUp newSize ≤ 0x0000800000000000 ∧
     ((flags = 3 ∨ flags = 7) →
-      newAddr % 4096 = 0 ∧ 0 < newAddr ∧ newAddr + pageUp newSize ≤ 0x00007ffffffee000) := by
+      newAddr % 4096 = 0 ∧ 0 < newAddr ∧ newAddr + pageUp newSize ≤ 0x00007fffff7fe000) := by
   unfold validateSpec at hvalid
   grind (splits := 20)
 

@@ -4503,13 +4503,21 @@ establishes is taken as an axiom by everything that runs after it.
     anonymous. The trusted list edit preserves offsets and pins
     on splits, drains retired records and skips PTE work in this
     unpublished mm. On error mm_put releases even a partial list.
-    The stack record also precedes its PTEs. exec_load_set saves
+    The stack record reserves USER_STACK_SIZE (8 MiB) before
+    any stack PTE exists. USER_MMAP_TOP leaves one guard page
+    below it for the loader and proc/sys.c's placement checks.
+    sys_prlimit64 reports the reservation. fault_attempt handles
+    absent stack pages as private anonymous memory, with the
+    zero frame on read and a private frame on write.
+    exec_load_set saves
     its arguments and the program header size. exec_into, on
     ERR(EINVAL) from the loader, makes the caller its group's only
     thread and ends it with SIGSEGV (proc_fault_exit). Of what the
     emitted exec_stack.c calls (proc/exec_stack_prims.h):
-    exec_stack_frame makes the stack's page it is given, writable,
-    and keeps its frame at the index given; exec_str_size is the size
+    build_stack computes the lowest initial address from the
+    packed byte count, random bytes, aligned vectors and shift.
+    exec_stack_frame skips whole pages below it and keeps a
+    writable frame at each remaining index. exec_str_size is the size
     of the string in the pack's slot, terminator counted;
     exec_stack_put and exec_stack_random copy to the given
     addresses. exec_stack_word, exec_stack_auxv and exec_stack_done
@@ -4517,10 +4525,10 @@ establishes is taken as an axiom by everything that runs after it.
     trusted translation reserves seven more pairs and EXEC_STR_MAX
     bytes for AT_EXECFN below the random bytes. Static assertions
     check the size, alignment and worst case stack use. stack_write
-    panics outside the stack. exec_stack_note and exec_stack_noted
+    panics outside that layout. exec_stack_note and exec_stack_noted
     store and load one slot of the build record. The primitives
     header's static assertions are that the numbers exec_load.lean
-    holds (the sizes, PAGE_SIZE, USER_TOP, the stack's base, the
+    holds (the sizes, PAGE_SIZE, USER_TOP, USER_MMAP_TOP, the
     errors) are the C's.
   proc/sigmask_prims.h and proc/sigtake_prims.h, the signal words.
     Trusted, of what the emitted sigmask.c calls: sigmask_put writes

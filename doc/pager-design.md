@@ -471,7 +471,7 @@ before enabling exec.
 In proc/exec_load.lean retain the ELF and program header reads
 and validation. Keep ELF_PHNUM_MAX, EXEC_MIN_ADDR, EXEC_OFF_MAX,
 p_filesz <= p_memsz, offset congruence modulo PAGE_SIZE, W^X and
-the subtraction check against EXEC_STACK_BASE. Check every sum
+the subtraction check against USER_MMAP_TOP. Check every sum
 including rounding and file offset extent before use. Preserve
 the AT_PHDR rule when p_offset <= e_phoff < p_offset+p_filesz,
 namely p_vaddr + (e_phoff-p_offset). Keep entry, phent, phnum,
@@ -502,7 +502,7 @@ Delete EXEC_MAX_PAGES (8192), EXEC_ZERO_MAX_PAGES (65536), both
 counters and the page-fill primitives. Split out the remaining
 exec_page_frame use in stack construction into a fallible fresh
 stack frame helper bounded by EXEC_STACK_PAGES. No PTE walk
-proportional to segment length. Keep the fixed stack and guard.
+proportional to segment length. Keep the stack reservation and guard.
 A readable image can now fault after exec succeeded. Test BUS at
 the load instruction, including an instruction-fetch fault.
 

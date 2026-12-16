@@ -236,7 +236,6 @@ int main(void)
         live0 = least_live();
         ok = ok && live0 >= 0;
     }
-    printf("t: storm warm-up %d\n", ok);
 
     int all = 1, back = 1;
     for (int r = 0; r < ROUNDS; r++) {
@@ -247,13 +246,13 @@ int main(void)
     }
     if (ours && least_live() != live0)
         back = 0;
+    /* musl's printf can fault in more main-stack pages. Keep all
+     * reporting outside the interval measured for leaks. */
+    int recovered = !ours || (quiet_count(&after) == 0 && same(&warm, &after));
+    printf("t: storm warm-up %d\n", ok);
     printf("t: storm rounds made and joined %d\n", all);
     printf("t: storm every thread reaped %d\n", back);
-
-    ok = 1;
-    if (ours)
-        ok = quiet_count(&after) == 0 && same(&warm, &after);
-    printf("t: storm frames back %d\n", ok);
+    printf("t: storm frames back %d\n", recovered);
     printf("t: done\n");
     for (;;)
         pause();

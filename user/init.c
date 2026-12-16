@@ -224,7 +224,7 @@ static void item12(void)
 
     ulong lim[2] = { 0, 0 };
     r = prlimit64(0, RLIMIT_STACK, 0, lim);
-    check("prlimit64", r == 0 && lim[0] == 16 * 4096);
+    check("prlimit64", r == 0 && lim[0] == 8 * 1024 * 1024 && lim[1] == lim[0]);
 
     r = arch_prctl(ARCH_SET_FS, (ulong)&tls_word);
     ulong seen = 0, fs = 0;
