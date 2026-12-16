@@ -43,6 +43,7 @@ static const char *en(int e)
     static char other[8][24];
     static int k;
     switch (e) {
+    case EPERM: return "EPERM";
     case EBUSY: return "EBUSY";
     case ENOENT: return "ENOENT";
     case ENOTDIR: return "ENOTDIR";
@@ -819,6 +820,190 @@ static void filesystem(void)
     close(c); close(d);
 }
 
+static long unspec(int fd, socklen_t len)
+{
+    struct sockaddr_un a = { .sun_family = AF_UNSPEC };
+    return E(connect(fd, (struct sockaddr *)&a, len));
+}
+
+static void disconnects(void)
+{
+    const socklen_t family = sizeof(sa_family_t), full = sizeof(struct sockaddr_un);
+    int c = sk(SOCK_DGRAM), d = sk(SOCK_DGRAM), s = sk(SOCK_STREAM);
+    long idle = unspec(c, family), again = unspec(c, full);
+    long shortaddr = unspec(c, 1), st = unspec(s, family), sf = unspec(s, full);
+    printf("t: unspec idle dgram %s %s short %s stream %s %s\n",
+           ans(idle), ans(again), ans(shortaddr), ans(st), ans(sf));
+    close(s);
+    long b = bindn(d, "tn-unspec");
+    char ch;
+    for (int i = 0; i < 2; i++) {
+        long conn = connn(c, "tn-unspec"), off = unspec(c, i ? full : family);
+        long tx = E(send(c, "a", 1, 0)), rx = E(recv(d, &ch, 1, MSG_DONTWAIT));
+        printf("t: unspec %d bind %s connect %s disconnect %s peer %s send %s recv %s\n",
+               i, ans(b), ans(conn), ans(off), nameof(c, 1), ans(tx), ans(rx));
+    }
+    close(d);
+
+    int p[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, p)) {
+        puts("t: stream pair failed");
+        close(c);
+        return;
+    }
+    st = unspec(p[0], family);
+    sf = unspec(p[0], full);
+    printf("t: unspec stream pair %s %s peer %s\n", ans(st), ans(sf), nameof(p[0], 1));
+    close(p[0]); close(p[1]);
+
+    if (socketpair(AF_UNIX, SOCK_DGRAM, 0, p)) {
+        puts("t: datagram pair failed");
+        close(c);
+        return;
+    }
+    struct sockaddr_un a;
+    socklen_t len = nm(&a, "tn-pair");
+    b = bindn(p[0], "tn-pair");
+    long tx = E(sendto(c, "x", 1, 0, (struct sockaddr *)&a, len));
+    long conn = connn(c, "tn-pair"), rx = E(recv(p[0], &ch, 1, MSG_DONTWAIT));
+    long ok = E(sendto(p[1], "y", 1, 0, (struct sockaddr *)&a, len));
+    long got = E(recv(p[0], &ch, 1, MSG_DONTWAIT));
+    printf("t: dgram pair bind %s third sendto %s connect %s recv %s partner %s %s\n",
+           ans(b), ans(tx), ans(conn), ans(rx), ans(ok), ans(got));
+    long off = unspec(p[0], family);
+    tx = E(send(p[0], "x", 1, 0));
+    long reverse = E(send(p[1], "r", 1, 0));
+    rx = E(recv(p[0], &ch, 1, MSG_DONTWAIT));
+    printf("t: unspec pair %s peer %s send %s reverse %s %s peer %s\n",
+           ans(off), nameof(p[0], 1), ans(tx), ans(reverse), ans(rx), nameof(p[1], 1));
+    conn = connn(c, "tn-pair");
+    b = bindn(c, "tn-third");
+    long back = connn(p[0], "tn-third");
+    long old = E(send(p[1], "o", 1, 0));
+    tx = E(send(p[0], "n", 1, 0));
+    rx = E(recv(c, &ch, 1, MSG_DONTWAIT));
+    printf("t: pair reconnect %s bind %s back %s peer %s old %s new %s %s\n",
+           ans(conn), ans(b), ans(back), nameof(p[0], 1), ans(old), ans(tx), ans(rx));
+    off = unspec(p[0], full);
+    tx = E(send(p[0], "x", 1, 0));
+    printf("t: unspec pair full %s send %s peer %s\n", ans(off), ans(tx), nameof(p[0], 1));
+    close(p[0]); close(p[1]); close(c);
+}
+
+static void queued_disconnects(void)
+{
+    const int events = POLLIN | POLLOUT, nb = MSG_DONTWAIT;
+    const socklen_t len = sizeof(struct sockaddr);
+    char b[8];
+    int p[2];
+    for (int i = 0; i < 3; i++) {
+        if (socketpair(AF_UNIX, SOCK_DGRAM, 0, p)) {
+            puts("t: queued pair failed");
+            return;
+        }
+        if (i != 1)
+            send(p[1], "u", 1, 0);
+        long off = unspec(p[0], len);
+        long rx = E(recv(p[0], b, sizeof b, nb));
+        int ev = pev(p[1], events);
+        long first = i == 2 ? E(recv(p[1], b, sizeof b, nb)) : optint(p[1], SO_ERROR);
+        long again = i == 2 ? E(recv(p[1], b, sizeof b, nb)) : optint(p[1], SO_ERROR);
+        int cleared = pev(p[1], events);
+        long tx = E(send(p[1], "v", 1, nb));
+        printf("t: pair %s unspec %s queued recv %s peer poll %#x %s %s again %s poll %#x send %s\n",
+               i == 1 ? "empty" : "queued", ans(off), ans(rx), ev, i == 2 ? "recv" : "soerr",
+               ans(first), ans(again), cleared, ans(tx));
+        close(p[0]); close(p[1]);
+    }
+
+    int a = sk(SOCK_DGRAM), c = sk(SOCK_DGRAM), e = sk(SOCK_DGRAM);
+    bindn(a, "tn-qa"); bindn(c, "tn-qc"); bindn(e, "tn-qe");
+    connn(c, "tn-qa");
+    for (int i = 0; i < 3; i++) {
+        if (i == 2)
+            unspec(a, len);
+        long con = connn(a, "tn-qc");
+        long tx = E(send(c, "m", 1, nb));
+        long change = i == 0 ? unspec(a, len) : connn(a, i == 1 ? "tn-qe" : "tn-qc");
+        long rx = E(recv(a, b, sizeof b, nb));
+        int ev = pev(c, events);
+        long err = optint(c, SO_ERROR);
+        printf("t: named %s connect %s send %s change %s queued recv %s peer poll %#x soerr %s\n",
+               i == 0 ? "unspec" : i == 1 ? "reconnect" : "same peer",
+               ans(con), ans(tx), ans(change), ans(rx), ev, ans(err));
+    }
+    close(a); close(c); close(e);
+
+    int f = sk(SOCK_DGRAM), g = sk(SOCK_DGRAM);
+    bindn(f, "tn-qf");
+    connn(g, "tn-qf");
+    send(g, "m", 1, nb);
+    long off = unspec(f, len);
+    long rx = E(recv(f, b, sizeof b, nb));
+    printf("t: idle unspec %s queued recv %s\n", ans(off), ans(rx));
+    /* The destination doesn't point back. Drain without a reset. */
+    bindn(g, "tn-qg");
+    unspec(g, len);
+    connn(f, "tn-qg");
+    struct sockaddr_un addr;
+    socklen_t n = nm(&addr, "tn-qf");
+    long tx = E(sendto(g, "m", 1, nb, (struct sockaddr *)&addr, n));
+    off = unspec(f, len);
+    rx = E(recv(f, b, sizeof b, nb));
+    printf("t: one-way send %s unspec %s recv %s soerr %s\n",
+           ans(tx), ans(off), ans(rx), ans(optint(g, SO_ERROR)));
+    close(f); close(g);
+
+    if (socketpair(AF_UNIX, SOCK_DGRAM, 0, p)) {
+        puts("t: closed pair failed");
+        return;
+    }
+    close(p[1]);
+    int ev = pev(p[0], events);
+    long first = E(send(p[0], "x", 1, nb));
+    long second = E(send(p[0], "x", 1, nb));
+    printf("t: closed poll %#x send %s send %s poll %#x\n",
+           ev, ans(first), ans(second), pev(p[0], events));
+    close(p[0]);
+}
+
+/* Both queued messages own the pipe writer. EOF must arrive before
+ * either socket closes. all() also runs inside the frame census. */
+static void disconnect_rights(void)
+{
+    int p[2], f[2];
+    if (socketpair(AF_UNIX, SOCK_DGRAM, 0, p)) {
+        puts("t: rights pair failed");
+        return;
+    }
+    if (pipe(f)) {
+        puts("t: rights pipe failed");
+        close(p[0]); close(p[1]);
+        return;
+    }
+    fcntl(f[0], F_SETFL, O_NONBLOCK);
+    char b = 'x';
+    struct iovec iov = { &b, 1 };
+    union { struct cmsghdr align; char buf[CMSG_SPACE(sizeof(int))]; } ctl = {0};
+    struct msghdr msg = { .msg_iov = &iov, .msg_iovlen = 1,
+                          .msg_control = ctl.buf, .msg_controllen = sizeof ctl.buf };
+    struct cmsghdr *h = CMSG_FIRSTHDR(&msg);
+    h->cmsg_level = SOL_SOCKET;
+    h->cmsg_type = SCM_RIGHTS;
+    h->cmsg_len = CMSG_LEN(sizeof(int));
+    memcpy(CMSG_DATA(h), &f[1], sizeof(int));
+    long first = E(sendmsg(p[1], &msg, 0));
+    long second = E(sendmsg(p[1], &msg, 0));
+    close(f[1]);
+    long before = E(read(f[0], &b, 1));
+    long off = unspec(p[0], sizeof(struct sockaddr));
+    long after = E(read(f[0], &b, 1));
+    long rx = E(recv(p[0], &b, 1, MSG_DONTWAIT));
+    printf("t: rights send %s %s read %s unspec %s read %s recv %s\n",
+           ans(first), ans(second), ans(before), ans(off), ans(after), ans(rx));
+    close(f[0]); close(p[0]); close(p[1]);
+}
+
 static void all(void)
 {
     t_socket();
@@ -835,6 +1020,9 @@ static void all(void)
     t_poll();
     t_close();
     filesystem();
+    disconnects();
+    queued_disconnects();
+    disconnect_rights();
 }
 
 int main(void)
@@ -865,6 +1053,7 @@ int main(void)
             dup2(nul, 1);
             close(nul);
         }
+        usleep(500000); /* Let the reaper catch up after the threaded cases. */
         int census = !frame_words_quiet(frames_fd, before);
         all();
         if (i) {
