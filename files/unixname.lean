@@ -7,9 +7,9 @@ import concurrency.adaptive_spec
 # files/unixname.lean
 
 The names of local sockets and their listeners' queues
-(files/INVARIANTS.md, "file_ops", local socket; PLAN.md, n2f.2): the
-program. Eight functions, emitted as files/unixname.c, by which a
-local socket is bound to an abstract name, listens, is connected to
+(files/INVARIANTS.md, "file_ops", local socket; PLAN.md, n2f.3): the
+program. Nine functions, emitted as files/unixname.c, by which a
+local socket is bound to an abstract name or vnode, listens, is connected to
 by name, accepts, and gives its name back at its close, while other
 CPUs do the same.
 
@@ -57,8 +57,8 @@ CPUs do the same.
 A name's bytes are not words of the model. The model's `nkey` word
 of a record is 0 or a key, and a caller's name is a key in the local
 `key`; in the C, `key` is a pointer to the caller's name (its type
-and bytes), `unix_name_same(j, key)` answers `key` when record `j`
-is published under those bytes and type and NULL otherwise, which is
+and abstract bytes or pinned vnode), `unix_name_same(j, key)` answers `key` when record `j`
+is published under that identity and type and NULL otherwise, which is
 equal to `key` exactly when the model's load of `nkey[j]` is;
 `unix_name_publish(r, key)` copies the name into the record and marks
 it published, and `unix_name_unpublish(r)` clears the mark. That the
@@ -111,7 +111,25 @@ def NR : Nat := 64
 def NB : Nat := 32
 /-- Pairs are 1..NP and keys 1..NK in the test. -/
 def NP : Nat := 2
-def NK : Nat := 2
+/-- An abstract byte string (interned including its length) or a
+pinned vnode number, tagged with stream, datagram or seqpacket.
+The encoding labels equivalence classes. C tests equality directly. -/
+inductive Name where
+  | abstractName (bytes : Fin (2^64))
+  | path (vnode : Fin (2^64))
+
+def keyOf (kind : Fin 3) : Name → Nat
+  | .abstractName b => 6 * b.val + kind.val + 1
+  | .path v => 6 * v.val + kind.val + 4
+
+def NK : Nat := 6 * 2^64
+
+theorem key_range (t : Fin 3) (a : Name) : 0 < keyOf t a ∧ keyOf t a ≤ NK := by
+  cases a <;> simp only [keyOf, NK] <;> omega
+
+theorem key_same (t u : Fin 3) (a b : Name) :
+    keyOf t a = keyOf u b ↔ t = u ∧ a = b := by
+  cases a <;> cases b <;> simp [keyOf, Fin.ext_iff] <;> omega
 
 def v (x : String) : Expr := .var x
 def namesMax : Expr := .sym "UNIX_NAMES_MAX" NR
@@ -178,16 +196,21 @@ def listenS : Stmt := seqs [
   .ite (.lt backlogMax (v "bl")) (.assign "bl" backlogMax) .skip,
   .xchg "_" (nblOf (v "r")) (v "bl")]
 
-/-- `x = unix_name_connect(key, e)`: the connection `e` queued at the
-record published under `key`, in one section. -/
-def connectS (acq rel : Stmt) : Stmt := seqs [
-  lockN acq,
+/-- The typed lookup shared by connect and datagram sends.
+The caller holds the name lock through use of the result. -/
+def lookupS : Stmt := seqs [
   .assign "r" (.lit 0),
   .assign "j" (.lit 1),
   .«while» (.lt (v "j") (.add namesMax (.lit 1))) (seqs [
     same,
     .ite (.eq (v "k2") (v "key")) (.assign "r" (v "j")) .skip,
-    .assign "j" (.add (v "j") (.lit 1))]),
+    .assign "j" (.add (v "j") (.lit 1))])]
+
+/-- `x = unix_name_connect(key, e)`: the connection `e` queued at the
+record published under `key`, in one section. -/
+def connectS (acq rel : Stmt) : Stmt := seqs [
+  lockN acq,
+  .call "r = unix_name_lookup(key)" lookupS,
   .assign "x" errECONNREFUSED,
   .ite (.ne (v "r") (.lit 0))
     (seqs [
@@ -381,7 +404,7 @@ theorem prog_eq : prog =
       .jmp 8,   -- 14
       .assign "r" (.lit 0),   -- 15
       .br (.ne (.var "r") (.lit 0)) 48,   -- 16
-      .choose "key" (.lit 2),   -- 17
+      .choose "key" (.lit 110680464442257309696),   -- 17
       .assign "key" (.add (.var "key") (.lit 1)),   -- 18
       .assign "l" (.lit 0),   -- 19
       .assign "me" .cpu,   -- 20
@@ -512,7 +535,7 @@ theorem prog_eq : prog =
       .br (.eq (.var "op") (.lit 6)) 207,   -- 145
       .br (.ne (.var "hp") (.lit 0)) 206,   -- 146
       .assign "e" (.var "hp"),   -- 147
-      .choose "key" (.lit 2),   -- 148
+      .choose "key" (.lit 110680464442257309696),   -- 148
       .assign "key" (.add (.var "key") (.lit 1)),   -- 149
       .assign "l" (.lit 0),   -- 150
       .assign "me" .cpu,   -- 151

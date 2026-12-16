@@ -54,6 +54,7 @@ abbrev testP (p : Nat) : Prop := p = 24 ∨ p = 69 ∨ p = 155 ∨ p = 214
 abbrev heldP (p : Nat) : Prop :=
   p = 25 ∨ (28 ≤ p ∧ p ≤ 42) ∨ p = 70 ∨ (73 ≤ p ∧ p ≤ 75) ∨ p = 156 ∨ (159 ≤ p ∧ p ≤ 198) ∨
     p = 215 ∨ (218 ≤ p ∧ p ≤ 238)
+abbrev scanP (p : Nat) : Prop := 222 ≤ p ∧ p ≤ 236
 abbrev meP (p : Nat) : Prop :=
   (21 ≤ p ∧ p ≤ 27) ∨ (66 ≤ p ∧ p ≤ 72) ∨ (152 ≤ p ∧ p ≤ 158) ∨ (211 ≤ p ∧ p ≤ 217)
 abbrev selfP (p : Nat) : Prop :=
@@ -133,6 +134,28 @@ theorem clearTo.all {g : Store} {r j : Nat} (h : clearTo g r j) (hj : 32 ≤ j) 
 
 theorem emptyR.clear {g : Store} {r : Nat} (h : emptyR g r) (j : Nat) : clearTo g r j := fun i hi _ => h i hi
 
+/-- Every occupied cell in the scanned prefix has a stamp at
+least as large as the candidate's. A concurrent drain can only
+remove cells, never introduce a smaller stamp. -/
+def Best (g : Store) (r j hb bs : Nat) : Prop :=
+  ∀ i, i < j → g "q" (r * 32 + i) ≠ 0 → hb ≠ 0 ∧ bs ≤ g "qs" (r * 32 + i)
+
+theorem Best.skip {g : Store} {r j hb bs : Nat} (h : Best g r j hb bs)
+    (e : g "q" (r * 32 + j) = 0 ∨ (hb ≠ 0 ∧ bs ≤ g "qs" (r * 32 + j))) :
+    Best g r (j+1) hb bs := by
+  intro i hi hn
+  by_cases eq : i = j
+  · subst i; exact e.resolve_left hn
+  · exact h i (by omega) hn
+
+theorem Best.take {g : Store} {r j hb bs : Nat} (h : Best g r j hb bs)
+    (e : hb = 0 ∨ g "qs" (r * 32 + j) < bs) :
+    Best g r (j+1) 1 (g "qs" (r * 32 + j)) := by
+  intro i hi hn
+  by_cases eq : i = j
+  · subst i; exact ⟨by decide, Nat.le_refl _⟩
+  · have := h i (by omega) hn; omega
+
 /-! ## The invariant -/
 
 structure CpuOK (g : Store) (c : Cpu) : Prop where
@@ -190,6 +213,18 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   ajb    : 223 ≤ c.pc ∧ c.pc ≤ 231 → c.l "j" < 32
   ab     : 219 ≤ c.pc ∧ c.pc ≤ 235 → c.l "hb" ≠ 0 → c.l "bj" < 32
   a228   : c.pc = 228 ∨ c.pc = 229 ∨ c.pc = 236 → c.l "bj" < 32
+  initB : 219 ≤ c.pc ∧ c.pc ≤ 221 → c.l "hb" = 0
+  best : (222 ≤ c.pc ∧ c.pc ≤ 226) ∨ c.pc = 233 → Best g (c.l "r") (c.l "j") (c.l "hb") (c.l "bs")
+  nextB : 231 ≤ c.pc ∧ c.pc ≤ 232 ∨ c.pc = 230 → Best g (c.l "r") (c.l "j" + 1) (c.l "hb") (c.l "bs")
+  takeB : 227 ≤ c.pc ∧ c.pc ≤ 229 → Best g (c.l "r") (c.l "j" + 1) 1 (c.l "s")
+  endB : 234 ≤ c.pc ∧ c.pc ≤ 236 → Best g (c.l "r") 32 (c.l "hb") (c.l "bs")
+  readQ : c.pc = 224 → c.l "c" = 0 → g "q" (c.l "r" * 32 + c.l "j") = 0
+  readS : 226 ≤ c.pc ∧ c.pc ≤ 228 → c.l "s" = g "qs" (c.l "r" * 32 + c.l "j")
+  newJ : c.pc = 228 → c.l "bj" = c.l "j"
+  newS : c.pc = 229 → c.l "bs" = c.l "s" ∧ c.l "s" = g "qs" (c.l "r" * 32 + c.l "bj")
+  chosen : ((222 ≤ c.pc ∧ c.pc ≤ 227) ∨ (230 ≤ c.pc ∧ c.pc ≤ 236)) → c.l "hb" ≠ 0 →
+    c.l "bs" = g "qs" (c.l "r" * 32 + c.l "bj")
+  picked : c.pc = 236 → c.l "hb" ≠ 0
   e235   : c.pc = 235 → c.l "e" = 0
 
 structure Inv (s : Sys n) : Prop where
@@ -229,7 +264,8 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c) (kid : Nat) (hkid :
     (hnst : ∀ i, g' "nst" i = g "nst" i ∨ g "nst" i = 0 ∨ g "nst" i = kid + 1)
     (hnk : ∀ i, g' "nkey" i = g "nkey" i ∨ (¬ heldP c.pc ∧ g "nst" i = kid + 1))
     (hnb : ∀ i, g' "nbl" i = g "nbl" i ∨ g "nst" i = kid + 1)
-    (hq : ∀ i, g' "q" i = g "q" i ∨ g' "q" i = 0 ∨ g "nkey" (i / 32) ≠ 0) :
+    (hq : ∀ i, g' "q" i = g "q" i ∨ g' "q" i = 0 ∨ g "nkey" (i / 32) ≠ 0)
+    (hs : scanP c.pc → ∀ i, g' "qs" i = g "qs" i ∧ (g' "q" i = g "q" i ∨ g' "q" i = 0)) :
     CpuOK g' c := by
   have nstE : ∀ i, g "nst" i = c.id + 1 → g' "nst" i = g "nst" i := fun i e => by
     rcases hnst i with e1 | e1 | e1
@@ -260,6 +296,10 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c) (kid : Nat) (hkid :
     · rw [hi] at e1; exact absurd hk e1
   have nK : heldP c.pc → ∀ key j, noKey g key j → noKey g' key j := fun hp key j hn j' h1 h2 => by
     rw [nkH hp]; exact hn j' h1 h2
+  have bf : scanP c.pc → ∀ r j b t, Best g r j b t → Best g' r j b t := by
+    intro hp r j b t hb i hi hn
+    rw [(hs hp _).1]
+    exact hb i hi (by rw [← ((hs hp _).2.resolve_right hn)]; exact hn)
   have ownC : 64 ≤ c.pc ∧ c.pc ≤ 104 → g "nst" (c.l "r") = c.id + 1 := fun hp =>
     (h.own (by unfold ownP; omega) (h.crn hp)).1
   exact
@@ -322,6 +362,20 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c) (kid : Nat) (hkid :
       ajb := h.ajb
       ab := h.ab
       a228 := h.a228
+      initB := h.initB
+      best := fun hp => bf (by unfold scanP; omega) _ _ _ _ (h.best hp)
+      nextB := fun hp => bf (by unfold scanP; omega) _ _ _ _ (h.nextB hp)
+      takeB := fun hp => bf (by unfold scanP; omega) _ _ _ _ (h.takeB hp)
+      endB := fun hp => bf (by unfold scanP; omega) _ _ _ _ (h.endB hp)
+      readQ := fun hp he => by
+        rcases (hs (by unfold scanP; omega) (c.l "r" * 32 + c.l "j")).2 with e|e
+        · exact e.trans (h.readQ hp he)
+        · exact e
+      readS := fun hp => (h.readS hp).trans (hs (by unfold scanP; omega) _).1.symm
+      newJ := h.newJ
+      newS := fun hp => ⟨(h.newS hp).1, (h.newS hp).2.trans (hs (by unfold scanP; omega) _).1.symm⟩
+      chosen := fun hp he => (h.chosen hp he).trans (hs (by unfold scanP; omega) _).1.symm
+      picked := h.picked
       e235 := h.e235 }
 
 theorem ids_upd' {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (hid : c'.id = (s.cpu k).id) :
@@ -351,6 +405,7 @@ theorem Inv.gen {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
     (hnk : ∀ i, g' "nkey" i = s.g "nkey" i ∨ (holding (s.cpu k) ∧ s.g "nst" i = (s.cpu k).id + 1))
     (hnb : ∀ i, g' "nbl" i = s.g "nbl" i ∨ s.g "nst" i = (s.cpu k).id + 1)
     (hq : ∀ i, g' "q" i = s.g "q" i ∨ g' "q" i = 0 ∨ s.g "nkey" (i / 32) ≠ 0)
+    (hs : holding (s.cpu k) ∨ ∀ i, g' "qs" i = s.g "qs" i ∧ (g' "q" i = s.g "q" i ∨ g' "q" i = 0))
     (huq : ∀ i j, 1 ≤ i → i ≤ 64 → 1 ≤ j → j ≤ 64 → g' "nkey" i = g' "nkey" j → g' "nkey" i ≠ 0 → i = j)
     (hdead : ∀ r, g' "nst" r = 0 → g' "nkey" r = 0 ∧ g' "nbl" r = 0 ∧ emptyR g' r)
     (heq : ∀ x, x ≠ 0 →
@@ -363,7 +418,7 @@ theorem Inv.gen {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
     · subst hck; simpa [upd_same] using hk
     · simp only [upd_ne _ _ _ _ hck]
       refine (h.cpu c).frame (s.cpu k).id (id_ne h hck) (hcur _ (Ne.symm (id_ne h hck))) (fun hc => ?_) hnst
-        (fun i => ?_) hnb hq
+        (fun i => ?_) hnb hq (fun hp => hs.resolve_left (fun hh => h.not_held hh hck (by unfold heldP; unfold scanP at hp; omega)))
       · have l1 : (s.cpu c).l "l" = 0 := by
           rcases hc with hc | ⟨hc, _⟩
           · exact (h.cpu c).lp (Or.inr hc)
@@ -386,6 +441,7 @@ step, a count's, a wait word's or a stamp's. -/
 theorem Inv.quiet {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
     (hid : c'.id = (s.cpu k).id)
     (hg : ∀ w i, w ≠ "refs" → w ≠ "ext" → w ≠ "state" → w ≠ "nseq" → w ≠ "nstamp" → w ≠ "qs" → g' w i = s.g w i)
+    (stamp : (∀ i, g' "qs" i = s.g "qs" i) ∨ (holding (s.cpu k) ∧ ¬ scanP c'.pc))
     (hk : CpuOK s.g c')
     (heq : ∀ x, x ≠ 0 → g' "refs" x + s.g "ext" x + holds x (s.cpu k) = s.g "refs" x + g' "ext" x + holds x c') :
     Inv { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
@@ -396,11 +452,14 @@ theorem Inv.quiet {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
   have w5 : ∀ i, g' "nbl" i = s.g "nbl" i := fun i => hg _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
   have w6 : ∀ i, g' "q" i = s.g "q" i := fun i => hg _ i (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
   have he : ∀ r, emptyR s.g r → emptyR g' r := fun r hr i hi => by rw [w6]; exact hr i hi
+  have eqs : scanP c'.pc → ∀ i, g' "qs" i = s.g "qs" i :=
+    fun hp => stamp.resolve_right (fun h => h.2 hp)
   have fr : CpuOK g' c' :=
     hk.frame (c'.id + 1) (by omega) (w1 _) (fun _ => w2 _) (fun i => Or.inl (w3 i)) (fun i => Or.inl (w4 i))
-      (fun i => Or.inl (w5 i)) (fun i => Or.inl (w6 i))
+      (fun i => Or.inl (w5 i)) (fun i => Or.inl (w6 i)) (fun hp i => ⟨eqs hp i, Or.inl (w6 i)⟩)
   refine h.gen k c' g' hid fr (fun i _ => w1 i) (fun _ _ _ => w2 0) (fun i => Or.inl (w3 i))
-    (fun i => Or.inl (w4 i)) (fun i => Or.inl (w5 i)) (fun i => Or.inl (w6 i)) ?_ ?_ (fun x hx => ?_)
+    (fun i => Or.inl (w4 i)) (fun i => Or.inl (w5 i)) (fun i => Or.inl (w6 i))
+    (stamp.elim (fun e => Or.inr (fun i => ⟨e i, Or.inl (w6 i)⟩)) (fun e => Or.inl e.1)) ?_ ?_ (fun x hx => ?_)
   · intro i j; rw [w4, w4]; exact h.uq i j
   · intro r; rw [w3, w4, w5]; exact fun hr => ⟨(h.dead r hr).1, (h.dead r hr).2.1, he r (h.dead r hr).2.2⟩
   · have e := heq x hx
@@ -425,8 +484,10 @@ theorem Inv.lockw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (w : String) (i
   have n4 : "q" ≠ w := by rcases hw with rfl | rfl <;> decide
   have n5 : "refs" ≠ w := by rcases hw with rfl | rfl <;> decide
   have n6 : "ext" ≠ w := by rcases hw with rfl | rfl <;> decide
+  have n7 : "qs" ≠ w := by rcases hw with rfl | rfl <;> decide
   refine h.gen k c' _ hid hk (fun j hj => ?_) (fun c hck hc => ?_) (fun j => Or.inl (hs _ n1 j))
-    (fun j => Or.inl (hs _ n2 j)) (fun j => Or.inl (hs _ n3 j)) (fun j => Or.inl (hs _ n4 j)) ?_ ?_ (fun x hx => ?_)
+    (fun j => Or.inl (hs _ n2 j)) (fun j => Or.inl (hs _ n3 j)) (fun j => Or.inl (hs _ n4 j))
+    (Or.inr (fun j => ⟨hs _ n7 j, Or.inl (hs _ n4 j)⟩)) ?_ ?_ (fun x hx => ?_)
   · by_cases e : w = "current"
     · have := hcur e; subst e; simp [Store.set_def]; omega
     · exact hs _ (fun e' => e e'.symm) j
@@ -480,7 +541,8 @@ theorem Inv.nstw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (i u : Nat)
     fun w' hw' j => by simp [Store.set_def, hw']
   refine h.gen k c' _ hid hk (fun j _ => hs _ (by decide) j) (fun _ _ _ => hs _ (by decide) 0) (fun j => ?_)
     (fun j => Or.inl (hs _ (by decide) j)) (fun j => Or.inl (hs _ (by decide) j))
-    (fun j => Or.inl (hs _ (by decide) j)) ?_ ?_ (fun x hx => ?_)
+    (fun j => Or.inl (hs _ (by decide) j))
+    (Or.inr (fun j => ⟨hs _ (by decide) j, Or.inl (hs _ (by decide) j)⟩)) ?_ ?_ (fun x hx => ?_)
   · by_cases e : j = i
     · subst e
       rcases hi with ⟨h0, _⟩ | ⟨h1, _⟩
@@ -515,7 +577,8 @@ theorem Inv.nkw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (i u : Nat)
     simp [Store.set_def]
   refine h.gen k c' _ hid hk (fun j _ => hs _ (by decide) j) (fun _ _ _ => hs _ (by decide) 0)
     (fun j => Or.inl (hs _ (by decide) j)) (fun j => ?_) (fun j => Or.inl (hs _ (by decide) j))
-    (fun j => Or.inl (hs _ (by decide) j)) ?_ ?_ (fun x hx => ?_)
+    (fun j => Or.inl (hs _ (by decide) j))
+    (Or.inr (fun j => ⟨hs _ (by decide) j, Or.inl (hs _ (by decide) j)⟩)) ?_ ?_ (fun x hx => ?_)
   · by_cases e : j = i
     · subst e; exact Or.inr ⟨hh, ho⟩
     · exact Or.inl (by rw [hr]; simp [e])
@@ -551,7 +614,8 @@ theorem Inv.nbw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (i u : Nat)
     fun w' hw' j => by simp [Store.set_def, hw']
   refine h.gen k c' _ hid hk (fun j _ => hs _ (by decide) j) (fun _ _ _ => hs _ (by decide) 0)
     (fun j => Or.inl (hs _ (by decide) j)) (fun j => Or.inl (hs _ (by decide) j)) (fun j => ?_)
-    (fun j => Or.inl (hs _ (by decide) j)) ?_ ?_ (fun x hx => ?_)
+    (fun j => Or.inl (hs _ (by decide) j))
+    (Or.inr (fun j => ⟨hs _ (by decide) j, Or.inl (hs _ (by decide) j)⟩)) ?_ ?_ (fun x hx => ?_)
   · by_cases e : j = i
     · subst e; exact Or.inr ho
     · exact Or.inl (by simp [Store.set_def, e])
@@ -569,6 +633,7 @@ record is published. The counts balance against what the CPU holds. -/
 theorem Inv.qw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (i u : Nat)
     (hid : c'.id = (s.cpu k).id)
     (hi : i < 2080)
+    (fill : u = 0 ∨ holding (s.cpu k))
     (hu : u = 0 ∨ s.g "nkey" (i / 32) ≠ 0)
     (hk : CpuOK (s.g.set "q" i u) c')
     (hV : ∀ x, x ≠ 0 →
@@ -578,13 +643,17 @@ theorem Inv.qw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (i u : Nat)
     fun w' hw' j => by simp [Store.set_def, hw']
   refine h.gen k c' _ hid hk (fun j _ => hs _ (by decide) j) (fun _ _ _ => hs _ (by decide) 0)
     (fun j => Or.inl (hs _ (by decide) j)) (fun j => Or.inl (hs _ (by decide) j))
-    (fun j => Or.inl (hs _ (by decide) j)) (fun j => ?_) ?_ ?_ (fun x hx => ?_)
+    (fun j => Or.inl (hs _ (by decide) j)) (fun j => ?_) ?_ ?_ ?_ (fun x hx => ?_)
   · by_cases e : j = i
     · subst e
       rcases hu with hu | hu
       · exact Or.inr (Or.inl (by simp [Store.set_def, hu]))
       · exact Or.inr (Or.inr hu)
     · exact Or.inl (by simp [Store.set_def, e])
+  · rcases fill with e|e
+    · right; intro j
+      exact ⟨hs _ (by decide) j, by by_cases a : j = i <;> simp [Store.set_def, a, e]⟩
+    · exact Or.inl e
   · intro a b; rw [hs _ (by decide), hs _ (by decide)]; exact h.uq a b
   · intro r hr0
     rw [hs _ (by decide)] at hr0
@@ -634,7 +703,8 @@ macro "kfacts" : tactic =>
              obtain ⟨c_cur, c_me, c_self, c_lp, c_holdsH, c_holdsT, c_tokv, c_h0, c_rge, c_rlt, c_own, c_ownh, c_hnz, c_rh,
                c_fresh, c_x39, c_knz, c_rnz0, c_bk, c_d34, c_jl, c_bsl, c_bse, c_b37, c_b40, c_crn, c_ck0, c_cb0,
                c_e0, c_e82, c_dj, c_dlt, c_dle, c_dz, c_d104, c_hp0, c_ev2, c_ehp, c_cf, c_ck, c_cjb, c_c164, c_xnz,
-               c_x194, c_rnz, c_cjb2, c_cfj, c_cfj2, c_ar, c_ajb, c_ab, c_a228, c_e235⟩ := hk))
+               c_x194, c_rnz, c_cjb2, c_cfj, c_cfj2, c_ar, c_ajb, c_ab, c_a228, c_initB, c_best, c_nextB, c_takeB, c_endB, c_readQ,
+               c_readS, c_newJ, c_newS, c_chosen, c_picked, c_e235⟩ := hk))
 
 set_option hygiene false in
 /-- The stepping CPU's clauses at the new pc, from those at the old. -/
@@ -675,7 +745,7 @@ macro "efr" : tactic =>
 set_option hygiene false in
 /-- What is left of a quiet step once the state is explicit. -/
 macro "mq " hp:ident : tactic =>
-  `(tactic| (refine Inv.quiet h k _ _ rfl ?_ ?_ ?_
+  `(tactic| (refine Inv.quiet h k _ _ rfl ?_ (Or.inl (fun i => by simp [Store.set_def])) ?_ ?_
              · efr
              · ecl $hp
              · hsame $hp))
@@ -730,13 +800,13 @@ macro "mcas " hp:ident c:term:max t:term:max : tactic =>
   `(tactic| (step_simp $hp prog_eq
              by_cases hc : $c
              · simp only [hc, ite_true]
-               refine Inv.quiet h k _ _ rfl ?_ ?_ ?_
+               refine Inv.quiet h k _ _ rfl ?_ (Or.inl (fun i => by simp [Store.set_def])) ?_ ?_
                · efr
                · ecl $hp
                · intro x hx
                  by_cases he : $t = x <;> hcore $hp
              · simp only [hc, ite_false]
-               refine Inv.quiet h k _ _ rfl ?_ ?_ ?_
+               refine Inv.quiet h k _ _ rfl ?_ (Or.inl (fun i => by simp [Store.set_def])) ?_ ?_
                · efr
                · ecl $hp
                · intro x hx
@@ -746,7 +816,7 @@ set_option hygiene false in
 /-- An atomic add to a count or to the references kept elsewhere. -/
 macro "madd " hp:ident t:term:max : tactic =>
   `(tactic| (step_simp $hp prog_eq
-             refine Inv.quiet h k _ _ rfl ?_ ?_ ?_
+             refine Inv.quiet h k _ _ rfl ?_ (Or.inl (fun i => by simp [Store.set_def])) ?_ ?_
              · efr
              · ecl $hp
              · intro x hx

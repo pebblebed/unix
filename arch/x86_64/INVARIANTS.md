@@ -2212,9 +2212,9 @@ establishes is taken as an axiom by everything that runs after it.
     made, two slots reserved (fd_reserve; a failure gives a first
     slot back and puts both files), the record kept by pipe2_keep
     for the emitted sys_pipe2_commit and sys_pipe2_abort.
-    From n2f.2 (PLAN.md), names, each statement read and judged by
+    Local names (n2f.3), read and judged by
     user/t_unixname.c:
-    (f) States. A socket made by socket(2) is one half of a pair
+    (f) A new stream or seqpacket socket is one half of a pair
     with no ends. Its `state` bits are only set (but US_BUSY):
     US_NAMED after `addr` is written, US_BOUND after `rec`, US_CONN
     after every end and `peerpid`; every operation that touches an
@@ -2249,31 +2249,50 @@ establishes is taken as an axiom by everything that runs after it.
     unixname_thm.lean's pair_count is of that count.
     (i) The primitives of files/unixname_prims.h are what that
     header says: unix_name_same, unix_name_publish and
-    unix_name_unpublish read and write a record's `bound`, type,
-    length and bytes, are called only by unixname.c inside the
-    name lock (and unix_name_same by name_listening, which takes
-    the lock itself), take no lock, do not sleep; two names are one
-    key exactly when their types, lengths and bytes are equal
-    (memcmp over `len` bytes of arrays UNIX_PATH_MAX long, `len`
-    checked by addr_parse); unix_name_wake counts `seq` up under the
+    unix_name_unpublish use bound and the address under the name
+    lock. A key compares type and either all abstract bytes with
+    length or the public vnode address. unix_name_lookup runs
+    under this lock, including when called by find_name. A second
+    scan on a path miss distinguishes a live binding of another
+    type. unix_name_wake counts seq up under the
     channel's sleep-queue lock, wakes the channel and notifies poll.
     (j) Waits. A connect at a full queue and an accept at an empty
     one read the record's `seq`, ask unixname.c again, and sleep
     (sleepq_wait on the record's channel, a static address) only on
     the value read, with no lock held; every change that could let
-    them go on (a connection taken, queued, a backlog set, the name
-    taken back) is followed by unix_name_wake of that record, by
-    unixname.c's text or here (listen, shutdown). No lost wakeup is
-    argued so, as an eventfd's (files/eventfd_inv.lean has that
-    order proved for its own words), not proved here.
+    them go on triggers unix_name_wake. The emitted calls are
+    proved in unixname_thm.lean assuming continued local steps.
+    Listen and shutdown supply their own wakes. The channel lock
+    orders the sequence check and enqueue against the increment
+    and wake of every sleeper. The counters do not wrap.
     (k) The name lock (unix_name_lock, class unixname since PEB-1118;
     shared pipe before, equal rank and cross-forbidden with pipe) is
     taken in thread context with no lock held, by unixname.c and by
-    name_listening, and nothing is taken or slept on under it; no
-    stub reaches this file.
-    (l) Bounds: an address is at most 2 + UNIX_PATH_MAX bytes of a
-    buffer of SOCK_NAME_MAX (addr_parse refuses more; name_out
-    writes at most that); autobind tries UNIX_AUTOBIND_TRIES names.
+    the trusted lookups. No lock nests below it. VFS calls,
+    pipe operations and file_put run outside it.
+    (l) addr_parse accepts at most UNIX_PATH_MAX input bytes after
+    the family and reserves another byte for a path terminator.
+    The reported address fits SOCK_NAME_MAX. Autobind tries
+    UNIX_AUTOBIND_TRIES names.
+    (m) make_path masks 0777 by the filesystem context's umask
+    and checks the parent and mount before mksock. The binding
+    takes the returned public reference, put after unpublication
+    or on failure. Path lookups pin the vnode through the last
+    use of the key. Reported peer names need only copied bytes.
+    (n) A standalone datagram socket owns rx and keep_wr from
+    creation. A published owner is live under the name lock.
+    dgram_write takes both pipe references there, tries one whole
+    record outside the lock and drops the reader before waiting
+    with the writer held. It samples wseq before the try and
+    repeats lookup after waking. The message owns a copy of the
+    sender address. The lock protects the connected destination
+    and its address snapshot. Endpoint numbers never wrap.
+  files/tmpfs.c (PEB-1117). tmpfs_mksock calls tmpfs_make with
+    S_IFSOCK and exclusive insertion. It hands the public vnode
+    to bind with the same mount accounting as mkfifo. Unlink and
+    rename affect directory references alone. tmpfs_ent_out maps
+    the kind to DT_SOCK and files/vfs.c leaves ordinary socket
+    opens on file_for_vnode's ENXIO path.
   files/sockcall.c, the family-neutral socket calls' bodies
     (files/sock.h). It looks a descriptor up with a reference
     (fd_file) and puts it before it returns, at every step; it
@@ -2958,14 +2977,12 @@ establishes is taken as an axiom by everything that runs after it.
     the text with the node; readlink copies at most n bytes of it and
     sets the atime under the node's lock; getattr answers 8 blocks
     for a text of TMPFS_SHORT_LINK bytes or more. tmpfs_dir_insert's
-    `nw` obligation (PEB-1105): tmpfs_make passes nw 1
-    (files/tmpfs.c:540) only for a node returned by node_new
-    (files/tmpfs.c:507; node_new's kmalloc and field initialization at
-    :299-327 store no pointer to the node outside its return value,
-    :508-539 between node_new and the insert never publish n, and
-    hand_out(n) runs only at :543 after a successful insert), so no
-    other thread can reach n until the insert publishes it; tmpfs_link
-    passes nw 0 (files/tmpfs.c:622). link refuses a directory (EPERM)
+    `nw` obligation (PEB-1105). tmpfs_make passes nw 1 only
+    for a node returned by node_new. Its allocation and field
+    initialization publish no pointer. The new node stays private
+    until tmpfs_dir_insert publishes it. The maker calls hand_out
+    on that node only after successful insertion. tmpfs_link
+    passes nw 0. Link refuses a directory (EPERM)
     and a node of another tmpfs or filesystem (EXDEV), charges one name
     to `charged` below `nlimit` (at the limit a name that is there is
     EEXIST, else ENOSPC), counts it in the node's `xnames` before the

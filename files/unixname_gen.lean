@@ -7,7 +7,7 @@ proof modules (HACKING.md, "Build times"). It imports
 files/unixname_thm.lean, and so the invariant and its step theorem:
 no C is emitted from a failed proof.
 
-What is emitted is files/unixname.lean's eight operations with the
+What is emitted is files/unixname.lean's nine operations with the
 adaptive lock's calls as their text, a call's body never printed
 (the proofs are of the lock's specification,
 concurrency/adaptive_spec.lean, and so are the bodies passed here:
@@ -43,10 +43,13 @@ def bindFn : Fn :=
     retType := "uint64_t", retVal := some (.var "x"), extraLocals := ["k2"] }
 def listenFn : Fn :=
   { name := "unix_name_listen", params := "uint64_t r, uint64_t bl", paramNames := ["r", "bl"], body := listenS }
+def lookupFn : Fn :=
+  { name := "unix_name_lookup", params := "uint64_t key", paramNames := ["key"], body := lookupS,
+    retType := "uint64_t", retVal := some (.var "r"), extraLocals := ["k2"] }
 def connectFn : Fn :=
   { name := "unix_name_connect", params := "uint64_t key, uint64_t e", paramNames := ["key", "e"],
     body := connectS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
-    retType := "uint64_t", retVal := some (.var "x"), extraLocals := ["k2"] }
+    retType := "uint64_t", retVal := some (.var "x"), extraLocals := ["r"] }
 def acceptFn : Fn :=
   { name := "unix_name_accept", params := "uint64_t r", paramNames := ["r"],
     body := acceptS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
@@ -71,7 +74,8 @@ def header : String :=
  * taken back, the cells drained, the record freed); the proofs
  * (unixname_inv, unixname_step, unixname_thm: name_mutex,
  * name_unique, pair_count, queued_live, connect_lands, free_empty,
- * enqueue_fills, accept_empties, and unixname_tso, the same under
+ * accept_fifo, wake_accept, wake_connect, wake_close and
+ * unixname_tso, the same under
  * x86-TSO: the program has no plain store) and the printer that
  * produced this text. The lock is the adaptive lock through its
  * specification (concurrency/adaptive_spec.lean); the pool, the
@@ -90,5 +94,6 @@ end Files.Unixname
 
 def main : IO Unit :=
   IO.print (Model.emit Files.Unixname.ctx Files.Unixname.header
-    [Files.Unixname.allocFn, Files.Unixname.bindFn, Files.Unixname.listenFn, Files.Unixname.connectFn,
+    [Files.Unixname.allocFn, Files.Unixname.bindFn, Files.Unixname.listenFn,
+     Files.Unixname.lookupFn, Files.Unixname.connectFn,
      Files.Unixname.acceptFn, Files.Unixname.unbindFn, Files.Unixname.drainFn, Files.Unixname.freeFn])

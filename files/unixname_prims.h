@@ -10,7 +10,7 @@
  * at r * UNIX_BACKLOG_MAX. The model's words: `nst` is `owner`,
  * `nbl` `backlog`, `nstamp` `stamp`, `nseq` `seq`, `q` and `qs` the
  * two arrays; `nkey`, a record's name, is `bound` with `type`, `len`
- * and `name`, below.
+ * and `name` or `node`, below.
  *
  * A name is a key. The model has a record's name as one word, 0 or a
  * key, and a caller's name as a key. Here a caller's name is a
@@ -18,17 +18,16 @@
  * and a record's is its `bound` word with the bytes beside it:
  *   unix_name_same(j, key)   the model's load of record j's `nkey`,
  *       read only for its equality with `key`: `key` when record j
- *       is published (`bound` not 0) with key's type, length and
- *       bytes, else 0.
+ *       is published with the same typed key, else 0.
  *   unix_name_publish(r, key)  the model's exchange of `nkey[r]`
  *       for `key`: the name copied into the record, then `bound`
  *       set.
  *   unix_name_unpublish(r)   the exchange for 0: `bound` cleared.
  * Each is called only inside a section of unix_name_lock, by
  * unixname.c, so a record's bytes are written and compared under
- * the lock, and two names are one key exactly when their types,
- * lengths and bytes are equal. None takes a lock, sleeps or calls
- * out.
+ * the lock. Keys compare type and either pinned vnode identity
+ * or the length and all bytes of an abstract name. None takes
+ * a lock, sleeps or calls out.
  *
  * unix_name_wake(r) is the model's one fetchAdd on `nseq[r]`: the
  * word counted up under the channel's sleep-queue lock, every
@@ -37,7 +36,7 @@
  * connect at a full queue, an accept at an empty one) reads the
  * word, asks unixname.c again, and sleeps on the value it read.
  *
- * The lock is one adaptive lock, class pipe (concurrency/LOCKORDER,
+ * The lock is one adaptive lock, class unixname (concurrency/LOCKORDER,
  * files 3): taken with no lock held, nothing taken under it. */
 #pragma once
 #include <stdint.h>
@@ -46,11 +45,12 @@
 
 /* A local socket's name: the socket's type (names of different types
  * are different names, as the reference kernel's abstract names are)
- * and the bytes of sun_path, the leading NUL among them. */
+ * and the bytes of sun_path, with a trailing NUL for paths. */
 struct unix_addr {
     uint64_t type;
-    uint64_t len;                       /* bytes of `name`, 1..UNIX_PATH_MAX */
-    uint8_t name[UNIX_PATH_MAX];
+    uint64_t len;                       /* bytes of `name`, including any NUL */
+    struct vnode *node;                 /* NULL for abstract names */
+    uint8_t name[UNIX_PATH_MAX + 1];    /* room for a path terminator */
 };
 
 struct unix_name_rec {
