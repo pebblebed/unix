@@ -93,8 +93,9 @@ always where it is not the path's last component, or a slash comes
 after it, or it is met in another link's target; as the last
 component where the caller follows (PLAN.md, F4f): stat, faccessat,
 chdir, execve and openat without O_NOFOLLOW follow; lstat,
-newfstatat with AT_SYMLINK_NOFOLLOW, readlinkat and openat with
-O_NOFOLLOW answer a last link itself. The target is read from the context's root where it is
+newfstatat and faccessat2 with AT_SYMLINK_NOFOLLOW, readlinkat and
+openat with O_NOFOLLOW answer a last link itself. The target is
+read from the context's root where it is
 absolute and from the directory the link is in where it is not, the
 rest of the path after it; at most SYMLINK_MAX (40, Linux's
 MAXSYMLINKS) links are followed in one walk and the forty-first is
@@ -611,6 +612,11 @@ vnode count", below); resolve itself is resolve.lean's (below).
 Which last link each follows is the get's text, pinned by calls_eq
 (grain F4f): stat's and faccessat's atflags, readlinkat's
 AT_SYMLINK_NOFOLLOW; resolve turns it into the walk's flag.
+For access and faccessat the dispatcher passes zero flags. For
+faccessat2 it first checks mode and flags with faccessat2_args_ok
+(calls.c), before copying the path. AT_EACCESS changes no IDs here.
+resolve uses AT_EMPTY_PATH for an empty name and tests
+AT_SYMLINK_NOFOLLOW for the last component of a nonempty name.
 readlinkat takes an empty path itself before resolve is asked, as
 Linux's do_readlinkat looks it up from dirfd (grain c15; readlink_tr):
 ENOENT for AT_FDCWD (the cwd, a directory), EBADF with no file,

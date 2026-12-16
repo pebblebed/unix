@@ -6,9 +6,9 @@
  * must agree on: the archive's files read, stat, directories listed,
  * descriptors duplicated and closed, the devices, the current
  * directory, and the errors. Nothing that differs by design: the
- * initramfs is writable on Linux and read-only here, so no file is
- * opened for writing or made (syscall/ABI.md), and the last section
- * remounts the reference root read-only so that both answer for a
+ * initramfs is writable on Linux and read-only here, so the link
+ * we make is in /tmp, writable on both. The last section remounts
+ * the reference root read-only so that both answer for a
  * read-only root (EROFS among the answers); the terminal is
  * user/t_tty.c's. It ends by sleeping, so neither kernel has an
  * init exit to react to. */
@@ -154,6 +154,67 @@ static void child_check(char **argv)
     printf("t: after exec: kept %d dropped %d\n", fcntl(keep, F_GETFD) >= 0, fcntl(drop, F_GETFD) < 0);
     fflush(stdout);
     _exit(7);
+}
+
+/* Check the raw syscall and musl's wrapper independently. With zero
+ * flags musl uses the older three-argument faccessat. */
+static void access_at(const char *what, long dir, const char *path, long mode, long flags)
+{
+    errno = 0;
+    long raw = syscall(SYS_faccessat2, dir, (long)path, mode, flags);
+    int re = errno;
+    errno = 0;
+    int libc = faccessat((int)dir, path, (int)mode, (int)flags);
+    int le = errno;
+    printf("t: faccessat2 %s mode %lx flags %lx: %ld errno %d musl %d errno %d\n",
+           what, mode, flags, raw, re, libc, le);
+}
+
+static void access_paths(void)
+{
+    int dir = open("/etc", O_RDONLY | O_DIRECTORY);
+    int file = open("/etc/motd", O_RDONLY);
+    int path = open("/etc/motd", O_PATH);
+    int link = open("/lnk/dangling", O_PATH | O_NOFOLLOW);
+    const int nofollow = AT_SYMLINK_NOFOLLOW;
+    const int empty = AT_EMPTY_PATH;
+    const int cwd = AT_FDCWD;
+    static const int modes[] = { F_OK, R_OK, W_OK, X_OK };
+    for (unsigned i = 0; i < sizeof modes / sizeof modes[0]; i++) {
+        access_at("relative file", dir, "motd", modes[i], AT_EACCESS);
+        access_at("link", cwd, "/lnk/motd", modes[i], nofollow);
+        access_at("dangling", cwd, "/lnk/dangling", modes[i], nofollow);
+    }
+    access_at("follow file", cwd, "/lnk/motd", X_OK, 0);
+    access_at("follow dangling", cwd, "/lnk/dangling", F_OK, AT_EACCESS);
+    access_at("nofollow dangling", cwd, "/lnk/dangling", F_OK, nofollow | AT_EACCESS);
+    access_at("file link slash", cwd, "/lnk/motd/", F_OK, nofollow);
+    access_at("dir link slash", cwd, "/lnk/etc/", F_OK, nofollow);
+    access_at("dangling slash", cwd, "/lnk/dangling/", F_OK, nofollow);
+    access_at("cwd", cwd, "", F_OK, empty);
+    access_at("zero-extended cwd", (unsigned)cwd, "", F_OK, empty);
+    access_at("directory", dir, "", X_OK, empty | AT_EACCESS);
+    access_at("file", file, "", F_OK, empty);
+    access_at("file", file, "", X_OK, empty);
+    access_at("O_PATH", path, "", R_OK, empty);
+    access_at("link fd", link, "", F_OK, empty | nofollow | AT_EACCESS);
+    access_at("bad fd", 99, "", F_OK, empty);
+    access_at("empty without flag", 99, "", F_OK, 0);
+    access_at("nonempty", dir, "motd", R_OK, empty);
+    access_at("relative to file", file, "motd", F_OK, empty);
+    access_at("upper bits", dir, "motd", 1L << 32, 1L << 32);
+    close(link);
+    close(path);
+    close(file);
+    close(dir);
+
+    /* Invalid arguments win even over a fault copying the name. */
+    access_at("missing", cwd, "/nowhere", F_OK, AT_SYMLINK_FOLLOW);
+    access_at("missing", cwd, "/nowhere", 8, AT_EACCESS);
+    access_at("bad pointer", cwd, (char *)1, F_OK, AT_EACCESS);
+    access_at("bad pointer", cwd, (char *)1, F_OK, 1);
+    access_at("bad pointer", cwd, (char *)-1, 8, nofollow);
+    access_at("null", cwd, NULL, F_OK, empty);
 }
 
 int main(int argc, char **argv)
@@ -773,13 +834,15 @@ int main(int argc, char **argv)
         close(hf);
     }
 
-    /* Paths on a read-only root (PLAN.md, grain c12). Every
-     * filesystem here is read-only and Linux's initramfs is writable,
-     * so the reference root is remounted read-only first (here mount
-     * is ENOSYS and the root already is): from this line on both
-     * kernels answer for the same root, and Linux's EROFS is the rule.
-     * Nothing after it writes. */
+    /* /tmp is writable on both kernels before the remount. */
+    printf("t: create dangling link %d\n", symlink("absent", "/tmp/l"));
+    access_at("writable link", AT_FDCWD, "/tmp/l", W_OK, AT_SYMLINK_NOFOLLOW);
+    unlink("/tmp/l");
+
+    /* Paths on a read-only root (PLAN.md, grain c12). Remount
+     * Linux's initramfs read-only to match this kernel's root. */
     mount("none", "/", NULL, MS_REMOUNT | MS_RDONLY, NULL);
+    access_paths();
     errno = 0;
     printf("t: ro: access X_OK of a directory with no execute bit %d errno %d\n", access("/root/nox", X_OK),
            errno);

@@ -4925,6 +4925,11 @@ establishes is taken as an axiom by everything that runs after it.
     hands the checked pointer on unchanged (syscall/INVARIANTS.md
     lists each such line: vfs_path_in, pack_str, clone_settid,
     copy_in_fpu, sys_futex's word, the kept clear_child_tid).
+    files/calls.c's faccessat2_args_ok reads only its arguments.
+    It returns one exactly when mode has only R_OK, W_OK or X_OK
+    bits and flags only AT_SYMLINK_NOFOLLOW, AT_EACCESS or
+    AT_EMPTY_PATH bits. The dispatcher checks this before the
+    path copy and passes the flags to sys_faccessat.
     clone_settid has a second duty: after its copy, whose answer
     it ignores, it makes the thread that sys_clone prepared and
     kept in the caller's record, and frees what was kept; the

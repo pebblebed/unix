@@ -36,7 +36,8 @@ The get's `a` is resolve's atflags, and with it the follow flag of
 the path's last component (files/resolve.lean, `resolve_follows`;
 grain F4f): stat follows a last symbolic link unless its atflags
 hold AT_SYMLINK_NOFOLLOW (lstat's and newfstatat's, from the
-dispatcher), faccessat follows (the dispatcher passes 0), and
+dispatcher), faccessat takes the same flag from faccessat2
+(zero for access and faccessat), and
 readlinkat does not, as Linux's do_readlinkat looks its path up with
 no LOOKUP_FOLLOW, and statfs follows (Linux's user_statfs looks up
 with LOOKUP_FOLLOW; the dispatcher passes AT_FDCWD as dirfd). The flag is the text of the get's call, pinned by
