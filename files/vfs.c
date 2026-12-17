@@ -59,6 +59,7 @@
 #include "proc/proc_table_prims.h"
 #include "files/fd.h"
 #include "files/procfs.h"
+#include "files/fuse_mount.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "arch/x86_64/hal/user.h"
 #include "arch/x86_64/hal/intr.h"
@@ -409,6 +410,29 @@ static struct fs_type *fs_find(const char *name)
         if (strncmp(t->name, name, 32) == 0)
             return t;
     return NULL;
+}
+
+uint64_t fs_find_user(const char *name, const struct fs_type **out, bool *subtype)
+{
+    if (name == NULL || !*name)
+        return ERR(EINVAL);
+    for (const struct fs_type *t = fs_types; t != NULL; t = t->next) {
+        if (!t->ops->user_mount)
+            continue;
+        size_t n = strlen(t->name);
+        if (strncmp(name, t->name, n) != 0)
+            continue;
+        if (name[n] != 0) {
+            if (!t->subtype || name[n] != '.')
+                continue;
+            if (!name[n + 1])
+                return ERR(EINVAL);
+        }
+        *out = t;
+        *subtype = name[n] != 0;
+        return 0;
+    }
+    return ERR(ENODEV);
 }
 
 /* A mount record for fs from the pool, claimed, its root and covered
@@ -1148,7 +1172,6 @@ void vfs_init(void)
     extern void memdev_init(void);
     extern void consdev_init(void);
     extern void netdev_init(void);
-    extern void fusefs_register(void);
     extern void tmpfs_register(void);
     for (uint64_t i = 0; i < MOUNT_MAX; i++)         /* the table's list, for good: one CPU, nothing reads it yet */
         mount_link(&mount_pool[i]);

@@ -1414,8 +1414,8 @@ one after unlock. A shared context already updated needs no change.
 The mount table after boot (files/mtabd.lean -> mtabd.c, with
 mtabd_inv.lean, mtabd_step.lean, mtabd_thm.lean; PLAN.md, u1b). A
 mount can be made and unmade while walks on other CPUs go on: by
-mount(2) and umount2(2) for the type "fuse" (files/mountcall.c,
-PLAN.md, u1d) and by start.c's selftest; the kernel's side is
+mount(2) and umount2(2) for user mounts (files/mountcall.c)
+and by start.c's selftest. The kernel's side is
 vfs_mount with a vnode to cover and vfs_umount (files/vfs.c,
 trusted), over four emitted functions.
 The design. The records are a pool (MOUNT_MAX, files/vfs.c), linked
@@ -2955,14 +2955,39 @@ miss. The bracket and rollback are trusted.
 fs_ops
 ------
 
+User mounts (PEB-1245). The list of types is fixed after boot.
+fs_find_user considers only types with a user_mount hook, so
+initramfs remains boot-only. Names match exactly. A type with
+subtype set (fuse) also accepts a dot and a nonempty suffix.
+A missing or empty type or an empty suffix gives EINVAL. An
+unknown type gives ENODEV.
+
+sys_mount resolves the type and saves the data before the walk
+can reuse the thread buffers. The walk's error comes first.
+MS_REMOUNT uses only the rooted mount's remount hook (EINVAL
+without one). Otherwise refused flags precede type errors, then
+no_cover on the target directory's filesystem gives EBUSY. Proc
+sets it because its generated directories lack stable vnodes.
+The selected user_mount hook validates the options and calls
+vfs_mount. Both hooks borrow the saved string and the caller
+holds the target vnode until the hook returns.
+
+sys_umount2 holds the root across expire and force_unmount.
+For types with expire, MNT_EXPIRE excludes force and detach.
+An expire error drops the walk's reference and ends the call.
+MNT_FORCE calls force_unmount where present (FUSE aborts its
+connection even if removal then fails). Otherwise absent hooks
+have no effect. vfs_umount consumes the reference and checks
+busy under the mount lock as usual.
+
 The contract. `mount(m, source, len, &root)` builds the filesystem
 over the source given and returns its root vnode with one reference,
 which becomes the mount's, or an error and no reference; it runs at
-boot or under the (future) mount lock, with no other lock of the
-layer held, and may allocate. The core calls it holding its own
-reference to the vnode the mount will cover, and stores the mount's
-two vnode words only after it has succeeded (vnode.c, mount_make;
-vnode_prims.h's mount_fs panics on a success with no root).
+boot or before publication without the mount lock and may allocate.
+For a covering mount the caller holds the target vnode throughout.
+The core publishes the mount only after success (mount_make at
+boot, mount_add for a covering mount). vnode_prims.h's mount_fs
+panics on a success with no root.
 `statfs(v, st)` (u1e2) answers statfs(2) and fstatfs(2) of a vnode
 of the filesystem that the caller holds, so the mount and its
 instance stay for the call: it fills what it knows of a struct
@@ -2977,6 +3002,9 @@ Implementations:
     and never copied, so the tree lives as long as the kernel and
     `release` does nothing. statfs is ramfs's answer (RAMFS_MAGIC,
     a page, NAME_MAX, no counts; fsid the mount's st_dev).
+  proc (procfs.c, trusted) takes the translated flags for a
+    directory target and ignores the data string. See "The /proc
+    filesystem".
   tmpfs (tmpfs.c, trusted; mountcall.c's mount(2) and start.c's
     mount of /tmp its callers; PLAN.md, w2b to w2g): `source` is a
     struct tmpfs_args, made by tmpfs_args_of from a data string

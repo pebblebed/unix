@@ -42,6 +42,9 @@
 #include "files/fuse.h"
 #include "files/fuse_fs.h"
 #include "files/fuse_mount.h"
+#include "files/fuse_opts.h"
+#include "files/fdcall_prims.h"
+#include "files/vnode_prims.h"
 #include "lib/panic.h"
 #include "lib/string.h"
 #include "memory_management/page_alloc/frame.h"
@@ -135,11 +138,23 @@ static struct fuse_nodes *nodes_new(void)
     return t;
 }
 
+/* vfs_mount's source for "fuse": the connection (the caller's
+ * reference; the filesystem takes one of its own when the mount is
+ * made) and the options its root is made with. */
+struct fuse_mount_args {
+    struct fuse_conn *conn;
+    uint32_t rootmode;                  /* S_IFDIR and the permission bits */
+    uint32_t uid, gid;
+    uint64_t max_read;                  /* 0: not given */
+    uint64_t flags;                     /* bit 0 default_permissions, bit 1 allow_other */
+    uint64_t stflags;                   /* statfs's f_flags (files/vfs.h's ST_*) of mount(2)'s flags */
+};
+
 static uint64_t ff_mount(struct mount *m, const void *source, uint64_t len, struct vnode **root)
 {
     const struct fuse_mount_args *a = source;
     if (len != sizeof *a || a->conn == NULL || !S_ISDIR(a->rootmode))
-        panic("fusefs: a mount with %lu bytes of arguments", len);   /* mountcall.c's, checked there */
+        panic("fusefs: a mount with %lu bytes of arguments", len);   /* checked by ff_user_mount */
     struct fusefs *f = kmalloc(sizeof *f);
     if (f == NULL)
         return ERR(ENOMEM);
@@ -210,31 +225,69 @@ static void ff_unmount(struct mount *m)
     kfree(f);
 }
 
-static const struct fs_ops fusefs_ops = {
-    .mount = ff_mount, .busy = ff_busy, .unmount = ff_unmount, .statfs = fusefs_statfs,
-};
-static struct fs_type fusefs_type = { .name = "fuse", .ops = &fusefs_ops };
-
-void fusefs_register(void)
+static uint64_t ff_user_mount(struct vnode *at, const struct mount_options *opts)
 {
-    fs_register(&fusefs_type);
+    struct fuse_opts o = {0};
+    if (fuse_opts_parse(opts->data, opts->len, opts->have_src, opts->subtype, &o) ||
+        !o.fd_set || !o.rmode_set || !o.uid_set || !o.gid_set)
+        return ERR(EINVAL);
+
+    uint64_t r;
+    struct file *f = fd_file(o.fd);
+    struct fuse_conn *c = NULL;
+    if (f != NULL) {
+        if (!file_is_path(f))
+            c = fuse_file_conn(f);
+        file_put(f);
+    }
+    if (c == NULL)
+        return ERR(EINVAL);
+    bool dirs = S_ISDIR(at->mode) && S_ISDIR(o.rmode);
+    if (dirs && (mount_rooted_at(at) != NULL || __atomic_load_n(&at->mounted, __ATOMIC_ACQUIRE) != 0))
+        r = ERR(EBUSY);                  /* a hint, before the connection is spent: vfs_mount asks again */
+    else if (fuse_mount(c) != 0)
+        r = fuse_conn_dead(c) ? ERR(ENOTCONN) : ERR(EINVAL);   /* mounted already: ended, or live */
+    else if (!dirs) {
+        fuse_abort(c);                   /* the reference kernel makes the filesystem, then finds the
+                                            types differ and ends it with the connection */
+        r = ERR(ENOTDIR);
+    } else {
+        struct fuse_mount_args a = {
+            .conn = c, .rootmode = (uint32_t)o.rmode, .uid = (uint32_t)o.uid, .gid = (uint32_t)o.gid,
+            .max_read = o.mread, .flags = (o.dperm ? 1 : 0) | (o.aother ? 2 : 0),
+            .stflags = opts->stflags,
+        };
+        r = vfs_mount("fuse", &a, sizeof a, at);
+        if (r != 0)
+            fuse_abort(c);               /* mounted and then refused: the connection is spent, as a
+                                            refused mount's is on the reference kernel */
+    }
+    fuse_conn_put(c);
+    return r;
 }
 
-bool fusefs_owns(const struct mount *m)
-{
-    return m->fs == &fusefs_type;
-}
-
-void fusefs_force(struct mount *m)
+/* Abort even if the following busy check refuses removal. */
+static void fusefs_force(struct mount *m)
 {
     struct fusefs *f = m->priv;
     fuse_abort(f->conn);
 }
 
-uint64_t fusefs_expire(struct mount *m)
+static uint64_t fusefs_expire(struct mount *m)
 {
     struct fusefs *f = m->priv;
     if (fusefs_held(f, 3))
         return ERR(EBUSY);
     return __atomic_exchange_n(&m->expire, 1, __ATOMIC_ACQ_REL) != 0 ? 0 : ERR(EAGAIN);
+}
+
+static const struct fs_ops fusefs_ops = {
+    .user_mount = ff_user_mount, .expire = fusefs_expire, .force_unmount = fusefs_force,
+    .mount = ff_mount, .busy = ff_busy, .unmount = ff_unmount, .statfs = fusefs_statfs,
+};
+static struct fs_type fusefs_type = { .name = "fuse", .ops = &fusefs_ops, .subtype = true };
+
+void fusefs_register(void)
+{
+    fs_register(&fusefs_type);
 }

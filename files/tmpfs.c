@@ -1486,17 +1486,16 @@ static void tmpfs_unmount(struct mount *m)
     kfree(tf);
 }
 
-static const struct fs_ops tmpfs_fsops = {
-    .mount = tmpfs_mount, .busy = tmpfs_busy, .unmount = tmpfs_unmount, .statfs = tmpfs_statfs,
-};
-static struct fs_type tmpfs_type = { .name = "tmpfs", .ops = &tmpfs_fsops };
-
-bool tmpfs_owns(struct mount *m)
+static uint64_t tmpfs_user_mount(struct vnode *at, const struct mount_options *opts)
 {
-    return m->fs == &tmpfs_type;
+    struct tmpfs_args a;
+    uint64_t r = tmpfs_args_of(opts->data, opts->len, opts->have_src, opts->stflags, &a);
+    if (r != 0)
+        return r;
+    return S_ISDIR(at->mode) ? vfs_mount("tmpfs", &a, sizeof a, at) : ERR(ENOTDIR);
 }
 
-uint64_t tmpfs_expire(struct mount *m)
+static uint64_t tmpfs_expire(struct mount *m)
 {
     struct tmpfs *tf = m->priv;
     if (held_beyond(tf))
@@ -1521,15 +1520,15 @@ uint64_t tmpfs_expire(struct mount *m)
  * (the reference kernel's order, measured). EINVAL also restores it.
  * Hold the name lock across both checks for a change of nr_inodes.
  * The page resize is the last fallible step. */
-uint64_t tmpfs_remount(struct mount *m, const char *s, uint64_t len, uint64_t src0, uint64_t stflags)
+static uint64_t tmpfs_remount(struct mount *m, const struct mount_options *opts)
 {
     struct tmpfs *tf = m->priv;
     struct tmpfs_opts o;
     struct tmpfs_args a;
     memset(&o, 0, sizeof o);
-    if (tmpfs_opts_parse(s, len, src0, &o) != 0)
+    if (tmpfs_opts_parse(opts->data, opts->len, opts->have_src, &o) != 0)
         return ERR(EINVAL);
-    tmpfs_args_fill(&o, stflags, &a);
+    tmpfs_args_fill(&o, opts->stflags, &a);
     bool now = (a.stflags & ST_RDONLY) != 0;
     uint64_t r = 0;
     bool stored = false;                              /* the protocol's word, stored and to keep */
@@ -1579,6 +1578,17 @@ uint64_t tmpfs_remount(struct mount *m, const char *s, uint64_t len, uint64_t sr
     }
     adaptive_release(&mount_lock);
     return r;
+}
+
+static const struct fs_ops tmpfs_fsops = {
+    .user_mount = tmpfs_user_mount, .remount = tmpfs_remount, .expire = tmpfs_expire,
+    .mount = tmpfs_mount, .busy = tmpfs_busy, .unmount = tmpfs_unmount, .statfs = tmpfs_statfs,
+};
+static struct fs_type tmpfs_type = { .name = "tmpfs", .ops = &tmpfs_fsops };
+
+bool tmpfs_owns(struct mount *m)
+{
+    return m->fs == &tmpfs_type;
 }
 
 void tmpfs_register(void)

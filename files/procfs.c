@@ -871,9 +871,16 @@ static uint64_t statfs(struct vnode *v, struct kstatfs *st)
     return 0;
 }
 
+static uint64_t user_mount(struct vnode *at, const struct mount_options *opts)
+{
+    return S_ISDIR(at->mode) ? vfs_mount("proc", &opts->stflags, sizeof opts->stflags, at) : ERR(ENOTDIR);
+}
+
 void procfs_register(void)
 {
-    static const struct fs_ops fsops = { .mount = mount_proc, .busy = busy, .statfs = statfs };
-    static struct fs_type type = { .name = "proc", .ops = &fsops };
+    static const struct fs_ops fsops = {
+        .user_mount = user_mount, .mount = mount_proc, .busy = busy, .statfs = statfs,
+    };
+    static struct fs_type type = { .name = "proc", .ops = &fsops, .no_cover = true };
     fs_register(&type);
 }
