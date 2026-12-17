@@ -594,5 +594,7 @@ int main(void)
     /* Allow the same four cache frames as t_fusebad. */
     printf("t: frames %s\n", after + 4 >= before ? "ok" : "fewer");
     printf("t: done\n");
+    fflush(stdout);
+    pause();
     return 0;
 }

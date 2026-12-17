@@ -1,0 +1,7 @@
+120
+Copyright 2026 Pebblebed Management Company, LLC.
+t_epoll's settle of its own (test/diff/run.sh; Linear PEB-1251).
+Under single-threaded TCG (-accel tcg,thread=single) the reference
+Linux side's 2000-round re-add loop yields across two vCPUs once per
+QEMU round-robin slice and finishes in about 60 s. t_epoll prints
+"t: done" as its last line, so the boot ends as soon as it finishes.
