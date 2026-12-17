@@ -1528,14 +1528,15 @@ Map of the source tree:
                          archive both kernels boot); t_abi.c,
                          t_musl.c, t_thread.c, t_file.c, t_tty.c,
                          t_job.c, t_poll.c, t_fault.c, t_cow.c,
-                         t_exec.c, t_sigret.c and t_region.c (the
-                         last eleven hosted
+                         t_exec.c, t_sigret.c, t_itimer.c and
+                         t_region.c (the last twelve hosted
                          C against musl; t_fault hands each kind of
                          user copy a bad pointer, t_cow forks and
                          writes on both sides, t_exec execs the
                          hostile images tools/mkhostile.py makes of
                          hello.elf, t_sigret hands rt_sigreturn
-                         hostile contexts, t_region makes four
+                         hostile contexts, t_itimer checks SIGALRM
+                         and interrupted reads, t_region makes four
                          hundred processes and has them exit, which
                          emptied the region allocator's record pool
                          when it was 256) are

@@ -84,6 +84,7 @@
 #include "scheduler/sleepq.h"
 #include "concurrency/adaptive.h"
 #include "concurrency/corelock.h"
+#include "arch/x86_64/hal/apic.h"
 #include "arch/x86_64/hal/intr.h"
 #include "arch/x86_64/hal/trap.h"
 #include "arch/x86_64/hal/user.h"
@@ -389,6 +390,7 @@ void proc_thread_exit(uint64_t code)
     struct fdtable *files = NULL;
     struct fscontext *fs = NULL;
     if (last) {
+        p->alarm_deadline = p->alarm_interval = 0;
         if (p->pending != 0)
             p->exit_status = W_SIGNALED(p->pending);
         else if (p->group_exit)
@@ -945,6 +947,116 @@ static void finish_post(struct proc *target, bool wake, struct proc *wake_parent
         chan_wake(wake_parent);
 }
 
+/* ITIMER_REAL. Keep absolute times in microseconds on the same clock
+ * as clock_gettime. Round only the sleep, so neither a short interval
+ * nor a delayed wake shifts the phase of later expirations. */
+#define TICK_US ((uint64_t)TICK_MS * 1000)
+#define USEC_PER_SEC 1000000ull
+
+struct timer_time {
+    int64_t sec, usec;
+};
+
+struct real_timer {
+    struct timer_time interval, value;
+};
+_Static_assert(sizeof(struct real_timer) == ITIMER_LEN && ITIMER_LEN <= SCRATCH_LEN,
+               "the x86_64 itimerval in scratch");
+
+static bool timer_valid(struct timer_time t)
+{
+    return t.sec >= 0 && t.usec >= 0 && t.usec < 1000000;
+}
+
+static uint64_t timer_us(struct timer_time t)
+{
+    /* Saturate at the signed nanosecond limit before multiplying. */
+    uint64_t max = INT64_MAX / 1000;
+    if ((uint64_t)t.sec > (max - t.usec) / USEC_PER_SEC)
+        return max;
+    return t.sec * USEC_PER_SEC + t.usec;
+}
+
+static struct timer_time timer_timeval(uint64_t us)
+{
+    return (struct timer_time){ us / USEC_PER_SEC, us % USEC_PER_SEC };
+}
+
+/* The worker takes no process reference into its wait. A change
+ * between its scan and enrolment makes the word comparison fail. */
+static uint64_t timer_seq;
+static struct wchan timer_chan(void)
+{
+    return (struct wchan){ (uint64_t)&timer_seq, 1 };
+}
+
+static uint64_t real_itimer(uint32_t which, const struct real_timer *update)
+{
+    if (which != 0)
+        return which <= 2 ? ERR(ENOSYS) : ERR(EINVAL);
+
+    struct proc *p = me()->proc;
+    adaptive_acquire(&proc_lock);
+    uint64_t now = clock_ns(CLOCK_MONOTONIC) / 1000;
+    uint64_t left = p->alarm_deadline == 0 ? 0 :
+                    p->alarm_deadline > now ? p->alarm_deadline - now : 1;
+    struct real_timer old = { timer_timeval(p->alarm_interval), timer_timeval(left) };
+    if (update != NULL) {
+        uint64_t delay = timer_us(update->value);
+        p->alarm_deadline = delay ? now + delay : 0;
+        p->alarm_interval = delay ? timer_us(update->interval) : 0;
+        __atomic_add_fetch(&timer_seq, 1, __ATOMIC_RELEASE);
+    }
+    adaptive_release(&proc_lock);
+    if (update != NULL)
+        sleepq_wake(timer_chan(), 1);
+    memcpy(me()->exec->scratch, &old, sizeof old);
+    return 0;
+}
+
+uint64_t sys_getitimer(uint64_t which)
+{
+    return real_itimer(which, NULL);
+}
+
+uint64_t sys_setitimer(uint64_t which, uint64_t given)
+{
+    struct real_timer update = { 0 };
+    if (given)
+        memcpy(&update, me()->exec->scratch, sizeof update);
+    if (!timer_valid(update.value) || !timer_valid(update.interval))
+        return ERR(EINVAL);
+    return real_itimer(which, &update);
+}
+
+static void alarm_worker(void *unused)
+{
+    (void)unused;
+    for (;;) {
+        adaptive_acquire(&proc_lock);
+        uint64_t seq = __atomic_load_n(&timer_seq, __ATOMIC_ACQUIRE);
+        uint64_t now = clock_ns(CLOCK_MONOTONIC) / 1000;
+        uint64_t next = 0;
+        for (struct proc *p = all_procs; p != NULL; p = p->next_all) {
+            if (p->state != PROC_LIVE || !p->alarm_deadline)
+                continue;
+            if (p->alarm_deadline <= now) {
+                uint64_t period = p->alarm_interval;
+                uint64_t late = now - p->alarm_deadline;
+                p->alarm_deadline = period ? now + period - late % period : 0;
+                struct proc *parent = NULL;
+                bool wake = post_signal(p, SIGALRM, KERNEL_SENDER, &parent);
+                finish_post(p, wake, parent);
+            }
+            if (p->alarm_deadline && (!next || p->alarm_deadline < next))
+                next = p->alarm_deadline;
+        }
+        adaptive_release(&proc_lock);
+        uint64_t ticks = next ? (next - now + TICK_US - 1) / TICK_US : 0;
+        sleepq_wait(timer_chan(), &timer_seq, seq, ticks, SLEEPQ_UNINTERRUPTIBLE);
+    }
+}
+
 void proc_send(struct proc *p, uint64_t sig)
 {
     struct proc *wp = NULL, *me_p = me()->proc;
@@ -1416,6 +1528,7 @@ static void init_main(void *arg)
 
 void proc_start_init(const char *name)
 {
+    thread_create("alarm", alarm_worker, NULL, USER_THREAD_PRIO);
     init_name = name;
     struct space *S = space_create();
     struct mm *m = S != NULL ? mm_new(S, NULL) : NULL;

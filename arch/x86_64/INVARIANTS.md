@@ -3425,6 +3425,21 @@ establishes is taken as an axiom by everything that runs after it.
     assignments under the arena's lock. Slots and addresses are
     64-bit in the C and natural numbers in the model
     (slot_arena.lean, "Assumptions").
+  proc/proc.c, ITIMER_REAL (PEB-1243). Trust sys_setitimer and
+    sys_getitimer to interpret exactly ITIMER_LEN bytes of thread
+    scratch as two pairs of signed x86_64 words and never follow a
+    user pointer. real_itimer snapshots and replaces the group
+    timer under proc_lock. Saturation before conversion and the
+    boot clock in microseconds leave room for deadline addition.
+    Trust alarm_worker to read that clock once per pass and visit
+    each table entry once under proc_lock, posting at most once per
+    live group through post_signal and finish_post. PROC_MAX covers
+    the same walk and kicks as a group signal. Remainder arithmetic
+    skips missed periods in constant work. As for other waits,
+    assume the sequence word does not wrap between test and sleep.
+    Only a thread waits and acquires proc_lock. The sleepq timeout
+    acts on the worker alone and holds no process pointer.
+
   proc/proc_table_prims.h and the callers in proc/proc.c, the trusted
     parts of the table of thread groups whose code is the emitted
     proc/proc_table.c. A group is a `struct proc` from the slab,

@@ -65,6 +65,8 @@
 #define SYS_sched_yield     24
 #define SYS_mremap          25
 #define SYS_madvise         28
+#define SYS_getitimer       36
+#define SYS_setitimer       38
 #define SYS_nanosleep       35
 #define SYS_getpid          39
 #define SYS_socket          41
@@ -290,6 +292,7 @@
  * the kernel's sigset_t, struct kernel_sigaction, struct rlimit64. */
 #define UTS_FIELD     65
 #define UTS_LEN       (6 * UTS_FIELD)
+#define ITIMER_LEN    32
 #define SYSINFO_LEN   112
 #define TIMESPEC_LEN  16
 #define UTIMENS_LEN   32                  /* utimensat's two timespecs, atime then mtime */
@@ -433,6 +436,7 @@
 #define SIGUSR1 10
 #define SIGSEGV 11
 #define SIGPIPE 13
+#define SIGALRM 14
 #define SIGTERM 15
 #define SIGCHLD 17
 #define SIGCONT 18

@@ -25,6 +25,7 @@ file bin/staticpie 755 user/bin/staticpie
 file bin/t_dynexec 755 user/bin/t_dynexec.elf
 file bin/t_exec 755 user/bin/t_exec.elf
 file bin/t_sigret 755 user/bin/t_sigret.elf
+file bin/t_itimer 755 user/bin/t_itimer.elf
 file bin/t_region 755 user/bin/t_region.elf
 file bin/t_mmapfile 755 user/bin/t_mmapfile.elf
 file bin/t_mapshared 755 user/bin/t_mapshared.elf

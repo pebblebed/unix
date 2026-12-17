@@ -257,7 +257,7 @@ once bound in arch/x86_64/INVARIANTS.md.
   proc       0     adaptive PROC_MAX  proc  every thread group's fields
                                             but its wait channel: the
                                             tree, the states, the
-                                            counts, the flags
+                                            counts, flags and timers
                                             (proc/proc.c, proc_lock),
                                             and the terminals'
                                             foreground-group and
@@ -268,7 +268,8 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             wait) and through a group's
                                             channel wake when the
                                             targets are a set (a
-                                            process group, a hangup);
+                                            process group, a hangup
+                                            or expired timers);
                                             never held across a block;
                                             a single target's channel
                                             is woken after its release
