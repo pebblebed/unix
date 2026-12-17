@@ -1351,7 +1351,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `cdf434e1`; no
+under QEMU TCG, 4 CPUs, its gate clean at `73cd93a8`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
@@ -1539,7 +1539,9 @@ through each filesystem's own hooks (PEB-1245); and memory totals
 without the hole below 4 GiB (PEB-1248). t_sigkill kills a process
 at each kind of wait, the list of waits is in INVARIANTS.md, and a
 last exit no longer waits for a silent FUSE daemon (PEB-1230, the
-test; the theorem is open). Next: O_NOATIME (PEB-1247).
+test; the theorem is open). At `73cd93a8` a tmpfs honours
+O_NOATIME and counts a zero-byte read as an access (PEB-1247,
+t_tmpmount). Every process is still uid 0.
 
 A pinned thread woken from another CPU moved there, against
 scheduler/INVARIANTS.md and the ground of time/handoff.lean. Since
