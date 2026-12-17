@@ -148,9 +148,9 @@ bool space_reserve(struct space *S, uintptr_t va, uint64_t n)
         return true;                                 /* and they stay while the caller's mm lock is held
                                                         (vm/space.h): a trim is under the same lock,
                                                         the space's one */
-    if (need > frame_count || need > __atomic_load_n(&frame_nfree, __ATOMIC_RELAXED))
-        return false;                                /* more tables than the machine has frames, or
-                                                        than are free now (read under no lock: a
+    if (need > __atomic_load_n(&frame_nfree, __ATOMIC_RELAXED))
+        return false;                                /* more tables than there are free frames
+                                                        now (read under no lock: a
                                                         request that cannot be met takes none of
                                                         the last frames while it finds that out;
                                                         PLAN.md, m5) */

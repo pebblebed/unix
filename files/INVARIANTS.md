@@ -1679,6 +1679,10 @@ unlocking. The root listing retries with more storage allocated
 outside proc_lock. sys_sysinfo counts live threads under that
 lock and samples the free frame counter atomically. It initializes
 all 112 bytes of the scratch result before dispatch copies it out.
+sysinfo and /proc/meminfo report frame_total in bytes and KiB
+respectively. This counts RAM reserved at boot and excludes holes.
+Every free frame belongs to that RAM. The same total sets tmpfs
+defaults and the base for percentage sizes.
 
 The snapshot belongs to the open file. Its last put frees every
 piece, including on a failed open or descriptor install. Reads,
@@ -1870,10 +1874,10 @@ has kept the previous limit and returned its entire reservation.
 Undo a provisional read-only seal on failure. On success publish
 the requested bnone and nlimit and the new flags. No failed
 request commits even one option. Without a size limit bnone is
-set and the same accounting uses frame_count, both at creation
+set and the same accounting uses frame_total, both at creation
 and on removal, even from a higher finite limit. The parser and
 tmpfs_args_fill keep each goal and initial limit within
-TMPFS_OPT_MAX (including percentages under the frame_count bound
+TMPFS_OPT_MAX (including percentages under the frame_total bound
 in arch/x86_64/INVARIANTS.md). So even take + goal fits a word.
 The proof uses natural numbers. These C bounds, the locks, the
 answer protocol and the name invariant are trusted.

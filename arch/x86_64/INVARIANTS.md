@@ -2863,22 +2863,22 @@ establishes is taken as an axiom by everything that runs after it.
     write turn a byte range into pages, one run a page, each inside
     the caller's buffer and inside one frame; a write past
     TMPFS_FILE_MAX is EFBIG. The mount's root is made with the
-    mount's reference and inode 1, its limit half of frame_count;
+    mount's reference and inode 1, its limit half of frame_total;
     statfs samples room and the limit separately (PEB-1196).
     The options, the node count and the unmount (PLAN.md, w2g).
     tmpfs_args_of hands the emitted tmpfs_opts_parse the string and
     the length its caller gives (a string's strlen, which the
     dispatcher's copy bounds at SCRATCH_LEN - 1, or the boot's empty
     one) and turns its answer into pages as shmem_parse_one does:
-    bytes rounded up to a page, a percentage p of frame_count as
-    DIV_ROUND_UP(4096 * p * frame_count / 100, 4096) computed as 40 *
-    A + 96 * A / 100 with A = p * frame_count (p at most
+    bytes rounded up to a page, a percentage p of frame_total as
+    DIV_ROUND_UP(4096 * p * frame_total / 100, 4096) computed as 40 *
+    A + 96 * A / 100 with A = p * frame_total (p at most
     TMPFS_PCT_MAX, the parser's bound, so no product passes 64 bits
-    while frame_count is below 2^37), pages as given; the limits not
-    given half of frame_count; the root 1777, uid and gid 0, unless
+    while frame_total is below 2^37), pages as given; the limits not
+    given half of frame_total; the root 1777, uid and gid 0, unless
     given. The mount takes only a struct tmpfs_args (EINVAL for any
     other source), and a limit of 0 is none: `limit` is then
-    frame_count, which `used` cannot reach before the reserve, and
+    frame_total, which `used` cannot reach before the reserve, and
     statfs answers 0 for the blocks. A node is charged to the
     mount's `charged` under the name lock below `nlimit` (none at 0),
     and counted in its `nodes`, before it is allocated (since w2f a
@@ -3123,14 +3123,14 @@ establishes is taken as an axiom by everything that runs after it.
     read returns EISDIR and SEEK_CUR uses seek_pos as in dir_ops.
     Trusted for PEB-1196 (files/tmpfs.c). At mount used is zero,
     room equals limit, the root alone is charged and bnone selects
-    frame_count for a missing page limit. After publication the
+    frame_total for a missing page limit. After publication the
     emitted page program alone changes used, room and limit.
     tmpfs_remount serializes with mount_lock, rejects a finite limit
     over none and holds the name lock across the charged test and
     commit for nr_inodes. Every later name_charge holds the same
     lock through its add. Concurrent returns only subtract. The
     caller passes tmpfs_resize a goal no larger than TMPFS_OPT_MAX,
-    including removal to frame_count (bounds above). The private
+    including removal to frame_total (bounds above). The private
     balance plus goal thus fits uint64_t. Resize is last to fail,
     restoring all room taken and leaving limit alone on EINVAL.
     Only success commits bnone, nlimit and stflags. At teardown
@@ -3926,9 +3926,18 @@ establishes is taken as an axiom by everything that runs after it.
     the frame at the page's number, marked owned by boot first; the
     four primitives that panic do not return; the header's
     _Static_asserts hold the constants to the numbers the proof is
-    over. The frame
-    table's storage, lock and counters (page_alloc/frame_table.c) are
-    zero until frame_init; frame_bad_free (page_alloc/frame_prims.h)
+    over. The frame table, lock and counters (page_alloc/frame_table.c)
+    start zeroed. Before release, frame_init fixes frame_count at
+    the highest region end in pages for PFN indexing. It sets
+    frame_total from boot_mem_total, the sum of the disjoint region
+    lengths plus the first module, assumed loaded in RAM and cut
+    out of all regions. Both count whole pages from 1 MiB up to
+    PHYSMAP_MAX, so frame_total is below 2^27. The image and bump
+    allocations remain in the sum. Only region pages enter the free
+    list, so frame_nfree never exceeds frame_total. proc/sys.c uses
+    frame_total for writable overcommit without MAP_NORESERVE.
+    space_reserve needs only the tighter free count for its tables.
+    frame_bad_free (page_alloc/frame_prims.h)
     does not return. vm/kstack.c: a stack is KSTACK_PAGES frames,
     each written to zero before it is mapped (PEB-1168),
     mapped through kva_map above an unmapped guard page in a slot of

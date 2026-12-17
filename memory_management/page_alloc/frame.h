@@ -52,7 +52,8 @@ struct frame {
 struct adaptive;
 extern struct adaptive frame_lock;   /* guards the list and the counters */
 extern struct frame *frame_table;    /* entry pfn for every pfn below frame_count */
-extern uint64_t frame_count;
+extern uint64_t frame_count;         /* table length, including holes */
+extern uint64_t frame_total;         /* RAM pages including boot reservations */
 extern struct frame *frame_head;     /* the free list */
 extern uint64_t frame_nfree;
 

@@ -51,6 +51,7 @@
 #include <sys/stat.h>
 #include <sys/statfs.h>
 #include <sys/syscall.h>
+#include <sys/sysinfo.h>
 #include <sys/uio.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -911,7 +912,9 @@ static void percents(void)
     long b100 = blocks_of("size=100%"), b50 = blocks_of("size=50%"), b10 = blocks_of("size=10%");
     long b1000 = blocks_of("size=1000%"), b1k = blocks_of("size=1k%"), b1 = blocks_of("size=1%,mode=1");
     long b101 = blocks_of("size=101%");
-    printf("t: 100%% is all of memory's pages: %d\n", b100 / 2 == half_blocks);
+    struct sysinfo info;
+    printf("t: 100%% is all of memory's pages: %d\n", b100 / 2 == half_blocks &&
+           !sysinfo(&info) && b100 * 4096UL == info.totalram * info.mem_unit);
     printf("t: 50%% rounds up: %d; 10%% %d; 1000%% %d; 1k%% %d; 1%% %d; 101%% %d\n",
            b50 == (b100 + 1) / 2, b10 == (b100 * 10 + 99) / 100, b1000 == b100 * 10,
            b1k == (b100 * 1024 + 99) / 100, b1 == (b100 + 99) / 100, b101 == (b100 * 101 + 99) / 100);

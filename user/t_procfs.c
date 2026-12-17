@@ -329,8 +329,12 @@ int main(void)
            field("\nPid:", getpid()) && field("Tgid:", getpid()) &&
            field("PPid:", getppid()) && field("Threads:", 1));
     printf("t: cpu %d\n", contents("/proc/cpuinfo") && strstr(data, "processor"));
-    printf("t: mem %d\n", contents("/proc/meminfo") && strstr(data, "MemTotal:") &&
-           strstr(data, "MemFree:") && strstr(data, "MemAvailable:"));
+    struct sysinfo info;
+    unsigned long total, free_kb;
+    printf("t: mem %d\n", contents("/proc/meminfo") &&
+           sscanf(data, "MemTotal: %lu kB MemFree: %lu kB", &total, &free_kb) == 2 &&
+           free_kb <= total && strstr(data, "MemAvailable:") &&
+           !sysinfo(&info) && info.totalram * info.mem_unit == total * 1024);
     printf("t: missing %d\n", stat("/proc/999999", &st) < 0 && errno == ENOENT);
     int w = open("/proc/meminfo", O_WRONLY) < 0 ? errno : 0;
     int c = open("/proc/new", O_CREAT | O_WRONLY, 0600) < 0 ? errno : 0;

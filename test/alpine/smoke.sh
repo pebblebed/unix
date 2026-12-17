@@ -29,10 +29,11 @@ busybox awk '
     END { exit !(init && child) }
 ' processes
 # free reports KiB. Allow for reserved memory in the guest.
-busybox free | busybox awk -v mib="$1" '
+total=$(busybox awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
+busybox free | busybox awk -v mib="$1" -v total="$total" '
     $1 == "Mem:" {
         print
-        ok = $2 >= (mib - 16) * 1024 && $2 <= mib * 1024 &&
+        ok = $2 == total && $2 >= (mib - 16) * 1024 && $2 <= mib * 1024 &&
              $4 > 0 && $4 < $2
     }
     END { exit !ok }
