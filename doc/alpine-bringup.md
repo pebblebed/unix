@@ -138,9 +138,10 @@ repositories enabled, apk update listed 25,398 packages in 5.01 s.
 Installing Python first took 21.98 s (44 MiB in 21 packages).
 The same JSON probe printed `[9.0]` in 0.62 s.
 
-Python nonblocking sockets still hit PEB-1242 (FIONBIO). The
-following probe raised `OSError: [Errno 25] Not a tty` and exited
-1 in 0.21 s without an additional ENOSYS line.
+Python nonblocking sockets hit PEB-1242 (FIONBIO) on this kernel.
+It is mended at `db826a53`. The following probe raised
+`OSError: [Errno 25] Not a tty` and exited 1 in 0.21 s without an
+additional ENOSYS line.
 
     python3 -c 'import socket; socket.socket().setblocking(False)'
 

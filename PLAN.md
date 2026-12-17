@@ -1351,7 +1351,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `72b0272a`; no
+under QEMU TCG, 4 CPUs, its gate clean at `cdf434e1`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
@@ -1531,8 +1531,23 @@ A TCP receive that lost data past 256 bytes is mended at
 installs Python, jq and GCC from Alpine's public servers with apk,
 then compiles and runs a C program (PEB-1246, ALPINE_MEM,
 doc/alpine-bringup.md). A tmpfs keeps its mount's access-time
-flags at `72b0272a` (PEB-1237). Next: ioctl FIONBIO, without which
-Python's socket timeouts fail (PEB-1242).
+flags at `72b0272a` (PEB-1237). Landed 2026-12-17 at
+`db826a53`: ioctl FIONBIO, so Python's socket timeouts work
+(PEB-1242); ITIMER_REAL and alarm (PEB-1243, t_itimer); a TCP
+receive that faults keeps its bytes (PEB-1244); mount and umount2
+through each filesystem's own hooks (PEB-1245); and memory totals
+without the hole below 4 GiB (PEB-1248). t_sigkill kills a process
+at each kind of wait, the list of waits is in INVARIANTS.md, and a
+last exit no longer waits for a silent FUSE daemon (PEB-1230, the
+test; the theorem is open). Next: O_NOATIME (PEB-1247).
+
+A pinned thread woken from another CPU moved there, against
+scheduler/INVARIANTS.md and the ground of time/handoff.lean. Since
+`db826a53` every wake takes it home, and an enqueue elsewhere
+panics (PEB-1252). The boot suite's storm case, which failed 27 of
+60 loaded boots by it, passed 60 of 60. The differential gate runs
+the reference kernel on one TCG thread, QEMU's several having hung
+it at boot, and reports each retry (PEB-1251).
 
 Milestone summary
 -----------------
