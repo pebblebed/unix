@@ -529,6 +529,14 @@ uint64_t vfs_copy_in_stage(struct frame *fr, uint64_t p, uint64_t n);
 
 /* --- fs_ops and mounts ---------------------------------------------- */
 
+/* The caller owns the saved data string (empty for absent data)
+ * until the hook returns. stflags is the ST_* translation of flags. */
+struct mount_options {
+    const char *data;
+    uint64_t len, stflags;
+    bool have_src, subtype;
+};
+
 /* The contract (files/INVARIANTS.md, "fs_ops"): `mount` builds the
  * filesystem over the source it is given and returns its root vnode
  * with one reference, the mount's; every vnode it makes has `mnt` the
@@ -553,6 +561,13 @@ uint64_t vfs_copy_in_stage(struct frame *fr, uint64_t p, uint64_t n);
  * Linux's statfs_by_dentry. NULL: ENOSYS, Linux's answer for a
  * filesystem with none. */
 struct fs_ops {
+    /* Optional syscall hooks borrow the held target or its mount.
+     * Only types with user_mount participate in fs_find_user.
+     * expire can veto removal. force_unmount runs before busy. */
+    uint64_t (*user_mount)(struct vnode *at, const struct mount_options *opts);
+    uint64_t (*remount)(struct mount *m, const struct mount_options *opts);
+    uint64_t (*expire)(struct mount *m);
+    void (*force_unmount)(struct mount *m);
     uint64_t (*mount)(struct mount *m, const void *source, uint64_t source_len, struct vnode **root);
     uint64_t (*busy)(struct mount *m);
     void (*unmount)(struct mount *m);
@@ -562,6 +577,8 @@ struct fs_ops {
 struct fs_type {
     const char *name;
     const struct fs_ops *ops;
+    bool subtype;                   /* also accepts name.<nonempty> */
+    bool no_cover;                  /* directories lack stable cover points */
     struct fs_type *next;
 };
 
@@ -607,6 +624,7 @@ static inline bool vnode_can_write(const struct vnode *v)
 }
 
 void fs_register(struct fs_type *fs);
+uint64_t fs_find_user(const char *name, const struct fs_type **out, bool *subtype);
 /* Mount filesystem `fs` over `source` at the root of the namespace
  * (`at` NULL: the first mount, at boot) or over the vnode `at`, which
  * the caller holds and keeps. Over a vnode: ENOSPC with MOUNT_MAX

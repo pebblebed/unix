@@ -121,21 +121,7 @@ struct tmpfs_args {
  * string the reference kernel refuses (and the larger numbers
  * syscall/ABI.md names). */
 uint64_t tmpfs_args_of(const char *s, uint64_t len, uint64_t src0, uint64_t stflags, struct tmpfs_args *a);
-/* Whether m is a tmpfs's mount; MNT_EXPIRE of one (umount2): EBUSY
- * while a vnode of it is held beyond the mount's and the caller's
- * reference to its root, else EAGAIN the first time and 0 (unmount)
- * the next if unused. */
 bool tmpfs_owns(struct mount *m);
-uint64_t tmpfs_expire(struct mount *m);
-/* A remount of m (mount(2) with MS_REMOUNT, files/mountcall.c): the
- * data string's len bytes at s read as at a mount's (files/tmpfs_opts.c;
- * an option not given keeps the mount's limit; uid=, gid= and mode=
- * parsed and not applied), stflags mount(2)'s flags as for a mount's.
- * Under the mount lock; the read-only word is written by the protocol
- * of files/INVARIANTS.md, "A tmpfs's remount". 0, or EINVAL for a
- * string or limit refused, or EBUSY for a read-only remount with a file open
- * for writing. */
-uint64_t tmpfs_remount(struct mount *m, const char *s, uint64_t len, uint64_t src0, uint64_t stflags);
 
 /* A directory's names: a list of records, newest first, and the
  * cookie the next record gets (from 2, never reused). Both under the

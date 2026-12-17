@@ -2616,22 +2616,30 @@ establishes is taken as an axiom by everything that runs after it.
     fuse_selftest runs the interface against a kernel thread at
     boot and panics on a wrong answer. fuse_conn_dead(c) reads the
     abort word once, with no lock (files/fuse_mount.c's hint).
-  files/mountcall.c and files/fuse_mount.c, mount(2) and umount2(2)
-    for the filesystem type "fuse" (PLAN.md, u1d; syscall/ABI.md).
+  files/mountcall.c, files/vfs.c and the fs_ops hooks for mount(2)
+    and umount2(2) (PEB-1245, files/INVARIANTS.md, fs_ops).
     mount_type_in and mount_data_in hand the pointer the dispatcher
     checked to the emitted copy_in_str unchanged, with EXEC_STR_MAX
     and the thread's chunk buffer, SCRATCH_LEN and its scratch area
     (each at least that many bytes: ucopy_prims.h's static asserts),
-    and read nothing else of the user. sys_mount reads the three
-    buffers before its walk: the type as a string within the chunk
-    buffer (the copy put a NUL there), the data string by the
-    emitted fuse_opts_parse with its strlen, which the copy bounds at
-    SCRATCH_LEN - 1; it holds the target's vnode from its walk to its
-    return and the connection's reference from fuse_file_conn to its
-    return, and claims the connection (fuse_mount) only when nothing
-    but vfs_mount's own refusals is left to answer, aborting it when
-    vfs_mount then refuses. The filesystem's mount sets rdonly from
-    ST_RDONLY before publication. It takes a reference
+    and read nothing else of the user. Before the walk sys_mount
+    saves the NUL-terminated data on its stack (strlen at most
+    SCRATCH_LEN - 1, empty when absent). Except on remount it
+    resolves the type from the chunk buffer. fs_find_user reads
+    the fixed registry, matching only types with user_mount and
+    accepting a nonempty suffix after a dot only for subtype
+    types. The target walk precedes all these errors. Remount
+    takes precedence over refused flags, then type errors, then
+    no_cover on directories (proc). The hook borrows the saved
+    options and the walk pins the target through the call.
+    files/fuse_mount.c (PLAN.md, u1d). ff_user_mount passes the
+    saved length and source and subtype bits to the emitted
+    fuse_opts_parse. It checks required options before the file
+    descriptor and holds the connection from fuse_file_conn to
+    fuse_conn_put. It checks for a busy directory before claiming
+    the connection and aborts a claimed connection on a directory
+    mismatch or vfs_mount failure. The filesystem's mount sets
+    rdonly from ST_RDONLY before publication. It takes a reference
     to the connection for the instance, makes the root with the
     filesystem's and the mount's references, and starts the kernel
     thread that sends INIT and stores its outcome once (fuse_mount.c,
@@ -2648,23 +2656,18 @@ establishes is taken as an axiom by everything that runs after it.
     waits for the INIT thread, drains the table, finds the root's
     count 1 and no slot taken (a panic otherwise), puts the
     instance's reference and frees the instance. sys_umount2 holds
-    the vnode its walk arrived at, so a
-    mount rooted there is not unmounted under MNT_FORCE's abort or
-    MNT_EXPIRE's mark (the mount record's word, exchanged), and
-    hands the
-    reference to vfs_umount, which consumes it. mount_stflags turns
+    the root across the optional expire and force_unmount hooks.
+    It drops the reference on an expire error or passes it to
+    vfs_umount, which consumes it. mount_stflags turns
     mount(2)'s flags into statfs's ST_* bits as the reference
     kernel's path_mount and flags_by_mnt do (u1e2), stored once in
     the instance at the mount. The type "tmpfs" (PLAN.md, w2g):
-    sys_mount reads the data string before its walk, by
-    tmpfs_args_of (files/tmpfs.c, below) with its strlen, the empty
-    string where the call gave none; after the flags' and the type's
-    answers it answers EINVAL for a string refused, ENOTDIR for a
-    target that is no directory, else vfs_mount's answer with the
-    arguments and mount_stflags's bits; it holds the target's vnode
-    from its walk to its return. sys_umount2 answers MNT_EXPIRE of a
-    tmpfs's mount by tmpfs_expire as of a FUSE one, holding the
-    vnode its walk arrived at.
+    tmpfs_user_mount calls tmpfs_args_of (files/tmpfs.c, below)
+    with the saved string and length. It answers EINVAL for
+    refused options, then ENOTDIR for a non-directory target.
+    Otherwise it passes the parsed arguments including the flags
+    to vfs_mount. tmpfs_expire and fusefs_expire check for other
+    holders before exchanging the mount's expiry mark for 1.
   files/fuse_vnops.c and files/fuse_fs.h, the operations of the
     filesystem "fuse" (PLAN.md, u1e; files/INVARIANTS.md, vnode_ops,
     file_ops). Each operation builds its argument on its stack or,
@@ -3077,7 +3080,7 @@ establishes is taken as an axiom by everything that runs after it.
     over the bits its caller gave; tmpfs_mount stores rdonly from
     ST_RDONLY before it hands back the root, so before mount_add
     publishes it; a read's atime is not moved on a read-only mount.
-    mountcall.c: sys_mount hands tmpfs_args_of
+    tmpfs.c: tmpfs_user_mount hands tmpfs_args_of
     mount_stflags(flags), whose bits now hold ST_MANDLOCK for
     MS_MANDLOCK, and stores nothing over its answer. calls.c, each
     asking vnode_rdonly of the vnode the reference kernel's check
@@ -3097,7 +3100,7 @@ establishes is taken as an axiom by everything that runs after it.
     checks, so MS_BIND and MS_MOVE beside it are ignored as the
     reference kernel ignores them): the target walked first, then
     mount_rooted_at's answer — EINVAL for no mount's root and for any
-    mount but a tmpfs's (tmpfs_owns), else tmpfs_remount with the
+    mount without a remount hook, else tmpfs_remount with the
     data string and mount_stflags(flags); the type string unused.
     tmpfs.c: tmpfs_remount parses the data by the emitted parser and
     tmpfs_args_fill (tmpfs_args_of's body, split for it), reads the
