@@ -416,6 +416,13 @@ dependency, including interference from new arrivals.
   tests dying on retry. See files/INVARIANTS.md, "Size changes on
   tmpfs", for the gate and lock drops. A bound on repeated changes
   and the sweep is open.
+* devices/virtio/virtio_blk.c, request, waits uninterruptibly for
+  the disk to answer one chunk or flush, with disk_lock held. It
+  compares the worker's sequence and leaves after REQUEST_TICKS
+  at most, after which every later request fails at once. A
+  thread behind it on disk_lock waits as long for each request
+  ahead. The bound needs no proof of the device. That a sound
+  device answers sooner is assumed (devices/virtio/INVARIANTS.md).
 * files/fuse_mount.c, ff_unmount, aborts before waiting a tick at
   a time for init_gone. The INIT worker's send is covered by abort.
   files/sock_glue.c, dev_release_op, aborts and unpublishes the
