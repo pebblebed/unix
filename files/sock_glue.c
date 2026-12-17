@@ -14,14 +14,15 @@
  * Trusted C (arch/x86_64/INVARIANTS.md).
  *
  * No protocol is here: a call becomes a request, and a wait is on the
- * socket's word. The daemon is not trusted. A reply is used only
- * through fuse_request's contract (never more bytes than `cap`, an
- * error in (-512, 0]) and is checked against its request below: any
- * other length is EIO. A notification is checked whole before
+ * socket's word or its receive reservation. The daemon is not
+ * trusted. A reply is used only through fuse_request's contract
+ * (at most `cap` bytes, an error in (-512, 0]). Each reply is
+ * checked against its request below. Any other length is EIO.
+ * A notification is checked whole before
  * sock_notify sees it. No lock is held anywhere in this file, so
  * none is held across a wait; every wait is fuse_request's (ended by
- * the abort or by the thread's dying) or a readiness wait (ended by a
- * signal or an optional deadline). */
+ * the abort or by the thread's dying) or a readiness or reservation
+ * wait (ended by a signal or an optional deadline). */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -317,6 +318,11 @@ struct sock {
     uint64_t id;
     uint64_t state;                     /* SK_*, only ever set, by a locked or */
     uint64_t type;                      /* SOCK_STREAM or SOCK_DGRAM, for good */
+    uint64_t receiving;                 /* one TCP reader owns the stage */
+    uint64_t unread;                    /* retained bytes, also sampled by poll */
+    uint64_t read_gen;                  /* local readiness changes */
+    struct frame *stage;
+    uint64_t start;                     /* first retained byte in stage */
 };
 
 /* The daemon serves 1.1's requests (datagrams, bind, names). */
@@ -324,19 +330,6 @@ static bool ns_v11(const struct netsock *n)
 {
     return __atomic_load_n(&n->minor, __ATOMIC_RELAXED) >= 1;
 }
-
-/* The thread's stage for a read in progress (the exec buffer's pack,
- * as the frame descriptor's and /dev/fuse's): the bytes one RECV
- * brought, handed out a chunk at a time; valid while
- * thread.stage_serial is the thread's current call. */
-struct sock_stage {
-    uint64_t len;
-    uint64_t off;
-    uint8_t bytes[NS_STAGE];
-};
-_Static_assert(sizeof(struct sock_stage) <= sizeof ((struct exec_buf *)0)->pack &&
-               sizeof(struct sock_stage) <= SOCK_CALL_OFF,
-               "a read's stage fits the exec buffer's pack, before a socket call's state (files/sock.h)");
 
 static uint64_t sk_slot(const struct sock *sk) { return sk->id % NETSOCK_SOCK_MAX; }
 
@@ -411,7 +404,7 @@ static uint64_t sk_ticks(void)
 /* Only sockets that have set a timeout need a lookup. Snapshot
  * netd's value once on the first wait, even across stale readiness
  * and short SENDs. Zero means infinite, UINT64_MAX uninitialized. */
-static uint64_t sk_wait(struct sock *sk, uint64_t w, uint64_t which, uint64_t *deadline)
+static uint64_t sk_deadline(struct sock *sk, uint64_t which, uint64_t *deadline)
 {
     if (*deadline == UINT64_MAX) {
         *deadline = 0;
@@ -430,6 +423,14 @@ static uint64_t sk_wait(struct sock *sk, uint64_t w, uint64_t which, uint64_t *d
             }
         }
     }
+    return 0;
+}
+
+static uint64_t sk_wait(struct sock *sk, uint64_t w, uint64_t which, uint64_t *deadline)
+{
+    uint64_t r = sk_deadline(sk, which, deadline);
+    if (r)
+        return r;
     uint64_t i = sk_slot(sk);
     if (*deadline == 0)
         return sock_wait(sk->n, i, w);
@@ -451,36 +452,68 @@ static uint64_t sk_wait(struct sock *sk, uint64_t w, uint64_t which, uint64_t *d
     }
 }
 
-/* Up to max bytes of the stream into buf (kernel memory): the count,
- * 0 at the stream's end, or an error; EAGAIN with nothing to read on
- * a non-blocking call. */
-static uint64_t sk_recv(struct sock *sk, void *buf, uint64_t max, uint64_t nb)
+/* Release the reservation before waking competing readers. */
+static void sk_unreserve(struct sock *sk)
 {
-    uint64_t deadline = UINT64_MAX;
+    __atomic_store_n(&sk->receiving, 0, __ATOMIC_RELEASE);
+    sleepq_wake((struct wchan){ (uint64_t)sk, 1 }, UINT64_MAX);
+}
+
+/* Only the owner waits on daemon readiness. Every other reader
+ * rechecks the saved bytes when it becomes the owner. Both waits
+ * share one receive deadline and are interruptible. */
+static uint64_t sk_reserve(struct sock *sk, uint64_t nb, uint64_t *deadline)
+{
+    while (__atomic_exchange_n(&sk->receiving, 1, __ATOMIC_ACQUIRE)) {
+        if (nb)
+            return ERR(EAGAIN);
+        uint64_t r = sk_deadline(sk, SK_RCVTIMEO, deadline);
+        if (r)
+            return r;
+        uint64_t now = sk_ticks();
+        if (*deadline && now >= *deadline)
+            return ERR(EAGAIN);
+        struct wchan chan = { (uint64_t)sk, 1 };
+        uint64_t ws = sleepq_wait(chan, &sk->receiving, 1, *deadline ? *deadline - now : 0, 0);
+        if (ws == SLEEPQ_INTR)
+            return *deadline ? ERR(EINTR) : ERR(ERESTARTSYS);
+        if (ws == SLEEPQ_TIMEOUT)
+            return ERR(EAGAIN);
+    }
+    return 0;
+}
+
+/* One reply or a prefix of the retained reply, under reservation.
+ * Allocate before RECV so even a complete fault needs no memory. */
+static uint64_t sk_recv(struct sock *sk, uint64_t max, uint64_t nb, uint64_t *deadline)
+{
     uint32_t flags = (sock_call()->flags & MSG_PEEK_) ? NETSOCK_RECV_PEEK : 0;
     if (flags && !ns_v13(sk->n))
         return ERR(EOPNOTSUPP);
-    if (max > NS_MAX_RECV)
-        max = NS_MAX_RECV;
+    uint64_t left = __atomic_load_n(&sk->unread, __ATOMIC_RELAXED);
+    if (left)
+        return left < max ? left : max;
     for (;;) {
         uint64_t w = sk_word(sk);
-        if (sk_gated(sk) && (w % SOCK_SEQ_STEP & (POLLIN | POLLERR | POLLHUP | EPOLLRDHUP)) == 0) {
-            if (nb)
-                return ERR(EAGAIN);
-            uint64_t r = sk_wait(sk, w, SK_RCVTIMEO, &deadline);
-            if (r != 0)
+        if (!sk_gated(sk) || (w % SOCK_SEQ_STEP & (POLLIN | POLLERR | POLLHUP | EPOLLRDHUP))) {
+            sk->stage = frame_alloc(FRAME_OWNER_STAGE);
+            if (!sk->stage)
+                return ERR(ENOMEM);
+            sk->start = 0;
+            struct netsock_recv_in a = { .max = (uint32_t)max, .flags = flags };
+            uint64_t got = 0;
+            uint64_t r = sk_request(sk, NETSOCK_RECV, &a, sizeof a, frame_virt(sk->stage), max, &got);
+            if (!r && got)
+                return got;
+            frame_free(sk->stage);
+            sk->stage = NULL;
+            if (r != ERR(EAGAIN))
                 return r;
-            continue;
         }
-        struct netsock_recv_in a = { .max = (uint32_t)max, .flags = flags };
-        uint64_t got = 0;
-        uint64_t r = sk_request(sk, NETSOCK_RECV, &a, sizeof a, buf, max, &got);
-        if (r == 0)
-            return got;                 /* at most max: the connection's cap */
-        if (r != ERR(EAGAIN) || nb)
-            return r;
-        r = sk_wait(sk, w, SK_RCVTIMEO, &deadline);             /* the bit was stale: a newer word will say */
-        if (r != 0)
+        if (nb)
+            return ERR(EAGAIN);
+        uint64_t r = sk_wait(sk, w, SK_RCVTIMEO, deadline);
+        if (r)
             return r;
     }
 }
@@ -547,36 +580,48 @@ static uint64_t sk_send(struct sock *sk, const uint8_t *buf, uint64_t n, uint64_
     return err;
 }
 
-/* staged_read: only the first chunk may wait. Keep the serial even
- * at exhaustion so a later chunk or iovec ends this call without
- * issuing another RECV (which would repeat a peek's prefix). */
+/* Only the first chunk may wait. Even at exhaustion keep the file
+ * pinned until the call ends, so a peek cannot repeat its prefix. */
 static uint64_t sk_read_op(struct file *f, void *buf, uint64_t n)
 {
     struct sock *sk = f->priv;
-    struct thread *t = thread_self();
-    struct sock_stage *st = (struct sock_stage *)t->exec->pack;
-    if (t->stage_serial != t->sys_serial) {         /* the call's first chunk: one RECV for the call */
-        struct sock_call *c = sock_call();
+    struct sock_call *c = sock_call();
+    if (!c->tcp_file) {
         uint64_t room = c->ops != NULL ? c->recv_room : fuse_call_room();
         if (IS_ERR(room))
-            room = n;                               /* a call that is no read or readv: this chunk */
+            return room;
         if (room > NS_STAGE)
             room = NS_STAGE;
         if (room == 0)
             return 0;
-        uint64_t got = sk_recv(sk, st->bytes, room, sk_nb(f));
-        if (IS_ERR(got) || got == 0)
+        uint64_t deadline = UINT64_MAX, nb = sk_nb(f);
+        uint64_t r = sk_reserve(sk, nb, &deadline);
+        if (r)
+            return r;
+        uint64_t got = sk_recv(sk, room, nb, &deadline);
+        if (IS_ERR(got) || got == 0) {
+            sk_unreserve(sk);
             return got;
-        st->len = got;
-        st->off = 0;
-        t->stage_serial = t->sys_serial;
+        }
+        c->tcp_file = file_get(f);
+        c->tcp_len = got;
     }
-    uint64_t m = st->len - st->off;
+    if (c->tcp_file != f)
+        return ERR(EBADF);
+    uint64_t m = c->tcp_len - c->tcp_off;
     if (m > n)
         m = n;
-    memcpy(buf, st->bytes + st->off, m);
-    st->off += m;
-    return m;                                       /* 0 once the RECV's bytes are out: the call ends */
+    memcpy(buf, (uint8_t *)frame_virt(sk->stage) + sk->start + c->tcp_off, m);
+    return m;
+}
+
+/* rw.c commits only after a complete chunk reached user memory. */
+static void sk_commit_op(struct file *f, uint64_t n)
+{
+    struct sock_call *c = sock_call();
+    if (n && (c->tcp_file != f || n > c->tcp_len - c->tcp_off))
+        panic("bad TCP read commit");
+    c->tcp_off += n;
 }
 
 /* A piece of a write: at most PIPE_BUF by the stage (files/rw.lean),
@@ -628,7 +673,7 @@ _Static_assert(sizeof(struct dg_pages) <= KMALLOC_MAX && FUSE_ARG_MAX <= KMALLOC
 
 /* The call owns the pages across readv's vectors, even if the file
  * goes away. Only the call state, never the shared stage, holds pointers. */
-void dg_read_done(void)
+static void dg_read_done(void)
 {
     struct sock_call *c = sock_call();
     struct dg_pages *p = c->pages;
@@ -638,6 +683,45 @@ void dg_read_done(void)
         kfree(p);
         c->pages = NULL;
     }
+}
+
+/* The dispatcher may have counted earlier chunks or iovecs before
+ * a fault. Commit only a complete payload, independently of any
+ * subsequent fault writing the address or message header. */
+uint64_t inet_read_done(uint64_t ret)
+{
+    struct sock_call *c = sock_call();
+    dg_read_done();
+    if (!c->tcp_file)
+        return ret;
+    struct sock *sk = c->tcp_file->priv;
+    uint64_t left = __atomic_load_n(&sk->unread, __ATOMIC_RELAXED);
+    bool retained = left != 0;
+    bool complete = c->tcp_off == c->tcp_len;
+    if (!complete)
+        ret = ERR(EFAULT);
+    if (!(c->flags & MSG_PEEK_)) {
+        if (!left)
+            left = c->tcp_len;
+        if (complete) {
+            sk->start += c->tcp_len;
+            left -= c->tcp_len;
+        }
+        __atomic_store_n(&sk->unread, left, __ATOMIC_RELEASE);
+    }
+    if (!left) {
+        frame_free(sk->stage);
+        sk->stage = NULL;
+    }
+    bool changed = retained != (left != 0);
+    if (changed)
+        (void)__atomic_fetch_add(&sk->read_gen, 1, __ATOMIC_ACQ_REL);
+    sk_unreserve(sk);
+    if (changed)
+        poll_notify();
+    file_put(c->tcp_file);
+    c->tcp_file = NULL;
+    return ret;
 }
 
 /* Validate the complete datagram before handing a byte to the read
@@ -867,7 +951,7 @@ static uint64_t dg_write_op(struct file *f, const void *buf, uint64_t n)
 
 /* --- Readiness ------------------------------------------------------- */
 
-/* The word's mask, and nothing asked of the daemon. A stream socket
+/* The word's mask plus any retained stream bytes. A stream socket
  * with no connect yet: writable and hung up, as Linux's; a datagram
  * socket's word is live from SOCKET. */
 static uint64_t sk_poll_op(struct file *f)
@@ -877,16 +961,19 @@ static uint64_t sk_poll_op(struct file *f)
     if (w != SOCK_DEAD && !sk_gated(sk) &&
         !(__atomic_load_n(&sk->state, __ATOMIC_ACQUIRE) & SK_LISTEN))
         return POLLOUT | POLLHUP;
-    return w % SOCK_SEQ_STEP & NETSOCK_EV_ALL;
+    uint64_t mask = w % SOCK_SEQ_STEP & NETSOCK_EV_ALL;
+    if (__atomic_load_n(&sk->unread, __ATOMIC_ACQUIRE))
+        mask |= POLLIN;
+    return mask;
 }
 
-/* The event generation (file_ops' gen): the slot's wait word, counted
- * up before poll is notified at every change of the readiness word
- * (sock_wake.lean: word_owed, owe_paid). */
+/* Both sources count up before notifying poll. Only the emitted
+ * socket table changes the slot's wait word. */
 static uint64_t sk_gen_op(struct file *f)
 {
     struct sock *sk = f->priv;
-    return __atomic_load_n(sock_wseq(sk->n, sk_slot(sk)), __ATOMIC_ACQUIRE);
+    return __atomic_load_n(sock_wseq(sk->n, sk_slot(sk)), __ATOMIC_ACQUIRE) +
+           __atomic_load_n(&sk->read_gen, __ATOMIC_ACQUIRE);
 }
 
 static uint64_t sk_lseek_op(struct file *f, uint64_t off, uint64_t whence)
@@ -908,6 +995,8 @@ static void ns_send_close(struct netsock *n, uint64_t id)
 static void sk_release_op(struct file *f)
 {
     struct sock *sk = f->priv;
+    if (sk->stage)
+        frame_free(sk->stage);
     ns_send_close(sk->n, sk->id);
     sock_free(sk->n, sk->id);
     ns_put(sk->n);
@@ -1183,7 +1272,8 @@ static const struct sock_ops inet_sock_ops = {
 };
 
 static const struct file_ops sock_ops = {
-    .read = sk_read_op, .staged_read = true, .write = sk_write_op, .lseek = sk_lseek_op, .poll = sk_poll_op,
+    .read = sk_read_op, .commit = sk_commit_op, .staged_read = true,
+    .write = sk_write_op, .lseek = sk_lseek_op, .poll = sk_poll_op,
     .release = sk_release_op, .gen = sk_gen_op, .sock = &inet_sock_ops,
 };
 
@@ -1239,10 +1329,7 @@ static uint64_t inet_make(uint64_t type, uint64_t protocol, uint64_t nonblock, s
         ns_put(n);
         return ERR(ENOMEM);
     }
-    sk->n = n;
-    sk->state = 0;
-    sk->type = type;
-    sk->id = sock_alloc(n);
+    *sk = (struct sock){ .n = n, .type = type, .id = sock_alloc(n) };
     if (sk->id == 0) {
         kfree(sk);
         ns_put(n);

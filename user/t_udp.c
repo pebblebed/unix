@@ -46,6 +46,7 @@
 #include <sys/utsname.h>
 #include <time.h>
 #include <unistd.h>
+#include "frame_words.h"
 
 static int ours;                                     /* uname says Punix */
 static volatile int sigpipes;
@@ -977,6 +978,98 @@ static void *large_signaler(void *arg)
     return NULL;
 }
 
+/* One send, no FIN to make poll readable and no later payload
+ * to hide a lost prefix. Cross both chunk and iovec boundaries. */
+static void tcp_faults(int l, struct sockaddr_in *a, unsigned char *data, unsigned char *buf)
+{
+    unsigned char *page = mmap(NULL, 8192, PROT_READ | PROT_WRITE,
+                               MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (page == MAP_FAILED || munmap(page + 4096, 4096)) {
+        printf("t: tcp fault mapping failed\n");
+        return;
+    }
+    enum { RECV, RECVFROM, READ, READV, RECVMSG, PEEK, PEEKMSG, NOPS };
+    const char *names[] = { "recv", "recvfrom", "read", "readv", "recvmsg", "peek", "peekmsg" };
+    int sizes[] = { 0, 100, 300 };
+    for (int op = 0; op < NOPS; op++) {
+        for (int i = 0; i < 3; i++) {
+            int n = sizes[i];
+            int c = socket(AF_INET, SOCK_STREAM, 0);
+            int s = connect(c, (struct sockaddr *)a, sizeof *a) ? -1 : accept(l, NULL, NULL);
+            struct timeval tv = { 1, 0 };
+            setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+            int ok = send(s, data, 1024, MSG_NOSIGNAL) == 1024;
+            unsigned char *bad = page + 4096 - n;
+            struct iovec v[] = { { bad, n }, { page + 4096, 1024 - n } };
+            struct msghdr msg = { .msg_iov = v, .msg_iovlen = 2 };
+            struct sockaddr_in peer;
+            socklen_t len = sizeof peer;
+            long r = E(op == RECVFROM ? recvfrom(c, bad, 1024, 0, (struct sockaddr *)&peer, &len) :
+                       op == READ ? read(c, bad, 1024) :
+                       op == READV ? readv(c, v, 2) :
+                       op == RECVMSG || op == PEEKMSG ? recvmsg(c, &msg, op == PEEKMSG ? MSG_PEEK : 0) :
+                       recv(c, bad, 1024, op == PEEK ? MSG_PEEK : 0));
+            struct pollfd p = { c, POLLIN, 0 };
+            int ready = poll(&p, 1, 0) == 1 && (p.revents & POLLIN);
+            memset(buf, 0, 1024);
+            long got = E(recv(c, buf, 1024, MSG_DONTWAIT));
+            ok &= got == 1024 && !memcmp(data, buf, 1024);
+            printf("t: tcp fault %s %d %s ready %d got %ld intact %d\n",
+                   names[op], n, ans(r), ready, got, ok);
+            close(c);
+            close(s);
+        }
+    }
+
+    /* A second fault, a peek and a short read all start at the
+     * saved head, even with newer bytes waiting at the daemon. */
+    int c = socket(AF_INET, SOCK_STREAM, 0);
+    int s = connect(c, (struct sockaddr *)a, sizeof *a) ? -1 : accept(l, NULL, NULL);
+    struct timeval tv = { 1, 0 };
+    setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    int ok = send(s, data, 1024, MSG_NOSIGNAL) == 1024 &&
+             E(read(c, page + 4096, 1024)) == -EFAULT &&
+             send(s, data + 1024, 100, MSG_NOSIGNAL) == 100 &&
+             E(recv(c, page + 4096 - 300, 512, 0)) == -EFAULT &&
+             recv(c, buf, 1024, MSG_PEEK) == 1024 && !memcmp(data, buf, 1024);
+    memset(buf, 0, 1124);
+    ok &= read(c, buf, 300) == 300 && recv(c, buf + 300, 724, 0) == 724 &&
+          read(c, buf + 1024, 100) == 100 && !memcmp(data, buf, 1124);
+    printf("t: tcp fault FIFO %d\n", ok);
+    close(c);
+    close(s);
+
+    /* Sample just the close. The retained stage is one frame
+     * (word 10). netd can fault in user pages while taking CLOSE. */
+    int nul = open("/dev/null", O_RDONLY);
+    int freed = 0;
+    for (int attempt = 0; attempt < FRAME_TRIES; attempt++) {
+        unsigned long before[FRAME_WORDS], after[FRAME_WORDS];
+        c = socket(AF_INET, SOCK_STREAM, 0);
+        s = connect(c, (struct sockaddr *)a, sizeof *a) ? -1 : accept(l, NULL, NULL);
+        setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+        ok = send(s, data, 1024, MSG_NOSIGNAL) == 1024 &&
+             E(recv(c, page + 4096, 1024, 0)) == -EFAULT;
+        if (ours)
+            ok &= frame_words_quiet(nul, before) == 0;
+        ok &= close(c) == 0;
+        if (ours)
+            ok &= frame_words_quiet(nul, after) == 0;
+        close(s);
+        if (!ok)
+            break;
+        if (ours && units_born(before, after))
+            continue;
+        freed = !ours || (before[10] == after[10] + 1 &&
+                          frames_loose(after) + (long)after[6] ==
+                          frames_loose(before) + (long)before[6] + 1);
+        break;
+    }
+    printf("t: tcp fault close freed %d\n", freed);
+    close(nul);
+    munmap(page, 4096);
+}
+
 /* A single send can empty netd's receive queue into the reader's
  * stage. Keep the peer open through the first read in half the cases
  * so a FIN cannot supply readiness for the rest of that stage. */
@@ -1012,14 +1105,13 @@ static void tcp_bursts(void)
             };
             struct msghdr msg = { .msg_iov = v, .msg_iovlen = 4 };
             /* A peek fault after one good chunk must leave every byte
-             * available to the next call. Linux may fault the whole
-             * segment, Punix counts the copied prefix. */
+             * available to the next call. */
             int ok = sent == n;
             if (op == PEEK) {
                 struct iovec bad[] = { { buf, 256 }, { (void *)16, n - 256 } };
                 struct msghdr fault = { .msg_iov = bad, .msg_iovlen = 2 };
                 long r = E(recvmsg(c, &fault, MSG_PEEK));
-                ok &= (r == -EFAULT || r == 256) && !memcmp(buf, data, 256);
+                ok &= r == -EFAULT && !memcmp(buf, data, 256);
                 memset(buf, 0, sizeof buf);
             }
             long first = op == READ ? read(c, buf, n) :
@@ -1051,21 +1143,7 @@ static void tcp_bursts(void)
         }
     }
 
-    /* Consuming mid-buffer fault: Linux may return -EFAULT or the copied
-     * prefix; Punix returns the copied prefix. Verify copied bytes match. */
-    {
-        int c = socket(AF_INET, SOCK_STREAM, 0);
-        int s = connect(c, (struct sockaddr *)&a, len) ? -1 : accept(l, NULL, NULL);
-        long sent = send(s, data, 1024, MSG_NOSIGNAL);
-        close(s);
-        memset(buf, 0, 1024);
-        struct iovec bad[] = { { buf, 256 }, { (void *)16, 768 } };
-        struct msghdr fault = { .msg_iov = bad, .msg_iovlen = 2 };
-        long r = E(recvmsg(c, &fault, 0));
-        int ok = sent == 1024 && (r == -EFAULT || r == 256) && !memcmp(buf, data, 256);
-        printf("t: tcp burst consume fault ok %d\n", ok);
-        close(c);
-    }
+    tcp_faults(l, &a, data, buf);
 
     /* 64 KiB stream transfer compared byte-for-byte with SIGUSR1 arriving
      * between chunks. */

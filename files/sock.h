@@ -66,6 +66,8 @@
  * thread.stage_serial, which sock_call does not touch). */
 struct sock_ops;
 struct sock_call {
+    struct file *tcp_file;              /* pins one staged receive across iovecs */
+    uint64_t tcp_len, tcp_off;          /* bytes offered and successfully copied */
     uint64_t dg_len, dg_off, dg_total;
     struct dg_pages *pages;             /* large UDP read: owned until the call ends */
     uint64_t flags;                     /* the call's MSG_* as given */
@@ -75,7 +77,7 @@ struct sock_call {
     uint64_t stop;                      /* the family's: the read is to answer 0 from here on */
     uint64_t wrote;                     /* the family's: a message went */
     uint64_t record;                    /* the family's: the read took a whole record */
-    uint64_t recv_room;                 /* UDP: room across all chunks and iovecs */
+    uint64_t recv_room;                 /* room across all chunks and iovecs */
     uint64_t recv_len;                  /* UDP MSG_TRUNC: whole length to report on success */
     uint64_t mflags;                    /* recvmsg's msg_flags, set by the family (MSG_TRUNC,
                                            MSG_CTRUNC), copied out with the msghdr */
@@ -106,7 +108,7 @@ struct sock_call {
 
 /* This call's state, emptied at its first use in the call. */
 struct sock_call *sock_call(void);
-void dg_read_done(void);
+uint64_t inet_read_done(uint64_t ret);
 
 struct sock_ops {
     /* shutdown(2), how already checked to be 0 (SHUT_RD), 1 or 2.

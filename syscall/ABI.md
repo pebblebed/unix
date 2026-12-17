@@ -146,7 +146,9 @@ bodies):
                        operation here, still may. A copy out that faults
                        (PLAN.md, p2; user/t_rdfault.c, measured
                        on both kernels): the bytes copied are the
-                       count, EFAULT if none. A regular file's
+                       count, EFAULT if none. TCP instead keeps
+                       the whole reply on EFAULT (see socket).
+                       A regular file's
                        position moves by the bytes copied only, as
                        Linux's. The terminal and /dev/zero count
                        the bytes copied; the terminal's line or
@@ -1042,14 +1044,16 @@ bodies):
                        most 2048 bytes a call, a write goes in
                        pieces of 2040). A read drains its reply
                        across chunks and iovecs even if POLLIN
-                       clears. A copy fault returns the copied
-                       count or EFAULT if none. Except on MSG_PEEK,
-                       the uncopied part of that reply is lost.
-                       Linux can instead return EFAULT and keep
-                       the whole segment queued.
-                       Blocking calls sleep on the
-                       socket's readiness, which the daemon's
-                       notifications write, and any signal ends the
+                       clears. A TCP payload fault gives EFAULT
+                       even after a full chunk or iovec was copied.
+                       The whole reply remains readable (POLLIN).
+                       The next read, readv, recvfrom or recvmsg
+                       takes its prefix before newer data. MSG_PEEK
+                       leaves it queued. The unit here is one reply,
+                       which may differ from a Linux TCP segment.
+                       One reader at a time takes a reply. Blocking
+                       readers wait for their turn or for socket
+                       readiness. A signal can interrupt either
                        sleep; O_NONBLOCK by fcntl; poll, select and
                        epoll read the readiness (before a connect:
                        POLLOUT|POLLHUP, as Linux); fstat S_IFSOCK
