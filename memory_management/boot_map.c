@@ -92,4 +92,15 @@ bool boot_module(uint64_t *start, uint64_t *end)
     *end = boot_module_end;
     return true;
 }
-uint64_t boot_mem_total(void) { return boot_total_bytes; }
+
+/* The loader put the archive in RAM. boot_region_add cut its pages
+ * out of every region, so count them once within the same bounds. */
+uint64_t boot_mem_total(void)
+{
+    uint64_t start = boot_module_start, end = boot_module_end;
+    if (start < BOOT_LOW_MEMORY)
+        start = BOOT_LOW_MEMORY;
+    if (end > BOOT_MAP_LIMIT)
+        end = BOOT_MAP_LIMIT;
+    return boot_total_bytes + (start < end ? end - start : 0);
+}

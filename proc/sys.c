@@ -519,7 +519,7 @@ static bool map_zero_pages(struct space *S, uintptr_t va, uint64_t n, uint64_t p
  * (arch/x86_64/hal/user.c, user_fault: SIGKILL). */
 static bool overcommitted(uint64_t n, uint64_t prot, uint64_t flags)
 {
-    return (prot & PROT_WRITE) != 0 && (flags & MAP_NORESERVE) == 0 && n > frame_count;
+    return (prot & PROT_WRITE) != 0 && (flags & MAP_NORESERVE) == 0 && n > frame_total;
 }
 
 /* Unmap whatever is mapped in [va, va + n pages) and give up the

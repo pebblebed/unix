@@ -1259,8 +1259,7 @@ static const struct vnode_ops tmpfs_storage_ops = { .release = tmpfs_release };
  * DIV_ROUND_UP((p << PAGE_SHIFT) * pages / 100, PAGE_SIZE), the
  * product's 4096 * A / 100 written 40 * A + 96 * A / 100 so that with
  * p at most TMPFS_PCT_MAX nothing passes 64 bits. Memory's pages are
- * frame_count, the frames the allocator was given (the reference
- * kernel's totalram_pages). */
+ * frame_total, including RAM reserved at boot. */
 /* The arguments from the options read (below), shared with a remount's
  * (tmpfs_remount), which keeps a mount's limit where the data gives
  * none and so reads the options' own given-flags beside them. */
@@ -1280,13 +1279,13 @@ uint64_t tmpfs_args_of(const char *s, uint64_t len, uint64_t src0, uint64_t stfl
  * with a remount's). */
 static void tmpfs_args_fill(const struct tmpfs_opts *o, uint64_t stflags, struct tmpfs_args *a)
 {
-    a->pages = frame_count / 2;
-    a->inodes = frame_count / 2;
+    a->pages = frame_total / 2;
+    a->inodes = frame_total / 2;
     if (o->bk == 1)
         a->pages = (o->bv + FRAME_SIZE - 1) / FRAME_SIZE;
     else if (o->bk == 2) {
-        uint64_t prod = o->bv * frame_count;          /* at most 2^20 * frame_count; 96 times
-                                                        that below 2^64 while frame_count is
+        uint64_t prod = o->bv * frame_total;          /* at most 2^20 * frame_total; 96 times
+                                                        that below 2^64 while frame_total is
                                                         below 2^37 */
         uint64_t bytes = 40 * prod + 96 * prod / 100;
         a->pages = (bytes + FRAME_SIZE - 1) / FRAME_SIZE;
@@ -1330,7 +1329,7 @@ static uint64_t tmpfs_mount(struct mount *m, const void *source, uint64_t source
         return ERR(ENOMEM);
     memset(tf, 0, sizeof *tf);
     tf->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_TMPFS);
-    tf->limit = a->pages != 0 ? a->pages : frame_count;
+    tf->limit = a->pages != 0 ? a->pages : frame_total;
     tf->room = tf->limit;
     tf->bnone = a->pages == 0;
     tf->nlimit = a->inodes;
@@ -1556,7 +1555,7 @@ uint64_t tmpfs_remount(struct mount *m, const char *s, uint64_t len, uint64_t sr
              a.inodes < __atomic_load_n(&tf->charged, __ATOMIC_ACQUIRE))))
             r = ERR(EINVAL);
         else if (o.bk)
-            r = tmpfs_resize(tf, a.pages ? a.pages : frame_count);
+            r = tmpfs_resize(tf, a.pages ? a.pages : frame_total);
 
         if (r == 0) {
             if (o.bk)

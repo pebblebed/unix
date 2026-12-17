@@ -12,7 +12,7 @@
 
 /* Read the memory map: usable regions above 1 MB and below the direct
  * map's limit (PHYSMAP_MAX, arch/x86_64/boot/layout.h), minus the
- * kernel image. After mmu_init_boot (the map is read through the
+ * first module. After mmu_init_boot (the map is read through the
  * direct map), before any allocation; needs no lock. */
 void boot_mem_init(uint32_t magic, uint32_t info_phys);
 
@@ -27,7 +27,8 @@ uint64_t boot_mem_frames(void);
 /* The physical range of the first multiboot module, page-aligned
  * (the initramfs), kept out of the allocator; false if none. */
 _Bool boot_module(uint64_t *start, uint64_t *end);
-/* Usable bytes found in the map. */
+/* RAM bytes within the map limits, including the image, boot
+ * allocations and first module. */
 uint64_t boot_mem_total(void);
 
 /* Hand every usable page that is not the kernel image or a boot

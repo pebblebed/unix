@@ -448,7 +448,7 @@ static void meminfo(struct snapshot *s)
 {
     uint64_t free = __atomic_load_n(&frame_nfree, __ATOMIC_RELAXED) * (FRAME_SIZE / 1024);
     emit(s, "MemTotal:       ");
-    decimal(s, frame_count * (FRAME_SIZE / 1024));
+    decimal(s, frame_total * (FRAME_SIZE / 1024));
     emit(s, " kB\nMemFree:        ");
     decimal(s, free);
     emit(s, " kB\nMemAvailable:   ");
@@ -479,7 +479,7 @@ uint64_t sys_sysinfo(void)
     uint64_t ns = clock_ns(CLOCK_BOOTTIME);
     struct linux_sysinfo info = {
         .uptime = ns / 1000000000 + (ns % 1000000000 != 0),
-        .totalram = (uint64_t)frame_count * PAGE_SIZE,
+        .totalram = (uint64_t)frame_total * PAGE_SIZE,
         .freeram = (uint64_t)__atomic_load_n(&frame_nfree, __ATOMIC_RELAXED) * PAGE_SIZE,
         .mem_unit = 1,
     };
