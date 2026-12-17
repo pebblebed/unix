@@ -217,6 +217,19 @@ static int field(const char *key, int want)
     return p && atoi(p + strlen(key)) == want;
 }
 
+/* pthread_join returns when the exiting thread clears its tid word,
+ * on both kernels before the group's count of threads drops. Wait
+ * for the count, which must come down to this thread alone. */
+static int alone(void)
+{
+    for (int i = 0; i < 100; i++) {
+        if (contents("/proc/self/status") && field("Threads:", 1))
+            return 1;
+        usleep(10000);
+    }
+    return 0;
+}
+
 static int anon_link(int fd, const char *want)
 {
     char path[64];
@@ -295,7 +308,7 @@ int main(void)
            listed("/proc/self", "maps") && listed("/proc/self", "status"));
     printf("t: pid %d root %d\n", link_is("/proc/self", pid),
            listed("/proc", pid) && listed("/proc", "cpuinfo") && listed("/proc", "meminfo"));
-    printf("t: sysinfo %d\n", system_info());
+    printf("t: sysinfo %d\n", system_info() && alone());
     printf("t: stat %d cmdline %d\n", listed("/proc/self", "stat") &&
            process_stat("/proc/self/stat", getpid(), getppid()),
            listed("/proc/self", "cmdline") && cmdline("/proc/self/cmdline"));
