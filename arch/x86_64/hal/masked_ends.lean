@@ -28,8 +28,8 @@ the composition).
     sleep_ticks          time/callout_glue.c: callout_set a prim
                          (time/callout_bound.lean has its section)
     thread_start         sched.c: sched_finish and the unmask
-    make_runnable_here   sched.c: the wake's CAS, the home enqueue a
-                         prim (scheduler/loop_irq3.lean's WORK n)
+    make_runnable_here   sched.c: the wake CAS, pin if requested,
+                         enqueue_here a prim
     thread_exit          threads/thread_life.c: whole, since its
                          push is one exchange and the link's store
                          (PLAN.md, X12d; until then a loop, counted
@@ -51,7 +51,7 @@ has the fetch-or.
 What is proved: each program has no way back (`*_ok`), and so ends
 within its longest path (`*_bounded`, by stub_line.lean); `ENDS_MAX`
 is the largest (`ends_le`). What is not: that the C has these paths
-(read), and what `schedule`, `callout_set`, `sched_enqueue_home`
+(read), and what `schedule`, `callout_set`, `enqueue_here`
 and `sched_finish` do in their one step (their own modules).
 -/
 
@@ -131,12 +131,28 @@ def sleepTicks : Stmt := seqs [
 /-- `thread_start`, to its unmask. -/
 def threadStart : Stmt := .seq (.prim "sched_finish()") intrOn
 
+/-- Record the CCB under the mask, with the nullable encoding
+used by `wakeTarget`. The C code stores the pointer itself. -/
+def bindPin : Stmt :=
+  .seq (meS "c")
+    (.ite (.ne (.var "pin") (.lit 0))
+      (.store (Ref.at "pinned_cpu" (.var "t"))
+        (.add (.var "c") (.lit 1))) .skip)
+
+theorem bind_pin (id : Nat) (g : Store) (l : String → Nat)
+    (pin : l "pin" ≠ 0) :
+    (Run.evalS id 3 bindPin g l).map
+      (fun o => o.g "pinned_cpu" (l "t")) = some (id + 1) := by
+  simp [bindPin, meS, Run.evalS, Run.atom, Run.cpuOf, execInstr,
+    Cond.eval, Expr.eval, upd, pin]
+
 /-- `make_runnable_here`. -/
 def makeRunnable : Stmt := seqs [
   intrDisable "was",
   .call "thread_wake(t)" Threads.wake,
   .ite (.eq (.var "old") (.lit Threads.BLOCKED)) .skip (.prim "panic"),
-  .prim "sched_enqueue_home(t)",
+  bindPin,
+  .prim "enqueue_here(t, c, false)",
   intrSet "was"]
 
 /-- `thread_exit`, to its switch: the push is one exchange and the
@@ -230,7 +246,7 @@ theorem start_bounded {n : Nat} {k : Fin n} {s s' : Sys n} {c : Nat}
 def runnableProg : List Instr := compile makeRunnable 0
 theorem runnable_ok : lineOK runnableProg = true := by decide +kernel
 /-- The most steps of `make_runnable_here`, the pass one of them. -/
-def MAKE_RUNNABLE_MAX : Nat := 10
+def MAKE_RUNNABLE_MAX : Nat := 14
 theorem runnable_rank : rank runnableProg 0 = MAKE_RUNNABLE_MAX := by decide +kernel
 theorem runnable_bounded {n : Nat} {k : Fin n} {s s' : Sys n} {c : Nat}
     (hr : Run runnableProg k s s' c) (h0 : (s.cpu k).pc = 0) (hc : MAKE_RUNNABLE_MAX ≤ c) :
@@ -248,12 +264,12 @@ theorem exit_bounded {n : Nat} {k : Fin n} {s s' : Sys n} {c : Nat}
   ends_within exit_ok hr h0 (by rw [exit_rank]; exact hc)
 
 /-- The largest of the ends around a pass that do not loop:
-`preempt_enable`'s. -/
+`make_runnable_here`'s. -/
 def ENDS_MAX : Nat :=
   max IDLE_MAX (max YIELD_MAX (max PREEMPT_ENABLE_MAX (max IRQ_EXIT_MAX (max HANDOFF_BLOCK_MAX
     (max SLEEP_TICKS_MAX (max THREAD_START_MAX MAKE_RUNNABLE_MAX))))))
 
-theorem ends_is : ENDS_MAX = PREEMPT_ENABLE_MAX := by decide
+theorem ends_is : ENDS_MAX = MAKE_RUNNABLE_MAX := by decide
 
 theorem ends_le : IDLE_MAX ≤ ENDS_MAX ∧ YIELD_MAX ≤ ENDS_MAX ∧ PREEMPT_ENABLE_MAX ≤ ENDS_MAX ∧
     IRQ_EXIT_MAX ≤ ENDS_MAX ∧ HANDOFF_BLOCK_MAX ≤ ENDS_MAX ∧ SLEEP_TICKS_MAX ≤ ENDS_MAX ∧

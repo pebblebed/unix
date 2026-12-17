@@ -63,7 +63,7 @@ theorem prog_ok : lineOK prog = true := by decide +kernel
 
 /-- The most steps the network device's stub takes, from its first
 instruction to its return. -/
-def STUB_NET_MAX : Nat := 22
+def STUB_NET_MAX : Nat := 26
 
 theorem rank_zero : rank prog 0 = STUB_NET_MAX := by decide +kernel
 

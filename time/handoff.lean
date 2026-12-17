@@ -12,7 +12,7 @@ exchanges the flag with 0 and handles while it read 1; to block it
 masks interrupts, re-reads the flag, and only if it is still 0 marks
 itself waiting, blocks, and clears the mark when it runs again; the
 thread switched to publishes the block before unmasking
-(scheduler/sched.c, sched_finish, runs masked).
+(scheduler/loop.c, sched_finish, runs masked).
 
 The mark is there because a handler may block (2026-11-12; PLAN.md,
 the terminal's entry, "FOUND there"): the terminal's input handler
@@ -26,7 +26,7 @@ handler's return. time/handoff_sim.py explores every state of this
 machine, and of the one before, where it finds the fault.
 
 What makes it work is that the thread is pinned to the stub's CPU
-(scheduler/INVARIANTS.md, "Pinned threads"): the stub runs on that
+(scheduler/INVARIANTS.md, "Pinned thread"): the stub runs on that
 CPU, so while the thread runs masked the stub cannot run, and while
 the thread is not running the stub finds it blocked or runnable. This
 file is that argument, over one CPU.
@@ -69,9 +69,11 @@ liveness guarantee it runs. That is "every stub execution is followed
 by a handling pass that begins after the stub's store".
 
 Assumptions beyond the model: the thread is pinned and the stub is
-its CPU's (checked by construction in time/callout.c); the switched-to
-thread publishes the block before unmasking (sched_finish, masked);
-the stub wake's effect on the thread is as `thread_wake` says
+routed to that CPU. Even a handler blocked on a lock resumes
+there. The wake CAS winner uses the immutable pinned_cpu before
+pushing, and the drain checks it before enqueue (scheduler/sched.c).
+The switched-to thread publishes the block before unmasking
+(sched_finish). The stub wake acts as `thread_wake` specifies
 (threads/thread.lean). Memory orders: the stub's flag store is a
 release and the thread's exchange and re-read are acquires, so the
 work the stub recorded before posting is visible to the handling

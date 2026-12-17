@@ -47,17 +47,14 @@
 
 static struct ccb *me(void) { return &ccb[cpu_id()]; }
 
-static uint64_t home_queue(const struct thread *t)
-{
-    return t->pinned ? PINNED_QUEUE(cpu_id()) : cpu_id();
-}
-
 /* The level is read by the enqueue, under the queue's lock, from the
  * thread's base and its lending counts (runqueue3.c, emitted from
  * runqueue3.lean; PLAN.md, G8o and G8p). With no lender in the tree
  * the counts are all 0 and the level read is the base. */
-void sched_enqueue_home(struct thread *t)
+static inline void enqueue_here(struct thread *t, struct ccb *c, bool yielded)
 {
+    if (t->pinned_cpu && t->pinned_cpu != c)
+        panic("pinned thread %lu home %lu on cpu %lu", t->tid, t->pinned_cpu->id, c->id);
     /* A new stay on a run queue begins: the count of loans taken
      * back in the last one (thread.h, qback) is folded into this
      * CPU's high-water mark and cleared. TRUSTED, read: t is on no
@@ -66,17 +63,11 @@ void sched_enqueue_home(struct thread *t)
      * lock qof no longer names, looks again and does nothing
      * (runqueue3_zero.lean, requeue_zero). The emitted enqueue
      * below is not touched. */
-    struct ccb *c = me();
     uint64_t nb = __atomic_load_n(&t->qback, __ATOMIC_ACQUIRE);
     if (nb > c->qback_hw)
         c->qback_hw = nb;
     __atomic_store_n(&t->qback, 0, __ATOMIC_RELEASE);
-    /* A thread still RUNNING here is the one a pass switched away
-     * from with SCHED_YIELD (loop.c, sched_finish): it stays
-     * runnable, and c->current is already the thread the pass
-     * picked. A drained or new thread is WAKING. */
-    uint64_t yielded = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == THREAD_RUNNING;
-    sched_enqueue_lent(home_queue(t), t);
+    sched_enqueue_lent(t->pinned_cpu ? PINNED_QUEUE(c->id) : c->id, t);
     /* The judge's count (Linear PEB-726; MEM_GETSCHED, the boot's
      * case "selftest=wakepass"): the pass handed the CPU to a thread
      * popped from a worse level's list than the one the outgoing
@@ -85,9 +76,19 @@ void sched_enqueue_home(struct thread *t)
      * thread is this CPU's and on no list, the outgoing one may
      * already be another CPU's, and a count that is off by such a
      * race is a count, not a state. */
-    if (yielded != 0 && __atomic_load_n(&c->current->qlv, __ATOMIC_RELAXED) >
-                            __atomic_load_n(&t->qlv, __ATOMIC_RELAXED))
+    if (yielded && __atomic_load_n(&c->current->qlv, __ATOMIC_RELAXED) >
+                       __atomic_load_n(&t->qlv, __ATOMIC_RELAXED))
         c->worse_picks++;
+}
+
+void sched_enqueue_home(struct thread *t)
+{
+    /* A thread still RUNNING here is the one a pass switched away
+     * from with SCHED_YIELD (loop.c, sched_finish): it stays
+     * runnable, and c->current is already the thread the pass
+     * picked. A drained thread is WAKING. */
+    bool yielded = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == THREAD_RUNNING;
+    enqueue_here(t, me(), yielded);
 }
 
 /* Per CPU, once, before this CPU takes interrupts. The boot context
@@ -126,14 +127,13 @@ void thread_start(void (*entry)(void *), void *arg)
 /* A new thread: a zeroed record (BLOCKED) with its stack prepared to
  * enter thread_start. Not yet runnable. */
 static struct thread *thread_fill(struct thread *t, const char *name, void (*entry)(void *), void *arg,
-                                  uint64_t prio, uint64_t pinned)
+                                  uint64_t prio)
 {
     t->name = name;
     t->prio = prio;
     t->epri = prio;
     t->entry = entry;
     t->arg = arg;
-    t->pinned = pinned;
     t->rsp = ctx_stack_init(t->stack, KSTACK_SIZE, entry, arg);
     return t;
 }
@@ -141,12 +141,12 @@ static struct thread *thread_fill(struct thread *t, const char *name, void (*ent
 /* A record filled, or THREAD_NONE at thread_cap or with no unit to
  * be had, nothing made. */
 static struct thread *thread_new_or_none(const char *name, void (*entry)(void *), void *arg,
-                                         uint64_t prio, uint64_t pinned)
+                                         uint64_t prio)
 {
     struct thread *t = thread_alloc();
     if (t == THREAD_NONE)
         return THREAD_NONE;
-    return thread_fill(t, name, entry, arg, prio, pinned);
+    return thread_fill(t, name, entry, arg, prio);
 }
 
 /* The kernel's own creators that run before any user program can
@@ -155,24 +155,26 @@ static struct thread *thread_new_or_none(const char *name, void (*entry)(void *)
  * and they stop. A creator that runs once user programs exist asks
  * through thread_create_try and goes on. clone does not come here
  * (thread_create_user_frame_in, with a record it asked for itself). */
-static struct thread *thread_new(const char *name, void (*entry)(void *), void *arg, uint64_t prio,
-                                 uint64_t pinned)
+static struct thread *thread_new(const char *name, void (*entry)(void *), void *arg, uint64_t prio)
 {
-    struct thread *t = thread_new_or_none(name, entry, arg, prio, pinned);
+    struct thread *t = thread_new_or_none(name, entry, arg, prio);
     if (t == THREAD_NONE)
         panic("thread_new: no thread for %s (thread_cap alive, or no unit)", name);
     return t;
 }
 
-/* Make a new thread runnable here: win the wake CAS as a drainer
- * would, then enqueue on its home queue. Called by make_runnable,
- * below, which chooses the CPU. */
-static void make_runnable_here(struct thread *t)
+/* Bind a pin under the same mask as the first enqueue. Allocation
+ * can block, so the creator may have moved before reaching here.
+ * Keep one masked creation path for intrcheck to measure. */
+static __attribute__((noinline)) void make_runnable_here(struct thread *t, bool pin)
 {
-    bool was = intr_disable();               /* home_queue reads cpu_id(): stay put */
+    bool was = intr_disable();
     if (!thread_wake(t))                     /* BLOCKED -> WAKING */
         panic("new thread %lu not BLOCKED", thread_tid(t));
-    sched_enqueue_home(t);                   /* WAKING -> RUNNABLE, on the queue */
+    struct ccb *c = me();
+    if (pin)
+        t->pinned_cpu = c;
+    enqueue_here(t, c, false);               /* WAKING -> RUNNABLE */
     intr_set(was);
 }
 
@@ -189,8 +191,8 @@ static void make_runnable_here(struct thread *t)
  * On another CPU the making is a stub wake with preemption off, as
  * thread_create_on's is: the wake CAS, the push on that CPU's wake
  * list (no lock), the reschedule interrupt; that CPU's next pass
- * enqueues it. On the creator's own CPU, and for every pinned
- * thread, it is make_runnable_here as before; with one CPU online
+ * enqueues it. Local creation uses make_runnable_here, as does
+ * thread_create_pinned directly. With one CPU online
  * (all of the boot before smp_start) every creation is that.
  *
  * The choice is placement and no more: it reads no queue and no
@@ -198,10 +200,6 @@ static void make_runnable_here(struct thread *t)
  * idle CPU may steal the thread from there as from anywhere. */
 static void make_runnable(struct thread *t)
 {
-    if (t->pinned) {
-        make_runnable_here(t);
-        return;
-    }
     preempt_disable();                       /* cpu_id(): stay put */
     struct thread *self = thread_self();
     uint64_t c = cpu_id();
@@ -209,18 +207,10 @@ static void make_runnable(struct thread *t)
     uint64_t d = turn % smp_online();
     self->place = turn + 2;                  /* the next turn, plus one */
     if (d == c)
-        make_runnable_here(t);
+        make_runnable_here(t, false);
     else if (!sched_stub_wake(t, ccb_at(d)))
         panic("new thread %lu not BLOCKED", thread_tid(t));
     preempt_enable();
-}
-
-static struct thread *thread_create_here(const char *name, void (*entry)(void *), void *arg,
-                                   uint64_t prio, uint64_t pinned)
-{
-    struct thread *t = thread_new(name, entry, arg, prio, pinned);
-    make_runnable(t);
-    return t;
 }
 
 /* A user thread's first act: into ring 3 through the start block's
@@ -306,7 +296,7 @@ struct thread *thread_create_user_frame_in(struct thread *t, void *start, const 
         fpu_area_copy(p->fpu, fpu);
     else
         fpu_area_init(p->fpu);
-    thread_fill(t, name, user_thread_start, p, prio, 0);
+    thread_fill(t, name, user_thread_start, p, prio);
     t->space = S;                            /* attached once, here */
     t->proc = P;
     t->utid = p->u.utid;                     /* its id before it is listed or runs: tkill finds a thread
@@ -331,7 +321,7 @@ struct thread *thread_create_user(const char *name, struct space *S, uint64_t ri
 struct thread *thread_create_proc(const char *name, struct proc *P, struct space *S, uint64_t utid,
                                   void (*entry)(void *), uint64_t prio)
 {
-    struct thread *t = thread_new(name, entry, NULL, prio, 0);
+    struct thread *t = thread_new(name, entry, NULL, prio);
     t->space = S;
     t->proc = P;
     t->utid = utid;
@@ -341,12 +331,14 @@ struct thread *thread_create_proc(const char *name, struct proc *P, struct space
 
 struct thread *thread_create(const char *name, void (*entry)(void *), void *arg, uint64_t prio)
 {
-    return thread_create_here(name, entry, arg, prio, 0);
+    struct thread *t = thread_new(name, entry, arg, prio);
+    make_runnable(t);
+    return t;
 }
 
 struct thread *thread_create_try(const char *name, void (*entry)(void *), void *arg, uint64_t prio)
 {
-    struct thread *t = thread_new_or_none(name, entry, arg, prio, 0);
+    struct thread *t = thread_new_or_none(name, entry, arg, prio);
     if (t != THREAD_NONE)
         make_runnable(t);
     return t;
@@ -361,13 +353,15 @@ struct thread *thread_create_pinned(const char *name, void (*entry)(void *), voi
      * better stealable one the tick asked the pass for. */
     if (prio != 0 && __atomic_load_n(&sched_pins_below_top, __ATOMIC_RELAXED) == 0)
         panic("pinned thread \"%s\" at level %lu: a pinned thread is of level 0", name, prio);
-    return thread_create_here(name, entry, arg, prio, 1);
+    struct thread *t = thread_new(name, entry, arg, prio);
+    make_runnable_here(t, true);
+    return t;
 }
 
 struct thread *thread_create_on(const char *name, void (*entry)(void *), void *arg, uint64_t prio,
                           struct ccb *cpu)
 {
-    struct thread *t = thread_new(name, entry, arg, prio, 0);
+    struct thread *t = thread_new(name, entry, arg, prio);
     preempt_disable();
     if (!sched_stub_wake(t, cpu))
         panic("new thread %lu not BLOCKED", thread_tid(t));
@@ -379,6 +373,9 @@ bool sched_stub_wake(struct thread *t, struct ccb *d)
 {
     if (!thread_wake(t))                     /* BLOCKED -> WAKING, or nothing */
         return false;
+    /* Only the winner owns t, and only until the push. */
+    if (t->pinned_cpu)
+        d = t->pinned_cpu;
     wakelist_push(t, d);                     /* WAKING, on d's list */
     if (d == me())
         me()->need_resched = 1;              /* drained at the next scheduler entry */
@@ -392,7 +389,7 @@ void sched_wake(struct thread *t)
     preempt_disable();
     if (!sched_stub_wake(t, me()))
         panic("sched_wake: thread %lu is not BLOCKED", thread_tid(t));
-    preempt_enable();                        /* need-resched is set: schedules */
+    preempt_enable();
 }
 
 void sched_resched_stub(void)

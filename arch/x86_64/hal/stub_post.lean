@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import arch.x86_64.hal.stub_line
+import model.Run
 import threads.thread
 import scheduler.wakelist
 
@@ -17,6 +18,7 @@ timer_stub.lean, serial_stub.lean and keyboard_stub.lean to inline.
         sched_stub_wake(t, this_ccb()) scheduler/sched.c, trusted
           thread_wake(t)               threads/thread.lean's `wake`
           if it won:
+            if (t->pinned_cpu) d = t->pinned_cpu
             wakelist_push(t, d)        scheduler/wakelist.lean's `push`
             if (d == me()) me()->need_resched = 1
             else smp_send_resched(d)   hal/smp.c: the id, the ICR write
@@ -32,7 +34,7 @@ text has it, one model instruction a load, a store, a test, an RMW or
 `me()` (`cpu_id()`'s one load of %gs:0); `wrmsr` is a primitive of
 one step (arch/x86_64/INVARIANTS.md, "Constants", the stubs' line).
 
-`sched_stub_wake` is always called here with `d` this CPU, so its
+`sched_stub_wake` is called here on a thread pinned to this CPU, so its
 `smp_send_resched` arm is not taken; it is in the text, and counted,
 since the bound is over the text's every path.
 -/
@@ -50,16 +52,34 @@ def meS (x : String) : Stmt := .assign x .cpu
 def sendResched : Stmt :=
   .seq (.load "aid" (Ref.at "apic_id" (.var "d"))) (.prim "wrmsr(X2APIC_ICR)")
 
-/-- `sched_stub_wake(t, d)`: the wake CAS; if it won, the push and the
-need-resched store here or the reschedule interrupt there. -/
+/-- CCBs are indexed from zero. Encode a nullable pointer as
+zero for NULL and the index plus one for a pin, including CPU 0. -/
+def wakeTarget : Stmt :=
+  .seq (.load "home" (Ref.at "pinned_cpu" (.var "t")))
+    (.ite (.ne (.var "home") (.lit 0))
+      (.assign "d" (.sub (.var "home") (.lit 1))) .skip)
+
+/-- The immutable pin alone determines the destination when set.
+Without a pin the caller's choice stands. -/
+theorem wake_destination (id : Nat) (g : Store) (l : String → Nat) :
+    (Run.evalS id 3 wakeTarget g l).map (fun o => o.l "d") =
+      some (match g "pinned_cpu" (l "t") with
+            | 0 => l "d"
+            | home + 1 => home) := by
+  cases h : g "pinned_cpu" (l "t") <;>
+    simp [wakeTarget, Run.evalS, Run.atom, Run.cpuOf, execInstr,
+      Cond.eval, Expr.eval, h, upd]
+
+/-- A successful wake pushes and signals the same destination. -/
 def stubWake : Stmt :=
   .seq (.call "thread_wake(t)" Threads.wake)
     (.ite (.eq (.var "old") (.lit Threads.BLOCKED))
-      (.seq (.call "wakelist_push(t, d)" Scheduler.WakeList.push)
-        (.seq (meS "m")
-          (.ite (.eq (.var "d") (.var "m"))
-            (.seq (meS "m") (.store (Ref.at "need_resched" (.var "m")) (.lit 1)))
-            (.call "smp_send_resched(d)" sendResched))))
+      (.seq wakeTarget
+        (.seq (.call "wakelist_push(t, d)" Scheduler.WakeList.push)
+          (.seq (meS "m")
+            (.ite (.eq (.var "d") (.var "m"))
+              (.seq (meS "m") (.store (Ref.at "need_resched" (.var "m")) (.lit 1)))
+              (.call "smp_send_resched(d)" sendResched)))))
       .skip)
 
 /-- `handoff_post(flag, t)`: the fetch-or, and the wake if the thread

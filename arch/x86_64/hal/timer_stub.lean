@@ -234,7 +234,7 @@ theorem prog_ok : lineOK prog = true := by decide +kernel
 
 /-- The most steps the timer's stub takes, from its first instruction
 to its return: the longest path through its text. -/
-def STUB_TICK_MAX : Nat := 167
+def STUB_TICK_MAX : Nat := 171
 
 theorem rank_zero : rank prog 0 = STUB_TICK_MAX := by decide +kernel
 

@@ -157,14 +157,14 @@ chosen it is recorded here, with how it was obtained.
 
                  Heads (Head.cost).
                    Interrupt uses ENTRY_ASM_MAX (60, B), dispatch
-                   (16 + 42 + 7, B), max of STUB_MAX (167, T) and
+                   (16 + 42 + 7, B), max of STUB_MAX (171, T) and
                    XCALL_STUB_MAX n (T), and IRQ_EXIT_MAX (6, T).
                    Fault substitutes dispatch 32 + 42 + 7 and
                    UACCESS_FIX_MAX + USER_FAULT_MAX (64 + 28, B)
                    for normal dispatch and stub. Syscall exit uses
                    SYSCALL_EDGE_MAX (32, B) and IRQ_EXIT_MAX.
-                   Plain callers use ENDS_MAX (13, T). Runnable
-                   adds MAKE_RUNNABLE_MAX (10, T), ENQUEUE_HOME_MAX
+                   Plain callers use ENDS_MAX (14, T). Runnable
+                   adds MAKE_RUNNABLE_MAX (14, T), ENQUEUE_HOME_MAX
                    (68, B), WORK_OF (T, joint_work_bounded) and
                    PREEMPT_ENABLE_MAX (13, T). Exit uses EXIT_MAX
                    (12, T, no CAS loop since X12d).
@@ -241,8 +241,8 @@ chosen it is recorded here, with how it was obtained.
                  costs 84 + 480 + 1 469 + 128 = 2 161. The burst
                  costs 660 + 64 * 2 161 = 138 964 (burst_max_4,
                  intr_off_max_4 and intr_off_max_alone_4).
-                 The longest chain through a pass costs 61 341.
-                 Its runnable head costs 2 671, pass 58 254 and
+                 The longest chain through a pass costs 61 345.
+                 Its runnable head costs 2 675, pass 58 254 and
                  syscall tail 416. A single callout segment costs
                  2 384. Without lenders the pass costs 32 822.
                  The previous figure of 21 786 used source charges
@@ -255,9 +255,11 @@ chosen it is recorded here, with how it was obtained.
                  behind kicks, n * KICK_ROUNDS_MAX * (n - 1) *
                  SLEEPQ_TENURE_MAX n. No term grows with THREADS_MAX
                  since X12b or with CALLOUTS_MAX since X12c.
-  STUB_MAX       167 model steps of the stub's own CPU
+  STUB_MAX       171 model steps of the stub's own CPU
                  (hal/stub_max.lean, stubs_bounded): the largest of
-                 STUB_TICK_MAX = 167 (hal/timer_stub.lean; 127 until
+                 STUB_TICK_MAX = 171 (hal/timer_stub.lean,
+                 167 until PEB-1252 added the pin lookup and
+                 destination choice in stub_post.lean, 127 until
                  PEB-1169, 2026-12-04, when sched_tick came to read
                  the running thread's level now, lend_epri's scan
                  of its lending counts written out, a trip a level
@@ -271,9 +273,9 @@ chosen it is recorded here, with how it was obtained.
                  stood at the change, intr_off_max_4, the
                  interrupt's head not being the longest),
                  STUB_RESCHED_MAX = 5 (resched_stub.lean),
-                 STUB_SERIAL_MAX = 20 (serial_stub.lean),
-                 STUB_KBD_MAX = 20 (keyboard_stub.lean),
-                 STUB_NET_MAX = 22 (devices/virtio/net_stub.lean:
+                 STUB_SERIAL_MAX = 24 (serial_stub.lean),
+                 STUB_KBD_MAX = 24 (keyboard_stub.lean),
+                 STUB_NET_MAX = 26 (devices/virtio/net_stub.lean:
                  the network device's stub, the keyboard's with a
                  read of the device's ISR status and a count before
                  it; net_le_max: at most STUB_MAX, which stands;
@@ -672,9 +674,10 @@ follows from adding these charges.
     thread_may_block and kthread_sleeper, from cli through the
     restore helper's return. LEND_BRACKET_MAX 34 covers the same
     endpoints in sched_relevel around sched_requeue_lent.
-  ENQUEUE_HOME_MAX 68 covers sched_enqueue_home and its inlined
-    copy in make_runnable_here with thread_wake, including qback,
-    qback_hw and worse_picks. Only sched_enqueue_lent is separate.
+  ENQUEUE_HOME_MAX 68 covers both callers of enqueue_here,
+    sched_enqueue_home and make_runnable_here, including the
+    pin check, qback, qback_hw and worse_picks. Creation includes
+    thread_wake and pin binding. Only sched_enqueue_lent is separate.
   CALLOUT_ENTER_MAX 60 covers the longest set, cancel or run_due
     entry through the wrapper call, plus plain corelock_acquire
     through a successful poll and return. Admission also pays this.
@@ -4106,19 +4109,18 @@ establishes is taken as an axiom by everything that runs after it.
     next turn over smp_online() (thread.h, place: the creator's own
     word, 0 in a record handed out, so a creator's first thread goes
     to the CPU after its own and each later one to the CPU after the
-    last's). On the creator's CPU, and for a pinned thread, it calls
-    make_runnable_here, unchanged; on another it is sched_stub_wake(t,
-    ccb_at(d)) with preemption off, the call thread_create_on makes:
-    the wake CAS on a record no other CPU can name, the push
-    (wakebatch.lean's, to any CPU's list) and the reschedule
-    interrupt. Trusted, by reading: that d is below smp_online(), so a
+    last's). On the creator's CPU it calls make_runnable_here.
+    On another it calls sched_stub_wake(t, ccb_at(d)) with
+    preemption off, just as thread_create_on does. It performs
+    the wake CAS on a record no other CPU can name, pushes it
+    onto the target wake list and sends a reschedule interrupt.
+    Trusted, by reading: that d is below smp_online(), so a
     CPU that drains its list (hal/smp.c counts a CPU online once its
     records are set and it is entering its idle loop, whose every pass
     drains; an interrupt sent before it unmasks stays pending); that
     the turn is read and written
-    by the running thread alone; that nothing masked is added (the
-    head make_runnable_here is as it was, and reached less often); and
-    that the choice is placement only, which no proof reads. Nothing
+    by the running thread alone and that the choice for an
+    unpinned thread is placement only, which no proof reads. Nothing
     emitted, nothing proved anew. What it does not give is in
     scheduler/INVARIANTS.md, "A thread's home".
   scheduler/sched.c's user_thread_start, CLONE_CHILD_SETTID's store
@@ -4145,14 +4147,32 @@ establishes is taken as an axiom by everything that runs after it.
     user_return_prepare), which runs masked. Nothing emitted,
     nothing proved anew. The judge is user/t_clonetid.c's new cases
     (proc/INVARIANTS.md, "The tid word before the child").
-  scheduler/sched.c's sched_enqueue_home (PLAN.md, G8p): the home
-    queue's choice (pinned or stealable, of this CPU) and one call,
-    sched_enqueue_lent(home_queue(t), t) (runqueue3.c, emitted),
-    where it was sched_enqueue(home_queue(t), t, t->epri). The level
-    is no longer the caller's to read: the emitted enqueue reads
-    t->prio and the lending counts under the queue's lock. Its
-    callers are the three it had, each masked: the drain's trip
-    (wakelist.c), the finish (loop.c) and make_runnable_here. By
+  scheduler/sched.c (PEB-1252). A zeroed thread record has a null
+    pinned_cpu. thread_create_pinned calls make_runnable_here
+    directly. After allocation, masked from the wake CAS through
+    the first enqueue, it binds the thread to the current CCB.
+    By reading, the CCB is permanent and the pointer immutable
+    until record reuse. The winner of thread_wake in sched_stub_wake
+    reads it before publication and uses it when set for both the
+    wake list and the local request or remote reschedule IPI.
+    No lock or wait is added. bind_pin and wake_destination prove
+    these two local decisions on the model statements. The C
+    correspondence and persistence of the pin are trusted.
+    hal/stub_post.lean counts the choice
+    in the stub bounds. hal/masked_ends.lean counts binding in
+    MAKE_RUNNABLE_MAX. intrcheck charges binding and the enqueue
+    check within ENQUEUE_HOME_MAX. The handoff proof assumes the
+    interrupt is routed to the same CPU. A handler woken from a
+    remote lock wait must still share that CPU's mask with its stub.
+
+  scheduler/sched.c's enqueue_here (PLAN.md, G8p). Creation calls
+    it from make_runnable_here. Drain and yield call it through
+    sched_enqueue_home. Each runs masked and panics before linking
+    a pinned thread on the wrong CPU. It selects this CPU's pinned
+    or stealable queue and calls sched_enqueue_lent (runqueue3.c,
+    emitted), which reads the base and lending counts under the
+    queue's lock. Requeue keeps that queue and only the local loop
+    picks its pinned queue (scheduler/INVARIANTS.md). By
     reading: that every thread's prio is below NPRIO (thread_fill's
     callers), that a record's counts are 0 when it is handed out
     (thread_unit_reset zeroes it) and that the counts are written
@@ -4324,17 +4344,17 @@ establishes is taken as an axiom by everything that runs after it.
   The wakers (threads/INVARIANTS.md, Relies, has all eight). Trusted,
     of the three that are not emitted and of the glue: sched_wake and
     sched_stub_wake (scheduler/sched.c) make thread_wake's
-    compare-and-swap on the thread they are handed and touch it again
-    only to push it, WAKING, on a wake list; make_runnable (by
-    make_runnable_here or a stub wake) and thread_create_on
-    (scheduler/sched.c) wake the record thread_alloc returned to this
-    creator and no other; sleep_wake
-    (time/callout_glue.c) wakes the thread that armed the callout for
+    compare-and-swap on the thread they are handed. Only the
+    winner reads the pin and pushes the WAKING thread. The
+    creation paths in sched.c wake only the record thread_alloc
+    returned to the creator. sleep_wake (time/callout_glue.c)
+    wakes the thread that armed the callout for
     itself and blocked under the same mask, once, callout_run_due
     having unlinked it. And of the stub's targets: ccb.timer_thread
-    (time/callout_glue.c), serial_thread (hal/serial.c) and kbd_thread
-    (hal/keyboard.c) are each stored once, a thread whose entry is
-    handoff_loop, which does not return, so none calls thread_exit.
+    (time/callout_glue.c), serial_thread (hal/serial.c), kbd_thread
+    (hal/keyboard.c) and net_thread (devices/virtio/virtio_net.c)
+    are each set once to a thread that runs handoff_loop, which
+    never returns, so none calls thread_exit.
     callout_cancel returns with the function neither running nor to
     run (proved of the emitted callout.c's program:
     time/callout_thm.lean, `cancel_sync`), so no timeout's kick
@@ -4438,9 +4458,9 @@ establishes is taken as an axiom by everything that runs after it.
     and the requeue stress, user/t_requeue.c):
     (1) Where a queue's lock is taken. In a pass (loop.c: sched_pick at
     52, the drain's and the outgoing thread's sched_enqueue_home, 112
-    and wakelist.c 41); in make_runnable_here (sched.c 139 to 146, a new
-    thread's first enqueue when make_runnable, 168 to 185, chooses the
-    creator's own CPU; on another it is a stub wake and takes none); and, since the lending
+    and wakelist.c 41), or in make_runnable_here for local
+    creation, including every pinned thread. Remote creation
+    takes no queue lock. Also, since the lending
     switch (PEB-1099), in a lender: sched_requeue_lent (runqueue3.c;
     called by sched_relevel, which lend_changed calls after every
     change of a thread's lending counts, under the lender's chain
@@ -4449,7 +4469,7 @@ establishes is taken as an axiom by everything that runs after it.
     requeue, which nothing called since G8p, are no longer printed
     (and since PEB-726 the second family prints nothing: the pop
     and the pick are runqueue3.c's). A WAKE TAKES NONE:
-    sched_wake and sched_stub_wake (sched.c 320 to 338) win the state by
+    sched_wake and sched_stub_wake (sched.c) win the state by
     a CAS, push the thread on a wake list (lock-free) and set need-
     resched or send the reschedule interrupt; the enqueue is the drain
     of a later pass. So a wake under any number of locks takes no
