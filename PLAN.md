@@ -51,6 +51,12 @@ already mounts, writes and cleanly unmounts an ext4 image held in
 tmpfs. Installing a Debian package fails; the faults it found are
 `[PEB-1260]` (wait4's 32-bit pid), `[PEB-1241]` (AT_EMPTY_PATH on a
 pipe), `[PEB-1261]` (FUTEX_WAIT_BITSET) and `[PEB-1262]` (creat).
+The disk landed at `6cb2e738` (`[PEB-1254]`): /dev/vda over the
+unchanged proved queue, its three-buffer chain trusted, and a boot
+test that writes, starts a second QEMU on the same image and reads
+it back (t_blkdev). With it came ioctl's 32-bit request and
+FIONREAD (`[PEB-1250]`, `[PEB-1249]`). Gate at `6cb2e738`: 295
+boot checks, 68 of 68 differential programs.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
@@ -1363,7 +1369,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `73cd93a8`; no
+under QEMU TCG, 4 CPUs, its gate clean at `6cb2e738`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
