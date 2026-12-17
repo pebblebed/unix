@@ -11,12 +11,11 @@
  * file_status_flags(f): f->flags & (O_ACCMODE | O_APPEND | O_NONBLOCK
  *   | O_NOATIME | O_PATH), F_GETFL's answer. Reads a file the caller
  *   holds and touches no count.
- * file_set_status_flags(f, arg): checks ownership when adding
- *   O_NOATIME. On error changes nothing. On success returns 0
- *   after one release CAS of O_APPEND, O_NONBLOCK and O_NOATIME
- *   to arg's values, retrying the check on contention. Keeps every
- *   other bit, including FILE_STREAM for the position lock. Writes
- *   a file the caller holds and touches no count.
+ * file_set_status_flags(f, arg): sets O_APPEND, O_NONBLOCK and
+ *   O_NOATIME from arg in one atomic release store (F_SETFL).
+ *   It keeps every other bit, including the access mode and
+ *   FILE_STREAM (files/fdcall_prims.h's position lock reads it).
+ *   Writes a file the caller holds and touches no count.
  *
  * fd_table is files/fdtab_prims.h's. The rest of fcntl.c's calls are
  * emitted and proved: fd.h's fd_lookup, fd_install, fd_get_cloexec and
@@ -29,4 +28,4 @@
 #include "files/flock.h"
 
 uint64_t file_status_flags(struct file *f);
-uint64_t file_set_status_flags(struct file *f, uint64_t arg);
+void file_set_status_flags(struct file *f, uint64_t arg);

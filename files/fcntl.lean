@@ -30,7 +30,7 @@ dispatch on the request into six arms, and EINVAL for any other:
             if (cmd == F_GETFD) r = fd_get_cloexec(t, fd);       -- the table's
             else if (cmd == F_SETFD) r = fd_set_cloexec(t, fd, (arg & FD_CLOEXEC) != 0);
             else if (cmd == F_GETFL) r = file_status_flags(f);
-            else if (cmd == F_SETFL) r = file_set_status_flags(f, arg);
+            else if (cmd == F_SETFL) { file_set_status_flags(f, arg); r = 0; }
             else r = ERR(EINVAL);
             file_put(f);                          -- put
         }
@@ -60,11 +60,11 @@ primitive answers.
   `setCl`, proved) and holds no reference after it.
 * `file_is_path(f)`: fdcall.lean's, `aopath` at the file (contract
   in fdcall_prims.h).
-* `file_status_flags(f)`: `aflags` at the file, the result (calls.c:
-  `f->flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_NOATIME | O_PATH)`).
-* `file_set_status_flags(f, arg)`: `asetfl` at the file, the result of
-  trying to set O_APPEND, O_NONBLOCK and O_NOATIME (calls.c).
-  The ghosts `sets` and `setf` count the attempt and name its file.
+* `file_status_flags(f)`: `aflags` at the file. In calls.c the mask
+  is `O_ACCMODE | O_APPEND | O_NONBLOCK | O_NOATIME | O_PATH`.
+* `file_set_status_flags(f, arg)`: calls.c stores O_APPEND,
+  O_NONBLOCK and O_NOATIME with one atomic release store.
+  The ghosts `sets` and `setf` count it and name its file.
   The word it writes is the file's and no proof here reads it.
 
 ## What is proved
@@ -77,14 +77,14 @@ structure `Post`):
   the request, and on an O_PATH file for any request but the dups,
   F_GETFD, F_SETFD and F_GETFL; then F_DUPFD and F_DUPFD_CLOEXEC fd_install's answer;
   F_GETFD and F_SETFD the table's answer; F_GETFL the file's status
-  flags; F_SETFL the primitive’s answer; any other request EINVAL;
+  flags; F_SETFL 0; any other request EINVAL;
 * the reference: a file is got exactly when there are a table and a
   file; the file got is handed to a slot (fd_install answered a
   descriptor, the two dup arms) or put (every other way out), exactly
   one of the two on every run (`handed + puts = gets`), and the one is
   that file; no request but the dups hands it to a slot; F_GETFD and
   F_SETFD call the table exactly once, with the file held;
-* F_SETFL tries the update exactly once on the file got when it is
+* F_SETFL stores the flags exactly once, to the file got when it is
   not O_PATH, and only there;
 * the calls the text makes, in order, and no other (`calls_eq`);
 * memory is as it was: the program stores nothing but through its
@@ -134,16 +134,14 @@ def installCall : String := "r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, (uint3
 def getfdCall : String := "r = fd_get_cloexec(t, fd)"
 def setfdCall : String := "r = fd_set_cloexec(t, fd, (arg & FD_CLOEXEC) != 0)"
 def getflCall : String := "r = file_status_flags(f)"
-def setflCall : String := "r = file_set_status_flags(f, arg)"
+def setflCall : String := "file_set_status_flags(f, arg)"
 
 /-! ## The primitives' bodies, as the proof runs them (the rest are fdtab.lean's) -/
 
 def getfdBody : Stmt := .seq (one "tcall") (.load "r" (Ref.at "agetfd" (v "fd")))
 def setfdBody : Stmt := .seq (one "tcall") (.load "r" (Ref.at "asetfd" (v "fd")))
 def getflBody : Stmt := .load "r" (Ref.at "aflags" (v "f"))
-def setflBody : Stmt :=
-  .seq (.seq (one "sets") (.ghost (.assign "setf" (v "f"))))
-       (.load "r" (Ref.at "asetfl" (v "f")))
+def setflBody : Stmt := .seq (one "sets") (.ghost (.assign "setf" (v "f")))
 
 /-! ## The six arms -/
 
@@ -163,7 +161,7 @@ def otherS : Stmt :=
     (.ite (.eq (v "cmd") fGetfd) (.call getfdCall getfdBody)
     (.ite (.eq (v "cmd") fSetfd) (.call setfdCall setfdBody)
     (.ite (.eq (v "cmd") fGetfl) (.call getflCall getflBody)
-    (.ite (.eq (v "cmd") fSetfl) (.call setflCall setflBody)
+    (.ite (.eq (v "cmd") fSetfl) (.seq (.call setflCall setflBody) (.assign "r" (.lit 0)))
       (.assign "r" errEINVAL)))))
     (.call putCall putBody)
 
@@ -197,7 +195,7 @@ structure Post (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop where
     else if l0 "cmd" = 1 then g0 "agetfd" (l0 "fd")
     else if l0 "cmd" = 2 then g0 "asetfd" (l0 "fd")
     else if l0 "cmd" = 3 then g0 "aflags" (g0 "afile" (l0 "fd"))
-    else if l0 "cmd" = 4 then g0 "asetfl" (g0 "afile" (l0 "fd"))
+    else if l0 "cmd" = 4 then 0
     else 2 ^ 64 - 22
   /-- One reference got, whatever the request, with a table and a
   file; none otherwise. -/
@@ -211,7 +209,7 @@ structure Post (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop where
   /-- Either way, of the file got. -/
   handf : l "handed" ≠ 0 → l "handf" = g0 "afile" (l0 "fd")
   putf : l "puts" ≠ 0 → l "putf" = g0 "afile" (l0 "fd")
-  /-- The update attempted exactly once on F_SETFL with a file not O_PATH,
+  /-- The flags stored exactly once on F_SETFL with a file not O_PATH,
   to that file. -/
   sets : l "sets" = if l "gets" ≠ 0 ∧ l0 "cmd" = 4 ∧ g0 "aopath" (g0 "afile" (l0 "fd")) = 0
                     then 1 else 0
@@ -249,7 +247,7 @@ theorem calls_eq :
       "file_put(f)", "r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, (uint32_t)arg)", "file_put(f)",
       "r = fd_get_cloexec(t, fd)",
       "r = fd_set_cloexec(t, fd, (arg & FD_CLOEXEC) != 0)",
-      "r = file_status_flags(f)", "r = file_set_status_flags(f, arg)", "file_put(f)"] := by
+      "r = file_status_flags(f)", "file_set_status_flags(f, arg)", "file_put(f)"] := by
   decide
 
 /-- info: 'Files.Fcntl.fcntl_tr' depends on axioms: [propext, Classical.choice, Quot.sound] -/

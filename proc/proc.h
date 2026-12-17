@@ -20,7 +20,7 @@
  * (SI_USER for kill and for a signal a call sends its own caller,
  * SI_TKILL for tkill and tgkill, SI_KERNEL for the terminal's and
  * the kernel's own) and si_pid, the sending group's pid (0 for
- * SI_KERNEL). si_uid is still 0. SI_USER is
+ * SI_KERNEL). si_uid is 0: there are no credentials yet. SI_USER is
  * syscall/syscall.h's. */
 #define SI_TKILL  (-6)
 #define SI_KERNEL 0x80
@@ -55,12 +55,8 @@ extern struct adaptive proc_lock;
 #define PROC_LIVE   1
 #define PROC_ZOMBIE 2
 
-/* One uid for real and effective identity, shared by the group. */
-uint32_t proc_uid(void);
-
 struct proc {
     uint64_t pid;                   /* the group's identity, from one counter; init is 1 */
-    uint32_t uid;                   /* atomic, initially root */
     uint64_t state;                 /* PROC_LIVE until the last thread exits, then PROC_ZOMBIE until waited for */
     uint64_t exit_status;           /* wait4's status word, once a zombie */
     uint64_t nthreads;              /* live threads of the group */

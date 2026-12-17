@@ -409,7 +409,6 @@ uint64_t sys_ioctl_len(uint64_t req);
 uint64_t sys_ioctl(uint64_t fd, uint64_t req, uint64_t arg);
 uint64_t sys_sched_yield(void);
 uint64_t sys_getuid(void);
-uint64_t sys_setuid(uint64_t uid);
 uint64_t sys_getgid(void);
 uint64_t sys_getppid(void);
 

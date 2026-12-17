@@ -311,23 +311,6 @@ void cdev_register(uint64_t major, const struct file_ops *ops)
 
 /* --- Opening a vnode ------------------------------------------------ */
 
-/* The caller holds the vnode, with no position or data lock.
- * Root stands for CAP_FOWNER. Read ownership through getattr so a
- * concurrent chown and the check use the same filesystem lock. */
-uint64_t file_check_noatime(struct vnode *v)
-{
-    uint32_t uid = proc_uid();
-    if (!uid)
-        return 0;
-    if (!v)
-        return ERR(EPERM);
-    struct kstat st;
-    uint64_t r = vfs_getattr(v, &st);
-    if (r)
-        return r;
-    return uid == st.uid ? 0 : ERR(EPERM);
-}
-
 /* O_PATH: a handle on the vnode and nothing else. */
 static const struct file_ops path_ops = { 0 };
 
@@ -388,11 +371,6 @@ struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
     } else {
         *err = ERR(ENXIO);                           /* socket nodes and unsupported kinds */
         return NULL;
-    }
-    if (flags & O_NOATIME) {
-        *err = file_check_noatime(v);
-        if (*err)
-            return NULL;
     }
     struct file *f = file_new(ops, flags & ~(uint64_t)O_TRUNC, NULL);
     if (f == NULL) {

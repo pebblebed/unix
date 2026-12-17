@@ -1880,7 +1880,7 @@ def progL : List Instr :=
       .br (.eq (.var "cmd") (.sym "F_SETFL" 4)) 1800,   -- 1795
       .assign "sets" (.add (.var "sets") (.lit 1)),   -- 1796
       .assign "setf" (.var "hf"),   -- 1797
-      .load "cr" (Ref.at "asetfl" (.var "hf")),   -- 1798
+      .assign "cr" (.lit 0),   -- 1798
       .jmp 1801,   -- 1799
       .assign "cr" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 1800
       .load "ov" (Ref.at "fcnt" (.var "hf")),   -- 1801

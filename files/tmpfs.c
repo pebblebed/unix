@@ -334,8 +334,8 @@ static struct tmpfs_node *node_new(struct tmpfs *tf, uint32_t mode, uint64_t *er
     if (S_ISREG(mode))
         cache_init(&n->v, &n->cache, &n->lock);
     n->dir.nextc = 2;                                /* after "." and "..": a cookie is never 0 */
-    n->uid = proc_uid();
-    now(n->atime);
+    now(n->atime);                                   /* made: the three times now, owner and group
+                                                        root's (every caller is uid 0) */
     tset(n->mtime, n->atime);
     tset(n->ctime, n->atime);
     (void)__atomic_exchange_n(&n->own.refs, 1, __ATOMIC_SEQ_CST);

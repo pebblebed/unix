@@ -1096,33 +1096,6 @@ static void noatime(void)
         read_times("never", MS_NOATIME, extra);
         read_times("ro", MS_RDONLY | MS_STRICTATIME, extra);
     }
-    fd = open(D "/f", O_NOATIME);
-    fflush(stdout);
-    pid_t child = fork();
-    if (child == 0) {
-        printf("t: drop %s uid %d\n", res(syscall(SYS_setuid, 123)), (int)geteuid());
-        printf("t: foreign file %s dir %s path %s\n", res(syscall(SYS_open, D "/f", O_NOATIME, 0)),
-               res(openat(AT_FDCWD, D, O_DIRECTORY | O_NOATIME)),
-               res(open(D "/f", O_PATH | O_NOATIME)));
-        printf("t: foreign keep %s clear %s add %s flags %d\n",
-               res(fcntl(fd, F_SETFL, O_NOATIME)), res(fcntl(fd, F_SETFL, 0)),
-               res(fcntl(fd, F_SETFL, O_NOATIME | O_APPEND)),
-               fcntl(fd, F_GETFL) & (O_APPEND | O_NOATIME));
-        int own = open(D "/own", O_CREAT | O_NOATIME, 0644);
-        struct stat st;
-        printf("t: own uid %d reopen %s clear %s add %s\n",
-               fstat(own, &st) ? -1 : (int)st.st_uid, res(open(D "/own", O_NOATIME)),
-               res(fcntl(own, F_SETFL, 0)), res(fcntl(own, F_SETFL, O_NOATIME)));
-        printf("t: setuid same %s regain %s invalid %s\n", res(syscall(SYS_setuid, 123)),
-               res(syscall(SYS_setuid, 0)), res(syscall(SYS_setuid, -1)));
-        fflush(stdout);
-        _exit(0);
-    }
-    waitpid(child, NULL, 0);
-    close(fd);
-    int root = open(D "/own", O_NOATIME);
-    printf("t: root foreign %s\n", res(root));
-    close(root);
     printf("t: noatime umount %s\n", res(umount2(D, 0)));
 }
 

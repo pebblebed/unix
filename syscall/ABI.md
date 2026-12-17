@@ -287,7 +287,7 @@ bodies):
                        missing fd and ENOTDIR for another file
     chroot       161   replace the caller's filesystem root, preserve
                        cwd and open fds. Outside the new root getcwd
-                       answers ENOENT. No privilege check.
+                       answers ENOENT. All callers have uid 0.
     pivot_root   155   move a mounted root under the new root at a
                        directory below it. Also supports moving the
                        initial image. Stacking on the mount root
@@ -309,10 +309,9 @@ bodies):
                        access mode (neither), O_PATH, O_CLOEXEC,
                        O_DIRECTORY, O_NONBLOCK and O_APPEND kept.
                        O_NOATIME (01000000) is visible in F_GETFL
-                       unless O_PATH discarded it. Open and adding
-                       it by F_SETFL require the owner or uid 0.
-                       EPERM leaves the flags unchanged. Keeping
-                       or clearing the bit needs no permission.
+                       unless O_PATH discarded it. Every caller
+                       has uid 0, so the O_NOATIME EPERM case
+                       is absent for open, openat and F_SETFL.
                        On a tmpfs (/tmp) as Linux: O_CREAT makes a
                        missing regular file (the mode's permission
                        bits kept, no umask yet: w2c), with O_EXCL
@@ -904,15 +903,9 @@ bodies):
                        total and free RAM in bytes, live threads,
                        mem_unit 1. Other fields zero. A bad
                        destination gives EFAULT.
-    getuid       102   group uid, initially 0, inherited on fork
+    getuid       102   0: there is one user
     getgid       104   0
-    setuid       105   set the group's single uid (real, effective
-                       and saved together). -1 gives EINVAL. Only
-                       uid 0 can change it, else EPERM. Used for
-                       tmpfs creation and O_NOATIME checks only.
-                       Other operations still assume root access.
-                       This provides no privilege isolation.
-    geteuid      107   same as getuid
+    geteuid      107   0
     getegid      108   0
     getppid      110   0 for init and for an orphan
     pause         34   until a handled signal: EINTR; a signal that
@@ -1359,7 +1352,9 @@ bodies):
                        O_NOATIME suppresses updates on read,
                        pread64, readv and getdents64. A zero-byte
                        read or pread64 counts even at EOF or with
-                       a null buffer. An empty readv does not.
+                       a null buffer. Empty readv elements do
+                       not count. A zero-byte directory read
+                       returns EISDIR.
                        The default MS_RELATIME updates atime when
                        at least a day old or no later than mtime
                        or ctime. A remount with none of these four

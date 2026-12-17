@@ -4282,7 +4282,7 @@ def progRL : List Instr :=
       .br (.eq (.var "cmd") (.sym "F_SETFL" 4)) 4251,   -- 4246
       .assign "sets" (.add (.var "sets") (.lit 1)),   -- 4247
       .assign "setf" (.var "hf"),   -- 4248
-      .load "cr" (Ref.at "asetfl" (.var "hf")),   -- 4249
+      .assign "cr" (.lit 0),   -- 4249
       .jmp 4252,   -- 4250
       .assign "cr" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 4251
       .load "ov" (Ref.at "fcnt" (.var "hf")),   -- 4252

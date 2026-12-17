@@ -58,7 +58,8 @@ uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg)
                                 r = file_status_flags(f);
                             } else {
                                 if (cmd == F_SETFL) {
-                                    r = file_set_status_flags(f, arg);
+                                    file_set_status_flags(f, arg);
+                                    r = 0;
                                 } else {
                                     r = ERR(EINVAL);
                                 }

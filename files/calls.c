@@ -740,7 +740,8 @@ uint64_t sys_symlink(void) { return sys_symlinkat(AT_FDCWD); }
  * a filesystem with none is read-only: EROFS (the initramfs, whose
  * root the reference kernel's rootfs has writable: syscall/ABI.md),
  * and so is a read-only mount (vfs.h, vnode_rdonly).
- * Attribute changes still assume root access. Linux's answers on the
+ * Every caller is root (uid 0), as on this kernel every process is,
+ * so no permission is checked. Linux's answers, as measured on the
  * reference kernel (user/t_tmpfs.c). */
 static uint64_t setattr(struct vnode *v, uint64_t valid, const struct kattr *a)
 {
@@ -1136,25 +1137,16 @@ uint64_t file_status_flags(struct file *f)
     return f->flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_NOATIME | O_PATH);
 }
 
-uint64_t file_set_status_flags(struct file *f, uint64_t arg)
+void file_set_status_flags(struct file *f, uint64_t arg)
 {
     const uint64_t mask = O_APPEND | O_NONBLOCK | O_NOATIME;
-    uint64_t old = __atomic_load_n(&f->flags, __ATOMIC_RELAXED);
-    do {
-        if (arg & ~old & O_NOATIME) {
-            uint64_t r = file_check_noatime(f->v);
-            if (r)
-                return r;
-        }
-    } while (!__atomic_compare_exchange_n(&f->flags, &old, (old & ~mask) | (arg & mask),
-                                          false, __ATOMIC_RELEASE, __ATOMIC_RELAXED));
-    return 0;
+    __atomic_store_n(&f->flags, (f->flags & ~mask) | (arg & mask), __ATOMIC_RELEASE);
 }
 
 /* --- access, getcwd, chdir, readlinkat ------------------------------ */
 
-/* faccessat's mode check and use (files/vncall.c calls them). As
- * for root: readable and writable files are every file (a write
+/* faccessat's mode check and use (files/vncall.c calls them). As the
+ * one user, root: readable and writable files are every file (a write
  * to a read-only filesystem is EROFS), an executable one is a
  * directory (root searches any, as Linux's generic_permission lets
  * CAP_DAC_OVERRIDE) or has some execute bit. */

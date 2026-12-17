@@ -487,8 +487,6 @@ struct file *file_get(struct file *f);
 void file_put(struct file *f);
 struct fdtable;
 void file_close_put(struct fdtable *t, struct file *f);
-/* Called with a held vnode and no file or vnode locks. */
-uint64_t file_check_noatime(struct vnode *v);
 /* Open vnode v with flags into a new file whose operations are the
  * vnode type's (a regular file's and a directory's forward to the
  * vnode's ops; a device's come from the cdev table). One reference,

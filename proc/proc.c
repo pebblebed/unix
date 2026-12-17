@@ -271,7 +271,6 @@ static struct proc *proc_new(struct proc *parent, struct mm *m, struct fdtable *
     }
     proc_tree_enter(p, parent);                      /* its pid, its place on the table and the tree, live */
     if (parent != NULL) {
-        p->uid = __atomic_load_n(&parent->uid, __ATOMIC_RELAXED);
         p->pgid = parent->pgid;                      /* the process group, the session and the terminal go with a fork */
         p->sid = parent->sid;
         p->ctty = parent->ctty;
