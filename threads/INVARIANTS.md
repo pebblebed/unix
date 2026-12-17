@@ -147,7 +147,7 @@ interrupt thread is not in it. The eight:
     adaptive lock's contract", WHAT THE SWITCH WEAKENS, (4)).
   the stub's (time/handoff.c, handoff_post; emitted), of a thread
     that may be doing anything. Each CPU's timer thread and the
-    serial, keyboard and network threads run handoff_loop, which
+    serial, keyboard, network and block threads run handoff_loop, which
     never returns. We trust that each pointer is set once to a
     thread pinned to the CPU that receives the interrupt
     (arch/x86_64/INVARIANTS.md, "The wakers").
@@ -395,13 +395,14 @@ context in kmain (arch/x86_64/boot/start.c: its timer thread, the
 reaper, the bring-up thread and the boot exercise's threads,
 "remote" the last; sixteen at most); each other CPU's idle context
 for its own timer thread (hal/smp.c), before kmain makes any; and
-the three interrupt threads the bring-up thread makes under
+up to four interrupt threads the bring-up thread makes under
 preempt_disable, each pinned with its interrupt routed to the same
 CPU in one stretch: the serial's and the keyboard's (hal/serial.c,
 hal/keyboard.c; since PEB-1167, before which they were made with
 preemption on and the line routed after, to whichever CPU the
-bring-up thread was then on) and the network device's
-(devices/virtio/virtio_net.c), which it reaches last of all. Init,
+bring-up thread was then on) and the network and disk workers
+(virtio_route in devices/virtio/virtio_pci.c). The latter two
+share one worker when they share a line. Init,
 the selftests' threads and every clone are made with preemption and
 interrupts on, so by a creator that may block. A thread that may
 block takes from the same cache while it has units, so a boot-time
@@ -412,20 +413,20 @@ unit pushed for every thread before the first is made, pinners,
 wakers and movers included), so the cache is never lower than with
 neither and they run beside the whole bring-up. The inversion
 judge and the spawner wait (start.c, boot_creators_wait, for the
-flag the bring-up thread sets after the network device's start):
+flag the bring-up thread sets after virtio_blk_init):
 the judge since PEB-1099's S5, whose first gate panicked making the
 net thread after the judge's fifteen threads had drained the cache;
 the spawner because its threads exit and how many are not yet
 reaped when it makes the next eight is the reaper's timing. With
 those, the creators that may not block make at most sixteen, a
-timer thread for each other CPU and the three interrupt threads,
+timer thread for each other CPU and up to four interrupt threads,
 and nothing else is made before the flag without payment:
-twenty-six of THREAD_CACHE_BOOT's thirty-two with MAX_CPUS CPUs
-(16 + 7 + 3), whatever the timing. What
+twenty-seven of THREAD_CACHE_BOOT's thirty-two with MAX_CPUS CPUs
+(16 + 7 + 4), whatever the timing. What
 would break it: a new creator before the flag that neither pays
 nor waits, whether it may block or not; one more thread made from
-the idle context in kmain for each unit of slack, six today; and
-MAX_CPUS raised past fourteen, where the sum is the whole
+the idle context in kmain for each unit of slack, five today; and
+MAX_CPUS raised past thirteen, where the sum is the whole
 thirty-two (each CPU more is one timer thread more). The
 kernel's own creators that run before any user program can (bring-
 up, the boot exercise's threads, init's first) panic on that answer

@@ -496,9 +496,9 @@ arena is one run, its stretch, taken at boot and never freed.
     is within its arrays. That is the one place a cap past the
     compile-time maximum would be unsound, and the boot refuses it.
   The rest, KVA_RUNS_BOOT = 8 at most: the IOAPIC's page
-    (arch/x86_64/hal/ioapic.c), never freed; the virtio network
-    device's BAR (devices/virtio/virtio_pci.c: one run of at most
-    VIRTIO_BAR_PAGES_MAX pages), never freed; the boot exercise's
+    (arch/x86_64/hal/ioapic.c), the network and block BARs
+    (devices/virtio/virtio_pci.c, one run per device of at most
+    VIRTIO_BAR_PAGES_MAX pages), all permanent, and the boot tests
     (arch/x86_64/boot/start.c: four at once and then one in the
     region selftest, the slot arena selftest's stretch, one in each
     of the batch and shootdown selftests), one after another in the

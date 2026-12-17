@@ -180,7 +180,7 @@ def lockWords : List String := ["adaptive_", "corelock_", "turnstile_", "sleepq_
 /-- The stems of the names the file layer exports (files/*.h). -/
 def fileWords : List String :=
   ["vfs_", "vnode_", "file_", "fd_", "fdtable_", "fscontext_", "mount", "tmpfs_", "fuse", "pipe_",
-   "epoll_", "eventfd_", "sock", "path_", "walk_", "lookup", "resolve", "initramfs", "netdev_"]
+   "epoll_", "eventfd_", "sock", "path_", "walk_", "lookup", "resolve", "initramfs", "netdev_", "blkdev_"]
 
 /-- A call's text or a primitive's name that mentions neither. -/
 def cleanText (t : String) : Bool := (lockWords ++ fileWords).all fun w => !mentions w t
@@ -207,6 +207,10 @@ theorem keyboard_stub_clean : clean Arch.Stub.Keyboard.handler = true := by deci
 theorem spurious_stub_clean : clean Arch.Stub.Spurious.handler = true := by decide
 
 theorem net_stub_clean : clean Devices.Virtio.Stub.handler = true := by decide +kernel
+
+theorem block_stub_clean (shared : Bool) :
+    clean (Devices.Virtio.Stub.blockHandler shared) = true := by
+  cases shared <;> decide +kernel
 
 /-- The cross-call's stub: its drain of the mailbox, each request's
 handler a primitive (concurrency/xcall.h's enumeration). -/

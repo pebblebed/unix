@@ -4198,6 +4198,17 @@ A character device node's major number indexes the cdev table
 file_ops and runs its open, which picks the minor's table. The
 numbers are Linux's, so the same initramfs serves both kernels.
 
+A block node retains its mode and rdev from newc. The initramfs
+reports DT_BLK. file_for_vnode checks nodev before selecting
+blkdev_ops, whose open accepts only the attached disk at 254:0.
+The file keeps a position. Ordinary I/O and seek hold pos_lock.
+Explicit I/O uses file_pos_word on the thread's private offset.
+The emitted chunk loops handle copies, short counts and rollback
+after a partial copy out. The disk lock covers the sector update
+across all opens and is dropped before any user copy. A block
+ioctl bounds its output range and uses copy_out_scratch for exactly
+four or eight bytes. No request retains a user address.
+
 
 Owed
 ----

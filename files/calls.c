@@ -954,7 +954,7 @@ uint64_t sys_ftruncate(uint64_t fd, uint64_t len)
 /* fsync(fd) and fdatasync(fd): the filesystem's fsync for a regular
  * file or a directory (0 where it has none: memory backs it, as
  * Linux's noop_fsync), EINVAL for any other file (a pipe, a socket, a
- * device: Linux's, which has no fsync for them), EBADF for no
+ * character device). Block files have their own sync. EBADF for no
  * descriptor or an O_PATH one. */
 uint64_t sys_fsync(uint64_t fd, bool datasync)
 {
@@ -965,7 +965,7 @@ uint64_t sys_fsync(uint64_t fd, bool datasync)
     uint64_t r;
     if (f->flags & O_PATH)
         r = ERR(EBADF);
-    else if (v == NULL || (!S_ISREG(v->mode) && !S_ISDIR(v->mode)))
+    else if (v == NULL || (!S_ISREG(v->mode) && !S_ISDIR(v->mode) && !S_ISBLK(v->mode)))
         r = ERR(EINVAL);
     else if (f->ops->fsync != NULL)
         r = f->ops->fsync(f, datasync);
@@ -1006,7 +1006,7 @@ uint64_t sys_umask(uint64_t mask)
  * position, ESPIPE; not open for the transfer's direction EBADF; a
  * directory EISDIR (pread) or EBADF (pwrite: never open for writing).
  * /dev/null and /dev/zero (major 1) have no position to keep: their
- * own read and write. Another device answers ESPIPE.
+ * own read and write. Block files use the explicit offset too.
  * FUSE uses file_pos_word too and has no vnode data lock. */
 static uint64_t pio(uint64_t fd, uint64_t p, uint64_t n, uint64_t off, bool wr)
 {
@@ -1028,7 +1028,7 @@ static uint64_t pio(uint64_t fd, uint64_t p, uint64_t n, uint64_t off, bool wr)
         r = ERR(EISDIR);
     else if (memdev)
         r = wr ? vfs_write_user(f, p, n) : vfs_read_user(f, p, n);
-    else if (!S_ISREG(v->mode))
+    else if (!S_ISREG(v->mode) && !S_ISBLK(v->mode))
         r = ERR(ESPIPE);
     else
         r = transfer(f, p, n, wr, true, off);
@@ -1167,7 +1167,7 @@ uint64_t faccessat2_args_ok(uint64_t mode, uint64_t flags)
  * anything but a device on a read-only mount (vfs.h, vnode_rdonly). */
 static bool read_only(struct vnode *v)
 {
-    if (S_ISCHR(v->mode) || S_ISFIFO(v->mode))
+    if (S_ISCHR(v->mode) || S_ISBLK(v->mode) || S_ISFIFO(v->mode))
         return false;
     if (vnode_rdonly(v))
         return true;

@@ -6,8 +6,9 @@
  * functions below (devices/virtio/INVARIANTS.md, "The queue");
  * virtq_glue.c, trusted, makes a queue.
  *
- * A descriptor has one buffer for good: no chains, no indirect
- * tables. A descriptor is named by its index below VIRTQ_N, and is
+ * A descriptor has one buffer for good. Only heads enter the rings.
+ * Block chains use permanently reserved tail slots. A descriptor
+ * is named by its index below VIRTQ_N and is
  * free, held by the caller, or offered to the device. */
 #pragma once
 #include <stddef.h>
@@ -22,6 +23,7 @@
 #define VIRTQ_HELD    1
 #define VIRTQ_OFFERED 2
 
+#define VIRTQ_DESC_F_NEXT       1
 #define VIRTQ_DESC_F_WRITE      2   /* the buffer is the device's to write (receive) */
 #define VIRTQ_USED_F_NO_NOTIFY  1   /* the device asks not to be notified */
 
@@ -31,7 +33,7 @@ struct virtq_desc {
     uint64_t addr;              /* the buffer's physical address */
     uint32_t len;
     uint16_t flags;
-    uint16_t next;              /* unused: no chains */
+    uint16_t next;              /* block chains only */
 };
 
 struct virtq_avail {
@@ -69,7 +71,8 @@ struct frame;
 #define VIRTQ_LOCK_TX   1
 #define VIRTQ_LOCK_TEST 2
 #define VIRTQ_LOCK_RDQ  3         /* the network device's queue of received frames */
-#define VIRTQ_LOCKS     4
+#define VIRTQ_LOCK_BLK  4
+#define VIRTQ_LOCKS     5
 extern struct corelock virtq_lock[VIRTQ_LOCKS];
 
 /* One queue. The three areas are a frame each, written and read by
@@ -95,7 +98,7 @@ struct virtq {
  * virtq_alloc: a free descriptor, now held, or VIRTQ_NONE.
  * virtq_free: a held descriptor back to the free ones.
  * virtq_offer: a held descriptor to the device, its buffer's first
- *   len bytes, device-writable if fl is VIRTQ_DESC_F_WRITE (else 0);
+ *   len bytes, flags fl, including WRITE for a device-writable buffer;
  *   returns 1 if the device wants a notification, else 0.
  * virtq_reap: the next used entry's descriptor, now held, the
  *   length the device gave in q->r_len; VIRTQ_NONE if there is none;

@@ -214,7 +214,9 @@ bodies):
     lseek          8   SEEK_SET, SEEK_CUR, SEEK_END on a regular
                        file (EINVAL on a negative result), SET and
                        CUR on a directory's entry index, 0 on the
-                       memory devices, ESPIPE on the console
+                       memory devices, ESPIPE on the console. On
+                       /dev/vda the range is 0 through disk size
+                       inclusive, with END at disk size
     readv         19   as read over at most WRITEV_IOV_MAX iovecs,
                        one read a vector; a vector that faults ends
                        the call with the count before it (on a
@@ -636,7 +638,8 @@ bodies):
                        TCP and UDP. A follow-up needs a netd query
                        for queued bytes or the next datagram size
                        (doc/netsock.md) and an output-only copy.
-                       Device request structures are copied in
+                       /dev/vda takes output-only queries listed
+                       below. Other device structures are copied in
                        and back out whole. On /dev/net0 two
                        requests of this kernel's own, in its private
                        range (Linux's SIOCDEVPRIVATE..+15, 0x89f0 to
@@ -1954,7 +1957,8 @@ bodies):
                        no descriptor EBADF, a pipe or a socket
                        ESPIPE, not open for reading EBADF, a
                        directory EISDIR; /dev/null and /dev/zero
-                       their own read. Another device ESPIPE. FUSE
+                       their own read. /dev/vda reads at off. Other
+                       character devices give ESPIPE. FUSE
                        regular files send READ at off.
     pwrite64      18   as pread64, writing; an O_APPEND file at its
                        end, as Linux's
@@ -1963,8 +1967,9 @@ bodies):
                        ENOSYS, which succeeds and suppresses that
                        opcode on the mount. Other regular files
                        and directories return 0. EINVAL for a pipe,
-                       a socket or a device. EBADF for no descriptor
-                       and an O_PATH one
+                       a socket or a character device. /dev/vda
+                       flushes if supported, else succeeds. EBADF
+                       for no descriptor and an O_PATH one
     fdatasync     75   as fsync, with FUSE fsync_flags set to 1
 
 Everything else is ENOSYS. Files: the root is the initramfs the
@@ -2025,7 +2030,24 @@ request the daemon has read is killable (Linux's is not), its
 request forgotten and a late reply ENOENT; no FUSE_INTERRUPT is ever
 sent; no notification is accepted; a request read into a buffer that
 faults is not ended with EIO (its sender waits for the abort or its
-own death). /dev/net0 (10:0, Linux's misc
+own death).
+
+/dev/vda (block 254:0, mode 0600) opens with ENXIO if absent and
+refuses writers with EROFS on a read-only disk. Read and write,
+including vectors and explicit offsets, stop at capacity. A read
+there or beyond returns zero and a nonempty write gives ENOSPC.
+Negative offsets give EINVAL. Both sync calls issue FLUSH when
+negotiated. A failed request returns EIO. The following ioctls use
+the low 32 bits of the request and write to arg (EFAULT on a bad
+output range, ENOTTY for an unknown request).
+
+    BLKGETSIZE64  0x80081272   uint64_t capacity in bytes
+    BLKGETSIZE    0x1260       unsigned long count of 512-byte sectors
+    BLKSSZGET     0x1268       int logical sector bytes (default 512)
+    BLKBSZGET     0x80081270   int block bytes (4096, also st_blksize)
+    BLKROGET      0x125e       int read-only flag (0 or 1)
+
+/dev/net0 (10:0, Linux's misc
 major; no node of
 Linux's) is this kernel's frame descriptor over the virtio network
 device (files/netdev_glue.c): open O_RDWR by one file at a time, a

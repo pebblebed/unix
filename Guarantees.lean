@@ -1296,9 +1296,10 @@ theorem stubs_take_no_lock :
     clean Arch.Stub.Timer.handler = true ∧ clean Arch.Stub.Resched.handler = true ∧
     clean Arch.Stub.Serial.handler = true ∧ clean Arch.Stub.Keyboard.handler = true ∧
     clean Arch.Stub.Spurious.handler = true ∧ clean Devices.Virtio.Stub.handler = true ∧
+    (∀ shared, clean (Devices.Virtio.Stub.blockHandler shared) = true) ∧
     clean Concurrency.XCall.drain = true ∧ clean VM.Switch.leaveOn = true :=
   ⟨timer_stub_clean, resched_stub_clean, serial_stub_clean, keyboard_stub_clean,
-   spurious_stub_clean, net_stub_clean, xcall_drain_clean, space_leave_clean⟩
+   spurious_stub_clean, net_stub_clean, block_stub_clean, xcall_drain_clean, space_leave_clean⟩
 
 def interruptsAreThreads : Row where
   guarantee := "Interrupts are threads"
@@ -1308,6 +1309,7 @@ def interruptsAreThreads : Row where
     ``Files.Unmasked.timer_stub_clean, ``Files.Unmasked.resched_stub_clean,
     ``Files.Unmasked.serial_stub_clean, ``Files.Unmasked.keyboard_stub_clean,
     ``Files.Unmasked.spurious_stub_clean, ``Files.Unmasked.net_stub_clean,
+    ``Files.Unmasked.block_stub_clean,
     ``Files.Unmasked.xcall_drain_clean, ``Files.Unmasked.space_leave_clean]
   «instance» := [
     "wake list: wakebatch.lean's prog over n + n agents under Allowed M, any n, any M",
@@ -1315,7 +1317,7 @@ def interruptsAreThreads : Row where
       "with Run.evalS record and select the home CPU. The " ++
       "wake keeps the caller's destination for an unset pin.",
     "handoff: handoff.lean's own machine, one interrupt thread pinned to one CPU with its stub, the stub's post an atomic step",
-    "no lock and no file (files/unmasked.lean): the six stubs' handler statements (arch/x86_64/hal/*_stub.lean, devices/virtio/net_stub.lean), xcall.lean's drain and space_switch.lean's leaveOn, each by its call texts and primitive names (stub_line.lean's callTexts and prims), against two lists of words"]
+    "no lock and no file (files/unmasked.lean): the eight stubs' handler statements (arch/x86_64/hal/*_stub.lean, devices/virtio/net_stub.lean), xcall.lean's drain and space_switch.lean's leaveOn, each by its call texts and primitive names (stub_line.lean's callTexts and prims), against two lists of words"]
   trusted := [
     "wakebatch_irq.lean, \"What is read, not proved\": that a stub does only the four things the root INVARIANTS.md lists",
     "time/handoff.lean assumes the interrupt is routed to the " ++

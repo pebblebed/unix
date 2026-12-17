@@ -41,6 +41,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         devices/virtio/virtio_pci.o \
         devices/virtio/virtq.o \
         devices/virtio/virtq_glue.o \
+        devices/virtio/virtio_blk.o \
         devices/virtio/virtio_net.o \
         arch/$(ARCH)/hal/ctx.o \
         arch/$(ARCH)/hal/ctxinit.o \
@@ -132,6 +133,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         files/fscontext.o \
         files/fscontext_alloc.o \
         files/initramfs.o \
+        files/blkdev.o \
         files/memdev.o \
         files/consdev.o \
         files/flock.o \

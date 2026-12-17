@@ -280,6 +280,8 @@ chosen it is recorded here, with how it was obtained.
                  read of the device's ISR status and a count before
                  it; net_le_max: at most STUB_MAX, which stands;
                  no ring is read, so it grows with nothing),
+                 27 for the block and shared handlers
+                 (net_stub.lean, block_stub_bounded, block_le_max),
                  STUB_SPURIOUS_MAX = 0 (spurious_stub.lean) and
                  STUB_WAKE_MAX = 14 (scheduler/wakebatch_irq.lean):
                  each stub, as one program with its callees' bodies,
@@ -290,8 +292,9 @@ chosen it is recorded here, with how it was obtained.
                  Trusted, read: that the C of hal/apic.c's
                  timer_handler, resched_handler and spurious_handler,
                  hal/serial.c's serial_stub,
-                 devices/virtio/virtio_net.c's net_stub (its ISR
-                 status read one load that does not wait),
+                 net_stub and shared_stub in virtio_net.c,
+                 blk_stub in virtio_blk.c (each ISR status read
+                 one load that does not wait),
                  hal/keyboard.c's
                  kbd_stub, scheduler/sched.c's sched_tick,
                  sched_resched_stub and sched_stub_wake past
@@ -403,8 +406,9 @@ chosen it is recorded here, with how it was obtained.
                  (the kernel stacks', the descriptor tables' full
                  storages'), each
                  taken once at boot and never freed, and
-                 KVA_RUNS_BOOT = 8 others (the IOAPIC's page and the
-                 boot exercise's); read of the callers,
+                 KVA_RUNS_BOOT = 8 others (the IOAPIC page, up to
+                 two virtio BARs and the boot tests), by reading
+                 the callers in
                  vm/INVARIANTS.md, "The runs out at once". With at
                  most KVA_EXTENTS runs out a free never finds the
                  pool empty (vm/kva_region_pool.lean,
@@ -818,12 +822,14 @@ trusted.
 What runs in interrupt context, enumerated, and what holds of it
 (PLAN.md, x-tmpfs-busy). The stubs are the functions handed to
 intr_register (hal/trap_glue.c, the interrupt table's one writer),
-eight: timer_handler, resched_handler, spurious_handler,
+ten in all, including timer_handler, resched_handler, spurious_handler,
 xcall_handler and stop_handler (hal/apic.c), serial_stub
-(hal/serial.c), kbd_stub (hal/keyboard.c) and net_stub
-(devices/virtio/virtio_net.c); the cross-call's handlers are the
+(hal/serial.c), kbd_stub (hal/keyboard.c), net_stub and shared_stub
+(devices/virtio/virtio_net.c) and blk_stub
+(devices/virtio/virtio_blk.c).
+The cross-call's handlers are the
 enumeration above, reached through xcall_run's switch. In the
-linked kernel they reach 25 functions in all, their own among them
+linked kernel they reach 28 functions in all, their own among them
 (apic_eoi, apic_ipi_send, callout_tick_stub, handoff_post,
 intr_disable, intr_set, sched_resched_stub, sched_stub_wake,
 sched_tick, smp_send_resched, space_leave, thread_wake, tick_stub,
@@ -1250,7 +1256,8 @@ establishes is taken as an axiom by everything that runs after it.
     interrupt line register names the I/O APIC input its INTx pin
     drives (QEMU's pc machine routes the PIIX's PIRQs as the
     firmware set them; no ACPI table is read), level-triggered,
-    active high, shared with no device that asserts it (QEMU's
+    active high, shared only with another driven virtio function
+    or a device that never asserts it (QEMU's
     e1000, if present, shares the line and is left reset, its
     interrupts masked); a redirection entry with bit 15 set delivers
     the vector while the line is high and remote-IRR is clear, and
@@ -1270,9 +1277,28 @@ establishes is taken as an axiom by everything that runs after it.
     holds, and a buffer is read or written only while its
     descriptor is held; the network thread is pinned to the CPU the
     line is routed to (time/handoff.lean's condition) and its stub
-    is net_stub.lean's program; neither the stub nor the thread
+    follows net_stub.lean, including a second ISR read if shared.
+    Neither the stub nor the thread
     takes a lock a stub may not (the thread takes the virtq locks
     and a sleep-queue lock, as a thread may).
+  devices/virtio/virtio_blk.c and the common virtio_pci.c setup.
+    Assume modern 1af4:1042 follows the transport rules above and
+    virtio 1.x section 5.2 for capacity, RO, BLK_SIZE, FLUSH and
+    chain completion. The boot thread probes once before network
+    setup and starts queue zero before init. Read at most 1000
+    generation snapshots and bound notify stores within the BAR.
+    Trust the header and NEXT links, direction, used length and
+    DMA ordering of the two reserved tail slots as detailed in
+    devices/virtio/INVARIANTS.md. The single-buffer theorem covers
+    no tail DMA. The driver reuses the emitted queue for allocation,
+    publication and reap, with at most two allocs, one offer or one
+    reap per core section. One adaptive lock serializes each chunk
+    and its read-modify-write or a flush. Wait at most 10000 ticks
+    per request, then retire the queue with its frames pinned.
+    virtio_route pins each worker before routing its interrupt.
+    A shared line uses one worker for both devices. A dedicated
+    block line uses vector 37. Both stubs match blockHandler by
+    reading. Only the worker takes the sleep queue lock to wake.
   hal/vga.c. Physical 0xB8000 is an 80x25 array of (character,
     attribute) byte pairs that the text-mode display shows, accepting
     aligned 64-bit stores (four cells) as well as 16-bit cell stores;
@@ -1417,7 +1443,7 @@ establishes is taken as an axiom by everything that runs after it.
     kva_lock, so
     mmu_kpte of a page of either finds its tables and takes no
     frame; the other mappers of the area (the IOAPIC's page, the
-    virtio BAR, the boot exercise's runs) map at boot. (New
+    virtio BARs, the boot exercise's runs) map at boot. (New
     2026-11-16, m3: a stack or a descriptor table made on a
     clone's behalf in a slot never used before took a frame for
     its table and panicked when there was none.)
@@ -2402,6 +2428,14 @@ establishes is taken as an axiom by everything that runs after it.
     the model's load and count of `pseq`. An epoll is a number in
     the model and its address in the C; slot j's word is
     `ep->slot[j].word`, every access atomic.
+  files/blkdev.c, files/initramfs.c, files/vfs.c and files/calls.c.
+    Trust newc mode and rdev decoding, nodev enforcement, the
+    254:0 open and access checks, block dispatch for explicit I/O
+    and sync, and file_pos_word selection. Seek and transfer cap
+    positions at the signed byte capacity. The emitted loops
+    supply kernel chunks of at most SYS_WRITE_MAX bytes. Each
+    ioctl result fits scratch. Check arg against USER_TOP minus
+    the result width before copy_out_scratch (4 or 8 bytes).
   files/netdev_glue.c and files/netdev_prims.h, the trusted half of
     /dev/net0 whose program is the emitted files/netdev.c
     (files/netdev.lean: open, release, take, send, poll). The driver's
@@ -2765,7 +2799,8 @@ establishes is taken as an axiom by everything that runs after it.
     split at equal rank with cross-forbidding in lockorder.c:
     unixname (files 3, unix_name_lock) beside pipe, and tmpnode
     (files 7, struct tmpfs_node::lock) beside tmpfs (ADAPTIVE_NCLASS
-    is 18). Nesting either way still panics, now naming both classes.
+    was then 18). Nesting either way still panics. PEB-1254 adds
+    blk (files 8) for disk_lock, after both tmpfs classes.
   files/procfs.c and files/procfs.h, the filesystem type "proc"
     (PEB-1211; files/INVARIANTS.md, "The /proc filesystem";
     syscall/ABI.md), mounted read-only on /proc at boot and by
@@ -3847,12 +3882,12 @@ establishes is taken as an axiom by everything that runs after it.
     adaptive_chain_of: the class plus one; the trusted
     adaptive_prims.h, whose function it was, is gone). What stays
     trusted of it: that every lock's cls field names its class in
-    LOCKORDER's order, by reading the twenty initialisers
+    LOCKORDER's order, by reading the 23 initialisers
     (ADAPTIVE_INIT's argument; tools/adaptiveinit.py finds them and
     does not judge the class), and that cls is below
     ADAPTIVE_NCLASS, so the chain is in 1..NSLEEPQ (gatelock2.h
     asserts ADAPTIVE_NCLASS <= NSLEEPQ; NSLEEPQ is 32 and
-    ADAPTIVE_NCLASS is 18 since PEB-1118).
+    ADAPTIVE_NCLASS is 19 since PEB-1254).
   The lending record's glue, around concurrency/lend.c (generated
     from lend.lean): lend_prims.h's lend_changed, which the model
     gives no effect and which calls sched_relevel (runqueue3.c,
@@ -3945,10 +3980,10 @@ establishes is taken as an axiom by everything that runs after it.
     reads the ep, on and tchain words of a thread that may since
     have exited and been recycled: the kept count is then past
     the one it read, and it ends).
-    ADAPTIVE_CHAIN_END is ADAPTIVE_NCLASS + 1 = 19 in the C (17 until
-    PEB-1118) and NCLASS + 1 = 4 in the model, whose theorems are of
+    ADAPTIVE_CHAIN_END is ADAPTIVE_NCLASS + 1 = 20 in the C (19 until
+    PEB-1254) and NCLASS + 1 = 4 in the model, whose theorems are of
     3 classes (tools/census.allow has the line and why): no theorem
-    is of the kernel's eighteen.
+    is of the kernel's nineteen.
   tools/adaptiveinit.py, a build's check of source text and no
     proof (above, "The lending record's glue"; since PEB-1118 also
     asserts that any class shared by more than one declaration is
@@ -4361,7 +4396,8 @@ establishes is taken as an axiom by everything that runs after it.
     itself and blocked under the same mask, once, callout_run_due
     having unlinked it. And of the stub's targets: ccb.timer_thread
     (time/callout_glue.c), serial_thread (hal/serial.c), kbd_thread
-    (hal/keyboard.c) and net_thread (devices/virtio/virtio_net.c)
+    (hal/keyboard.c), net_thread (devices/virtio/virtio_net.c)
+    and worker (devices/virtio/virtio_blk.c)
     are each set once to a thread that runs handoff_loop, which
     never returns, so none calls thread_exit.
     callout_cancel returns with the function neither running nor to

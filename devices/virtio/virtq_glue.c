@@ -17,11 +17,12 @@
 #include "lib/string.h"
 
 /* The queues' locks: the network device's receive and transmit
- * queues, the selftest's, and the lock of the network device's queue
- * of received frames (class virtq, concurrency/LOCKORDER).
+ * queues, the block queue, the selftest's, and the lock of the network
+ * device's queue of received frames (class virtq,
+ * concurrency/LOCKORDER).
  * The four operations on a queue are called with its lock held and
  * nothing is taken under it. */
-struct corelock virtq_lock[VIRTQ_LOCKS] = { CORELOCK_INIT, CORELOCK_INIT, CORELOCK_INIT, CORELOCK_INIT };
+struct corelock virtq_lock[VIRTQ_LOCKS] = { CORELOCK_INIT, CORELOCK_INIT, CORELOCK_INIT, CORELOCK_INIT, CORELOCK_INIT };
 
 void virtq_misuse(struct virtq *q, uint64_t d)
 {

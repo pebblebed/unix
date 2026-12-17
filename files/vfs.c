@@ -45,6 +45,7 @@
  * takes a lock of a layer above files (concurrency/LOCKORDER). */
 #include <stddef.h>
 #include "files/vfs.h"
+#include "files/blkdev.h"
 #include "files/flock.h"
 #include "files/rw_prims.h"
 #include "files/vnode_prims.h"
@@ -317,7 +318,8 @@ static const struct file_ops path_ops = { 0 };
 
 /* The file for an open of v: its operations by the vnode's type, a
  * directory's and a regular file's forwarding to the vnode's, a
- * device's from the cdev table. No reference to v is taken here:
+ * character device's from the cdev table, a block device's from
+ * blkdev_ops. No reference to v is taken here:
  * file_open_vnode (files/vnode.c) takes it, stores it and runs the
  * file's open. A regular file's filesystem is asked (vnode_ops.open)
  * once the file is made, with the open's flags, O_TRUNC among them
@@ -354,6 +356,12 @@ struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
     } else if (S_ISFIFO(v->mode) && v->ops->mkfifo != NULL) {
         ops = &fifo_ops;
         flags |= FILE_STREAM;
+    } else if (S_ISBLK(v->mode)) {
+        if (v->ops->nodev) {
+            *err = ERR(EACCES);
+            return NULL;
+        }
+        ops = &blkdev_ops;
     } else if (S_ISCHR(v->mode)) {
         uint64_t major = vnode_major(v);
         if (v->ops->nodev) {

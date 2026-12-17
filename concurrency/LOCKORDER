@@ -83,8 +83,8 @@ asleep on lock B while it holds lock A took B after A, so B's class
 is later than A's and its chain above A's; along a chain of blocked
 holders the classes strictly ascend from the walker's own lock, so
 every hop's chain is above the walker's and the test passes. The
-kernel's eighteen adaptive classes (within NSLEEPQ = 32 since
-PEB-1118; sixteen before) make such chains at most eighteen long and
+kernel's nineteen adaptive classes (within NSLEEPQ = 32) make
+such chains at most nineteen locks long and
 none that descends or stays level: two locks of one class are never
 held together (the checker panics on the nesting; the equal-rank
 pairs pipe/unixname, tmpfs/tmpnode and kva/space never nest). What
@@ -573,6 +573,12 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             faults, as file does. Never
                                             nested with tmpfs or with a
                                             second tmpnode lock
+  files      8     adaptive BLK_MAX  blk    one disk, under file
+                                            or alone. One chunk
+                                            or flush, including
+                                            bounded DMA waits.
+                                            The interrupt thread
+                                            never takes this lock.
   vm         0     adaptive KVA_MAX    kva   the kernel virtual area's
                                             entries and in-flight record
                                             (vm/kva.lean, kva_lock); takes
@@ -684,7 +690,7 @@ rank, in concurrency/adaptive.h (enum adaptive_class), and a lock's
 turnstile chain, a sleepq instance, is its class's (gatelock2.c,
 adaptive_chain: the class plus one, within 1..NSLEEPQ; gatelock2.h
 asserts ADAPTIVE_NCLASS <= NSLEEPQ, NSLEEPQ = 32 and ADAPTIVE_NCLASS
-= 18 since PEB-1118). So the chains of two
+= 19 since PEB-1254). So the chains of two
 adaptive locks that nest ascend in index as the locks do in rank,
 which is the order sleepq instances are nested in. An adaptive class
 added here is added there, in its place.

@@ -47,6 +47,7 @@ static uint8_t dtype_of(uint32_t mode)
 {
     switch (mode & S_IFMT) {
     case S_IFDIR: return DT_DIR;
+    case S_IFBLK: return DT_BLK;
     case S_IFCHR: return DT_CHR;
     case S_IFREG: return DT_REG;
     case S_IFLNK: return DT_LNK;
@@ -477,7 +478,7 @@ static uint64_t ifs_mount(struct mount *m, const void *source, uint64_t len, str
                 if (IS_ERR(e))
                     return e;
             }
-            if (S_ISCHR(mode))
+            if (S_ISCHR(mode) || S_ISBLK(mode))
                 n->v.rdev = makedev(rmaj, rmin);
             files++;
         }

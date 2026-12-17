@@ -81,4 +81,28 @@ theorem net_le_max : STUB_NET_MAX ≤ STUB_MAX := by decide
 /-- info: 'Devices.Virtio.Stub.net_stub_bounded' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms net_stub_bounded
 
+/-- A shared line adds one ISR load before the network handler.
+The dedicated block line posts to its own pinned worker. -/
+def blockHandler (shared : Bool) : Stmt :=
+  .seq (.prim "virtio_r8(virtio_blk_pci.isr, 0)")
+    (if shared then handler else
+      .seq (.seq (.load "t" (Ref.scalar "worker"))
+        (.call "handoff_post(&pending, worker)" post)) eoi)
+
+def blockProg (shared : Bool) : List Instr := compile (blockHandler shared) 0
+
+theorem block_ok (shared : Bool) : lineOK (blockProg shared) = true := by
+  cases shared <;> decide +kernel
+
+theorem block_rank (shared : Bool) : rank (blockProg shared) 0 ≤ 27 := by
+  cases shared <;> decide +kernel
+
+theorem block_le_max : 27 ≤ STUB_MAX := by decide
+
+theorem block_stub_bounded (shared : Bool) {n : Nat} {k : Fin n}
+    {s s' : Sys n} {c : Nat} (hr : Run (blockProg shared) k s s' c)
+    (h0 : (s.cpu k).pc = 0) (hc : 27 ≤ c) :
+    (s'.cpu k).pc = (blockProg shared).length :=
+  ends_within (block_ok shared) hr h0 (Nat.le_trans (block_rank shared) hc)
+
 end Devices.Virtio.Stub

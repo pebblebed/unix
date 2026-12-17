@@ -36,6 +36,7 @@ static const char *const class_name[ADAPTIVE_NCLASS] = {
     [ADAPTIVE_FILE] = "file",         [ADAPTIVE_PIPE] = "pipe",
     [ADAPTIVE_UNIXNAME] = "unixname", [ADAPTIVE_EPOLL] = "epoll",
     [ADAPTIVE_MOUNT] = "mount",       [ADAPTIVE_FUSE] = "fuse",
+    [ADAPTIVE_BLK] = "blk",
     [ADAPTIVE_TMPFS] = "tmpfs",       [ADAPTIVE_TMPNODE] = "tmpnode",
     [ADAPTIVE_KVA] = "kva",           [ADAPTIVE_SPACE] = "space",
     [ADAPTIVE_SLAB] = "slab",         [ADAPTIVE_FRAME] = "frame",
@@ -97,6 +98,7 @@ enum layer {
     FORBID_IF(ADAPTIVE_MOUNT,    KEY(L_FILES, 5),   ckey) | \
     FORBID_IF(ADAPTIVE_FUSE,     KEY(L_FILES, 6),   ckey) | \
     FORBID_IF(ADAPTIVE_TMPFS,    KEY(L_FILES, 7),   ckey) | \
+    FORBID_IF(ADAPTIVE_BLK,      KEY(L_FILES, 8),   ckey) | \
     FORBID_IF(ADAPTIVE_TMPNODE,  KEY(L_FILES, 7),   ckey) | \
     FORBID_IF(ADAPTIVE_KVA,      KEY(L_VM, 0),      ckey) | \
     FORBID_IF(ADAPTIVE_SPACE,    KEY(L_VM, 0),      ckey) | \

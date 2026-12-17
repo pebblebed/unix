@@ -84,6 +84,7 @@ _Static_assert(sizeof(struct kstat) == 144, "struct stat is 144 bytes on x86_64"
 /* The mode's type bits and the types the VFS knows. */
 #define S_IFMT   0170000
 #define S_IFDIR  0040000
+#define S_IFBLK  0060000
 #define S_IFCHR  0020000
 #define S_IFREG  0100000
 #define S_IFIFO  0010000
@@ -92,6 +93,7 @@ _Static_assert(sizeof(struct kstat) == 144, "struct stat is 144 bytes on x86_64"
 #define S_ISSOCK(m) (((m) & S_IFMT) == S_IFSOCK)
 #define S_ISFIFO(m) (((m) & S_IFMT) == S_IFIFO)
 #define S_ISDIR(m) (((m) & S_IFMT) == S_IFDIR)
+#define S_ISBLK(m) (((m) & S_IFMT) == S_IFBLK)
 #define S_ISCHR(m) (((m) & S_IFMT) == S_IFCHR)
 #define S_ISREG(m) (((m) & S_IFMT) == S_IFREG)
 #define S_ISLNK(m) (((m) & S_IFMT) == S_IFLNK)
@@ -108,6 +110,7 @@ struct kdirent {
 #define DT_FIFO    1
 #define DT_CHR     2
 #define DT_DIR     4
+#define DT_BLK     6
 #define DT_REG     8
 #define DT_LNK     10
 #define DT_SOCK    12
@@ -454,7 +457,7 @@ static inline void record_msg_copy(void *dst, const struct record_msg *m, uint64
  * is EBADF (files/calls.c). */
 #define FILE_READ    (UINT64_C(1) << 40)  /* opened for reading */
 #define FILE_WRITE   (UINT64_C(1) << 41)  /* opened for writing */
-#define FILE_STREAM  (UINT64_C(1) << 42)  /* no position: a device or a pipe; the position lock is not taken */
+#define FILE_STREAM  (UINT64_C(1) << 42)  /* no position: a character device or pipe; the position lock is not taken */
 #define FILE_RECORD  (UINT64_C(1) << 43)  /* a call's bytes are one record: a write of up to PIPE_BUF is handed
                                              to the file's write in one piece, as a pipe's, and a writev's
                                              iovecs are gathered into one message of at most its ops'
@@ -489,7 +492,8 @@ struct fdtable;
 void file_close_put(struct fdtable *t, struct file *f);
 /* Open vnode v with flags into a new file whose operations are the
  * vnode type's (a regular file's and a directory's forward to the
- * vnode's ops; a device's come from the cdev table). One reference,
+ * vnode's ops, a character device uses the cdev table and a block
+ * device uses blkdev_ops). One reference,
  * the caller's; the file holds one of its own to v until its last
  * put. */
 uint64_t file_open_vnode(struct vnode *v, uint64_t flags, struct file **out);
