@@ -39,7 +39,9 @@
  *   none) into the thread's scratch area, 0 or the filesystem's
  *   error; may block (a FUSE mount asks its daemon), holding no lock;
  *   touches no count.
- * file_ioctl(f, req, arg): f->ops->ioctl(f, req, arg, scratch) when f
+ * file_ioctl(f, req, arg): FIONBIO reads a user int at arg and sets
+ *   or clears O_NONBLOCK, leaving flags alone on EFAULT. Otherwise
+ *   f->ops->ioctl(f, req, arg, scratch) when f
  *   has an ioctl, else ERR(ENOTTY); touches no count.
  *
  * The other uses are rw_prims.h's vfs_read_user, vfs_write_user and

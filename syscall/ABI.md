@@ -600,7 +600,13 @@ bodies):
     rt_sigprocmask 14  per thread; a blocked fatal signal waits for a
                        thread that does not block it; SIGKILL and
                        SIGSTOP cannot be blocked; sigsetsize 8
-    ioctl         16   the console's requests: TCGETS, TCSETS, TCSETSW
+    ioctl         16   FIONBIO (0x5421) on every open file. A missing
+                       or O_PATH descriptor gives EBADF before arg
+                       is read. Read one int at arg (EFAULT on a
+                       bad address, no write back). Zero clears
+                       O_NONBLOCK and any other value sets it on
+                       the open file shared by duplicates.
+                       The console's requests: TCGETS, TCSETS, TCSETSW
                        and TCSETSF (the 36-byte kernel termios;
                        TCSETSF flushes the input), TIOCGWINSZ and
                        TIOCSWINSZ (zero rows and columns, as the
@@ -617,12 +623,14 @@ bodies):
                        session) and TIOCNOTTY (gives it up; a leader's
                        hangs the session up), FIONREAD, TCFLSH;
                        TCSETS and its forms and TCFLSH from a
-                       background caller stop it with SIGTTOU; any
-                       other request ENOTTY; ENOTTY on a file that is
-                       not a terminal, EBADF on an O_PATH file or no
-                       file, as Linux's fdget. A request's
-                       structure is copied in and back out whole
-                       whichever way it moves. On /dev/net0 two
+                       background caller stop it with SIGTTOU.
+                       Unsupported requests give ENOTTY. FIONREAD
+                       is missing on pipes, regular files, AF_UNIX,
+                       TCP and UDP. A follow-up needs a netd query
+                       for queued bytes or the next datagram size
+                       (doc/netsock.md) and an output-only copy.
+                       Device request structures are copied in
+                       and back out whole. On /dev/net0 two
                        requests of this kernel's own, in its private
                        range (Linux's SIOCDEVPRIVATE..+15, 0x89f0 to
                        0x89ff, which Linux gives no character
@@ -1050,10 +1058,10 @@ bodies):
                        Blocking calls sleep on the
                        socket's readiness, which the daemon's
                        notifications write, and any signal ends the
-                       sleep; O_NONBLOCK by fcntl; poll, select and
-                       epoll read the readiness (before a connect:
-                       POLLOUT|POLLHUP, as Linux); fstat S_IFSOCK
-                       0777; ioctl ENOTTY; lseek ESPIPE; EPIPE with
+                       sleep. fcntl and FIONBIO set O_NONBLOCK.
+                       poll, select and epoll read the readiness
+                       (before a connect, POLLOUT|POLLHUP as on Linux).
+                       fstat S_IFSOCK 0777. lseek ESPIPE. EPIPE with
                        SIGPIPE; dup, fork and close-on-exec as any
                        file; the last close tells the daemon. After
                        the daemon's exit: ECONNRESET (ENOTCONN on a
@@ -1976,8 +1984,8 @@ larger than requested ends the request with EIO. A request is at
 most FUSE_REQUEST_MAX, 2088 bytes, so the minimum daemon read
 buffer of 8192 bytes still holds every request.
 poll: POLLOUT, and POLLIN with a request queued; POLLERR alone
-before the mount and after the abort. lseek ESPIPE; every ioctl
-ENOTTY (FUSE_DEV_IOC_CLONE among them). The last close aborts the
+before the mount and after the abort. lseek ESPIPE. Only FIONBIO
+is supported. FUSE_DEV_IOC_CLONE gives ENOTTY. The last close aborts the
 connection. Differences from Linux 6.12, each deliberate
 (doc/fuse-survey.md's recommendations): requests are read in the
 connection's slot order, not first in, first out; a waiter on a

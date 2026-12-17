@@ -3148,6 +3148,13 @@ establishes is taken as an axiom by everything that runs after it.
     release or an explicit undo (files/INVARIANTS.md enumerates them),
     and that files/tmpfs_remount_sim.py's model of the two sides is
     the C's.
+  files/calls.c's file_ioctl handles FIONBIO on the file held by
+    sys_ioctl after its O_PATH check. sys_ioctl_len returns zero,
+    so the dispatcher passes arg unchanged and makes no copy back.
+    The trusted check arg <= USER_TOP - sizeof(uint32_t) bounds
+    the four bytes passed to the emitted copy_in_scratch. Only a
+    complete copy changes flags, by a release atomic OR or AND of
+    O_NONBLOCK or its complement. No reference count changes.
   files/memdev.c's null_ioctl, MEM_GETFRAMES (files/mem.h; PLAN.md,
     m2): /dev/null's own request, ENOTTY for any other. It writes
     MEM_FRAMES_WORDS words to the scratch area the dispatcher sized

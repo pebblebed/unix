@@ -1185,6 +1185,20 @@ static void others(void)
     close(s);
 }
 
+static void socket_nonblock(int type)
+{
+    int fd = socket(AF_INET, type, 0);
+    static const int values[] = { 1, 0, -1, 42, 0 };
+    for (int i = 0; i < 5; i++) {
+        int r = ioctl(fd, FIONBIO, &values[i]);
+        int flags = fcntl(fd, F_GETFL);
+        printf("t: FIONBIO %s %d result %d nonblock %d\n",
+               type == SOCK_STREAM ? "tcp" : "udp", values[i], r,
+               flags < 0 ? -1 : !!(flags & O_NONBLOCK));
+    }
+    close(fd);
+}
+
 int main(void)
 {
     struct utsname u;
@@ -1194,6 +1208,8 @@ int main(void)
         start_netd();
     else
         lo_up();
+    socket_nonblock(SOCK_STREAM);
+    socket_nonblock(SOCK_DGRAM);
     creation();
     binds();
     devices();

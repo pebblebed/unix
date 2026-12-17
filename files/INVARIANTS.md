@@ -478,10 +478,15 @@ use, put, with no check and no lock (shape2_tr): the result is EBADF
 with no file, for ioctl also with an O_PATH one (Linux's fdget; fstat
 takes one, as fdget_raw), else what the use returned (fstat:
 file_stat, calls.c's stat_of of the file and its vnode into the
-scratch area; ioctl: file_ioctl, the file's ioctl over the scratch
-area or ENOTTY when it has none); a run that got a file used it once
-unless it refused it and put that file exactly once, and the calls are
-the get, ioctl's O_PATH test, the use and the put.
+scratch area; ioctl: file_ioctl, below). A run that got a file
+used it once unless it refused it and put that file exactly once.
+The calls are the get, ioctl's O_PATH test, the use and the put.
+For FIONBIO, file_ioctl checks the four bytes at arg and copies
+them in after the descriptor checks, with the file held and no
+lock. A fault leaves the flags alone. Zero clears O_NONBLOCK and
+any other value sets it, one atomic update of the shared open file
+that preserves every other bit. Other requests go to the file's
+ioctl over the scratch area or return ENOTTY when it has none.
 Relies on fdcall_prims.h's contracts for the three new primitives
 and file_is_path (none touches a count); the link to fdg.lean is the
 same theorem, of all six.

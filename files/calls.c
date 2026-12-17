@@ -9,6 +9,7 @@
  * is one operation on the position. Trusted C. */
 #include <stddef.h>
 #include "files/vfs.h"
+#include "arch/x86_64/boot/layout.h"
 #include "arch/x86_64/hal/uaccess_wrap_prims.h"
 #include "vm/space.h"
 #include "files/sock_glue.h"
@@ -1746,7 +1747,7 @@ uint64_t sys_select(uint64_t n, bool has_r, bool has_w, bool has_e, bool has_tim
 /* The bytes a request moves through the scratch area, for the
  * dispatcher's copies: the terminal's requests (devices/tty/tty.h),
  * the frame descriptor's (files/netdev.h), /dev/null's (files/mem.h),
- * 0 for every other. */
+ * 0 for every other, including FIONBIO (input only, below). */
 uint64_t sys_ioctl_len(uint64_t req)
 {
     uint64_t n = tty_ioctl_len(req);
@@ -1761,5 +1762,19 @@ uint64_t sys_ioctl_len(uint64_t req)
  * request has a structure and empties back afterwards. */
 uint64_t file_ioctl(struct file *f, uint64_t req, uint64_t arg)
 {
+    /* Linux checks the descriptor before reading the int. Keep the
+     * copy here, after sys_ioctl's lookup and O_PATH test, so even a
+     * read-only argument works and a bad fd wins over a bad address. */
+    if (req == FIONBIO) {
+        uint32_t value;
+        if (arg > USER_TOP - sizeof value || copy_in_scratch(arg, sizeof value) != 0)
+            return ERR(EFAULT);
+        memcpy(&value, scratch(), sizeof value);
+        if (value)
+            __atomic_fetch_or(&f->flags, O_NONBLOCK, __ATOMIC_RELEASE);
+        else
+            __atomic_fetch_and(&f->flags, ~(uint64_t)O_NONBLOCK, __ATOMIC_RELEASE);
+        return 0;
+    }
     return f->ops->ioctl != NULL ? f->ops->ioctl(f, req, arg, scratch()) : ERR(ENOTTY);
 }

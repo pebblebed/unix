@@ -208,6 +208,7 @@
 #define O_NOFOLLOW   0400000
 #define O_CLOEXEC    02000000
 #define O_PATH       010000000
+#define FIONBIO      0x5421
 #define F_DUPFD         0
 #define F_GETFD         1
 #define F_SETFD         2
