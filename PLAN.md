@@ -45,7 +45,12 @@ proved virtqueue (`[PEB-1254]`), fuse2fs as the filesystem, with
 socket and FIFO nodes, a cloned /dev/fuse (`[PEB-1255]`), writes
 past 2 KiB (`[PEB-1256]`) and writable shared mappings
 (`[PEB-1257]`) on FUSE, and a Debian or Ubuntu root booted from it
-(`[PEB-1253]` the survey, `[PEB-1258]` the harness).
+(`[PEB-1253]` the survey, `[PEB-1258]` the harness). The survey
+landed at `9813d6be` (doc/fuse2fs-debian-survey.md): fuse2fs
+already mounts, writes and cleanly unmounts an ext4 image held in
+tmpfs. Installing a Debian package fails; the faults it found are
+`[PEB-1260]` (wait4's 32-bit pid), `[PEB-1241]` (AT_EMPTY_PATH on a
+pipe), `[PEB-1261]` (FUTEX_WAIT_BITSET) and `[PEB-1262]` (creat).
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
