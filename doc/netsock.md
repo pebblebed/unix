@@ -5,7 +5,8 @@ Version 1.0, for the first cut: AF_INET stream sockets as a client
 (socket, connect, send, recv, SO_ERROR, shutdown, close). Version
 1.1 (n2c) adds datagram sockets and names (section 9). Version 1.2
 adds TCP servers (section 4) and full IPv4 UDP payloads (section 10).
-Daemon version 1.3 adds options and stream peek (section 11). The
+Daemon version 1.3 adds options and stream peek (section 11).
+Version 1.4 adds FIONREAD (section 12). The
 numbers and structures are files/netsock.h, which includes <stdint.h>
 alone;
 this file says what each message means, what the daemon must do and
@@ -546,7 +547,7 @@ idle for over a minute in case a dying caller lost its abort.
 11. Daemon version 1.3 — socket options and stream peek
 ------------------------------------------------------
 
-INIT still advertises the kernel's 1.2 opcode set. NOTIFY_INIT
+Version 1.3 uses the 1.2 opcode set. NOTIFY_INIT
 minor 3 or later tells the kernel that the daemon understands
 additional values in existing fields. There are no new opcodes.
 With an older daemon these options give ENOPROTOOPT and a stream
@@ -573,3 +574,20 @@ a timeout has been set, the kernel requests the relevant timeval.
 The resulting deadline covers subsequent waits in the call. A zero
 value disables the deadline. This bounds waits for network readiness
 only. A request awaiting the daemon's reply follows section 1.
+
+12. Version 1.4 — FIONREAD
+--------------------------
+
+Both INIT and NOTIFY_INIT must advertise minor 4 or higher.
+With an older daemon the kernel returns ENOTTY locally.
+
+    FIONREAD 20  no argument    reply uint32_t bytes
+
+The result is one little-endian count. A TCP stream reports all
+readable bytes at the daemon, UDP the first datagram's payload
+length. An empty queue or a socket without an endpoint gives zero.
+A listening TCP socket gives -EINVAL. The query consumes nothing.
+
+The kernel adds the unread TCP prefix retained after a user copy
+fault. It returns EIO for a malformed reply, a total above INT_MAX
+or a UDP count above NETSOCK_DGRAM_MAX.

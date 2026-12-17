@@ -1756,13 +1756,49 @@ uint64_t sys_select(uint64_t n, bool has_r, bool has_w, bool has_e, bool has_tim
 /* The bytes a request moves through the scratch area, for the
  * dispatcher's copies: the terminal's requests (devices/tty/tty.h),
  * the frame descriptor's (files/netdev.h), /dev/null's (files/mem.h),
- * 0 for every other, including FIONBIO (input only, below). */
-uint64_t sys_ioctl_len(uint64_t req)
+ * 0 for every other. FIONBIO and FIONREAD copy in one direction
+ * only, after descriptor lookup. Both entry points take the low
+ * 32 bits of the request, including this first size lookup. */
+uint64_t sys_ioctl_len(uint32_t req)
 {
+    if (req == FIONREAD)
+        return 0;
     uint64_t n = tty_ioctl_len(req);
     if (n == 0)
         n = mem_ioctl_len(req);
     return n != 0 ? n : netdev_ioctl_len(req);
+}
+
+/* Linux stores the low word of the difference, even past EOF.
+ * Take the same locks as SEEK_END and drop them before copyout. */
+static uint64_t file_fionread(struct file *f, uint64_t arg)
+{
+    if (f->v && S_ISREG(f->v->mode)) {
+        /* FUSE keeps the current size at the daemon. Ask with no
+         * locks held. tmpfs supplies its size under the data lock. */
+        struct kstat st;
+        bool remote = f->v->ops->getattr && !data_locked(f);
+        if (remote) {
+            uint64_t r = vfs_getattr(f->v, &st);
+            if (r)
+                return r;
+        }
+        pos_lock(f);
+        uint32_t n = (uint32_t)((remote ? st.size : f->v->size) - f->pos);
+        pos_unlock(f);
+        memcpy(scratch(), &n, sizeof n);
+    } else {
+        if (epoll_of(f))
+            return ERR(EINVAL);
+        if (!f->ops->ioctl)
+            return ERR(ENOTTY);
+        uint64_t r = f->ops->ioctl(f, FIONREAD, arg, scratch());
+        if (r)
+            return r;
+    }
+    if (arg > USER_TOP - sizeof(uint32_t) || copy_out_scratch(arg, sizeof(uint32_t)))
+        return ERR(EFAULT);
+    return 0;
 }
 
 /* sys_ioctl is emitted (files/fdcall.c, the second shape); its use,
@@ -1774,6 +1810,8 @@ uint64_t file_ioctl(struct file *f, uint64_t req, uint64_t arg)
     /* Linux checks the descriptor before reading the int. Keep the
      * copy here, after sys_ioctl's lookup and O_PATH test, so even a
      * read-only argument works and a bad fd wins over a bad address. */
+    if (req == FIONREAD)
+        return file_fionread(f, arg);
     if (req == FIONBIO) {
         uint32_t value;
         if (arg > USER_TOP - sizeof value || copy_in_scratch(arg, sizeof value) != 0)

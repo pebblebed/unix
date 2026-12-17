@@ -407,8 +407,8 @@ uint64_t sys_futex(uint64_t w, uint64_t op, uint64_t val, bool timeout, uint64_t
 uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice);
 /* ioctl: the request's structure size for the dispatcher's copies
  * (0: none), then the call over the scratch area. */
-uint64_t sys_ioctl_len(uint64_t req);
-uint64_t sys_ioctl(uint64_t fd, uint64_t req, uint64_t arg);
+uint64_t sys_ioctl_len(uint32_t req);
+uint64_t sys_ioctl(uint64_t fd, uint32_t req, uint64_t arg);
 uint64_t sys_sched_yield(void);
 uint64_t sys_getuid(void);
 uint64_t sys_getgid(void);

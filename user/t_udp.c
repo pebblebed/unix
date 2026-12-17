@@ -634,6 +634,12 @@ static long rmsg(int s, char *b, size_t n, void *name, socklen_t *nl, int *mflag
     return r;
 }
 
+static int queued(int fd)
+{
+    int n = -1;
+    return ioctl(fd, FIONREAD, &n) < 0 ? -errno : n;
+}
+
 static void peek(void)
 {
     int srv = (int)sk(SOCK_DGRAM | SOCK_NONBLOCK, 0), cli = (int)sk(SOCK_DGRAM, 0);
@@ -641,6 +647,17 @@ static void peek(void)
     socklen_t sl = sizeof src, fl = sizeof from;
     bind_(srv, &sa, sizeof sa);
     char buf[16] = {0}, full[16] = {0};
+    printf("t: FIONREAD udp fresh %d bound %d\n", queued(cli), queued(srv));
+    sendto_(cli, "abc", 3, 0, &sa, sizeof sa);
+    sendto_(cli, "defgh", 5, 0, &sa, sizeof sa);
+    await(srv);
+    int first = queued(srv);
+    recv(srv, buf, 1, 0);
+    await(srv);
+    int second = queued(srv);
+    recv(srv, buf, sizeof buf, 0);
+    printf("t: FIONREAD udp first %d second %d drained %d\n", first, second, queued(srv));
+    memset(buf, 0, sizeof buf);
     printf("t: peek empty %s\n", ans(recvfrom_(srv, buf, sizeof buf, MSG_PEEK, NULL, NULL)));
     sendto_(cli, "abcdef", 6, 0, &sa, sizeof sa);
     await(srv);
@@ -1032,9 +1049,18 @@ static void tcp_faults(int l, struct sockaddr_in *a, unsigned char *data, unsign
              send(s, data + 1024, 100, MSG_NOSIGNAL) == 100 &&
              E(recv(c, page + 4096 - 300, 512, 0)) == -EFAULT &&
              recv(c, buf, 1024, MSG_PEEK) == 1024 && !memcmp(data, buf, 1024);
+    /* The second send may still be travelling through loopback. */
+    int total = queued(c);
+    for (int i = 0; total == 1024 && i < 200; i++) {
+        pause_ms(5);
+        total = queued(c);
+    }
     memset(buf, 0, 1124);
-    ok &= read(c, buf, 300) == 300 && recv(c, buf + 300, 724, 0) == 724 &&
+    ok &= read(c, buf, 300) == 300;
+    int left = queued(c);
+    ok &= recv(c, buf + 300, 724, 0) == 724 &&
           read(c, buf + 1024, 100) == 100 && !memcmp(data, buf, 1124);
+    printf("t: FIONREAD tcp after fault %d short read %d drained %d\n", total, left, queued(c));
     printf("t: tcp fault FIFO %d\n", ok);
     close(c);
     close(s);
@@ -1081,12 +1107,14 @@ static void tcp_bursts(void)
     int l = socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in a = in4("127.0.0.1", 0);
     socklen_t len = sizeof a;
+    int fresh = queued(l);
     if (bind(l, (struct sockaddr *)&a, len) || listen(l, 4) ||
         getsockname(l, (struct sockaddr *)&a, &len)) {
         printf("t: tcp burst listener failed\n");
         close(l);
         return;
     }
+    printf("t: FIONREAD tcp fresh %d listener %d bad %ld\n", fresh, queued(l), SC(SYS_ioctl, l, FIONREAD, NULL));
     enum { RECV, READ, READV, RECVMSG, PEEK, PEEKMSG, NOPS };
     const char *ops[NOPS] = { "recv", "read", "readv", "recvmsg", "peek", "peekmsg" };
     for (int fin = 0; fin <= 1; fin++) {

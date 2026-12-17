@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -174,6 +175,8 @@ int main(void)
             printf("t: cat: %.*s\n", (int)r, buf);
         show("read at the end", read(fd, buf, sizeof buf));
         show("lseek to 2", lseek(fd, 2, SEEK_SET));
+        int left = -1;
+        show("FIONREAD after seek", ioctl(fd, FIONREAD, &left) ? -1 : left);
         r = read(fd, buf, 3);
         show("read 3", r);
         if (r > 0)

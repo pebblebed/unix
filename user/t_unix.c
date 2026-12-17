@@ -936,8 +936,39 @@ static void t_differs(void)
     close(other[1]);
 }
 
+static int queued(int fd)
+{
+    int n = -1;
+    return ioctl(fd, FIONREAD, &n) < 0 ? -errno : n;
+}
+
+static void t_queued(int type)
+{
+    int fd = socket(AF_UNIX, type, 0);
+    int fresh = queued(fd);
+    close(fd);
+    int sv[2];
+    if (socketpair(AF_UNIX, type, 0, sv))
+        return;
+    char buf[16];
+    int empty = queued(sv[1]);
+    write(sv[0], "abc", 3);
+    write(sv[0], "defgh", 5);
+    int both = queued(sv[1]);
+    read(sv[1], buf, 1);
+    close(sv[0]);
+    int closed = queued(sv[1]);
+    read(sv[1], buf, sizeof buf);
+    printf("t: FIONREAD unix %s fresh %d empty %d both %d closed %d drained %d\n",
+           tname(type), fresh, empty, both, closed, queued(sv[1]));
+    close(sv[1]);
+}
+
 static void all(void)
 {
+    t_queued(SOCK_STREAM);
+    t_queued(SOCK_DGRAM);
+    t_queued(SOCK_SEQPACKET);
     t_make();
     t_stream();
     t_records(SOCK_SEQPACKET);

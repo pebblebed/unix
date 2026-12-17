@@ -243,6 +243,67 @@ static void nonblock(const char *name, int fd, int *ro)
     close(fd);
 }
 
+static void inq(const char *name, int fd)
+{
+    int out[] = { 99, 1234 };
+    int err = ioctl(fd, FIONREAD, out) < 0 ? errno : 0;
+    int bad = ioctl(fd, FIONREAD, NULL) < 0 ? errno : 0;
+    printf("t: FIONREAD %s errno %d count %d guard %d bad %d\n", name, err, out[0], out[1], bad);
+}
+
+static void inq_tests(int *ro)
+{
+    unsigned char tty[64] = {0};
+    long tc = syscall(SYS_ioctl, 1, 0xdead00000000UL | TCGETS, tty);
+    long win = syscall(SYS_ioctl, 1, ~0xffffffffUL | TIOCGWINSZ, tty);
+    printf("t: ioctl upper tty %ld %ld\n", tc, win);
+
+    int p[2], one = 1, n = -1;
+    char b[2];
+    if (pipe(p) == 0) {
+        inq("empty pipe", p[0]);
+        long r = syscall(SYS_ioctl, p[0], 0xdead00005421UL, &one);
+        printf("t: ioctl upper FIONBIO %ld set %d\n", r, !!(fcntl(p[0], F_GETFL) & O_NONBLOCK));
+        write(p[1], "abcdef", 6);
+        read(p[0], b, sizeof b);
+        r = syscall(SYS_ioctl, p[0], 0xffffffff0000541bUL, &n);
+        printf("t: ioctl upper FIONREAD %ld %d\n", r, n);
+        inq("writer", p[1]);
+        close(p[1]);
+        printf("t: FIONREAD readonly %d\n", ioctl(p[0], FIONREAD, ro) < 0 ? errno : 0);
+        inq("reader", p[0]);
+        close(p[0]);
+    }
+
+    mkfifo("/tmp/inq", 0600);
+    int fd = open("/tmp/inq", O_RDWR);
+    write(fd, "xyz", 3);
+    inq("fifo", fd);
+    close(fd);
+    unlink("/tmp/inq");
+
+    fd = open("/tmp/inq", O_CREAT | O_RDWR, 0600);
+    inq("empty file", fd);
+    write(fd, "abcde", 5);
+    lseek(fd, 2, SEEK_SET);
+    inq("tmpfs", fd);
+    lseek(fd, 9, SEEK_SET);
+    inq("past EOF", fd);
+    lseek(fd, 0x100000007L, SEEK_SET);
+    inq("large offset", fd);
+    close(fd);
+    unlink("/tmp/inq");
+
+    inq("bad fd", -1);
+    const char *names[] = { "archive", "directory", "path", "null", "eventfd", "epoll" };
+    int fds[] = { open("/etc/motd", O_RDONLY), open("/", O_RDONLY), open("/", O_PATH),
+                  open("/dev/null", O_RDONLY), eventfd(0, 0), epoll_create1(0) };
+    for (unsigned i = 0; i < sizeof fds / sizeof fds[0]; i++) {
+        inq(names[i], fds[i]);
+        close(fds[i]);
+    }
+}
+
 static void nonblock_tests(void)
 {
     int *ro = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -252,6 +313,7 @@ static void nonblock_tests(void)
     }
     *ro = 1;
     printf("t: FIONBIO protect %d\n", mprotect(ro, 4096, PROT_READ));
+    inq_tests(ro);
     nonblock("file", open("/etc/motd", O_RDONLY | O_APPEND), ro);
     nonblock("directory", open("/", O_RDONLY), ro);
     nonblock("null", open("/dev/null", O_RDWR), ro);

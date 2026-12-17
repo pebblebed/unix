@@ -42,7 +42,8 @@
  *   error; may block (a FUSE mount asks its daemon), holding no lock;
  *   touches no count.
  * file_ioctl(f, req, arg): FIONBIO reads a user int at arg and sets
- *   or clears O_NONBLOCK, leaving flags alone on EFAULT. Otherwise
+ *   or clears O_NONBLOCK, leaving flags alone on EFAULT. FIONREAD
+ *   copies out one int only after a successful query. Otherwise
  *   f->ops->ioctl(f, req, arg, scratch) when f
  *   has an ioctl, else ERR(ENOTTY); touches no count.
  *
