@@ -1621,6 +1621,8 @@ Map of the source tree:
                          CPU, under the lock-order check's depth
                          assertion), in the image and not in the
                          gate's list;
+                         t_blkdev.c checks disk persistence across
+                         two boots with one raw image.
                          t_net the boot test's judge of /dev/net0, run
                          as init; t_cap the boot test's judge of the
                          cap on threads, run as init with a small
@@ -2304,6 +2306,8 @@ Map of the source tree:
                          too); mem_gen.lean prints mem.c
       mem.c              generated; mem.h; memdev.c registers them
                          as major 1
+      blkdev.c           blkdev.h and the positioned block file
+                         /dev/vda, including size queries and flush
       initramfs.c        the first filesystem: the newc cpio archive
                          the boot loader placed in memory, read in
                          place
@@ -2688,8 +2692,7 @@ Map of the source tree:
                          lock, the probe's order, the capability walk,
                          the table), pci_prims.h and pci.h trusted, with
                          their axiom line
-      virtio/            the virtio-net driver: frames sent and received
-                         through a virtio-net device under QEMU
+      virtio/            network and block devices over modern PCI
          virtq.lean      the split virtqueue: alloc, free, offer, reap,
                          one descriptor a buffer; virtq_inv.lean against
                          any device that leaves the driver's own words
@@ -2702,8 +2705,10 @@ Map of the source tree:
                          machine and not model/Sem.lean's; the joined
                          x86-TSO theorem is in progress as of 2026-11-16
                          (q1); virtq_gen.lean prints virtq.c;
-                         virtq_sim.py; net_stub.lean the stub's bound
-                         (STUB_NET_MAX)
+                         virtq_sim.py and net_stub.lean, the bounds
+                         on network, block and shared INTx stubs
+         virtio_blk.c    virtio_blk.h and the trusted block driver
+                         for queue zero, with one chain at a time
          virtio_net.c    trusted: the receive and transmit queues, the
                          level-triggered INTx stub and the pinned
                          interrupt thread; virtio_pci.c and virtio.h the
@@ -2828,9 +2833,10 @@ frames are vfs.c's, trusted), and the tmpfs's two, files/tmpfs_dir.c
 its node) and files/tmpfs_pages.c (a file's index of frames: a frame
 in one place, the mount's charge its pages). New hand-written
 trusted C, each with its axiom line in arch/x86_64/INVARIANTS.md or
-its directory's: the virtio transport and driver (virtio_pci.c,
-virtio_net.c, virtq_glue.c), the PCI port traffic (pci.c), the RTC
-read (hal/rtc.c), RDSEED and RDRAND (hal/rdseed.c), the glue of the
+its directory's: the virtio transport and drivers (virtio_pci.c,
+virtio_net.c, virtio_blk.c, virtq_glue.c), the PCI port traffic
+(pci.c), /dev/vda (blkdev.c), the RTC read (hal/rtc.c), RDSEED
+and RDRAND (hal/rdseed.c), the glue of the
 generator, /dev/net0, the eventfd, the epoll and the slot arenas,
 and the tmpfs's glue with the core's paths to a writable filesystem
 (files/tmpfs.c; open's create and truncation and unlink in

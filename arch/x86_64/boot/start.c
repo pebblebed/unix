@@ -59,6 +59,7 @@
 #include "devices/virtio/virtio.h"
 #include "devices/virtio/virtq.h"
 #include "devices/virtio/virtio_net.h"
+#include "devices/virtio/virtio_blk.h"
 #include "time/epoch.h"
 #include "random/random.h"
 #include "syscall/syscall.h"
@@ -570,8 +571,8 @@ static bool inversion_wanted;
  * idle context in kmain (its timer thread, the reaper, the bring-up
  * thread and the exercise's own threads, "remote" the last), each
  * other CPU's idle context for its timer thread, before kmain makes
- * any, and the network device's thread, made with preemption off
- * (devices/virtio/virtio_net.c), which is the last of all. A thread
+ * any, and the interrupt threads made with preemption off through
+ * virtio_route, the last possible creators. A thread
  * that may block takes from the same cache while it has units, so
  * a case that makes threads of its own either pays for them or
  * waits here before it makes the first (PEB-1166). The storm and
@@ -1789,8 +1790,10 @@ static void kthread_vmtest(void *arg)
     serial_rx_init(tty_console_input);
     keyboard_init(tty_console_input);        /* the text-mode display's input, IRQ 1 */
     virtq_selftest();                        /* the proved queue against a loopback device (devices/virtio) */
+    virtio_blk_probe();
     if (virtio_net_probe() && virtio_net_init())   /* the network device (devices/virtio; PLAN.md, n1i) */
         virtio_net_selftest();               /* the judge: ARP with the user network's gateway */
+    virtio_blk_init();
     __atomic_store_n(&boot_creators_done, 1, __ATOMIC_RELEASE);   /* the cases that make threads may (boot_creators_wait) */
     fuse_selftest();                         /* a FUSE connection against an in-kernel daemon (files/fuse*) */
     mount_selftest();                        /* a mount and an unmount beside walks (files/mtabd*) */

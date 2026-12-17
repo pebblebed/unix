@@ -1,5 +1,5 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
-/* The virtio modern PCI transport and the network device on it
+/* The virtio modern PCI transport for network and block devices
  * (devices/virtio/INVARIANTS.md; PLAN.md, n1i). The registers'
  * layout and the device's side of every exchange are trusted, an
  * axiom line in arch/x86_64/INVARIANTS.md ("devices/virtio/"); each
@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #define VIRTIO_VENDOR          0x1af4
+#define VIRTIO_BLK_MODERN      0x1042
 #define VIRTIO_NET_MODERN      0x1041     /* 0x1040 + device id 1 */
 #define VIRTIO_NET_TRANSITION  0x1000     /* transitional: both interfaces */
 
@@ -66,8 +67,7 @@
 #define VIRTIO_BAR_PAGES_MAX   16
 #define VIRTIO_RESET_TRIES     1000
 
-/* The transport's state for the one network device. Written by
- * virtio_net_probe on the boot's vmtest thread, once; read after. */
+/* Per-device transport state, set up once on the boot thread. */
 struct virtio_pci {
     bool present;                         /* probed and accepted */
     uint8_t dev, fn;                      /* on bus 0 */
@@ -76,17 +76,24 @@ struct virtio_pci {
     volatile uint8_t *notify;
     volatile uint8_t *isr;
     volatile uint8_t *devcfg;
-    uint32_t notify_mul;
+    uint32_t notify_mul, notify_len;
     uint32_t devcfg_len;
     uint32_t features_lo, features_hi;    /* offered */
     uint32_t accepted_lo, accepted_hi;    /* written back */
     uint16_t nqueues;
-    uint16_t qsize_max[2];                /* the device's queue_size, receive and transmit */
+    uint16_t qsize_max[2];                /* queue sizes before configuration */
     uint16_t notify_off[2];               /* each queue's queue_notify_off */
     uint8_t mac[6];
 };
 
 extern struct virtio_pci virtio_net_pci;
+struct virtq;
+struct thread;
+uint64_t virtio_route(struct virtio_pci *v, unsigned vector, struct thread **worker,
+                      const char *name, void (*entry)(void *));
+bool virtio_pci_probe(struct virtio_pci *v, uint16_t device, unsigned queues,
+                      uint32_t required, uint32_t optional, unsigned config_size);
+bool virtio_pci_start(struct virtio_pci *v, struct virtq *first, struct virtq *second);
 
 /* Find the network device, map its structures, reset it, and take it
  * to FEATURES_OK with VERSION_1 and MAC accepted and nothing else;
@@ -95,7 +102,6 @@ extern struct virtio_pci virtio_net_pci;
  * device is present and accepted. */
 bool virtio_net_probe(void);
 
-struct virtq;
 /* Give the device the two queues (their sizes, VIRTQ_N, and their
  * three areas' addresses), enable them and set DRIVER_OK. After
  * virtio_net_probe returned true; once. */
@@ -137,10 +143,14 @@ static inline void virtio_w64(volatile uint8_t *base, uint32_t off, uint64_t v)
 
 /* A queue has new available buffers: the queue's index written to
  * its notify address (4.1.4.4, 4.1.5.2). One store; any context. */
+static inline void virtio_notify(struct virtio_pci *v, unsigned q)
+{
+    virtio_w16(v->notify, (uint32_t)v->notify_off[q] * v->notify_mul, (uint16_t)q);
+}
+
 static inline void virtio_net_notify(unsigned q)
 {
-    struct virtio_pci *v = &virtio_net_pci;
-    virtio_w16(v->notify, (uint32_t)v->notify_off[q] * v->notify_mul, (uint16_t)q);
+    virtio_notify(&virtio_net_pci, q);
 }
 
 /* The ISR status: bit 0 a queue's interrupt, bit 1 a configuration

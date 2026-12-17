@@ -1,10 +1,11 @@
 virtio invariants.
 
-This directory drives one virtio network device on the modern PCI
-transport: the transport (virtio_pci.c, trusted), a split virtqueue's
+This directory drives one network device and one disk. It holds
+the PCI transport (virtio_pci.c, trusted), a split virtqueue's
 driver side (virtq.c, emitted from virtq.lean and proved; virtq_glue.c
 makes a queue, trusted), and the network device over two queues with
-its interrupt thread (virtio_net.c, trusted). The device's side of
+an interrupt thread (virtio_net.c). The disk uses queue zero
+(virtio_blk.c). Both drivers are trusted. The device's side of
 everything is hardware: assumed, quoted below, and summed up in one
 axiom line (arch/x86_64/INVARIANTS.md, "devices/virtio/"). In the
 three-part form of the root INVARIANTS.md. PLAN.md, n1i.
@@ -17,8 +18,9 @@ Queue (struct virtq): VIRTQ_N descriptors, a power of two that
 divides 65536, and three areas the device also reads and writes, a
 frame each: the descriptor table, the available ring (the driver
 writes it), the used ring (the device writes it). A descriptor has
-one buffer for good, a frame of its own; no chains, no indirect
-tables. A descriptor is named by its index below VIRTQ_N.
+one buffer for good, a frame of its own. The model has no chains.
+The disk reserves two tail descriptors outside the ring protocol
+as described below. Each descriptor index is below VIRTQ_N.
 
 Mark: the driver's word for each descriptor: free (on the driver's
 stack of free descriptors), held (a caller's: taken by virtq_alloc or
@@ -132,8 +134,9 @@ and no one else has them (`Start.ba`).
 The core lock's mutual exclusion (concurrency/INVARIANTS.md, "Core
 lock"): the driver's side of a queue is sequential.
 
-The handoff (time/INVARIANTS.md; time/handoff.lean): the network
-thread is pinned to the CPU its stub is routed to.
+The handoff (time/handoff.lean) requires every worker to be pinned
+to the CPU its stub is routed to. virtio_route keeps preemption off
+across worker creation and routing.
 
 PCI configuration access and the device's table entry
 (devices/pci/INVARIANTS.md); the kernel virtual area's run
@@ -264,3 +267,47 @@ is no I/O APIC input.
 Not guaranteed: that a frame sent reaches anything; link state (the
 status field is not read); more than one device; the device
 surviving a reset after start (it is never reset again).
+
+
+The block device (virtio_blk.c)
+-------------------------------
+
+The modern function 1af4:1042 uses the same capability, reset,
+VERSION_1 and queue setup as the network device. The low word may
+also include RO, BLK_SIZE and FLUSH. We assume virtio 1.x section
+5.2 geometry, fixed after boot. Read capacity in 512-byte units
+and the optional logical sector size under one config generation.
+Reject an unstable snapshot after 1000 tries, capacities outside
+signed byte offsets and sizes other than powers of two from 512
+through 4096 dividing capacity.
+
+The queue starts with all 64 slots free. Allocate three permanently
+in sections of two calls and one call. Only the header is offered
+and reaped. The proved free stack, index checks, release of avail
+and acquire of used apply unchanged. The single-buffer Dev contract
+does not describe chain DMA or its used length. We trust the driver
+and device for the following extension.
+
+* Before offer, NEXT links the 16-byte header to the data frame
+  and then the status byte. FLUSH skips data. Only IN makes data
+  writable. The status byte is always writable. Tail slots stay
+  marked held and never enter either ring independently.
+* The device follows the chain only after publication. It accesses
+  each buffer within its length and direction, completes writes
+  before publishing used and returns the head once. Success needs
+  status zero and a used length of one plus the IN byte count.
+  FLUSH success means prior writes reached stable storage.
+* The adaptive disk lock serializes each kernel chunk or flush.
+  The driver rounds to whole logical sectors within one bounce
+  page and reads before modifying a partial sector. No CPU touches
+  a live chain until reap. Each offer or reap has its own queue
+  lock section. No core lock spans a copy, notification or sleep.
+
+On a dedicated line VECTOR_BLK posts to a pinned worker. A line
+shared with the network uses VECTOR_NET, reads both ISR bytes and
+posts once to the network worker. Both paths fit 27 model steps
+(net_stub.lean, block_stub_bounded). The worker advances a sequence
+under the sleep queue lock. The submitter samples before reap and
+sleeps only if unchanged. Spurious wakes cannot extend the 10000
+tick deadline. A timeout or invalid head permanently stops I/O,
+keeping the DMA frames pinned even if the device finishes late.

@@ -43,8 +43,8 @@ whole_lines() {
     serial=$serial.txt
 }
 
-# boot <cmdline> [<pattern>] -> fills $serial and $vga. With a
-# pattern, the snapshot waits for a serial line that matches it, up to
+# boot <cmdline> [<pattern> [QEMU options...]] fills $serial and $vga.
+# With a pattern, wait for a serial line that matches it, up to
 # settle_max seconds, in place of the fixed settle: init's exercise
 # ends between 2.3 and 3.8 seconds into a boot on a four-core host
 # (eight boots, 2026-11-11), so a fixed four-second run cut it short
@@ -70,9 +70,13 @@ boot() {
         echo "pmemsave 0xb8000 4000 vga.bin"
         sleep 1
         echo "quit"
-    ) | (cd "$out" && qemu-system-x86_64 \
+    ) | (
+        cmdline=$1
+        shift
+        if [ "$#" -gt 0 ]; then shift; fi
+        cd "$out" && qemu-system-x86_64 "$@" \
             $qemu_accel -cpu max -smp 4 -m 128M $net_dev \
-            -kernel "$kernel" -initrd "$initrd" -append "$1" \
+            -kernel "$kernel" -initrd "$initrd" -append "$cmdline" \
             -serial "file:$serial" \
             -monitor stdio \
             -display none \
@@ -331,6 +335,55 @@ expect serial "no panic, exception or halt" no_fault
 end_case
 }
 [ -n "${REQUEUE_ONLY:-}" ] && { case_requeue; finish; }
+
+# Two fresh QEMU processes share one raw image. The second has a
+# read-only backend so the guest cannot repair a missing write.
+case_blkdev() {
+    begin_case "init=/bin/t_blkdev, no disk"
+    fail=0
+    boot "init=/bin/t_blkdev" "^t: blk done\|panic:" || boot_failed
+    expect serial "open returns ENXIO" grep -q "^t: blk absent$" "$serial"
+    expect serial "no panic, exception or halt" no_fault
+    end_case
+
+    diskdir=$(mktemp -d) || exit 1
+    disk=$diskdir/disk.img
+    dd if=/dev/zero of="$disk" bs=1048576 count=2 2>/dev/null || exit 1
+    for phase in written persisted; do
+        begin_case "init=/bin/t_blkdev, $phase"
+        fail=0
+        opts=readonly=off
+        slot=3
+        if [ "$phase" = persisted ]; then
+            opts=readonly=on
+            slot=5
+        fi
+        boot "init=/bin/t_blkdev" "^t: blk done\|panic:" \
+            -drive "file=$disk,format=raw,if=none,id=d0,$opts" \
+            -device "virtio-blk-pci,addr=$slot,drive=d0,disable-legacy=on" || boot_failed
+        expect serial "modern block disk with flush" grep -q "^virtio-blk: 2097152 bytes, sector 512, flush 1," "$serial"
+        expect serial "disk $phase and frame census stable" grep -q "^t: blk $phase$" "$serial"
+        expect serial "no panic, exception or halt" no_fault
+        expect host "raw disk agrees byte for byte" python3 -I - "$disk" <<'PY'
+import sys
+expected = bytearray(2 * 1024 * 1024)
+expected[:8] = b"PEB-1254"
+for i in range(65536 + 17):
+    expected[4093 + i] = (i * 37 + (i >> 8) + 19) & 255
+expected[-1] = ord("Z")
+with open(sys.argv[1], "rb") as disk:
+    sys.exit(disk.read() != expected)
+PY
+        if [ "$fail" -ne 0 ]; then
+            mv "$disk" "$out/disk.img"
+            end_case
+            break
+        fi
+        end_case
+    done
+    rm -rf "$diskdir"
+}
+[ -n "${BLKDEV_ONLY:-}" ] && { case_blkdev; finish; }
 
 # Frames come back across process lifetimes (PLAN.md, m2): user/
 # t_frames.c's check, eight rounds of fifty processes that exec, map,
@@ -600,6 +653,8 @@ expect serial "preemption happens" sh -c "grep '^kthread' '$serial' | awk '{prin
 expect serial "no panic, exception or halt" no_fault
 expect vga    "threads visible"   vga_has "kthread "
 end_case
+
+case_blkdev
 
 # The frame descriptor (files/netdev*; PLAN.md, n1j): user/t_net.c as
 # init over /dev/net0, the user network behind the device. Not in

@@ -9,6 +9,7 @@
                                     the serial thread (hal/serial.c) */
 #define VECTOR_KEYBOARD  35      /* the PS/2 keyboard's interrupt through the I/O APIC: its stub posts to
                                     the keyboard thread (hal/keyboard.c) */
+#define VECTOR_BLK       37      /* virtio block INTx */
 #define VECTOR_NET       36      /* the virtio network device's INTx through the I/O APIC, level: its stub
                                     reads the device's ISR status, posts to the network thread
                                     (devices/virtio/virtio_net.c) */

@@ -1,15 +1,7 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
-/* Trusted: the virtio modern PCI transport for the network device
- * (arch/x86_64/INVARIANTS.md, "devices/virtio/";
- * devices/virtio/INVARIANTS.md, "Assumed of the device"). The
- * device is found in the PCI table (devices/pci), its four
- * configuration structures located through its vendor capabilities
- * and mapped uncached, the device reset and taken through the status
- * bits in order to FEATURES_OK, with VERSION_1 and MAC accepted and
- * every other feature left off. A device with no modern interface is
- * refused with a line. virtio_net_start then gives the device the two
- * queues' areas and sets DRIVER_OK; the queues themselves are
- * devices/virtio/virtq.c (emitted, proved). */
+/* Trusted modern PCI transport for network and block devices.
+ * See devices/virtio/INVARIANTS.md for the assumed register layout,
+ * feature handshake and DMA contract. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -23,8 +15,26 @@
 #include "vm/kva.h"
 #include "vm/kva_region.h"
 #include "devices/console/console.h"
+#include "arch/x86_64/hal/ioapic.h"
+#include "arch/x86_64/hal/cpu_prims.h"
+#include "concurrency/corelock_prims.h"
+#include "scheduler/sched.h"
+#include "scheduler/ccb.h"
 
 struct virtio_pci virtio_net_pci;
+
+/* Pin the priority-zero worker and route its level line to the same
+ * CPU. Publish the worker before the interrupt can arrive. */
+uint64_t virtio_route(struct virtio_pci *v, unsigned vector, struct thread **worker,
+                      const char *name, void (*entry)(void *))
+{
+    preempt_disable();
+    *worker = thread_create_pinned(name, entry, NULL, 0);
+    uint64_t cpu = cpu_id();
+    ioapic_route_level(v->irq_line, vector, (uint32_t)this_ccb()->apic_id);
+    preempt_enable();
+    return cpu;
+}
 
 #define PCI_COMMAND_MASTER 0x4            /* bus mastering: the device may read and write memory */
 #define PCI_COMMAND_INTX_OFF 0x400        /* interrupt disable */
@@ -37,20 +47,25 @@ struct vcap {
     uint8_t at;                           /* the capability's offset in configuration space */
 };
 
+static const char *device_name(uint16_t id)
+{
+    return id == VIRTIO_BLK_MODERN ? "virtio-blk" : "virtio-net";
+}
+
 static bool refuse(const struct pci_func *f, const char *why)
 {
-    printk("virtio-net: %02x:%02x.%x refused: %s\n", f->bus, f->dev, f->fn, why);
+    printk("%s: %02x:%02x.%x refused: %s\n", device_name(f->device), f->bus, f->dev, f->fn, why);
     return false;
 }
 
-bool virtio_net_probe(void)
+bool virtio_pci_probe(struct virtio_pci *v, uint16_t device, unsigned queues,
+                      uint32_t required, uint32_t optional, unsigned config_size)
 {
-    struct virtio_pci *v = &virtio_net_pci;
-    const struct pci_func *f = pci_find(VIRTIO_VENDOR, VIRTIO_NET_MODERN);
-    if (f == NULL)
+    const struct pci_func *f = pci_find(VIRTIO_VENDOR, device);
+    if (f == NULL && device == VIRTIO_NET_MODERN)
         f = pci_find(VIRTIO_VENDOR, VIRTIO_NET_TRANSITION);
     if (f == NULL) {
-        printk("virtio-net: no device\n");
+        printk("%s: no device\n", device_name(device));
         return false;
     }
 
@@ -87,7 +102,7 @@ bool virtio_net_probe(void)
             return refuse(f, "a structure runs past its BAR");
     }
     if (cap[VIRTIO_CFG_COMMON].length < VIRTIO_C_SIZE || cap[VIRTIO_CFG_ISR].length < 1 ||
-        cap[VIRTIO_CFG_DEVICE].length < 6)
+        cap[VIRTIO_CFG_DEVICE].length < config_size)
         return refuse(f, "a structure is shorter than its fields");
 
     /* Memory decoding and bus mastering on; the BAR mapped uncached
@@ -112,6 +127,7 @@ bool virtio_net_probe(void)
     v->isr = (volatile uint8_t *)va + cap[VIRTIO_CFG_ISR].offset;
     v->devcfg = (volatile uint8_t *)va + cap[VIRTIO_CFG_DEVICE].offset;
     v->devcfg_len = cap[VIRTIO_CFG_DEVICE].length;
+    v->notify_len = cap[VIRTIO_CFG_NOTIFY].length;
     v->notify_mul = pci_cfg_read32(f->bus, f->dev, f->fn,
                                    (uint8_t)(cap[VIRTIO_CFG_NOTIFY].at + VIRTIO_CAP_NOTIFY_MUL));
 
@@ -125,10 +141,7 @@ bool virtio_net_probe(void)
     virtio_w8(v->common, VIRTIO_C_STATUS, VIRTIO_S_ACKNOWLEDGE);
     virtio_w8(v->common, VIRTIO_C_STATUS, VIRTIO_S_ACKNOWLEDGE | VIRTIO_S_DRIVER);
 
-    /* Features: VERSION_1 required, MAC taken, everything else off
-     * (no checksum or segmentation offload, no mergeable receive
-     * buffers, no control queue, no event index, no indirect
-     * descriptors). */
+    /* Only VERSION_1 and the requested low-word features. */
     virtio_w32(v->common, VIRTIO_C_DFSELECT, 0);
     v->features_lo = virtio_r32(v->common, VIRTIO_C_DF);
     virtio_w32(v->common, VIRTIO_C_DFSELECT, 1);
@@ -137,11 +150,11 @@ bool virtio_net_probe(void)
         virtio_w8(v->common, VIRTIO_C_STATUS, VIRTIO_S_FAILED);
         return refuse(f, "VERSION_1 is not offered");
     }
-    if (!(v->features_lo & VIRTIO_NET_F_MAC)) {
+    if ((v->features_lo & required) != required) {
         virtio_w8(v->common, VIRTIO_C_STATUS, VIRTIO_S_FAILED);
-        return refuse(f, "MAC is not offered (the device has no address)");
+        return refuse(f, "missing required feature");
     }
-    v->accepted_lo = VIRTIO_NET_F_MAC;
+    v->accepted_lo = required | (optional & v->features_lo);
     v->accepted_hi = VIRTIO_F_VERSION_1_HI;
     virtio_w32(v->common, VIRTIO_C_GFSELECT, 0);
     virtio_w32(v->common, VIRTIO_C_GF, v->accepted_lo);
@@ -154,44 +167,56 @@ bool virtio_net_probe(void)
     }
 
     v->nqueues = virtio_r16(v->common, VIRTIO_C_NQUEUES);
-    if (v->nqueues < 2) {
+    if (queues > 2 || v->nqueues < queues) {
         virtio_w8(v->common, VIRTIO_C_STATUS, VIRTIO_S_FAILED);
-        return refuse(f, "fewer than two queues");
+        return refuse(f, "insufficient queues");
     }
-    for (uint16_t q = 0; q < 2; q++) {
+    for (uint16_t q = 0; q < queues; q++) {
         virtio_w16(v->common, VIRTIO_C_QSELECT, q);
         v->qsize_max[q] = virtio_r16(v->common, VIRTIO_C_QSIZE);
     }
-    for (unsigned i = 0; i < 6; i++)
-        v->mac[i] = virtio_r8(v->devcfg, i);
     /* INTx on: the command register's interrupt-disable bit clear;
      * MSI-X stays as the reset left it, disabled, so the device
      * signals by its INTx pin (virtio 1.x, 4.1.4.5). */
     cmd = pci_cfg_read16(f->bus, f->dev, f->fn, PCI_COMMAND);
     pci_cfg_write16(f->bus, f->dev, f->fn, PCI_COMMAND, (uint16_t)(cmd & ~PCI_COMMAND_INTX_OFF));
     v->present = true;
-    printk("virtio-net: %02x:%02x.%x modern, bar%u at %lx, features %08x.%08x accepted %08x.%08x, "
+    printk("%s: %02x:%02x.%x modern, bar%u at %lx, features %08x.%08x accepted %08x.%08x, "
            "%u queues, sizes %u %u, notify multiplier %u\n",
-           f->bus, f->dev, f->fn, bar, (uint64_t)va, v->features_hi, v->features_lo, v->accepted_hi,
+           device_name(device), f->bus, f->dev, f->fn, bar, (uint64_t)va, v->features_hi, v->features_lo, v->accepted_hi,
            v->accepted_lo, v->nqueues, v->qsize_max[0], v->qsize_max[1], v->notify_mul);
+    return true;
+}
+
+bool virtio_net_probe(void)
+{
+    struct virtio_pci *v = &virtio_net_pci;
+    if (!virtio_pci_probe(v, VIRTIO_NET_MODERN, 2, VIRTIO_NET_F_MAC, 0, 6))
+        return false;
+    for (unsigned i = 0; i < 6; i++)
+        v->mac[i] = virtio_r8(v->devcfg, i);
     printk("virtio-net: mac %02x:%02x:%02x:%02x:%02x:%02x\n", v->mac[0], v->mac[1], v->mac[2], v->mac[3],
            v->mac[4], v->mac[5]);
     return true;
 }
 
-/* The two queues' sizes and areas given to the device, each enabled,
+/* The queues' sizes and areas given to the device, each enabled,
  * then DRIVER_OK (3.1.1, steps 7 and 8; 4.1.5.1.3). The queues are
  * as virtq_init left them, with or without buffers offered. */
 bool virtio_net_start(struct virtq *rx, struct virtq *tx)
 {
-    struct virtio_pci *v = &virtio_net_pci;
-    struct virtq *q[2] = { rx, tx };
+    return virtio_pci_start(&virtio_net_pci, rx, tx);
+}
+
+bool virtio_pci_start(struct virtio_pci *v, struct virtq *first, struct virtq *second)
+{
+    struct virtq *q[2] = { first, second };
     if (!v->present)
         return false;
-    for (uint16_t i = 0; i < 2; i++) {
+    for (uint16_t i = 0; i < (second ? 2 : 1); i++) {
         if (v->qsize_max[i] < VIRTQ_N) {
             virtio_w8(v->common, VIRTIO_C_STATUS, VIRTIO_S_FAILED);
-            printk("virtio-net: queue %u holds %u entries, fewer than VIRTQ_N %d: refused\n", i, v->qsize_max[i],
+            printk("virtio: queue %u holds %u entries, fewer than VIRTQ_N %d: refused\n", i, v->qsize_max[i],
                    VIRTQ_N);
             v->present = false;
             return false;
@@ -203,13 +228,18 @@ bool virtio_net_start(struct virtq *rx, struct virtq *tx)
         virtio_w64(v->common, VIRTIO_C_QDRIVER, frame_phys(q[i]->area[1]));
         virtio_w64(v->common, VIRTIO_C_QDEVICE, frame_phys(q[i]->area[2]));
         v->notify_off[i] = virtio_r16(v->common, VIRTIO_C_QNOTIFY);
+        if ((uint64_t)v->notify_off[i] * v->notify_mul + 2 > v->notify_len) {
+            virtio_w8(v->common, VIRTIO_C_STATUS, VIRTIO_S_FAILED);
+            v->present = false;
+            return false;
+        }
         virtio_w16(v->common, VIRTIO_C_QENABLE, 1);
     }
     virtio_w8(v->common, VIRTIO_C_STATUS,
               VIRTIO_S_ACKNOWLEDGE | VIRTIO_S_DRIVER | VIRTIO_S_FEATURES_OK | VIRTIO_S_DRIVER_OK);
     uint8_t st = virtio_r8(v->common, VIRTIO_C_STATUS);
     if ((st & (VIRTIO_S_NEEDS_RESET | VIRTIO_S_FAILED)) || !(st & VIRTIO_S_DRIVER_OK)) {
-        printk("virtio-net: the status reads %02x after DRIVER_OK: refused\n", st);
+        printk("virtio: the status reads %02x after DRIVER_OK: refused\n", st);
         v->present = false;
         return false;
     }

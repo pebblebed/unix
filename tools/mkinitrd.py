@@ -7,6 +7,7 @@
 #   file PATH MODE SOURCE          (SOURCE a file on the build host)
 #   text PATH MODE TEXT...         (the rest of the line, plus a newline)
 #   chr  PATH MODE MAJOR MINOR
+#   blk  PATH MODE MAJOR MINOR
 #   link PATH TARGET              (a hard link to an earlier file
 #                                  entry: the same inode, one copy
 #                                  of the data, on the last of them,
@@ -84,9 +85,10 @@ def main():
                     sys.exit("mkinitrd: symlink %s: a target of %d bytes (1 to %d)" %
                              (path, len(body), LINK_TARGET_MAX))
                 data += entry(path, 0o120777, body, ino=ino)
-            elif kind == "chr":
+            elif kind in ("chr", "blk"):
                 path, mode, major, minor = rest.split()
-                data += entry(path, 0o020000 | int(mode, 8), rdev=(int(major), int(minor)), ino=ino)
+                devtype = 0o020000 if kind == "chr" else 0o060000
+                data += entry(path, devtype | int(mode, 8), rdev=(int(major), int(minor)), ino=ino)
             else:
                 sys.exit("mkinitrd: unknown entry kind %r" % kind)
             ino += 1

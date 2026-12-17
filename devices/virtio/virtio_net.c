@@ -25,10 +25,10 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "devices/virtio/virtio_net.h"
+#include "devices/virtio/virtio_blk.h"
 #include "devices/virtio/virtio.h"
 #include "devices/virtio/virtq.h"
 #include "arch/x86_64/hal/apic.h"
-#include "arch/x86_64/hal/ioapic.h"
 #include "arch/x86_64/hal/trap.h"
 #include "arch/x86_64/hal/cpu_prims.h"
 #include "concurrency/corelock.h"
@@ -46,10 +46,8 @@
 #include "lib/panic.h"
 #include "lib/string.h"
 
-#define NET_PRIO 0                        /* the interrupt thread's priority: the highest, as the serial's */
-
 static struct virtq rxq, txq;
-static bool net_up;
+static bool net_up, shared_irq;
 static uint64_t net_pending;              /* the handoff flag */
 static struct thread *net_thread;
 
@@ -105,6 +103,13 @@ static void net_stub(struct trap_frame *f)
     if (net_thread != THREAD_NONE)
         handoff_post(&net_pending, net_thread);
     apic_eoi();
+}
+
+/* One level line, one EOI and one pinned handoff for both devices. */
+static void shared_stub(struct trap_frame *f)
+{
+    (void)virtio_r8(virtio_blk_pci.isr, 0);
+    net_stub(f);
 }
 
 /* One used entry of the receive queue: queued for a reader, or
@@ -173,7 +178,8 @@ static bool tx_one(void)
  * raises the line again, and the handoff keeps that post. */
 static void net_drain(void *arg)
 {
-    (void)arg;
+    if (shared_irq)
+        virtio_blk_wake(arg);
     for (;;) {
         bool r = rx_one();
         bool t = tx_one();
@@ -218,14 +224,14 @@ bool virtio_net_init(void)
         (void)virtq_offer(&rxq, d, FRAME_SIZE, VIRTQ_DESC_F_WRITE);
         corelock_release(&virtq_lock[VIRTQ_LOCK_RX]);
     }
-    intr_register(VECTOR_NET, net_stub);
+    shared_irq = virtio_blk_pci.present && v->irq_line == virtio_blk_pci.irq_line;
+    if (shared_irq)
+        intr_register(VECTOR_NET, shared_stub);
+    else
+        intr_register(VECTOR_NET, net_stub);
     /* The thread pinned to this CPU and the line routed to this CPU,
      * with no preemption between: the handoff's condition. */
-    preempt_disable();
-    net_thread = thread_create_pinned("net", net_thread_main, NULL, NET_PRIO);
-    uint64_t cpu = cpu_id();
-    ioapic_route_level(v->irq_line, VECTOR_NET, (uint32_t)this_ccb()->apic_id);
-    preempt_enable();
+    uint64_t cpu = virtio_route(v, VECTOR_NET, &net_thread, "net", net_thread_main);
     if (!virtio_net_start(&rxq, &txq))
         return false;
     net_up = true;
