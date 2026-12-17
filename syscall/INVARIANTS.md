@@ -59,10 +59,13 @@ against the user half before any dereference, and every dereference
 goes through copy-in or copy-out. Kernel code never dereferences a
 user pointer directly. Proved for the dispatcher (dispatch.lean,
 `sites_checked`): in every reachable state of any number of CPUs
-running the dispatcher on any numbers and arguments, a CPU at any of
-the calls that pass a user pointer to a primitive holds that
-pointer's range bounded and inside the user half. The sites: read's,
-write's and getdents64's ranges `[p, p + n)` checked whole
+running the dispatcher on any numbers and arguments, a CPU at a
+listed copy site holds the pointer's range bounded and inside the
+user half. FIONBIO passes arg as a word to sys_ioctl. Its range
+check is in trusted C after descriptor lookup (files/calls.c,
+file_ioctl, four bytes to copy_in_scratch).
+The sites: read's, write's and getdents64's ranges `[p, p + n)`
+checked whole
 (`n <= USER_TOP` first, so the subtraction cannot wrap) and handed to
 the file layer, whose emitted copies stay inside them
 (files/rw.lean, copy_within: the chunks `[p + i, p + i + k)` with

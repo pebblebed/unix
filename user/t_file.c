@@ -20,7 +20,12 @@
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/epoll.h>
+#include <sys/eventfd.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/mount.h>
+#include <sys/socket.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -217,10 +222,71 @@ static void access_paths(void)
     access_at("null", cwd, NULL, F_OK, empty);
 }
 
+/* Observe the shared status through a duplicate. Compare all the
+ * other bits against this kernel's own starting flags. */
+static void nonblock(const char *name, int fd, int *ro)
+{
+    int other = dup(fd), before = fcntl(other, F_GETFL);
+    int values[] = { 1, 0, -1, 42, 0 };
+    int ok = before >= 0;
+    for (int i = 0; i < 5; i++) {
+        int expected = values[i] ? before | O_NONBLOCK : before;
+        int r = ioctl(fd, FIONBIO, &values[i]);
+        ok &= r == 0 && fcntl(other, F_GETFL) == expected;
+    }
+    int r = ioctl(fd, FIONBIO, ro);
+    int set = fcntl(other, F_GETFL) == (before | O_NONBLOCK);
+    int bad = ioctl(fd, FIONBIO, NULL) < 0 ? errno : 0;
+    printf("t: FIONBIO %s toggle %d readonly %d %d fault %d unchanged %d\n",
+           name, ok, r, set, bad, fcntl(other, F_GETFL) == (before | O_NONBLOCK));
+    close(other);
+    close(fd);
+}
+
+static void nonblock_tests(void)
+{
+    int *ro = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (ro == MAP_FAILED) {
+        puts("t: FIONBIO mmap failed");
+        return;
+    }
+    *ro = 1;
+    printf("t: FIONBIO protect %d\n", mprotect(ro, 4096, PROT_READ));
+    nonblock("file", open("/etc/motd", O_RDONLY | O_APPEND), ro);
+    nonblock("directory", open("/", O_RDONLY), ro);
+    nonblock("null", open("/dev/null", O_RDWR), ro);
+    nonblock("epoll", epoll_create1(0), ro);
+    nonblock("eventfd", eventfd(0, 0), ro);
+    int p[2];
+    if (pipe(p) == 0) {
+        nonblock("pipe read", p[0], ro);
+        nonblock("pipe write", p[1], ro);
+    }
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, p) == 0) {
+        nonblock("unix stream", p[0], ro);
+        close(p[1]);
+    }
+    if (socketpair(AF_UNIX, SOCK_DGRAM, 0, p) == 0) {
+        nonblock("unix dgram", p[0], ro);
+        close(p[1]);
+    }
+    int fd = open("/", O_PATH);
+    for (int i = 0; i < 2; i++) {
+        int good = ioctl(fd, FIONBIO, ro) < 0 ? errno : 0;
+        int bad = ioctl(fd, FIONBIO, NULL) < 0 ? errno : 0;
+        printf("t: FIONBIO %s %d %d\n", i ? "closed" : "path", good, bad);
+        if (!i)
+            close(fd);
+    }
+    munmap(ro, 4096);
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 4 && strcmp(argv[1], "child") == 0)
         child_check(argv);
+
+    nonblock_tests();
 
     /* a file of the archive, read whole */
     int fd = open("/etc/motd", O_RDONLY);
