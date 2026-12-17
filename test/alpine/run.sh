@@ -31,9 +31,10 @@ if [ "$mode" != --shell ] || [ "$net" = --net ]; then
     fi
     export ALPINE_NETD
 fi
+export ALPINE_MEM=${ALPINE_MEM:-256M}
 python3 "$here/pack.py" "$source" "$work/root.cpio" "$@"
 # accel.sh supplies two words.
-set -- qemu-system-x86_64 $qemu_accel -cpu max -smp 4 -m 256M \
+set -- qemu-system-x86_64 $qemu_accel -cpu max -smp 4 -m "$ALPINE_MEM" \
     -kernel "$kernel" -initrd "$work/root.cpio" -append init=-ash \
     -display none -no-reboot
 if [ "$net" = --net ]; then
