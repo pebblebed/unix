@@ -31,8 +31,8 @@ void sched_init(void);
  * through thread_start. */
 void thread_exit(void) __attribute__((noreturn));
 
-/* Create a kernel thread and make it runnable at priority prio, on
- * this CPU's queue. */
+/* Create an unpinned kernel thread at priority prio. The creator
+ * places successive threads on each online CPU in turn. */
 struct thread *thread_create(const char *name, void (*entry)(void *), void *arg, uint64_t prio);
 
 /* The same, or THREAD_NONE with nothing made when the cap on threads
@@ -42,9 +42,9 @@ struct thread *thread_create(const char *name, void (*entry)(void *), void *arg,
  * creators that run before any user program can. */
 struct thread *thread_create_try(const char *name, void (*entry)(void *), void *arg, uint64_t prio);
 
-/* The same, pinned to this CPU: it is enqueued on this CPU's pinned
- * queue, served before the stealable one and never stolen, so it runs
- * here and nowhere else (scheduler/INVARIANTS.md, "Pinned threads"). */
+/* Pin the thread to the CPU making the first enqueue. All wakes
+ * return it to that CPU and its queue is never stolen from
+ * (scheduler/INVARIANTS.md, "Pinned thread"). */
 struct thread *thread_create_pinned(const char *name, void (*entry)(void *), void *arg, uint64_t prio);
 
 /* The same, made runnable on CPU cpu through its wake list and the
@@ -104,16 +104,14 @@ void thread_user_start_free(void *start);
 struct thread *thread_create_proc(const char *name, struct proc *P, struct space *S, uint64_t utid,
                                   void (*entry)(void *), uint64_t prio);
 
-/* The stub wake (scheduler/INVARIANTS.md): BLOCKED -> WAKING, onto
- * CPU d's wake list, need-resched there (by IPI if d is another
- * CPU). False if t was not BLOCKED. Lock-free; from a stub or with
- * preemption disabled. */
+/* The stub wake moves a BLOCKED thread to WAKING and pushes it
+ * onto its pinned CPU's wake list, or d's if unpinned. Request a
+ * pass there by IPI if remote. False if t was not BLOCKED.
+ * Lock-free, from a stub or with preemption disabled. */
 bool sched_stub_wake(struct thread *t, struct ccb *d);
 
-/* Wake t onto this CPU's wake list from thread context: the stub wake
- * with preemption disabled around it. Panics if t is not BLOCKED: the
- * caller's discipline (arm and block under one mask on the home CPU;
- * time/INVARIANTS.md) is what makes that impossible. */
+/* Thread context stub wake with preemption disabled around it.
+ * Unpinned threads wake here. Panics if t is not BLOCKED. */
 void sched_wake(struct thread *t);
 
 /* Insert t, RUNNING on this CPU or WAKING and held by it, on its home

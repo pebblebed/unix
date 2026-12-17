@@ -18,7 +18,7 @@ the kernel that does more than acknowledge and wake, because the
 scheduler's tick cannot depend on a thread being scheduled.
 
 Timer thread: the interrupt thread that runs expired callouts. One per
-CPU, pinned to it (scheduler/INVARIANTS.md, "Pinned threads"). Its
+CPU, pinned to it (scheduler/INVARIANTS.md, "Pinned thread"). Its
 priority is the top one (time/callout_glue.c, TIMER_PRIO).
 
 Callout: a function to be run no earlier than a given time, on a given
@@ -147,10 +147,10 @@ is lost; the scheduler's tick and the callouts' stub are calls.
 The bound is arch/x86_64/hal/timer_stub.lean's `timer_stub_bounded`:
 the timer's handler with tick.lean's text, sched_tick,
 callout_tick_stub, callout.lean's `due`, the post and its wake and
-the EOI in one program ends within STUB_TICK_MAX (127) of its CPU's
+the EOI in one program ends within STUB_TICK_MAX (171) of its CPU's
 own model steps, whatever the other CPUs do (arch/x86_64/INVARIANTS.md,
-STUB_MAX, has what is read). Its relation to INTR_OFF_MAX is not
-proved: that constant is unbound.
+STUB_MAX, has what is read). The interrupt head includes this bound
+via STUB_ANY_MAX in arch/x86_64/hal/intr_off_max.lean.
 
 No lost posts. Every post by the tick stub is followed by a handling
 pass of the timer thread that begins after the post: handoff.lean,

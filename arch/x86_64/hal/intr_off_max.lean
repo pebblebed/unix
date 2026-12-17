@@ -240,7 +240,7 @@ def UACCESS_FIX_MAX : Nat := 64
 around the separately charged sched_requeue_lent. -/
 def LEND_BRACKET_MAX : Nat := 34
 /-- sched_enqueue_home including qback and worse_picks, or the
-inlined copy with thread_wake and flag helpers in make_runnable_here.
+inlined enqueue with pin binding, thread_wake and flag helpers.
 Only sched_enqueue_lent is separate (WORK_OF or the pass). -/
 def ENQUEUE_HOME_MAX : Nat := 68
 
@@ -525,11 +525,11 @@ The arithmetic is proved, the instruction charges build-checked. -/
 theorem intr_off_max_4 : INTR_OFF_MAX 4 = 138964 := by decide +kernel
 
 theorem pass_max_4 : PASS_MAX 4 = 58254 := by decide +kernel
-theorem head_max_4 : HEAD_MAX 4 = 2671 := by decide +kernel
+theorem head_max_4 : HEAD_MAX 4 = 2675 := by decide +kernel
 theorem tail_max_is : TAIL_MAX = 416 := by decide +kernel
 theorem set_masked_4 : SET_MASKED_OF Build.checked 4 = 2161 := by decide +kernel
 theorem callout_seg_4 : CALLOUT_SEG_MAX 4 = 2384 := by decide +kernel
-theorem through_max_4 : HEAD_MAX 4 + PASS_MAX 4 + TAIL_MAX = 61341 := by decide +kernel
+theorem through_max_4 : HEAD_MAX 4 + PASS_MAX 4 + TAIL_MAX = 61345 := by decide +kernel
 theorem burst_max_4 : (Alone.burst).cost Build.checked 4 = 138964 := by decide +kernel
 theorem alone_max_4 : ALONE_MAX 4 = 138964 := by decide +kernel
 theorem lend_max_4 : (Alone.lend).cost Build.checked 4 = 2689 := by decide +kernel

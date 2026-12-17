@@ -19,28 +19,41 @@ every user thread; the ordering among them (the timer thread above the
 network thread, say) is set here and nowhere else. The hardware's
 interrupt priorities play no part in it.
 
-Stub wake: the operation by which a stub makes an interrupt thread
-runnable: push the thread onto the target CPU's wake list, set
-need-resched there if the thread outranks what it is running, and
-send a reschedule IPI if the target is another CPU. It is the only
-scheduler operation callable from interrupt context, and it takes no
-lock.
+A stub wake wins the BLOCKED to WAKING transition and pushes the
+thread onto the target CPU's wake list. It sets need-resched locally
+or sends the target a reschedule IPI. It takes no lock.
 
 Run queue lock: the core lock on each CPU's run queue, lock class rq
 in concurrency/LOCKORDER. Taken by that CPU's scheduler, and by
 another CPU's idle thread when stealing.
 
-Pinned thread: a thread that runs on one CPU only. Each CPU has two
-run queues of the same proved kind: the stealable queue (index cpu)
-and the pinned queue (index MAX_CPUS + cpu). A pinned thread is
-enqueued on its CPU's pinned queue whenever it is made runnable
-(drained or yielded), the owning CPU serves the pinned queue before
-the stealable one, and stealing reads stealable queues only. Hence a
-pinned thread never runs elsewhere and is never on another CPU's
-wake list. Interrupt threads are pinned: the stub-to-thread handoff
-(time/handoff.lean) relies on the stub and its thread sharing one
-CPU's interrupt mask. Policy keeps only interrupt threads, at the top
-priority, on pinned queues.
+Pinned thread (PEB-1252). The creator records its CPU in pinned_cpu
+under the same interrupt mask as the first enqueue. This pointer
+stays fixed for the thread's lifetime. An unpinned thread has NULL.
+
+The winner of the wake CAS uses pinned_cpu if set, even when a
+lock release, sleep queue or timer wakes the thread from another
+CPU. sched_stub_wake pushes and signals the same CPU. Only that CPU
+drains its wake list and remainder. A pinned thread therefore never
+appears on another CPU's wake list.
+
+Each CPU has a stealable queue (index cpu) and a pinned queue
+(index MAX_CPUS + cpu). On creation, drain and yield, enqueue_here
+panics if the current CPU differs from a non-null pinned_cpu. It
+links a pinned thread only on that CPU's pinned queue. A lender
+can change the level within a queue only. The loop picks from its
+own pinned queue first and steals only from stealable queues.
+Thus only the home CPU can switch to a pinned thread.
+
+The scheduler model allows either queue on enqueue and any wake
+destination (whole4.lean). The pin narrows those choices. The
+local decisions are proved in hal/masked_ends.lean (bind_pin) and
+hal/stub_post.lean (wake_destination). Keeping the pointer fixed
+between them is trusted C.
+
+Interrupt threads rely on sharing their stub's CPU and interrupt
+mask even after a handler blocks (time/handoff.lean). Only boot
+exercises pin threads below the top priority.
 
 Idle thread: one per CPU, created from the boot context, the record
 embedded in the CPU's CCB (ccb.h, idle_thread) on the boot stack: the
@@ -367,7 +380,7 @@ Bounds, by their symbolic names.
           bounds F of the hardware.
   INTR_OFF_MAX n   the longest masked stretch. At four CPUs the
           default burst dominates (138 964 steps). Paths through
-          the scheduler cost at most 61 341. The pass accounts for
+          the scheduler cost at most 61 345. The pass accounts for
           58 254 with compiler headroom in the checked costs of
           wrappers and sched_enqueue_home's qback and worse_picks
           outside the lock (arch/x86_64/hal/intr_off_max.lean, pass_eq
@@ -857,16 +870,14 @@ A thread's home (PLAN.md, sp2, 2026-12-01). A new thread that is not
 pinned is made runnable on a CPU chosen in turn: a creator's first on
 the CPU after the one the creator is on, each later one on the CPU
 after the last's, over the CPUs online. So the threads one creator
-makes in a row go to as many CPUs as there are. A pinned thread is
-made runnable on its creator's CPU, as before. Trusted C
-(scheduler/sched.c, make_runnable; arch/x86_64/INVARIANTS.md has its
-line); no proof reads the choice, and the guarantees here hold of
-whichever CPU a thread is on.
-This is where a thread starts and no more. It is not a bound and it
-is not kept: an idle CPU may steal the thread before the chosen CPU
-runs it, a wake puts a thread on its waker's CPU, and nothing moves a
-thread off a CPU where it takes turns with a peer while another CPU
-runs a worse level (level conservation is false: doc/sched-survey.md,
+makes in a row go to as many CPUs as there are. This initial
+placement is trusted C (scheduler/sched.c, make_runnable, with
+its assumptions in arch/x86_64/INVARIANTS.md). An idle CPU may
+steal an unpinned thread before its first run. sched_wake puts it
+on the waker's CPU. Pinned threads keep their creator's CPU as
+described under "Pinned thread" above. Nothing moves a thread off
+a CPU where it takes turns with a peer while another CPU runs a
+worse level (level conservation is false, doc/sched-survey.md,
 sp4). Measured, not proved (user/t_spread_c.c, 40 boots on four CPUs
 under TCG): four spinners made in a row were all on a CPU at once in
 78 makings of 80 (threads 40 of 40, forked processes 38 of 40), and

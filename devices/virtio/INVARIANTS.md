@@ -243,7 +243,7 @@ the line was there on the harness's machine and a level entry with
 the acknowledgement at the device needs no message address, table
 or mask, so less is trusted. The stub reads the ISR status (which
 lowers the line), posts to the network thread and acknowledges:
-STUB_NET_MAX = 22 steps (net_stub.lean, `net_stub_bounded`), no ring
+STUB_NET_MAX = 26 steps (net_stub.lean, `net_stub_bounded`), no ring
 read, no lock. The thread reaps both used rings an entry at a time,
 unmasked and preemptible, each entry its own lock sections of at
 most VIRTQ_SECTION_MAX; nothing masked and no lock section grows

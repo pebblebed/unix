@@ -2864,7 +2864,7 @@ default build's lock-order checker is counted in every link where
 its wrappers run masked. At four CPUs the default burst exercise
 sets the bound of 138 964 steps (`intr_off_max_4`). It arms 64
 callouts under one mask. The longest chain through a pass costs
-61 341 steps, including the pass's 58 254 (`pass_max_4`). The pass
+61 345 steps, including the pass's 58 254 (`pass_max_4`). The pass
 counts each CPU once as a lender and once in its pass (PEB-1188).
 The drain batch is 16. PEB-1128 adds compiled instruction charges
 with compiler headroom. tools/intrcheck.py reports slack for each

@@ -129,8 +129,8 @@ struct thread {
     void (*entry)(void *);
     void *arg;
     const char *name;
-    uint64_t pinned;                     /* runs on one CPU only: enqueued on its pinned
-                                            queue, never stolen; set at creation */
+    /* Fixed before publication. NULL for a stealable thread. */
+    struct ccb *pinned_cpu;
     uint64_t tid;                        /* for messages; from one counter, never reused */
     void *stack;                         /* this thread's kernel stack, KSTACK_SIZE from here
                                             (vm/kstack.h); NULL for idle */

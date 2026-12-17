@@ -146,10 +146,10 @@ interrupt thread is not in it. The eight:
     where there was one theorem (concurrency/INVARIANTS.md, "The
     adaptive lock's contract", WHAT THE SWITCH WEAKENS, (4)).
   the stub's (time/handoff.c, handoff_post; emitted), of a thread
-    that may be doing anything. Its three targets, a CPU's timer
-    thread and the serial and keyboard threads, run handoff_loop,
-    which does not return: they are the set that never exits.
-    Trusted: that the three pointers are set once, to such threads
+    that may be doing anything. Each CPU's timer thread and the
+    serial, keyboard and network threads run handoff_loop, which
+    never returns. We trust that each pointer is set once to a
+    thread pinned to the CPU that receives the interrupt
     (arch/x86_64/INVARIANTS.md, "The wakers").
   a creation's, here and onto another CPU (scheduler/sched.c,
     make_runnable, which calls make_runnable_here or makes a stub wake

@@ -55,7 +55,7 @@ theorem prog_ok : lineOK prog = true := by decide +kernel
 
 /-- The most steps the serial port's stub takes, from its first
 instruction to its return. -/
-def STUB_SERIAL_MAX : Nat := 20
+def STUB_SERIAL_MAX : Nat := 24
 
 theorem rank_zero : rank prog 0 = STUB_SERIAL_MAX := by decide +kernel
 

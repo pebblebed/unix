@@ -1153,7 +1153,7 @@ open Model Arch.Stub Arch.Masked in
 /-- masked_ends.lean, `exit_bounded`: `thread_exit`, from its mask to
 its switch, ends within EXIT_MAX (12) of its CPU's own steps; whole,
 since X12d: its push has no loop. `ends_bounded` is the same of the
-eight other ends around a pass, within ENDS_MAX (13). -/
+eight other ends around a pass, within ENDS_MAX (14). -/
 theorem masked_exit_bounded {n : Nat} {k : Fin n} {s s' : Sys n} {c : Nat}
     (hr : Run exitProg k s s' c) (h0 : (s.cpu k).pc = 0) (hc : EXIT_MAX ≤ c) :
     (s'.cpu k).pc = exitProg.length :=
@@ -1187,7 +1187,12 @@ def interruptLatency : Row where
     ``Arch.FpuDefer.sync_bounded, ``Arch.FpuDefer.self_bounded]
   «instance» := [
     "INTR_OFF_MAX n = max (ALONE_MAX n) (HEAD_MAX n + PASS_MAX n + TAIL_MAX). From each CPU's first unmask after boot, except panic and halt. Units combine model steps of the CPU and those it awaits with build-checked instruction charges.",
-    "Lean theorems chain_bounded, through_max_4 and burst_max_4 give the arithmetic for every shape and the four-CPU totals. The default kthread_burst dominates both builds at 660 + 64 * 2 161 = 138 964. The longest scheduler path costs 2 671 (runnable head) + 58 254 (pass) + 416 (syscall tail) = 61 341.",
+    "Lean theorems chain_bounded, through_max_4 and burst_max_4 " ++
+      "give the arithmetic for every shape and the four-CPU totals. " ++
+      "The default kthread_burst dominates both builds at 660 + 64 " ++
+      "* 2 161 = 138 964. The longest scheduler path costs 2 675 " ++
+      "(runnable head) + 58 254 (pass) + 416 (syscall tail) " ++
+      "= 61 345.",
     "Mechanically build-checked upper bounds (actual <= Lean). tools/intrcheck.py follows linked control flow through callees and reports slack. ENTRY_ASM_MAX 60 covers all vectors, SYSCALL_EDGE_MAX 32 covers four crossings, DISPATCH_MAX 16 and DISPATCH_FAULT_MAX 32 cover routing, USER_FAULT_MAX 28 covers both masked ends, UACCESS_FIX_MAX 64 covers the linked table and USER_RETURN_MAX 280 includes a masked signal round and all return helpers.",
     "Mechanically build-checked upper bounds (<=) for wrappers in concurrency/lockorder_cost.lean. RQ_ADM 384, LENT_ADM 416, CALLOUT_ADM 480, RECORD_MAX 80, NEWEST_DROP 128 and SERVE_MAX 56 price the lock operations. CHECK_MASK 560, RECORD_MASK 24 and DROP_MASK 384 give LOCKORDER_MAX 560 by maximum. Dispatch adds DISPATCH_IN 42 and DISPATCH_BACK 7. Return adds RETURN_WRAP 44. The Lean theorem compiled_covers_model compares these budgets to the source model.",
     "Mechanically build-checked upper bounds (<=) for the other links. SHORT_MAX 32 covers preempt_disable, thread_may_block and the sleeper. RESTORE_MAX 9 covers intr_set through return. ENQUEUE_HOME_MAX 68 includes qback and worse_picks. LEND_BRACKET_MAX 34 covers the lender's bracket. CALLOUT_ENTER_MAX 60 includes plain acquire. SET_BODY_MAX 84 covers nested set outside the wrappers. BURST_BRACKET_MAX 660 covers the surrounding masked loop. BURST_COUNT 64 bounds the C constant in callouts.",
@@ -1195,11 +1200,19 @@ def interruptLatency : Row where
     "Lean theorems lend_call, lock_wait_charged and callout_seg_eq bound the lender call, callout wait and segment. With the bracket the lender costs 2 689 at four CPUs. CALLOUT_SEG_MAX 4 = 2 384. SET_MASKED_OF adds SET_BODY_MAX, admission, the wait including record, and drop for sleep_ticks and the burst.",
     "The remaining model costs below are Lean theorems. No latency term relies on a dated hand count. The source correspondence and choice of loop limits remain trusted.",
     "the callout's sections: callout.lean's prog on any n CPUs and any schedule, the CPU's own steps from its ticket's service to past its unmask; CALLOUT_SET_MAX := 25, CALLOUT_CANCEL_MAX := 25, CALLOUT_RUN_MAX := 39 + 13 * CALLOUT_BATCH (a section of the pass, to its unmask; the function is called after it), CALLOUT_BATCH := 16; none has a term in the number of callouts since X12c (the lists doubly linked and in no order, the pass's walk in batches from a cursor); NCO = 4 callouts in the instance",
-    "the ends around a pass (masked_ends.lean): nine straight-line programs written from the trusted C's text, the pass a prim of one step, the CPU's own steps on any run; ENDS_MAX := 13, EXIT_MAX := 12 (thread_exit whole: no loop since X12d). These include IRQ_EXIT_MAX 6, MAKE_RUNNABLE_MAX 10, PREEMPT_ENABLE_MAX 13, SLEEP_TICKS_MAX 10 and THREAD_START_MAX 4. SPACE_SWITCH_MAX 9 is proved by switch_bounded",
+    "The nine straight-line programs in masked_ends.lean count " ++
+      "the pass as one step. ENDS_MAX := 14, EXIT_MAX := 12 " ++
+      "(thread_exit whole), IRQ_EXIT_MAX := 6, MAKE_RUNNABLE_MAX := " ++
+      "14 with pin binding, PREEMPT_ENABLE_MAX := 13, " ++
+      "SLEEP_TICKS_MAX := 10 and THREAD_START_MAX := 4. " ++
+      "SPACE_SWITCH_MAX 9 is proved by switch_bounded",
     "thread_exit's straight line: thread_life.lean's prog (pcs 44 to 58) and life2.lean's (190 to 202), any n CPUs, any schedule, the CPU's own steps; EXIT_PUSH_MAX := 15 and 13, the mark and six ghost assignments counted, which are no C",
     "cross-call: xcall2.lean's prog over n + n agents; the push window over any agents and any schedule, XCALL_PUSH_MAX := 4 of the agent's own model steps; the poll and the stub (n + n ≤ 4096) under the pace arrive IPI, XCALL_POLL_MAX n := POLL n - 4 = 3 + 16 (n - 1) and XCALL_STUB_MAX n := 7 + 16 (n - 1), counted in steps of the agents awaited (AwP i, AwS t: the level itself, or the issuer at pc 23 whose pending link it spins on); XCALL_MASKED_MAX n, the largest, is XCALL_STUB_MAX n",
     "fpu_sync and thread_self: fpu_defer.lean's prog over any n CPUs and any schedule; FPU_SYNC_MAX := 6 and THREAD_SELF_MAX := 1 of the CPU's own model steps",
-    "the stubs and the gate: the Stubs are bounded row's instances (STUB_MAX := 167) and entry.lean's kernel_path and user_path (64 fuel in the model, each callee charged separately in the chain)"]
+    "The stubs use STUB_MAX := 171 from the Stubs are bounded " ++
+      "row. The gate uses entry.lean's kernel_path and user_path " ++
+      "(64 fuel in the model, each callee charged separately in the " ++
+      "chain)"]
   trusted := [
     "no exception is left (X12d): thread_exit's push was a compare-and-swap in a loop whose losses chain_bounded took as a hypothesis, exit_losses; it is one exchange and the link's store now, the lifetime families re-proved over it (thread_life*.lean, life2*.lean, under x86-TSO too), and the hypothesis, its constant and chain_bounded_at, _free and _but_exit are deleted. Trusted of it, as of the other ends: that thread_life.c's text is the path masked_ends.lean writes (it is emitted from thread_life.lean, whose own program has the straight line as a theorem)",
     "that no masked stretch holds a kick or waits for a sleep-queue lock (the other exception until X12a (i), struck by the code's change and not by a theorem of the kick): a callout's function is called outside the callout lock and unmasked (callout_thm.lean, fn_due, of callout.lean's program), and the only other caller of sleepq_kick, the signal's sender, runs under proc_lock, unmasked (proc/proc.c; by reading, as is that no other masked code takes a sleep-queue lock)",
@@ -1291,17 +1304,23 @@ def interruptsAreThreads : Row where
   guarantee := "Interrupts are threads"
   status := .backedInPart
   theorems := [``Scheduler.WakeBatch.stub_never_drains, ``Time.Handoff.post_wakes_waiter,
+    ``Arch.Masked.bind_pin, ``Arch.Stub.wake_destination,
     ``Files.Unmasked.timer_stub_clean, ``Files.Unmasked.resched_stub_clean,
     ``Files.Unmasked.serial_stub_clean, ``Files.Unmasked.keyboard_stub_clean,
     ``Files.Unmasked.spurious_stub_clean, ``Files.Unmasked.net_stub_clean,
     ``Files.Unmasked.xcall_drain_clean, ``Files.Unmasked.space_leave_clean]
   «instance» := [
     "wake list: wakebatch.lean's prog over n + n agents under Allowed M, any n, any M",
+    "The creation and wake statements evaluated separately " ++
+      "with Run.evalS record and select the home CPU. The " ++
+      "wake keeps the caller's destination for an unset pin.",
     "handoff: handoff.lean's own machine, one interrupt thread pinned to one CPU with its stub, the stub's post an atomic step",
     "no lock and no file (files/unmasked.lean): the six stubs' handler statements (arch/x86_64/hal/*_stub.lean, devices/virtio/net_stub.lean), xcall.lean's drain and space_switch.lean's leaveOn, each by its call texts and primitive names (stub_line.lean's callTexts and prims), against two lists of words"]
   trusted := [
     "wakebatch_irq.lean, \"What is read, not proved\": that a stub does only the four things the root INVARIANTS.md lists",
-    "time/handoff.lean, Assumptions beyond the model: the thread is pinned and the stub is its CPU's; the stub wake's effect is thread_wake's",
+    "time/handoff.lean assumes the interrupt is routed to the " ++
+      "pinned CPU, the pin persists through handler sleeps and the " ++
+      "stub wake has thread_wake's effect",
     "arch/x86_64/INVARIANTS.md, hal/trap.c (a registered handler for a vector runs on the interrupted stack) and hal/entry.S",
     "files/unmasked.lean, \"What is not proved here\": that the stubs' C is the programs read (tools/stubcheck.py walks the linked kernel's call graph from every function handed to intr_register at each build and finds no adaptive lock's operation, no block and no function of an object under files/); that fileWords are the file layer's names"]
   notCovered := [
@@ -1498,7 +1517,13 @@ def stubsAreBounded : Row where
     ``Arch.Stub.Keyboard.keyboard_stub_bounded, ``Arch.Stub.Spurious.spurious_stub_bounded]
   «instance» := [
     "wake stub: wakebatch.lean's prog over n + n agents under Allowed M; STUB_WAKE_MAX := 14 of the stub's own model steps",
-    "the timer's, reschedule, serial, keyboard and spurious stubs (arch/x86_64/hal/*_stub.lean): each its handler's program, compiled at 0, on any n CPUs, under any run that leaves the stub's CPU's pc and locals between its own steps (Run); STUB_TICK_MAX := 167, STUB_RESCHED_MAX := 5, STUB_SERIAL_MAX := 20, STUB_KBD_MAX := 20, STUB_SPURIOUS_MAX := 0 of the CPU's own model steps; STUB_MAX := their largest with STUB_WAKE_MAX, the timer's",
+    "The programs in arch/x86_64/hal/*_stub.lean run from pc 0 on " ++
+      "any n CPUs. Run preserves the stub CPU's pc and locals " ++
+      "between its own steps. The bounds in those steps are " ++
+      "STUB_TICK_MAX := 171, STUB_RESCHED_MAX := 5, STUB_SERIAL_MAX " ++
+      ":= 24, STUB_KBD_MAX := 24, STUB_SPURIOUS_MAX := 0. STUB_MAX " ++
+      "is the largest of these and STUB_WAKE_MAX, attained by the " ++
+      "timer",
     "cross-call: xcall2.lean's prog over n + n agents (n + n ≤ 4096) under the pace arrive IPI; CALL IPI n := ISSUE n + (n - 1) * WAIT IPI n + FIN n, H := 16, counted in steps of the agents awaited (AwC i), several CPUs' levels",
     "cross-call stub, push window and poll, each alone (xcall2_masked.lean): XCALL_STUB_MAX n := 7 + 16 (n - 1) and XCALL_POLL_MAX n := POLL n - 4 in steps of the agents awaited (AwS t, AwP i) under arrive IPI; XCALL_PUSH_MAX := 4 of the pusher's own steps on any schedule; XCALL_MASKED_MAX n the largest of the three",
     "never masked (files/unmasked.lean, files/unmasked_lend.lean, concurrency/unmasked_rest.lean, concurrency/unmasked_lend.lean, model/FlagStmt.lean): every emitted adaptive-lock client, allocator, and syscall/dispatch, on both its abstract listing and its hand-off (`progLend`) listing where present, with statement-level `stmtFlagFree` closing `.call` texts; plus shootdown-only `unmasked_outside` for kva and space (via lmap.φ) and `MaskReach` windowed theorems for xcall2 (pcs 21..24, 34..48) and space_switch (pcs 28..36, 66..74) naming Alone.push, Alone.poll, and Alone.switch in INTR_OFF_MAX"]

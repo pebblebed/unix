@@ -155,7 +155,7 @@ head + a pass of the scheduler + the longest tail). At four CPUs
 the default boot's burst thread dominates with 138 964 steps
 (PEB-1128, 2026-12-15). It arms 64 callouts under one mask,
 660 + 64 * 2 161. The longest chain through the scheduler costs
-2 671 + 58 254 + 416 = 61 341 steps. The pass and waits are model
+2 675 + 58 254 + 416 = 61 345 steps. The pass and waits are model
 theorems with compiled charges. tools/intrcheck.py checks the
 linked paths through callees against upper bounds with compiler
 headroom. The charges include the lock-order wrappers
