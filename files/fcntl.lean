@@ -60,11 +60,11 @@ primitive answers.
   `setCl`, proved) and holds no reference after it.
 * `file_is_path(f)`: fdcall.lean's, `aopath` at the file (contract
   in fdcall_prims.h).
-* `file_status_flags(f)`: `aflags` at the file, the result (calls.c:
-  `f->flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH)`).
-* `file_set_status_flags(f, arg)`: the masked store of O_APPEND and
-  O_NONBLOCK (calls.c, an atomic release store, as the hand-written C
-  made it); the ghosts `sets` and `setf` count it and name its file.
+* `file_status_flags(f)`: `aflags` at the file. In calls.c the mask
+  is `O_ACCMODE | O_APPEND | O_NONBLOCK | O_NOATIME | O_PATH`.
+* `file_set_status_flags(f, arg)`: calls.c stores O_APPEND,
+  O_NONBLOCK and O_NOATIME with one atomic release store.
+  The ghosts `sets` and `setf` count it and name its file.
   The word it writes is the file's and no proof here reads it.
 
 ## What is proved

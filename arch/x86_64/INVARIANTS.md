@@ -3139,6 +3139,15 @@ establishes is taken as an axiom by everything that runs after it.
     Its done starts at zero and grows by dirent_pack's answer
     within n. Only a packed entry advances the cookie. Directory
     read returns EISDIR and SEEK_CUR uses seek_pos as in dir_ops.
+    Trusted for PEB-1247. O_PATH drops O_NOATIME in files/vfs.c.
+    F_SETFL in files/calls.c changes only O_APPEND, O_NONBLOCK
+    and O_NOATIME. A zero-byte directory read returns EISDIR.
+    Under the data lock a scalar zero-byte read passes NULL
+    and length zero to the vnode read. Neither tmpfs.c nor
+    files/initramfs.c touches the buffer or moves the offset.
+    Empty iovecs bypass this step. tmpfs reads and getdents
+    skip accessed for O_NOATIME. proc/exec.c passes false for
+    a direct image read.
     Trusted for PEB-1196 (files/tmpfs.c). At mount used is zero,
     room equals limit, the root alone is charged and bnone selects
     frame_total for a missing page limit. After publication the

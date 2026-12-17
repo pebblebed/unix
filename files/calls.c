@@ -139,8 +139,9 @@ void file_prepare_lock(struct file *f, uint64_t p, uint64_t n, bool wr)
     pos_lock(f);
 }
 
-/* op is read, write or getdents. The caller keeps the descriptor
- * pin. A positioned call enters and leaves with its lock held.
+/* op is read, write, getdents or a readv element (0 through 3).
+ * The caller keeps the descriptor pin. A positioned call enters
+ * and leaves with its lock held.
  * Explicit offsets use only the data lock. A failed prefault is
  * advisory, since EOF or a short transfer may precede the miss. */
 static uint64_t transfer(struct file *f, uint64_t p, uint64_t n, unsigned op,
@@ -162,8 +163,16 @@ static uint64_t transfer(struct file *f, uint64_t p, uint64_t n, unsigned op,
         }
         if (locked)
             t->copy_attempt = &a;
-        uint64_t r = op == 1 ? vfs_write_user(f, p, n) :
-                     op == 2 ? vfs_getdents_user(f, p, n) : vfs_read_user(f, p, n);
+        uint64_t r;
+        /* The chunk loop does nothing for zero bytes. A scalar
+         * read still enters the filesystem, unlike an empty iovec. */
+        if (!op && !n && f->v && S_ISDIR(f->v->mode))
+            r = ERR(EISDIR);
+        else if (!op && !n && f->v && S_ISREG(f->v->mode) && f->v->ops->read)
+            r = vfs_regfile_read(f, NULL, 0);
+        else
+            r = op == 1 ? vfs_write_user(f, p, n) :
+                op == 2 ? vfs_getdents_user(f, p, n) : vfs_read_user(f, p, n);
         t->copy_attempt = NULL;
         if (explicit) {
             t->exec->pio_on = 0;
@@ -1126,13 +1135,13 @@ struct fdtable *fd_table(void) { return files(); }
 
 uint64_t file_status_flags(struct file *f)
 {
-    return f->flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH);
+    return f->flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_NOATIME | O_PATH);
 }
 
 void file_set_status_flags(struct file *f, uint64_t arg)
 {
-    uint64_t keep = f->flags & ~(uint64_t)(O_APPEND | O_NONBLOCK);
-    __atomic_store_n(&f->flags, keep | (arg & (O_APPEND | O_NONBLOCK)), __ATOMIC_RELEASE);
+    const uint64_t mask = O_APPEND | O_NONBLOCK | O_NOATIME;
+    __atomic_store_n(&f->flags, (f->flags & ~mask) | (arg & mask), __ATOMIC_RELEASE);
 }
 
 /* --- access, getcwd, chdir, readlinkat ------------------------------ */

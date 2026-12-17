@@ -245,7 +245,7 @@ return the error they met (EFAULT, E2BIG) rather than a count, and the
 dispatcher returns it; the model sees zero or not. The scratch copies
 move a structure of a fixed size between user memory and the thread's
 scratch area, which the primitive beside them reads or fills. -/
-def readCall : String := "ret = sys_read(a0, p, n)"
+def readCall : String := "ret = sys_read(a0, p, n, false)"
 def writeCall : String := "ret = sys_write(a0, p, n)"
 def getdentsCall : String := "ret = sys_getdents64(a0, p, n)"
 def pathInCall : String := "left = vfs_path_in(p)"
@@ -450,7 +450,7 @@ def writev : Stmt :=
            (.ite (.lt recordMsgMax (.var "rec")) (.assign "ret" (.var "rec"))
               (.seq gather (.call recordDoneCall (.prim "record_done"))))))
      (.call vecErrCall (result "ret"))))
-def readv : Stmt := vec readCall
+def readv : Stmt := vec "ret = sys_read(a0, p, n, true)"
 
 /-- One of execve's two vectors: read up to EXEC_ARGV_MAX pointers from
 the vector (checked as a whole before the loop), stop at the NUL
@@ -4345,10 +4345,10 @@ def siteWritevBuf : Nat := 42     -- ret = sys_write(a0, p, n), one iovec's rang
 def siteGIovBase : Nat := 70      -- left = copy_in_word(v + 16 * j, &w), a record file's writev; its word is 68
 def siteGIovLen : Nat := 77       -- left = copy_in_word(v + 16 * j + 8, &w); its word is 75
 def siteGatherIn : Nat := 93      -- left = vfs_copy_in_chunk(p + i, k), one chunk of an iovec gathered
-def siteRead : Nat := 526         -- ret = sys_read(a0, p, n)
+def siteRead : Nat := 526         -- ret = sys_read(a0, p, n, false)
 def siteRIovBase : Nat := 539     -- left = copy_in_word(v + 16 * j, &w), readv's; its word is 465
 def siteRIovLen : Nat := 546      -- left = copy_in_word(v + 16 * j + 8, &w); its word is 472
-def siteReadvBuf : Nat := 554     -- ret = sys_read(a0, p, n), one iovec's range
+def siteReadvBuf : Nat := 554     -- ret = sys_read(a0, p, n, true), one iovec's range
 def sitePathOpen : Nat := 579     -- left = vfs_path_in(p), open's
 def sitePathOpenat : Nat := 590   -- left = vfs_path_in(p), openat's
 def siteFstatOut : Nat := 609     -- left = copy_out_scratch(q, STAT_LEN), fstat's
@@ -4407,7 +4407,7 @@ def sitePathUnlink : Nat := 1303 -- left = vfs_path_in(p), unlink's
 def sitePathUnlinkat : Nat := 1314 -- left = vfs_path_in(p), unlinkat's
 def siteSockpairOut : Nat := 1327  -- left = copy_out_scratch(q, 8), socketpair's
 def siteSendtoBuf : Nat := 1344  -- ret = sys_write(a0, p, n), sendto's
-def siteRecvfromBuf : Nat := 1356  -- ret = sys_read(a0, p, n), recvfrom's
+def siteRecvfromBuf : Nat := 1356  -- ret = sys_read(a0, p, n, false), recvfrom's
 def siteSendmsgIn : Nat := 1365  -- left = copy_in_scratch(p, MSGHDR_LEN), sendmsg's
 def siteSendmsgName : Nat := 1375  -- left = copy_in_scratch(p, n), sendmsg's msg_name
 def siteSendmsgCtl : Nat := 1395  -- left = sock_ctl_in(p + i, k), a chunk of sendmsg's control
@@ -4420,7 +4420,7 @@ def siteSGatherIn : Nat := 1492  -- left = vfs_copy_in_chunk(p + i, k), sendmsg'
 def siteRecvmsgIn : Nat := 1526  -- left = copy_in_scratch(p, MSGHDR_LEN), recvmsg's
 def siteMIovBase : Nat := 1540  -- left = copy_in_word(v + 16 * j, &w), recvmsg's
 def siteMIovLen : Nat := 1547  -- left = copy_in_word(v + 16 * j + 8, &w)
-def siteRecvmsgBuf : Nat := 1555  -- ret = sys_read(a0, p, n), one iovec of recvmsg's
+def siteRecvmsgBuf : Nat := 1555  -- ret = sys_read(a0, p, n, false), one iovec of recvmsg's
 def siteRecvmsgName : Nat := 1582  -- left = copy_out_scratch(p, n), recvmsg's msg_name
 def siteRecvmsgCtl : Nat := 1600  -- left = sock_ctl_out(p + i, k), a chunk of recvmsg's control
 def siteRecvmsgOut : Nat := 1620  -- left = copy_out_scratch(q, MSGHDR_LEN), recvmsg's msghdr
@@ -4463,7 +4463,7 @@ def sitePnameOut : Nat := 2019  -- left = copy_out_scratch(p, n), getpeername's 
 def sitePnameLenOut : Nat := 2025  -- left = copy_out_scratch(q, 4), getpeername's length
 def siteSendtoName : Nat := 2047  -- left = copy_in_scratch(p, n), sendto's address
 def siteSendtoNBuf : Nat := 2060  -- ret = sys_write(a0, p, n), sendto's with an address
-def siteRecvfromNBuf : Nat := 2073  -- ret = sys_read(a0, p, n), recvfrom's with an address
+def siteRecvfromNBuf : Nat := 2073  -- ret = sys_read(a0, p, n, false), recvfrom's with an address
 def siteRfromLenIn : Nat := 2081  -- left = copy_in_scratch(p, 4), recvfrom's address length
 def siteRfromName : Nat := 2092  -- left = copy_out_scratch(p, n), recvfrom's source
 def siteRfromLenOut : Nat := 2098  -- left = copy_out_scratch(q, 4), recvfrom's address length

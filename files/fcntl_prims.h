@@ -9,14 +9,13 @@
  * replacing it on a successful query. May sleep. The file reference
  * stays with the caller throughout.
  * file_status_flags(f): f->flags & (O_ACCMODE | O_APPEND | O_NONBLOCK
- *   | O_PATH), F_GETFL's answer. Reads a file the caller holds and
- *   touches no count.
- * file_set_status_flags(f, arg): stores f->flags with O_APPEND and
- *   O_NONBLOCK as arg has them and every other bit as it was, one
- *   atomic release store (F_SETFL). The FILE_* bits, FILE_STREAM
- *   among them (files/fdcall_prims.h's position lock reads it), and
- *   the access mode are kept. Writes a file the caller holds and
- *   touches no count.
+ *   | O_NOATIME | O_PATH), F_GETFL's answer. Reads a file the caller
+ *   holds and touches no count.
+ * file_set_status_flags(f, arg): sets O_APPEND, O_NONBLOCK and
+ *   O_NOATIME from arg in one atomic release store (F_SETFL).
+ *   It keeps every other bit, including the access mode and
+ *   FILE_STREAM (files/fdcall_prims.h's position lock reads it).
+ *   Writes a file the caller holds and touches no count.
  *
  * fd_table is files/fdtab_prims.h's. The rest of fcntl.c's calls are
  * emitted and proved: fd.h's fd_lookup, fd_install, fd_get_cloexec and

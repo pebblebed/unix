@@ -188,7 +188,7 @@ uint64_t vfs_regfile_read(struct file *f, void *buf, uint64_t n)
     if (v->ops->read == NULL)
         return ERR(EINVAL);
     uint64_t *pos = file_pos_word(f);
-    uint64_t got = v->ops->read(v, *pos, buf, n);
+    uint64_t got = v->ops->read(v, *pos, buf, n, (f->flags & O_NOATIME) != 0);
     if (IS_ERR(got))
         return got;
     if (got > n)
@@ -333,7 +333,7 @@ struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
     bool access = false;
     bool asks = false;                               /* a regular file whose filesystem has an open */
     if (flags & O_PATH) {
-        flags &= ~(FILE_READ | FILE_WRITE);
+        flags &= ~(FILE_READ | FILE_WRITE | O_NOATIME);
         ops = &path_ops;
     } else if (S_ISDIR(v->mode)) {
         if (writes) {

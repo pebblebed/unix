@@ -56,7 +56,10 @@ end Files.FdCall
 
 def main : IO Unit :=
   IO.print (Model.emit Files.FdCall.ctx Files.FdCall.header
-    [Files.FdCall.fnOf Files.FdCall.readI, Files.FdCall.fnOf Files.FdCall.writeI,
+    [{ Files.FdCall.fnOf Files.FdCall.readI with
+       params := "uint64_t fd, uint64_t p, uint64_t n, bool vector",
+       paramNames := ["fd", "p", "n", "vector"] },
+     Files.FdCall.fnOf Files.FdCall.writeI,
      Files.FdCall.fnOf Files.FdCall.getdentsI, Files.FdCall.lseekFn,
      Files.FdCall.fnOf2 Files.FdCall.fstatI "uint64_t fd" ["fd"],
      Files.FdCall.fnOf2 Files.FdCall.ioctlI "uint64_t fd, uint64_t req, uint64_t arg"

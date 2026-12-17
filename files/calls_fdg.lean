@@ -579,6 +579,7 @@ theorem calls_texts (acq rel : Stmt) :
     FdCall.fstatI, FdCall.ioctlI, FdCall.getCall, FdCall.putCall, FdCall.pathCall, FdCall.lockCall,
     FdCall.unlockCall, FdCall.readI, FdCall.writeI, FdCall.getdentsI, FdCall.lseekI]
 
+set_option maxRecDepth 4096 in
 /-- The same of sys_dup2, sys_dup3, sys_openat, sys_dup, sys_fcntl and
 sys_pipe2's three. -/
 theorem calls_texts2 (acq rel : Stmt) :

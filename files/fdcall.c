@@ -16,7 +16,7 @@
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
 
-uint64_t sys_read(uint64_t fd, uint64_t p, uint64_t n);
+uint64_t sys_read(uint64_t fd, uint64_t p, uint64_t n, bool vector);
 uint64_t sys_write(uint64_t fd, uint64_t p, uint64_t n);
 uint64_t sys_getdents64(uint64_t fd, uint64_t p, uint64_t n);
 uint64_t sys_lseek(uint64_t fd, uint64_t off, uint64_t whence);
@@ -24,7 +24,7 @@ uint64_t sys_fstat(uint64_t fd);
 uint64_t sys_ioctl(uint64_t fd, uint64_t req, uint64_t arg);
 uint64_t sys_fstatfs(uint64_t fd);
 
-uint64_t sys_read(uint64_t fd, uint64_t p, uint64_t n)
+uint64_t sys_read(uint64_t fd, uint64_t p, uint64_t n, bool vector)
 {
     struct file *f;
     uint64_t pa;
@@ -43,7 +43,7 @@ uint64_t sys_read(uint64_t fd, uint64_t p, uint64_t n)
                 r = ERR(EBADF);
             } else {
                 file_prepare_lock(f, p, n, false);
-                r = file_transfer(f, p, n, 0);
+                r = file_transfer(f, p, n, vector ? 3 : 0);
                 file_pos_unlock(f);
             }
         }

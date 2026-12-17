@@ -16,11 +16,13 @@
  *   lock (an adaptive lock, class file) when f is positioned, no
  *   FILE_STREAM; nothing for a stream. FILE_STREAM is set when the file
  *   is made (files/vfs.c) and every later store to f->flags keeps it
- *   (F_SETFL's file_set_status_flags, fcntl_prims.h, writes O_APPEND
- *   and O_NONBLOCK only), so the two agree. Neither touches a count.
+ *   (F_SETFL's file_set_status_flags, fcntl_prims.h, writes O_APPEND,
+ *   O_NOATIME and O_NONBLOCK only). Neither touches a count.
  * file_prepare_lock faults the buffer in before file_pos_lock
  *   for positioned files and pipes. The preparation is advisory.
  * file_transfer runs the emitted read, write or getdents loop.
+ *   A zero-length scalar read can call vnode read directly with
+ *   no buffer or return EISDIR. Empty readv elements skip both.
  *   On a retry it releases the position and data locks before
  *   faulting, then takes them again. The caller retains its pin.
  * file_is_path(f): (f->flags & O_PATH) != 0, the file was opened

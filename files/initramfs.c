@@ -137,8 +137,9 @@ static uint64_t ifs_lookup(struct vnode *dir, const char *name, uint64_t len, st
     return 0;
 }
 
-static uint64_t ifs_read(struct vnode *v, uint64_t off, void *buf, uint64_t n)
+static uint64_t ifs_read(struct vnode *v, uint64_t off, void *buf, uint64_t n, bool noatime)
 {
+    (void)noatime;
     struct inode *f = node_of(v);
     uint64_t k = span_len(v->size, off, n);          /* files/pack.c: at most n, and off + k within size */
     if (k != 0)
@@ -191,7 +192,7 @@ static uint64_t ifs_page_read(struct vnode *v, struct file *f, uint64_t off,
 {
     uint8_t *buf = frame_virt(dst);
     (void)f;
-    uint64_t n = ifs_read(v, off, buf, FRAME_SIZE);
+    uint64_t n = ifs_read(v, off, buf, FRAME_SIZE, false);
     memset(buf + n, 0, FRAME_SIZE - n);
     info->valid = n;
     return 0;

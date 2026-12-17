@@ -373,6 +373,7 @@ def test : Stmt :=
 /-- The joined program. -/
 def prog : List Instr := compile test 0
 
+set_option maxRecDepth 4096 in
 /-- The calls each statement's text makes are its module's
 (`VnCall.calls_eq`, `Resolve.calls_eq`): linking and renaming change
 no call's text, in the callers, in resolve or in start_dir. -/

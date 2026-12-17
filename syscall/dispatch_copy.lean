@@ -79,7 +79,7 @@ one byte at a time and stop at the NUL or at the site's bound, the word
 copies move eight or four bytes, the scratch copies exactly the
 length named; that is inspection of trusted C, as it was. That
 `rw.lean`'s `p` and `n` are the dispatcher's at the call (the text
-of `sys_read(a0, p, n)` and files/calls.c between them), and that
+of `sys_read(a0, p, n, false)` and files/calls.c between them), and that
 `pollscan.lean`'s `p` and `nfds` are the dispatcher's `p` and `a1`
 (the text of `sys_poll(p, a1, a2)` and `sys_ppoll(p, a1, ...)`,
 and files/calls.c's sys_poll, sys_ppoll and poll_core, which pass

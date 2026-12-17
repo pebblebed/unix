@@ -35,7 +35,7 @@ Linux's fdget_pos does:
     return r;
 
     instance         check                    errno         use
-    sys_read         file_readable(f)         ERR(EBADF)    file_transfer(f, p, n, 0)
+    sys_read         file_readable(f)         ERR(EBADF)    file_transfer(f, p, n, vector ? 3 : 0)
     sys_write        file_writable(f)         ERR(EBADF)    file_transfer(f, p, n, 1)
     sys_getdents64   file_has_readdir(f)      ERR(ENOTDIR)  file_transfer(f, p, n, 2)
     sys_lseek        file_has_lseek(f)        ERR(ESPIPE)   file_lseek(f, off, whence)
@@ -240,7 +240,7 @@ def shape (i : Inst) : Stmt :=
 
 def readI : Inst :=
   { name := "sys_read", check := "ok = file_readable(f)", errName := "ERR(EBADF)",
-    errVal := 2 ^ 64 - 9, use := "r = file_transfer(f, p, n, 0)" }
+    errVal := 2 ^ 64 - 9, use := "r = file_transfer(f, p, n, vector ? 3 : 0)" }
 def writeI : Inst :=
   { name := "sys_write", check := "ok = file_writable(f)", errName := "ERR(EBADF)",
     errVal := 2 ^ 64 - 9, use := "r = file_transfer(f, p, n, 1)" }
@@ -427,7 +427,7 @@ theorem lseek_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
 theorem calls_eq :
     callTexts (shape readI) = ["f = fd_file(fd)", "pa = file_is_path(f)",
       "ok = file_readable(f)", "file_prepare_lock(f, p, n, false)",
-      "r = file_transfer(f, p, n, 0)", "file_pos_unlock(f)", "file_put(f)"] ∧
+      "r = file_transfer(f, p, n, vector ? 3 : 0)", "file_pos_unlock(f)", "file_put(f)"] ∧
     callTexts (shape writeI) = ["f = fd_file(fd)", "pa = file_is_path(f)",
       "ok = file_writable(f)", "file_prepare_lock(f, p, n, true)",
       "r = file_transfer(f, p, n, 1)", "file_pos_unlock(f)", "file_put(f)"] ∧
