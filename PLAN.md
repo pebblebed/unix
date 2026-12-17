@@ -1351,7 +1351,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `8e08dbc7`; no
+under QEMU TCG, 4 CPUs, its gate clean at `72b0272a`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
@@ -1526,10 +1526,13 @@ Also landed: faccessat2 at `8e08dbc7` (PEB-1238, t_file), and an
 Alpine shell on a writable tmpfs root with networking on request
 (PEB-1239, test/alpine/shell.sh).
 
-**Open and serious (PEB-1240)**: a TCP receive can lose data.
-recv(1024) of 1024 bytes sent at once returns 256 and then end of
-file, with no error. Reproduced here on `75d60953`. It stops
-`apk update` from the public servers. The mend is in work.
+A TCP receive that lost data past 256 bytes is mended at
+`95607de0` (PEB-1240, t_udp). At `11abedca` a 512 MiB guest
+installs Python, jq and GCC from Alpine's public servers with apk,
+then compiles and runs a C program (PEB-1246, ALPINE_MEM,
+doc/alpine-bringup.md). A tmpfs keeps its mount's access-time
+flags at `72b0272a` (PEB-1237). Next: ioctl FIONBIO, without which
+Python's socket timeouts fail (PEB-1242).
 
 Milestone summary
 -----------------
