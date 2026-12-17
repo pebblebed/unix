@@ -259,5 +259,8 @@ int main(void)
     mounts();
     initial_root();
     puts("t: done");
+    /* Stay alive as init: Linux panics when init exits and drops
+     * what is still queued for the serial port. */
+    pause();
     return 0;
 }
