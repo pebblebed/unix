@@ -151,7 +151,7 @@ struct kdirent {
  *   and the making are one step against every other operation on
  *   the directory: two creates of one name make one file.
  * `mksock`: as mkdir, creating a socket node for AF_UNIX bind.
- * `mkfifo`: as mkdir, creating a named pipe. Only tmpfs supplies it.
+ * `mkfifo`: as mkdir, creating a named pipe.
  * `mkdir(dir, name, len, mode, &out)`: a new directory; ERR(EEXIST).
  * `unlink(dir, name, len)`: the name, of a node that is not a
  *   directory, out of dir: 0; ERR(ENOENT) when it is not there. The
@@ -330,6 +330,7 @@ struct vnode {
     int64_t writecount;             /* writers (+) or executable holds (-), files/wcount.h */
     uint64_t mounted;               /* not zero while a mount covers this vnode: written by
                                        exchange under the mount lock (files/mtabd.c) */
+    struct pipe *fifo;              /* fifo.c, under fifo_lock */
 };
 
 static inline uint64_t vnode_major(const struct vnode *v) { return (v->rdev >> 8) & 0xfff; }
@@ -348,8 +349,9 @@ void vnode_put(struct vnode *v);            /* one fewer; release at zero */
 /* The contract (files/INVARIANTS.md, "file_ops"): the core calls an
  * operation holding a reference to the file and, for a positioned
  * file, its position lock; the operation may block (a terminal, a
- * pipe) but holds no VFS lock while it does; it touches no user
- * memory; `read` fills at most n bytes of the kernel buffer and
+ * pipe) but holds no VFS lock while it does. User memory access
+ * goes through checked copies, including the FUSE clone fd.
+ * `read` fills at most n bytes of the kernel buffer and
  * returns the count, 0 at the end; `write` takes at most n and
  * returns the count accepted; `readdir` packs whole linux_dirent64
  * records into the buffer from the file's position and returns the

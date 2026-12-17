@@ -269,7 +269,7 @@ struct init_out {
     uint32_t flags2, unused[7];
 };
 enum { LOOKUP = 1, FORGET = 2, GETATTR = 3, OPEN = 14, READ = 15, WRITE = 16,
-       FLUSH = 25, INIT = 26, OPENDIR = 27, READDIR = 28 };
+       RELEASE = 18, FLUSH = 25, INIT = 26, OPENDIR = 27, READDIR = 28 };
 
 static _Alignas(8) char request[16384];
 
@@ -308,6 +308,11 @@ static void serve(int dev, unsigned target, int report)
                       (target == READDIR && h->opcode == OPENDIR) ||
                       ((target == READ || target == WRITE) && h->opcode == FLUSH)))
             armed = 1;
+        /* Last SYS_exit must finish both close requests unaided.
+         * A dying sender can withdraw RELEASE and queue it again
+         * without a reply. Answering either can give ENOENT. */
+        if (target == FLUSH && h->opcode == RELEASE)
+            continue;
         if (h->opcode == target) {
             CHECK(write(report, "!", 1) == 1);
             continue;                   /* never answer this request */

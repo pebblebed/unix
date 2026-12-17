@@ -13,9 +13,12 @@
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
+#include <sys/statfs.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
-#include <time.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include "frame_words.h"
 #include <unistd.h>
 
 /* Linux's include/uapi/linux/fuse.h, the part used. */
@@ -38,10 +41,11 @@ struct init_out {
 };
 struct forget_in { uint64_t nlookup; };
 enum { LOOKUP = 1, FORGET, GETATTR, READLINK = 5, SYMLINK, MKNOD = 8, MKDIR, UNLINK, RMDIR,
-       RENAME, LINK, OPEN, READ, RELEASE = 18, INIT = 26, OPENDIR, READDIR, RELEASEDIR, CREATE = 35,
+       RENAME, LINK, OPEN, READ, STATFS = 17, RELEASE = 18, INIT = 26, OPENDIR, READDIR, RELEASEDIR, CREATE = 35,
        DESTROY = 38, RENAME2 = 45 };
 struct rename_in { uint64_t newdir; uint32_t flags, padding; };
 
+#define CLONE_DEV 0x8004e500U
 #define M "/mnt/a"
 #define MAX 64
 static struct node {
@@ -101,7 +105,7 @@ static void entry(struct in_header *h, uint64_t id, const char *fault)
     if (!strcmp(fault, "zero"))
         e.nodeid = 0;
     if (!strcmp(fault, "wrong"))
-        e.attr.mode = S_IFIFO | 0600;
+        e.attr.mode = (S_ISFIFO(e.attr.mode) ? S_IFREG : S_IFIFO) | 0600;
     if (!strcmp(fault, "size"))
         e.attr.size = UINT64_MAX;
     if (n == sizeof e && e.nodeid)
@@ -122,6 +126,8 @@ static void make_name(struct in_header *h, char *arg)
         mode = S_IFLNK | 0777;
     } else {
         memcpy(&mode, arg, sizeof mode);
+        if (ours && h->opcode == MKNOD && memcmp(arg + 4, (char[12]){ 0 }, 12))
+            _exit(13);              /* rdev, umask and padding */
         if (h->opcode == MKDIR)
             mode |= S_IFDIR;
         arg += h->opcode == MKDIR ? 8 : 16;
@@ -292,6 +298,8 @@ static void serve(void)
             answer(h, 0, v->target, strlen(v->target));
             break;
         case OPEN: case OPENDIR: {
+            if (S_ISFIFO(v->attr.mode) || S_ISSOCK(v->attr.mode))
+                _exit(12);
             struct open_out o = { .fh = h->nodeid };
             answer(h, 0, &o, sizeof o);
             break;
@@ -345,8 +353,14 @@ static void start(unsigned long flags)
         printf("t: setup failed %d\nt: done\n", errno);
         exit(1);
     }
-    if (!child)
+    if (!child) {
+        int worker = open("/dev/fuse", O_RDWR);
+        if (worker < 0 || ioctl(worker, CLONE_DEV, &dev))
+            _exit(14);
+        close(dev);
+        dev = worker;
         serve();
+    }
     close(dev);
 }
 
@@ -540,27 +554,170 @@ static void malformed(void)
     refused("rmdir body", rmdir(M "/bodydir"));
 }
 
-#define MEM_GETFRAMES 0x89f8            /* files/mem.h: this kernel's count of free frames */
-static int frames_fd = -1;
+static int frames_fd;
 
-/* Like t_frames, count the boot exercise's transient test frames
- * as free. Wait for two successive measurements to agree. */
-static long free_frames(void)
+static void require(int ok, const char *what)
 {
-    long prev = -1;
-    for (int i = 0; i < 100; i++) {
-        unsigned long counts[19];
-        if (ioctl(frames_fd, MEM_GETFRAMES, counts) < 0) {
-            printf("t: frame count unavailable\n");
-            return -1;
-        }
-        long now = (long)(counts[0] + counts[3]);
-        if (prev == now)
-            return now;
-        prev = now;
-        nanosleep(&(struct timespec){ 0, 20000000L }, NULL);
+    if (!ok) {
+        printf("t: %s failed %d\nt: done\n", what, errno);
+        exit(1);
     }
-    return prev;
+}
+
+static void join_ok(pid_t pid)
+{
+    int status;
+    require(waitpid(pid, &status, 0) == pid && status == 0, "worker");
+}
+
+static void request(int fd, unsigned opcode, struct in_header *h)
+{
+    char buf[16384];
+    ssize_t n = read(fd, buf, sizeof buf);
+    require(n >= (ssize_t)sizeof *h, "device read");
+    memcpy(h, buf, sizeof *h);
+    require(h->opcode == opcode, "opcode");
+}
+
+/* Hold two different clients' requests at once. Each worker writes
+ * its own reply. No client keeps a device open at the final close. */
+static void clones(void)
+{
+    int a = open("/dev/fuse", O_RDWR), b = open("/dev/fuse", O_RDWR);
+    int path = open("/dev/fuse", O_PATH), bad = -1;
+    require(a >= 0 && b >= 0 && path >= 0, "devices");
+    RESULT("clone pointer", ioctl(b, CLONE_DEV, (void *)1));
+    RESULT("clone invalid", ioctl(b, CLONE_DEV, &bad));
+    RESULT("clone path", ioctl(b, CLONE_DEV, &path));
+    RESULT("clone other", ioctl(b, CLONE_DEV, &frames_fd));
+    RESULT("clone unmounted", ioctl(b, CLONE_DEV, &a));
+    close(path);
+
+    char opts[96];
+    snprintf(opts, sizeof opts, "fd=%d,rootmode=40755,user_id=0,group_id=0", a);
+    require(!mount("dir", M, "fuse", MS_NOSUID | MS_NODEV, opts), "clone mount");
+    require(!ioctl(b, CLONE_DEV, &a), "clone");
+    RESULT("clone mounted", ioctl(a, CLONE_DEV, &b));
+    RESULT("clone twice", ioctl(b, CLONE_DEV, &a));
+    int c = open("/dev/fuse", O_RDWR);
+    require(c >= 0 && !ioctl(c, CLONE_DEV, &b), "clone of clone");
+    close(a);
+    struct in_header h, k;
+    request(b, INIT, &h);
+    struct init_out o = { .major = 7, .minor = 31, .max_write = 4096, .time_gran = 1 };
+    dev = b;
+    answer(&h, 0, &o, sizeof o);
+
+    pid_t clients[2];
+    for (int i = 0; i < 2; i++) {
+        clients[i] = fork();
+        require(clients[i] >= 0, "statfs fork");
+        if (!clients[i]) {
+            close(b);
+            close(c);
+            struct statfs st;
+            _exit(statfs(M, &st) == -1 && errno == ENOENT ? 0 : 1);
+        }
+    }
+    request(b, STATFS, &h);
+    request(c, STATFS, &k);
+    require(h.unique != k.unique, "unique");
+    dev = c;
+    answer(&k, ENOENT, NULL, 0);
+    close(c);
+    dev = b;
+    answer(&h, ENOENT, NULL, 0);
+    join_ok(clients[0]);
+    join_ok(clients[1]);
+    close(b);
+    struct stat st;
+    RESULT("clone last close", stat(M "/gone", &st));
+    require(!umount2(M, 0), "clone unmount");
+}
+
+static void sockets(int type)
+{
+    int server = socket(AF_UNIX, type, 0), client = socket(AF_UNIX, type, 0);
+    struct sockaddr_un addr = { .sun_family = AF_UNIX, .sun_path = M "/sock" };
+    struct sockaddr *sa = (void *)&addr;
+    require(!bind(server, sa, sizeof addr), "bind");
+    struct stat st;
+    require(!lstat(addr.sun_path, &st) && S_ISSOCK(st.st_mode) && (st.st_mode & 0777) == 0750, "socket mode");
+    require(open(addr.sun_path, O_RDONLY) == -1 && errno == ENXIO, "socket open");
+    int fd = open(addr.sun_path, O_PATH);
+    require(fd >= 0 && !fstat(fd, &st) && S_ISSOCK(st.st_mode), "socket path");
+    close(fd);
+    require(!rename(addr.sun_path, M "/bound"), "socket rename");
+    strcpy(addr.sun_path, M "/bound");
+    int peer = server;
+    if (type == SOCK_STREAM) {
+        require(!listen(server, 1) && !connect(client, sa, sizeof addr), "connect");
+        peer = accept(server, NULL, NULL);
+        require(peer >= 0 && send(client, "s", 1, 0) == 1, "stream");
+    } else {
+        require(sendto(client, "s", 1, 0, sa, sizeof addr) == 1, "datagram");
+    }
+    require(!unlink(addr.sun_path), "socket unlink");
+    char ch;
+    require(recvfrom(peer, &ch, 1, 0, NULL, NULL) == 1 && ch == 's', "receive");
+    if (peer != server)
+        close(peer);
+    close(client);
+    close(server);
+}
+
+static void special(void)
+{
+    start(0);
+    struct stat st;
+    require(mkfifo(M "/bad-wrong", 0600) == -1 && errno == EIO, "fifo reply type");
+    require(!mkfifo(M "/pipe", 0666), "mkfifo");
+    require(!stat(M "/pipe", &st) && S_ISFIFO(st.st_mode) && (st.st_mode & 0777) == 0640, "fifo mode");
+    require(mkfifo(M "/pipe", 0600) == -1 && errno == EEXIST, "fifo exists");
+    require(open(M "/pipe", O_WRONLY | O_NONBLOCK) == -1 && errno == ENXIO, "fifo no reader");
+    int rd = open(M "/pipe", O_RDONLY | O_NONBLOCK);
+    char ch;
+    require(rd >= 0 && !read(rd, &ch, 1), "fifo eof");
+    require(!rename(M "/pipe", M "/moved"), "fifo rename");
+    int wr = open(M "/moved", O_WRONLY | O_NONBLOCK);
+    require(wr >= 0 && read(rd, &ch, 1) == -1 && errno == EAGAIN, "fifo empty");
+    close(wr);
+    close(rd);
+    pid_t writer = fork();
+    require(writer >= 0, "fifo fork");
+    if (!writer) {
+        int fd = open(M "/moved", O_WRONLY);
+        _exit(fd >= 0 && write(fd, "p", 1) == 1 ? 0 : 1);
+    }
+    rd = open(M "/moved", O_RDONLY);
+    require(rd >= 0 && !unlink(M "/moved") && read(rd, &ch, 1) == 1 && ch == 'p', "fifo transfer");
+    close(rd);
+    join_ok(writer);
+    sockets(SOCK_STREAM);
+    sockets(SOCK_DGRAM);
+    stop();
+}
+
+static int frames_ok(void)
+{
+    unsigned long before[FRAME_WORDS], after[FRAME_WORDS];
+    if (!ours)
+        return 1;
+    for (int i = 0; i < FRAME_TRIES; i++) {
+        if (frame_words_quiet(frames_fd, before))
+            return 0;
+        special();
+        start(0);
+        for (int j = 0; j < 10; j++)
+            malformed();
+        stop();
+        if (frame_words_quiet(frames_fd, after))
+            return 0;
+        if (!units_born(before, after))
+            return frames_loose(after) == frames_loose(before);
+        usleep(500000);
+    }
+    return 0;
 }
 
 int main(void)
@@ -573,26 +730,12 @@ int main(void)
     changes();
     start(0);
     malformed();
-    /* Keep the same daemon for both batches. Forking a new one
-     * per round can grow the kernel thread and stack caches. */
-    long before = 0, after = 0;
-    if (ours) {
-        /* Let the boot exercise run a full batch with this
-         * daemon live before measuring. Its 300 ms cycle can
-         * grow the thread and stack caches (see t_storm). */
-        nanosleep(&(struct timespec){ 0, 700000000L }, NULL);
-        repeat = 1;
-        for (int i = 0; i < 10; i++)
-            malformed();
-        before = free_frames();
-        for (int i = 0; i < 10; i++)
-            malformed();
-        after = free_frames();
-        printf("d: free frames after ten rounds %ld, after twenty %ld\n", before, after);
-    }
     stop();
-    /* Allow the same four cache frames as t_fusebad. */
-    printf("t: frames %s\n", after + 4 >= before ? "ok" : "fewer");
+    clones();
+    special();
+    printf("t: fifo and unix sockets ok\n");
+    repeat = 1;
+    printf("t: frames %s\n", frames_ok() ? "ok" : "fewer");
     printf("t: done\n");
     fflush(stdout);
     pause();

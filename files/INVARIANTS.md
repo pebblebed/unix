@@ -487,9 +487,10 @@ lock. A fault leaves the flags alone. Zero clears O_NONBLOCK and
 any other value sets it, one atomic update of the shared open file
 that preserves every other bit. Other requests go to the file's
 ioctl over the scratch area or return ENOTTY when it has none.
-Relies on fdcall_prims.h's contracts for the three new primitives
-and file_is_path (none touches a count); the link to fdg.lean is the
-same theorem, of all six.
+FUSE clone takes and drops its own source file reference within
+the operation, even when the two descriptors name one file.
+The fdcall_prims.h operations preserve the caller's reference.
+The link to fdg.lean is the same theorem for all six.
 
 The calls joined to the table (files/calls_fdg.lean, calls_fdg_tab.lean,
 calls_fdg_sim.lean, calls_fdg_ci.lean; proof only), over the growing
@@ -1692,9 +1693,9 @@ the calling thread's offset. Normal reads and seeks share the
 open file's position under pos_lock.
 
 
-Named pipes (fifo.c, trusted). The tmpfs directory entry owns
-storage as for other files. Each open, even one waiting for a peer,
-holds the vnode and contributes one reader or writer or both.
+Named pipes (fifo.c, trusted). A tmpfs or FUSE vnode holds the
+pipe pointer. Each open, even one waiting for a peer, holds the
+vnode and contributes one reader or writer or both.
 fifo_lock serializes attachment and final detachment. The pipe lock
 protects counts and opening generations. An opener waits on the
 ordinary pipe sequence until a partner has opened, even if it has
@@ -3209,6 +3210,10 @@ Implementations:
     create uses MKNOD for a regular file, with OPEN later by the
     file layer. Without O_EXCL it tries lookup first and again once
     if MKNOD answers EEXIST. The daemon arbitrates competing creates.
+    mksock and mkfifo send MKNOD with S_IFSOCK and S_IFIFO.
+    The binding or open pipe end pins the vnode by node id across
+    rename and unlink. This excludes eviction and normal unmount
+    until release. Neither kind needs a daemon OPEN or RELEASE.
     MKNOD and MKDIR take modes masked by the VFS. SYMLINK sends the
     name and target with both NULs within FUSE_ARG_MAX. LINK sends
     the old node id and returns the temporary vnode reference by put.
@@ -3262,7 +3267,8 @@ file_ops
 The contract. The core calls an operation holding a reference to the
 file and, for a positioned file, its position lock; the operation
 may block (a terminal, a pipe) and holds no lock of this layer while
-it does; it touches no user memory. `open(f)` runs after the object
+it does. FUSE clone copies its fd from user memory through
+copy_in_scratch. `open(f)` runs after the object
 is made with the vnode's reference taken and stored (by position in
 file_open_vnode's emitted text; a refusal puts the file, whose
 teardown drops that reference) and may refuse, or replace
@@ -3896,10 +3902,17 @@ Implementations:
     and fuse_step.lean; fuse_glue.c, trusted: the connection's
     making and free, the table, a request's bytes, a reply's header;
     fuse.h is what the mount and the vnode operations will call;
-    doc/fuse-survey.md; PLAN.md, u1c). Each open makes a connection,
-    not mounted: the kernel's side of a FUSE daemon's descriptor,
-    with no filesystem attached to it here (a request is an opcode,
-    a node id and bytes). A connection is FUSE_REQ_MAX (64) slots, a
+    doc/fuse-survey.md, PLAN.md, u1c). An open starts unbound.
+    Mount and FUSE_DEV_IOC_CLONE each try one compare-and-swap
+    from NULL to a connection in file.priv. Mount creates it.
+    Clone holds the source file while taking one connection
+    reference and counting one more device. On failure it gives
+    both back before dropping the source. A file reference thus
+    pins the published connection for read, write, poll and ioctl.
+    Duplicated descriptors share one device count. Only release
+    of the last device aborts on close. Mount references defer
+    freeing the connection. Binding adds no lock or wait.
+    A connection is FUSE_REQ_MAX (64) slots, a
     slot one word and the request's fields: the word is 0 or `ticket
     * FUSE_UNIQ_STEP + phase + slot`, moved only by a
     compare-and-swap from the value its mover saw or an exchange by
@@ -3946,7 +3959,7 @@ Implementations:
     request that expects none or that its sender took back, any
     reply after the abort); a body with an error, or longer than
     the sender's buffer, is EINVAL to the writer and EIO to the
-    sender. The last close of the descriptor aborts the connection
+    sender. The last device release aborts the connection
     (fuse_abort, also the unmount's to call): the abort word goes
     to 1 for good, the readers are woken, and every slot queued or
     with the daemon is moved to "aborted" and its sender woken, the

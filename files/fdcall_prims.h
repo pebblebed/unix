@@ -44,7 +44,9 @@
  * file_ioctl(f, req, arg): FIONBIO reads a user int at arg and sets
  *   or clears O_NONBLOCK, leaving flags alone on EFAULT. Otherwise
  *   f->ops->ioctl(f, req, arg, scratch) when f
- *   has an ioctl, else ERR(ENOTTY); touches no count.
+ *   has an ioctl, else ERR(ENOTTY). FUSE clone takes and puts
+ *   its own source file reference within the call. No operation
+ *   consumes the caller's file reference.
  *
  * The other uses are rw_prims.h's vfs_read_user, vfs_write_user and
  * vfs_getdents_user (emitted), which touch no count; the put is

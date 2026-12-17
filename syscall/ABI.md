@@ -294,7 +294,7 @@ bodies):
                        directory below it. Also supports moving the
                        initial image. Stacking on the mount root
                        itself is unsupported. See user/t_chroot.c.
-    mknod        133   S_IFIFO on tmpfs, mode masked by umask
+    mknod        133   S_IFIFO on tmpfs or FUSE, masked by umask
     mknodat      259   likewise relative to dirfd. Other types EINVAL.
     readlink      89   as readlinkat with AT_FDCWD
     getdents64   217   linux_dirent64 records, "." and ".." first,
@@ -1235,7 +1235,11 @@ bodies):
                        (user/t_fusedir.c): O_CREAT of a missing file
                        sends MKNOD with S_IFREG, then OPEN (retrying
                        LOOKUP once on EEXIST without O_EXCL); MKNOD
-                       and MKDIR get the masked mode and zero umask;
+                       and MKDIR get the masked mode and zero umask.
+                       MKNOD also makes sockets and named pipes.
+                       Neither sends OPEN. FIFO ends share a kernel
+                       pipe. Socket opens require O_PATH or fail
+                       with ENXIO.
                        LINK names the old node in the new directory;
                        SYMLINK sends the name then target, both NUL
                        terminated (ENAMETOOLONG beyond FUSE_ARG_MAX);
@@ -1791,8 +1795,8 @@ bodies):
                        unchanged for an already named socket.
                        An initial NUL selects an abstract name.
                        All bytes count, separately by type.
-                       Otherwise bind creates a tmpfs S_IFSOCK
-                       node with mode 0777 masked by umask.
+                       Otherwise bind creates an S_IFSOCK node
+                       on tmpfs or FUSE, mode 0777 masked by umask.
                        Existing names give EADDRINUSE, missing
                        parents ENOENT, a non-directory ENOTDIR
                        and a read-only mount EROFS. Directory
@@ -1997,8 +2001,8 @@ above; on this kernel as on Linux every read and write of an
 unmounted descriptor is EPERM and its poll POLLERR; once mounted the
 first request is INIT, and the rest are the mount's operations
 (mount, above; PLAN.md, u1e); what follows is the descriptor's
-queue, proved and exercised by the boot test). Each open is a new
-connection; fstat S_IFCHR. read and readv take one whole request (a
+queue, proved and exercised by the boot test). Each open starts
+unbound. fstat reports S_IFCHR. read and readv take a whole request (a
 40-byte fuse_in_header and its argument): EINVAL when the call's
 buffers together are under 8192 bytes (FUSE_MIN_READ_BUFFER), EAGAIN
 on an O_NONBLOCK file with none queued, else a sleep (EINTR or a
@@ -2016,9 +2020,14 @@ larger than requested ends the request with EIO. A request is at
 most FUSE_REQUEST_MAX, 2088 bytes, so the minimum daemon read
 buffer of 8192 bytes still holds every request.
 poll: POLLOUT, and POLLIN with a request queued; POLLERR alone
-before the mount and after the abort. lseek ESPIPE. Only FIONBIO
-is supported. FUSE_DEV_IOC_CLONE gives ENOTTY. The last close aborts the
-connection. Differences from Linux 6.12, each deliberate
+before the mount and after the abort. lseek ESPIPE. Alongside
+FIONBIO, ioctl(new, FUSE_DEV_IOC_CLONE, &old) binds a fresh open
+to the connection of old. A bad uint32_t pointer gives EFAULT.
+An invalid fd, O_PATH file, other device or unbound source gives
+EINVAL, as does a bound destination. Workers share the queue and
+can answer by unique id on any bound file of that connection.
+Closing the last such file aborts the connection.
+Differences from Linux 6.12, each deliberate
 (doc/fuse-survey.md's recommendations): requests are read in the
 connection's slot order, not first in, first out; a waiter on a
 request the daemon has read is killable (Linux's is not), its

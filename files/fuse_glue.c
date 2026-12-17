@@ -38,6 +38,7 @@
 #include <stdint.h>
 #include "files/vfs.h"
 #include "files/fuse.h"
+#include "files/fdcall_prims.h"
 #include "files/fuse_prims.h"
 #include "files/pipe_prims.h"
 #include "arch/x86_64/boot/layout.h"
@@ -324,9 +325,24 @@ uint64_t fuse_dev_read(struct fuse_conn *c, uint64_t nb, void *buf, uint64_t n)
     return m;                                       /* 0 once the request is out: the call ends */
 }
 
+/* A file starts unbound. Mount and CLONE compete for one publication.
+ * The winner owns one device count and reference until release, so
+ * any caller holding the file may use this pointer across a wait. */
+static struct fuse_conn *bound(struct file *f)
+{
+    return __atomic_load_n(&f->priv, __ATOMIC_ACQUIRE);
+}
+
+static bool publish(struct file *f, struct fuse_conn *c)
+{
+    void *empty = NULL;
+    return __atomic_compare_exchange_n(&f->priv, &empty, c, false, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
+}
+
 static uint64_t read_op(struct file *f, void *buf, uint64_t n)
 {
-    return fuse_dev_read(f->priv, f->flags & O_NONBLOCK, buf, n);
+    struct fuse_conn *c = bound(f);
+    return c == NULL ? ERR(EPERM) : fuse_dev_read(c, f->flags & O_NONBLOCK, buf, n);
 }
 
 /* A piece of write(2) (at most PIPE_BUF), or a writev gathered into
@@ -335,7 +351,8 @@ static uint64_t write_op(struct file *f, const void *buf, uint64_t n)
 {
     _Static_assert(PIPE_BUF <= RECORD_PART && RECORD_SCRATCH <= RECORD_PART, "one part");
     struct record_msg m = { .n = n, .part = { buf } };
-    return dev_write(f->priv, &m);
+    struct fuse_conn *c = bound(f);
+    return c == NULL ? ERR(EPERM) : dev_write(c, &m);
 }
 
 /* A write or writev gathered into frames, up to FUSE_REPLY_MAX. */
@@ -343,7 +360,9 @@ static uint64_t write_msg_op(struct file *f, const struct record_msg *m)
 {
     /* The boot ioctl exercises a one-page device limit. Reject a
      * larger record before claiming the request so it can be retried. */
-    struct fuse_conn *c = f->priv;
+    struct fuse_conn *c = bound(f);
+    if (c == NULL)
+        return ERR(EPERM);
     if (m->n > sizeof(struct fuse_out_header) + FRAME_SIZE &&
         __atomic_load_n(&c->test_page, __ATOMIC_ACQUIRE))
         return ERR(EINVAL);
@@ -352,7 +371,8 @@ static uint64_t write_msg_op(struct file *f, const struct record_msg *m)
 
 static uint64_t poll_op(struct file *f)
 {
-    return fuse_poll(f->priv);
+    struct fuse_conn *c = bound(f);
+    return c == NULL ? POLLERR : fuse_poll(c);
 }
 
 /* The event generation (file_ops' gen): the readers' wait word,
@@ -360,7 +380,8 @@ static uint64_t poll_op(struct file *f)
  * at the abort. */
 static uint64_t gen_op(struct file *f)
 {
-    return __atomic_load_n(&((struct fuse_conn *)f->priv)->rseq, __ATOMIC_ACQUIRE);
+    struct fuse_conn *c = bound(f);
+    return c == NULL ? 0 : __atomic_load_n(&c->rseq, __ATOMIC_ACQUIRE);
 }
 
 static uint64_t lseek_op(struct file *f, uint64_t off, uint64_t whence)
@@ -372,14 +393,43 @@ static uint64_t lseek_op(struct file *f, uint64_t off, uint64_t whence)
 static void test_sender(void *arg);
 static void test_sender_io(void *arg);
 
-/* FUSE_DEV_IOC_CLONE and every other request: ENOTTY. The boot test's
- * own request is taken only under "fusetest". */
+static const struct file_ops fuse_ops;
+
+static uint64_t clone_device(struct file *f, uint64_t arg, void *buf)
+{
+    uint32_t fd;
+    if (arg > USER_TOP - sizeof fd || copy_in_scratch(arg, sizeof fd) != 0)
+        return ERR(EFAULT);
+    memcpy(&fd, buf, sizeof fd);
+    struct file *src = fd_file(fd);
+    if (src == NULL)
+        return ERR(EINVAL);
+    struct fuse_conn *c = src->ops == &fuse_ops ? bound(src) : NULL;
+    uint64_t r = ERR(EINVAL);
+    if (c != NULL) {
+        /* src pins a device until after publication or rollback. */
+        fuse_conn_get(c);
+        __atomic_fetch_add(&c->devices, 1, __ATOMIC_ACQ_REL);
+        if (publish(f, c))
+            r = 0;
+        else {
+            __atomic_fetch_sub(&c->devices, 1, __ATOMIC_ACQ_REL);
+            fuse_conn_put(c);
+        }
+    }
+    file_put(src);
+    return r;
+}
+
 static uint64_t ioctl_op(struct file *f, uint64_t req, uint64_t arg, void *buf)
 {
-    struct fuse_conn *c = f->priv;
-    (void)buf;
+    if ((uint32_t)req == FUSE_DEV_IOC_CLONE)
+        return clone_device(f, arg, buf);
     if (!fuse_test_enabled || req != FUSE_DEV_IOC_SELFTEST)
         return ERR(ENOTTY);
+    struct fuse_conn *c = bound(f);
+    if (c == NULL)
+        return ERR(EPERM);
     if (arg == 2 || arg == 3) {
         fuse_conn_get(c);
         if (thread_create_try("fusereq", arg == 2 ? test_sender : test_sender_io, c, 1) == THREAD_NONE) {
@@ -391,12 +441,13 @@ static uint64_t ioctl_op(struct file *f, uint64_t req, uint64_t arg, void *buf)
     return ERR(EINVAL);
 }
 
-/* The last reference to the open file, the daemon's last close: the
- * connection ends, and the file's reference to it goes. */
 static void release_op(struct file *f)
 {
-    struct fuse_conn *c = f->priv;
-    fuse_abort(c);
+    struct fuse_conn *c = bound(f);
+    if (c == NULL)
+        return;
+    if (__atomic_fetch_sub(&c->devices, 1, __ATOMIC_ACQ_REL) == 1)
+        fuse_abort(c);
     fuse_conn_put(c);
 }
 
@@ -407,14 +458,10 @@ static const struct file_ops fuse_ops = {
     .gather_write = true, .write_msg = write_msg_op,
 };
 
-/* Each open makes a connection, not yet mounted. A refused open keeps
- * the major's table, whose release is none. */
+/* Defer allocation until mount. A clone needs no private slots. */
 uint64_t fusedev_open(struct file *f)
 {
-    struct fuse_conn *c = conn_new();
-    if (c == NULL)
-        return ERR(ENOMEM);
-    f->priv = c;
+    f->priv = NULL;
     f->flags |= FILE_RECORD;
     f->ops = &fuse_ops;
     return 0;
@@ -425,9 +472,27 @@ uint64_t fusedev_open(struct file *f)
 struct fuse_conn *fuse_conn_new(void) { return conn_new(); }
 uint64_t fuse_dev_write(struct fuse_conn *c, const struct record_msg *m) { return dev_write(c, m); }
 
-struct fuse_conn *fuse_file_conn(struct file *f)
+uint64_t fuse_file_mount(struct file *f, uint64_t busy, struct fuse_conn **out)
 {
-    return f->ops == &fuse_ops ? fuse_conn_get(f->priv) : NULL;
+    if (f->ops != &fuse_ops)
+        return ERR(EINVAL);
+    if (busy)
+        return ERR(EBUSY);
+    struct fuse_conn *c = bound(f);
+    if (c == NULL) {
+        c = conn_new();
+        if (c == NULL)
+            return ERR(ENOMEM);
+        c->devices = 1;
+        (void)fuse_mount(c);
+        if (publish(f, c)) {
+            *out = fuse_conn_get(c);
+            return 0;
+        }
+        fuse_conn_put(c);
+        c = bound(f);
+    }
+    return fuse_conn_dead(c) ? ERR(ENOTCONN) : ERR(EINVAL);
 }
 
 /* --- The selftests ------------------------------------------------------ */
