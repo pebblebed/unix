@@ -43,7 +43,7 @@ a filesystem's data.
 
 Open file (struct file): the state of one open: the vnode (none for
 a pipe), the flags (the access mode's two derived modes, O_APPEND,
-O_NONBLOCK; FILE_STREAM for a file with no position), the position
+O_NONBLOCK, O_NOATIME and FILE_STREAM for a stream), the position
 with its lock, a count of references, the operations' private data,
 and its file_ops. Shared by dup and across fork.
 
@@ -792,17 +792,19 @@ on each arm (EBADF with no table or no file whatever the request, and
 on an O_PATH file for any but the dups, F_GETFD, F_SETFD and F_GETFL;
 then F_DUPFD and F_DUPFD_CLOEXEC fd_install's answer, its minimum cut
 to 32 bits; F_GETFD and F_SETFD fd.c's answer; F_GETFL the file's
-status flags; F_SETFL 0; any other request EINVAL); a file is got
+status flags, F_SETFL the update result, any other request EINVAL).
+A file is got
 exactly with a table and a file, and is handed to a slot (a dup whose
 fd_install answered a descriptor) or put, exactly one of the two on
-every run; F_SETFL stores the flags once, to the file got when it is
-not O_PATH; and the calls the text makes are those and no other
-(calls_eq).
-Relies on fcntl_prims.h's contract (file_status_flags reads, and
-file_set_status_flags stores with one atomic release store, the
-file's O_APPEND and O_NONBLOCK, keeping every other bit, FILE_STREAM
-among them; neither touches a count), fdtab_prims.h's, fdcall_prims.h's
-file_is_path and fd.h's.
+every run. F_SETFL attempts one update on the file it got unless
+it is O_PATH. The text makes exactly these calls (calls_eq).
+Under fcntl_prims.h's contract file_set_status_flags changes only
+O_APPEND, O_NONBLOCK and O_NOATIME in one release CAS. A failed
+CAS retries with the observed flags. Adding O_NOATIME requires
+root or the vnode owner, as at open before truncation. Keeping
+or clearing it needs no check. A refusal stores nothing. Neither
+status primitive touches a count. Also relies on fdtab_prims.h,
+fdcall_prims.h's file_is_path and fd.h's.
 The link to fdg.lean's invariant is proved ("The calls joined to the
 table", above).
 
@@ -1975,6 +1977,14 @@ takes a byte, an O_TRUNC open (of an empty file too), a truncation
 (to the size it was too) the mtime and the ctime; chmod and chown
 the ctime; utimensat what it is given, UTIME_NOW the clock's, and
 the ctime.
+
+A new tmpfs name takes its creator's uid before publication.
+file_check_noatime reads the owner through getattr with a vnode
+reference and no locks held on entry. O_PATH drops O_NOATIME.
+Otherwise that flag on the shared open file skips accessed for
+regular reads and getdents64. A zero-byte read or pread64 still
+calls the vnode read under the data lock. No byte is copied and
+the position stays put. An empty readv element skips that call.
 
 For file reads (including exec), directory reads through an open
 file, readlink and link follows, accessed samples stflags with an
@@ -3262,7 +3272,7 @@ Implementations:
     a write operation on the vnode or its reg_fops.
   directory (vfs.c, dir_ops): read EISDIR; readdir packing the
     vnode's entries; lseek SEEK_SET and SEEK_CUR on the entry index.
-    tmpfs_dir_ops has the same contract and updates atime once per
+    tmpfs_dir_ops has the same contract and checks atime once per
     getdents chunk. Like dir_readdir, tmpfs_getdents starts done at
     zero and adds only the length returned by dirent_pack.
   O_PATH (vfs.c, path_ops): nothing; a handle on the vnode for

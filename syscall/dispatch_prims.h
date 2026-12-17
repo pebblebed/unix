@@ -22,7 +22,7 @@
  * the descriptor and the whole checked range [p, p + n) and hand it
  * to the emitted copies (files/rw.c), whose proof keeps every chunk
  * inside it; the result is the count moved or an error. */
-uint64_t sys_read(uint64_t fd, uint64_t p, uint64_t n);
+uint64_t sys_read(uint64_t fd, uint64_t p, uint64_t n, bool vector);
 uint64_t sys_write(uint64_t fd, uint64_t p, uint64_t n);
 uint64_t sys_getdents64(uint64_t fd, uint64_t p, uint64_t n);
 /* writev on a record file (files/netdev_glue.c; dispatch.lean's
@@ -409,6 +409,7 @@ uint64_t sys_ioctl_len(uint64_t req);
 uint64_t sys_ioctl(uint64_t fd, uint64_t req, uint64_t arg);
 uint64_t sys_sched_yield(void);
 uint64_t sys_getuid(void);
+uint64_t sys_setuid(uint64_t uid);
 uint64_t sys_getgid(void);
 uint64_t sys_getppid(void);
 

@@ -203,7 +203,7 @@ static bool image_read(struct load *L, uint64_t off, void *buf, uint64_t n)
     if (v->ops->lock != NULL)                        /* a file that can change: its data lock around
                                                         the read (files/vfs.h, vnode_ops.lock) */
         v->ops->lock(v);
-    uint64_t got = v->ops->read(v, off, buf, n);
+    uint64_t got = v->ops->read(v, off, buf, n, false);
     if (v->ops->unlock != NULL)
         v->ops->unlock(v);
     return !IS_ERR(got) && got == n;

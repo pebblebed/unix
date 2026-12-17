@@ -1515,7 +1515,28 @@ uint64_t sys_sched_yield(void)
     return 0;
 }
 
-uint64_t sys_getuid(void) { return 0; }
+uint32_t proc_uid(void)
+{
+    struct proc *p = me()->proc;
+    return p ? __atomic_load_n(&p->uid, __ATOMIC_RELAXED) : 0;
+}
+
+uint64_t sys_getuid(void) { return proc_uid(); }
+
+/* Real, effective and saved uid move together. Only root may
+ * change them, even when two threads try to drop them at once. */
+uint64_t sys_setuid(uint64_t arg)
+{
+    struct proc *p = me()->proc;
+    uint32_t uid = arg, old = 0;
+    if (uid == UINT32_MAX)
+        return ERR(EINVAL);
+    if (!p)
+        return ERR(EPERM);
+    if (__atomic_compare_exchange_n(&p->uid, &old, uid, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+        return 0;
+    return old == uid ? 0 : ERR(EPERM);
+}
 uint64_t sys_getgid(void) { return 0; }
 
 uint64_t sys_getppid(void)

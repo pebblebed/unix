@@ -232,7 +232,9 @@ struct vnode_ops {
     bool page_handle; /* retain this open description for page_read */
     uint64_t (*lookup)(struct vnode *dir, const char *name, uint64_t len, struct vnode **out);
     uint64_t (*getattr)(struct vnode *v, struct kstat *st);
-    uint64_t (*read)(struct vnode *v, uint64_t off, void *buf, uint64_t n);
+    /* n == 0 permits a NULL buffer. noatime suppresses the access
+     * timestamp on reads through an O_NOATIME description. */
+    uint64_t (*read)(struct vnode *v, uint64_t off, void *buf, uint64_t n, bool noatime);
     uint64_t (*readdir)(struct vnode *dir, uint64_t *pos, struct kdirent *out);
     uint64_t (*readlink)(struct vnode *v, char *buf, uint64_t n);
     void (*release)(struct vnode *v);           /* the last reference was dropped */
@@ -467,7 +469,7 @@ struct file {
     struct vnode *flock_v;         /* pin until file_free or LOCK_UN */
     const struct file_ops *ops;
     struct vnode *v;                /* NULL for a pipe */
-    uint64_t flags;                 /* O_ACCMODE, O_NONBLOCK, O_APPEND and FILE_* */
+    uint64_t flags;                 /* O_ACCMODE, O_NONBLOCK, O_APPEND, O_NOATIME and FILE_* */
     uint64_t refs;                  /* descriptors naming it across tables, plus callers inside an
                                        operation; RMW; freed at zero */
     struct adaptive pos_lock;       /* class file: the position, held across one read, write, readdir
@@ -485,6 +487,8 @@ struct file *file_get(struct file *f);
 void file_put(struct file *f);
 struct fdtable;
 void file_close_put(struct fdtable *t, struct file *f);
+/* Called with a held vnode and no file or vnode locks. */
+uint64_t file_check_noatime(struct vnode *v);
 /* Open vnode v with flags into a new file whose operations are the
  * vnode type's (a regular file's and a directory's forward to the
  * vnode's ops; a device's come from the cdev table). One reference,

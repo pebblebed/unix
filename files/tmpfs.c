@@ -334,8 +334,8 @@ static struct tmpfs_node *node_new(struct tmpfs *tf, uint32_t mode, uint64_t *er
     if (S_ISREG(mode))
         cache_init(&n->v, &n->cache, &n->lock);
     n->dir.nextc = 2;                                /* after "." and "..": a cookie is never 0 */
-    now(n->atime);                                   /* made: the three times now, owner and group
-                                                        root's (every caller is uid 0) */
+    n->uid = proc_uid();
+    now(n->atime);
     tset(n->mtime, n->atime);
     tset(n->ctime, n->atime);
     (void)__atomic_exchange_n(&n->own.refs, 1, __ATOMIC_SEQ_CST);
@@ -791,14 +791,14 @@ static uint64_t size_of(struct vnode *v) { return __atomic_load_n(&v->size, __AT
  * page with a frame is copied, a hole is zeros; the atime by
  * the mount's rule. The caller holds the node's lock (the core's
  * read and pread64, files/calls.c; exec's image_read). */
-static uint64_t tmpfs_read(struct vnode *v, uint64_t off, void *buf, uint64_t n)
+static uint64_t tmpfs_read(struct vnode *v, uint64_t off, void *buf, uint64_t n, bool noatime)
 {
     if (!S_ISREG(v->mode))
         return ERR(EINVAL);
     struct tmpfs_node *nd = node_of(v);
     uint64_t size = size_of(v);
-    accessed(nd);                                    /* as Linux's file_accessed: at the end of the
-                                                        file too */
+    if (!noatime)
+        accessed(nd);                                /* even at EOF or with n == 0 */
     if (off >= size)
         return 0;
     if (n > size - off)
@@ -1177,9 +1177,11 @@ static const struct file_ops tmpfs_regfile_ops = {
 static uint64_t tmpfs_getdents(struct file *f, void *buf, uint64_t n)
 {
     struct tmpfs_node *d = node_of(f->v);
-    adaptive_acquire(&d->lock);
-    accessed(d);
-    adaptive_release(&d->lock);
+    if (!(f->flags & O_NOATIME)) {
+        adaptive_acquire(&d->lock);
+        accessed(d);
+        adaptive_release(&d->lock);
+    }
 
     uint64_t done = 0;
     for (;;) {
@@ -1222,9 +1224,8 @@ static uint64_t tmpfs_page_read(struct vnode *v, struct file *f, uint64_t off,
                                struct frame *dst, struct page_info *info)
 {
     uint8_t *buf = frame_virt(dst);
-    (void)f;
     tmpfs_lock(v);
-    uint64_t n = tmpfs_read(v, off, buf, FRAME_SIZE);
+    uint64_t n = tmpfs_read(v, off, buf, FRAME_SIZE, f && (f->flags & O_NOATIME));
     tmpfs_unlock(v);
     if (IS_ERR(n))
         return n;

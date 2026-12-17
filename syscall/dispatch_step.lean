@@ -665,7 +665,7 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w75 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     (hlo : 2400 ≤ (s.cpu c).pc) : InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 2400 .. 2412 with hp
+  pc_cases (s.cpu c).pc : 2400 .. 2415 with hp
   all_goals first
     | (exfalso; omega)
     | exact step_quiet text75.2 v hp (by decide)
@@ -962,8 +962,8 @@ theorem calls_eq : callTexts dispatch =
     "left = copy_in_scratch(p, TIMESPEC_LEN)", "ret = sys_futex(w, a1, a2, p != 0, a3, a4, a5)",
     "ret = sys_futex(w, a1, a2, false, a3, a4, a5)", "ret = sys_tkill(a0, a1)",
     "ret = sys_tgkill(a0, a1, a2)", "left = copy_in_scratch(p, TIMESPEC_LEN)",
-    "ret = sys_clock_nanosleep(a0, a1)", "ret = sys_read(a0, p, n)", "left = copy_in_word(v + 16 * j, &w)",
-    "left = copy_in_word(v + 16 * j + 8, &w)", "ret = sys_read(a0, p, n)",
+    "ret = sys_clock_nanosleep(a0, a1)", "ret = sys_read(a0, p, n, false)", "left = copy_in_word(v + 16 * j, &w)",
+    "left = copy_in_word(v + 16 * j + 8, &w)", "ret = sys_read(a0, p, n, true)",
     "ret = c > WRITEV_IOV_MAX ? ERR(EINVAL) : ERR(EFAULT)", "left = vfs_path_in(p)",
     "ret = sys_openat(AT_FDCWD, a1, a2)", "left = vfs_path_in(p)", "ret = sys_openat(a0, a2, a3)",
     "ret = sys_close(a0)", "ret = sys_lseek(a0, a1, a2)", "ret = sys_fstat(a0)",
@@ -1007,7 +1007,7 @@ theorem calls_eq : callTexts dispatch =
     "left = vfs_path_in(p)", "ret = sys_unlinkat(a0, a2)", "ret = sys_socketpair(a0, a1, a2)",
     "left = copy_out_scratch(q, 8)", "ret = sys_pipe2_abort()", "sys_pipe2_commit()",
     "ret = sys_shutdown(a0, a1)", "ret = sys_send_begin(a0, a3, a4, a5)", "ret = sys_write(a0, p, n)",
-    "ret = sys_send_end(a0, a2, ret)", "ret = sys_recv_begin(a0, a3)", "ret = sys_read(a0, p, n)",
+    "ret = sys_send_end(a0, a2, ret)", "ret = sys_recv_begin(a0, a3)", "ret = sys_read(a0, p, n, false)",
     "ret = sys_recv_end(ret)", "left = copy_in_scratch(p, MSGHDR_LEN)", "ret = sys_sendmsg_begin(a0, a2)",
     "n = sock_msg_namelen()", "p = sock_msg_name()", "left = copy_in_scratch(p, n)", "sys_send_name(n)",
     "n = sock_ctl_len()", "p = sock_ctl_ptr()", "left = sock_ctl_in(p + i, k)", "ret = sys_sendmsg_ctl(a0)",
@@ -1019,7 +1019,7 @@ theorem calls_eq : callTexts dispatch =
     "ret = c > WRITEV_IOV_MAX ? ERR(EINVAL) : ERR(EFAULT)", "ret = sys_sendmsg_end(a0, ret)",
     "left = copy_in_scratch(p, MSGHDR_LEN)", "ret = sys_recvmsg_begin(a0, a2)", "v = sock_iov()",
     "c = sock_iovlen()", "left = copy_in_word(v + 16 * j, &w)", "left = copy_in_word(v + 16 * j + 8, &w)",
-    "ret = sys_read(a0, p, n)", "ret = c > WRITEV_IOV_MAX ? ERR(EINVAL) : ERR(EFAULT)",
+    "ret = sys_read(a0, p, n, false)", "ret = c > WRITEV_IOV_MAX ? ERR(EINVAL) : ERR(EFAULT)",
     "n = sock_msg_nameout()", "p = sock_msg_name()", "left = copy_out_scratch(p, n)",
     "n = sys_recvmsg_ctl(a0)", "p = sock_ctl_ptr()", "left = sock_ctl_out(p + i, k)",
     "left = copy_out_scratch(q, MSGHDR_LEN)", "ret = sys_recvmsg_end(ret)", "left = copy_in_scratch(p, 4)",
@@ -1048,7 +1048,7 @@ theorem calls_eq : callTexts dispatch =
     "e = sock_name_out()", "n = sock_name_n()", "left = copy_out_scratch(p, n)", "sock_name_put()",
     "left = copy_out_scratch(q, 4)", "ret = sys_send_begin(a0, a3, a4, a5)", "n = sock_name_len(a5)",
     "sys_send_name(n)", "left = copy_in_scratch(p, n)", "sys_send_name(n)", "ret = sys_write(a0, p, n)",
-    "ret = sys_send_end(a0, a2, ret)", "ret = sys_recv_begin(a0, a3)", "ret = sys_read(a0, p, n)",
+    "ret = sys_send_end(a0, a2, ret)", "ret = sys_recv_begin(a0, a3)", "ret = sys_read(a0, p, n, false)",
     "left = copy_in_scratch(p, 4)", "e = sock_name_out()", "n = sock_name_n()",
     "left = copy_out_scratch(p, n)", "sock_name_put()", "left = copy_out_scratch(q, 4)",
     "ret = sys_recv_end(ret)", "n = sock_devname_len(a4)", "ret = sys_setsockopt_buf(a0, a1, a2, n)",
@@ -1089,7 +1089,8 @@ theorem calls_eq : callTexts dispatch =
     "left = vfs_path_in(p)", "ret = sys_mknodat(a0, a2)",
     "ret = sys_mremap(a0, a1, a2, a3, a4)",
     "ret = sys_sysinfo()", "left = copy_out_scratch(q, SYSINFO_LEN)",
-    "ok = faccessat2_args_ok(a2, a3)", "left = vfs_path_in(p)", "ret = sys_faccessat((int32_t)a0, a2, a3)"] := by
+    "ok = faccessat2_args_ok(a2, a3)", "left = vfs_path_in(p)", "ret = sys_faccessat((int32_t)a0, a2, a3)",
+    "ret = sys_setuid(a0)"] := by
   decide
 theorem prims_eq : primNames dispatch = ["record_put", "record_done", "exec_begin", "exec_end", "sys_exit", "sys_exit_group", "sys_send_name", "record_put",
     "record_done", "sys_getsockopt_put", "sock_name_put", "sock_name_put", "sys_send_name", "sys_send_name",

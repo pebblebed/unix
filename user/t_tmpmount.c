@@ -1010,6 +1010,122 @@ fail:
     printf("t: atime umount %s\n", res(umount2(D, 0)));
 }
 
+/* PEB-1247. Give each operation an old timestamp, even for the
+ * read-only case (reset before remounting). */
+static void read_times(const char *name, unsigned long flags, int extra)
+{
+    struct timespec old[2] = { { 1, 0 }, { 1, 0 } };
+    char buf[256], moved[12] = { 0 };
+    struct iovec vec[2] = { { NULL, 0 }, { buf, 0 } };
+    int fd = open(D "/f", O_RDONLY | extra);
+    int empty = open(D "/empty", O_RDONLY | extra);
+    int dir = open(D, O_DIRECTORY | extra);
+    for (int i = 0; i < 11; i++) {
+        int f = i == 10 ? dir : i == 9 ? empty : fd;
+        struct stat st;
+        if (futimens(f, old) || mount("tmpfs", D, NULL, MS_REMOUNT | flags, NULL) ||
+            lseek(f, 0, SEEK_SET))
+            goto fail;
+        long r;
+        switch (i) {
+        case 0: r = read(f, buf, 0); break;
+        case 1: r = pread(f, buf, 0, 1); break;
+        case 2: r = readv(f, vec, 2); break;
+        case 3: r = readv(f, vec, 0); break;
+        case 4: r = read(f, NULL, 0); break;
+        case 5: r = syscall(SYS_read, f, 1L, 0); break;
+        case 6: r = read(f, buf, 1); break;
+        case 7: r = pread(f, buf, 1, 0); break;
+        case 8: vec[1].iov_len = 1; r = readv(f, vec, 2); break;
+        case 9: r = read(f, buf, 0); break;
+        default: r = syscall(SYS_getdents64, f, buf, sizeof buf); break;
+        }
+        if ((i == 10 ? r <= 0 : r != (i >= 6 && i <= 8)) || fstat(f, &st) ||
+            ((flags & MS_RDONLY) && mount("tmpfs", D, NULL, MS_REMOUNT, NULL)))
+            goto fail;
+        moved[i] = st.st_atime != 1 ? '1' : '0';
+    }
+    printf("t: %s noatime %d zero %.6s data %.3s empty %c dir %c\n",
+           name, !!extra, moved, moved + 6, moved[9], moved[10]);
+    goto out;
+fail:
+    printf("t: %s failed after %s %s\n", name, moved, en(errno));
+out:
+    close(fd);
+    close(empty);
+    close(dir);
+}
+
+static void noatime(void)
+{
+    if (mount("tmpfs", D, "tmpfs", MS_STRICTATIME, "mode=777")) {
+        printf("t: noatime mount %s\n", en(errno));
+        return;
+    }
+    int fd = open(D "/f", O_CREAT | O_RDWR | O_NOATIME, 0644);
+    int wr = open(D "/empty", O_CREAT | O_WRONLY, 0644);
+    int dir = open(D, O_DIRECTORY);
+    int path = open(D "/f", O_PATH | O_NOATIME);
+    char buf;
+    printf("t: zero writer %s dir %s create %d path %d\n",
+           res(read(wr, &buf, 0)), res(read(dir, &buf, 0)),
+           !!(fcntl(fd, F_GETFL) & O_NOATIME), !!(fcntl(path, F_GETFL) & O_NOATIME));
+    printf("t: zero path %s\n", res(read(path, NULL, 0)));
+    close(path);
+    close(wr);
+    close(dir);
+    write(fd, "x", 1);
+    int other = dup(fd);
+    for (int i = 0; i < 2; i++) {
+        struct timespec old[2] = { { 1, 0 }, { 1, 0 } };
+        struct stat st;
+        int r = fcntl(other, F_SETFL, i ? O_NOATIME : 0);
+        if (futimens(fd, old) || pread(fd, &buf, 1, 0) != 1 || fstat(fd, &st)) {
+            printf("t: toggle failed %s\n", en(errno));
+            break;
+        }
+        printf("t: toggle %d ret %d flag %d moved %d\n", i, r,
+               !!(fcntl(fd, F_GETFL) & O_NOATIME), st.st_atime != 1);
+    }
+    close(other);
+    close(fd);
+    for (int i = 0; i < 2; i++) {
+        int extra = i ? O_NOATIME : 0;
+        read_times("strict", MS_STRICTATIME, extra);
+        read_times("relative", MS_RELATIME, extra);
+        read_times("never", MS_NOATIME, extra);
+        read_times("ro", MS_RDONLY | MS_STRICTATIME, extra);
+    }
+    fd = open(D "/f", O_NOATIME);
+    fflush(stdout);
+    pid_t child = fork();
+    if (child == 0) {
+        printf("t: drop %s uid %d\n", res(syscall(SYS_setuid, 123)), (int)geteuid());
+        printf("t: foreign file %s dir %s path %s\n", res(syscall(SYS_open, D "/f", O_NOATIME, 0)),
+               res(openat(AT_FDCWD, D, O_DIRECTORY | O_NOATIME)),
+               res(open(D "/f", O_PATH | O_NOATIME)));
+        printf("t: foreign keep %s clear %s add %s flags %d\n",
+               res(fcntl(fd, F_SETFL, O_NOATIME)), res(fcntl(fd, F_SETFL, 0)),
+               res(fcntl(fd, F_SETFL, O_NOATIME | O_APPEND)),
+               fcntl(fd, F_GETFL) & (O_APPEND | O_NOATIME));
+        int own = open(D "/own", O_CREAT | O_NOATIME, 0644);
+        struct stat st;
+        printf("t: own uid %d reopen %s clear %s add %s\n",
+               fstat(own, &st) ? -1 : (int)st.st_uid, res(open(D "/own", O_NOATIME)),
+               res(fcntl(own, F_SETFL, 0)), res(fcntl(own, F_SETFL, O_NOATIME)));
+        printf("t: setuid same %s regain %s invalid %s\n", res(syscall(SYS_setuid, 123)),
+               res(syscall(SYS_setuid, 0)), res(syscall(SYS_setuid, -1)));
+        fflush(stdout);
+        _exit(0);
+    }
+    waitpid(child, NULL, 0);
+    close(fd);
+    int root = open(D "/own", O_NOATIME);
+    printf("t: root foreign %s\n", res(root));
+    close(root);
+    printf("t: noatime umount %s\n", res(umount2(D, 0)));
+}
+
 int main(void)
 {
     struct statfs f;
@@ -1042,6 +1158,7 @@ int main(void)
     remounts();
     shrinking();
     mount_times();
+    noatime();
     printf("t: done\n");
     fflush(stdout);
     for (;;)

@@ -60,7 +60,7 @@ uint64_t sys_openat(uint64_t dirfd, uint64_t flags, uint64_t mode)
                             r = ERR(EISDIR);
                         } else {
                             f = NULL;
-                            r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH | O_NOCTTY | O_TRUNC), &f);
+                            r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_NOATIME | O_PATH | O_NOCTTY | O_TRUNC), &f);
                             vnode_put(v);
                             if (r < ERR_FIRST) {
                                 r = fd_install(t, f, (flags & O_CLOEXEC) != 0, 0);

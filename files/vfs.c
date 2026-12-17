@@ -187,7 +187,7 @@ uint64_t vfs_regfile_read(struct file *f, void *buf, uint64_t n)
     if (v->ops->read == NULL)
         return ERR(EINVAL);
     uint64_t *pos = file_pos_word(f);
-    uint64_t got = v->ops->read(v, *pos, buf, n);
+    uint64_t got = v->ops->read(v, *pos, buf, n, (f->flags & O_NOATIME) != 0);
     if (IS_ERR(got))
         return got;
     if (got > n)
@@ -311,6 +311,23 @@ void cdev_register(uint64_t major, const struct file_ops *ops)
 
 /* --- Opening a vnode ------------------------------------------------ */
 
+/* The caller holds the vnode, with no position or data lock.
+ * Root stands for CAP_FOWNER. Read ownership through getattr so a
+ * concurrent chown and the check use the same filesystem lock. */
+uint64_t file_check_noatime(struct vnode *v)
+{
+    uint32_t uid = proc_uid();
+    if (!uid)
+        return 0;
+    if (!v)
+        return ERR(EPERM);
+    struct kstat st;
+    uint64_t r = vfs_getattr(v, &st);
+    if (r)
+        return r;
+    return uid == st.uid ? 0 : ERR(EPERM);
+}
+
 /* O_PATH: a handle on the vnode and nothing else. */
 static const struct file_ops path_ops = { 0 };
 
@@ -332,7 +349,7 @@ struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
     bool access = false;
     bool asks = false;                               /* a regular file whose filesystem has an open */
     if (flags & O_PATH) {
-        flags &= ~(FILE_READ | FILE_WRITE);
+        flags &= ~(FILE_READ | FILE_WRITE | O_NOATIME);
         ops = &path_ops;
     } else if (S_ISDIR(v->mode)) {
         if (writes) {
@@ -371,6 +388,11 @@ struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
     } else {
         *err = ERR(ENXIO);                           /* socket nodes and unsupported kinds */
         return NULL;
+    }
+    if (flags & O_NOATIME) {
+        *err = file_check_noatime(v);
+        if (*err)
+            return NULL;
     }
     struct file *f = file_new(ops, flags & ~(uint64_t)O_TRUNC, NULL);
     if (f == NULL) {

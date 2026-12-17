@@ -3116,6 +3116,22 @@ establishes is taken as an axiom by everything that runs after it.
     Its done starts at zero and grows by dirent_pack's answer
     within n. Only a packed entry advances the cookie. Directory
     read returns EISDIR and SEEK_CUR uses seek_pos as in dir_ops.
+    Trusted for PEB-1247. proc/sys.c reads the live group's
+    atomic 32-bit uid (zero without a group). setuid changes
+    only zero by CAS and rejects UINT32_MAX. proc/proc.c copies
+    it at fork. This models ownership, not access control in
+    general. files/tmpfs.c records it before publishing a name.
+    files/vfs.c checks O_NOATIME before truncation, except on
+    O_PATH which drops it. A held vnode and getattr supply the
+    owner for non-root callers. files/calls.c repeats the check
+    on a transition to O_NOATIME, retrying on CAS failure. Only
+    O_APPEND, O_NONBLOCK and O_NOATIME can change.
+    Under the data lock a scalar zero-byte read passes NULL
+    and length zero to the vnode read. Neither tmpfs.c nor
+    files/initramfs.c touches the buffer or moves the offset.
+    Empty iovecs bypass this step. tmpfs reads and getdents
+    skip accessed for O_NOATIME. proc/exec.c passes false for
+    a direct image read.
     Trusted for PEB-1196 (files/tmpfs.c). At mount used is zero,
     room equals limit, the root alone is charged and bnone selects
     frame_count for a missing page limit. After publication the

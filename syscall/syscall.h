@@ -81,6 +81,7 @@
 #define SYS_uname           63
 #define SYS_getuid          102
 #define SYS_getgid          104
+#define SYS_setuid          105
 #define SYS_geteuid         107
 #define SYS_getegid         108
 #define SYS_getppid         110
@@ -206,6 +207,7 @@
 #define O_NONBLOCK   04000
 #define O_DIRECTORY  0200000
 #define O_NOFOLLOW   0400000
+#define O_NOATIME    01000000
 #define O_CLOEXEC    02000000
 #define O_PATH       010000000
 #define F_DUPFD         0

@@ -244,7 +244,7 @@ return the error they met (EFAULT, E2BIG) rather than a count, and the
 dispatcher returns it; the model sees zero or not. The scratch copies
 move a structure of a fixed size between user memory and the thread's
 scratch area, which the primitive beside them reads or fills. -/
-def readCall : String := "ret = sys_read(a0, p, n)"
+def readCall : String := "ret = sys_read(a0, p, n, false)"
 def writeCall : String := "ret = sys_write(a0, p, n)"
 def getdentsCall : String := "ret = sys_getdents64(a0, p, n)"
 def pathInCall : String := "left = vfs_path_in(p)"
@@ -449,7 +449,7 @@ def writev : Stmt :=
            (.ite (.lt recordMsgMax (.var "rec")) (.assign "ret" (.var "rec"))
               (.seq gather (.call recordDoneCall (.prim "record_done"))))))
      (.call vecErrCall (result "ret"))))
-def readv : Stmt := vec readCall
+def readv : Stmt := vec "ret = sys_read(a0, p, n, true)"
 
 /-- One of execve's two vectors: read up to EXEC_ARGV_MAX pointers from
 the vector (checked as a whole before the loop), stop at the NUL
@@ -1798,7 +1798,8 @@ def cases : List (Cond × Stmt) :=
    (on (.sym "SYS_mremap" 25), plain "ret = sys_mremap(a0, a1, a2, a3, a4)"),
    (on (.sym "SYS_sysinfo" 99),
     outOnly (.var "a0") (.sym "SYSINFO_LEN" 112) "SYSINFO_LEN" "ret = sys_sysinfo()"),
-   (on (.sym "SYS_faccessat2" 439), faccessat2)]
+   (on (.sym "SYS_faccessat2" 439), faccessat2),
+   (on (.sym "SYS_setuid" 105), plain "ret = sys_setuid(a0)")]
 
 /-- `syscall_dispatch(nr, a0, ..., a5)`: the cases in turn, ENOSYS for
 any other number. -/
@@ -1825,7 +1826,7 @@ def prog : List Instr := compile test 0
 set_option maxRecDepth 16000 in
 theorem prog_eq : prog =
     [
-      .br .tt 2412,   -- 0
+      .br .tt 2415,   -- 0
       .choose "nr" (.lit 18446744073709551616),   -- 1
       .choose "a0" (.lit 18446744073709551616),   -- 2
       .choose "a1" (.lit 18446744073709551616),   -- 3
@@ -1840,7 +1841,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 12
       .jmp 15,   -- 13
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 14
-      .jmp 2411,   -- 15
+      .jmp 2414,   -- 15
       .br (.eq (.var "nr") (.sym "SYS_writev" 20)) 119,   -- 16
       .assign "v" (.var "a1"),   -- 17
       .assign "c" (.var "a2"),   -- 18
@@ -1943,7 +1944,7 @@ theorem prog_eq : prog =
       .prim "record_done",   -- 115
       .jmp 118,   -- 116
       .choose "ret" (.lit 18446744073709551616),   -- 117
-      .jmp 2411,   -- 118
+      .jmp 2414,   -- 118
       .br (.eq (.var "nr") (.sym "SYS_execve" 59)) 186,   -- 119
       .assign "p" (.var "a0"),   -- 120
       .assign "v" (.var "a1"),   -- 121
@@ -2010,7 +2011,7 @@ theorem prog_eq : prog =
       .prim "exec_end",   -- 182
       .jmp 185,   -- 183
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 184
-      .jmp 2411,   -- 185
+      .jmp 2414,   -- 185
       .br (.and (.eq (.var "nr") (.sym "SYS_wait4" 61)) (.eq (.var "a3") (.lit 0))) 199,   -- 186
       .assign "p" (.var "a1"),   -- 187
       .br (.or (.eq (.var "p") (.lit 0)) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 4)) (.lit 1)))) 197,   -- 188
@@ -2023,24 +2024,24 @@ theorem prog_eq : prog =
       .jmp 196,   -- 195
       .jmp 198,   -- 196
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 197
-      .jmp 2411,   -- 198
+      .jmp 2414,   -- 198
       .br (.eq (.var "nr") (.sym "SYS_exit" 60)) 203,   -- 199
       .prim "sys_exit",   -- 200
       .assign "ret" (.lit 0),   -- 201
-      .jmp 2411,   -- 202
+      .jmp 2414,   -- 202
       .br (.eq (.var "nr") (.sym "SYS_exit_group" 231)) 207,   -- 203
       .prim "sys_exit_group",   -- 204
       .assign "ret" (.lit 0),   -- 205
-      .jmp 2411,   -- 206
+      .jmp 2414,   -- 206
       .br (.eq (.var "nr") (.sym "SYS_getpid" 39)) 210,   -- 207
       .choose "ret" (.lit 18446744073709551616),   -- 208
-      .jmp 2411,   -- 209
+      .jmp 2414,   -- 209
       .br (.eq (.var "nr") (.sym "SYS_gettid" 186)) 213,   -- 210
       .choose "ret" (.lit 18446744073709551616),   -- 211
-      .jmp 2411,   -- 212
+      .jmp 2414,   -- 212
       .br (.eq (.var "nr") (.sym "SYS_getppid" 110)) 216,   -- 213
       .choose "ret" (.lit 18446744073709551616),   -- 214
-      .jmp 2411,   -- 215
+      .jmp 2414,   -- 215
       .br (.eq (.var "nr") (.sym "SYS_clone" 56)) 230,   -- 216
       .assign "p" (.var "a2"),   -- 217
       .assign "q" (.var "a3"),   -- 218
@@ -2054,16 +2055,16 @@ theorem prog_eq : prog =
       .jmp 227,   -- 226
       .jmp 229,   -- 227
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 228
-      .jmp 2411,   -- 229
+      .jmp 2414,   -- 229
       .br (.eq (.var "nr") (.sym "SYS_fork" 57)) 233,   -- 230
       .choose "ret" (.lit 18446744073709551616),   -- 231
-      .jmp 2411,   -- 232
+      .jmp 2414,   -- 232
       .br (.eq (.var "nr") (.sym "SYS_vfork" 58)) 236,   -- 233
       .choose "ret" (.lit 18446744073709551616),   -- 234
-      .jmp 2411,   -- 235
+      .jmp 2414,   -- 235
       .br (.eq (.var "nr") (.sym "SYS_kill" 62)) 239,   -- 236
       .choose "ret" (.lit 18446744073709551616),   -- 237
-      .jmp 2411,   -- 238
+      .jmp 2414,   -- 238
       .br (.eq (.var "nr") (.sym "SYS_rt_sigaction" 13)) 260,   -- 239
       .assign "p" (.var "a1"),   -- 240
       .assign "q" (.var "a2"),   -- 241
@@ -2084,7 +2085,7 @@ theorem prog_eq : prog =
       .jmp 257,   -- 256
       .jmp 259,   -- 257
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 258
-      .jmp 2411,   -- 259
+      .jmp 2414,   -- 259
       .br (.eq (.var "nr") (.sym "SYS_rt_sigprocmask" 14)) 281,   -- 260
       .assign "p" (.var "a1"),   -- 261
       .assign "q" (.var "a2"),   -- 262
@@ -2105,7 +2106,7 @@ theorem prog_eq : prog =
       .jmp 278,   -- 277
       .jmp 280,   -- 278
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 279
-      .jmp 2411,   -- 280
+      .jmp 2414,   -- 280
       .br (.eq (.var "nr") (.sym "SYS_prlimit64" 302)) 302,   -- 281
       .assign "p" (.var "a2"),   -- 282
       .assign "q" (.var "a3"),   -- 283
@@ -2126,7 +2127,7 @@ theorem prog_eq : prog =
       .jmp 299,   -- 298
       .jmp 301,   -- 299
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 300
-      .jmp 2411,   -- 301
+      .jmp 2414,   -- 301
       .br (.eq (.var "nr") (.sym "SYS_clock_gettime" 228)) 315,   -- 302
       .assign "q" (.var "a1"),   -- 303
       .br (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "TIMESPEC_LEN" 16)) (.lit 1))) 313,   -- 304
@@ -2139,7 +2140,7 @@ theorem prog_eq : prog =
       .jmp 312,   -- 311
       .jmp 314,   -- 312
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 313
-      .jmp 2411,   -- 314
+      .jmp 2414,   -- 314
       .br (.eq (.var "nr") (.sym "SYS_nanosleep" 35)) 326,   -- 315
       .assign "p" (.var "a0"),   -- 316
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "TIMESPEC_LEN" 16)) (.lit 1))) 324,   -- 317
@@ -2150,7 +2151,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 322
       .jmp 325,   -- 323
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 324
-      .jmp 2411,   -- 325
+      .jmp 2414,   -- 325
       .br (.eq (.var "nr") (.sym "SYS_uname" 63)) 339,   -- 326
       .assign "q" (.var "a0"),   -- 327
       .br (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "UTS_LEN" 390)) (.lit 1))) 337,   -- 328
@@ -2163,7 +2164,7 @@ theorem prog_eq : prog =
       .jmp 336,   -- 335
       .jmp 338,   -- 336
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 337
-      .jmp 2411,   -- 338
+      .jmp 2414,   -- 338
       .br (.and (.eq (.var "nr") (.sym "SYS_getrandom" 318)) (.lt (.mod (.var "a2") (.sym "GRND_FLAGS_WORD" 4294967296)) (.sym "GRND_FLAGS_END" 6))) 365,   -- 339
       .assign "p" (.var "a0"),   -- 340
       .assign "n" (.var "a1"),   -- 341
@@ -2189,7 +2190,7 @@ theorem prog_eq : prog =
       .assign "ret" (.var "i"),   -- 361
       .jmp 364,   -- 362
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 363
-      .jmp 2411,   -- 364
+      .jmp 2414,   -- 364
       .br (.eq (.var "nr") (.sym "SYS_arch_prctl" 158)) 381,   -- 365
       .br (.eq (.var "a0") (.sym "ARCH_GET_FS" 4099)) 379,   -- 366
       .assign "q" (.var "a1"),   -- 367
@@ -2205,29 +2206,29 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 377
       .jmp 380,   -- 378
       .choose "ret" (.lit 18446744073709551616),   -- 379
-      .jmp 2411,   -- 380
+      .jmp 2414,   -- 380
       .br (.eq (.var "nr") (.sym "SYS_set_tid_address" 218)) 388,   -- 381
       .assign "p" (.var "a0"),   -- 382
       .br (.or (.eq (.var "p") (.lit 0)) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 4)) (.lit 1)))) 385,   -- 383
       .jmp 386,   -- 384
       .assign "p" (.lit 0),   -- 385
       .choose "ret" (.lit 18446744073709551616),   -- 386
-      .jmp 2411,   -- 387
+      .jmp 2414,   -- 387
       .br (.eq (.var "nr") (.sym "SYS_set_robust_list" 273)) 391,   -- 388
       .choose "ret" (.lit 18446744073709551616),   -- 389
-      .jmp 2411,   -- 390
+      .jmp 2414,   -- 390
       .br (.eq (.var "nr") (.sym "SYS_brk" 12)) 394,   -- 391
       .choose "ret" (.lit 18446744073709551616),   -- 392
-      .jmp 2411,   -- 393
+      .jmp 2414,   -- 393
       .br (.eq (.var "nr") (.sym "SYS_mmap" 9)) 397,   -- 394
       .choose "ret" (.lit 18446744073709551616),   -- 395
-      .jmp 2411,   -- 396
+      .jmp 2414,   -- 396
       .br (.eq (.var "nr") (.sym "SYS_munmap" 11)) 400,   -- 397
       .choose "ret" (.lit 18446744073709551616),   -- 398
-      .jmp 2411,   -- 399
+      .jmp 2414,   -- 399
       .br (.eq (.var "nr") (.sym "SYS_madvise" 28)) 403,   -- 400
       .choose "ret" (.lit 18446744073709551616),   -- 401
-      .jmp 2411,   -- 402
+      .jmp 2414,   -- 402
       .br (.eq (.var "nr") (.sym "SYS_ioctl" 16)) 424,   -- 403
       .choose "n" (.add (.sym "SCRATCH_LEN" 512) (.lit 1)),   -- 404
       .br (.eq (.var "n") (.lit 0)) 408,   -- 405
@@ -2248,22 +2249,22 @@ theorem prog_eq : prog =
       .jmp 421,   -- 420
       .jmp 423,   -- 421
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 422
-      .jmp 2411,   -- 423
+      .jmp 2414,   -- 423
       .br (.eq (.var "nr") (.sym "SYS_sched_yield" 24)) 427,   -- 424
       .choose "ret" (.lit 18446744073709551616),   -- 425
-      .jmp 2411,   -- 426
+      .jmp 2414,   -- 426
       .br (.eq (.var "nr") (.sym "SYS_getuid" 102)) 430,   -- 427
       .choose "ret" (.lit 18446744073709551616),   -- 428
-      .jmp 2411,   -- 429
+      .jmp 2414,   -- 429
       .br (.eq (.var "nr") (.sym "SYS_geteuid" 107)) 433,   -- 430
       .choose "ret" (.lit 18446744073709551616),   -- 431
-      .jmp 2411,   -- 432
+      .jmp 2414,   -- 432
       .br (.eq (.var "nr") (.sym "SYS_getgid" 104)) 436,   -- 433
       .choose "ret" (.lit 18446744073709551616),   -- 434
-      .jmp 2411,   -- 435
+      .jmp 2414,   -- 435
       .br (.eq (.var "nr") (.sym "SYS_getegid" 108)) 439,   -- 436
       .choose "ret" (.lit 18446744073709551616),   -- 437
-      .jmp 2411,   -- 438
+      .jmp 2414,   -- 438
       .br (.eq (.var "nr") (.sym "SYS_sigaltstack" 131)) 460,   -- 439
       .assign "p" (.var "a0"),   -- 440
       .assign "q" (.var "a1"),   -- 441
@@ -2284,7 +2285,7 @@ theorem prog_eq : prog =
       .jmp 457,   -- 456
       .jmp 459,   -- 457
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 458
-      .jmp 2411,   -- 459
+      .jmp 2414,   -- 459
       .br (.eq (.var "nr") (.sym "SYS_rt_sigreturn" 15)) 481,   -- 460
       .choose "p" (.lit 18446744073709551616),   -- 461
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "SIGFRAME_UC_LEN" 304)) (.lit 1))) 479,   -- 462
@@ -2305,10 +2306,10 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 477
       .jmp 480,   -- 478
       .choose "ret" (.lit 18446744073709551616),   -- 479
-      .jmp 2411,   -- 480
+      .jmp 2414,   -- 480
       .br (.eq (.var "nr") (.sym "SYS_mprotect" 10)) 484,   -- 481
       .choose "ret" (.lit 18446744073709551616),   -- 482
-      .jmp 2411,   -- 483
+      .jmp 2414,   -- 483
       .br (.eq (.var "nr") (.sym "SYS_futex" 202)) 505,   -- 484
       .assign "w" (.var "a0"),   -- 485
       .br (.lt (.var "w") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 4)) (.lit 1))) 503,   -- 486
@@ -2329,13 +2330,13 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 501
       .jmp 504,   -- 502
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 503
-      .jmp 2411,   -- 504
+      .jmp 2414,   -- 504
       .br (.eq (.var "nr") (.sym "SYS_tkill" 200)) 508,   -- 505
       .choose "ret" (.lit 18446744073709551616),   -- 506
-      .jmp 2411,   -- 507
+      .jmp 2414,   -- 507
       .br (.eq (.var "nr") (.sym "SYS_tgkill" 234)) 511,   -- 508
       .choose "ret" (.lit 18446744073709551616),   -- 509
-      .jmp 2411,   -- 510
+      .jmp 2414,   -- 510
       .br (.eq (.var "nr") (.sym "SYS_clock_nanosleep" 230)) 522,   -- 511
       .assign "p" (.var "a2"),   -- 512
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "TIMESPEC_LEN" 16)) (.lit 1))) 520,   -- 513
@@ -2346,7 +2347,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 518
       .jmp 521,   -- 519
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 520
-      .jmp 2411,   -- 521
+      .jmp 2414,   -- 521
       .br (.eq (.var "nr") (.sym "SYS_read" 0)) 530,   -- 522
       .assign "p" (.var "a1"),   -- 523
       .assign "n" (.var "a2"),   -- 524
@@ -2354,7 +2355,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 526
       .jmp 529,   -- 527
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 528
-      .jmp 2411,   -- 529
+      .jmp 2414,   -- 529
       .br (.eq (.var "nr") (.sym "SYS_readv" 19)) 576,   -- 530
       .assign "v" (.var "a1"),   -- 531
       .assign "c" (.var "a2"),   -- 532
@@ -2400,7 +2401,7 @@ theorem prog_eq : prog =
       .jmp 573,   -- 572
       .jmp 575,   -- 573
       .choose "ret" (.lit 18446744073709551616),   -- 574
-      .jmp 2411,   -- 575
+      .jmp 2414,   -- 575
       .br (.eq (.var "nr") (.sym "SYS_open" 2)) 587,   -- 576
       .assign "p" (.var "a0"),   -- 577
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 585,   -- 578
@@ -2411,7 +2412,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 583
       .jmp 586,   -- 584
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 585
-      .jmp 2411,   -- 586
+      .jmp 2414,   -- 586
       .br (.eq (.var "nr") (.sym "SYS_openat" 257)) 598,   -- 587
       .assign "p" (.var "a1"),   -- 588
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 596,   -- 589
@@ -2422,13 +2423,13 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 594
       .jmp 597,   -- 595
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 596
-      .jmp 2411,   -- 597
+      .jmp 2414,   -- 597
       .br (.eq (.var "nr") (.sym "SYS_close" 3)) 601,   -- 598
       .choose "ret" (.lit 18446744073709551616),   -- 599
-      .jmp 2411,   -- 600
+      .jmp 2414,   -- 600
       .br (.eq (.var "nr") (.sym "SYS_lseek" 8)) 604,   -- 601
       .choose "ret" (.lit 18446744073709551616),   -- 602
-      .jmp 2411,   -- 603
+      .jmp 2414,   -- 603
       .br (.eq (.var "nr") (.sym "SYS_fstat" 5)) 617,   -- 604
       .assign "q" (.var "a1"),   -- 605
       .br (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "STAT_LEN" 144)) (.lit 1))) 615,   -- 606
@@ -2441,7 +2442,7 @@ theorem prog_eq : prog =
       .jmp 614,   -- 613
       .jmp 616,   -- 614
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 615
-      .jmp 2411,   -- 616
+      .jmp 2414,   -- 616
       .br (.eq (.var "nr") (.sym "SYS_stat" 4)) 638,   -- 617
       .assign "p" (.var "a0"),   -- 618
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 636,   -- 619
@@ -2462,7 +2463,7 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 634
       .jmp 637,   -- 635
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 636
-      .jmp 2411,   -- 637
+      .jmp 2414,   -- 637
       .br (.eq (.var "nr") (.sym "SYS_lstat" 6)) 659,   -- 638
       .assign "p" (.var "a0"),   -- 639
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 657,   -- 640
@@ -2483,7 +2484,7 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 655
       .jmp 658,   -- 656
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 657
-      .jmp 2411,   -- 658
+      .jmp 2414,   -- 658
       .br (.eq (.var "nr") (.sym "SYS_newfstatat" 262)) 680,   -- 659
       .assign "p" (.var "a1"),   -- 660
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 678,   -- 661
@@ -2504,7 +2505,7 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 676
       .jmp 679,   -- 677
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 678
-      .jmp 2411,   -- 679
+      .jmp 2414,   -- 679
       .br (.eq (.var "nr") (.sym "SYS_getdents64" 217)) 688,   -- 680
       .assign "p" (.var "a1"),   -- 681
       .assign "n" (.var "a2"),   -- 682
@@ -2512,19 +2513,19 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 684
       .jmp 687,   -- 685
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 686
-      .jmp 2411,   -- 687
+      .jmp 2414,   -- 687
       .br (.eq (.var "nr") (.sym "SYS_dup" 32)) 691,   -- 688
       .choose "ret" (.lit 18446744073709551616),   -- 689
-      .jmp 2411,   -- 690
+      .jmp 2414,   -- 690
       .br (.eq (.var "nr") (.sym "SYS_dup2" 33)) 694,   -- 691
       .choose "ret" (.lit 18446744073709551616),   -- 692
-      .jmp 2411,   -- 693
+      .jmp 2414,   -- 693
       .br (.eq (.var "nr") (.sym "SYS_dup3" 292)) 697,   -- 694
       .choose "ret" (.lit 18446744073709551616),   -- 695
-      .jmp 2411,   -- 696
+      .jmp 2414,   -- 696
       .br (.and (.eq (.var "nr") (.sym "SYS_fcntl" 72)) (.and (.ne (.var "a1") (.sym "F_GETLK" 5)) (.and (.ne (.var "a1") (.sym "F_SETLK" 6)) (.ne (.var "a1") (.sym "F_SETLKW" 7))))) 700,   -- 697
       .choose "ret" (.lit 18446744073709551616),   -- 698
-      .jmp 2411,   -- 699
+      .jmp 2414,   -- 699
       .br (.eq (.var "nr") (.sym "SYS_access" 21)) 711,   -- 700
       .assign "p" (.var "a0"),   -- 701
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 709,   -- 702
@@ -2535,7 +2536,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 707
       .jmp 710,   -- 708
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 709
-      .jmp 2411,   -- 710
+      .jmp 2414,   -- 710
       .br (.eq (.var "nr") (.sym "SYS_faccessat" 269)) 722,   -- 711
       .assign "p" (.var "a1"),   -- 712
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 720,   -- 713
@@ -2546,7 +2547,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 718
       .jmp 721,   -- 719
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 720
-      .jmp 2411,   -- 721
+      .jmp 2414,   -- 721
       .br (.eq (.var "nr") (.sym "SYS_getcwd" 79)) 742,   -- 722
       .assign "q" (.var "a0"),   -- 723
       .assign "n" (.var "a1"),   -- 724
@@ -2566,7 +2567,7 @@ theorem prog_eq : prog =
       .assign "ret" (.var "len"),   -- 738
       .jmp 741,   -- 739
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 740
-      .jmp 2411,   -- 741
+      .jmp 2414,   -- 741
       .br (.eq (.var "nr") (.sym "SYS_chdir" 80)) 753,   -- 742
       .assign "p" (.var "a0"),   -- 743
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 751,   -- 744
@@ -2577,7 +2578,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 749
       .jmp 752,   -- 750
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 751
-      .jmp 2411,   -- 752
+      .jmp 2414,   -- 752
       .br (.eq (.var "nr") (.sym "SYS_readlinkat" 267)) 786,   -- 753
       .assign "q" (.var "a2"),   -- 754
       .assign "n" (.mod (.var "a3") (.sym "INT_ARG_SPAN" 4294967296)),   -- 755
@@ -2610,7 +2611,7 @@ theorem prog_eq : prog =
       .assign "ret" (.var "len"),   -- 782
       .jmp 785,   -- 783
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 784
-      .jmp 2411,   -- 785
+      .jmp 2414,   -- 785
       .br (.eq (.var "nr") (.sym "SYS_readlink" 89)) 819,   -- 786
       .assign "q" (.var "a1"),   -- 787
       .assign "n" (.mod (.var "a2") (.sym "INT_ARG_SPAN" 4294967296)),   -- 788
@@ -2643,7 +2644,7 @@ theorem prog_eq : prog =
       .assign "ret" (.var "len"),   -- 815
       .jmp 818,   -- 816
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 817
-      .jmp 2411,   -- 818
+      .jmp 2414,   -- 818
       .br (.eq (.var "nr") (.sym "SYS_pipe2" 293)) 832,   -- 819
       .assign "q" (.var "a0"),   -- 820
       .br (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 8)) (.lit 1))) 830,   -- 821
@@ -2656,7 +2657,7 @@ theorem prog_eq : prog =
       .jmp 829,   -- 828
       .jmp 831,   -- 829
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 830
-      .jmp 2411,   -- 831
+      .jmp 2414,   -- 831
       .br (.eq (.var "nr") (.sym "SYS_pipe" 22)) 845,   -- 832
       .assign "q" (.var "a0"),   -- 833
       .br (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 8)) (.lit 1))) 843,   -- 834
@@ -2669,7 +2670,7 @@ theorem prog_eq : prog =
       .jmp 842,   -- 841
       .jmp 844,   -- 842
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 843
-      .jmp 2411,   -- 844
+      .jmp 2414,   -- 844
       .br (.eq (.var "nr") (.sym "SYS_poll" 7)) 853,   -- 845
       .assign "p" (.var "a0"),   -- 846
       .assign "n" (.mul (.var "a1") (.lit 8)),   -- 847
@@ -2677,25 +2678,25 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 849
       .jmp 852,   -- 850
       .choose "ret" (.lit 18446744073709551616),   -- 851
-      .jmp 2411,   -- 852
+      .jmp 2414,   -- 852
       .br (.eq (.var "nr") (.sym "SYS_setpgid" 109)) 856,   -- 853
       .choose "ret" (.lit 18446744073709551616),   -- 854
-      .jmp 2411,   -- 855
+      .jmp 2414,   -- 855
       .br (.eq (.var "nr") (.sym "SYS_getpgid" 121)) 859,   -- 856
       .choose "ret" (.lit 18446744073709551616),   -- 857
-      .jmp 2411,   -- 858
+      .jmp 2414,   -- 858
       .br (.eq (.var "nr") (.sym "SYS_getpgrp" 111)) 862,   -- 859
       .choose "ret" (.lit 18446744073709551616),   -- 860
-      .jmp 2411,   -- 861
+      .jmp 2414,   -- 861
       .br (.eq (.var "nr") (.sym "SYS_setsid" 112)) 865,   -- 862
       .choose "ret" (.lit 18446744073709551616),   -- 863
-      .jmp 2411,   -- 864
+      .jmp 2414,   -- 864
       .br (.eq (.var "nr") (.sym "SYS_getsid" 124)) 868,   -- 865
       .choose "ret" (.lit 18446744073709551616),   -- 866
-      .jmp 2411,   -- 867
+      .jmp 2414,   -- 867
       .br (.eq (.var "nr") (.sym "SYS_pause" 34)) 871,   -- 868
       .choose "ret" (.lit 18446744073709551616),   -- 869
-      .jmp 2411,   -- 870
+      .jmp 2414,   -- 870
       .br (.eq (.var "nr") (.sym "SYS_rt_sigsuspend" 130)) 882,   -- 871
       .assign "p" (.var "a0"),   -- 872
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "SIGSET_LEN" 8)) (.lit 1))) 880,   -- 873
@@ -2706,7 +2707,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 878
       .jmp 881,   -- 879
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 880
-      .jmp 2411,   -- 881
+      .jmp 2414,   -- 881
       .br (.or (.eq (.var "nr") (.sym "SYS_select" 23)) (.eq (.var "nr") (.sym "SYS_pselect6" 270))) 1036,   -- 882
       .assign "ok" (.lit 1),   -- 883
       .assign "t0" (.lit 0),   -- 884
@@ -2860,7 +2861,7 @@ theorem prog_eq : prog =
       .jmp 1033,   -- 1032
       .jmp 1034,   -- 1033
       .jmp 1035,   -- 1034
-      .jmp 2411,   -- 1035
+      .jmp 2414,   -- 1035
       .br (.eq (.var "nr") (.sym "SYS_ppoll" 271)) 1101,   -- 1036
       .assign "ok" (.lit 1),   -- 1037
       .assign "t0" (.lit 0),   -- 1038
@@ -2925,7 +2926,7 @@ theorem prog_eq : prog =
       .jmp 1099,   -- 1097
       .choose "ret" (.lit 18446744073709551616),   -- 1098
       .jmp 1100,   -- 1099
-      .jmp 2411,   -- 1100
+      .jmp 2414,   -- 1100
       .br (.eq (.var "nr") (.sym "SYS_sched_getaffinity" 204)) 1118,   -- 1101
       .assign "q" (.var "a2"),   -- 1102
       .choose "ret" (.lit 18446744073709551616),   -- 1103
@@ -2942,16 +2943,16 @@ theorem prog_eq : prog =
       .jmp 1116,   -- 1114
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1115
       .jmp 1117,   -- 1116
-      .jmp 2411,   -- 1117
+      .jmp 2414,   -- 1117
       .br (.eq (.var "nr") (.sym "SYS_getrandom" 318)) 1121,   -- 1118
       .assign "ret" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 1119
-      .jmp 2411,   -- 1120
+      .jmp 2414,   -- 1120
       .br (.eq (.var "nr") (.sym "SYS_eventfd2" 290)) 1124,   -- 1121
       .choose "ret" (.lit 18446744073709551616),   -- 1122
-      .jmp 2411,   -- 1123
+      .jmp 2414,   -- 1123
       .br (.eq (.var "nr") (.sym "SYS_epoll_create1" 291)) 1127,   -- 1124
       .choose "ret" (.lit 18446744073709551616),   -- 1125
-      .jmp 2411,   -- 1126
+      .jmp 2414,   -- 1126
       .br (.eq (.var "nr") (.sym "SYS_epoll_ctl" 233)) 1141,   -- 1127
       .assign "p" (.var "a3"),   -- 1128
       .br (.or (.eq (.var "p") (.lit 0)) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EPOLL_EVENT_LEN" 12)) (.lit 1)))) 1139,   -- 1129
@@ -2965,7 +2966,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 1137
       .jmp 1140,   -- 1138
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1139
-      .jmp 2411,   -- 1140
+      .jmp 2414,   -- 1140
       .br (.or (.eq (.var "nr") (.sym "SYS_epoll_wait" 232)) (.eq (.var "nr") (.sym "SYS_epoll_pwait" 281))) 1183,   -- 1141
       .assign "ok" (.lit 1),   -- 1142
       .assign "t0" (.lit 0),   -- 1143
@@ -3007,7 +3008,7 @@ theorem prog_eq : prog =
       .jmp 1181,   -- 1179
       .choose "ret" (.lit 18446744073709551616),   -- 1180
       .jmp 1182,   -- 1181
-      .jmp 2411,   -- 1182
+      .jmp 2414,   -- 1182
       .br (.eq (.var "nr") (.sym "SYS_wait4" 61)) 1206,   -- 1183
       .assign "p" (.var "a1"),   -- 1184
       .assign "q" (.var "a3"),   -- 1185
@@ -3030,7 +3031,7 @@ theorem prog_eq : prog =
       .jmp 1203,   -- 1202
       .jmp 1205,   -- 1203
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1204
-      .jmp 2411,   -- 1205
+      .jmp 2414,   -- 1205
       .br (.eq (.var "nr") (.sym "SYS_getrusage" 98)) 1219,   -- 1206
       .assign "q" (.var "a1"),   -- 1207
       .choose "ret" (.lit 18446744073709551616),   -- 1208
@@ -3043,7 +3044,7 @@ theorem prog_eq : prog =
       .jmp 1217,   -- 1215
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1216
       .jmp 1218,   -- 1217
-      .jmp 2411,   -- 1218
+      .jmp 2414,   -- 1218
       .br (.eq (.var "nr") (.sym "SYS_mount" 165)) 1269,   -- 1219
       .assign "ret" (.lit 0),   -- 1220
       .br (.eq (.var "ret") (.lit 0)) 1233,   -- 1221
@@ -3093,7 +3094,7 @@ theorem prog_eq : prog =
       .jmp 1267,   -- 1265
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1266
       .jmp 1268,   -- 1267
-      .jmp 2411,   -- 1268
+      .jmp 2414,   -- 1268
       .br (.eq (.var "nr") (.sym "SYS_umount2" 166)) 1283,   -- 1269
       .choose "ret" (.lit 18446744073709551616),   -- 1270
       .br (.eq (.var "ret") (.lit 0)) 1282,   -- 1271
@@ -3107,10 +3108,10 @@ theorem prog_eq : prog =
       .jmp 1281,   -- 1279
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1280
       .jmp 1282,   -- 1281
-      .jmp 2411,   -- 1282
+      .jmp 2414,   -- 1282
       .br (.eq (.var "nr") (.sym "SYS_socket" 41)) 1286,   -- 1283
       .choose "ret" (.lit 18446744073709551616),   -- 1284
-      .jmp 2411,   -- 1285
+      .jmp 2414,   -- 1285
       .br (.and (.eq (.var "nr") (.sym "SYS_connect" 42)) (.eq (.var "a2") (.sym "SOCKADDR_IN_LEN" 16))) 1300,   -- 1286
       .assign "p" (.var "a1"),   -- 1287
       .br (.or (.eq (.var "p") (.lit 0)) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "SOCKADDR_IN_LEN" 16)) (.lit 1)))) 1298,   -- 1288
@@ -3124,7 +3125,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 1296
       .jmp 1299,   -- 1297
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1298
-      .jmp 2411,   -- 1299
+      .jmp 2414,   -- 1299
       .br (.eq (.var "nr") (.sym "SYS_unlink" 87)) 1311,   -- 1300
       .assign "p" (.var "a0"),   -- 1301
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 1309,   -- 1302
@@ -3135,7 +3136,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 1307
       .jmp 1310,   -- 1308
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1309
-      .jmp 2411,   -- 1310
+      .jmp 2414,   -- 1310
       .br (.eq (.var "nr") (.sym "SYS_unlinkat" 263)) 1322,   -- 1311
       .assign "p" (.var "a1"),   -- 1312
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 1320,   -- 1313
@@ -3146,7 +3147,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 1318
       .jmp 1321,   -- 1319
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1320
-      .jmp 2411,   -- 1321
+      .jmp 2414,   -- 1321
       .br (.eq (.var "nr") (.sym "SYS_socketpair" 53)) 1335,   -- 1322
       .assign "q" (.var "a3"),   -- 1323
       .br (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 8)) (.lit 1))) 1333,   -- 1324
@@ -3159,10 +3160,10 @@ theorem prog_eq : prog =
       .jmp 1332,   -- 1331
       .jmp 1334,   -- 1332
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1333
-      .jmp 2411,   -- 1334
+      .jmp 2414,   -- 1334
       .br (.eq (.var "nr") (.sym "SYS_shutdown" 48)) 1338,   -- 1335
       .choose "ret" (.lit 18446744073709551616),   -- 1336
-      .jmp 2411,   -- 1337
+      .jmp 2414,   -- 1337
       .br (.and (.eq (.var "nr") (.sym "SYS_sendto" 44)) (.eq (.var "a4") (.lit 0))) 1350,   -- 1338
       .choose "ret" (.lit 18446744073709551616),   -- 1339
       .br (.eq (.var "ret") (.lit 0)) 1349,   -- 1340
@@ -3174,7 +3175,7 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1346
       .choose "ret" (.lit 18446744073709551616),   -- 1347
       .jmp 1349,   -- 1348
-      .jmp 2411,   -- 1349
+      .jmp 2414,   -- 1349
       .br (.and (.eq (.var "nr") (.sym "SYS_recvfrom" 45)) (.eq (.var "a4") (.lit 0))) 1362,   -- 1350
       .choose "ret" (.lit 18446744073709551616),   -- 1351
       .br (.eq (.var "ret") (.lit 0)) 1361,   -- 1352
@@ -3186,7 +3187,7 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1358
       .choose "ret" (.lit 18446744073709551616),   -- 1359
       .jmp 1361,   -- 1360
-      .jmp 2411,   -- 1361
+      .jmp 2414,   -- 1361
       .br (.eq (.var "nr") (.sym "SYS_sendmsg" 46)) 1523,   -- 1362
       .assign "p" (.var "a1"),   -- 1363
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "MSGHDR_LEN" 56)) (.lit 1))) 1521,   -- 1364
@@ -3347,7 +3348,7 @@ theorem prog_eq : prog =
       .jmp 1520,   -- 1519
       .jmp 1522,   -- 1520
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1521
-      .jmp 2411,   -- 1522
+      .jmp 2414,   -- 1522
       .br (.eq (.var "nr") (.sym "SYS_recvmsg" 47)) 1633,   -- 1523
       .assign "p" (.var "a1"),   -- 1524
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "MSGHDR_LEN" 56)) (.lit 1))) 1631,   -- 1525
@@ -3457,7 +3458,7 @@ theorem prog_eq : prog =
       .jmp 1630,   -- 1629
       .jmp 1632,   -- 1630
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1631
-      .jmp 2411,   -- 1632
+      .jmp 2414,   -- 1632
       .br (.eq (.var "nr") (.sym "SYS_getsockopt" 55)) 1664,   -- 1633
       .assign "q" (.var "a4"),   -- 1634
       .br (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 4)) (.lit 1))) 1662,   -- 1635
@@ -3488,7 +3489,7 @@ theorem prog_eq : prog =
       .jmp 1661,   -- 1660
       .jmp 1663,   -- 1661
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1662
-      .jmp 2411,   -- 1663
+      .jmp 2414,   -- 1663
       .br (.and (.eq (.var "nr") (.sym "SYS_setsockopt" 54)) (.or (.ne (.var "a1") (.sym "SOL_SOCKET" 1)) (.and (.ne (.var "a2") (.sym "SO_BINDTODEVICE" 25)) (.and (.ne (.var "a2") (.lit 13)) (.and (.ne (.var "a2") (.lit 20)) (.ne (.var "a2") (.lit 21))))))) 1678,   -- 1664
       .br (.lt (.var "a4") (.lit 4)) 1668,   -- 1665
       .choose "ret" (.lit 18446744073709551616),   -- 1666
@@ -3502,7 +3503,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 1674
       .jmp 1677,   -- 1675
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1676
-      .jmp 2411,   -- 1677
+      .jmp 2414,   -- 1677
       .br (.eq (.var "nr") (.sym "SYS_statfs" 137)) 1699,   -- 1678
       .assign "p" (.var "a0"),   -- 1679
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 1697,   -- 1680
@@ -3523,7 +3524,7 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1695
       .jmp 1698,   -- 1696
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1697
-      .jmp 2411,   -- 1698
+      .jmp 2414,   -- 1698
       .br (.eq (.var "nr") (.sym "SYS_fstatfs" 138)) 1712,   -- 1699
       .assign "q" (.var "a1"),   -- 1700
       .br (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "STATFS_LEN" 120)) (.lit 1))) 1710,   -- 1701
@@ -3536,7 +3537,7 @@ theorem prog_eq : prog =
       .jmp 1709,   -- 1708
       .jmp 1711,   -- 1709
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1710
-      .jmp 2411,   -- 1711
+      .jmp 2414,   -- 1711
       .br (.eq (.var "nr") (.sym "SYS_chmod" 90)) 1723,   -- 1712
       .assign "p" (.var "a0"),   -- 1713
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 1721,   -- 1714
@@ -3547,10 +3548,10 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 1719
       .jmp 1722,   -- 1720
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1721
-      .jmp 2411,   -- 1722
+      .jmp 2414,   -- 1722
       .br (.eq (.var "nr") (.sym "SYS_fchmod" 91)) 1726,   -- 1723
       .choose "ret" (.lit 18446744073709551616),   -- 1724
-      .jmp 2411,   -- 1725
+      .jmp 2414,   -- 1725
       .br (.eq (.var "nr") (.sym "SYS_fchmodat" 268)) 1737,   -- 1726
       .assign "p" (.var "a1"),   -- 1727
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 1735,   -- 1728
@@ -3561,7 +3562,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 1733
       .jmp 1736,   -- 1734
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1735
-      .jmp 2411,   -- 1736
+      .jmp 2414,   -- 1736
       .br (.eq (.var "nr") (.sym "SYS_chown" 92)) 1748,   -- 1737
       .assign "p" (.var "a0"),   -- 1738
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 1746,   -- 1739
@@ -3572,10 +3573,10 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 1744
       .jmp 1747,   -- 1745
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1746
-      .jmp 2411,   -- 1747
+      .jmp 2414,   -- 1747
       .br (.eq (.var "nr") (.sym "SYS_fchown" 93)) 1751,   -- 1748
       .choose "ret" (.lit 18446744073709551616),   -- 1749
-      .jmp 2411,   -- 1750
+      .jmp 2414,   -- 1750
       .br (.eq (.var "nr") (.sym "SYS_lchown" 94)) 1762,   -- 1751
       .assign "p" (.var "a0"),   -- 1752
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 1760,   -- 1753
@@ -3586,7 +3587,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 1758
       .jmp 1761,   -- 1759
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1760
-      .jmp 2411,   -- 1761
+      .jmp 2414,   -- 1761
       .br (.eq (.var "nr") (.sym "SYS_fchownat" 260)) 1773,   -- 1762
       .assign "p" (.var "a1"),   -- 1763
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 1771,   -- 1764
@@ -3597,7 +3598,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 1769
       .jmp 1772,   -- 1770
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1771
-      .jmp 2411,   -- 1772
+      .jmp 2414,   -- 1772
       .br (.eq (.var "nr") (.sym "SYS_utimensat" 280)) 1798,   -- 1773
       .assign "q" (.var "a2"),   -- 1774
       .br (.or (.eq (.var "q") (.lit 0)) (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "UTIMENS_LEN" 32)) (.lit 1)))) 1796,   -- 1775
@@ -3622,10 +3623,10 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1794
       .jmp 1797,   -- 1795
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1796
-      .jmp 2411,   -- 1797
+      .jmp 2414,   -- 1797
       .br (.eq (.var "nr") (.sym "SYS_umask" 95)) 1801,   -- 1798
       .choose "ret" (.lit 18446744073709551616),   -- 1799
-      .jmp 2411,   -- 1800
+      .jmp 2414,   -- 1800
       .br (.eq (.var "nr") (.sym "SYS_truncate" 76)) 1812,   -- 1801
       .assign "p" (.var "a0"),   -- 1802
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 1810,   -- 1803
@@ -3636,10 +3637,10 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 1808
       .jmp 1811,   -- 1809
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1810
-      .jmp 2411,   -- 1811
+      .jmp 2414,   -- 1811
       .br (.eq (.var "nr") (.sym "SYS_ftruncate" 77)) 1815,   -- 1812
       .choose "ret" (.lit 18446744073709551616),   -- 1813
-      .jmp 2411,   -- 1814
+      .jmp 2414,   -- 1814
       .br (.eq (.var "nr") (.sym "SYS_pread64" 17)) 1823,   -- 1815
       .assign "p" (.var "a1"),   -- 1816
       .assign "n" (.var "a2"),   -- 1817
@@ -3647,7 +3648,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 1819
       .jmp 1822,   -- 1820
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1821
-      .jmp 2411,   -- 1822
+      .jmp 2414,   -- 1822
       .br (.eq (.var "nr") (.sym "SYS_pwrite64" 18)) 1831,   -- 1823
       .assign "p" (.var "a1"),   -- 1824
       .assign "n" (.var "a2"),   -- 1825
@@ -3655,10 +3656,10 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 1827
       .jmp 1830,   -- 1828
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1829
-      .jmp 2411,   -- 1830
+      .jmp 2414,   -- 1830
       .br (.or (.eq (.var "nr") (.sym "SYS_fsync" 74)) (.eq (.var "nr") (.sym "SYS_fdatasync" 75))) 1834,   -- 1831
       .choose "ret" (.lit 18446744073709551616),   -- 1832
-      .jmp 2411,   -- 1833
+      .jmp 2414,   -- 1833
       .br (.eq (.var "nr") (.sym "SYS_mkdir" 83)) 1845,   -- 1834
       .assign "p" (.var "a0"),   -- 1835
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 1843,   -- 1836
@@ -3669,7 +3670,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 1841
       .jmp 1844,   -- 1842
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1843
-      .jmp 2411,   -- 1844
+      .jmp 2414,   -- 1844
       .br (.eq (.var "nr") (.sym "SYS_rmdir" 84)) 1856,   -- 1845
       .assign "p" (.var "a0"),   -- 1846
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 1854,   -- 1847
@@ -3680,7 +3681,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 1852
       .jmp 1855,   -- 1853
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1854
-      .jmp 2411,   -- 1855
+      .jmp 2414,   -- 1855
       .br (.eq (.var "nr") (.sym "SYS_mkdirat" 258)) 1867,   -- 1856
       .assign "p" (.var "a1"),   -- 1857
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 1865,   -- 1858
@@ -3691,7 +3692,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 1863
       .jmp 1866,   -- 1864
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1865
-      .jmp 2411,   -- 1866
+      .jmp 2414,   -- 1866
       .br (.eq (.var "nr") (.sym "SYS_link" 86)) 1886,   -- 1867
       .assign "p" (.var "a0"),   -- 1868
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 1884,   -- 1869
@@ -3710,7 +3711,7 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1882
       .jmp 1885,   -- 1883
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1884
-      .jmp 2411,   -- 1885
+      .jmp 2414,   -- 1885
       .br (.eq (.var "nr") (.sym "SYS_symlink" 88)) 1905,   -- 1886
       .assign "p" (.var "a0"),   -- 1887
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 1903,   -- 1888
@@ -3729,7 +3730,7 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1901
       .jmp 1904,   -- 1902
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1903
-      .jmp 2411,   -- 1904
+      .jmp 2414,   -- 1904
       .br (.eq (.var "nr") (.sym "SYS_linkat" 265)) 1927,   -- 1905
       .choose "ret" (.lit 18446744073709551616),   -- 1906
       .br (.eq (.var "ret") (.lit 0)) 1926,   -- 1907
@@ -3751,7 +3752,7 @@ theorem prog_eq : prog =
       .jmp 1925,   -- 1923
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1924
       .jmp 1926,   -- 1925
-      .jmp 2411,   -- 1926
+      .jmp 2414,   -- 1926
       .br (.eq (.var "nr") (.sym "SYS_symlinkat" 266)) 1946,   -- 1927
       .assign "p" (.var "a0"),   -- 1928
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 1944,   -- 1929
@@ -3770,7 +3771,7 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1942
       .jmp 1945,   -- 1943
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1944
-      .jmp 2411,   -- 1945
+      .jmp 2414,   -- 1945
       .br (.eq (.var "nr") (.sym "SYS_bind" 49)) 1967,   -- 1946
       .choose "ret" (.lit 18446744073709551616),   -- 1947
       .br (.eq (.var "ret") (.lit 0)) 1966,   -- 1948
@@ -3791,7 +3792,7 @@ theorem prog_eq : prog =
       .jmp 1965,   -- 1963
       .assign "ret" (.var "n"),   -- 1964
       .jmp 1966,   -- 1965
-      .jmp 2411,   -- 1966
+      .jmp 2414,   -- 1966
       .br (.eq (.var "nr") (.sym "SYS_getsockname" 51)) 2002,   -- 1967
       .choose "ret" (.lit 18446744073709551616),   -- 1968
       .br (.eq (.var "ret") (.lit 0)) 2001,   -- 1969
@@ -3826,7 +3827,7 @@ theorem prog_eq : prog =
       .jmp 2000,   -- 1998
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1999
       .jmp 2001,   -- 2000
-      .jmp 2411,   -- 2001
+      .jmp 2414,   -- 2001
       .br (.eq (.var "nr") (.sym "SYS_getpeername" 52)) 2037,   -- 2002
       .choose "ret" (.lit 18446744073709551616),   -- 2003
       .br (.eq (.var "ret") (.lit 0)) 2036,   -- 2004
@@ -3861,7 +3862,7 @@ theorem prog_eq : prog =
       .jmp 2035,   -- 2033
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 2034
       .jmp 2036,   -- 2035
-      .jmp 2411,   -- 2036
+      .jmp 2414,   -- 2036
       .br (.eq (.var "nr") (.sym "SYS_sendto" 44)) 2067,   -- 2037
       .choose "ret" (.lit 18446744073709551616),   -- 2038
       .br (.eq (.var "ret") (.lit 0)) 2066,   -- 2039
@@ -3891,7 +3892,7 @@ theorem prog_eq : prog =
       .jmp 2064,   -- 2063
       .choose "ret" (.lit 18446744073709551616),   -- 2064
       .jmp 2066,   -- 2065
-      .jmp 2411,   -- 2066
+      .jmp 2414,   -- 2066
       .br (.eq (.var "nr") (.sym "SYS_recvfrom" 45)) 2113,   -- 2067
       .choose "ret" (.lit 18446744073709551616),   -- 2068
       .br (.eq (.var "ret") (.lit 0)) 2112,   -- 2069
@@ -3937,7 +3938,7 @@ theorem prog_eq : prog =
       .jmp 2110,   -- 2109
       .choose "ret" (.lit 18446744073709551616),   -- 2110
       .jmp 2112,   -- 2111
-      .jmp 2411,   -- 2112
+      .jmp 2414,   -- 2112
       .br (.eq (.var "nr") (.sym "SYS_setsockopt" 54)) 2131,   -- 2113
       .choose "n" (.lit 18446744073709551616),   -- 2114
       .br (.lt (.var "n") (.add (.lit 16) (.lit 1))) 2129,   -- 2115
@@ -3955,10 +3956,10 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 2127
       .jmp 2130,   -- 2128
       .assign "ret" (.var "n"),   -- 2129
-      .jmp 2411,   -- 2130
+      .jmp 2414,   -- 2130
       .br (.eq (.var "nr") (.sym "SYS_listen" 50)) 2134,   -- 2131
       .choose "ret" (.lit 18446744073709551616),   -- 2132
-      .jmp 2411,   -- 2133
+      .jmp 2414,   -- 2133
       .br (.eq (.var "nr") (.sym "SYS_accept" 43)) 2175,   -- 2134
       .choose "ret" (.lit 18446744073709551616),   -- 2135
       .br (.eq (.var "ret") (.lit 0)) 2174,   -- 2136
@@ -3999,7 +4000,7 @@ theorem prog_eq : prog =
       .jmp 2173,   -- 2171
       .prim "sys_accept_abort",   -- 2172
       .jmp 2174,   -- 2173
-      .jmp 2411,   -- 2174
+      .jmp 2414,   -- 2174
       .br (.eq (.var "nr") (.sym "SYS_accept4" 288)) 2216,   -- 2175
       .choose "ret" (.lit 18446744073709551616),   -- 2176
       .br (.eq (.var "ret") (.lit 0)) 2215,   -- 2177
@@ -4040,7 +4041,7 @@ theorem prog_eq : prog =
       .jmp 2214,   -- 2212
       .prim "sys_accept_abort",   -- 2213
       .jmp 2215,   -- 2214
-      .jmp 2411,   -- 2215
+      .jmp 2414,   -- 2215
       .br (.eq (.var "nr") (.sym "SYS_connect" 42)) 2237,   -- 2216
       .choose "ret" (.lit 18446744073709551616),   -- 2217
       .br (.eq (.var "ret") (.lit 0)) 2236,   -- 2218
@@ -4061,7 +4062,7 @@ theorem prog_eq : prog =
       .jmp 2235,   -- 2233
       .assign "ret" (.var "n"),   -- 2234
       .jmp 2236,   -- 2235
-      .jmp 2411,   -- 2236
+      .jmp 2414,   -- 2236
       .br (.eq (.var "nr") (.sym "SYS_rename" 82)) 2256,   -- 2237
       .assign "p" (.var "a0"),   -- 2238
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 2254,   -- 2239
@@ -4080,7 +4081,7 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 2252
       .jmp 2255,   -- 2253
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 2254
-      .jmp 2411,   -- 2255
+      .jmp 2414,   -- 2255
       .br (.eq (.var "nr") (.sym "SYS_renameat" 264)) 2275,   -- 2256
       .assign "p" (.var "a1"),   -- 2257
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 2273,   -- 2258
@@ -4099,7 +4100,7 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 2271
       .jmp 2274,   -- 2272
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 2273
-      .jmp 2411,   -- 2274
+      .jmp 2414,   -- 2274
       .br (.eq (.var "nr") (.sym "SYS_renameat2" 316)) 2297,   -- 2275
       .choose "ret" (.lit 18446744073709551616),   -- 2276
       .br (.eq (.var "ret") (.lit 0)) 2296,   -- 2277
@@ -4121,10 +4122,10 @@ theorem prog_eq : prog =
       .jmp 2295,   -- 2293
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 2294
       .jmp 2296,   -- 2295
-      .jmp 2411,   -- 2296
+      .jmp 2414,   -- 2296
       .br (.eq (.var "nr") (.sym "SYS_flock" 73)) 2300,   -- 2297
       .choose "ret" (.lit 18446744073709551616),   -- 2298
-      .jmp 2411,   -- 2299
+      .jmp 2414,   -- 2299
       .br (.eq (.var "nr") (.sym "SYS_fcntl" 72)) 2321,   -- 2300
       .assign "p" (.var "a2"),   -- 2301
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "FLOCK_LEN" 32)) (.lit 1))) 2309,   -- 2302
@@ -4145,10 +4146,10 @@ theorem prog_eq : prog =
       .jmp 2319,   -- 2317
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 2318
       .jmp 2320,   -- 2319
-      .jmp 2411,   -- 2320
+      .jmp 2414,   -- 2320
       .br (.eq (.var "nr") (.sym "SYS_fchdir" 81)) 2324,   -- 2321
       .choose "ret" (.lit 18446744073709551616),   -- 2322
-      .jmp 2411,   -- 2323
+      .jmp 2414,   -- 2323
       .br (.eq (.var "nr") (.sym "SYS_chroot" 161)) 2335,   -- 2324
       .assign "p" (.var "a0"),   -- 2325
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 2333,   -- 2326
@@ -4159,7 +4160,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 2331
       .jmp 2334,   -- 2332
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 2333
-      .jmp 2411,   -- 2334
+      .jmp 2414,   -- 2334
       .br (.eq (.var "nr") (.sym "SYS_pivot_root" 155)) 2354,   -- 2335
       .assign "p" (.var "a0"),   -- 2336
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 2352,   -- 2337
@@ -4178,7 +4179,7 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 2350
       .jmp 2353,   -- 2351
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 2352
-      .jmp 2411,   -- 2353
+      .jmp 2414,   -- 2353
       .br (.eq (.var "nr") (.sym "SYS_mknod" 133)) 2365,   -- 2354
       .assign "p" (.var "a0"),   -- 2355
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 2363,   -- 2356
@@ -4189,7 +4190,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 2361
       .jmp 2364,   -- 2362
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 2363
-      .jmp 2411,   -- 2364
+      .jmp 2414,   -- 2364
       .br (.eq (.var "nr") (.sym "SYS_mknodat" 259)) 2376,   -- 2365
       .assign "p" (.var "a1"),   -- 2366
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 2374,   -- 2367
@@ -4200,10 +4201,10 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 2372
       .jmp 2375,   -- 2373
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 2374
-      .jmp 2411,   -- 2375
+      .jmp 2414,   -- 2375
       .br (.eq (.var "nr") (.sym "SYS_mremap" 25)) 2379,   -- 2376
       .choose "ret" (.lit 18446744073709551616),   -- 2377
-      .jmp 2411,   -- 2378
+      .jmp 2414,   -- 2378
       .br (.eq (.var "nr") (.sym "SYS_sysinfo" 99)) 2392,   -- 2379
       .assign "q" (.var "a0"),   -- 2380
       .br (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "SYSINFO_LEN" 112)) (.lit 1))) 2390,   -- 2381
@@ -4216,7 +4217,7 @@ theorem prog_eq : prog =
       .jmp 2389,   -- 2388
       .jmp 2391,   -- 2389
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 2390
-      .jmp 2411,   -- 2391
+      .jmp 2414,   -- 2391
       .br (.eq (.var "nr") (.sym "SYS_faccessat2" 439)) 2409,   -- 2392
       .assign "a2" (.mod (.var "a2") (.sym "INT_ARG_SPAN" 4294967296)),   -- 2393
       .assign "a3" (.mod (.var "a3") (.sym "INT_ARG_SPAN" 4294967296)),   -- 2394
@@ -4233,10 +4234,13 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 2405
       .jmp 2408,   -- 2406
       .assign "ret" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 2407
-      .jmp 2411,   -- 2408
-      .prim "sys_enosys",   -- 2409
-      .assign "ret" (.sym "ERR(ENOSYS)" 18446744073709551578),   -- 2410
-      .jmp 0   -- 2411
+      .jmp 2414,   -- 2408
+      .br (.eq (.var "nr") (.sym "SYS_setuid" 105)) 2412,   -- 2409
+      .choose "ret" (.lit 18446744073709551616),   -- 2410
+      .jmp 2414,   -- 2411
+      .prim "sys_enosys",   -- 2412
+      .assign "ret" (.sym "ERR(ENOSYS)" 18446744073709551578),   -- 2413
+      .jmp 0   -- 2414
     ] := by
   decide
 
@@ -4282,10 +4286,10 @@ def siteWritevBuf : Nat := 42     -- ret = sys_write(a0, p, n), one iovec's rang
 def siteGIovBase : Nat := 70      -- left = copy_in_word(v + 16 * j, &w), a record file's writev; its word is 68
 def siteGIovLen : Nat := 77       -- left = copy_in_word(v + 16 * j + 8, &w); its word is 75
 def siteGatherIn : Nat := 93      -- left = vfs_copy_in_chunk(p + i, k), one chunk of an iovec gathered
-def siteRead : Nat := 526         -- ret = sys_read(a0, p, n)
+def siteRead : Nat := 526         -- ret = sys_read(a0, p, n, false)
 def siteRIovBase : Nat := 539     -- left = copy_in_word(v + 16 * j, &w), readv's; its word is 465
 def siteRIovLen : Nat := 546      -- left = copy_in_word(v + 16 * j + 8, &w); its word is 472
-def siteReadvBuf : Nat := 554     -- ret = sys_read(a0, p, n), one iovec's range
+def siteReadvBuf : Nat := 554     -- ret = sys_read(a0, p, n, true), one iovec's range
 def sitePathOpen : Nat := 579     -- left = vfs_path_in(p), open's
 def sitePathOpenat : Nat := 590   -- left = vfs_path_in(p), openat's
 def siteFstatOut : Nat := 609     -- left = copy_out_scratch(q, STAT_LEN), fstat's
@@ -4344,7 +4348,7 @@ def sitePathUnlink : Nat := 1303 -- left = vfs_path_in(p), unlink's
 def sitePathUnlinkat : Nat := 1314 -- left = vfs_path_in(p), unlinkat's
 def siteSockpairOut : Nat := 1327  -- left = copy_out_scratch(q, 8), socketpair's
 def siteSendtoBuf : Nat := 1344  -- ret = sys_write(a0, p, n), sendto's
-def siteRecvfromBuf : Nat := 1356  -- ret = sys_read(a0, p, n), recvfrom's
+def siteRecvfromBuf : Nat := 1356  -- ret = sys_read(a0, p, n, false), recvfrom's
 def siteSendmsgIn : Nat := 1365  -- left = copy_in_scratch(p, MSGHDR_LEN), sendmsg's
 def siteSendmsgName : Nat := 1375  -- left = copy_in_scratch(p, n), sendmsg's msg_name
 def siteSendmsgCtl : Nat := 1395  -- left = sock_ctl_in(p + i, k), a chunk of sendmsg's control
@@ -4357,7 +4361,7 @@ def siteSGatherIn : Nat := 1492  -- left = vfs_copy_in_chunk(p + i, k), sendmsg'
 def siteRecvmsgIn : Nat := 1526  -- left = copy_in_scratch(p, MSGHDR_LEN), recvmsg's
 def siteMIovBase : Nat := 1540  -- left = copy_in_word(v + 16 * j, &w), recvmsg's
 def siteMIovLen : Nat := 1547  -- left = copy_in_word(v + 16 * j + 8, &w)
-def siteRecvmsgBuf : Nat := 1555  -- ret = sys_read(a0, p, n), one iovec of recvmsg's
+def siteRecvmsgBuf : Nat := 1555  -- ret = sys_read(a0, p, n, false), one iovec of recvmsg's
 def siteRecvmsgName : Nat := 1582  -- left = copy_out_scratch(p, n), recvmsg's msg_name
 def siteRecvmsgCtl : Nat := 1600  -- left = sock_ctl_out(p + i, k), a chunk of recvmsg's control
 def siteRecvmsgOut : Nat := 1620  -- left = copy_out_scratch(q, MSGHDR_LEN), recvmsg's msghdr
@@ -4400,7 +4404,7 @@ def sitePnameOut : Nat := 2019  -- left = copy_out_scratch(p, n), getpeername's 
 def sitePnameLenOut : Nat := 2025  -- left = copy_out_scratch(q, 4), getpeername's length
 def siteSendtoName : Nat := 2047  -- left = copy_in_scratch(p, n), sendto's address
 def siteSendtoNBuf : Nat := 2060  -- ret = sys_write(a0, p, n), sendto's with an address
-def siteRecvfromNBuf : Nat := 2073  -- ret = sys_read(a0, p, n), recvfrom's with an address
+def siteRecvfromNBuf : Nat := 2073  -- ret = sys_read(a0, p, n, false), recvfrom's with an address
 def siteRfromLenIn : Nat := 2081  -- left = copy_in_scratch(p, 4), recvfrom's address length
 def siteRfromName : Nat := 2092  -- left = copy_out_scratch(p, n), recvfrom's source
 def siteRfromLenOut : Nat := 2098  -- left = copy_out_scratch(q, 4), recvfrom's address length

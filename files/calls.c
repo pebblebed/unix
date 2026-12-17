@@ -138,8 +138,9 @@ void file_prepare_lock(struct file *f, uint64_t p, uint64_t n, bool wr)
     pos_lock(f);
 }
 
-/* op is read, write or getdents. The caller keeps the descriptor
- * pin. A positioned call enters and leaves with its lock held.
+/* op is read, write, getdents or a readv element (0 through 3).
+ * The caller keeps the descriptor pin. A positioned call enters
+ * and leaves with its lock held.
  * Explicit offsets use only the data lock. A failed prefault is
  * advisory, since EOF or a short transfer may precede the miss. */
 static uint64_t transfer(struct file *f, uint64_t p, uint64_t n, unsigned op,
@@ -161,8 +162,16 @@ static uint64_t transfer(struct file *f, uint64_t p, uint64_t n, unsigned op,
         }
         if (locked)
             t->copy_attempt = &a;
-        uint64_t r = op == 1 ? vfs_write_user(f, p, n) :
-                     op == 2 ? vfs_getdents_user(f, p, n) : vfs_read_user(f, p, n);
+        uint64_t r;
+        /* The chunk loop does nothing for zero bytes. A scalar
+         * read still enters the filesystem, unlike an empty iovec. */
+        if (!op && !n && f->v && S_ISDIR(f->v->mode))
+            r = ERR(EISDIR);
+        else if (!op && !n && f->v && S_ISREG(f->v->mode) && f->v->ops->read)
+            r = vfs_regfile_read(f, NULL, 0);
+        else
+            r = op == 1 ? vfs_write_user(f, p, n) :
+                op == 2 ? vfs_getdents_user(f, p, n) : vfs_read_user(f, p, n);
         t->copy_attempt = NULL;
         if (explicit) {
             t->exec->pio_on = 0;
@@ -731,8 +740,7 @@ uint64_t sys_symlink(void) { return sys_symlinkat(AT_FDCWD); }
  * a filesystem with none is read-only: EROFS (the initramfs, whose
  * root the reference kernel's rootfs has writable: syscall/ABI.md),
  * and so is a read-only mount (vfs.h, vnode_rdonly).
- * Every caller is root (uid 0), as on this kernel every process is,
- * so no permission is checked. Linux's answers, as measured on the
+ * Attribute changes still assume root access. Linux's answers on the
  * reference kernel (user/t_tmpfs.c). */
 static uint64_t setattr(struct vnode *v, uint64_t valid, const struct kattr *a)
 {
@@ -1125,19 +1133,28 @@ struct fdtable *fd_table(void) { return files(); }
 
 uint64_t file_status_flags(struct file *f)
 {
-    return f->flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH);
+    return f->flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_NOATIME | O_PATH);
 }
 
-void file_set_status_flags(struct file *f, uint64_t arg)
+uint64_t file_set_status_flags(struct file *f, uint64_t arg)
 {
-    uint64_t keep = f->flags & ~(uint64_t)(O_APPEND | O_NONBLOCK);
-    __atomic_store_n(&f->flags, keep | (arg & (O_APPEND | O_NONBLOCK)), __ATOMIC_RELEASE);
+    const uint64_t mask = O_APPEND | O_NONBLOCK | O_NOATIME;
+    uint64_t old = __atomic_load_n(&f->flags, __ATOMIC_RELAXED);
+    do {
+        if (arg & ~old & O_NOATIME) {
+            uint64_t r = file_check_noatime(f->v);
+            if (r)
+                return r;
+        }
+    } while (!__atomic_compare_exchange_n(&f->flags, &old, (old & ~mask) | (arg & mask),
+                                          false, __ATOMIC_RELEASE, __ATOMIC_RELAXED));
+    return 0;
 }
 
 /* --- access, getcwd, chdir, readlinkat ------------------------------ */
 
-/* faccessat's mode check and use (files/vncall.c calls them). As the
- * one user, root: readable and writable files are every file (a write
+/* faccessat's mode check and use (files/vncall.c calls them). As
+ * for root: readable and writable files are every file (a write
  * to a read-only filesystem is EROFS), an executable one is a
  * directory (root searches any, as Linux's generic_permission lets
  * CAP_DAC_OVERRIDE) or has some execute bit. */

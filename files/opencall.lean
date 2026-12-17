@@ -178,7 +178,7 @@ def truncCall : String := "ok = open_truncates(flags, v)"
 def truncDirCall : String := "ok = open_truncates_dir(flags, v)"
 def vputCall : String := "vnode_put(v)"
 def openCall : String :=
-  "r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH | O_NOCTTY | O_TRUNC), &f)"
+  "r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_NOATIME | O_PATH | O_NOCTTY | O_TRUNC), &f)"
 def installCall : String := "r = fd_install(t, f, (flags & O_CLOEXEC) != 0, 0)"
 def fputCall : String := "file_put(f)"
 
@@ -354,7 +354,7 @@ theorem calls_eq :
       "ok = open_excl(flags, r)", "vnode_put(v)",
       "ok = open_not_dir(flags, v)", "vnode_put(v)", "ok = open_truncates(flags, v)",
       "vnode_put(v)", "ok = open_truncates_dir(flags, v)", "vnode_put(v)",
-      "r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH | O_NOCTTY | O_TRUNC), &f)",
+      "r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_NOATIME | O_PATH | O_NOCTTY | O_TRUNC), &f)",
       "vnode_put(v)", "r = fd_install(t, f, (flags & O_CLOEXEC) != 0, 0)", "file_put(f)",
       "ok = open_creates(flags)"] := by
   decide
