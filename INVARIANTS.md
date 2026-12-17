@@ -278,3 +278,178 @@ boot").
 Text. Every artifact in this tree that a human must trust -- source,
 specification, proof, build description -- is plain text, readable
 without tools other than an editor.
+
+
+Named waits and SIGKILL (PEB-1230)
+---------------------------------
+
+The proposed bound runs from a fatal post to the group's last exit.
+It excludes init's protected disposition. A parent can collect only
+after the last drops (proc/exitmark.lean, collect_follows_release).
+That theorem orders the events. Bounding the time between them is
+open. In particular, a bound on a scheduler pass does not say when
+a given runnable thread runs.
+
+The inventory follows schedule(SCHED_BLOCK), including the
+calls in headers, and the callers of each wait primitive. Sites in
+one item share its rule. Theorems named here cover the indicated
+parts of that rule. The rest is by inspection unless stated.
+
+### Interruptible waits
+
+For a live target, post_signal or kill_thread in proc/proc.c records
+the fatal signal under proc_lock, kicks every member and wakes the
+group channel. See proc/INVARIANTS.md, "A group dies with one fatal
+signal", for fatal_stays and the trusted stores. SIGKILL cannot be
+masked (proc/sigmask.lean, put_clean). The return path sees the
+fatal word even if an ordinary wake won the race with the kick.
+
+sleepq_wait and sleepq_wait_user enter scheduler/sleepq.c's
+sleepq_wait_any. With flags zero, after publishing the queue index
+under the bucket lock the thread tests its mark and, if clear,
+proc_signal_ready. Thus a kill before enrollment prevents sleep,
+and a later kick can find the waiter. A changed sequence or futex
+word can also prevent sleep. The condition and sequence are
+read under one lock or the sequence is sampled first. Interrupted
+calls unwind to the fatal check, including where a caught signal
+would allow a restart.
+
+scheduler/sleepq_inv.lean proves wake_blocked, kick_in_flight and
+wait_reason. Requeue moves only unmarked waiters. sleepq_kick.lean
+bounds the rounds up to the next mark clear (kick_rounds). See
+scheduler/INVARIANTS.md, "Sleep queues", for the switch composition
+still owed. The following sites all use this interruptible rule.
+
+* proc/signal.c, wait_for_signal, serves pause and rt_sigsuspend.
+  proc/sys.c, sleep_for, serves nanosleep and clock_nanosleep.
+  sys_futex waits on the checked user word for FUTEX_WAIT, private
+  or shared, with or without a deadline. A move changes the queue
+  on which the kick finds it.
+* proc/proc.c, sys_wait4, uses chan_block on the parent's wake_seq.
+  See proc/INVARIANTS.md, "No lost wakeup".
+* files/calls.c, poll_block for poll, ppoll, select and pselect6,
+  and epoll_block for epoll_wait and epoll_pwait (both through
+  files/epoll.c's epoll_wait_user), use scheduler/pollwait.c's
+  poll_wait. All compare the common sequence sampled before
+  scanning (scheduler/INVARIANTS.md, "Poll wait queue").
+  epoll_inv.lean's report_sound covers reports.
+* files/pipe.c, pipe_peek and pipe_read wait for data, pipe_write
+  and pipe_write_fault for room. pipe2_wakeup.lean proves
+  no_lost_wakeup_reader, no_lost_wakeup_writer and
+  no_lost_wakeup_fault. FIFO I/O uses these paths. files/fifo.c
+  also waits on either pipe channel for the opposite open count
+  to change, dropping both locks before the wait. The FIFO open
+  protocol is trusted.
+* files/eventfd.c waits for a nonzero count or room to add.
+  eventfd_inv.lean proves no_lost_wakeup_reader and
+  no_lost_wakeup_writer. files/flock.c's wait_for_change drops
+  mount_lock and compares lock_seq for flock and F_SETLKW
+  (files/INVARIANTS.md, "Advisory file locks").
+* files/unix_glue.c uses the pipe waits for stream data, control
+  and paired record writes. rec_read waits on the read sequence
+  for datagrams and sequenced packets, dgram_write on the write
+  sequence for a named destination. connect_name at a full backlog
+  and unix_accept at an empty one compare the name's sequence.
+  The glue joining these tests to sleepq_wait is trusted.
+* devices/tty/tty.c, tty_wait_readers, serves tty_io.c's tty_read,
+  including VMIN and VTIME (tty_rw.lean, read_answered). Both
+  directions of files/netdev.c use virtio_net_wait in
+  devices/virtio/virtio_net.c for an empty receive queue or a
+  full transmit queue (netdev_step.lean, no_lost_wakeup_reader
+  and no_lost_wakeup_writer).
+* files/fuse_prims.h, fuse_wait_readers, serves fuse_take on both
+  /dev/fuse and /dev/netsock. files/sock.c's sock_wait and the
+  timed branch of files/sock_glue.c's sk_wait compare the socket
+  sequence for connect, accept, receive and send readiness. See
+  sock_wake.lean, no_lost_wakeup, and sock_cover.lean, abort_covers.
+  A daemon request to obtain a timeout uses the sender rule below.
+
+### Waits that test death separately
+
+* proc/proc.c's do_clone with CLONE_VFORK and proc_park_stopped
+  pass SLEEPQ_UNINTERRUPTIBLE to chan_block. Both test group_leaving
+  under proc_lock before sampling wake_seq. The fatal post wakes
+  that channel even if no child exits or no SIGCONT comes.
+* files/fuse.c's fuse_send serves every synchronous FUSE operation
+  (including page fills, FLUSH, RELEASE and DESTROY) and netsock
+  request. Even a no-reply message can wait for a slot. A full
+  table costs one fuse_pause tick per scan before testing
+  fuse_fatal. For a reply, fuse_wait_slot tries an interruptible
+  wait first. On interruption it waits at most FUSE_SIG_TICKS
+  before the loop tests again. A dying sender can reclaim PEND or
+  SENT without the daemon. A slot being copied must first leave
+  the copying CPU's hands. See files/fuse_step.lean, own_excl,
+  no_orphan, no_lost_wakeup_sender, no_lost_wakeup_reader and
+  abort_covers. The bound on the copy and its scheduling is owed.
+* files/fuse_mount.c, fusefs_ready, waits for INIT. In
+  files/fuse_vnops.c, pos_begin drops pos_lock while another
+  operation owns the open file's busy mark. Both use timed
+  uninterruptible waits and test fuse_fatal at intervals of
+  FF_SIG_TICKS plus the time to run and reacquire any lock.
+  Killing a contender requires no answer to the holder's request.
+* files/fuse_glue.c's fuse_fatal also recognizes a user thread
+  with its group still attached but its space cleared. The last
+  raw exit can reach mm_put or fdtable_put without a fatal signal
+  or exit_group. The zombie can no longer be kicked. Without this
+  test a silent FLUSH could prevent proc_released_set forever.
+  See proc/INVARIANTS.md, "A thread off its group names no space".
+
+### Waits that depend on another kernel path
+
+These waits do not leave on SIGKILL. Each needs a bound on the
+dependency, including interference from new arrivals.
+
+* proc/proc.c, proc_exec_sole_thread, waits on wake_seq for the
+  other members to leave. It has marked exec_pending and kicked
+  them. proc/mm_thm.lean's one_exec and sole_thread exclude two
+  exec waiters and justify the switch. The exit bound for all the
+  other members is still needed.
+* files/vfs.c's cache_wait compares the page cache sequence
+  uninterruptibly. cache_enter and proc/mm_alloc.c's
+  reserve_builders await the end of change intent. files/tmpfs.c's
+  begin_change waits for existing builders to release reservations.
+  cache_sweep in proc/mm_alloc.c awaits reverse link removal by a
+  dying mm. proc/sys.c's fault_attempt waits out invalidation and
+  tests dying on retry. See files/INVARIANTS.md, "Size changes on
+  tmpfs", for the gate and lock drops. A bound on repeated changes
+  and the sweep is open.
+* files/fuse_mount.c, ff_unmount, aborts before waiting a tick at
+  a time for init_gone. The INIT worker's send is covered by abort.
+  files/sock_glue.c, dev_release_op, aborts and unpublishes the
+  table, then sleeps a tick at a time until ns_gate is zero.
+  ns_get spans just the pointer and reference operations. A bound
+  on overlapping entrants keeping the count positive is open.
+* Every adaptive_acquire may spin or park on the turnstile
+  (concurrency/gatelock2.c, turnstile_block). LOCKORDER ranks
+  dependencies. gatelock2_bound.lean bounds chain lock tenure and
+  waits (tenure_bounded, wait_bounded) and the release path
+  (wake_bounded). A bound on every owner's work and service of
+  each waiter is still needed. Core lock spins and cross-call
+  polling rely on the interrupt latency guarantee above.
+* time/callout_glue.c, sleep_ticks, arms and blocks under one mask.
+  This and the timed queue waits rely on timer service. Cancellation
+  can await a running callback (time/callout_thm.lean, cancel_sync
+  and cancel_round). See time/INVARIANTS.md for the pinning and
+  callback restrictions. Hardware polling, including serial output,
+  depends on the architecture's device progress assumptions.
+
+### Kernel threads and tests
+
+time/handoff.c parks interrupt threads awaiting posts (handoff.lean,
+blocked_clean and post_wakes_waiter). The idle loop's intr_wait,
+the reaper's REAP_TICKS sleep and yield, and thread_life.c's final
+switch after exit have no live user target. The boot exercise's
+explicit parks in arch/x86_64/boot/start.c and the FUSE and virtio
+selftest waits likewise belong to kernel threads.
+
+user/t_sigkill.c checks status and elapsed time through waitpid.
+Punix takes the silent daemon requests. Linux 6.12 leaves the FUSE
+request queued because a request already taken can survive the
+kill. Local peers stand in for the Punix network devices on Linux.
+The test also kills a flock waiter before the FUSE reader holding
+the lock, and on Punix a second reader of that same open file.
+Internal lock, cache and exec transitions cannot be held at a
+chosen instruction by this test. The frame device exercises the
+shared wait through receive. A full hardware transmit queue is
+not forced. These observations and the local theorems above leave
+the end-to-end bound open.

@@ -27,7 +27,7 @@ initrd=${INITRD:-$(dirname "$kernel")/initramfs.cpio}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 linux=${LINUX_KERNEL:-$HOME/src/linux-images/alpine-3.21/vmlinuz-virt}
-progs=${*:-t_abi t_musl t_thread t_file t_flock t_tty t_job t_poll t_fault t_cow t_exec t_sigret t_region t_mmap t_mmapfile t_mapshared t_mappressure t_mremap t_bss t_bssexec t_bigroexec t_oom t_random t_eventfd t_epoll t_grow t_link t_gohello t_gotimers t_wait t_range t_storm t_anon t_fixed t_fusemount t_fusehello t_fusebad t_fusewrite t_fusesetattr t_fusedir t_fusehold t_dontneed t_trim t_initsig t_procfs t_tmpfs t_tmpmount t_chroot t_exitwait t_orphanwait t_clonetid t_tmplink t_tmprename t_getcwd t_rdfault t_unix t_unixname t_vmshare t_execrace t_execimg t_demandexec t_stackgrow t_dynexec t_udp t_spread_c sh}
+progs=${*:-t_abi t_musl t_thread t_file t_flock t_tty t_job t_poll t_fault t_cow t_exec t_sigret t_region t_mmap t_mmapfile t_mapshared t_mappressure t_mremap t_bss t_bssexec t_bigroexec t_oom t_random t_eventfd t_epoll t_grow t_link t_gohello t_gotimers t_wait t_range t_storm t_anon t_fixed t_fusemount t_fusehello t_fusebad t_fusewrite t_fusesetattr t_fusedir t_fusehold t_dontneed t_trim t_sigkill t_initsig t_procfs t_tmpfs t_tmpmount t_chroot t_exitwait t_orphanwait t_clonetid t_tmplink t_tmprename t_getcwd t_rdfault t_unix t_unixname t_vmshare t_execrace t_execimg t_demandexec t_stackgrow t_dynexec t_udp t_spread_c sh}
 settle=${DIFF_SETTLE:-12}     # seconds before each boot is abandoned
 # What fails a program whatever its lines say: this kernel's panic
 # (lib/panic.c, "panic: ..."; an exception in the kernel is "panic:
@@ -167,7 +167,7 @@ for p in $progs; do
     # (user/fuse/refmod.py: from Alpine's netboot initramfs, fetched
     # once beside the bzImage).
     case $p in
-    t_fuse*)
+    t_fuse*|t_sigkill)
         if [ ! -f "$root/build/fuse.ko" ]; then
             python3 -I "$root/user/fuse/refmod.py" "$linux" "$root/build/fuse.ko" || bad=1
         fi ;;
@@ -208,7 +208,12 @@ for p in $progs; do
     # every line of them wherever it starts (PEB-1151).
     lines_of ref "$out/linux.txt" "$out/linux.log" "$input" -kernel "$linux" -initrd "$img" \
         -append "console=ttyS0 rdinit=/bin/$p panic=-1 quiet loglevel=1 sysctl.debug.exception-trace=0 printk.time=1"
-    lines_of own "$out/ours.txt" "$out/ours.log" "$input" -kernel "$kernel" -initrd "$img" -append "init=/bin/$p"
+    # Give the wait inventory an idle frame device, as in test/boot.
+    nic=
+    if [ "$p" = t_sigkill ]; then
+        nic="-netdev user,id=n0,ipv6=off -device virtio-net-pci,addr=4,netdev=n0"
+    fi
+    lines_of own "$out/ours.txt" "$out/ours.log" "$input" -kernel "$kernel" -initrd "$img" -append "init=/bin/$p" $nic
     # The check of this kernel's log comes first and does not stop the
     # comparison: a panic after the last line is a failure all the same.
     limit=$settle
@@ -248,6 +253,13 @@ for p in $progs; do
         echo "  lines differ (< linux, > ours):"
         sed 's/^/  /' "$out/diff.txt"
         bad=1
+    fi
+    # Two identical prefixes could mean both kernels hung in waitpid.
+    if [ "$p" = t_sigkill ] && [ "$bad" = 0 ]; then
+        if ! grep -qx 't: done' "$out/ours.txt" || grep -q '^t: FAIL' "$out/ours.txt"; then
+            echo "  wait inventory failed or incomplete"
+            bad=1
+        fi
     fi
     case $bad in
     1) wrong="$wrong $p"; status=1 ;;
