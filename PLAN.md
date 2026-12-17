@@ -38,7 +38,14 @@ it needs: a read-only /proc, FUSE rename, TCP socket options,
 dynamic ELF loading, advisory file locks and shared file mappings
 landed that day, and TCP servers (listen, accept: `[PEB-1065]`),
 named pipes, chroot and pivot_root (`[PEB-1213]`) and clean
-file-page eviction (`[PEB-1208]`).
+file-page eviction (`[PEB-1208]`). Item 20 (a persistent, writable
+ext4 root, opened by the owner 2026-12-17 as a medium-term
+milestone) releases what it needs: a virtio block device over the
+proved virtqueue (`[PEB-1254]`), fuse2fs as the filesystem, with
+socket and FIFO nodes, a cloned /dev/fuse (`[PEB-1255]`), writes
+past 2 KiB (`[PEB-1256]`) and writable shared mappings
+(`[PEB-1257]`) on FUSE, and a Debian or Ubuntu root booted from it
+(`[PEB-1253]` the survey, `[PEB-1258]` the harness).
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
