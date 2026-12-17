@@ -2634,6 +2634,9 @@ Map of the source tree:
                          userland run on this kernel (PEB-1218):
                          how to repeat the runs, what passed, the
                          gaps by impact
+                         fuse2fs-debian-survey.md: measured ext4 and
+                         Bookworm bring-up on Punix and Linux 6.12
+                         (PEB-1253)
    devices/              INVARIANTS.md: the console and the terminal
       console/           printk and the console multiplexer
       tty/               the terminal: the line discipline over the
