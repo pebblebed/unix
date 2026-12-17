@@ -171,7 +171,8 @@ static inline void fuse_wait_slot(struct fuse_conn *c, uint64_t i, uint64_t sq)
 /* Whether the calling thread is dying: its group has a fatal signal,
  * is exiting, or is being replaced by an exec (proc/signal.c's
  * `leaving`); any of these has kicked the thread out of its wait
- * (proc/proc.c, kick_threads). Never for a kernel thread, but the one
+ * (proc/proc.c, kick_threads). Also true during the last thread's
+ * drops after it left the group. Never for a kernel thread, but the one
  * the boot's selftest names. */
 uint64_t fuse_fatal(void);
 /* A tick's sleep: every slot of the connection is taken. */

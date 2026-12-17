@@ -1,0 +1,2 @@
+dir  lib 755
+file lib/fuse.ko 644 build/fuse.ko

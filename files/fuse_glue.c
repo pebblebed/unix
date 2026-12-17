@@ -96,6 +96,11 @@ uint64_t fuse_fatal(void)
     struct proc *p = t->proc;
     if (p == NULL)
         return 0;
+    /* The last SYS_exit need not have set group_exit. Off the group
+     * (proc_thread_exit cleared space), it can no longer be kicked,
+     * and its final puts must not wait for a daemon. */
+    if (t->space == NULL)
+        return 1;
     return __atomic_load_n(&p->pending, __ATOMIC_ACQUIRE) != 0 ||
            __atomic_load_n(&p->group_exit, __ATOMIC_ACQUIRE) != 0 ||
            __atomic_load_n(&p->exec_pending, __ATOMIC_ACQUIRE) != 0;

@@ -2577,8 +2577,10 @@ establishes is taken as an axiom by everything that runs after it.
     signal, is exiting or is being replaced by an exec (the words
     proc/signal.c's `leaving` reads), each of which kicks the
     group's threads out of their waits (proc/proc.c, kick_threads),
-    or when the thread is the one the boot's selftest named; the
-    model takes any answer. fuse_pause() sleeps a tick.
+    or during the last thread's drops (proc still set, space
+    cleared by proc_thread_exit), or for the thread named by the
+    boot selftest. The model takes any answer. fuse_pause() sleeps
+    a tick.
     fuse_slot_fill, fuse_slot_out, fuse_slot_in and fuse_slot_result
     read and write slot i's fields and the caller's own memory only
     (the request and its buffers; the calling thread's stage), and

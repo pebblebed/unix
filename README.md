@@ -1629,6 +1629,10 @@ Map of the source tree:
                          scripted session the harness types at it,
                          sh.session and jobs.session the scripts it
                          runs and sh.ready the prompt it waits for;
+                         user/t_sigkill.c kills and collects a child
+                         in blocking calls, including calls to silent
+                         FUSE and netsock daemons (PEB-1230, see the
+                         wait catalog in INVARIANTS.md).
                          frame_words.h is the rule for a judge that
                          compares two readings of the kernel's frame
                          count: a stretch in which the kernel made a

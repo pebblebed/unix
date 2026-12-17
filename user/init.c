@@ -306,13 +306,15 @@ int main(int argc, char **argv, char **envp)
     r = wait4(-1, &status, 0);
     report("vforked", pid, status);
 
-    /* a child that never exits: killed. */
+    /* Kill a running child here. The differential harness runs
+     * user/t_sigkill.c as init to check the blocked cases. */
     pid = fork();
     if (pid == 0)
         spin_forever();
-    kill(pid, SIGKILL);
-    r = wait4(pid, &status, 0);
-    report("spinning", pid, status);
+    if (pid > 0 && kill(pid, SIGKILL) == 0 && wait4(pid, &status, 0) == pid)
+        report("spinning", pid, status);
+    else
+        puts_("init: could not kill and collect spinning child\n");
 
     /* a child with a spinning thread that calls exit_group: the whole
      * group ends. */
