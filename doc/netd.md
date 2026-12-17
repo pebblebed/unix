@@ -231,7 +231,7 @@ wire; doc/sock-survey.md, the design), and netd holds every protocol
 and every policy decision. The C client library of n1a's Q1, which
 this section used to describe, is not needed.
 
-netsock.go, the server (version 1.3 of the wire: AF_INET stream sockets
+netsock.go, the server (version 1.4 of the wire: AF_INET stream sockets
 as client or server, and from n2c datagram sockets, bind, the names and
 the options SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE). One
 goroutine reads the device a request at a time and answers each at
@@ -244,7 +244,9 @@ datagram socket being a UDP endpoint. Version 1.2 adds DG_SEND,
 DG_RECV and DG_ABORT (doc/netsock.md section 10). netd keeps partial
 datagrams by transfer id under the socket lock and makes one endpoint
 call per datagram. CLOSE and DG_ABORT require no reply and ignore
-unknown ids. Opcodes above 19 get -ENOSYS. Other requests for an
+unknown ids. Version 1.4 adds FIONREAD, using gVisor's
+ReceiveQueueSizeOption for TCP and UDP. Opcodes above 20 get
+-ENOSYS. Other requests for an
 unknown id get -EBADF. A socket's endpoint is made at its
 first bind, listen, connect or sendto, on the stack the
 rule below picks, with the options set so far. A datagram

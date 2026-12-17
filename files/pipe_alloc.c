@@ -19,6 +19,7 @@
 #include "files/fifo.h"
 #include "files/pipe_prims.h"
 #include "syscall/syscall.h"
+#include "devices/tty/tty.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "memory_management/page_alloc/frame.h"
 #include "lib/string.h"
@@ -84,6 +85,19 @@ void pipe_call_end(struct file *f)
 static void read_release(struct file *f) { pipe_end_release(f->priv, 1); }
 static void write_release(struct file *f) { pipe_end_release(f->priv, 0); }
 
+uint64_t pipe_ioctl_op(struct file *f, uint64_t req, uint64_t arg, void *buf)
+{
+    (void)arg;
+    if (req != FIONREAD)
+        return ERR(ENOTTY);
+    struct pipe *p = f->priv;
+    adaptive_acquire(&p->lock);
+    uint32_t n = (uint32_t)p->len;      /* at most PIPE_SIZE */
+    adaptive_release(&p->lock);
+    memcpy(buf, &n, sizeof n);
+    return 0;
+}
+
 static uint64_t read_poll(struct file *f) { return pipe_read_poll(f->priv); }
 static uint64_t write_poll(struct file *f) { return pipe_write_poll(f->priv); }
 
@@ -117,11 +131,11 @@ static uint64_t pipe_no_write(struct file *f, const void *buf, uint64_t n)
 static const struct file_ops pipe_read_ops = {
     .read = pipe_read_op, .write = pipe_no_write, .poll = read_poll, .release = read_release,
     .gen = read_gen, .peek = pipe_peek_op, .commit = pipe_commit_op, .call_begin = pipe_call_begin,
-    .call_end = pipe_call_end,
+    .call_end = pipe_call_end, .ioctl = pipe_ioctl_op,
 };
 static const struct file_ops pipe_write_ops = {
     .read = pipe_no_read, .write = pipe_write_op, .poll = write_poll, .release = write_release,
-    .gen = write_gen, .call_begin = pipe_call_begin, .call_end = pipe_call_end,
+    .gen = write_gen, .call_begin = pipe_call_begin, .call_end = pipe_call_end, .ioctl = pipe_ioctl_op,
     .write_fault = pipe_write_fault_op,
 };
 

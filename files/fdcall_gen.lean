@@ -62,6 +62,6 @@ def main : IO Unit :=
      Files.FdCall.fnOf Files.FdCall.writeI,
      Files.FdCall.fnOf Files.FdCall.getdentsI, Files.FdCall.lseekFn,
      Files.FdCall.fnOf2 Files.FdCall.fstatI "uint64_t fd" ["fd"],
-     Files.FdCall.fnOf2 Files.FdCall.ioctlI "uint64_t fd, uint64_t req, uint64_t arg"
+     Files.FdCall.fnOf2 Files.FdCall.ioctlI "uint64_t fd, uint32_t req, uint64_t arg"
        ["fd", "req", "arg"],
      Files.FdCall.fnOf2 Files.FdCall.fstatfsI "uint64_t fd" ["fd"]])

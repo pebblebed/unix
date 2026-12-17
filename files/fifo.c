@@ -127,5 +127,5 @@ const struct file_ops fifo_ops = {
     .open = fifo_open, .release = fifo_release, .poll = fifo_poll, .gen = fifo_gen,
     .read = pipe_read_op, .peek = pipe_peek_op, .commit = pipe_commit_op,
     .write = pipe_write_op, .write_fault = pipe_write_fault_op,
-    .call_begin = pipe_call_begin, .call_end = pipe_call_end,
+    .call_begin = pipe_call_begin, .call_end = pipe_call_end, .ioctl = pipe_ioctl_op,
 };

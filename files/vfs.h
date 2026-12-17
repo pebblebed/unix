@@ -357,7 +357,8 @@ void vnode_put(struct vnode *v);            /* one fewer; release at zero */
  * fit; `ioctl(f, req, arg, buf)` acts on the request with arg as its
  * value and buf the TTY_IOCTL-style structure the dispatcher moved
  * from user memory and will move back (tty_ioctl_len bytes, in the
- * thread's scratch area); `poll(f)` answers the POLL* events ready at
+ * thread's scratch area). FIONREAD only fills four output bytes,
+ * copied by file_ioctl. `poll(f)` answers the POLL* events ready at
  * the moment, without waiting (a NULL poll is always readable and
  * writable: a regular file, a directory, the memory devices);
  * `release` runs when the last reference is dropped; a NULL operation is EBADF for read and write, ENOTDIR for

@@ -102,6 +102,7 @@
 #include "threads/thread_prims.h"
 #include "proc/proc.h"
 #include "syscall/syscall.h"
+#include "devices/tty/tty.h"
 #include "syscall/dispatch_prims.h"
 #include "syscall/ucopy_prims.h"
 #include "memory_management/slab_alloc/slab.h"
@@ -259,19 +260,22 @@ static void msg_free(struct unix_msg *m)
     kfree(m);
 }
 
-/* pipe_free's walk of a record pipe that is freed with records in it
- * (files/pipe_alloc.c calls it with no other CPU on the pipe): each is
- * a message nobody will read. */
+/* A record is one pointer. The ring lock or exclusive ownership
+ * at final release keeps the message alive while we inspect it. */
+static struct unix_msg *queued_msg(struct pipe *p, uint64_t off)
+{
+    struct unix_msg *m;
+    uint8_t b[sizeof m];
+    for (uint64_t i = 0; i < sizeof m; i++)
+        b[i] = p->ring[(p->head + off + i) % PIPE_SIZE];
+    memcpy(&m, b, sizeof m);
+    return m;
+}
+
 static void unix_drain(struct pipe *p)
 {
-    for (uint64_t off = 0; off + 8 <= p->len; off += 8) {
-        struct unix_msg *m;
-        uint8_t b[8];
-        for (uint64_t i = 0; i < 8; i++)
-            b[i] = p->ring[(p->head + off + i) % PIPE_SIZE];
-        memcpy(&m, b, sizeof m);
-        msg_free(m);
-    }
+    for (uint64_t off = 0; off + sizeof(struct unix_msg *) <= p->len; off += sizeof(struct unix_msg *))
+        msg_free(queued_msg(p, off));
 }
 
 static struct pipe *pipe_of(struct file *end) { return end->priv; }
@@ -644,6 +648,34 @@ static bool name_waiting(uint64_t r)
             return true;
     }
     return false;
+}
+
+static uint64_t sock_ioctl(struct file *f, uint64_t req, uint64_t arg, void *buf)
+{
+    (void)arg;
+    if (req != FIONREAD)
+        return ERR(ENOTTY);
+    struct unix_sock *s = f->priv;
+    uint64_t state = ld(&s->state);
+    if (state & US_LISTEN)
+        return ERR(EINVAL);
+    uint32_t n = 0;
+    if (is_dgram(s) || (state & US_CONN)) {
+        struct pipe *p = pipe_of(s->rx);
+        adaptive_acquire(&p->lock);
+        if (is_stream(s)) {
+            n = (uint32_t)p->len;
+        } else {
+            for (uint64_t off = 0; off < p->len; off += sizeof(struct unix_msg *)) {
+                n += queued_msg(p, off)->len;
+                if (is_dgram(s))
+                    break;
+            }
+        }
+        adaptive_release(&p->lock);
+    }
+    memcpy(buf, &n, sizeof n);
+    return 0;
 }
 
 static uint64_t sock_poll(struct file *f)
@@ -1787,11 +1819,11 @@ static const struct sock_ops unix_sock_ops = {
 
 static const struct file_ops unix_stream_ops = {
     .read = stream_read, .write = stream_write, .poll = sock_poll, .release = sock_release, .gen = sock_gen,
-    .sock = &unix_sock_ops,
+    .ioctl = sock_ioctl, .sock = &unix_sock_ops,
 };
 static const struct file_ops unix_rec_ops = {
     .read = rec_read, .write = rec_write, .poll = sock_poll, .release = sock_release, .gen = sock_gen,
-    .msg_max = UNIX_MSG_MAX, .msg_toolong = ERR(EMSGSIZE), .sock = &unix_sock_ops,
+    .msg_max = UNIX_MSG_MAX, .msg_toolong = ERR(EMSGSIZE), .ioctl = sock_ioctl, .sock = &unix_sock_ops,
 };
 
 bool unix_is_sock(struct file *f)

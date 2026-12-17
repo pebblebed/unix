@@ -1,7 +1,7 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The wire between the kernel's socket layer and the network daemon
  * over /dev/netsock (doc/netsock.md is the specification; doc/
- * sock-survey.md the design; PLAN.md, n2b). Version 1.3.
+ * sock-survey.md the design; PLAN.md, n2b). Version 1.4.
  *
  * This header is the protocol and nothing of the kernel's: it
  * includes <stdint.h> alone, so the daemon's side (user/t_netsock.c;
@@ -23,13 +23,16 @@
  * SETSOCKOPT, and GETSOCKOPT of SO_REUSEADDR and SO_BROADCAST. No
  * message of 1.0 changed. Version 1.2 adds TCP servers and multipart
  * UDP transfers without changing any earlier message. Version 1.3
- * adds options and stream PEEK in the existing fields. */
+ * adds options and stream PEEK in the existing fields. Version 1.4
+ * adds FIONREAD. */
 #pragma once
 #include <stdint.h>
 
 #define NETSOCK_MAJOR_VERSION 1
-#define NETSOCK_MINOR_VERSION 2             /* kernel opcode set */
+#define NETSOCK_MINOR_VERSION 4             /* kernel opcode set */
 #define NETSOCK_OPTIONS_MINOR 3             /* daemon supports stream PEEK and options */
+
+#define NETSOCK_FIONREAD_MINOR 4
 
 #define NETSOCK_DEV_MAJOR 10            /* /dev/netsock: the misc major */
 #define NETSOCK_DEV_MINOR 230
@@ -96,6 +99,7 @@ _Static_assert(sizeof(struct netsock_in_header) == 40 && sizeof(struct netsock_o
 #define NETSOCK_DG_SEND     17
 #define NETSOCK_DG_RECV     18
 #define NETSOCK_DG_ABORT    19          /* no reply; argument: uint64_t id */
+#define NETSOCK_FIONREAD    20          /* 1.4: no argument, replies with one uint32_t */
 
 /* 1.2: TCP servers */
 #define NETSOCK_LISTEN      11

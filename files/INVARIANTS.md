@@ -481,11 +481,23 @@ file_stat, calls.c's stat_of of the file and its vnode into the
 scratch area; ioctl: file_ioctl, below). A run that got a file
 used it once unless it refused it and put that file exactly once.
 The calls are the get, ioctl's O_PATH test, the use and the put.
+Both sys_ioctl_len and sys_ioctl take a uint32_t request. Thus
+the size lookup and the operation see the same low word.
 For FIONBIO, file_ioctl checks the four bytes at arg and copies
 them in after the descriptor checks, with the file held and no
 lock. A fault leaves the flags alone. Zero clears O_NONBLOCK and
 any other value sets it, one atomic update of the shared open file
-that preserves every other bit. Other requests go to the file's
+that preserves every other bit.
+FIONREAD also bypasses the dispatcher's copies. The file pins the
+object while file_ioctl fills four scratch bytes, then copies out
+only on success, with no lock held. For regular files it subtracts
+the position under its lock, modulo 2^32. tmpfs holds the data
+lock too. FUSE gets the size by GETATTR before taking the lock.
+Both pipe ends and FIFOs sample len under the ring lock. AF_UNIX
+streams use the receive ring's len. Record sockets inspect message
+lengths under that lock, the first for datagrams and the sum for
+sequenced packets. No message or passed file changes hands.
+Other requests go to the file's
 ioctl over the scratch area or return ENOTTY when it has none.
 Relies on fdcall_prims.h's contracts for the three new primitives
 and file_is_path (none touches a count); the link to fdg.lean is the
@@ -3596,6 +3608,12 @@ Implementations:
     served locally or by the daemon. An exhausted stage ends the
     call even if newer bytes are ready. Empty stages are freed
     before release, retained ones on drain or final file release.
+    With netsock 1.4, FIONREAD asks netd for the TCP queue size or
+    first UDP payload length without consuming data. The kernel adds
+    TCP's published unread count without waiting on a sleeping
+    reader. The two samples can race a concurrent receive. A reply
+    must be four bytes and the total must fit an int, bounded for
+    UDP by NETSOCK_DGRAM_MAX. Older daemons see no request.
     Datagram sockets (n2c, the wire's 1.1) are
     slots of the same table and the same word, the word live from
     SOCKET; nothing of the emitted program changed for them. A

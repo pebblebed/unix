@@ -2048,6 +2048,9 @@ establishes is taken as an axiom by everything that runs after it.
   files/pipe_alloc.c, the trusted making and freeing of a pipe whose
     operations are the emitted files/pipe.c (files/pipe2.lean: peek,
     commit, read, write, writeFault, release, readPoll, writePoll).
+    pipe_ioctl_op holds the ring lock to sample len for FIONREAD
+    on either end and on FIFO opens. The held file pins the ring.
+    At most PIPE_SIZE bytes fit, so the count fits a signed int.
     pipe_create is the model's `allocBody`: a `struct pipe` from
     the slab, zeroed, its lock ADAPTIVE_INIT (class pipe) and its
     call mutex (class file; LOCKORDER: no thread holds it with an
@@ -2188,8 +2191,12 @@ establishes is taken as an axiom by everything that runs after it.
     of a `struct unix_msg *` the writer allocated and, once the
     write has answered eight, never touches again; every read of
     one asks for eight bytes; pipe_free's walk (unix_drain) reads
-    whole records between head and head + len. So a message's
-    address is read at most once (files/pipe2_bytes.lean), by the
+    whole records between head and head + len. FIONREAD holds the
+    ring lock to sample stream len or inspect queued records. Each
+    pointer stays live until unlock. At most PIPE_SIZE / 8 lengths
+    of at most UNIX_MSG_MAX fit in a signed int. The query never
+    follows a control record or takes a cell. A message's address
+    is removed at most once (files/pipe2_bytes.lean), by the
     one that frees it: a receive, a datagram disconnect, the
     receiver's release, or the walk at the pipe's free.
     (c) Cells. A file passed by SCM_RIGHTS is looked up with a
@@ -2473,7 +2480,11 @@ establishes is taken as an axiom by everything that runs after it.
     files/sock.c (files/sock.lean: alloc, free, notify, abort,
     wait) and whose requests travel on a connection of the emitted
     files/fuse.c, unchanged (PLAN.md, n2b; doc/netsock.md). The
-    emitted code owns every word of a table (st, word, wseq, pin,
+    1.4 FIONREAD query checks the daemon minor and takes exactly
+    four reply bytes. UDP is bounded by NETSOCK_DGRAM_MAX. TCP adds
+    an acquire load of unread (at most one stage frame) only if
+    the sum fits INT32_MAX. Neither case touches the stage frame.
+    The emitted code owns every word of a table (st, word, wseq, pin,
     pout, down) and the ticket counter netsock_ctr, one for every
     table. sock_wake(n, i) is the model's count of `wseq[i]`: the
     word counted up under the channel's sleep-queue lock, everyone
@@ -3187,6 +3198,13 @@ establishes is taken as an axiom by everything that runs after it.
     the four bytes passed to the emitted copy_in_scratch. Only a
     complete copy changes flags, by a release atomic OR or AND of
     O_NONBLOCK or its complement. No reference count changes.
+    The size lookup and emitted sys_ioctl both narrow requests by
+    their uint32_t parameters. FIONREAD also has dispatch size zero.
+    A successful operation initializes four scratch bytes before
+    the same address bound and copy_out_scratch. Regular files use
+    the low word of size minus position under the position lock,
+    with the data lock on tmpfs. A FUSE GETATTR runs before either
+    lock. No lock spans the user copy.
   files/memdev.c's null_ioctl, MEM_GETFRAMES (files/mem.h; PLAN.md,
     m2): /dev/null's own request, ENOTTY for any other. It writes
     MEM_FRAMES_WORDS words to the scratch area the dispatcher sized

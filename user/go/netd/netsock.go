@@ -53,10 +53,10 @@ import (
 	"gvisor.dev/gvisor/pkg/waiter"
 )
 
-// files/netsock.h, version 1.3.
+// files/netsock.h, version 1.4.
 const (
 	nsMajor = 1
-	nsMinor = 3
+	nsMinor = 4
 
 	nsIOMax      = 4096
 	nsReadMin    = 8192
@@ -85,7 +85,8 @@ const (
 	opDGSend     = 17
 	opDGRecv     = 18
 	opDGAbort    = 19
-	opLast       = opDGAbort
+	opFionread   = 20
+	opLast       = opFionread
 	nsDgramMax   = 65535 - 20 - 8
 
 	notifyInit  = 1
@@ -390,7 +391,8 @@ func (s *server) handle(b []byte) {
 		s.reply(h, s.socket(h, arg), nil)
 		return
 	}
-	if h.opcode > opLast || s.minor < 2 && (h.opcode >= opDGSend || h.opcode == opListen || h.opcode == opAccept) {
+	if h.opcode > opLast || h.opcode == opFionread && s.minor < 4 ||
+		s.minor < 2 && (h.opcode >= opDGSend || h.opcode == opListen || h.opcode == opAccept) {
 		s.reply(h, syscall.ENOSYS, nil)
 		return
 	}
@@ -447,6 +449,8 @@ func (s *server) handle(b []byte) {
 		body, errno = so.name(false)
 	case opPeername:
 		body, errno = so.name(true)
+	case opFionread:
+		body, errno = so.fionread(arg)
 	default:
 		errno = syscall.ENOSYS
 	}
@@ -457,7 +461,7 @@ func (s *server) handle(b []byte) {
 		// The kernel abandoned this request, so no CLOSE will follow.
 		s.close(binary.LittleEndian.Uint64(arg))
 	}
-	if (err != nil || errno != 0) && h.opcode >= opDGSend && len(arg) >= 8 {
+	if (err != nil || errno != 0) && (h.opcode == opDGSend || h.opcode == opDGRecv) && len(arg) >= 8 {
 		delete(so.transfers, binary.LittleEndian.Uint64(arg))
 	}
 }
@@ -1477,6 +1481,23 @@ func (so *sock) send(arg []byte) ([]byte, syscall.Errno) {
 	out := make([]byte, 8)
 	binary.LittleEndian.PutUint32(out, uint32(n))
 	return out, 0
+}
+
+// ReceiveQueueSizeOption counts readable TCP bytes or the first
+// UDP payload. A socket with no endpoint has no queued data.
+func (so *sock) fionread(arg []byte) ([]byte, syscall.Errno) {
+	if len(arg) != 0 {
+		return nil, syscall.EINVAL
+	}
+	body := make([]byte, 4)
+	if so.ep != nil {
+		n, err := so.ep.GetSockOptInt(tcpip.ReceiveQueueSizeOption)
+		if err != nil {
+			return nil, errnoOf(err)
+		}
+		binary.LittleEndian.PutUint32(body, uint32(n))
+	}
+	return body, 0
 }
 
 func (so *sock) recv(arg []byte) ([]byte, syscall.Errno) {

@@ -150,7 +150,7 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 		}
 	})
 	if o.minor == 0 {
-		o.minor = 2 // the kernel opcode set; NOTIFY_INIT advertises daemon 1.3
+		o.minor = nsMinor
 	}
 	k.init(o.minor)
 	return &rig{k: k, srv: srv, under: under, over: over}
@@ -1866,6 +1866,21 @@ func TestTCPPeek(t *testing.T) {
 	}
 }
 
+func TestFionread(t *testing.T) {
+	old := newRigWith(t, rigOpts{minor: 3}).k
+	if e, _ := old.call(opFionread, old.socket(), nil); e != -int32(syscall.ENOSYS) {
+		t.Fatalf("FIONREAD without negotiation: %d", e)
+	}
+	k := newRig(t).k
+	s := k.socket()
+	if e, b := k.call(opFionread, s, nil); e != 0 || !bytes.Equal(b, u32s(0)) {
+		t.Fatalf("empty FIONREAD: %d %x", e, b)
+	}
+	if e, _ := k.call(opFionread, s, u32s(0)); e != -int32(syscall.EINVAL) {
+		t.Fatalf("unexpected FIONREAD argument: %d", e)
+	}
+}
+
 func TestTCPServer(t *testing.T) {
 	k := newRig(t).k
 	l := k.socket()
@@ -1880,6 +1895,9 @@ func TestTCPServer(t *testing.T) {
 	}
 	if e, _ := k.call(opListen, l, u32s(0, 0)); e != 0 {
 		t.Fatal(e)
+	}
+	if e, _ := k.call(opFionread, l, nil); e != -int32(syscall.EINVAL) {
+		t.Fatalf("listener FIONREAD: %d", e)
 	}
 	if e, b := k.call(opAccept, l, arg); e != -int32(syscall.EAGAIN) || len(b) != 0 {
 		t.Fatalf("empty accept %d %x", e, b)

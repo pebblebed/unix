@@ -607,7 +607,9 @@ bodies):
     rt_sigprocmask 14  per thread; a blocked fatal signal waits for a
                        thread that does not block it; SIGKILL and
                        SIGSTOP cannot be blocked; sigsetsize 8
-    ioctl         16   FIONBIO (0x5421) on every open file. A missing
+    ioctl         16   Only the low 32 request bits count, including
+                       for structure sizes. FIONBIO (0x5421) works
+                       on every open file. A missing
                        or O_PATH descriptor gives EBADF before arg
                        is read. Read one int at arg (EFAULT on a
                        bad address, no write back). Zero clears
@@ -631,12 +633,21 @@ bodies):
                        hangs the session up), FIONREAD, TCFLSH;
                        TCSETS and its forms and TCFLSH from a
                        background caller stop it with SIGTTOU.
-                       Unsupported requests give ENOTTY. FIONREAD
-                       is missing on pipes, regular files, AF_UNIX,
-                       TCP and UDP. A follow-up needs a netd query
-                       for queued bytes or the next datagram size
-                       (doc/netsock.md) and an output-only copy.
-                       Device request structures are copied in
+                       FIONREAD (0x541b) writes one int. Either end
+                       of a pipe or FIFO reports unread bytes, as
+                       do AF_UNIX streams and sequenced packets.
+                       AF_UNIX datagrams and UDP report the first
+                       payload length, zero for an empty queue.
+                       TCP includes bytes saved after a read fault.
+                       TCP and UDP need netsock 1.4 (else ENOTTY).
+                       Regular files give the low 32 bits of size
+                       minus offset, possibly negative past EOF.
+                       Bad and O_PATH descriptors give EBADF,
+                       listeners and epoll EINVAL, directories,
+                       eventfd and /dev/null ENOTTY, all before
+                       a bad output pointer gives EFAULT.
+                       Unsupported requests give ENOTTY.
+                       Other device structures are copied in
                        and back out whole. On /dev/net0 two
                        requests of this kernel's own, in its private
                        range (Linux's SIOCDEVPRIVATE..+15, 0x89f0 to

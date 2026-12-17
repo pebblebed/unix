@@ -46,6 +46,7 @@
 #include "proc/proc.h"
 #include "syscall/dispatch_prims.h"
 #include "syscall/syscall.h"
+#include "devices/tty/tty.h"
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
 #include "time/callout.h"
@@ -1265,6 +1266,29 @@ static uint64_t sk_accept_op(struct file *f, uint64_t nonblock, struct file **ou
     }
 }
 
+/* A blocked reader can own the TCP stage while waiting for input.
+ * Sample its published count without waiting for that reservation. */
+static uint64_t sk_ioctl_op(struct file *f, uint64_t req, uint64_t arg, void *buf)
+{
+    (void)arg;
+    struct sock *sk = f->priv;
+    if (req != FIONREAD || __atomic_load_n(&sk->n->minor, __ATOMIC_RELAXED) < NETSOCK_FIONREAD_MINOR)
+        return ERR(ENOTTY);
+    uint32_t n;
+    uint64_t got;
+    uint64_t r = sk_request(sk, NETSOCK_FIONREAD, NULL, 0, &n, sizeof n, &got);
+    if (r)
+        return r;
+    if (got != sizeof n)
+        return ERR(EIO);
+    uint64_t retained = __atomic_load_n(&sk->unread, __ATOMIC_ACQUIRE);
+    if (n > (sk->type == SOCK_DGRAM_ ? NETSOCK_DGRAM_MAX : INT32_MAX - retained))
+        return ERR(EIO);
+    n += retained;
+    memcpy(buf, &n, sizeof n);
+    return 0;
+}
+
 static const struct sock_ops inet_sock_ops = {
     .shutdown = sk_shutdown_op, .getsockopt = sk_getsockopt_op, .setsockopt = sk_setsockopt_op,
     .send_check = sk_send_check_op, .recv_check = sk_recv_check_op, .send_empty = sk_send_empty_op,
@@ -1274,13 +1298,13 @@ static const struct sock_ops inet_sock_ops = {
 static const struct file_ops sock_ops = {
     .read = sk_read_op, .commit = sk_commit_op, .staged_read = true,
     .write = sk_write_op, .lseek = sk_lseek_op, .poll = sk_poll_op,
-    .release = sk_release_op, .gen = sk_gen_op, .sock = &inet_sock_ops,
+    .release = sk_release_op, .gen = sk_gen_op, .ioctl = sk_ioctl_op, .sock = &inet_sock_ops,
 };
 
 /* A datagram socket: a record file, each call's bytes one datagram. */
 static const struct file_ops dgram_ops = {
     .read = dg_read_op, .write = dg_write_op, .lseek = sk_lseek_op, .poll = sk_poll_op,
-    .release = sk_release_op, .gen = sk_gen_op, .sock = &inet_sock_ops,
+    .release = sk_release_op, .gen = sk_gen_op, .ioctl = sk_ioctl_op, .sock = &inet_sock_ops,
     .gather_write = true, .write_msg = dg_write_msg,
     .msg_max = NETSOCK_DGRAM_MAX, .msg_toolong = ERR(EMSGSIZE),
 };

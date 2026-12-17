@@ -735,6 +735,7 @@ static void client_server(void)
     int l = sock_when_ready();
     CHECK(l >= 0);
     if (mode == OLD) {
+        CHECK(ioctl(l, FIONREAD, NULL) == -1 && errno == ENOTTY);
         CHECK(listen(l, 1) == -1 && errno == EOPNOTSUPP);
         CHECK(accept(l, NULL, NULL) == -1 && errno == EOPNOTSUPP);
         close(l);
