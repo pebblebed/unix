@@ -939,8 +939,9 @@ static bool read_ready(struct file *f)
  * read as delivered (so `off` is 0 and *end is 1), and a short chunk
  * stops the call; past the call's first byte a file that could wait is
  * read only when its poll says it would not, and otherwise the call
- * stops with what it has. Record files and staged streams can always
- * finish the current reply without waiting (read_ready above). */
+ * stops with what it has. TCP defers consumption through the last
+ * copy. Record files and staged streams can always finish the
+ * current reply without waiting (read_ready above). */
 uint64_t file_read_peek(struct file *f, uint64_t off, uint64_t k, uint64_t want, uint64_t first,
                         uint64_t *end, uint64_t *fin, uint64_t *err)
 {
@@ -973,8 +974,8 @@ uint64_t file_read_peek(struct file *f, uint64_t off, uint64_t k, uint64_t want,
 
 /* The piece just copied out is the program's: `n` bytes, taken from a
  * file with a peek of its own (a pipe's commit: the ring's bytes, the
- * record's, the record once empty; the writers woken). Every other
- * file's read consumed its piece as it delivered it. */
+ * record's, the record once empty; the writers woken). TCP counts
+ * copied chunks toward one reply. Other reads consume on delivery. */
 void file_read_commit(struct file *f, uint64_t n)
 {
     if (n > SYS_WRITE_MAX && f->ops->peek == NULL)
@@ -995,9 +996,8 @@ void file_read_commit(struct file *f, uint64_t n)
  * sys_read holds across vfs_read_user, so the next read starts at the
  * first byte the program did not get. None for a file whose read is
  * whole or not at all (FILE_RECORD, FILE_WHOLE: a record, an
- * eventfd's count), whose partial copy is EFAULT there. A stream's
- * bytes not copied are gone, as the reference kernel's terminal and
- * eventfd lose them. */
+ * eventfd's count), whose partial copy is EFAULT there. TCP replaces
+ * a partial count with EFAULT at call end and retains the reply. */
 uint64_t file_read_keep(struct file *f, uint64_t pend, uint64_t got, uint64_t left)
 {
     if (left == 0 || left > got)

@@ -3567,20 +3567,28 @@ Implementations:
     an id, the socket file's release (vnode.lean); a table outlives
     every call on it (sock_glue.c's references); the connection's
     theorems (fuse_step.lean) for the requests; counts do not wrap.
-    Readiness, and what epoll and poll rely on: `gen` is the slot's
-    wait word, counted up before poll is notified at every change
-    of the readiness word (`word_owed`, `owe_paid`, sock_wake): the
-    hypothesis epoll_wake.lean makes of a file, with the daemon as
-    the source of the change. What is not said anywhere: that the
-    daemon notifies.
-    A TCP read stages one RECV reply per system call. Its first
-    chunk may wait. Later chunks and iovecs drain the same reply,
-    even after the daemon clears POLLIN. An exhausted stage ends
-    the call. Only a new call can ask for more. MSG_PEEK follows
-    the same offsets and leaves the bytes queued at the daemon.
-    A copy fault stops the call with the stream's copied prefix,
-    or EFAULT if empty. A consuming RECV has already taken the
-    whole reply, so its uncopied suffix is lost on a fault.
+    Poll reads the slot mask plus POLLIN for retained TCP bytes.
+    For epoll, `gen` sums the slot wait word and the socket's
+    read_gen. Each source counts up before notifying poll, the
+    slot on readiness changes (`word_owed`, `owe_paid`, sock_wake)
+    and read_gen when the retained queue becomes empty or nonempty.
+    Neither count nor the sum may wrap. The daemon need not notify.
+    A TCP read reserves the socket by atomic exchange. Only the
+    owner waits for daemon readiness or issues RECV. Contenders
+    sleep on the reservation word with the same deadline rule,
+    or return EAGAIN for nonblocking calls. Release stores zero
+    before waking them. Signals can end either wait. No lock
+    spans a wait or a user copy.
+    The owner serves retained bytes first or allocates one stage
+    frame before RECV. A positive reply pins the file until
+    inet_read_done, even across iovecs and a concurrent close.
+    Each successful chunk commit advances only the call's offset.
+    At call end an incomplete payload gives EFAULT and leaves the
+    entire reply for the next reader. A complete read consumes
+    only the offered prefix. MSG_PEEK consumes nothing, whether
+    served locally or by the daemon. An exhausted stage ends the
+    call even if newer bytes are ready. Empty stages are freed
+    before release, retained ones on drain or final file release.
     Datagram sockets (n2c, the wire's 1.1) are
     slots of the same table and the same word, the word live from
     SOCKET; nothing of the emitted program changed for them. A

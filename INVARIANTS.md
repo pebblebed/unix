@@ -362,6 +362,9 @@ still owed. The following sites all use this interruptible rule.
   timed branch of files/sock_glue.c's sk_wait compare the socket
   sequence for connect, accept, receive and send readiness. See
   sock_wake.lean, no_lost_wakeup, and sock_cover.lean, abort_covers.
+  sk_reserve in the same file waits for another TCP reader of the
+  socket to finish. It compares the reservation word, which the
+  release stores to zero before it wakes the waiters (trusted).
   A daemon request to obtain a timeout uses the sender rule below.
 
 ### Waits that test death separately

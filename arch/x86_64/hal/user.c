@@ -97,10 +97,10 @@ void syscall_glue(struct trap_frame *f)
     thread_self()->sys_serial++;               /* which call: a frame read is one call's (files/netdev_glue.c) */
     bool reading = f->rax == SYS_read || f->rax == SYS_readv;
     f->rax = syscall_dispatch(f->rax, f->rdi, f->rsi, f->rdx, f->r10, f->r8, f->r9);
-    /* A readv can fault between vectors. Release any retained record
+    /* A readv can fault between vectors. Finish any staged receive
      * here, after the last vector, even on that path. */
     if (reading && thread_self()->sock_serial == thread_self()->sys_serial)
-        dg_read_done();
+        f->rax = inet_read_done(f->rax);
 }
 
 struct trap_frame *user_frame(struct thread *t)

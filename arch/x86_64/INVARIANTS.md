@@ -2324,8 +2324,9 @@ establishes is taken as an axiom by everything that runs after it.
     (SOCK_CALL_OFF; static asserts there and in
     files/netdev_glue.c), zeroed by sock_call at the call's first
     use and never read before, valid while thread.sock_serial is
-    the thread's sys_serial. call_end releases any UDP receive
-    frames through dg_read_done before clearing the state. The
+    the thread's sys_serial. Before clearing the state, call_end
+    uses inet_read_done to release UDP frames and finish a TCP
+    read, replacing a partial payload count with EFAULT. The
     control bytes are one slab allocation of at most SOCK_CTL_MAX,
     freed by the call's end,
     and sock_ctl_in and sock_ctl_out panic on a chunk outside it,
@@ -2493,13 +2494,27 @@ establishes is taken as an axiom by everything that runs after it.
     its request (a body of another length than the opcode's, a SEND
     count of 0 or over the payload, an SO_ERROR outside 0..4095:
     EIO); nothing of a reply is used as an index, a length or an
-    address. No lock is taken in the file. The socket file's read
-    stages one RECV's bytes (at most NS_STAGE, 2048) in the calling
-    thread's exec buffer's pack, valid for the call that took them
-    (thread.stage_serial). With staged_read set, sk_read_op must
-    serve every continuation from that reply alone. It advances
-    off by at most len - off and returns zero at exhaustion, even
-    across iovecs. sk_poll_op reads no thread stage. A stream
+    address. A TCP reader reserves the socket by acquire exchange
+    on receiving. The owner alone accesses stage and start. No
+    lock spans a wait. A contender waits interruptibly on that
+    word, sharing a deadline with its readiness wait, or returns
+    EAGAIN if nonblocking. Release stores zero before wakeup.
+    sk_recv serves the oldest unread prefix first. Otherwise it
+    allocates one FRAME_OWNER_STAGE frame before RECV and caps
+    the reply at NS_STAGE (2048). Errors and EOF free the frame.
+    sk_read_op pins the file for a positive result. With staged_read
+    set, every chunk comes from the same frame. sk_commit_op counts
+    successful copies only, at most tcp_len in all. The start plus
+    tcp_len fits the original reply, including across short reads.
+    inet_read_done runs once across all iovecs. An incomplete
+    payload gives EFAULT and retains every byte. A complete one
+    advances start by tcp_len even if later metadata copyout fails.
+    MSG_PEEK leaves the original bytes at their source in either
+    case. The frame is freed when empty or at final file release.
+    The reservation ends before the file pin is dropped. Poll
+    samples unread atomically. Transitions to or from zero advance
+    read_gen before poll_notify. The sum of read_gen and the slot
+    wait word is assumed never to wrap. A stream
     write's SEND is built in one slab object of FUSE_ARG_MAX bytes,
     freed before the call returns. sys_connect reads SOCKADDR_IN_LEN
     bytes of the scratch area, which the dispatcher's site filled
@@ -3190,8 +3205,9 @@ establishes is taken as an axiom by everything that runs after it.
     before each dispatch, the thread's own word: a call in progress
     is named by it, and a restarted call is a new one. After read
     and readv, if the socket state belongs to this call, syscall_glue
-    releases its receive frames through dg_read_done. This includes
-    a fault reading a later iovec after earlier ones succeeded.
+    uses inet_read_done to release UDP frames and finish any TCP
+    receive, even on a fault reading a later iovec. It returns
+    EFAULT for an incomplete TCP payload despite earlier progress.
   files/vfs.c's MNT_EXPIRE mark (PEB-1104). mount_alloc clears it
     on each claim. walk_init records whether this is vfs_lookup_umount
     in the walk's own frames. walk_link, with the step's vnode held,
@@ -3293,8 +3309,8 @@ establishes is taken as an axiom by everything that runs after it.
     file_read_peek is the
     file's read into the chunk buffer with its count checked against
     k (a panic above it, which lets rw.lean draw `got` below k + 1),
-    answering end 1 (every file's piece is one chunk, consumed by its
-    read; off must be 0, a panic otherwise) and fin when the count is
+    answering end 1 (one chunk per piece, off must be 0, a panic
+    otherwise) and fin when the count is
     short of k. Past the first byte (first 0), read_ready lets
     FILE_RECORD and staged_read files finish the current record
     or reply without polling. All others with a poll operation
@@ -3303,8 +3319,9 @@ establishes is taken as an axiom by everything that runs after it.
     first byte. The poll and the read are not one
     step: another reader of the same file between them can still make
     the read wait, as before (a pipe's call mutex closes it for a
-    pipe, whose peek answers itself). file_read_commit(f, n) takes
-    nothing for such a file (n above SYS_WRITE_MAX is a panic). To the
+    pipe, whose peek answers itself). file_read_commit(f, n) counts
+    a copied TCP chunk and otherwise does nothing for such a file
+    (n above SYS_WRITE_MAX is a panic). To the
     model, end and fin are each a choice of zero or not and the commit
     changes no local.
   files/vfs.c's file_read_begin, file_read_end, file_write_begin,
