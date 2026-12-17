@@ -320,12 +320,14 @@ uint64_t clone_settid(uint64_t p, uint64_t tid);
 uint64_t copy_in_scratch(uint64_t p, uint64_t n);
 uint64_t copy_out_scratch(uint64_t q, uint64_t n);
 
-/* The primitives over the scratch area (proc/sys.c): has_in and
+/* The primitives over scratch (proc/sys.c and proc/proc.c): has_in and
  * has_out say which pointers the caller gave. */
 uint64_t sys_rt_sigaction(uint64_t sig, bool has_act, bool has_oact, uint64_t setsize);
 uint64_t sys_rt_sigprocmask(uint64_t how, bool has_set, bool has_oset, uint64_t setsize);
 uint64_t sys_prlimit64(uint64_t pid, uint64_t resource, bool has_new, bool has_old);
 uint64_t sys_clock_gettime(uint64_t clk);
+uint64_t sys_getitimer(uint64_t which);
+uint64_t sys_setitimer(uint64_t which, uint64_t given);
 uint64_t sys_nanosleep(void);
 uint64_t sys_uname(void);
 uint64_t sys_arch_prctl_get_fs(void);

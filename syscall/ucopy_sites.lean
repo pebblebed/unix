@@ -20,8 +20,8 @@ proves each asks only for copies inside the range its arguments name
 ## The table
 
 `rows` pairs a site of the dispatcher with the copy call of the body
-its primitive runs (a pc of ucopy.lean's program). This covers 158
-of 176 sites. Of these, 104 call a body directly and 54 forward
+its primitive runs (a pc of ucopy.lean's program). This covers 161
+of 179 sites. Of these, 107 call a body directly and 54 forward
 through helpers, including sock_ctl_in and sock_ctl_out in
 files/sockcall.c. `chunkRows` has 13 more, the ranges
 handed to the file layer, whose chunk loop (files/rw.lean) calls a
@@ -279,7 +279,10 @@ def rows : List (Nat × Nat) := [
   (Dispatch.siteLockIn, Ucopy.siteScratchIn),
   (Dispatch.siteLockOut, Ucopy.siteScratchOut),
   (Dispatch.siteSysinfo, Ucopy.siteScratchOut),
-  (Dispatch.sitePathFaccessat2, Ucopy.sitePath)
+  (Dispatch.sitePathFaccessat2, Ucopy.sitePath),
+  (Dispatch.siteTimerIn, Ucopy.siteScratchIn),
+  (Dispatch.siteTimerOld, Ucopy.siteScratchOut),
+  (Dispatch.siteTimerGet, Ucopy.siteScratchOut)
 ]
 
 /-- The sites whose range goes to the file layer, with the chunk
@@ -326,7 +329,7 @@ theorem rows_cover :
   decide
 
 set_option maxRecDepth 100000 in
-theorem rows_count : rows.length = 158 ∧ chunkRows.length = 13 ∧ scanRows.length = 2 ∧
+theorem rows_count : rows.length = 161 ∧ chunkRows.length = 13 ∧ scanRows.length = 2 ∧
     outside.length = 3 := by decide
 
 def dirOf (d : DispatchCopy.Dir) : Ucopy.Dir :=
@@ -551,7 +554,10 @@ theorem site_calls :
   (2357, "left = vfs_path_in(p)"),
   (2368, "left = vfs_path_in(p)"),
   (2384, "left = copy_out_scratch(q, SYSINFO_LEN)"),
-  (2399, "left = vfs_path_in(p)")] := by
+  (2399, "left = vfs_path_in(p)"),
+  (2414, "left = copy_in_scratch(p, ITIMER_LEN)"),
+  (2425, "left = copy_out_scratch(q, ITIMER_LEN)"),
+  (2438, "left = copy_out_scratch(q, ITIMER_LEN)")] := by
   decide +kernel
 
 /-- The bodies' call at each of their sites: a copy routine, given

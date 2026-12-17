@@ -725,6 +725,23 @@ bodies):
                        handler is run, noticed within two ticks;
                        restarted to its first deadline otherwise (a
                        stop and a continue); rem is not written
+    getitimer     36   ITIMER_REAL (0), shared by the thread group.
+                       The 32-byte itimerval has interval then value,
+                       each in signed 64-bit seconds and microseconds.
+                       Invalid selectors give EINVAL before copyout.
+                       ITIMER_VIRTUAL and ITIMER_PROF give ENOSYS
+                       for both calls.
+    setitimer     38   Copy in first. A null input or zero value
+                       disarms and clears the interval. Negative
+                       fields or microseconds above 999999 in either
+                       timeval give EINVAL. Copy the previous timer
+                       out last if requested. EFAULT there leaves the
+                       change in force. Delays saturate at INT64_MAX
+                       nanoseconds truncated to microseconds.
+                       The monotonic tick clock drives SIGALRM.
+                       A nonzero interval repeats, coalescing missed
+                       periods. A new group starts disarmed and exec
+                       preserves the timer. musl alarm uses this call.
     getpid        39
     clone         56   CLONE_THREAD | CLONE_VM a thread; CLONE_VM a
                        group sharing the space, and with it one

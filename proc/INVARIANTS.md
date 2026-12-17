@@ -57,6 +57,15 @@ Table: the list of every thread group that is live or a zombie
 its creation until the wait4 that reaps it, or until its own exit
 when it has no parent by then. A pid is looked up there.
 
+ITIMER_REAL belongs to the group. proc_new clears both fields,
+exec leaves them alone and the last thread clears them before the
+group becomes a zombie. Only the alarm worker expires timers. It
+walks all_procs under proc_lock, posts SIGALRM to live groups and
+keeps only the earliest deadline and a sequence number across the
+wait. A setter advances that number under proc_lock and wakes the
+worker after release. The sleep queue compares the number before
+blocking, so even a change between scan and wait is seen.
+
 Stopped: a thread group that took a stop signal (SIGSTOP, SIGTSTP,
 SIGTTIN, SIGTTOU) by default. None of its threads runs in user mode
 until SIGCONT; its parent learns of both by wait4, and by SIGCHLD

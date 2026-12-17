@@ -140,6 +140,8 @@ struct proc {
      * it (proc/INVARIANTS.md, "A wait follows the release"). */
     uint64_t released;
     bool replacing_mm;              /* under proc_lock, exec may swap mm without it */
+    uint64_t alarm_deadline;        /* monotonic us, zero if disarmed */
+    uint64_t alarm_interval;        /* us, zero for a one-shot */
 };
 
 struct sigact {

@@ -5,8 +5,8 @@
 # in no program and not here fails the build; so does an entry that
 # matches nothing, or one whose function is found in a program.
 #
-# After PEB-1207, 303 of 346 printed functions stand in a program.
-# The entries below cover the remaining 43. Each reason records why
+# Of 361 printed functions, 316 stand in a program.
+# The entries below cover the remaining 45. Each reason records why
 # the body stands in no program and what stands for it. A person
 # reviewed these reasons in PEB-1145. There are two kinds.
 #   sequential  the body runs alone under its caller's lock or none;
