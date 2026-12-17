@@ -81,14 +81,24 @@ fi
 # receive the same bytes while the program reads (user/t_tty.c).
 boot_lines() {
     kind=$1; serial=$2; input=$3; shift 3
+    # Reference Linux hangs or trips QEMU assertions under multi-threaded
+    # TCG (PEB-1251). Run only the reference side single-threaded under
+    # TCG, leaving Punix on several threads and PUNIX_ACCEL=kvm working.
+    # t_spread_c is the one exception: it requires four vCPUs to spin in
+    # the same 10 ms wall-clock slots, which single-threaded round-robin
+    # TCG cannot satisfy (measured: occupied ~1.96, all four in 0).
+    accel=$qemu_accel
+    if [ "$kind" = ref ] && [ "${PUNIX_ACCEL:-tcg}" = tcg ] && [ "$p" != t_spread_c ]; then
+        accel="-accel tcg,thread=single"
+    fi
     if [ -n "$input" ]; then
         mkfifo "$serial.in" "$serial.out"
         cat "$serial.out" > "$serial" &
         copier=$!
-        qemu-system-x86_64 $qemu_accel -cpu max -smp 4 -m 128M -display none -no-reboot \
+        qemu-system-x86_64 $accel -cpu max -smp 4 -m 128M -display none -no-reboot \
             -chardev pipe,id=c0,path="$serial" -serial chardev:c0 -monitor none "$@" > /dev/null 2>&1 &
     else
-        qemu-system-x86_64 $qemu_accel -cpu max -smp 4 -m 128M -display none -no-reboot \
+        qemu-system-x86_64 $accel -cpu max -smp 4 -m 128M -display none -no-reboot \
             -serial "file:$serial" -monitor none "$@" > /dev/null 2>&1 &
     fi
     qemu=$!
@@ -119,14 +129,23 @@ boot_lines() {
 }
 
 # lines_of <own|ref> <txt> <serial file> <stdin file or ""> <qemu args...>:
-# the program's lines into <txt>; if none came, once more with twice
-# the time (a boot that did not reach init on a loaded machine).
+# the program's lines into <txt>; if none came, report it, keep the
+# first serial log as <serial>.first, and try once more with twice
+# the time (a boot that did not reach init on a loaded machine;
+# PEB-1251).
 lines_of() {
     kind=$1; txt=$2; shift 2
     boot_lines "$kind" "$@" > "$txt"
     if [ ! -s "$txt" ]; then
-        rm -f "$1" "$1.in" "$1.out"
+        retried=1
+        [ -e "$1" ] && mv "$1" "$1.first"
+        rm -f "$1.in" "$1.out"
+        first_limit=$settle
+        [ "$own" -gt "$first_limit" ] && first_limit=$own
         settle=$((settle * 2))
+        retry_limit=$settle
+        [ "$own" -gt "$retry_limit" ] && retry_limit=$own
+        echo "  retry: $kind printed nothing in $first_limit s; trying again with $retry_limit s (first log: $1.first)"
         boot_lines "$kind" "$@" > "$txt"
         settle=$((settle / 2))
     fi
@@ -142,8 +161,10 @@ status=0
 late=           # programs that ran out of time
 wrong=          # programs that failed otherwise
 kept=           # the failed programs' directories, a line each
+kept_retry=     # passing programs that retried a silent boot
 for p in $progs; do
     bad=0
+    retried=0
     out=$(mktemp -d)
     echo "program: $p"
     input=$root/user/$p.stdin
@@ -270,19 +291,28 @@ for p in $progs; do
     filter_log own < "$out/ours.log" | grep '^note: ' | sed 's/^/  ours, /'
     if [ -n "${DIFF_KEEP:-}" ]; then           # keep the serial logs for a look (DIFF_KEEP=dir)
         mkdir -p "$DIFF_KEEP/$p"
-        cp "$out"/*.log "$out"/*.txt "$DIFF_KEEP/$p/" 2>/dev/null
+        for f in "$out"/*.log "$out"/*.log.first "$out"/*.txt; do
+            [ -f "$f" ] && cp "$f" "$DIFF_KEEP/$p/"
+        done
     fi
-    # A failed program's logs are kept and named in the run's last
-    # lines (Linear PEB-1143; test/boot/run.sh has the same); its
-    # image, when it had one of its own, is not.
+    # A failed or retried program's logs are kept and named in the
+    # run's last lines (Linear PEB-1143, PEB-1251; test/boot/run.sh
+    # has the same); its image, when it had one of its own, is not.
     if [ $bad -ne 0 ]; then
         rm -f "$out/initramfs.cpio"
         kept="$kept
+  $p: $out"
+    elif [ $retried -ne 0 ]; then
+        rm -f "$out/initramfs.cpio"
+        kept_retry="$kept_retry
   $p: $out"
     else
         rm -rf "$out"
     fi
 done
+if [ -n "$kept_retry" ]; then
+    echo "retried logs kept (program: directory):$kept_retry"
+fi
 [ $status -eq 0 ] && echo "PASS"
 if [ $status -ne 0 ]; then
     echo "logs kept (program: directory):$kept"
