@@ -37,6 +37,7 @@
 #define SYS_getdents64      217
 #define SYS_openat          257
 #define SYS_newfstatat      262
+#define SYS_statx           332
 #define SYS_readlinkat      267
 #define SYS_faccessat       269
 #define SYS_faccessat2      439
@@ -97,6 +98,8 @@
 #define SYS_arch_prctl      158
 #define SYS_gettid          186
 #define SYS_set_tid_address 218
+#define SYS_gettimeofday    96
+#define SYS_time            201
 #define SYS_clock_gettime   228
 #define SYS_exit_group      231
 #define SYS_set_robust_list 273

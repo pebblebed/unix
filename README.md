@@ -1526,10 +1526,10 @@ Map of the source tree:
                          sys.h) built by user/Makefile and carried by
                          the initramfs (initramfs.manifest, the
                          archive both kernels boot); t_abi.c,
-                         t_musl.c, t_thread.c, t_file.c, t_tty.c,
-                         t_job.c, t_poll.c, t_fault.c, t_cow.c,
-                         t_exec.c, t_sigret.c, t_itimer.c and
-                         t_region.c (the last twelve hosted
+                         t_musl.c, t_thread.c, t_file.c, t_statx.c,
+                         t_tty.c, t_job.c, t_poll.c, t_fault.c,
+                         t_cow.c, t_exec.c, t_sigret.c, t_itimer.c
+                         and t_region.c (the last thirteen hosted
                          C against musl; t_fault hands each kind of
                          user copy a bad pointer, t_cow forks and
                          writes on both sides, t_exec execs the

@@ -5155,7 +5155,18 @@ establishes is taken as an axiom by everything that runs after it.
     zeroed kstat from the held file's operation table and serial or
     its pipe's serial. Inode one is shared by epoll and eventfd.
     Adding one to a serial assumes fewer than 2^64 - 1 opens per
-    boot. file_stat copies at most that kstat to thread scratch.
+    boot. stat_of saves the kstat and mount and birth details
+    in one zeroed stat_record in thread scratch. files/tmpfs.c
+    sets btime before publishing the node. tmpfs_btime reads it
+    only for a pinned vnode with the tmpfs operations table.
+    statx_begin checks scalar arguments and may clear the first
+    path byte. sys_statx uses sys_stat and repacks its successful
+    result into 256 initialized scratch bytes. Mount IDs assume
+    fewer than 2^32 - 3 mounts per boot.
+    In proc/sys.c, sys_time and sys_timeval split clock_ns of
+    CLOCK_REALTIME into seconds and, for timeval, microseconds.
+    They fill 8 and 16 scratch bytes. sys_timezone clears eight.
+    Only the dispatcher's checked sites copy these results out.
     file_access reads the same modes for X_OK or calls vn_access
     on the vnode pinned by the file. Neither changes a reference
     count or follows a user pointer.

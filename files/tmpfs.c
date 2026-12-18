@@ -110,6 +110,15 @@ static struct tmpfs_node *node_of(struct vnode *v)
     return (struct tmpfs_node *)v;
 }
 
+bool tmpfs_btime(struct vnode *v, uint64_t out[2])
+{
+    if (v->ops != &tmpfs_vops)
+        return false;
+    const struct tmpfs_node *n = node_of(v);
+    memcpy(out, n->btime, sizeof n->btime);
+    return true;
+}
+
 static struct vnode *own_of(struct tmpfs_node *n) { return &n->own; }
 
 static struct tmpfs_node *node_own(struct vnode *x)
@@ -338,6 +347,7 @@ static struct tmpfs_node *node_new(struct tmpfs *tf, uint32_t mode, uint64_t *er
                                                         root's (every caller is uid 0) */
     tset(n->mtime, n->atime);
     tset(n->ctime, n->atime);
+    tset(n->btime, n->atime);
     (void)__atomic_exchange_n(&n->own.refs, 1, __ATOMIC_SEQ_CST);
     return n;
 }

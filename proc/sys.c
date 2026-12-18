@@ -154,6 +154,27 @@ uint64_t clock_ns(uint64_t clk)
     return ns;
 }
 
+uint64_t sys_time(void)
+{
+    uint64_t sec = clock_ns(CLOCK_REALTIME) / 1000000000ull;
+    memcpy(scratch(), &sec, sizeof sec);
+    return sec;
+}
+
+uint64_t sys_timeval(void)
+{
+    uint64_t ns = clock_ns(CLOCK_REALTIME);
+    uint64_t tv[2] = { ns / 1000000000ull, ns % 1000000000ull / 1000 };
+    memcpy(scratch(), tv, sizeof tv);
+    return 0;
+}
+
+uint64_t sys_timezone(void)
+{
+    memset(scratch(), 0, 8);
+    return 0;
+}
+
 uint64_t sys_clock_gettime(uint32_t clk)
 {
     if (clk != CLOCK_REALTIME && clk != CLOCK_MONOTONIC && clk != CLOCK_BOOTTIME)

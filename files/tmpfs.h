@@ -173,6 +173,7 @@ struct tmpfs_node {
     uint64_t atime[2];
     uint64_t mtime[2];
     uint64_t ctime[2];
+    uint64_t btime[2];              /* immutable after creation */
     uint32_t uid;
     uint32_t gid;
     uint64_t pages;
@@ -184,6 +185,9 @@ struct tmpfs_node {
     uint64_t xnames;                /* the names past the first charged to the mount (`charged`), each
                                        given back by an unlink or at the release; RMW */
 };
+
+/* The caller holds v. False for other filesystems. */
+bool tmpfs_btime(struct vnode *v, uint64_t out[2]);
 
 /* The node of a storage node: what tmpfs_dir.c's programs call on
  * the records they are handed. (The node of a vnode is the vnode's

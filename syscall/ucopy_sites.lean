@@ -20,8 +20,8 @@ proves each asks only for copies inside the range its arguments name
 ## The table
 
 `rows` pairs a site of the dispatcher with the copy call of the body
-its primitive runs (a pc of ucopy.lean's program). This covers 162
-of 180 sites. Of these, 107 call a body directly and 55 forward
+its primitive runs (a pc of ucopy.lean's program). This covers 167
+of 185 sites. Of these, 111 call a body directly and 56 forward
 through helpers, including sock_ctl_in and sock_ctl_out in
 files/sockcall.c. `chunkRows` has 13 more, the ranges
 handed to the file layer, whose chunk loop (files/rw.lean) calls a
@@ -283,6 +283,11 @@ def rows : List (Nat × Nat) := [
   (Dispatch.siteTimerIn, Ucopy.siteScratchIn),
   (Dispatch.siteTimerOld, Ucopy.siteScratchOut),
   (Dispatch.siteTimerGet, Ucopy.siteScratchOut),
+  (Dispatch.siteTime, Ucopy.siteScratchOut),
+  (Dispatch.siteTimeval, Ucopy.siteScratchOut),
+  (Dispatch.siteTimezone, Ucopy.siteScratchOut),
+  (Dispatch.sitePathStatx, Ucopy.sitePath),
+  (Dispatch.siteStatxOut, Ucopy.siteScratchOut),
   (Dispatch.sitePathCreat, Ucopy.sitePath)
 ]
 
@@ -330,7 +335,7 @@ theorem rows_cover :
   decide
 
 set_option maxRecDepth 100000 in
-theorem rows_count : rows.length = 162 ∧ chunkRows.length = 13 ∧ scanRows.length = 2 ∧
+theorem rows_count : rows.length = 167 ∧ chunkRows.length = 13 ∧ scanRows.length = 2 ∧
     outside.length = 3 := by decide
 
 def dirOf (d : DispatchCopy.Dir) : Ucopy.Dir :=
@@ -559,7 +564,12 @@ theorem site_calls :
   (2414, "left = copy_in_scratch(p, ITIMER_LEN)"),
   (2425, "left = copy_out_scratch(q, ITIMER_LEN)"),
   (2438, "left = copy_out_scratch(q, ITIMER_LEN)"),
-  (2449, "left = vfs_path_in(p)")] := by
+  (2449, "left = vfs_path_in(p)"),
+  (2462, "left = copy_out_scratch(q, 8)"),
+  (2475, "left = copy_out_scratch(q, 16)"),
+  (2487, "left = copy_out_scratch(q, 8)"),
+  (2501, "left = vfs_path_in(p)"),
+  (2514, "left = copy_out_scratch(q, 256)")] := by
   decide +kernel
 
 /-- The bodies' call at each of their sites: a copy routine, given
