@@ -2896,6 +2896,17 @@ establishes is taken as an axiom by everything that runs after it.
     (proc/mm.lean), and the sample and the checked requeue
     (scheduler/sleepq_checked.lean). That the C records are the
     models' (proc/rmap_model.lean) is trusted.
+  proc/sys.c, sys_futex and futex_deadline (PEB-1261). Trusted to
+    reject a failed word range before key lookup or access, validate
+    the copied timespec and saturate it at INT64_MAX nanoseconds,
+    select the clock and round up to ticks. Fault retries are capped
+    at UACCESS_COW_TRIES. Each wake batch takes at most FUTEX_BATCH
+    waiters. The waiting thread publishes its nonzero mask before
+    enqueue and preserves it across requeue. The mask expression
+    in scheduler/sleepq.lean's next_on is trusted to read that field
+    under the bucket lock and test intersection in constant time.
+    The model allows either answer. The wrappers in sleepq.h pass
+    zero to disable filtering for ordinary kernel wakes.
   files/tmpfs.c, the tmpfs's glue, and the core's paths to a
     filesystem that can be written, in files/vfs.c, files/calls.c
     and proc/exec.c (PLAN.md, w2b; files/INVARIANTS.md, "The tmpfs";
@@ -4588,8 +4599,9 @@ establishes is taken as an axiom by everything that runs after it.
     (4) The requeue, a user's call (FUTEX_REQUEUE, proc/sys.c). By
     reading the caller, wakes and distinct-channel moves are batched.
     A same-channel request caps wakes at THREADS_MAX and gives the
-    final batch the entire move count once. This scan holds one lock. Holding both locks sleepq_requeue calls
-    sleepq_wake_locked, next_on, unlink, the sleep queue's own enqueue
+    final batch the entire move count once. This scan holds one lock.
+    Holding both locks sleepq_requeue calls sleepq_wake_mask_locked
+    with filtering off, next_on, unlink, the sleep queue's own enqueue
     (sleepq.c 32, a list insert, not the run queue's) and dequeue_wake,
     whose sched_wake is (1): its preempt_enable lowers the count from 3
     to 2 and enters nothing. A tick or a reschedule interrupt inside it

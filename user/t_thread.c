@@ -8,6 +8,10 @@
  * reference Linux kernel and on this one and prints one "t: " line
  * per fact both must agree on. It ends by sleeping. */
 #include <errno.h>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/mount.h>
+#include <sys/wait.h>
 #include <pthread.h>
 #include <sched.h>
 #include <signal.h>
@@ -17,6 +21,7 @@
 #include <time.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include "frame_words.h"
 
 #define NTHREADS 8
 #define ROUNDS 2000
@@ -63,6 +68,225 @@ static void *sleeper(void *arg)
     for (;;)
         sleep(1);                                    /* a cancellation point */
     return NULL;
+}
+
+enum {
+    WAIT = 0, WAKE = 1, REQUEUE = 3, WAIT_BITS = 9, WAKE_BITS = 10,
+    PRIVATE = 128, REALTIME = 256
+};
+
+static long fut(int *p, int op, int val, const struct timespec *ts, long bits)
+{
+    long r = syscall(SYS_futex, (long)p, (long)op, (long)val, (long)ts, 0L, bits);
+    return r < 0 ? -errno : r;
+}
+
+static struct timespec deadline(int op, long ms)
+{
+    struct timespec ts;
+    clock_gettime(op & REALTIME ? CLOCK_REALTIME : CLOCK_MONOTONIC, &ts);
+    ts.tv_nsec += ms * 1000000;
+    ts.tv_sec += ts.tv_nsec / 1000000000;
+    ts.tv_nsec %= 1000000000;
+    return ts;
+}
+
+static void bit_errors(int flags)
+{
+    int word = 0, op = WAIT_BITS | flags;
+    struct timespec past = {0}, bad[] = {{-1, 0}, {0, -1}, {0, 1000000000}};
+    printf("t: wait %x mismatch %ld zero %ld invalid %ld %ld %ld past %ld\n", op,
+           fut(&word, op, 1, &past, -1), fut(&word, op, 1, NULL, 1L << 32),
+           fut(&word, op, 1, bad, 1), fut(&word, op, 1, bad + 1, 1),
+           fut(&word, op, 1, bad + 2, 1), fut(&word, op, 0, &past, 1));
+    struct timespec end = deadline(op, 25);
+    long r = fut(&word, op, 0, &end, 0x80000000L);
+    struct timespec now = deadline(op, 0);
+    printf("t: wait %x future %ld reached %d\n", op, r,
+           now.tv_sec > end.tv_sec || (now.tv_sec == end.tv_sec && now.tv_nsec >= end.tv_nsec));
+}
+
+struct bit_wait {
+    int *word, op, bits, timed;
+    int done;
+    long result;
+};
+
+static void *bit_waiter(void *arg)
+{
+    struct bit_wait *w = arg;
+    struct timespec end = deadline(w->op, 3000);
+    w->result = fut(w->word, w->op, 0, w->timed ? &end : NULL, w->bits);
+    __atomic_store_n(&w->done, 1, __ATOMIC_RELEASE);
+    return NULL;
+}
+
+/* A self-requeue counts sleepers without taking any off the list. */
+static int queued(int *p, int priv, int count)
+{
+    for (int i = 0; i < 200; i++) {
+        if (syscall(SYS_futex, (long)p, (long)(REQUEUE | priv), 0L, 3L, (long)p, 0L) == count)
+            return 1;
+        usleep(1000);
+    }
+    return 0;
+}
+
+static int finished(struct bit_wait *w)
+{
+    for (int i = 0; i < 200; i++) {
+        if (__atomic_load_n(&w->done, __ATOMIC_ACQUIRE))
+            return 1;
+        usleep(1000);
+    }
+    return 0;
+}
+
+static int selective(int *p, int *alias, int priv, int limit)
+{
+    struct bit_wait a = {p, WAIT_BITS | priv, 1, 1, 0, 0};
+    struct bit_wait b = {p, WAIT_BITS | priv | REALTIME, 2, 1, 0, 0};
+    pthread_t first, second;
+    if (pthread_create(&first, NULL, bit_waiter, &a))
+        return 0;
+    int ok = queued(p, priv, 1);
+    if (pthread_create(&second, NULL, bit_waiter, &b)) {
+        fut(p, WAKE | priv, 1, NULL, 0);
+        pthread_join(first, NULL);
+        return 0;
+    }
+    ok &= queued(p, priv, 2);
+    ok &= fut(alias, WAKE_BITS | priv, 2, NULL, 4) == 0;
+    ok &= fut(alias, WAKE_BITS | priv, limit, NULL, 6) == 1;
+    ok &= finished(&b) && !__atomic_load_n(&a.done, __ATOMIC_ACQUIRE);
+    ok &= fut(alias, WAKE | priv, 2, NULL, 0) == 1;
+    pthread_join(first, NULL);
+    pthread_join(second, NULL);
+    return ok && !a.result && !b.result;
+}
+
+/* A plain waiter accepts every bit. Moving the bitset waiter keeps
+ * its mask, even though the key and possibly the bucket change. */
+static int bit_move(void)
+{
+    int from = 0, to = 0;
+    struct bit_wait w = {&from, PRIVATE | WAIT_BITS, 1, 1, 0, 0};
+    pthread_t th;
+    if (pthread_create(&th, NULL, bit_waiter, &w))
+        return 0;
+    int ok = queued(&from, PRIVATE, 1);
+    ok &= syscall(SYS_futex, (long)&from, (long)(PRIVATE | REQUEUE), 0L, 1L, (long)&to, 0L) == 1;
+    ok &= fut(&to, PRIVATE | WAKE_BITS, 1, NULL, 2) == 0;
+    ok &= fut(&to, PRIVATE | WAKE_BITS, 1, NULL, 1) == 1;
+    pthread_join(th, NULL);
+    ok &= w.result == 0;
+
+    w = (struct bit_wait){&from, PRIVATE | WAIT, 0, 0, 0, 0};
+    if (pthread_create(&th, NULL, bit_waiter, &w))
+        return 0;
+    ok &= queued(&from, PRIVATE, 1);
+    ok &= fut(&from, PRIVATE | WAKE_BITS, 1, NULL, 0x80000000L) == 1;
+    fut(&from, PRIVATE | WAKE, 1, NULL, 0);
+    pthread_join(th, NULL);
+    return ok && w.result == 0;
+}
+
+static int kill_waiter(int *p, int *alias, int timed)
+{
+    pid_t pid = fork();
+    if (!pid) {
+        struct timespec end = deadline(REALTIME, 5000);
+        fut(p, WAIT_BITS | REALTIME, 0, timed ? &end : NULL, 1);
+        _exit(1);
+    }
+    if (pid < 0)
+        return 0;
+    int ok = queued(alias, 0, 1), status;
+    return !kill(pid, SIGKILL) && waitpid(pid, &status, 0) == pid &&
+           WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL && ok;
+}
+
+static void bit_signals(void)
+{
+    struct sigaction sa = { .sa_handler = on_signal }, old;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGUSR1, &sa, &old);
+    for (int i = 0; i < 4; i++) {
+        int word = 0;
+        sa.sa_flags = i & 2 ? SA_RESTART : 0;
+        sigaction(SIGUSR1, &sa, NULL);
+        struct bit_wait w = {&word, PRIVATE | WAIT_BITS, 1, i & 1, 0, 0};
+        pthread_t th;
+        if (pthread_create(&th, NULL, bit_waiter, &w))
+            break;
+        int ok = queued(&word, PRIVATE, 1);
+        pthread_kill(th, SIGUSR1);
+        if (i == 2) {
+            /* Let the handler return and the untimed wait restart. */
+            usleep(20000);
+            ok &= queued(&word, PRIVATE, 1);
+        } else {
+            ok &= finished(&w);
+        }
+        long n = fut(&word, PRIVATE | WAKE, 1, NULL, 0);
+        pthread_join(th, NULL);
+        printf("t: bitset signal %d ready %d wake %ld result %ld\n", i, ok, n, w.result);
+    }
+    sigaction(SIGUSR1, &old, NULL);
+}
+
+static void bitsets(void)
+{
+    int word = 0;
+    for (int flags = 0; flags <= PRIVATE + REALTIME; flags += PRIVATE)
+        bit_errors(flags);
+    printf("t: masks %ld %ld %ld faults %ld %ld alignment %ld clocks %ld %ld\n",
+           fut(NULL, WAIT_BITS, 1, NULL, 0), fut(NULL, WAKE_BITS, 1, NULL, 0),
+           fut(&word, PRIVATE | WAKE_BITS, 1, NULL, 0),
+           fut(NULL, WAIT_BITS, 1, NULL, 1), fut(&word, WAIT_BITS, 1, (void *)1, 0),
+           fut((void *)1, WAIT_BITS, 1, NULL, 1),
+           fut(&word, REALTIME | WAIT, 1, NULL, 1), fut(&word, REALTIME | WAKE_BITS, 1, NULL, 0));
+    int *high = (void *)-4096L;
+    struct timespec bad = { -1, 0 };
+    printf("t: high word %ld mask %ld time %ld pointer %ld wake %ld\n",
+           fut(high, WAIT_BITS, 1, NULL, 1), fut(high, WAIT_BITS, 1, NULL, 0),
+           fut(high, WAIT_BITS, 1, &bad, 1), fut(high, WAIT_BITS, 1, (void *)1, 0),
+           fut(high, WAKE_BITS, 1, NULL, 0));
+    bit_signals();
+    printf("t: bitset move and plain wait %d\n", bit_move());
+
+    int fd = open("/dev/null", O_RDONLY), back = 0, ok = 1;
+    unsigned long before[FRAME_WORDS], after[FRAME_WORDS];
+    for (int i = 0; i < FRAME_TRIES; i++) {
+        usleep(500000);
+        int census = !frame_words_quiet(fd, before);
+        ok &= selective(&word, &word, PRIVATE, 2);
+        if (!census || (!frame_words_quiet(fd, after) && !units_born(before, after))) {
+            back = !census || frames_loose(after) >= frames_loose(before);
+            break;
+        }
+    }
+    close(fd);
+    printf("t: selective private %d frames %d\n", ok, back);
+
+    /* Shared wake through a second address for the same file word. */
+    mount("tmpfs", "/mnt/a", "tmpfs", 0, "size=64k");
+    fd = open("/mnt/a/bits", O_CREAT | O_RDWR, 0600);
+    ftruncate(fd, 4096);
+    int *p = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    int *q = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (p != MAP_FAILED && q != MAP_FAILED) {
+        *p = 0;
+        int untimed = kill_waiter(p, q, 0);
+        printf("t: bitset SIGKILL %d %d\n", untimed, kill_waiter(p, q, 1));
+        int zero = selective(p, q, 0, 0);
+        int neg = selective(p, q, 0, -1);
+        printf("t: selective shared zero %d negative %d\n", zero, neg);
+    }
+    munmap(p, 4096);
+    munmap(q, 4096);
+    close(fd);
+    umount("/mnt/a");
 }
 
 /* FUTEX_REQUEUE against a waiter whose wait is ending (PLAN.md,
@@ -376,6 +600,8 @@ int main(void)
     pthread_join(rt, &rr);
     printf("t: raise in a thread saw %ld\n", (long)rr);
 
+    bitsets();
+
     /* cancellation at a cancellation point */
     pthread_t st;
     pthread_create(&st, NULL, sleeper, NULL);
@@ -464,7 +690,7 @@ int main(void)
     printf("t: after the clones exit: a clone %s, a thread %s, joined %ld\n",
            again > 0 ? "made" : "refused", made_end == 0 ? "made" : "refused", (long)at_end_r);
 
+    puts("t: done");
     fflush(stdout);
-    for (;;)
-        sleep(1);
+    pause();
 }

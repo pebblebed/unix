@@ -400,10 +400,11 @@ uint64_t sys_epoll_pwait(uint64_t epfd, uint64_t p, uint64_t maxevents, uint64_t
                          bool has_mask, uint64_t mask, bool buf_ok);
 uint64_t sys_tgkill(uint64_t tgid, uint64_t tid, uint64_t sig);
 uint64_t sys_clock_nanosleep(uint64_t clock, uint64_t flags);
-/* futex: w is the checked word address; timeout is given when the
- * scratch area holds a timespec. */
+/* On bad_word, w holds only the alignment and must never be used
+ * as an address. Otherwise it is the checked word. timeout says
+ * the scratch area holds a timespec. */
 uint64_t sys_futex(uint64_t w, uint64_t op, uint64_t val, bool timeout, uint64_t a3, uint64_t uaddr2,
-                   uint64_t val3);
+                   uint64_t val3, bool bad_word);
 uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice);
 /* ioctl: the request's structure size for the dispatcher's copies
  * (0: none), then the call over the scratch area. */

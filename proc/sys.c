@@ -247,17 +247,17 @@ uint64_t sys_clock_nanosleep(uint64_t clock, uint64_t flags)
 
 /* --- futex (syscall/ABI.md; PLAN.md decision 12) -------------------- */
 
-/* The ticks a timespec in the scratch area asks for: at least the
- * time, one tick more for the one partly gone; 0 for none; EINVAL
- * form reported by false. */
-static bool timespec_ticks(uint64_t *ticks)
+/* Both clocks advance with the boot CPU. Keep the deadline across
+ * fault retries and saturate valid large times instead of wrapping. */
+static bool futex_deadline(uint64_t clock, bool absolute, uint64_t *deadline)
 {
     uint64_t ts[2];
     memcpy(ts, scratch(), sizeof ts);
-    if (ts[1] >= 1000000000ull || ts[0] > (uint64_t)1 << 40)
+    if (ts[0] > INT64_MAX || ts[1] >= 1000000000ull)
         return false;
-    uint64_t ns = ts[0] * 1000000000ull + ts[1];
-    *ticks = (ns + TICK_NS - 1) / TICK_NS + 1;
+    uint64_t ns = ts[0] > (INT64_MAX - ts[1]) / 1000000000ull
+                ? INT64_MAX : ts[0] * 1000000000ull + ts[1];
+    *deadline = absolute ? ns : clock_ns(clock) + ns;
     return true;
 }
 
@@ -306,60 +306,87 @@ void futex_clear_wake(uint64_t addr)
 }
 
 uint64_t sys_futex(uint64_t w, uint64_t op, uint64_t val, bool timeout, uint64_t a3, uint64_t uaddr2,
-                   uint64_t val3)
+                   uint64_t val3, bool bad_word)
 {
     struct proc *p = me()->proc;
     if (p == NULL)
         return ERR(EPERM);
-    if ((w & 3) != 0)
+    uint32_t cmd = (uint32_t)op & FUTEX_CMD_MASK;
+    bool priv = op & FUTEX_PRIVATE_FLAG;
+    bool realtime = op & FUTEX_CLOCK_REALTIME;
+    uint64_t clock = realtime ? CLOCK_REALTIME : CLOCK_MONOTONIC;
+    uint64_t deadline = 0;
+    if (timeout && !futex_deadline(clock, cmd == FUTEX_WAIT_BITSET, &deadline))
         return ERR(EINVAL);
-    uint64_t cmd = op & FUTEX_CMD_MASK;
+    if (realtime && cmd != FUTEX_WAIT_BITSET)
+        return ERR(ENOSYS);
+    uint32_t mask = cmd == FUTEX_WAIT_BITSET || cmd == FUTEX_WAKE_BITSET
+                  ? (uint32_t)val3 : FUTEX_BITSET_MATCH_ANY;
+    if (!mask || (w & 3))
+        return ERR(EINVAL);
+    if (bad_word)
+        return ERR(EFAULT);
     struct wchan c;
     struct futex_check check;
-    bool priv = op & FUTEX_PRIVATE_FLAG;
     switch (cmd) {
-    case FUTEX_WAIT: {
-        if (op & FUTEX_CLOCK_REALTIME)
-            return ERR(ENOSYS);                      /* an absolute wait; musl asks only with the bitset forms */
-        uint64_t ticks = 0;
-        if (timeout && !timespec_ticks(&ticks))
-            return ERR(EINVAL);
+    case FUTEX_WAIT:
+    case FUTEX_WAIT_BITSET: {
         if (!w)
             return ERR(EFAULT);
-        uint64_t start = clock_ns(CLOCK_MONOTONIC) / TICK_NS;
-        for (unsigned tries = 0; ; tries++) {
+        me()->futex_bitset = mask;
+        unsigned tries = 0;
+        for (;;) {
             if (!futex_keys(priv, w, 0, &c, NULL, &check))
                 return ERR(EFAULT);
-            uint64_t elapsed = clock_ns(CLOCK_MONOTONIC) / TICK_NS - start;
-            if (ticks && elapsed >= ticks)
-                return ERR(ETIMEDOUT);
-            uint64_t r = sleepq_wait_user(c, w, (uint32_t)val, ticks ? ticks - elapsed : 0, &check);
+            uint64_t ticks = 0;
+            if (timeout) {
+                uint64_t now = clock_ns(clock);
+                if (now >= deadline) {
+                    /* Compare under the lock even at expiry. A zero
+                     * budget checks the word without moving anyone. */
+                    struct futex_batch batch = { .check = check, .addr = w,
+                                                 .expected = (uint32_t)val };
+                    uint64_t r = sleepq_requeue(c, c, 0, 0, &batch);
+                    if (r == ERR(EFAULT) && tries++ < UACCESS_COW_TRIES &&
+                        (batch.check.stale || uaccess_fault_in_read((const void *)w, 4)))
+                        continue;
+                    return r ? r : ERR(ETIMEDOUT);
+                }
+                ticks = (deadline - now + TICK_NS - 1) / TICK_NS + 1;
+            }
+            uint64_t r = sleepq_wait_user(c, w, (uint32_t)val, ticks, &check);
             struct thread *t = me();
             if (t->moved_space) {
                 space_header_put(t->moved_space);
                 t->moved_space = NULL;
             }
-            if (r == SLEEPQ_FAULT && tries < UACCESS_COW_TRIES &&
+            if (r == SLEEPQ_FAULT && tries++ < UACCESS_COW_TRIES &&
                 (check.stale || uaccess_fault_in_read((const void *)w, sizeof(uint32_t)) != 0))
                 continue;
             switch (r) {
             case SLEEPQ_AGAIN:   return ERR(EAGAIN);
             case SLEEPQ_FAULT:   return ERR(EFAULT);
-            case SLEEPQ_TIMEOUT: return ERR(ETIMEDOUT);
-            case SLEEPQ_INTR:    return ERR(EINTR);
+            case SLEEPQ_TIMEOUT:
+                if (clock_ns(clock) < deadline)
+                    continue;                       /* a faster local timer */
+                return ERR(ETIMEDOUT);
+            case SLEEPQ_INTR:
+                if (cmd == FUTEX_WAIT_BITSET)
+                    return timeout ? ERR(ERESTARTNOHAND) : ERR(ERESTARTSYS);
+                return ERR(EINTR);
             default:             return 0;
             }
         }
     }
-    case FUTEX_WAKE: {
-        if (val > (uint64_t)INT32_MAX)
-            return ERR(EINVAL);
+    case FUTEX_WAKE:
+    case FUTEX_WAKE_BITSET: {
         if (!futex_keys(priv, w, 0, &c, NULL, &check))
             return ERR(EFAULT);
-        uint64_t want = val, woken = 0;
+        /* Linux tests the signed limit after its first match. */
+        uint64_t want = (int32_t)val > 0 ? (uint32_t)val : 1, woken = 0;
         while (want > 0) {
             uint64_t n = want < FUTEX_BATCH ? want : FUTEX_BATCH;
-            uint64_t got = sleepq_wake(c, n);
+            uint64_t got = sleepq_wake_mask(c, n, mask);
             woken += got;
             if (got < n)
                 break;
@@ -410,7 +437,7 @@ retry:
         return done;
     }
     default:
-        return ERR(ENOSYS);                          /* WAKE_OP, the bitset forms, the PI forms */
+        return ERR(ENOSYS);                          /* WAKE_OP and the PI forms */
     }
 }
 

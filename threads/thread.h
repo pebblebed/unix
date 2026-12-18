@@ -216,6 +216,7 @@ struct thread {
     uint64_t lock_entries;
     struct copy_attempt *copy_attempt; /* scoped by files/calls.c */
     struct space *moved_space;        /* private requeue header pin */
+    uint32_t futex_bitset;            /* fixed while on a sleep queue */
     uint64_t io_progress;             /* earlier vectors of this syscall */
 };
 

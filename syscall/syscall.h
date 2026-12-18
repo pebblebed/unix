@@ -342,14 +342,14 @@
 #define MADV_DONTNEED   4
 #define MADV_FREE       8
 
-/* futex: the operations musl's runtime uses (decisions 12 and 13);
- * the private flag names the same key, there being no shared
- * mapping; FUTEX_CLOCK_REALTIME is accepted on the operations that
- * take no timeout. */
+/* Futex keys and clocks are described in syscall/ABI.md. */
 #define FUTEX_WAIT            0
 #define FUTEX_WAKE            1
 #define FUTEX_REQUEUE         3
 #define FUTEX_CMP_REQUEUE     4
+#define FUTEX_WAIT_BITSET     9
+#define FUTEX_WAKE_BITSET     10
+#define FUTEX_BITSET_MATCH_ANY 0xffffffffu
 #define FUTEX_PRIVATE_FLAG    128
 #define FUTEX_CLOCK_REALTIME  256
 #define FUTEX_CMD_MASK        (~(FUTEX_PRIVATE_FLAG | FUTEX_CLOCK_REALTIME))

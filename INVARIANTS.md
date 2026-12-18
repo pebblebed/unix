@@ -322,9 +322,10 @@ still owed. The following sites all use this interruptible rule.
 
 * proc/signal.c, wait_for_signal, serves pause and rt_sigsuspend.
   proc/sys.c, sleep_for, serves nanosleep and clock_nanosleep.
-  sys_futex waits on the checked user word for FUTEX_WAIT, private
-  or shared, with or without a deadline. A move changes the queue
-  on which the kick finds it.
+  sys_futex waits on the checked user word for FUTEX_WAIT and
+  FUTEX_WAIT_BITSET, private or shared, with or without a deadline.
+  A move changes the queue on which the kick finds it. Neither a
+  signal nor a timeout consults the wake mask.
 * proc/proc.c, sys_wait4, uses chan_block on the parent's wake_seq.
   See proc/INVARIANTS.md, "No lost wakeup".
 * files/calls.c, poll_block for poll, ppoll, select and pselect6,

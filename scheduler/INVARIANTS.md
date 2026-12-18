@@ -1632,6 +1632,13 @@ drops displaced pins outside the locks. The returning waiter disposes of
 its last pin on every dequeue path, including timeout and signal.
 Batches may interleave.
 
+A masked wake scans the locked bucket in list order. next_on tests
+both channel words and skips disjoint masks without using a wake.
+The safety proof allows either result for the mask test. Its C
+expression reads a field the waiting thread sets before enqueue and
+leaves unchanged while linked. The internal zero mask disables the
+filter for kernel wakes and requeue. Kicks never use next_on.
+
 What the cap on threads bounds. At most THREADS_MAX threads are
 alive (threads/INVARIANTS.md, "Threads are capped": at most
 thread_cap, the number the boot fixed, which is at most THREADS_MAX,

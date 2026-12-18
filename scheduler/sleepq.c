@@ -22,15 +22,15 @@
 
 static void enqueue(uint64_t eq, struct thread *et);
 static void unlink(uint64_t uq, struct thread *ut);
-static struct thread * next_on(uint64_t nq, struct wchan c);
+static struct thread * next_on(uint64_t nq, struct wchan c, uint32_t mask);
 static void dequeue_wake(uint64_t dq, struct thread *dt, uint64_t reason);
 static uint64_t sleepq_sample(uint32_t *value, uint64_t addr, struct futex_check *check);
 uint64_t sleepq_wait_any(struct wchan c, const uint64_t *word, uint64_t uaddr, uint64_t expected, uint64_t ticks,
                          uint64_t flags, struct futex_check *check);
-uint64_t sleepq_wake_locked(struct wchan c, uint64_t n);
+uint64_t sleepq_wake_mask_locked(struct wchan c, uint64_t n, uint32_t mask);
 void sleepq_acquire(struct wchan c);
 void sleepq_release(struct wchan c);
-uint64_t sleepq_wake(struct wchan c, uint64_t n);
+uint64_t sleepq_wake_mask(struct wchan c, uint64_t n, uint32_t mask);
 uint64_t sleepq_requeue(struct wchan c, struct wchan d, uint64_t nwake, uint64_t nmove, struct futex_batch *batch);
 void sleepq_kick(struct thread *kt, uint64_t kr);
 
@@ -68,19 +68,19 @@ static void unlink(uint64_t uq, struct thread *ut)
     ut->chan_prev = THREAD_NONE;
 }
 
-static struct thread * next_on(uint64_t nq, struct wchan c)
+static struct thread * next_on(uint64_t nq, struct wchan c, uint32_t mask)
 {
+    uint64_t eligible;
     struct thread *nc;
-    uint64_t m;
     uint64_t wa;
     uint64_t wb;
     nc = sq_head[nq];
-    m = 0;
-    while (nc != THREAD_NONE && m == 0) {
+    while (nc != THREAD_NONE) {
         wa = nc->wchan.a;
         wb = nc->wchan.b;
-        if (wa == c.a && wb == c.b) {
-            m = 1;
+        eligible = mask == 0 || (nc->futex_bitset & mask) != 0;
+        if (wa == c.a && wb == c.b && eligible != 0) {
+            return nc;
         } else {
             nc = nc->chan_next;
         }
@@ -181,7 +181,7 @@ uint64_t sleepq_wait_any(struct wchan c, const uint64_t *word, uint64_t uaddr, u
     return r;
 }
 
-uint64_t sleepq_wake_locked(struct wchan c, uint64_t n)
+uint64_t sleepq_wake_mask_locked(struct wchan c, uint64_t n, uint32_t mask)
 {
     uint64_t i;
     uint64_t woken;
@@ -193,7 +193,7 @@ uint64_t sleepq_wake_locked(struct wchan c, uint64_t n)
     while (more != 0) {
         nc = THREAD_NONE;
         if (woken < n) {
-            nc = next_on(i, c);
+            nc = next_on(i, c, mask);
         }
         if (nc != THREAD_NONE) {
             dequeue_wake(i, nc, SLEEPQ_WOKEN);
@@ -219,11 +219,11 @@ void sleepq_release(struct wchan c)
     corelock_release(SQ_LOCK(i));
 }
 
-uint64_t sleepq_wake(struct wchan c, uint64_t n)
+uint64_t sleepq_wake_mask(struct wchan c, uint64_t n, uint32_t mask)
 {
     uint64_t woken;
     sleepq_acquire(c);
-    woken = sleepq_wake_locked(c, n);
+    woken = sleepq_wake_mask_locked(c, n, mask);
     sleepq_release(c);
     return woken;
 }
@@ -256,7 +256,7 @@ uint64_t sleepq_requeue(struct wchan c, struct wchan d, uint64_t nwake, uint64_t
     }
     done = sleepq_compare(batch);
     if (done == 0) {
-        done = sleepq_wake_locked(c, nwake);
+        done = sleepq_wake_mask_locked(c, nwake, 0);
         if (c.a == d.a && c.b == d.b) {
             nc = sq_head[i];
             moved = 0;
@@ -274,7 +274,7 @@ uint64_t sleepq_requeue(struct wchan c, struct wchan d, uint64_t nwake, uint64_t
             while (more != 0) {
                 nc = THREAD_NONE;
                 if (0 < nmove) {
-                    nc = next_on(i, c);
+                    nc = next_on(i, c, 0);
                 }
                 if (nc != THREAD_NONE) {
                     __atomic_thread_fence(__ATOMIC_SEQ_CST);
