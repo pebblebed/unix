@@ -159,7 +159,6 @@ struct tmpfs_node {
     struct vnode v;                 /* first: the vnode, the core's; its count is the references
                                        from outside the filesystem; in use while it is not zero */
     struct page_cache cache;
-    struct pipe *fifo;              /* fifo.c, under fifo_lock */
     bool wake_growth;
     bool exposed;                  /* writable aliases may dirty the tail */
     struct vnode own;               /* the storage node, the filesystem's own record in a vnode's

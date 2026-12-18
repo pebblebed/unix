@@ -1,7 +1,7 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* A FUSE connection (files/fuse.c, emitted from files/fuse.lean;
  * files/fuse_glue.c, trusted; syscall/ABI.md; doc/fuse-survey.md):
- * what an open of /dev/fuse makes, and the kernel's side of a
+ * what bound /dev/fuse files share, and the kernel's side of a
  * request. This header is what the rest of the kernel calls: the
  * mount (PLAN.md, u1d) and the vnode operations (u1e).
  *
@@ -70,9 +70,11 @@ uint64_t fuse_request(struct fuse_conn *c, struct fuse_req *q);
  * sleep for the daemon. q->reply, cap and rlen are not used. */
 uint64_t fuse_request_noreply(struct fuse_conn *c, struct fuse_req *q);
 
-/* The connection of an open file of /dev/fuse, with a reference for
- * the caller, or NULL when f is no such file (mount's fd=). */
-struct fuse_conn *fuse_file_conn(struct file *f);
+#define FUSE_DEV_IOC_CLONE 0x8004e500U
+
+/* Check the mount's descriptor and bind it once, with a reference
+ * to the new connection for the caller on success. */
+uint64_t fuse_file_mount(struct file *f, uint64_t busy, struct fuse_conn **out);
 struct fuse_conn *fuse_conn_get(struct fuse_conn *c);   /* one more reference; returns c */
 void fuse_conn_put(struct fuse_conn *c);                /* one fewer; freed at zero */
 

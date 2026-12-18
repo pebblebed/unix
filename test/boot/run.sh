@@ -727,9 +727,8 @@ end_case
 # /dev/fuse and a FUSE connection (files/fuse*; PLAN.md, u1c, u1d):
 # user/t_fusedev.c as init and as the daemon, its descriptor mounted
 # on /mnt by mount(2), the kernel's requests sent by the boot test's
-# ioctl ("fusetest") until u1e's opcodes send them. Not in test/diff:
-# the reference kernel sends INIT at the mount, which this kernel's
-# u1d does not, and nothing else here has a request of its own.
+# ioctl ("fusetest") after INIT. Linux lacks this test ioctl.
+# user/t_fusedir.c compares the clone cases on both kernels.
 begin_case "init=/bin/t_fusedev fusetest, /dev/fuse"
 fail=0
 boot "init=/bin/t_fusedev fusetest" "^t: fuse done" || boot_failed
@@ -737,7 +736,7 @@ expect serial "/dev/fuse opens"   grep -q "^t: fuse open: ok$" "$serial"
 expect serial "it is 10:229"      grep -q "^t: fuse fstat: chr 1, rdev 10:229$" "$serial"
 expect serial "EPERM before the mount" grep -q "^t: fuse before the mount: read -1, Operation not permitted; write -1, Operation not permitted$" "$serial"
 expect serial "POLLERR before the mount" grep -q "^t: fuse poll before the mount: 1, in 0, out 0, err 1$" "$serial"
-expect serial "no clone ioctl"    grep -q "^t: fuse clone ioctl: -1, Not a tty$" "$serial"
+expect serial "invalid clone fd"  grep -q "^t: fuse clone ioctl: -1, Invalid argument$" "$serial"
 expect serial "the mount"         grep -q "^t: fuse mount: 0$" "$serial"
 expect serial "the mount's INIT, answered" grep -q "^t: fuse INIT: 56 bytes, opcode 26, node 0, version 7.31, readahead 4096, flags 0; its reply: 80$" "$serial"
 expect serial "a buffer under 8192: EINVAL" grep -q "^t: fuse read into 8191 bytes: -1, Invalid argument$" "$serial"

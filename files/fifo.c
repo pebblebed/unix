@@ -1,12 +1,11 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
-/* A tmpfs FIFO has a pipe for exactly the interval in which it has
+/* A named FIFO has a pipe for exactly the interval in which it has
  * open files (including opens waiting for a partner). The file pins
  * the vnode across open and release. fifo_lock serializes attaching,
  * detaching and the last wake. The ring lock protects the counts seen
  * by pipe.c. Neither lock is held over a wait. */
 #include <stddef.h>
 #include "files/vfs.h"
-#include "files/tmpfs.h"
 #include "files/fifo.h"
 #include "files/pipe_prims.h"
 
@@ -14,7 +13,7 @@ static struct adaptive fifo_lock = ADAPTIVE_INIT(ADAPTIVE_FILE);
 
 static uint64_t fifo_open(struct file *f)
 {
-    struct tmpfs_node *node = (struct tmpfs_node *)f->v;
+    struct vnode *node = f->v;
     bool rd = f->flags & FILE_READ, wr = f->flags & FILE_WRITE;
     bool nb = f->flags & O_NONBLOCK;
     if (!rd && !wr)
@@ -89,7 +88,7 @@ static void fifo_release(struct file *f)
     bool empty = !p->readers && !p->writers;
     adaptive_release(&p->lock);
     if (empty)
-        ((struct tmpfs_node *)f->v)->fifo = NULL;
+        f->v->fifo = NULL;
     else if (last_r)
         pipe_wake(pipe_wchan(p), &p->wseq);
     else if (last_w)

@@ -2064,8 +2064,8 @@ establishes is taken as an axiom by everything that runs after it.
     bytes (files/consdev.c's kernel copy; tty.c's tty_out its own);
     printk, printk_nolock and the format's walk stay trusted C.
   files/fifo.c owns attachment, open rendezvous, readiness and
-    release of tmpfs FIFOs under fifo_lock and the pipe lock as
-    specified in files/INVARIANTS.md. files/tmpfs.c supplies S_IFIFO
+    release of tmpfs and FUSE FIFOs under fifo_lock and the pipe lock
+    as specified in files/INVARIANTS.md. files/tmpfs.c supplies S_IFIFO
     nodes through tmpfs_make. files/calls.c applies the umask and
     accepts only S_IFIFO for mknodat and mknod. The FIFO adapter
     uses pipe_alloc and pipe_free directly and shares the following
@@ -2658,11 +2658,17 @@ establishes is taken as an axiom by everything that runs after it.
     returns, and fuse_send returns only with the slot's word freed
     or never its request's, so no reader or writer copies after
     that; a request with no reply has its argument in the slot. A
-    connection is made by the major's open with one reference, the
-    open file's, and freed when the last reference goes
-    (fuse_conn_put); the file's release aborts it and drops that
-    reference; a caller of fuse_request holds one. The read's first
-    chunk in a call refuses EPERM before the mount, then reads the
+    connection starts with one reference at mount. Clone checks
+    the low 32 request bits and copies one uint32_t into scratch
+    after checking the user range. fd_file pins the source for
+    the check of fuse_ops and the acquire load of file.priv.
+    One release CAS publishes a mounted connection per open file.
+    Losing mount frees its private allocation. Losing clone undoes
+    its device count and reference with the source still held.
+    Device counts are bounded by open files plus in-flight clones.
+    The last device release aborts. Each caller of fuse_request
+    holds a reference and fuse_conn_put frees at zero.
+    A read's first chunk refuses EPERM before mount, then reads the
     call's room from the thread's saved user frame (user_frame:
     read's third argument; readv's iovecs, copied again from user
     memory by vfs_copy_in_chunk into the thread's chunk buffer,
@@ -2698,7 +2704,7 @@ establishes is taken as an axiom by everything that runs after it.
     files/fuse_mount.c (PLAN.md, u1d). ff_user_mount passes the
     saved length and source and subtype bits to the emitted
     fuse_opts_parse. It checks required options before the file
-    descriptor and holds the connection from fuse_file_conn to
+    descriptor and holds the connection from fuse_file_mount to
     fuse_conn_put. It checks for a busy directory before claiming
     the connection and aborts a claimed connection on a directory
     mismatch or vfs_mount failure. The filesystem's mount sets
@@ -2744,7 +2750,9 @@ establishes is taken as an axiom by everything that runs after it.
     READDIR's into the open file's FUSE_DIR_BUF bytes with that cap,
     a READLINK's into PATH_MAX_KERNEL bytes with cap one fewer and a
     NUL stored after the count. MKNOD, MKDIR, LINK and SYMLINK use
-    the entry reader and check the type. A full entry's node id is
+    the entry reader and check the type. MKNOD takes a regular
+    file, socket or FIFO type and at most 12 permission bits.
+    rdev and umask are zero. A full entry's node id is
     available for FORGET even when the reader rejects its attributes.
     UNLINK and RMDIR set the reply cap to zero. A hit rejected for
     a type change records its immediate FORGET in the vnode's atomic

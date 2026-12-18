@@ -232,22 +232,17 @@ static uint64_t ff_user_mount(struct vnode *at, const struct mount_options *opts
         !o.fd_set || !o.rmode_set || !o.uid_set || !o.gid_set)
         return ERR(EINVAL);
 
-    uint64_t r;
     struct file *f = fd_file(o.fd);
-    struct fuse_conn *c = NULL;
-    if (f != NULL) {
-        if (!file_is_path(f))
-            c = fuse_file_conn(f);
-        file_put(f);
-    }
-    if (c == NULL)
+    if (f == NULL)
         return ERR(EINVAL);
     bool dirs = S_ISDIR(at->mode) && S_ISDIR(o.rmode);
-    if (dirs && (mount_rooted_at(at) != NULL || __atomic_load_n(&at->mounted, __ATOMIC_ACQUIRE) != 0))
-        r = ERR(EBUSY);                  /* a hint, before the connection is spent: vfs_mount asks again */
-    else if (fuse_mount(c) != 0)
-        r = fuse_conn_dead(c) ? ERR(ENOTCONN) : ERR(EINVAL);   /* mounted already: ended, or live */
-    else if (!dirs) {
+    bool busy = dirs && (mount_rooted_at(at) != NULL || __atomic_load_n(&at->mounted, __ATOMIC_ACQUIRE) != 0);
+    struct fuse_conn *c;
+    uint64_t r = fuse_file_mount(f, busy, &c);
+    file_put(f);
+    if (r != 0)
+        return r;
+    if (!dirs) {
         fuse_abort(c);                   /* the reference kernel makes the filesystem, then finds the
                                             types differ and ends it with the connection */
         r = ERR(ENOTDIR);
