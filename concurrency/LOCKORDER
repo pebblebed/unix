@@ -713,7 +713,10 @@ File faults and revocation (PEB-1207). MM_MAX includes walks of
 USER_VMA_MAX records, sparse page table walks and synchronous
 shootdowns. TMPNODE_MAX includes one reverse visit pass over those
 records or an archive bucket bounded by file pages. The object lock is
-tmpnode on tmpfs and page_lock of the same class on initramfs.
+tmpnode on tmpfs and page_lock of the same class on initramfs
+and FUSE. A FUSE bucket or invalidation scan visits at most one
+slot per resident frame plus 32 bucket heads. Drop page_lock,
+pos_lock and the node table lock before any daemon request.
 Publication takes mm, one object and space in order. A walker pins under
 the object lock and drops it before taking mm. No files lock crosses the
 sweep, a fault preparation or a wait. A positioned caller drops node
@@ -722,7 +725,7 @@ before taking queue locks. Under file, pipe or tmpnode only space may
 resolve a copy. Release the entire
 bracket before returning to proc_fault_in.
 
-Clean archive reclaim (PEB-1208). Enter after lockorder_pager with
+Clean archive and FUSE reclaim. Enter after lockorder_pager with
 no locks held. FRAME_MAX also covers one constant-time FIFO push or
 pop. Push may nest under page_lock. Pop releases frame_lock before
 acquiring page_lock. Skip builders and release page_lock before the

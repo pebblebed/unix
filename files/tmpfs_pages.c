@@ -34,6 +34,7 @@ struct frame * tmpfs_index_cut(struct tmpfs *tf, struct tmpfs_node *n, uint64_t 
 uint64_t tmpfs_resize(struct tmpfs *tf, uint64_t goal);
 uint64_t cache_action(uint64_t hit, uint64_t shared);
 uint64_t cache_detach(uint64_t first, uint64_t index);
+uint64_t cache_publish(uint64_t saved, uint64_t epoch, uint64_t busy);
 
 struct frame * tmpfs_page_find(struct tmpfs_node *n, uint64_t hi, uint64_t lo)
 {
@@ -325,6 +326,17 @@ uint64_t cache_detach(uint64_t first, uint64_t index)
         r = 0;
     } else {
         r = 1;
+    }
+    return r;
+}
+
+uint64_t cache_publish(uint64_t saved, uint64_t epoch, uint64_t busy)
+{
+    uint64_t r;
+    if (saved == epoch && busy == 0) {
+        r = 1;
+    } else {
+        r = 0;
     }
     return r;
 }

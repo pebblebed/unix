@@ -160,7 +160,10 @@ and installed package payload after the second shutdown.
   build, starting the uncompressed build coincided with a fault
   in fuse2fs at RIP 0x2a43eb (musl get_meta, address 0x7f2bb710).
   Bash then reported a bus error and the mount returned ENOTCONN.
-  The allocator fault's cause is unresolved. The harness stops on
+  The cause was the kernel's (`[PEB-1265]`, mended): a process
+  that died while the daemon held its RELEASE had a second one
+  sent, and fuse2fs freed the file handle twice. musl then read
+  the freed slot's neighbour as a header. The harness stops on
   command failure and treats unexpected user faults as failures.
 * Only rseq (334) still reported ENOSYS in the smoke test.
   The tested commands continued. /dev/urandom was absent. Bash

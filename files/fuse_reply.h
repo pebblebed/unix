@@ -38,7 +38,7 @@ struct fuse_rattr {
     uint64_t mode, nlink, uid, gid, rdev, blksize;
 };
 struct fuse_ropen {
-    uint64_t fh;
+    uint64_t fh, open_flags;
 };
 struct fuse_rinit {
     uint64_t major, minor, max_write;

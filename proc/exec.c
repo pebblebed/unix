@@ -86,6 +86,14 @@ static union exec_slot *arg_slot(struct exec_buf *b, uint64_t slot)
     return &v[slot % EXEC_ARGV_MAX];
 }
 
+/* Staging and the initial stack can together exceed the reserve.
+ * Try one unlocked batch before drawing on it. */
+static void exec_make_room(void)
+{
+    if (__atomic_load_n(&frame_nfree, __ATOMIC_RELAXED) <= USER_FRAME_RESERVE)
+        frame_reclaim(USER_FRAME_RESERVE, NULL);
+}
+
 /* Account for every byte as it is appended, including the NUL.
  * Even after a partial append, used covers every allocated page. */
 static uint64_t append_str(struct exec_buf *b, uint64_t slot, const char *str)
@@ -95,6 +103,7 @@ static uint64_t append_str(struct exec_buf *b, uint64_t slot, const char *str)
         return ERR(E2BIG);
     struct frame **v = &b->args.slots[slot / EXEC_ARGV_MAX];
     if (!*v) {
+        exec_make_room();
         *v = frame_alloc(FRAME_OWNER_EXEC);
         if (!*v)
             return ERR(ENOMEM);
@@ -105,6 +114,7 @@ static uint64_t append_str(struct exec_buf *b, uint64_t slot, const char *str)
     while (len) {
         uint64_t i = b->args.used / PAGE_SIZE, off = b->args.used % PAGE_SIZE;
         if (!off) {
+            exec_make_room();
             b->args.pages[i] = frame_alloc(FRAME_OWNER_EXEC);
             if (!b->args.pages[i])
                 return ERR(ENOMEM);
@@ -126,6 +136,7 @@ static uint64_t pack_str(uint64_t slot, uint64_t w)
 {
     struct exec_buf *b = buf();
     if (!b->args.input) {
+        exec_make_room();
         b->args.input = frame_alloc(FRAME_OWNER_EXEC);
         if (!b->args.input)
             return ERR(ENOMEM);
@@ -389,6 +400,7 @@ uint64_t exec_stack_frame(struct stack_build *sb, uint64_t i, uint64_t page)
     if (page + PAGE_SIZE <= sb->lowest)
         return 1;
     struct space *s = sb->L->mm->space;
+    exec_make_room();
     if (!space_reserve(s, page, 1))
         return 0;
     struct frame *f = frame_alloc(FRAME_OWNER_USER);
@@ -517,6 +529,7 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     uint64_t r = image_open(b->path, &img);
     if (IS_ERR(r))
         return r;
+    exec_make_room();
     struct space *space = space_create();
     struct mm *m = space ? mm_new(space, img) : NULL;
     if (!m) {
@@ -526,6 +539,7 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
         return ERR(ENOMEM);
     }
     struct load L = { .mm = m, .image = img, .base = EXEC_PIE_BASE };
+    exec_make_room();
     struct frame *pf = frame_alloc(FRAME_OWNER_EXEC);
     if (pf == FRAME_NONE) {
         mm_put(m);

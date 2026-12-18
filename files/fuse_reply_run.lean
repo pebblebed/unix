@@ -265,7 +265,7 @@ theorem entry_table : ∀ p, p < 50 → okF "FUSE_ENTRY_OUT_SIZE" 128 50 p (entr
   decide +kernel
 theorem attr_table : ∀ p, p < 41 → okF "FUSE_ATTR_OUT_SIZE" 104 41 p (attrP[p]?.getD .fence) = true := by
   decide +kernel
-theorem open_table : ∀ p, p < 6 → okF "FUSE_OPEN_OUT_SIZE" 16 6 p (openP[p]?.getD .fence) = true := by
+theorem open_table : ∀ p, p < 8 → okF "FUSE_OPEN_OUT_SIZE" 16 8 p (openP[p]?.getD .fence) = true := by
   decide +kernel
 theorem init_table : ∀ p, p < 13 → okF "FUSE_INIT_OUT_SIZE" 64 13 p (initP[p]?.getD .fence) = true := by
   decide +kernel
@@ -274,7 +274,7 @@ theorem statfs_table : ∀ p, p < 20 → okF "FUSE_STATFS_OUT_SIZE" 80 20 p (sta
 
 theorem entry_len : entryP.length = 50 := by decide +kernel
 theorem attr_len : attrP.length = 41 := by decide +kernel
-theorem open_len : openP.length = 6 := by decide +kernel
+theorem open_len : openP.length = 8 := by decide +kernel
 theorem init_len : initP.length = 13 := by decide +kernel
 theorem statfs_len : statfsP.length = 20 := by decide +kernel
 
@@ -296,10 +296,10 @@ theorem attr_whole (g : Store) (c : Cpu) (hpc : c.pc = 0) :
 
 theorem open_inside (g : Store) (c : Cpu) (hpc : c.pc = 0) (k : Nat) :
     Inside (c.l "p") (c.l "len") (run openP k (g, c, [])).2.2 := (fixed open_len open_table (by decide) g c hpc).1 k
-theorem open_ends (g : Store) (c : Cpu) (hpc : c.pc = 0) : (run openP 6 (g, c, [])).2.1.pc = 6 :=
+theorem open_ends (g : Store) (c : Cpu) (hpc : c.pc = 0) : (run openP 8 (g, c, [])).2.1.pc = 8 :=
   (fixed open_len open_table (by decide) g c hpc).2.1
 theorem open_whole (g : Store) (c : Cpu) (hpc : c.pc = 0) :
-    (run openP 6 (g, c, [])).2.1.l "err" = 0 → c.l "len" = 16 := (fixed open_len open_table (by decide) g c hpc).2.2
+    (run openP 8 (g, c, [])).2.1.l "err" = 0 → c.l "len" = 16 := (fixed open_len open_table (by decide) g c hpc).2.2
 
 theorem init_inside (g : Store) (c : Cpu) (hpc : c.pc = 0) (k : Nat) :
     Inside (c.l "p") (c.l "len") (run initP k (g, c, [])).2.2 := (fixed init_len init_table (by decide) g c hpc).1 k

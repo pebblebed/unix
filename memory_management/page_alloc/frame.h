@@ -94,5 +94,7 @@ _Bool frame_sole(struct frame *f);
  * Counters are cumulative across reuse of the frame. */
 uint64_t frame_count_inc(uint64_t *p);
 
-/* After a failed user fault, in thread context with no locks held. */
-_Bool frame_reclaim(void);
+struct fuse_node;
+/* Fault, buffered FUSE read or exec under memory pressure.
+ * Thread context only, with no locks or fork reservations held. */
+_Bool frame_reclaim(uint64_t reserve, struct fuse_node *source);

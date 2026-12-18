@@ -65,7 +65,7 @@ struct init_out {
 };
 struct forget_in { uint64_t nlookup; };
 struct kstatfs { uint64_t blocks, bfree, bavail, files, ffree; uint32_t bsize, namelen, frsize, pad, spare[6]; };
-enum { LOOKUP = 1, FORGET = 2, GETATTR = 3, READLINK = 5, OPEN = 14, READ = 15, STATFS = 17, RELEASE = 18,
+enum { LOOKUP = 1, FORGET = 2, GETATTR = 3, READLINK = 5, OPEN = 14, READ = 15, WRITE = 16, STATFS = 17, RELEASE = 18,
        INIT = 26, OPENDIR = 27, READDIR = 28, RELEASEDIR = 29, DESTROY = 38 };
 
 /* What a daemon does wrong. */
@@ -75,7 +75,7 @@ enum {
     L_SHORT, L_LONG, L_ROOT, L_ZERO, L_TYPE, L_SIZE, L_SIGN, L_BIGERR, L_UNIQUE, L_ERRBODY, L_SILENT, L_EIO,
     G_SHORT, G_LONG, G_TYPE, G_SILENT,
     O_SHORT, O_LONG,
-    R_MORE, R_SLEEP, R_PROTECT, R_UNMAP, R_REPLACE, R_OTHER, R_RIVAL, R_ABORT, R_RETRY, R_EXHAUST,
+    R_MORE, R_SLEEP, R_PROTECT, R_UNMAP, R_REPLACE, R_OTHER, R_RIVAL, R_ABORT, R_STALE, R_RETRY, R_EXHAUST,
     D_NAMELEN, D_ZERO, D_SLASH, D_NUL, D_CUT, D_TAIL, D_HUGE, D_MORE, D_LONGNAME,
     K_EMPTY, K_NUL,
     S_SHORT, S_LONG, S_EMPTY, S_EIO, S_ENOSYS, S_SILENT, S_FRSIZE,
@@ -148,6 +148,7 @@ static void leave(void)
 
 static void serve(void)
 {
+    uint64_t held = 0;
     for (;;) {
         long n = read(dev, in, sizeof in);
         if (n < 0 && errno == EINTR)
@@ -232,6 +233,8 @@ static void serve(void)
         case OPEN:
         case OPENDIR: {
             struct open_out o = { .fh = 7 };
+            /* Copy retries need a daemon barrier on every attempt. */
+            if (bad == R_RETRY || bad == R_EXHAUST) o.open_flags = 1;
             if (h->opcode == OPEN && bad == O_SHORT) put(h->unique, 0, &o, 8);
             else if (h->opcode == OPEN && bad == O_LONG) { char big[24] = { 0 }; put(h->unique, 0, big, sizeof big); }
             else put(h->unique, 0, &o, sizeof o);
@@ -240,7 +243,15 @@ static void serve(void)
         case READ: {
             struct read_in *r = (struct read_in *)arg;
             static char more[8192];
-            static uint64_t held;
+            if (bad == R_STALE) {
+                if (!held) {
+                    held = h->unique;
+                    write(arrived[1], "!", 1);
+                } else {
+                    put(h->unique, 0, "world", 5);
+                }
+                break;
+            }
             if (bad == R_RETRY || bad == R_EXHAUST) {
                 static unsigned count;
                 if (count++ < (bad == R_RETRY ? 1u : 3u)) {
@@ -283,6 +294,19 @@ static void serve(void)
             }
             size_t off = r->offset < 5 ? r->offset : 5, len = 5 - off;
             put(h->unique, 0, &"hello"[off], len < r->size ? len : r->size);
+            break;
+        }
+        case WRITE: {
+            if (bad != R_STALE) {
+                put(h->unique, -ENOSYS, 0, 0);
+                break;
+            }
+            uint32_t out[2] = { 5, 0 };
+            put(h->unique, 0, out, sizeof out);
+            /* Return the old data only after pwrite has completed. */
+            char go;
+            read(resume[0], &go, 1);
+            put(held, 0, "hello", 5);
             break;
         }
         case READDIR: {
@@ -628,7 +652,7 @@ static int many(void)
     return okc;
 }
 
-/* Barrier tests for this kernel's private fetch protocol. Linux
+/* Barrier tests for this kernel's file fault protocol. Linux
  * may hold mmap_lock over a fetch or serialize faults in the page
  * cache, so these particular interleavings are kernel-specific. */
 static sigjmp_buf escape;
@@ -696,9 +720,9 @@ static int pager_case(int op)
 {
     if (pipe(arrived) || pipe(resume) || start(op))
         return 0;
-    int fd = open("/mnt/a/f", O_RDONLY);
+    int fd = open("/mnt/a/f", op == R_STALE ? O_RDWR : O_RDONLY);
     char *p = mmap(NULL, 4096, PROT_READ, MAP_PRIVATE, fd, 0);
-    close(fd);
+    if (op != R_STALE) close(fd);
     char *other = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
     if (p == MAP_FAILED || other == MAP_FAILED)
         return 0;
@@ -718,10 +742,17 @@ static int pager_case(int op)
         break;
     case R_OTHER: madvise(other, 4096, MADV_DONTNEED); expect = 'h'; break;
     case R_RIVAL: expect = *(volatile char *)p == 'w' ? 'w' : -1; break;
+    case R_STALE: expect = pwrite(fd, "world", 5, 0) == 5 ? 'w' : -1; break;
     case R_ABORT: expect = -SIGBUS; break;
     }
     write(resume[1], "!", 1);
     pthread_join(th, NULL);
+    if (op == R_STALE) {
+        char b[5];
+        if (pread(fd, b, sizeof b, 0) != 5 || memcmp(b, "world", 5))
+            expect = -1;
+        close(fd);
+    }
     munmap(p, 4096);
     munmap(other, 4096);
     int daemon = stop();
@@ -769,7 +800,7 @@ int main(void)
     if (ours) {
         signal(SIGBUS, trapped);
         signal(SIGSEGV, trapped);
-        for (int op = R_PROTECT; op <= R_ABORT; op++)
+        for (int op = R_PROTECT; op <= R_STALE; op++)
             checks &= pager_case(op);
         signal(SIGBUS, SIG_DFL);
         signal(SIGSEGV, SIG_DFL);

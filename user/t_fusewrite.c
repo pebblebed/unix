@@ -1,6 +1,7 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Regular files served by a child on a fresh mount each
- * round. DIRECT_IO keeps Linux's page cache out of the comparison.
+ * round. CACHE, PRESSURE and STREAM use buffered handles. ONCE
+ * counts the RELEASEs of a closer killed inside one and of an exit.
  * The daemon reports protocol checks and ENOSYS suppression at exit. */
 #include <errno.h>
 #include <fcntl.h>
@@ -37,21 +38,24 @@ struct init_out {
     uint16_t max_pages, map_alignment;
     uint32_t flags2, unused[7];
 };
-enum { LOOKUP = 1, FORGET = 2, GETATTR = 3, OPEN = 14, READ = 15, WRITE = 16, RELEASE = 18,
+enum { LOOKUP = 1, FORGET = 2, GETATTR = 3, SETATTR = 4, OPEN = 14, READ = 15, WRITE = 16, RELEASE = 18,
        FSYNC = 20, FLUSH = 25, INIT = 26, OPENDIR = 27, RELEASEDIR = 29, FSYNCDIR = 30, DESTROY = 38 };
-enum { NORMAL, RDONLY, SHORT, LONG, MORE, PART, ZERO, SCALE, LARGE, CLAMP, PARTIAL, UNEVEN, WIDE };
-enum { LIVE = 128, TOTAL = 1040, PAYLOAD = 32768, BIG = 65536, PREFIX = 8192 + 37 };
+enum { NORMAL, RDONLY, SHORT, LONG, MORE, PART, ZERO, SCALE, LARGE, CLAMP, PARTIAL, UNEVEN, WIDE, CACHE, PRESSURE, STREAM,
+       ONCE };
+enum { STREAM_SIZE = 140 << 20 };
+enum { SPAN = 512 * 4096, LIVE = 128, TOTAL = 1040, PAYLOAD = 32768, BIG = 65536, PREFIX = 8192 + 37 };
 #define PATH "/mnt/a/f"
 #define HANDLE UINT64_C(0x123456789)
 static int dev, bad, ours;
+static int held[2], go[2];             /* ONCE: the daemon read a RELEASE; it may answer the first */
 static _Alignas(8) char in[128 * 1024 + 80];
 static char data[PAYLOAD];
-static size_t size;
+static size_t size, hello_size;
 static _Alignas(4096) unsigned char src64[BIG];
 
 static long put(uint64_t unique, int error, const void *body, size_t n)
 {
-    static char out[sizeof(struct out_header) + PAYLOAD];
+    static char out[sizeof(struct out_header) + 131072];
     struct out_header h = { .len = (uint32_t)(sizeof h + n), .error = error, .unique = unique };
     memcpy(out, &h, sizeof h);
     if (n != 0)
@@ -61,6 +65,9 @@ static long put(uint64_t unique, int error, const void *body, size_t n)
 
 static struct attr attrs(uint64_t node)
 {
+    if (bad == STREAM && node == 3)
+        return (struct attr){ .ino = node, .nlink = 1, .blksize = 4096, .size = hello_size,
+                              .mode = S_IFREG | 0755 };
     return (struct attr){ .ino = node, .nlink = 1, .blksize = 4096, .size = node == 1 ? 0 : node == 2 ? size : 1,
                           .mode = node == 1 ? S_IFDIR | 0755 : S_IFREG | 0666 };
 }
@@ -79,8 +86,25 @@ static int reply_limit(void)
     return writev(dev, v, 3) == -1 && errno == EINVAL;
 }
 
+/* Generate any slice without keeping the file in the daemon. */
+static void pattern(unsigned char *p, size_t off, size_t n)
+{
+    while (n) {
+        size_t k = 4096 - off % 4096;
+        if (k > n) k = n;
+        memset(p, (off / 4096) % 251, k);
+        off += k;
+        p += k;
+        n -= k;
+    }
+}
+
 static void serve(void)
 {
+    int opens = 0, reads = 0;
+    if (bad == CACHE) size = 4096;
+    if (bad == PRESSURE) size = SPAN;
+    if (bad == STREAM) size = STREAM_SIZE;
     int forgotten = 0, writes = 0;
     unsigned limit = bad == SCALE ? 8192 : bad >= LARGE ? PAYLOAD : 127;
     if (bad == CLAMP) limit = 4096;
@@ -90,7 +114,7 @@ static void serve(void)
      * accessible prefix of a faulting write, in that order. */
     const size_t starts[] = { 0, 7, BIG, BIG * 2, 0 };
     unsigned step = 0, progress = 0;
-    int syncs = 0, dirs = 0, flushes = 0, wrong = 0;
+    int syncs = 0, dirs = 0, flushes = 0, wrong = 0, releases = 0;
     for (;;) {
         struct iovec v[] = { { in, 73 }, { in + 73, 4200 }, { in + 4273, PAYLOAD + 80 - 4273 } };
         long n = bad == LARGE ? readv(dev, v, 3) : read(dev, in, bad >= SCALE ? sizeof in : 8192);
@@ -112,6 +136,9 @@ static void serve(void)
             if (bad == UNEVEN && (step != 1 || (ours && writes != 14))) wrong = 1;
             if (bad == WIDE && (step != 1 || writes != (ours ? 2 : 1))) wrong = 1;
             if (bad == PARTIAL && (writes != 2 || progress != PAYLOAD + 19)) wrong = 1;
+            if (bad == PRESSURE && ours && reads <= SPAN / 4096) wrong = 1;
+            if (bad == CACHE && (!writes || opens != 4)) wrong = 1;
+            if (bad == ONCE && releases != 2) wrong = 1;
             _exit(wrong ? 3 : 0);
         }
         struct in_header *h = (void *)in;
@@ -131,6 +158,7 @@ static void serve(void)
         }
         case LOOKUP: {
             uint64_t id = bad == SCALE ? 2 + strtoul(arg, NULL, 10) : 2;
+            if (bad == STREAM && !strcmp(arg, "hello")) id = 3;
             struct entry_out e = { .nodeid = id, .attr = attrs(id) };
             put(u, 0, &e, sizeof e);
             break;
@@ -143,11 +171,43 @@ static void serve(void)
         case OPEN:
         case OPENDIR: {
             struct open_out o = { .fh = HANDLE + h->nodeid, .open_flags = h->opcode == OPEN };
+            if (bad == PRESSURE || bad == STREAM) o.open_flags = 0;
+            if (bad == CACHE) {
+                data[0] = 'A' + opens++;
+                o.open_flags = opens == 3 ? 2 : opens == 4 ? 1 : 0;
+                /* One initial miss, one default reopen, no KEEP miss. */
+                if (reads != (opens < 3 ? opens - 1 : 2)) wrong = 1;
+            }
             put(u, 0, &o, sizeof o);
+            break;
+        }
+        case SETATTR: {
+            size = ((uint64_t *)arg)[2];
+            struct attr_out a = { .attr = attrs(h->nodeid) };
+            put(u, 0, &a, sizeof a);
             break;
         }
         case READ: {
             struct read_in *r = arg;
+            reads++;
+            if (bad == PRESSURE || bad == STREAM) {
+                static unsigned char bytes[131072];
+                if (r->size > sizeof bytes) _exit(6);
+                size_t end = h->nodeid == 3 ? hello_size : size;
+                size_t k = r->offset < end ? end - r->offset : 0;
+                if (k > r->size) k = r->size;
+                if (bad == PRESSURE)
+                    memset(bytes, 'q', k);
+                else if (h->nodeid == 3) {
+                    if (k) memcpy(bytes, data + r->offset, k);
+                } else
+                    pattern(bytes, r->offset, k);
+                put(u, 0, bytes, k);
+                break;
+            }
+            if (bad == CACHE && reads <= 6 &&
+                r->size != (reads == 3 || reads == 4 ? 1u : 4096u))
+                wrong = 1;
             if (bad == SCALE && h->nodeid > 2) {
                 unsigned char byte = h->nodeid;
                 if (r->fh != HANDLE + h->nodeid || r->offset != 0) wrong = 1;
@@ -163,7 +223,10 @@ static void serve(void)
             /* read_in and write_in have the same layout. */
             struct read_in *w = arg;
             uint32_t k = w->size;
-            if (bad >= LARGE) {
+            /* Two direct reads, buffered refetch and direct mmap.
+             * Neither process needs a new READ for the next map. */
+            if (bad == CACHE && ++writes == 1 && reads != 6) wrong = 1;
+            if (bad >= LARGE && bad != CACHE) {
                 unsigned want = step == 4 ? PREFIX : BIG;
                 writes++;
                 if (h->len != n || len != sizeof *w + k || w->fh != HANDLE + 2 ||
@@ -189,7 +252,7 @@ static void serve(void)
             }
             /* Linux can exceed a sub-page max_write. Here even the
              * smaller negotiated limit must hold for each request. */
-            if (len != sizeof *w + k || w->fh != HANDLE + 2 || k > (bad == SCALE ? 8192u : ours ? 127u : 4096u) ||
+            if (len != sizeof *w + k || w->fh != HANDLE + 2 || k > (bad == CACHE ? PAYLOAD : bad == SCALE ? 8192u : ours ? 127u : 4096u) ||
                 w->offset > sizeof data || k > sizeof data - w->offset) {
                 wrong = 1;
                 put(u, -EIO, NULL, 0);
@@ -197,7 +260,7 @@ static void serve(void)
             }
             if (bad == PART && k > 2) k = 2;
             if (bad == ZERO) k = 0;
-            if (bad == NORMAL || bad == PART || bad == SCALE) {
+            if (bad == NORMAL || bad == PART || bad == SCALE || bad == CACHE) {
                 memcpy(data + w->offset, w + 1, k);
                 if (size < w->offset + k) size = w->offset + k;
             }
@@ -221,7 +284,14 @@ static void serve(void)
             break;
         }
         case RELEASE:
-            if (flushes == 0) wrong = 1;
+            if (flushes == 0 && bad != STREAM) wrong = 1;
+            /* The first closer is killed with this request read and
+             * not answered. The answer may find no request then. */
+            if (bad == ONCE) {
+                char c = 0;
+                if (write(held[1], &c, 1) != 1 || (!releases++ && read(go[0], &c, 1) != 1))
+                    wrong = 1;
+            }
             put(u, 0, NULL, 0);
             break;
         case RELEASEDIR:
@@ -308,6 +378,195 @@ static int large(int mode)
 }
 
 static long result(long r) { return r < 0 ? -errno : r; }
+
+/* The parent already has SPAN resident. In the child, fault an
+ * independent private alias while both mappings are live. Allow
+ * room for page tables, far less than 512 private frame copies. */
+static int alias(int fd, int census)
+{
+    volatile char *p = mmap(NULL, SPAN, PROT_READ | PROT_EXEC, MAP_PRIVATE, fd, 0);
+    if (p == MAP_FAILED) return 0;
+    unsigned long before[FRAME_WORDS], after[FRAME_WORDS];
+    for (int attempt = 0; attempt < FRAME_TRIES; attempt++) {
+        if (ours && frame_words_quiet(census, before)) return 0;
+        for (size_t i = 0; i < SPAN; i += 4096)
+            if (p[i] != 'q') return 0;
+        if (!ours) return 1;
+        if (frame_words_quiet(census, after)) return 0;
+        if (!units_born(before, after))
+            return frames_loose(before) - frames_loose(after) < 16;
+        if (madvise((void *)p, SPAN, MADV_DONTNEED)) return 0;
+        usleep(500000);
+    }
+    return 0;
+}
+
+/* Populate more clean FUSE pages than the pressure stretch needs.
+ * The daemon checks for refaults after the anonymous mapping goes. */
+static int pressure(void)
+{
+    if (start(PRESSURE)) return 0;
+    int fd = open(PATH, O_RDONLY);
+    int census = open("/dev/null", O_RDONLY);
+    unsigned long w[FRAME_WORDS];
+    volatile char *p = mmap(NULL, SPAN, PROT_READ, MAP_SHARED, fd, 0);
+    size_t limit = 128UL << 20;
+    volatile char *m = mmap(NULL, limit, PROT_READ | PROT_WRITE,
+                            MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    int ok = p != MAP_FAILED && m != MAP_FAILED;
+    if (ok) {
+        for (size_t i = 0; i < SPAN; i += 4096)
+            ok &= p[i] == 'q';
+        pid_t pid = fork();
+        if (!pid) _exit(!alias(fd, census));
+        int status;
+        ok &= pid > 0 && waitpid(pid, &status, 0) == pid && !status;
+        if (ours) usleep(500000);
+        size_t pages = 8192;
+        if (ours) {
+            if (frame_words_quiet(census, w)) ok = 0;
+            else pages = w[0] + 64;
+        }
+        if (pages > limit / 4096) ok = 0;
+        if (ok)
+            for (size_t i = 0; i < pages; i++)
+                m[i * 4096] = 1;
+        munmap((void *)m, limit);
+        for (size_t i = 0; i < SPAN; i += 4096)
+            ok &= p[i] == 'q';
+        munmap((void *)p, SPAN);
+    }
+    close(fd);
+    close(census);
+    return !stop() && ok;
+}
+
+/* Both guests have 128 MiB. Keep the stream open across exec so
+ * the loader competes with the same cache for frames. */
+static int stream_round(void)
+{
+    if (start(STREAM)) return 0;
+    int fd = open(PATH, O_RDONLY | O_CLOEXEC);
+    int ok = fd >= 0;
+    for (int pass = 0; ok && pass < 2; pass++) {
+        ok = lseek(fd, 0, SEEK_SET) == 0;
+        for (size_t off = 0; ok && off < STREAM_SIZE; off += BIG) {
+            pattern(src64, off, BIG);
+            ok = read(fd, in, BIG) == BIG && !memcmp(in, src64, BIG);
+        }
+        if (ok) ok = read(fd, in, 1) == 0;
+    }
+    if (ok) {
+        pid_t pid = fork();
+        if (!pid) {
+            execl("/mnt/a/hello", "hello", (char *)NULL);
+            _exit(1);
+        }
+        int status;
+        ok = pid > 0 && waitpid(pid, &status, 0) == pid &&
+             WIFEXITED(status) && WEXITSTATUS(status) == 7;
+    }
+    close(fd);
+    return !stop() && ok;
+}
+
+static int stream(void)
+{
+    int fd = open("/bin/hello", O_RDONLY);
+    ssize_t n = read(fd, data, sizeof data);
+    close(fd);
+    if (n <= 0 || n == sizeof data) return 0;
+    hello_size = n;
+    memset(in, 0, BIG);     /* Fault in the destination before the census. */
+    if (!ours) return stream_round();
+
+    int census = open("/dev/null", O_RDONLY);
+    unsigned long before[FRAME_WORDS], after[FRAME_WORDS];
+    int ok = 0;
+    for (int i = 0; i < FRAME_TRIES; i++) {
+        usleep(500000);
+        if (frame_words_quiet(census, before) || !stream_round()) break;
+        usleep(500000);
+        if (frame_words_quiet(census, after)) break;
+        if (units_born(before, after)) continue;
+        /* Reclaim can also release pre-existing archive frames. */
+        ok = frames_loose(after) >= frames_loose(before);
+        break;
+    }
+    close(census);
+    return ok;
+}
+
+static int cache_round(int report)
+{
+    if (start(CACHE)) return 0;
+    char b[8] = {0};
+    int fd = open(PATH, O_RDWR);
+    int ok = read(fd, b, 1) == 1 && !lseek(fd, 0, SEEK_SET) && read(fd, b + 1, 1) == 1;
+    close(fd);
+    fd = open(PATH, O_RDWR);
+    ok &= read(fd, b + 2, 1) == 1;
+    close(fd);
+    fd = open(PATH, O_RDWR);
+    ok &= read(fd, b + 3, 1) == 1;
+    int direct = open(PATH, O_RDONLY);
+    ok &= pread(direct, b + 4, 1, 0) == 1 && pread(direct, b + 5, 1, 0) == 1;
+    ok &= pread(fd, b + 6, 1, 0) == 1;
+    char *d = mmap(NULL, 4096, PROT_READ, MAP_PRIVATE, direct, 0);
+    long shared = result((long)mmap(NULL, 4096, PROT_READ, MAP_SHARED, direct, 0));
+    int private_byte = d == MAP_FAILED ? -1 : *d;
+    if (report) printf("t: cache %s private %d shared %ld\n", b, private_byte, shared);
+    ok &= !strcmp(b, "AABBDDD") && private_byte == 'D' && shared == -ENODEV;
+    if (shared > 0) munmap((void *)shared, 4096);
+    if (d != MAP_FAILED) munmap(d, 4096);
+    close(direct);
+    volatile char *p = mmap(NULL, 8192, PROT_READ | PROT_EXEC, MAP_PRIVATE, fd, 0);
+    if (p == MAP_FAILED) ok = 0;
+    else {
+        int status;
+        pid_t pid = fork();
+        if (!pid) _exit(p[0] != b[6]);
+        ok &= waitpid(pid, &status, 0) == pid && !status && p[0] == b[6];
+        ok &= pwrite(fd, "x", 1, 0) == 1 && p[0] == 'x' && pread(fd, b, 1, 0) == 1 && *b == 'x';
+        ok &= pwrite(fd, src64, 8192, 0) == 8192 && !memcmp((void *)p, src64, 8192);
+        ok &= pread(fd, b, 8, 4093) == 8 && !memcmp(b, src64 + 4093, 8);
+        ok &= !ftruncate(fd, 3) && !p[3] && p[2] == (char)src64[2] && pread(fd, b, 8, 0) == 3;
+        pid = fork();
+        if (!pid) _exit(p[4096]);
+        ok &= waitpid(pid, &status, 0) == pid && WIFSIGNALED(status) && WTERMSIG(status) == SIGBUS;
+        munmap((void *)p, 8192);
+    }
+    close(fd);
+    int daemon = stop();
+    if (report) printf("t: cache coherence %d daemon %d\n", ok, daemon);
+    return ok && !daemon;
+}
+
+/* A daemon frees its handle at RELEASE, so an open gets one. A
+ * closer killed after the daemon read its RELEASE must not have a
+ * second sent for it. One that exits with the file open must still
+ * have its one. The daemon counts two. */
+static int once(void)
+{
+    if (pipe(held) || pipe(go) || start(ONCE)) return 0;
+    char c = 0;
+    int status;
+    pid_t closer = fork();
+    if (!closer) {
+        close(open(PATH, O_RDONLY));
+        for (;;) pause();
+    }
+    int ok = closer > 0 && read(held[0], &c, 1) == 1 && !kill(closer, SIGKILL) &&
+             waitpid(closer, &status, 0) == closer && write(go[1], &c, 1) == 1;
+    if (!ok && closer > 0) kill(closer, SIGKILL);
+    pid_t leaver = ok ? fork() : -1;
+    if (!leaver) _exit(open(PATH, O_RDONLY) < 0);
+    ok = ok && leaver > 0 && waitpid(leaver, &status, 0) == leaver && !status &&
+         read(held[0], &c, 1) == 1;
+    int daemon = stop();
+    close(held[0]); close(held[1]); close(go[0]); close(go[1]);
+    return ok && !daemon;
+}
 
 static void exercise(void)
 {
@@ -416,6 +675,8 @@ int main(void)
     setvbuf(stdout, NULL, _IOLBF, 0);
     for (size_t i = 0; i < BIG; i++)
         src64[i] = (unsigned char)(i * 13 + i / 251);
+    cache_round(1);
+    printf("t: one RELEASE for a killed closer and for an exit %d\n", once());
     printf("t: 64K two writes, readv room, offsets and faults %d\n", large(LARGE));
     printf("t: 64K sixteen 4K writes %d\n", large(CLAMP));
     printf("t: short second write %d\n", large(PARTIAL));
@@ -454,7 +715,7 @@ int main(void)
         for (int i = 0; i < FRAME_TRIES; i++) {
             usleep(500000);
             if (frame_words_quiet(fd, before)) break;
-            if (!scale(!i) || !large(LARGE) || !large(PARTIAL)) break;
+            if (!cache_round(0) || !scale(!i) || !large(LARGE) || !large(PARTIAL)) break;
             usleep(500000);
             if (frame_words_quiet(fd, after)) break;
             if (units_born(before, after)) continue;
@@ -466,6 +727,8 @@ int main(void)
         scale(1);
     }
     printf("t: frames preserved %d\n", preserved);
+    printf("t: FUSE shared frames and refault %d\n", pressure());
+    printf("t: FUSE 140 MiB twice, exec and recovery %d\n", stream());
     printf("t: done\n");
     fflush(stdout);
     for (;;) pause();

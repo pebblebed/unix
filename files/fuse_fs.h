@@ -60,6 +60,13 @@ _Static_assert(sizeof(struct fuse_link_in) == 8, "struct fuse_link_in");
  * `v.priv` is the node. */
 struct fuse_node {
     struct vnode v;
+    uint64_t resident, version;
+    struct adaptive page_lock;
+    struct page_cache cache;
+    struct fuse_page *pages[32];
+    struct fuse_node *next, **prev; /* reclaim FIFO under frame_lock */
+    bool scanning, retired;
+    unsigned cursor;
     struct fusefs *fs;
     uint64_t nodeid;
     uint64_t children;                  /* scratch for fusefs_held under the table lock */
@@ -97,6 +104,7 @@ static inline struct fuse_node_slot *fnode_slot(struct fuse_nodes *t, uint64_t i
 #define FF_INIT_REFUSED 3               /* an answer that is no fuse_init_out of major 7, minor 23 or more */
 
 struct fusefs {
+    uint64_t changes; /* atomic clock for attribute replies */
     struct fuse_node root;              /* node 1 */
     struct fuse_conn *conn;             /* one reference, the instance's */
     struct fuse_nodes *nodes;

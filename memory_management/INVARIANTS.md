@@ -9,8 +9,19 @@ Definitions
 -----------
 
 frame_reclaim (PEB-1208) is a thread-context caller of the file cache.
-It enters with no locks and consumes at most files/reclaim.lean's budget
-of slots. frame_lock protects the clean FIFO alongside the free list.
+proc_fault calls it after a failed attempt. FUSE buffered reads
+(including exec) call it on local allocation failure. Exec also
+checks for pressure before staging, image and stack allocations.
+The caller passes its allocation threshold. Buffered FUSE reads
+leave twice USER_FRAME_RESERVE free so a following fork can take
+page tables and still fault in private copies. Faults and exec
+use USER_FRAME_RESERVE. These unlocked counts are advisory.
+Each caller holds no locks or fork reservations. A call consumes
+at most files/reclaim.lean's budget of candidates. frame_lock
+protects the archive and FUSE queues alongside the free list.
+Global scans switch queues on empty. A buffered read instead
+supplies its pinned FUSE node and scans only that node. An empty
+or unsuccessful scan lets the reader bypass the cache.
 No object lookup, sweep, reference drop or allocation runs under this
 queue critical section. frame_alloc itself never enters reclaim.
 

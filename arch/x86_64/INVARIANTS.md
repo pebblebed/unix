@@ -2657,7 +2657,13 @@ establishes is taken as an axiom by everything that runs after it.
     the message length, at most FUSE_IO_MAX. Only waiting senders
     can lend frames. During READ, fuse_slot_out takes one frame_share
     per overlapping page, at most eight. The sender never modifies
-    them again. The page pointers live in the reading thread's
+    them again. In the same phase it stores 1 to a waiting sender's
+    fuse_req.taken through a pointer fuse_slot_fill kept beside the
+    payload: fuse_send leaves READ only through SENT, so the request
+    is still the sender's memory, and the exchange that enters SENT
+    drains the store before the sender can read it. A request with
+    no reply has no such pointer (its bytes are there instead) and
+    none is followed. The page pointers live in the reading thread's
     permanent exec buffer, in the pack. fuse_dev_read takes at
     most one request per call and drains it in bounded chunks.
     If the fd changes between vectors, fuse_stage distinguishes
@@ -2770,10 +2776,10 @@ establishes is taken as an axiom by everything that runs after it.
     (static asserts where a
     structure has padding), calls fuse_request holding no lock, and
     hands the reply's buffer and the count fuse_request gave, and
-    nothing else, to fuse_reply.c's reader of that shape; a READ's
-    reply goes into the file layer's chunk with cap its length, a
-    READDIR's into the open file's FUSE_DIR_BUF bytes with that cap,
-    a READLINK's into PATH_MAX_KERNEL bytes with cap one fewer and a
+    nothing else, to fuse_reply.c's reader of that shape. READ
+    fills a direct chunk or one unpublished frame capped at its
+    capacity. READDIR uses the open file's FUSE_DIR_BUF bytes.
+    READLINK uses PATH_MAX_KERNEL bytes with cap one fewer and a
     NUL stored after the count. MKNOD, MKDIR, LINK and SYMLINK use
     the entry reader and check the type. MKNOD takes a regular
     file, socket or FIFO type and at most 12 permission bits.
@@ -2883,9 +2889,37 @@ establishes is taken as an axiom by everything that runs after it.
     that word; every removal or conversion advances it and wakes.
     A flock entry pins its vnode until its removal; the pin is put
     outside mount_lock.
+  FUSE paging (PEB-1259). files/fuse_vnops.c and fuse_fs.h own
+    one slot per resident offset and the epoch and size of each
+    regular node. Trusted to drop locks for IPC, pass the actual
+    saved and current epochs to cache_publish, pad the final frame
+    and discard stale or duplicate fills. proc/sys.c retains the
+    file and forbids writable shared aliases. Each invalidation
+    scans 32 buckets plus at most one slot per resident frame,
+    with at most one matching reverse walk per slot and a separate
+    walk for shrink. frame_table.c alternates queue preference
+    for faults and exec allocations. A buffered read supplies
+    its own node, pinned by the file. Only a node still linked
+    under frame_lock can be taken for this scan.
+    FUSE FIFO operations under frame_lock take constant time.
+    A scanner visits at most 32 heads, pins a frame and rechecks
+    identity and counts under page_lock. Last release transfers
+    storage to any active scanner before dropping the parent.
+    On a local fill allocation failure cached_read releases
+    page_lock before frame_reclaim. No position lock or builder
+    reservation crosses the scan. A successful scan retries the
+    lookup. Otherwise direct_read bounds the reply by the caller's
+    remaining span, EOF and page end. cached_read checks the epoch
+    and exact byte count before accepting that reply.
+    Last close checks the handle's pressure flag after all readers
+    have left. A trim uses the same invalidation bound and skips
+    nodes with gate intent, fork builders or reverse links.
+
   Clean archive eviction (PEB-1208). hal/user.c and proc/sys.c forward
     allocation failures in thread context. memory_management/page_alloc/
-    frame_table.c runs one unlocked batch before retry.
+    frame_table.c checks the caller's free frame threshold before
+    one unlocked batch. Faults and exec use USER_FRAME_RESERVE.
+    Buffered FUSE reads double it for fork and copy on write.
     files/initramfs.c
     supplies FIFO and bucket links, immutable provenance, scanner pins,
     ordered count loads and both gate transitions around cache_sweep.
@@ -4769,6 +4803,10 @@ establishes is taken as an axiom by everything that runs after it.
     frames and the input frame if present. The dispatcher runs
     it after staging on success or error, as does the kernel's
     init path. exec_into runs it before nonreturning exits.
+    exec_make_room checks the reserve before allocating staging
+    frames, the new space, ELF scratch and each initial stack page.
+    It runs at most one reclaim batch per check, with no locks
+    or fork reservations held. Allocation can still fail.
   proc/exec.c, the loader's primitives (proc/exec_load_prims.h).
     exec_image_size reads the vnode length or, for FUSE, the size
     from image_handle's GETATTR. That call also supplies current

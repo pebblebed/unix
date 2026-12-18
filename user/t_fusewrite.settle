@@ -1,0 +1,4 @@
+180
+Copyright 2026 Pebblebed Management Company, LLC.
+Two 140 MiB passes can require over 70,000 FUSE round trips
+under TCG. Stop at "t: done" after the default settle.

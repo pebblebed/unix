@@ -625,27 +625,31 @@ bodies):
                        Shared write requires O_RDWR. Missing rights give
                        EACCES even on a read-only mount, where a writer
                        open fails with EROFS. Files without a pager and
-                       shared FUSE mappings give ENODEV. W+X gives
-                       EPERM. PROT_NONE reserves addresses.
+                       writable shared FUSE maps give ENODEV.
+                       Direct FUSE handles also reject read-only
+                       shared maps. W+X gives EPERM. PROT_NONE
+                       reserves addresses.
 
-                       MAP_SHARED maps tmpfs data directly and initramfs
-                       data read-only. Independent opens, fork and
-                       aliases see the same bytes. Close and unlink
+                       MAP_SHARED maps tmpfs directly. Initramfs
+                       and buffered FUSE support read-only sharing.
+                       Independent opens, fork and aliases see
+                       the same bytes. Close and unlink
                        preserve mappings. A writer open retained by a
                        mapping still excludes exec and read-only
                        remount.
 
-                       MAP_PRIVATE supports both and FUSE. Cached pages
-                       detach on private write. A tmpfs shrink revokes
-                       even private copies on whole pages beyond EOF. It
-                       clears the last cached page's tail and preserves
-                       detached copies of that page. Growth clears old
-                       tail bytes again. Shared holes consume quota on
+                       MAP_PRIVATE supports all three. Cached pages
+                       detach on private write. A tmpfs or FUSE
+                       shrink revokes even private copies of whole
+                       pages beyond EOF. The last cached page has
+                       a zero tail. Detached copies of that page
+                       survive. Shared tmpfs holes consume quota on
                        first access. Quota exhaustion, access wholly
                        beyond EOF and backing errors give SIGBUS with
                        BUS_ADRERR and the fault address. A kernel copy
-                       can return a short count or EFAULT. Cache pages
-                       have no pressure eviction yet.
+                       can return a short count or EFAULT. Memory
+                       pressure can evict clean archive and FUSE
+                       pages.
                        Anonymous pages start untouched. Reads use the
                        shared zero frame and writes allocate private
                        frames. Page tables for these runs are reserved
@@ -1412,16 +1416,24 @@ bodies):
                        READDIR and needs stable inode numbers and
                        increasing cookies across directory opens.
                        MS_RDONLY refuses changes with EROFS.
-                       Names, data and attributes are uncached.
+                       Names and stat results are uncached.
                        Each ordinary component needs a LOOKUP,
                        each stat a GETATTR (all attributes from
                        the daemon, the root's too), an open OPEN or
-                       OPENDIR, a read READ, a getdents64 READDIR
-                       (the daemon's records passed through, "."
-                       and ".." only if it gives them). Ordinary
-                       reads use 256-byte chunks within max_read
-                       (4096 through 32768, default 32768).
-                       Page faults ask for 4096 bytes. Each write,
+                       OPENDIR, a getdents64 READDIR (including
+                       "." and ".." only if the daemon supplies
+                       them). Buffered reads, mmap and exec share
+                       clean pages. A miss asks for 4096 bytes.
+                       FOPEN_KEEP_CACHE (2) preserves pages on
+                       reopen. Without it even a direct open
+                       invalidates them. FOPEN_DIRECT_IO (1)
+                       bypasses the cache for read and write.
+                       Direct reads use 256-byte chunks within
+                       max_read (4096 to 32768, default 32768).
+                       A direct private mmap invalidates the
+                       cache and faults through the open handle.
+                       Writes are synchronous. Acknowledged bytes
+                       invalidate overlapping pages. Each write,
                        pwrite64 or writev element sends up to
                        32768 bytes per WRITE, further limited by
                        INIT's max_write (zero means 4096). A short
@@ -1430,7 +1442,9 @@ bodies):
                        Concurrent appends can race across opens.
                        Last put sends FLUSH before RELEASE for a
                        regular file (FLUSH errors ignored, ENOSYS
-                       suppresses later FLUSH on that mount). A
+                       suppresses later FLUSH on that mount). An
+                       open gets one RELEASE, also when its closer
+                       is killed while the daemon holds it. A
                        directory gets RELEASEDIR, a link's target
                        READLINK; FORGET when a vnode nothing holds
                        makes room; a statfs STATFS (statfs, below);

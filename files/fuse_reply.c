@@ -167,10 +167,13 @@ uint64_t fuse_reply_open(const uint8_t *p, uint64_t len, struct fuse_ropen *o)
 {
     uint64_t err;
     uint64_t fh;
+    uint64_t open_flags;
     err = 1;
     if (len == FUSE_OPEN_OUT_SIZE) {
         fh = fuse_rd64(p + 0);
         o->fh = fh;
+        open_flags = fuse_rd32(p + 8);
+        o->open_flags = open_flags;
         err = 0;
     }
     return err;

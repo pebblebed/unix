@@ -83,7 +83,7 @@ HEADER = "concurrency/adaptive.h"
 # here fails the check.
 SHARED_CLASSES = {
     "ADAPTIVE_TMPNODE": (
-        {"struct inode::page_lock", "struct tmpfs_node::lock"},
+        {"struct inode::page_lock", "struct tmpfs_node::lock", "struct fuse_node::page_lock"},
         "concurrency/LOCKORDER (files 7): each cache operation takes one object lock. "
         "Fork reservations release it before visiting the next object. Sweeps drop it before mm.",
     ),

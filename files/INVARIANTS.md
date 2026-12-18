@@ -2982,8 +2982,45 @@ concurrent stores can give mixed snapshots.
 
 Initramfs hard links share one permanent cache. A clean fill copies
 immutable archive bytes under its object lock and pads the last page.
-Mutable FUSE still uses the private page_read path with a retained
-handle and no files lock. The emitted page_cache decisions and
+FUSE regular files have one cache per node ID. A buffered read,
+private or read-only shared fault and executable fault use the same
+clean slots. The retained file supplies the handle on a miss. The
+caller snapshots the epoch under page_lock, drops the lock and
+fills a fresh frame. The emitted cache_publish decision requires
+the saved epoch and an open gate. A second lookup takes a share of
+the winner if two fills raced. A losing frame is dropped. Each slot
+owns one share until removal. Bytes past the cached EOF are zero.
+
+A buffered read, including an exec header or interpreter name,
+holds no fork reservation. The busy mark replaces the position
+lock during the read. An explicit offset needs neither. On local
+allocation failure the reader releases page_lock before calling
+frame_reclaim. The open file pins the node. The scanner takes
+only that node and only if its FIFO backlink is present under
+frame_lock. This keeps the stream from evicting the daemon's code.
+Progress restarts the lookup. Otherwise a direct READ supplies
+just the requested bytes up to the page boundary and EOF. The
+same epoch check protects the reply, errors included. Only bytes
+accepted count toward the position. Daemon errors propagate.
+
+A handle records local cache pressure under page_lock. Its last
+close tries to discard the remaining clean slots so a large read
+does not leave subsequent programs competing with a closed file.
+This uses the invalidation gate and epoch. It skips an empty,
+mapped or busy node, including a node with fork builders, without
+waiting for the gate. The node table can outlive the last close.
+
+The object gate excludes new fork builders before a change. It
+never covers a fill request. Each acknowledged WRITE invalidates
+overlapping slots, including on direct handles. Default OPEN and
+size changes invalidate all slots. A mount clock sampled before
+LOOKUP or GETATTR excludes size replies older than a local change.
+A sweep matches canonical frames by identity, keeping detached
+private copies. Shrink also removes whole pages past EOF, including
+private copies. A discarded partial page refills with zero padding.
+Even an empty cache advances its epoch to reject outstanding fills.
+
+The emitted page_cache decisions and
 tmpfs_pages index proofs cover slot selection and accounting. The frame
 reference protocol and reverse sweep supply separate lifetime
 guarantees.
@@ -3001,6 +3038,17 @@ and wake waiters. The cache reference survives until after unlink.
 files/reclaim.lean proves the decisions, scan budget and exclusion of
 other references using the share ledger. Reverse visits and waits are
 separate from the bound on candidates.
+
+FUSE queues nodes with resident pages. A ticket selects at most
+one frame from a node's 32 buckets. The scanner owns the dequeued
+node storage until requeue or disposal. It takes no reference that
+could keep the mount busy. Last vnode release unlinks the node or
+marks it retired under frame_lock. A scanner seeing retirement
+frees the remaining slots and node without touching the mount or
+parent. The same isolate, recheck and drop decisions protect the
+slot while the reverse walk runs without page_lock. Global scans
+alternate queue priority within one scan budget. The same budget
+bounds a buffered reader's scan of its own node.
 
 Before a positioned transfer, tmpfs explicit offset or pipe bracket,
 prepare the checked range unlocked. A bad suffix can precede EOF or a
@@ -3225,10 +3273,9 @@ Implementations:
     handed over. Read, not proved. None of the operations that
     change a filesystem: read-only, EROFS by the core's default.
   fuse (fuse_vnops.c, trusted; PLAN.md, u1e; doc/fuse-survey.md):
-    every operation is a request to the daemon over the connection
-    (fuse.h's fuse_request, with no lock held: the caller sleeps
-    until the answer, the connection's end or its own death) and a
-    reply read by fuse_reply.c (below). Nothing is cached: lookup is
+    fuse_request sends requests with no lock held. The caller
+    sleeps until the answer, the connection's end or its own
+    death. fuse_reply.c reads the reply (below). Lookup is
     LOOKUP, getattr GETATTR (the whole struct stat from the reply;
     an answer of another file type than the vnode's is EIO), and the
     daemon's timeouts are not read. setattr sends an 88-byte SETATTR
@@ -3238,8 +3285,8 @@ Implementations:
     GETATTR supplies the mode to clear set-id bits from, since INIT
     negotiated no privilege handling. The two requests can interleave
     with other changes. Both use fuse_reply_attr (104 bytes) and
-    check the file type before using the answer. Neither updates the
-    vnode's lookup snapshot, in particular a link's stored length.
+    check the file type before using the answer. Regular file size
+    tracks GETATTR and size changes. A link keeps its stored length.
     The regular file's vnode open sends SETATTR size zero for O_TRUNC
     before file_ops.open. MS_RDONLY sets mount.rdonly at mount time
     so the core refuses both changes before any SETATTR.
@@ -3290,10 +3337,9 @@ Implementations:
     vfs_path_of, vnode readdir opens a private directory handle,
     takes the first packed record and closes the handle each step.
     Its cookie must advance. Open files use reg_fops and dir_fops
-    (file_ops, below). Vnode read is NULL. nodev is set. An exec of
-    a file of the mount is refused (exec reads through vnode_ops'
-    read: EACCES). release frees the vnode and puts its parent; the
-    root's is never called.
+    (file_ops, below). Vnode read is NULL. nodev is set. Exec keeps
+    the file for header reads and demand faults. Release retires
+    the vnode and puts its parent. The root never needs release.
   tmpfs (files/tmpfs.c over tmpfs_dir.c and tmpfs_pages.c; "The
     tmpfs", above): lookup (the name lock's section; "." and ".."
     the directory itself, the mount having one), getattr (the size
@@ -3982,6 +4028,10 @@ Implementations:
     exit or exec) it takes the request back, queued or with the
     daemon, and leaves with EINTR, and a reply that comes later
     finds no such request: ENOENT to the daemon, nothing delivered.
+    A daemon that had read the request still acts on it. The read
+    sets fuse_req.taken before the sender can leave, so the caller
+    of a request that must reach the daemon once knows whether it
+    did.
     A signal the thread catches does not end the wait. With every
     slot taken a sender sleeps a tick and looks again (no wait
     word). A request that expects no reply (fuse_request_noreply)
@@ -4076,11 +4126,16 @@ Implementations:
     refused open leaves priv NULL and its put's release sends
     nothing. At the last put a regular file sends FLUSH, even for a
     read-only open. Regardless of its result, release sends RELEASE
-    or RELEASEDIR, waited for unless the
-    thread is dying, when it is queued with no reply expected. read
-    is one READ of the chunk's size at the position (at most
-    SYS_WRITE_MAX bytes a chunk, within max_read). A file fault
-    asks for one frame. The mount clamps max_read to the range
+    or RELEASEDIR, waited for unless the thread is dying. A dying
+    thread's request comes back EINTR: one the daemon had not read
+    is queued again with no reply expected, and one it had read is
+    not, so an open gets one RELEASE. A daemon frees its handle at
+    RELEASE and a second would free it again (fuse2fs faulted in
+    free: `[PEB-1265]`).
+    FOPEN_DIRECT_IO bypasses slots for read and write. A direct
+    read sends one READ per chunk at the position. Buffered reads
+    and file faults ask for one frame on a miss. FOPEN_KEEP_CACHE
+    suppresses invalidation on open. The mount clamps max_read to
     FRAME_SIZE through FUSE_IO_MAX, defaulting to the latter.
     For either READ the reply's bytes are copied by
     the connection into the destination, never more than asked

@@ -279,8 +279,9 @@ A missing translation snapshots pins under mm. Cache lookup runs with mm
 released. Publication takes mm, object and space in order. It checks the
 edit sequence, record, extent, epoch and empty PTE. Indexed slots never
 change identity within an epoch. A stale result, including an error,
-loses its pins and retries. Mutable FUSE keeps the unlocked private
-fill.
+loses its pins and retries. FUSE page_fetch uses the pinned file,
+dropping the object lock for daemon IPC and rechecking the epoch
+before slot publication. Shared FUSE mappings lack VMA_MAYWRITE.
 
 Fork reserves every object before copying. A conflict drops the prefix
 and parent lock before waiting. Success exposes child links only after
@@ -1083,8 +1084,9 @@ Empty segments install nothing. Only stack pages holding the initial
 layout are resident at publication. brk starts at the main image's
 rounded end.
 
-FUSE headers use a private open description under its position
-lock. Surviving file records each pin that description before the
+FUSE headers use a private open description. The busy mark
+protects its position with the lock dropped during IPC.
+Surviving file records each pin that description before the
 loader drops its reference. Reads after publication use explicit
 offsets. The daemon must keep the executable stable for the life of
 the handle. Vnode exclusion covers writers through this kernel.
