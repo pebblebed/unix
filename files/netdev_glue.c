@@ -342,7 +342,7 @@ uint64_t record_end(struct file *f, uint64_t n, uint64_t ret)
  * sum to no more or to more than msg_max, a message to be refused
  * either way); ERR(ENOMEM) when its frames cannot be had, none then
  * held. The reference fd_file takes is put before the answer. */
-uint64_t sys_fd_record(uint64_t fd)
+uint64_t sys_fd_record(uint32_t fd)
 {
     struct record_stage *st = rstage();
     st->nfr = 0;
@@ -411,7 +411,7 @@ void record_done(void)
  * longer names a record file open for writing, nothing is written and
  * the answer is EBADF, as if the close had come first; if it names
  * one whose messages are shorter than tot, that file's refusal. */
-uint64_t sys_write_record(uint64_t fd, uint64_t tot)
+uint64_t sys_write_record(uint32_t fd, uint64_t tot)
 {
     struct record_stage *st = rstage();
     if (tot == 0 || tot > st->room)

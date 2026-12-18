@@ -793,7 +793,7 @@ uint64_t sys_fchmodat(uint64_t dirfd, uint64_t mode)
     return r != 0 ? r : chmod_of(v, mode);
 }
 
-uint64_t sys_fchmod(uint64_t fd, uint64_t mode)
+uint64_t sys_fchmod(uint32_t fd, uint64_t mode)
 {
     struct vnode *v = NULL;
     uint64_t r = fd_vnode(fd, &v);
@@ -831,7 +831,7 @@ uint64_t sys_fchownat(uint64_t dirfd, uint64_t uid, uint64_t gid, uint64_t flags
     return r != 0 ? r : chown_of(v, uid, gid);
 }
 
-uint64_t sys_fchown(uint64_t fd, uint64_t uid, uint64_t gid)
+uint64_t sys_fchown(uint32_t fd, uint64_t uid, uint64_t gid)
 {
     struct vnode *v = NULL;
     uint64_t r = fd_vnode(fd, &v);
@@ -929,7 +929,7 @@ uint64_t sys_truncate(uint64_t len)
  * read or write of the file through any descriptor; this
  * descriptor's position is not touched. Its file reference keeps
  * the writer unit until after the operation. */
-uint64_t sys_ftruncate(uint64_t fd, uint64_t len)
+uint64_t sys_ftruncate(uint32_t fd, uint64_t len)
 {
     if ((int64_t)len < 0)
         return ERR(EINVAL);
@@ -956,7 +956,7 @@ uint64_t sys_ftruncate(uint64_t fd, uint64_t len)
  * Linux's noop_fsync), EINVAL for any other file (a pipe, a socket, a
  * character device). Block files have their own sync. EBADF for no
  * descriptor or an O_PATH one. */
-uint64_t sys_fsync(uint64_t fd, bool datasync)
+uint64_t sys_fsync(uint32_t fd, bool datasync)
 {
     struct file *f = get(fd);
     if (f == NULL)
@@ -1036,8 +1036,8 @@ static uint64_t pio(uint64_t fd, uint64_t p, uint64_t n, uint64_t off, bool wr)
     return r;
 }
 
-uint64_t sys_pread64(uint64_t fd, uint64_t p, uint64_t n, uint64_t off) { return pio(fd, p, n, off, false); }
-uint64_t sys_pwrite64(uint64_t fd, uint64_t p, uint64_t n, uint64_t off) { return pio(fd, p, n, off, true); }
+uint64_t sys_pread64(uint32_t fd, uint64_t p, uint64_t n, uint64_t off) { return pio(fd, p, n, off, false); }
+uint64_t sys_pwrite64(uint32_t fd, uint64_t p, uint64_t n, uint64_t off) { return pio(fd, p, n, off, true); }
 
 /* sys_close is emitted (files/fdtab.c, from files/fdtab.lean). */
 

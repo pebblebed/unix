@@ -45,8 +45,8 @@ end Files.FdTab
 open Files.FdTab in
 def main : IO Unit :=
   IO.print (Model.emit ctx header
-    [fnOf "sys_close" "uint64_t fd" ["fd"] closeS ["t", "r"],
-     fnOf "sys_dup" "uint64_t fd" ["fd"] dupS ["t", "f", "r"],
-     fnOf "sys_dup2" "uint64_t oldfd, uint64_t newfd" ["oldfd", "newfd"] dup2S ["t", "f", "r"],
-     fnOf "sys_dup3" "uint64_t oldfd, uint64_t newfd, uint64_t flags" ["oldfd", "newfd", "flags"]
+    [fnOf "sys_close" "uint32_t fd" ["fd"] closeS ["t", "r"],
+     fnOf "sys_dup" "uint32_t fd" ["fd"] dupS ["t", "f", "r"],
+     fnOf "sys_dup2" "uint32_t oldfd, uint32_t newfd" ["oldfd", "newfd"] dup2S ["t", "f", "r"],
+     fnOf "sys_dup3" "uint32_t oldfd, uint32_t newfd, uint64_t flags" ["oldfd", "newfd", "flags"]
        dup3S ["t", "r"]])

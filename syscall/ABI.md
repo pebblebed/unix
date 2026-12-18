@@ -17,6 +17,31 @@ linked statically (tools/musl-build.sh); a static musl binary that
 runs on the reference kernel is the working definition of a
 conforming binary.
 
+Integer IDs on x86_64 (PEB-1260)
+---------------------------------
+
+Only bits 0 through 31 of a pid_t argument count. wait4 and kill
+interpret 0xffffffff as -1 even when the register's upper half is
+zero. Both return ESRCH for INT32_MIN. Invalid wait options take
+precedence (EINVAL). The options themselves are 32 bits.
+
+The same width applies to setpgid, getpgid, getsid, tkill, tgkill,
+prlimit64 and sched_getaffinity. A negative prlimit64 pid gives
+ESRCH. Signal numbers, the rt_sigprocmask operation, resource
+numbers and clock IDs also use the low word. getrusage and the
+interval timers already narrow their selectors. TIOCSPGRP reads
+a signed four-byte group ID through a pointer.
+
+Ordinary descriptors use the low 32 bits, including both ends of
+dup2 and dup3, record locks, socket calls and file-backed mmap.
+A negative descriptor is outside the table. Directory descriptors
+can also name AT_FDCWD. faccessat, readlinkat, fchmodat and
+fchownat sign-extend that argument before path lookup.
+
+There is no F_SETOWN, waitid, sched_setaffinity, queued signal
+syscall, pidfd, ioprio or getpriority/setpriority implementation.
+The raw register tests are in user/t_wait.c, t_job.c and t_file.c.
+
 /proc
 -----
 

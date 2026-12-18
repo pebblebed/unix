@@ -20,10 +20,10 @@
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
 
-uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg);
-uint64_t sys_fcntl_lock(uint64_t fd, uint64_t cmd);
+uint64_t sys_fcntl(uint32_t fd, uint64_t cmd, uint64_t arg);
+uint64_t sys_fcntl_lock(uint32_t fd, uint64_t cmd);
 
-uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg)
+uint64_t sys_fcntl(uint32_t fd, uint64_t cmd, uint64_t arg)
 {
     struct fdtable *t;
     struct file *f;
@@ -74,7 +74,7 @@ uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg)
     return r;
 }
 
-uint64_t sys_fcntl_lock(uint64_t fd, uint64_t cmd)
+uint64_t sys_fcntl_lock(uint32_t fd, uint64_t cmd)
 {
     struct fdtable *t;
     struct file *f;

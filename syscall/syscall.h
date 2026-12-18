@@ -532,8 +532,8 @@
 uint64_t faccessat2_args_ok(uint64_t mode, uint64_t flags);
 
 /* Advisory locks. Record commands use thread scratch. */
-uint64_t sys_flock(uint64_t fd, uint64_t op);
-uint64_t sys_fcntl_lock(uint64_t fd, uint64_t cmd);
+uint64_t sys_flock(uint32_t fd, uint64_t op);
+uint64_t sys_fcntl_lock(uint32_t fd, uint64_t cmd);
 
 /* The dispatcher (syscall/dispatch.c, emitted). Called by the HAL's
  * syscall entry in the calling thread's context, interrupts enabled,

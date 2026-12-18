@@ -73,7 +73,7 @@ static uint8_t *scratch(void) { return me()->exec->scratch; }
 
 /* --- Signals: dispositions and masks (stored) ---------------------- */
 
-uint64_t sys_rt_sigaction(uint64_t sig, bool has_act, bool has_oact, uint64_t setsize)
+uint64_t sys_rt_sigaction(uint32_t sig, bool has_act, bool has_oact, uint64_t setsize)
 {
     struct proc *p = me()->proc;
     if (p == NULL)
@@ -95,7 +95,7 @@ uint64_t sys_rt_sigaction(uint64_t sig, bool has_act, bool has_oact, uint64_t se
     return 0;
 }
 
-uint64_t sys_rt_sigprocmask(uint64_t how, bool has_set, bool has_oset, uint64_t setsize)
+uint64_t sys_rt_sigprocmask(uint32_t how, bool has_set, bool has_oset, uint64_t setsize)
 {
     struct thread *t = me();
     if (setsize != SIGSET_LEN)
@@ -114,9 +114,11 @@ uint64_t sys_rt_sigprocmask(uint64_t how, bool has_set, bool has_oset, uint64_t 
 
 /* --- Limits, the clock, a sleep, uname ------------------------------ */
 
-uint64_t sys_prlimit64(uint64_t pid, uint64_t resource, bool has_new, bool has_old)
+uint64_t sys_prlimit64(int32_t pid, uint32_t resource, bool has_new, bool has_old)
 {
-    if (pid != 0 && pid != me()->proc->pid)
+    if (pid < 0)
+        return ERR(ESRCH);
+    if (pid != 0 && (uint64_t)pid != me()->proc->pid)
         return ERR(EPERM);
     if (resource >= RLIM_NLIMITS)
         return ERR(EINVAL);
@@ -152,7 +154,7 @@ uint64_t clock_ns(uint64_t clk)
     return ns;
 }
 
-uint64_t sys_clock_gettime(uint64_t clk)
+uint64_t sys_clock_gettime(uint32_t clk)
 {
     if (clk != CLOCK_REALTIME && clk != CLOCK_MONOTONIC && clk != CLOCK_BOOTTIME)
         return ERR(EINVAL);
@@ -221,7 +223,7 @@ uint64_t sys_nanosleep(void)
 /* clock_nanosleep: CLOCK_REALTIME and CLOCK_MONOTONIC both advance
  * with the tick; TIMER_ABSTIME sleeps until the time named on the
  * clock named, nothing if it has passed. */
-uint64_t sys_clock_nanosleep(uint64_t clock, uint64_t flags)
+uint64_t sys_clock_nanosleep(uint32_t clock, uint64_t flags)
 {
     if (clock != CLOCK_REALTIME && clock != CLOCK_MONOTONIC)
         return ERR(EINVAL);
@@ -997,7 +999,7 @@ uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, ui
     bool anon = flags & MAP_ANONYMOUS, fixed = flags & MAP_FIXED;
     if (off & (PAGE_SIZE - 1))
         return ERR(EINVAL);
-    struct file *f = anon ? NULL : fd_file(fd);
+    struct file *f = anon ? NULL : fd_file((uint32_t)fd);
     if (!anon && !f)
         return ERR(EBADF);
     uint64_t r = ERR(EINVAL);

@@ -763,7 +763,7 @@ def newfstatat : Stmt := withPath (.var "a1") (outOnly (.var "a2") statLen "STAT
 def fstat : Stmt := outOnly (.var "a1") statLen "STAT_LEN" "ret = sys_fstat(a0)"
 /-- `access(path, mode)`, `faccessat(dirfd, path, mode)`, `chdir(path)`. -/
 def access : Stmt := withPath (.var "a0") (plain "ret = sys_faccessat(AT_FDCWD, a1, 0)")
-def faccessat : Stmt := withPath (.var "a1") (plain "ret = sys_faccessat(a0, a2, 0)")
+def faccessat : Stmt := withPath (.var "a1") (plain "ret = sys_faccessat((int32_t)a0, a2, 0)")
 def chdir : Stmt := withPath (.var "a0") (plain "ret = sys_chdir()")
 /-- `INT_ARG_SPAN`, `INT_ARG_MAX`: an `int` argument is its register's
 low 32 bits, as Linux's SYSCALL_DEFINE casts it, and is 0 or less
@@ -807,7 +807,7 @@ def readlinkBody (dirfd : String) (path buf size : Expr) : Stmt :=
                  (.ite (.ne (.var "left") (.lit 0)) (.assign "ret" efault) (.assign "ret" (.var "len"))))
               (.assign "ret" efault)))
            (.assign "ret" (.var "len"))))))))
-def readlinkat : Stmt := readlinkBody "a0" (.var "a1") (.var "a2") (.var "a3")
+def readlinkat : Stmt := readlinkBody "(int32_t)a0" (.var "a1") (.var "a2") (.var "a3")
 def readlink : Stmt := readlinkBody "AT_FDCWD" (.var "a0") (.var "a1") (.var "a2")
 /-- `ioctl(fd, req, arg)`: a request with a structure (the terminal's,
 devices/tty/tty.h) has its size reported by `sys_ioctl_len`, at most
@@ -1614,10 +1614,10 @@ flags)` and `truncate(path, length)`, each the path in, as every path
 call's, and the call; `fchmod`, `fchown`, `ftruncate`, `fsync`,
 `fdatasync` and `umask` touch no user memory. -/
 def chmod : Stmt := withPath (.var "a0") (plain "ret = sys_fchmodat(AT_FDCWD, a1)")
-def fchmodat : Stmt := withPath (.var "a1") (plain "ret = sys_fchmodat(a0, a2)")
+def fchmodat : Stmt := withPath (.var "a1") (plain "ret = sys_fchmodat((int32_t)a0, a2)")
 def chown : Stmt := withPath (.var "a0") (plain "ret = sys_fchownat(AT_FDCWD, a1, a2, 0)")
 def lchown : Stmt := withPath (.var "a0") (plain "ret = sys_fchownat(AT_FDCWD, a1, a2, AT_SYMLINK_NOFOLLOW)")
-def fchownat : Stmt := withPath (.var "a1") (plain "ret = sys_fchownat(a0, a2, a3, a4)")
+def fchownat : Stmt := withPath (.var "a1") (plain "ret = sys_fchownat((int32_t)a0, a2, a3, a4)")
 def truncate : Stmt := withPath (.var "a0") (plain "ret = sys_truncate(a1)")
 
 /-- `utimensat(dirfd, path, times, flags)`: the two timespecs, NULL or

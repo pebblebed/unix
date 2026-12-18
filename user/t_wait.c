@@ -36,6 +36,7 @@ static const char *en(int e)
     case 0: return "0";
     case EINVAL: return "EINVAL";
     case EFAULT: return "EFAULT";
+    case ESRCH: return "ESRCH";
     case ECHILD: return "ECHILD";
     case ENOSYS: return "ENOSYS";
     case EINTR: return "EINTR";
@@ -211,6 +212,22 @@ int main(void)
     r = wait4_(-1, &st, 0, &ru);
     report("wait4 rusage, any child, exited 0", r, c, st, &ru);
 
+    /* The x86-64 register may contain only a zero-extended int,
+     * or arbitrary bits above it. Exercise both wait4 copy paths. */
+    c = child_exit(0);
+    st = 0x5a5a;
+    r = wait4_(0xffffffffL, &st, 0, NULL);
+    printf("t: wait4 low -1: %s status 0x%x\n", ans(r, c), (unsigned)st);
+    c = child_exit(9);
+    poison(&ru);
+    st = 0;
+    r = wait4_(0xdead000000000000UL | (uint32_t)c, &st, 0xdead000000000000UL, &ru);
+    report("wait4 high bits", r, c, st, &ru);
+    r = wait4_(0x80000000L, NULL, WNOHANG, NULL);
+    printf("t: wait4 INT32_MIN: %s\n", ans(r, 0));
+    r = wait4_(0x80000000L, NULL, 0xffffffffL, NULL);
+    printf("t: wait4 INT32_MIN bad options: %s\n", ans(r, 0));
+
     /* No status pointer, a rusage. */
     c = child_exit(1);
     poison(&ru);
@@ -351,6 +368,5 @@ int main(void)
 
     printf("t: done\n");
     fflush(stdout);
-    for (;;)
-        sleep(1);
+    pause();
 }

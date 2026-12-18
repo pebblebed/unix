@@ -16,13 +16,13 @@ def ctx : Ctx where
 /-- A descriptor call of the shape: the descriptor and the user range,
 the result in `r`. `f` and `ok` are assigned by the calls' texts. -/
 def fnOf (i : Inst) : Fn :=
-  { name := i.name, params := "uint64_t fd, uint64_t p, uint64_t n",
+  { name := i.name, params := "uint32_t fd, uint64_t p, uint64_t n",
     paramNames := ["fd", "p", "n"], body := shape i, retType := "uint64_t",
     retVal := some (.var "r"), extraLocals := ["f", "pa", "ok"] }
 
 /-- sys_lseek: the shape with its own parameter names. -/
 def lseekFn : Fn :=
-  { fnOf lseekI with params := "uint64_t fd, uint64_t off, uint64_t whence",
+  { fnOf lseekI with params := "uint32_t fd, uint64_t off, uint64_t whence",
                      paramNames := ["fd", "off", "whence"] }
 
 /-- A call of the second shape, with its parameters; `f` is assigned
@@ -57,11 +57,11 @@ end Files.FdCall
 def main : IO Unit :=
   IO.print (Model.emit Files.FdCall.ctx Files.FdCall.header
     [{ Files.FdCall.fnOf Files.FdCall.readI with
-       params := "uint64_t fd, uint64_t p, uint64_t n, bool vector",
+       params := "uint32_t fd, uint64_t p, uint64_t n, bool vector",
        paramNames := ["fd", "p", "n", "vector"] },
      Files.FdCall.fnOf Files.FdCall.writeI,
      Files.FdCall.fnOf Files.FdCall.getdentsI, Files.FdCall.lseekFn,
-     Files.FdCall.fnOf2 Files.FdCall.fstatI "uint64_t fd" ["fd"],
-     Files.FdCall.fnOf2 Files.FdCall.ioctlI "uint64_t fd, uint32_t req, uint64_t arg"
+     Files.FdCall.fnOf2 Files.FdCall.fstatI "uint32_t fd" ["fd"],
+     Files.FdCall.fnOf2 Files.FdCall.ioctlI "uint32_t fd, uint32_t req, uint64_t arg"
        ["fd", "req", "arg"],
-     Files.FdCall.fnOf2 Files.FdCall.fstatfsI "uint64_t fd" ["fd"]])
+     Files.FdCall.fnOf2 Files.FdCall.fstatfsI "uint32_t fd" ["fd"]])

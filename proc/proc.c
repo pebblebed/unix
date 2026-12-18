@@ -805,14 +805,18 @@ static void rusage_fill(void)
  * is returned (rusage_fill); the dispatcher checks the pointer and
  * copies it out after the status, so a bad one is EFAULT with the
  * child reaped, as on Linux. */
-uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st)
+uint64_t sys_wait4(uint64_t pid, uint32_t options, uint64_t rusage, uint64_t *st)
 {
     struct proc *p = me()->proc;
     if (p == NULL)
         return ERR(ECHILD);
-    if (options & ~(uint64_t)(WNOHANG | WUNTRACED | WCONTINUED | WAIT_IGNORED))
+    if (options & ~(uint32_t)(WNOHANG | WUNTRACED | WCONTINUED | WAIT_IGNORED))
         return ERR(EINVAL);
-    int64_t want = (int64_t)pid;
+    /* Widen before negating a group selector. Linux rejects the
+     * one pid whose magnitude cannot be expressed as a pid_t. */
+    int64_t want = (int64_t)(int32_t)pid;
+    if (want == INT32_MIN)
+        return ERR(ESRCH);
     for (;;) {
         adaptive_acquire(&proc_lock);
         bool found = false;
@@ -1102,11 +1106,13 @@ void proc_send_pgrp(uint64_t pgid, uint64_t sig)
  * group; -1 every live group but init and the caller's own; less
  * than -1 the process group -pid. ESRCH when nothing matched; 0 is
  * the probe. */
-uint64_t sys_kill(uint64_t pid, uint64_t sig)
+uint64_t sys_kill(uint64_t pid, uint32_t sig)
 {
     if (sig > NSIG)
         return ERR(EINVAL);
-    int64_t v = (int64_t)pid;
+    int64_t v = (int64_t)(int32_t)pid;
+    if (v == INT32_MIN)
+        return ERR(ESRCH);
     struct proc *p = me()->proc;
     if (p == NULL)
         return ERR(EPERM);
@@ -1149,9 +1155,9 @@ uint64_t sys_kill(uint64_t pid, uint64_t sig)
  * fatal to the group as kill's is; another signal joins the thread's
  * own pending set, taken before the group's, and the thread is kicked
  * out of a wait it is in. */
-static uint64_t kill_thread(uint64_t tgid, uint64_t tid, uint64_t sig)
+static uint64_t kill_thread(uint64_t tgid, int32_t tid, uint32_t sig)
 {
-    if (sig > NSIG || tid == 0 || tid > (uint64_t)INT32_MAX)
+    if (sig > NSIG || tid <= 0)
         return ERR(EINVAL);
     adaptive_acquire(&proc_lock);
     struct thread *t = THREAD_NONE;
@@ -1160,7 +1166,7 @@ static uint64_t kill_thread(uint64_t tgid, uint64_t tid, uint64_t sig)
         if (q->state != PROC_LIVE || (tgid != 0 && q->pid != tgid))
             continue;
         for (struct thread *u = q->threads; u != THREAD_NONE; u = u->group_next)
-            if (u->utid == tid) {
+            if (u->utid == (uint64_t)tid) {
                 t = u;
                 g = q;
                 break;
@@ -1189,7 +1195,7 @@ static uint64_t kill_thread(uint64_t tgid, uint64_t tid, uint64_t sig)
     return 0;
 }
 
-uint64_t sys_tkill(uint64_t tid, uint64_t sig) { return kill_thread(0, tid, sig); }
+uint64_t sys_tkill(int32_t tid, uint32_t sig) { return kill_thread(0, tid, sig); }
 
 bool proc_thread_live(uint64_t tid)
 {
@@ -1208,9 +1214,9 @@ bool proc_thread_live(uint64_t tid)
     return found;
 }
 
-uint64_t sys_tgkill(uint64_t tgid, uint64_t tid, uint64_t sig)
+uint64_t sys_tgkill(int32_t tgid, int32_t tid, uint32_t sig)
 {
-    if (tgid == 0 || tgid > (uint64_t)INT32_MAX)
+    if (tgid <= 0)
         return ERR(EINVAL);
     return kill_thread(tgid, tid, sig);
 }
@@ -1227,12 +1233,14 @@ static struct proc *find_any(uint64_t pid)
  * that has not exec'd joins process group pgid (0: its own pid),
  * which must exist in its session unless it is its own; a session
  * leader cannot move. ESRCH, EPERM, EACCES, EINVAL as on Linux. */
-uint64_t sys_setpgid(uint64_t pid, uint64_t pgid)
+uint64_t sys_setpgid(int32_t pid, int32_t group)
 {
     struct proc *p = me()->proc;
     if (p == NULL)
         return ERR(EPERM);
-    if ((int64_t)pgid < 0)
+    if (group == 0)
+        group = pid;
+    if (group < 0)
         return ERR(EINVAL);
     adaptive_acquire(&proc_lock);
     struct proc *target = pid == 0 ? p : proc_table_find(pid);
@@ -1240,8 +1248,7 @@ uint64_t sys_setpgid(uint64_t pid, uint64_t pgid)
         adaptive_release(&proc_lock);
         return ERR(ESRCH);
     }
-    if (pgid == 0)
-        pgid = target->pid;
+    uint64_t pgid = group == 0 ? target->pid : (uint64_t)group;
     uint64_t r = 0;
     if (target != p && target->sid != p->sid)
         r = ERR(EPERM);
@@ -1262,7 +1269,7 @@ uint64_t sys_setpgid(uint64_t pid, uint64_t pgid)
     return r;
 }
 
-uint64_t sys_getpgid(uint64_t pid)
+uint64_t sys_getpgid(int32_t pid)
 {
     struct proc *p = me()->proc;
     if (p == NULL)
@@ -1274,7 +1281,7 @@ uint64_t sys_getpgid(uint64_t pid)
     return r;
 }
 
-uint64_t sys_getsid(uint64_t pid)
+uint64_t sys_getsid(int32_t pid)
 {
     struct proc *p = me()->proc;
     if (p == NULL)
