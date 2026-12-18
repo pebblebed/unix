@@ -954,6 +954,14 @@ uint64_t sys_ftruncate(uint32_t fd, uint64_t len)
     return r;
 }
 
+static uint64_t sync_file(struct file *f, bool datasync)
+{
+    struct vnode *v = f->v;
+    if (f->ops->fsync)
+        return f->ops->fsync(f, datasync);
+    return v->ops->fsync ? v->ops->fsync(v) : 0;
+}
+
 /* fsync(fd) and fdatasync(fd): the filesystem's fsync for a regular
  * file or a directory (0 where it has none: memory backs it, as
  * Linux's noop_fsync), EINVAL for any other file (a pipe, a socket, a
@@ -970,12 +978,170 @@ uint64_t sys_fsync(uint32_t fd, bool datasync)
         r = ERR(EBADF);
     else if (v == NULL || (!S_ISREG(v->mode) && !S_ISDIR(v->mode) && !S_ISBLK(v->mode)))
         r = ERR(EINVAL);
-    else if (f->ops->fsync != NULL)
-        r = f->ops->fsync(f, datasync);
     else
-        r = v->ops->fsync != NULL ? v->ops->fsync(v) : 0;
+        r = sync_file(f, datasync);
     file_put(f);
     return r;
+}
+
+uint64_t sys_fadvise64(uint32_t fd, uint64_t offset, uint64_t len, uint32_t advice)
+{
+    (void)offset;
+    struct file *f = get(fd);
+    if (!f)
+        return ERR(EBADF);
+    uint64_t r = 0;
+    if (f->flags & O_PATH)
+        r = ERR(EBADF);
+    else if (pipe_serial(f) || (f->v && S_ISFIFO(f->v->mode)))
+        r = ERR(ESPIPE);
+    else if (len > INT64_MAX || advice > 5)
+        r = ERR(EINVAL);
+    file_put(f);
+    return r;
+}
+
+/* Flush the whole file when writeback or completion is requested.
+ * Memory files have no outstanding writes. */
+uint64_t sys_sync_file_range(uint32_t fd, uint64_t offset, uint64_t len, uint32_t flags)
+{
+    struct file *f = get(fd);
+    if (!f)
+        return ERR(EBADF);
+    struct vnode *v = f->v;
+    uint64_t r = 0;
+    if (f->flags & O_PATH)
+        r = ERR(EBADF);
+    else if ((flags & ~7U) || offset > INT64_MAX || len > INT64_MAX - offset)
+        r = ERR(EINVAL);
+    else if (!v || !(S_ISREG(v->mode) || S_ISBLK(v->mode) || S_ISDIR(v->mode)))
+        r = ERR(ESPIPE);
+    else if ((flags & 6) && !S_ISDIR(v->mode))
+        r = sync_file(f, true);
+    file_put(f);
+    return r;
+}
+
+uint64_t range_begin(uint32_t in, uint32_t out, uint64_t *src, uint64_t *dst)
+{
+    struct file *a = get(in), *b = get(out);
+    *src = (uint64_t)a;
+    *dst = (uint64_t)b;
+    return !a || !b || ((a->flags | b->flags) & O_PATH) ? ERR(EBADF) : 0;
+}
+
+void range_end(uint64_t src, uint64_t dst)
+{
+    if (dst)
+        file_put((struct file *)dst);
+    if (src)
+        file_put((struct file *)src);
+}
+
+void range_offset(uint64_t start, uint64_t done)
+{
+    uint64_t end = start + done;
+    memcpy(scratch(), &end, sizeof end);
+}
+
+/* Snapshot or publish a position separately, as Linux does for
+ * copy_file_range. Never carry either position lock into I/O. */
+static uint64_t range_pos(struct file *f, bool set, uint64_t value)
+{
+    adaptive_acquire(&f->pos_lock);
+    if (set)
+        f->pos = value;
+    uint64_t pos = f->pos;
+    adaptive_release(&f->pos_lock);
+    return pos;
+}
+
+/* Same per-thread offset as pio. Only memory files take a data
+ * lock. In particular no lock crosses a FUSE request. */
+static uint64_t range_io(struct file *f, uint64_t off, uint64_t n, bool write)
+{
+    struct exec_buf *e = me()->exec;
+    struct vnode *dl = data_locked(f);
+    if (dl)
+        dl->ops->lock(dl);
+    e->pio_off = off;
+    e->pio_on = 1;
+    uint64_t r = write ? f->ops->write(f, e->chunk, n) : f->ops->read(f, e->chunk, n);
+    e->pio_on = 0;
+    if (dl)
+        dl->ops->unlock(dl);
+    if (!IS_ERR(r) && r > n)
+        panic("copy_file_range: oversized transfer");
+    return r;
+}
+
+uint64_t sys_copy_file_range(uint64_t src, bool has_in, uint64_t x, uint64_t dst,
+                             bool has_out, uint64_t y, uint64_t len, uint32_t flags)
+{
+    struct file *a = (struct file *)src, *b = (struct file *)dst;
+    struct vnode *v = a->v, *w = b->v;
+    if (flags)
+        return ERR(EINVAL);
+    if ((v && S_ISDIR(v->mode)) || (w && S_ISDIR(w->mode)))
+        return ERR(EISDIR);
+    if (!v || !w || !S_ISREG(v->mode) || !S_ISREG(w->mode))
+        return ERR(EINVAL);
+    if (!readable(a) || !writable(b) || (b->flags & O_APPEND))
+        return ERR(EBADF);
+    if (v->mnt != w->mnt)
+        return ERR(EXDEV);
+    if (!a->ops->read || !b->ops->write)
+        return ERR(EINVAL);
+    if (!has_in)
+        x = range_pos(a, false, 0);
+    if (!has_out)
+        y = range_pos(b, false, 0);
+    if (x + len < x || y + len < y)
+        return ERR(EOVERFLOW);
+    if (x > INT64_MAX || y > INT64_MAX)
+        return ERR(EINVAL);
+    if (!len)
+        return 0;
+    struct kstat st;
+    uint64_t r = vfs_getattr(v, &st);
+    if (IS_ERR(r))
+        return r;
+    if (x >= st.size)
+        return 0;
+    if (len > st.size - x)
+        len = st.size - x;
+    if (y == INT64_MAX)
+        return ERR(EFBIG);
+    if (len > INT64_MAX - y)
+        len = INT64_MAX - y;
+    if ((v == w || v->ino == w->ino) && x < y + len && y < x + len)
+        return ERR(EINVAL);
+    if (len > 0x7ffff000)
+        len = 0x7ffff000;
+    struct thread *t = me();
+    uint64_t done = 0;
+    while (done < len) {
+        if (t->proc && proc_leaving(t->proc)) {
+            r = ERR(EINTR);
+            break;
+        }
+        uint64_t n = len - done < SYS_WRITE_MAX ? len - done : SYS_WRITE_MAX;
+        r = range_io(a, x + done, n, false);
+        if (!r || IS_ERR(r))
+            break;
+        uint64_t got = r;
+        r = range_io(b, y + done, got, true);
+        if (IS_ERR(r))
+            break;
+        done += r;
+        if (r < got || got < n)
+            break;
+    }
+    if (done && !has_in)
+        range_pos(a, true, x + done);
+    if (done && !has_out)
+        range_pos(b, true, y + done);
+    return done ? done : r;
 }
 
 /* umask(mask): the mask of the calling process's filesystem context

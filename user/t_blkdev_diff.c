@@ -58,6 +58,9 @@ static void exercise(void)
     CHECK(!fstat(rd, &st));
     printf("t: fstat %d %ld %ld\n", !!S_ISBLK(st.st_mode), st.st_size, st.st_blksize);
     queries(rd);
+    SHOW(syscall(SYS_fadvise64, rd, 0, 512, 0));
+    SHOW(syscall(SYS_sync_file_range, rd, 0, 512, 7));
+    SHOW(syscall(SYS_copy_file_range, rd, 0, rd, 0, 1, 0));
     int ro = -1;
     CHECK(!ioctl(rd, 0x125e, &ro) && (ro == 0 || ro == 1));
     printf("t: readonly %s\n", ro ? "on" : "off");

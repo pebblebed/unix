@@ -20,15 +20,15 @@ proves each asks only for copies inside the range its arguments name
 ## The table
 
 `rows` pairs a site of the dispatcher with the copy call of the body
-its primitive runs (a pc of ucopy.lean's program). This covers 167
-of 185 sites. Of these, 111 call a body directly and 56 forward
+its primitive runs (a pc of ucopy.lean's program). This covers 173
+of 192 sites. Of these, 116 call a body directly and 57 forward
 through helpers, including sock_ctl_in and sock_ctl_out in
 files/sockcall.c. `chunkRows` has 13 more, the ranges
 handed to the file layer, whose chunk loop (files/rw.lean) calls a
 chunk copy of ucopy.lean for each chunk, and `scanRows` two, the
 pollfds handed to poll's scan (files/pollscan.lean), which calls
 the scratch copies for each pollfd. `rows_cover`: every site of
-the dispatcher is in one of the three or is one of three named in
+the dispatcher is in one of the three or is one of four named in
 `outside`; `rows_dir`: a site and its body copy the same way;
 `site_calls` and `body_calls`: the text of the call at each site of
 the dispatcher and of the bodies, computed from the statements.
@@ -91,11 +91,11 @@ the dispatcher and of the bodies, computed from the statements.
   `clone_settid` (proc/proc.c) to
   `copy_out_word`; `copy_in_fpu` (hal/fpu_image.c) to `fpu_image_in` with
   a buffer of FPSTATE_LEN bytes. syscall/INVARIANTS.md lists them.
-* The three sites in `outside`: the futex word (`sys_futex` passes
+* The four sites in `outside`: the futex word (`sys_futex` passes
   the pointer through proc/sys.c to scheduler/sleepq.c's emitted
   sleepq_sample for WAIT and CMP_REQUEUE. Both paths read four
   bytes at the original address, never at the destination);
-  and the two kept pointers (set_tid_address's and clone's child tid
+  and the kept pointers (set_tid_address and both forms of clone, a tid
   word, stored in the thread and written at its exit by
   `copy_out_word`, an emitted body, with the stored value).
   `dispatch_copy.lean`'s `copies_stay` covers any copy inside their
@@ -288,6 +288,12 @@ def rows : List (Nat × Nat) := [
   (Dispatch.siteTimezone, Ucopy.siteScratchOut),
   (Dispatch.sitePathStatx, Ucopy.sitePath),
   (Dispatch.siteStatxOut, Ucopy.siteScratchOut),
+  (Dispatch.siteRangeSrcIn, Ucopy.siteWordIn),
+  (Dispatch.siteRangeDstIn, Ucopy.siteWordIn),
+  (Dispatch.siteRangeSrcOut, Ucopy.siteScratchOut),
+  (Dispatch.siteRangeDstOut, Ucopy.siteScratchOut),
+  (Dispatch.siteCloneArgs, Ucopy.siteScratchIn),
+  (Dispatch.siteClone3Tid, Ucopy.siteWordOut),
   (Dispatch.sitePathCreat, Ucopy.sitePath)
 ]
 
@@ -318,10 +324,10 @@ def scanRows : List (Nat × Nat) := [
 ]
 
 /-- The sites whose copy is not made by a body of ucopy.lean called
-from the site: the futex word (scheduler/sleepq.c) and the two kept
+from the site: the futex word (scheduler/sleepq.c) and the three kept
 pointers. -/
 def outside : List Nat :=
-  [Dispatch.siteCloneCtid, Dispatch.siteTidAddress, Dispatch.siteFutex]
+  [Dispatch.siteClone3Ctid, Dispatch.siteCloneCtid, Dispatch.siteTidAddress, Dispatch.siteFutex]
 
 set_option maxRecDepth 100000 in
 /-- Every site of the dispatcher is accounted for, once: the three
@@ -335,8 +341,8 @@ theorem rows_cover :
   decide
 
 set_option maxRecDepth 100000 in
-theorem rows_count : rows.length = 167 ∧ chunkRows.length = 13 ∧ scanRows.length = 2 ∧
-    outside.length = 3 := by decide
+theorem rows_count : rows.length = 173 ∧ chunkRows.length = 13 ∧ scanRows.length = 2 ∧
+    outside.length = 4 := by decide
 
 def dirOf (d : DispatchCopy.Dir) : Ucopy.Dir :=
   match d with
@@ -569,7 +575,14 @@ theorem site_calls :
   (2475, "left = copy_out_scratch(q, 16)"),
   (2487, "left = copy_out_scratch(q, 8)"),
   (2501, "left = vfs_path_in(p)"),
-  (2514, "left = copy_out_scratch(q, 256)")] := by
+  (2514, "left = copy_out_scratch(q, 256)"),
+  (2534, "left = copy_in_word(p, &w)"),
+  (2545, "left = copy_in_word(p, &st)"),
+  (2559, "left = copy_out_scratch(q, 8)"),
+  (2571, "left = copy_out_scratch(q, 8)"),
+  (2602, "left = copy_in_scratch(p, n)"),
+  (2623, "ret = sys_clone(a0, a1, a2, a3, a4)"),
+  (2625, "left = clone_settid(p, ret)")] := by
   decide +kernel
 
 /-- The bodies' call at each of their sites: a copy routine, given

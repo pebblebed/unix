@@ -5150,6 +5150,18 @@ establishes is taken as an axiom by everything that runs after it.
     hands the checked pointer on unchanged (syscall/INVARIANTS.md
     lists each such line: vfs_path_in, pack_str, clone_settid,
     copy_in_fpu, sys_futex's word, the kept clear_child_tid).
+    In files/calls.c, trust range_begin and range_end to keep and
+    release both pins across all paths. Only those kernel pointers
+    enter the copy loop. range_io restores pio_on after each call,
+    moves at most SYS_WRITE_MAX bytes through the thread's chunk
+    and holds only the memory file's data lock. range_offset stages
+    eight bytes. Advice only validates arguments. Range sync uses
+    the held file's sync method without any user address.
+    In proc/proc.c, clone3_tail scans at most SCRATCH_LEN bytes.
+    clone3_args zero-extends 64 to 88 bytes from scratch, checks
+    flags and bounds the stack sum by USER_TOP. The dispatcher
+    checks the decoded tid pointers. proc_new clears caught handlers
+    under proc_lock before publication when CLEAR_SIGHAND is set.
     In files/calls.c, vn_stat_flags_ok accepts only AT_EMPTY_PATH,
     AT_SYMLINK_NOFOLLOW and AT_NO_AUTOMOUNT. stream_stat fills one
     zeroed kstat from the held file's operation table and serial or

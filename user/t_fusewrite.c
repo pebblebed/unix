@@ -333,6 +333,18 @@ static void exercise(void)
     printf("t: read 8K %d\n", read(fd, dst, sizeof dst) == sizeof dst && !memcmp(src, dst, sizeof dst));
     printf("t: negative read %ld\n", result(pread(fd, dst, 1, -1)));
     printf("t: negative write %ld\n", result(pwrite(fd, src, 1, -1)));
+    int root = open("/bin/hello", O_RDONLY);
+    mount("tmpfs", "/mnt/b", "tmpfs", 0, NULL);
+    int tmp = open("/mnt/b/out", O_CREAT | O_RDWR, 0600);
+    off_t x = 0, y = 100;
+    printf("t: archive to fuse %ld\n", result(syscall(SYS_copy_file_range, root, &x, fd, &y, 1, 0)));
+    printf("t: fuse to tmpfs %ld\n", result(syscall(SYS_copy_file_range, fd, &x, tmp, &y, 1, 0)));
+    printf("t: tmpfs to fuse %ld\n", result(syscall(SYS_copy_file_range, tmp, &x, fd, &y, 1, 0)));
+    printf("t: fuse copy %ld\n", result(syscall(SYS_copy_file_range, fd, &x, fd, &y, 5, 0)));
+    printf("t: fuse data %d\n", pread(fd, dst, 5, 100) == 5 && !memcmp(src, dst, 5));
+    close(root);
+    close(tmp);
+    umount("/mnt/b");
     for (int i = 0; i < 3; i++) {
         printf("t: fsync %ld\n", result(fsync(fd)));
         printf("t: fdatasync %ld\n", result(fdatasync(fd)));

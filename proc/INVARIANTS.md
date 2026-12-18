@@ -773,6 +773,13 @@ collected early, wait4 taking none that is not marked, and not
 slept through, its own second section waking the parent it reads
 there.
 
+clone3 uses the same two calls as clone. The dispatcher copies
+the versioned prefix once after checking any extension bytes.
+clone3_args decodes only scratch and checks the stack sum before
+adding. With CLONE_CLEAR_SIGHAND, proc_new resets caught handlers
+in the private copy under proc_lock before publishing the group.
+Ignored dispositions survive. Shared handlers exclude this flag.
+
 The tid word before the child (PEB-1163, 2026-12-04). With
 CLONE_PARENT_SETTID and a word, clone stores the new thread's id at
 the caller's word before the new thread can run, as the reference

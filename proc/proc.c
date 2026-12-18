@@ -243,7 +243,7 @@ static void proc_put(struct proc *p)
 /* A new group over mm m with the descriptor table and filesystem
  * context given (their references become the group's). */
 static struct proc *proc_new(struct proc *parent, struct mm *m, struct fdtable *files,
-                             struct fscontext *fs)
+                             struct fscontext *fs, bool clear_handlers)
 {
     struct proc *p = kmalloc(sizeof *p);
     if (p == NULL)
@@ -261,6 +261,10 @@ static struct proc *proc_new(struct proc *parent, struct mm *m, struct fdtable *
         kfree(p);
         return NULL;
     }
+    if (clear_handlers)
+        for (unsigned i = 0; i < NSIG; i++)
+            if (p->sig[i].handler != SIG_IGN)
+                p->sig[i] = (struct sigact){0};
     /* Serialize a private snapshot and its publication with pivot_root. */
     if (fs == NULL) {
         p->fs = fscontext_copy(parent->fs);
@@ -461,6 +465,45 @@ void proc_fault_exit(uint64_t sig)
 
 /* --- clone ---------------------------------------------------------- */
 
+/* Each extension chunk is already in scratch. */
+uint64_t clone3_tail(uint64_t n)
+{
+    for (uint64_t i = 0; i < n; i++)
+        if (me()->exec->scratch[i])
+            return ERR(E2BIG);
+    return 0;
+}
+
+uint64_t clone3_args(uint64_t n, uint64_t *flags, uint64_t *stack, uint64_t *ptid,
+                     uint64_t *ctid, uint64_t *tls)
+{
+    struct {
+        uint64_t flags, pidfd, child_tid, parent_tid, exit_signal, stack, stack_size;
+        uint64_t tls, set_tid, set_tid_size, cgroup;
+    } a = {0};
+    _Static_assert(sizeof a == 88, "clone_args v2");
+    if (n < 64 || n > sizeof a)
+        return ERR(EINVAL);
+    memcpy(&a, me()->exec->scratch, n);
+    uint64_t allowed = CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_VFORK |
+                       CLONE_THREAD | CLONE_SYSVSEM | CLONE_SETTLS | CLONE_PARENT_SETTID |
+                       CLONE_CHILD_CLEARTID | CLONE_CHILD_SETTID | CLONE_CLEAR_SIGHAND;
+    if ((a.flags & ~allowed) || a.set_tid_size || a.set_tid || a.exit_signal > NSIG)
+        return ERR(EINVAL);
+    if ((a.flags & CLONE_THREAD) && (a.exit_signal || !(a.flags & CLONE_SIGHAND)))
+        return ERR(EINVAL);
+    if ((a.flags & CLONE_SIGHAND) && (!(a.flags & CLONE_VM) || (a.flags & CLONE_CLEAR_SIGHAND)))
+        return ERR(EINVAL);
+    if ((!a.stack != !a.stack_size) || a.stack >= USER_TOP || a.stack_size > USER_TOP - a.stack)
+        return ERR(EINVAL);
+    *flags = a.flags | a.exit_signal;
+    *stack = a.stack + a.stack_size;
+    *ptid = a.parent_tid;
+    *ctid = a.child_tid;
+    *tls = a.tls;
+    return 0;
+}
+
 /* A clone in two parts. clone_prepare has everything the new thread
  * needs and its id, with nothing yet runnable; clone_make makes the
  * thread, in one section of proc_lock, and nothing in it can fail.
@@ -535,7 +578,7 @@ static uint64_t clone_prepare(uint64_t flags, uint64_t stack, uint64_t tls, uint
             return ERR(ENOMEM);
         }
         struct fscontext *fs = (flags & CLONE_FS) ? fscontext_get(p->fs) : NULL;
-        child_proc = proc_new(p, m, files, fs);
+        child_proc = proc_new(p, m, files, fs, flags & CLONE_CLEAR_SIGHAND);
         if (child_proc == NULL) {
             fdtable_put(files);
             if (fs != NULL)
@@ -1547,7 +1590,7 @@ void proc_start_init(const char *name)
     struct fdtable *files = fdtable_new();
     if (fs == NULL || files == NULL)
         panic("init: no memory for its files");
-    struct proc *p = proc_new(NULL, m, files, fs);
+    struct proc *p = proc_new(NULL, m, files, fs, false);
     if (p == NULL || p->pid != INIT_PID)
         panic("init: could not make pid %u", INIT_PID);
     adaptive_acquire(&proc_lock);                    /* made and listed in one section, as clone's */

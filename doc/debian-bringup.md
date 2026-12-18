@@ -127,6 +127,22 @@ the UTC clock used by both time calls. On TCG both boots reached
 DEBIAN OK without ENOSYS for any of the three. Both e2fsck -fn
 runs passed, and the host verified both markers and the payload.
 
+## File ranges and process creation (PEB-1266)
+
+Punix now handles fadvise64 (221), sync_file_range (277),
+copy_file_range (326) and clone3 (435). The differential tests
+cover tmpfs, the archive, FUSE and virtio block files. Copies
+between mounts return EXDEV so userspace can fall back to a loop.
+Both TCG smoke boots reached DEBIAN OK without ENOSYS for these
+four calls. Both e2fsck -fn runs passed. The host verified the
+two markers and the package payload after the second shutdown.
+
+A separate probe on Bookworm glibc 2.36 forked and waited, joined
+a pthread and spawned /bin/true. All three succeeded under TCG.
+Tracing showed that fork called clone directly. pthread_create
+and posix_spawn used clone3 with 88-byte arguments and flags
+0x3d0f00 and 0x4100 respectively. Neither needed ENOSYS fallback.
+
 ## Remaining gaps
 
 * In two diagnostic boots that continued after the failed xz
@@ -135,9 +151,7 @@ runs passed, and the host verified both markers and the payload.
   Bash then reported a bus error and the mount returned ENOTCONN.
   The allocator fault's cause is unresolved. The harness stops on
   command failure and treats unexpected user faults as failures.
-* The console reported ENOSYS for prctl (157), fadvise64 (221),
-  sync_file_range (277), copy_file_range (326), rseq (334) and
-  clone3 (435).
+* The console reported ENOSYS for prctl (157) and rseq (334).
   The tested commands continued. /dev/urandom was absent. Bash
   reported ENOTTY when setting its terminal process group and ran
   without job control.

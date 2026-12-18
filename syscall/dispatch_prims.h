@@ -222,6 +222,21 @@ uint64_t sys_utimensat(uint64_t dirfd, bool has_path, bool has_times, uint64_t f
 uint64_t sys_truncate(uint64_t len);
 uint64_t sys_ftruncate(uint32_t fd, uint64_t len);
 uint64_t sys_fsync(uint32_t fd, bool datasync);
+uint64_t sys_fadvise64(uint32_t fd, uint64_t offset, uint64_t len, uint32_t advice);
+uint64_t sys_sync_file_range(uint32_t fd, uint64_t offset, uint64_t len, uint32_t flags);
+
+/* Pin both descriptions across offset copyin, I/O and copyout.
+ * Always call range_end, even if range_begin failed. */
+uint64_t range_begin(uint32_t in, uint32_t out, uint64_t *src, uint64_t *dst);
+void range_end(uint64_t src, uint64_t dst);
+void range_offset(uint64_t start, uint64_t done);
+uint64_t sys_copy_file_range(uint64_t src, bool has_in, uint64_t x, uint64_t dst,
+                             bool has_out, uint64_t y, uint64_t len, uint32_t flags);
+
+/* Check extension bytes, then decode the prefix in scratch. */
+uint64_t clone3_tail(uint64_t n);
+uint64_t clone3_args(uint64_t n, uint64_t *flags, uint64_t *stack, uint64_t *ptid,
+                     uint64_t *ctid, uint64_t *tls);
 uint64_t sys_umask(uint64_t mask);
 /* files/calls.c: pread64 and pwrite64, the range [p, p + n) checked
  * whole as read's and write's, at off, the position untouched. */
