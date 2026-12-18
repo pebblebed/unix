@@ -275,6 +275,7 @@
 #define AT_EACCESS          0x200
 #define AT_REMOVEDIR        0x200
 #define AT_SYMLINK_FOLLOW   0x400
+#define AT_NO_AUTOMOUNT     0x800
 #define AT_EMPTY_PATH       0x1000
 
 /* writev's bound: at most WRITEV_IOV_MAX iovecs of 16 bytes, read

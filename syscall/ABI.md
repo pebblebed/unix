@@ -198,7 +198,14 @@ bodies):
                        as Linux's), times (zero on the initramfs;
                        the tmpfs's from the wall clock, at tick
                        resolution T)
-    fstat          5
+    fstat          5   As stat for the open file. Both ends of a
+                       pipe report S_IFIFO 0600 and one inode.
+                       Sockets report S_IFSOCK 0777. Epoll and
+                       eventfd share an anonymous inode with mode
+                       0600 and no type bits. These files have
+                       device zero, synthetic inode numbers, one
+                       link, block size 4096, zero length, zero
+                       blocks and zero timestamps.
     lstat          6   as stat, but a symbolic link that is the
                        path's last component is answered itself
                        (mode 0120777, size the target's length), as
@@ -355,9 +362,16 @@ bodies):
                        O_PATH the link itself (fstat is the link's,
                        readlinkat(fd, "") its target)
     newfstatat   262   stat relative to a directory descriptor or
-                       AT_FDCWD; AT_EMPTY_PATH names the descriptor,
-                       but one with no vnode (a pipe) is ENOTDIR,
-                       where Linux stats the pipe
+                       AT_FDCWD. With AT_EMPTY_PATH, "" gives
+                       fstat of the descriptor, including O_PATH,
+                       or stat of the cwd for AT_FDCWD. A bad fd
+                       gives EBADF. Without the flag, "" gives
+                       ENOENT. A nonempty relative name still
+                       requires a directory (ENOTDIR). Also accepts
+                       AT_SYMLINK_NOFOLLOW and AT_NO_AUTOMOUNT
+                       (no effect here for the latter). Other bits
+                       give EINVAL. A bad output address gives
+                       EFAULT.
     readlinkat   267   a link's target, at most the size's bytes,
                        no NUL, and the count copied; EINVAL for a
                        path that is no link; a size of zero or less
@@ -385,9 +399,12 @@ bodies):
                        uses effective IDs (also root). With
                        AT_EMPTY_PATH, "" names dirfd's file
                        (including O_PATH) or the cwd for AT_FDCWD.
-                       A descriptor with no vnode (a pipe, a
-                       socket, an epoll) gives ENOTDIR there,
-                       where Linux checks its inode (PEB-1241).
+                       Both ends of a pipe, sockets, epoll and
+                       eventfd pass F_OK, R_OK and W_OK. Only
+                       sockets among these pass X_OK. As for
+                       newfstatat, "" without the flag gives
+                       ENOENT and a nonempty relative name on
+                       these files gives ENOTDIR.
                        Other flag or mode bits give EINVAL before
                        the pathname is read. A null pointer gives
                        EFAULT even with AT_EMPTY_PATH.

@@ -2077,6 +2077,10 @@ establishes is taken as an axiom by everything that runs after it.
     pipe_ioctl_op holds the ring lock to sample len for FIONREAD
     on either end and on FIFO opens. The held file pins the ring.
     At most PIPE_SIZE bytes fit, so the count fits a signed int.
+    Before publishing either end, pipe_create saves the read
+    file's serial in the pipe. pipe_serial checks the two operation
+    tables before reading this immutable word. A held end keeps the
+    pipe live. Other tables give zero without a private data read.
     pipe_create is the model's `allocBody`: a `struct pipe` from
     the slab, zeroed, its lock ADAPTIVE_INIT (class pipe) and its
     call mutex (class file; LOCKORDER: no thread holds it with an
@@ -5098,6 +5102,15 @@ establishes is taken as an axiom by everything that runs after it.
     hands the checked pointer on unchanged (syscall/INVARIANTS.md
     lists each such line: vfs_path_in, pack_str, clone_settid,
     copy_in_fpu, sys_futex's word, the kept clear_child_tid).
+    In files/calls.c, vn_stat_flags_ok accepts only AT_EMPTY_PATH,
+    AT_SYMLINK_NOFOLLOW and AT_NO_AUTOMOUNT. stream_stat fills one
+    zeroed kstat from the held file's operation table and serial or
+    its pipe's serial. Inode one is shared by epoll and eventfd.
+    Adding one to a serial assumes fewer than 2^64 - 1 opens per
+    boot. file_stat copies at most that kstat to thread scratch.
+    file_access reads the same modes for X_OK or calls vn_access
+    on the vnode pinned by the file. Neither changes a reference
+    count or follows a user pointer.
     files/calls.c's faccessat2_args_ok reads only its arguments.
     It returns one exactly when mode has only R_OK, W_OK or X_OK
     bits and flags only AT_SYMLINK_NOFOLLOW, AT_EACCESS or

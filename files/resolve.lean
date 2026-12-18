@@ -52,7 +52,7 @@ paths:
                 } else {
                     v = file_vnode_get(f);   -- get: its vnode, any type
                     if (v == NULL) {
-                        r = ERR(ENOTDIR);    -- no vnode (a pipe): owed
+                        r = ERR(ENOTDIR);    -- no vnode (a pipe)
                     } else {
                         r = 0;
                         *out = v;        -- handed out
@@ -99,10 +99,9 @@ directory, as vfs_lookup's walk of the empty path from no start does
 names that descriptor's own vnode whatever its type (start_dir
 refused a non-directory with ENOTDIR), so that branch gets the file
 and its vnode itself and start_dir is not called. A descriptor with no
-vnode (a pipe) stays ENOTDIR, where Linux names the pipe: resolve
-answers a vnode, and its callers stat a vnode, not a file (files/
-calls.c's stat_of has the arm, for fstat); that is owed to a caller
-that takes a file. An absolute path does not look at dirfd (Linux's
+vnode still gives ENOTDIR here. For stat and faccessat, vncall.lean
+takes the flagged empty path on a descriptor directly to its file.
+An absolute path does not look at dirfd (Linux's
 path_init starts at the root without it): the lookup from no start,
 whose walk restarts at the root at the leading '/' (EBADF or ENOTDIR
 for a bad dirfd before).

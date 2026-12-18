@@ -44,6 +44,7 @@ _Static_assert(PIPE_BUF == 4096, "pipe2.lean's PBUF");
 _Static_assert(PIPE_RECS == 16, "pipe2.lean's PRECS");
 
 struct pipe {
+    uint64_t ino;                   /* anonymous ends share the read file's serial */
     struct adaptive lock;           /* class pipe: the ring, the records, the counts */
     struct adaptive call;           /* class file: a read end's or a write end's file's whole
                                        call (files/vfs.c, file_read_begin), as the reference kernel's

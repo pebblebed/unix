@@ -6,7 +6,7 @@ import model.Seq
 
 The vnode calls' one shape, get, use, put (PLAN.md, F1b's g9 as the
 owner decided it on 2026-11-13; grain c5, by imitation of
-files/fdcall.lean, grain c1), and its three instances, emitted as
+files/fdcall.lean, grain c1), and its instances, emitted as
 files/vncall.c by vncall_gen.lean in place of files/calls.c's
 hand-written sys_stat, sys_faccessat and sys_readlinkat, and
 sys_statfs (u1e2):
@@ -25,7 +25,7 @@ sys_statfs (u1e2):
     return r;
 
     instance         check                    errno         get's a      use
-    sys_stat         (none)                                 atflags      vn_stat(v)
+    sys_stat         vn_stat_flags_ok(atflags) ERR(EINVAL)  atflags      vn_stat(v)
     sys_faccessat    vn_access_mode_ok(mode)  ERR(EINVAL)   atflags      vn_access(v, mode)
     sys_readlinkat   (none)                                 (below)      vn_readlink(v)
     sys_statfs       (none)                                 0            vn_statfs(v)
@@ -42,6 +42,12 @@ readlinkat does not, as Linux's do_readlinkat looks its path up with
 no LOOKUP_FOLLOW, and statfs follows (Linux's user_statfs looks up
 with LOOKUP_FOLLOW; the dispatcher passes AT_FDCWD as dirfd). The flag is the text of the get's call, pinned by
 `calls_eq`; the model's get answers anything whatever it is.
+
+For sys_stat and sys_faccessat, atS runs the check and takes a
+flagged empty path on a descriptor through fd_file, file_stat or
+file_access, and file_put. The vnode arm above covers every other
+path. at_tr proves the result, the choice of arm and the single use
+and matching put for either kind of reference.
 
 sys_readlinkat takes the empty path first, before resolve is asked
 (grain c15; Linux's do_readlinkat looks it up from dirfd, as if
@@ -86,7 +92,7 @@ with `*out` set; start_dir likewise), so `v != NULL` is the C's
 A call of this shape is one `Inst` (the C name, the check before the
 get if any, the get's call text, the use's call text), one `fnOf` of
 it in vncall_gen.lean's list, and its theorems are `shape_tr` at that
-`Inst`, one line (`stat_tr` below), and its calls spelled out in
+`Inst`, one line (`statfs_tr` below), and its calls spelled out in
 `calls_eq`, one conjunct. The check and the use are named by the
 text of their calls: their primitives go in vncall_prims.h with their
 contracts, and a use must touch no count (`shape_calls` lists what is
@@ -141,7 +147,7 @@ contract (vncall_prims.h); no proof reads it.
 
 What is assumed beyond the model: the primitives' contracts
 (vncall_prims.h; calls.c, trusted: `resolve`, `stat_of`, the mode
-tests, and readlinkat's resolve_path_empty and fd_file, whose
+tests, and the path tests and fd_file, whose
 contracts are resolve_prims.h's and fdcall_prims.h's); vnode_put,
 file_vnode_get and file_put are files/vnode.lean's (emitted). The arguments
 are uint64_t in C and naturals here; no arithmetic is done on them.
@@ -205,14 +211,6 @@ def shape (i : Inst) : Stmt :=
 
 /-! ## The instances -/
 
-def statI : Inst :=
-  { name := "sys_stat", pre := none, get := "v = vn_resolve(dirfd, atflags, &r)",
-    use := "r = vn_stat(v)" }
-def accessI : Inst :=
-  { name := "sys_faccessat",
-    pre := some { check := "ok = vn_access_mode_ok(mode)", arg := "mode",
-                  errName := "ERR(EINVAL)", errVal := 2 ^ 64 - 22 },
-    get := "v = vn_resolve(dirfd, atflags, &r)", use := "r = vn_access(v, mode)" }
 /-- readlinkat's get: its last component is not followed. -/
 def rlGetCall : String := "v = vn_resolve(dirfd, AT_SYMLINK_NOFOLLOW, &r)"
 def readlinkI : Inst :=
@@ -301,13 +299,6 @@ theorem shape_calls (i : Inst) :
 
 /-! ## The instances' theorems -/
 
-theorem stat_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
-    Tr B id (shape statI).size (fun g l => g = g0 ∧ l = l0) (shape statI) (Post statI g0 l0) :=
-  shape_tr statI g0 l0 h0
-theorem access_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
-    Tr B id (shape accessI).size (fun g l => g = g0 ∧ l = l0) (shape accessI)
-      (Post accessI g0 l0) :=
-  shape_tr accessI g0 l0 h0
 theorem statfs_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
     Tr B id (shape statfsI).size (fun g l => g = g0 ∧ l = l0) (shape statfsI)
       (Post statfsI g0 l0) :=
@@ -429,11 +420,99 @@ theorem readlink_tr (g0 : Store) (l0 : Loc) (h0 : RStart l0) :
     simp [hp, hc, hf, hv, hu, hgets, hputs, hused, hfg, hfp, has] <;> constructor <;>
       simp [rlR, rlV, gotFile, pathEmpty, fileOf, vnOf, hp, hc, hf, hv, hu, has])
 
-/-- The calls of the three, as the C has them. -/
+/-! ## stat and faccessat: an empty name can select the open file
+
+The check runs before either get. Only a flagged empty path on a
+descriptor bypasses resolve. The file use reads afuse at the file,
+just as the vnode use reads ause at the vnode. -/
+
+structure AtCall where
+  inst : Inst
+  check : String
+  arg : String
+  fileUse : String
+
+def statAt : AtCall :=
+  ⟨{ name := "sys_stat", pre := none, get := "v = vn_resolve(dirfd, atflags, &r)",
+     use := "r = vn_stat(v)" },
+   "ok = vn_stat_flags_ok(atflags)", "atflags", "r = file_stat(f)"⟩
+def accessAt : AtCall :=
+  ⟨{ name := "sys_faccessat", pre := none, get := "v = vn_resolve(dirfd, atflags, &r)",
+     use := "r = vn_access(v, mode)" },
+   "ok = vn_access_mode_ok(mode)", "mode", "r = file_access(f, mode)"⟩
+
+def atS (i : AtCall) : Stmt :=
+  .seq (.call i.check (checkBody i.arg))
+    (.ite (.eq (v "ok") (.lit 0)) (.assign "r" (.sym "ERR(EINVAL)" eINVAL))
+      (.seq (.call "e = resolve_path_empty()" (.load "e" (Ref.scalar "apempty")))
+        (.seq (.call "a = resolve_at_empty(atflags)" (.load "a" (Ref.at "aflag" (v "atflags"))))
+          (.ite (.and (.ne (v "e") (.lit 0))
+                  (.and (.ne (v "a") (.lit 0)) (.ne (v "dirfd") (.sym "AT_FDCWD" atFdcwd))))
+            (.seq (.call "f = fd_file(dirfd)" fileGetBody)
+              (.ite (.eq (v "f") NONE) (.assign "r" (.sym "ERR(EBADF)" eBADF))
+                (.seq (.call i.fileUse (.seq (one "used") (.load "r" (Ref.at "afuse" (v "f")))))
+                  (.call "file_put(f)" filePutBody))))
+            (coreB i.inst askedBody)))))
+
+abbrev direct (g : Store) (l : Loc) : Prop :=
+  pathEmpty g ∧ g "aflag" (l "atflags") ≠ 0 ∧ l "dirfd" ≠ atFdcwd
+
+def atResult (i : AtCall) (g : Store) (l : Loc) : Nat :=
+  if g "achk" (l i.arg) = 0 then eINVAL
+  else if direct g l then
+    if fileOf g l = 0 then eBADF else g "afuse" (fileOf g l)
+  else if g "avn" (l "dirfd") = 0 then g "aerr" (l "dirfd")
+  else g "ause" (g "avn" (l "dirfd"))
+
+structure AtPost (i : AtCall) (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop where
+  mem : g = g0
+  result : l "r" = atResult i g0 l0
+  asked : l "asked" = if g0 "achk" (l0 i.arg) ≠ 0 ∧ ¬direct g0 l0 then 1 else 0
+  fgets : l "fgets" = if g0 "achk" (l0 i.arg) ≠ 0 ∧ direct g0 l0 ∧ fileOf g0 l0 ≠ 0 then 1 else 0
+  fputs : l "fputs" = l "fgets"
+  putf : l "fgets" ≠ 0 → l "putf" = fileOf g0 l0
+  gets : l "gets" = if l "asked" ≠ 0 ∧ g0 "avn" (l0 "dirfd") ≠ 0 then 1 else 0
+  puts : l "puts" = l "gets"
+  putv : l "gets" ≠ 0 → l "putv" = g0 "avn" (l0 "dirfd")
+  used : l "used" = l "gets" + l "fgets"
+
+theorem at_tr (i : AtCall) (g0 : Store) (l0 : Loc) (h0 : RStart l0) :
+    Tr B id (atS i).size (fun g l => g = g0 ∧ l = l0) (atS i) (AtPost i g0 l0) :=
+  Tr.wp (fun g l ⟨hg, hl⟩ => by
+    subst hg hl
+    obtain ⟨⟨hgets, hputs, hused⟩, hfg, hfp, has⟩ := h0
+    simp only [atS, checkBody, coreB, askedBody, getBody, fileGetBody, filePutBody, useBody,
+      putBody, one, wp, v, NONE, Ref.at, Ref.scalar, Ref.eval, Expr.eval, Cond.eval, inB, B,
+      upd_apply, String.reduceEq, ite_true, ite_false, true_and]
+    by_cases hk : g "achk" (l i.arg) = 0
+    · simp [hk] <;> constructor <;> simp [atResult, hk, hgets, hputs, hused, hfg, hfp, has]
+    by_cases hd : g "apempty" 0 ≠ 0 ∧ g "aflag" (l "atflags") ≠ 0 ∧ l "dirfd" ≠ atFdcwd
+    · by_cases hf : g "afile" (l "dirfd") = 0 <;>
+      simp [hk, hd, hf] <;> constructor <;>
+        simp [atResult, direct, pathEmpty, fileOf, hk, hd, hf, hgets, hputs, hused, hfg, hfp, has]
+    by_cases hv : g "avn" (l "dirfd") = 0 <;>
+      simp [hk, hd, hv] <;> intro _ <;> constructor <;>
+        simp [atResult, direct, pathEmpty, hk, hd, hv, hgets, hputs, hused, hfg, hfp, has])
+
+theorem stat_tr (g0 : Store) (l0 : Loc) (h0 : RStart l0) :
+    Tr B id (atS statAt).size (fun g l => g = g0 ∧ l = l0) (atS statAt) (AtPost statAt g0 l0) :=
+  at_tr statAt g0 l0 h0
+theorem access_tr (g0 : Store) (l0 : Loc) (h0 : RStart l0) :
+    Tr B id (atS accessAt).size (fun g l => g = g0 ∧ l = l0) (atS accessAt) (AtPost accessAt g0 l0) :=
+  at_tr accessAt g0 l0 h0
+
+/-- info: 'Files.VnCall.at_tr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms at_tr
+
+/-- The calls of the four, as the C has them. -/
 theorem calls_eq :
-    callTexts (shape statI) = ["v = vn_resolve(dirfd, atflags, &r)", "r = vn_stat(v)",
+    callTexts (atS statAt) = ["ok = vn_stat_flags_ok(atflags)", "e = resolve_path_empty()",
+      "a = resolve_at_empty(atflags)", "f = fd_file(dirfd)", "r = file_stat(f)", "file_put(f)",
+      "v = vn_resolve(dirfd, atflags, &r)", "r = vn_stat(v)",
       "vnode_put(v)"] ∧
-    callTexts (shape accessI) = ["ok = vn_access_mode_ok(mode)",
+    callTexts (atS accessAt) = ["ok = vn_access_mode_ok(mode)", "e = resolve_path_empty()",
+      "a = resolve_at_empty(atflags)", "f = fd_file(dirfd)", "r = file_access(f, mode)", "file_put(f)",
       "v = vn_resolve(dirfd, atflags, &r)", "r = vn_access(v, mode)", "vnode_put(v)"] ∧
     callTexts readlinkS = ["e = resolve_path_empty()", "f = fd_file(dirfd)",
       "v = file_vnode_get(f)", "r = vn_readlink(v)", "vnode_put(v)", "file_put(f)",

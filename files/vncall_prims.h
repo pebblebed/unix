@@ -13,6 +13,11 @@
  *   of the shape that takes a count; every reference it takes on the
  *   way (start_dir's file and directory, the walk's) it drops or
  *   hands back.
+ * vn_stat_flags_ok(flags) accepts AT_SYMLINK_NOFOLLOW,
+ *   AT_NO_AUTOMOUNT and AT_EMPTY_PATH only.
+ * file_access(f, mode) reads the held file. With a vnode it calls
+ *   vn_access. Otherwise only X_OK needs a permission bit, from
+ *   the same attributes as fdcall_prims.h's file_stat.
  * vn_access_mode_ok(mode): mode has no bit but R_OK, W_OK and X_OK.
  *   Reads its argument only.
  * vn_stat(v): calls.c's stat_of of v, the kstat into the thread's
@@ -46,6 +51,10 @@
 #include <stdint.h>
 
 struct vnode;
+struct file;
+
+bool vn_stat_flags_ok(uint64_t flags);
+uint64_t file_access(struct file *f, uint64_t mode);
 
 struct vnode *vn_resolve(uint64_t dirfd, uint64_t atflags, uint64_t *err);
 bool vn_access_mode_ok(uint64_t mode);

@@ -34,7 +34,7 @@
  *   only when file_has_lseek(f), under the position lock when f is
  *   positioned; moves f's position and touches no count.
  * file_stat(f): calls.c's stat_of(f, f->v), the attributes of f's
- *   vnode (a pipe's made up when f has none) into the thread's scratch
+ *   vnode (synthetic when f has none) into the thread's scratch
  *   area, 0 or the getattr's error; touches no count.
  * file_statfs(f): calls.c's statfs_of(f, f->v), the struct statfs
  *   of f's vnode's filesystem (pipefs's or anon_inodefs' when f has

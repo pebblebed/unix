@@ -41,6 +41,7 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
 #include <sys/utsname.h>
@@ -1294,6 +1295,14 @@ static void others(void)
 static void socket_nonblock(int type)
 {
     int fd = socket(AF_INET, type, 0);
+    struct stat a = {0}, b = {0};
+    long r = SC(SYS_newfstatat, fd, "", &a, AT_EMPTY_PATH);
+    printf("t: empty %s stat %ld mode %o same %d access",
+           type == SOCK_STREAM ? "tcp" : "udp", r, a.st_mode,
+           !r && !SC(SYS_fstat, fd, &b) && !memcmp(&a, &b, sizeof a));
+    for (int mode = 0; mode <= 8; mode++)
+        printf(" %ld", SC(SYS_faccessat2, fd, "", mode, AT_EMPTY_PATH));
+    printf("\n");
     static const int values[] = { 1, 0, -1, 42, 0 };
     for (int i = 0; i < 5; i++) {
         int r = ioctl(fd, FIONBIO, &values[i]);
@@ -1332,6 +1341,7 @@ int main(void)
     tcp_bursts();
     others();
     printf("t: done\n");
+    fflush(stdout);
     for (;;)
         pause();
 }

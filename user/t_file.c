@@ -175,6 +175,64 @@ static void access_at(const char *what, long dir, const char *path, long mode, l
            what, mode, flags, raw, re, libc, le);
 }
 
+/* Raw calls bypass musl's empty-name shortcut. Compare the complete
+ * records locally, including the kernel's own inode and timestamps. */
+static int at_stat(long fd, const char *path, struct stat *st, long flags)
+{
+    return syscall(SYS_newfstatat, fd, path, st, flags) < 0 ? errno : 0;
+}
+
+static int at_access(long fd, const char *path, int mode, int flags)
+{
+    return syscall(SYS_faccessat2, fd, path, mode, flags) < 0 ? errno : 0;
+}
+
+static void empty_fd(const char *name, long fd)
+{
+    const int e = AT_EMPTY_PATH;
+    struct stat a = {0}, b = {0};
+    int r = fd == AT_FDCWD ? stat(".", &a) : syscall(SYS_fstat, fd, &a);
+    int err = at_stat(fd, "", &b, e);
+    printf("t: empty %s stat %d same %d access", name, err,
+           !err && !r && !memcmp(&a, &b, sizeof a));
+    for (int mode = 0; mode <= 8; mode++)
+        printf(" %d", at_access(fd, "", mode, e));
+    printf("\n");
+    printf("t: empty %s missing %d/%d relative %d/%d flagged %d/%d\n", name,
+           at_stat(fd, "", &b, 0), at_access(fd, "", F_OK, 0),
+           at_stat(fd, ".", &b, 0), at_access(fd, ".", F_OK, 0),
+           at_stat(fd, ".", &a, e), at_access(fd, ".", F_OK, e));
+    printf("t: empty %s flags %d/%d unknown %d/%d fault %d\n", name,
+           at_stat(fd, "", &a, e | AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT),
+           at_access(fd, "", F_OK, e | AT_SYMLINK_NOFOLLOW | AT_EACCESS),
+           at_stat(fd, "", &b, e | 1), at_access(fd, "", F_OK, e | 1),
+           at_stat(fd, "", (void *)1, e));
+}
+
+static void empty_files(void)
+{
+    int p[2];
+    if (pipe(p) < 0)
+        return;
+    int fds[] = { p[0], p[1], socket(AF_UNIX, SOCK_STREAM, 0),
+                  socket(AF_UNIX, SOCK_DGRAM, 0), epoll_create1(0), eventfd(0, 0) };
+    const char *names[] = { "reader", "writer", "stream", "dgram", "epoll", "eventfd" };
+    struct stat st[6] = {0};
+    for (int i = 0; i < 6; i++) {
+        empty_fd(names[i], fds[i]);
+        if (!at_stat(fds[i], "", &st[i], AT_EMPTY_PATH))
+            printf("t: empty %s mode %o links %lu size %ld block %ld blocks %ld inode %d\n",
+                   names[i], st[i].st_mode, st[i].st_nlink, st[i].st_size,
+                   st[i].st_blksize, st[i].st_blocks, st[i].st_ino != 0);
+        close(fds[i]);
+    }
+    printf("t: same inode pipe %d sockets %d anon %d\n", st[0].st_ino == st[1].st_ino,
+           st[2].st_ino == st[3].st_ino, st[4].st_ino == st[5].st_ino);
+    empty_fd("closed", p[0]);
+    empty_fd("invalid", -1);
+    empty_fd("cwd", AT_FDCWD);
+}
+
 static void access_paths(void)
 {
     int dir = open("/etc", O_RDONLY | O_DIRECTORY);
@@ -208,6 +266,11 @@ static void access_paths(void)
     access_at("nonempty", dir, "motd", R_OK, empty);
     access_at("relative to file", file, "motd", F_OK, empty);
     access_at("upper bits", dir, "motd", 1L << 32, 1L << 32);
+    empty_fd("O_PATH file", path);
+    empty_fd("O_PATH link", link);
+    int pd = open("/etc", O_PATH | O_DIRECTORY);
+    empty_fd("O_PATH dir", pd);
+    close(pd);
     close(link);
     close(path);
     close(file);
@@ -970,6 +1033,7 @@ int main(int argc, char **argv)
     /* Paths on a read-only root (PLAN.md, grain c12). Remount
      * Linux's initramfs read-only to match this kernel's root. */
     mount("none", "/", NULL, MS_REMOUNT | MS_RDONLY, NULL);
+    empty_files();
     access_paths();
     errno = 0;
     printf("t: ro: access X_OK of a directory with no execute bit %d errno %d\n", access("/root/nox", X_OK),
@@ -1012,6 +1076,5 @@ int main(int argc, char **argv)
 
     printf("t: done\n");
     fflush(stdout);
-    for (;;)
-        sleep(1);
+    pause();
 }
