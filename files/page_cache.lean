@@ -39,6 +39,24 @@ theorem correct (l : Loc) (id : Nat) :
 
 end Decision.cache_detach
 
+namespace Decision.cache_publish
+open Model Model.Seq
+
+def body : Stmt :=
+  .ite (.and (.eq (.var "saved") (.var "epoch")) (.eq (.var "busy") (.lit 0)))
+    (.assign "r" (.lit 1)) (.assign "r" (.lit 0))
+
+def prog : List Instr := compile body 0
+
+theorem correct (l : Loc) (id : Nat) :
+    Tr (fun _ _ => none) id body.size (fun _ x => x = l) body
+      (fun _ x => x "r" = if l "saved" = l "epoch" ∧ l "busy" = 0 then 1 else 0) :=
+  Tr.wp (fun _ _ h => by
+    subst h
+    simp [body, wp, Cond.eval, Expr.eval] <;> grind)
+
+end Decision.cache_publish
+
 namespace Files.Cache
 
 theorem unique_slot (a b : Nat) (hi : a / 512 = b / 512)

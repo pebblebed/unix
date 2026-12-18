@@ -27,7 +27,7 @@ INIT offers it; the offsets are that header's):
 * `fuse_reply_attr`: GETATTR's struct fuse_attr_out, 104 bytes, the
   attributes from byte 16.
 * `fuse_reply_open`: OPEN's and OPENDIR's struct fuse_open_out, 16
-  bytes: the file handle.
+  bytes: the file handle and open flags.
 * `fuse_reply_init`: INIT's struct fuse_init_out, 64 bytes: major 7
   and a minor of 23 or more (the first whose structure is the 64
   bytes), max_write.
@@ -137,7 +137,10 @@ def attrOutS : Stmt := shape "FUSE_ATTR_OUT_SIZE" 104 (attrS 16)
 
 def fh : Fld := ⟨"fh", 0, 8⟩
 
-def openS : Stmt := shape "FUSE_OPEN_OUT_SIZE" 16 [ld 0 fh, st fh]
+def openFlags : Fld := ⟨"open_flags", 8, 4⟩
+
+def openS : Stmt := shape "FUSE_OPEN_OUT_SIZE" 16
+  [ld 0 fh, st fh, ld 0 openFlags, st openFlags]
 
 def initFlds : List Fld := [⟨"major", 0, 4⟩, ⟨"minor", 4, 4⟩, ⟨"max_write", 20, 4⟩]
 

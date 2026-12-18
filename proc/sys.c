@@ -1004,7 +1004,8 @@ static uint64_t fault_attempt(struct mm *m, uintptr_t page, uint64_t kind)
             adaptive_acquire(c->lock);
             if (rmap_current(epoch, c->epoch, c->invalidating) && off < vn->size) {
                 info.valid = vn->size - off;
-                err = vn->ops->page_get(vn, off, shared, &f);
+                err = vn->ops->page_fetch ? vn->ops->page_fetch(snap.handle, off, &f) :
+                                            vn->ops->page_get(vn, off, shared, &f);
                 cached = f != NULL;
             }
             adaptive_release(c->lock);
@@ -1133,7 +1134,8 @@ uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, ui
             r = ERR(EACCES);
             goto out;
         }
-        if (((flags & MAP_SHARED) && (!f->v || !f->v->ops->page_get)) || (f->flags & FILE_STREAM) || !f->v || !S_ISREG(f->v->mode) || !f->v->ops->page_read) {
+        if ((f->flags & FILE_STREAM) || !f->v || !S_ISREG(f->v->mode) || !f->v->ops->page_read ||
+            ((flags & MAP_SHARED) && !f->v->ops->page_get && !f->v->ops->page_map)) {
             r = ERR(ENODEV);
             goto out;
         }
@@ -1141,6 +1143,12 @@ uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, ui
     if ((prot & PROT_WRITE) && (prot & PROT_EXEC)) {
         r = ERR(EPERM);
         goto out;
+    }
+    if (f && f->v->ops->page_map) {
+        r = f->v->ops->page_map(f, flags & MAP_SHARED, prot & PROT_WRITE);
+        if (r)
+            goto out;
+        r = ERR(EINVAL);
     }
     struct mm *m = mm_lock();
     if (!m) {
@@ -1160,7 +1168,7 @@ uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, ui
     struct vma v = {
         .va = addr, .end = addr + size, .prot = prot ? prot | PROT_READ : 0,
         .flags = (flags & (MAP_PRIVATE | MAP_SHARED | MAP_ANONYMOUS | MAP_NORESERVE)) |
-                 (f && (flags & MAP_SHARED) && !file_writable(f) ? 0 : VMA_MAYWRITE),
+                 (f && (flags & MAP_SHARED) && (!file_writable(f) || !f->v->ops->page_dirty) ? 0 : VMA_MAYWRITE),
         .vn = f ? f->v : NULL, .handle = f && (file_writable(f) || f->v->ops->page_handle) ? f : NULL,
         .file_off = f ? off : 0, .file_end = f ? UINT64_MAX : 0
     };

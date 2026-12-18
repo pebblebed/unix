@@ -215,6 +215,7 @@ struct page_cache {
 };
 
 void cache_init(struct vnode *, struct page_cache *, struct adaptive *);
+uint64_t cache_publish(uint64_t, uint64_t, uint64_t);
 uint64_t cache_action(uint64_t, uint64_t);
 uint64_t cache_detach(uint64_t, uint64_t);
 void cache_wait(struct page_cache *, uint64_t);
@@ -230,6 +231,10 @@ struct vnode_ops {
     /* Returns one reference. A NULL result without error is a
      * private hole. The caller holds cache->lock. */
     uint64_t (*page_get)(struct vnode *, uint64_t, bool, struct frame **);
+    /* Like page_get, but may drop and retake the lock for IPC.
+     * The pager retains the file and rechecks the epoch. */
+    uint64_t (*page_fetch)(struct file *, uint64_t, struct frame **);
+    uint64_t (*page_map)(struct file *, bool shared, bool write);
     void (*page_dirty)(struct vnode *);
     void (*prepare_growth)(struct vnode *, struct adaptive *);
     bool page_handle; /* retain this open description for page_read */

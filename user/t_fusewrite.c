@@ -1,6 +1,6 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Regular files served by a child on a fresh mount each
- * round. DIRECT_IO keeps Linux's page cache out of the comparison.
+ * round. Only CACHE and PRESSURE use buffered file handles.
  * The daemon reports protocol checks and ENOSYS suppression at exit. */
 #include <errno.h>
 #include <fcntl.h>
@@ -37,10 +37,10 @@ struct init_out {
     uint16_t max_pages, map_alignment;
     uint32_t flags2, unused[7];
 };
-enum { LOOKUP = 1, FORGET = 2, GETATTR = 3, OPEN = 14, READ = 15, WRITE = 16, RELEASE = 18,
+enum { LOOKUP = 1, FORGET = 2, GETATTR = 3, SETATTR = 4, OPEN = 14, READ = 15, WRITE = 16, RELEASE = 18,
        FSYNC = 20, FLUSH = 25, INIT = 26, OPENDIR = 27, RELEASEDIR = 29, FSYNCDIR = 30, DESTROY = 38 };
-enum { NORMAL, RDONLY, SHORT, LONG, MORE, PART, ZERO, SCALE, LARGE, CLAMP, PARTIAL, UNEVEN, WIDE };
-enum { LIVE = 128, TOTAL = 1040, PAYLOAD = 32768, BIG = 65536, PREFIX = 8192 + 37 };
+enum { NORMAL, RDONLY, SHORT, LONG, MORE, PART, ZERO, SCALE, LARGE, CLAMP, PARTIAL, UNEVEN, WIDE, CACHE, PRESSURE };
+enum { SPAN = 512 * 4096, LIVE = 128, TOTAL = 1040, PAYLOAD = 32768, BIG = 65536, PREFIX = 8192 + 37 };
 #define PATH "/mnt/a/f"
 #define HANDLE UINT64_C(0x123456789)
 static int dev, bad, ours;
@@ -51,7 +51,7 @@ static _Alignas(4096) unsigned char src64[BIG];
 
 static long put(uint64_t unique, int error, const void *body, size_t n)
 {
-    static char out[sizeof(struct out_header) + PAYLOAD];
+    static char out[sizeof(struct out_header) + 131072];
     struct out_header h = { .len = (uint32_t)(sizeof h + n), .error = error, .unique = unique };
     memcpy(out, &h, sizeof h);
     if (n != 0)
@@ -81,6 +81,9 @@ static int reply_limit(void)
 
 static void serve(void)
 {
+    int opens = 0, reads = 0;
+    if (bad == CACHE) size = 4096;
+    if (bad == PRESSURE) size = SPAN;
     int forgotten = 0, writes = 0;
     unsigned limit = bad == SCALE ? 8192 : bad >= LARGE ? PAYLOAD : 127;
     if (bad == CLAMP) limit = 4096;
@@ -112,6 +115,8 @@ static void serve(void)
             if (bad == UNEVEN && (step != 1 || (ours && writes != 14))) wrong = 1;
             if (bad == WIDE && (step != 1 || writes != (ours ? 2 : 1))) wrong = 1;
             if (bad == PARTIAL && (writes != 2 || progress != PAYLOAD + 19)) wrong = 1;
+            if (bad == PRESSURE && ours && reads <= SPAN / 4096) wrong = 1;
+            if (bad == CACHE && (!writes || opens != 4)) wrong = 1;
             _exit(wrong ? 3 : 0);
         }
         struct in_header *h = (void *)in;
@@ -143,11 +148,35 @@ static void serve(void)
         case OPEN:
         case OPENDIR: {
             struct open_out o = { .fh = HANDLE + h->nodeid, .open_flags = h->opcode == OPEN };
+            if (bad == PRESSURE) o.open_flags = 0;
+            if (bad == CACHE) {
+                data[0] = 'A' + opens++;
+                o.open_flags = opens == 3 ? 2 : opens == 4 ? 1 : 0;
+                /* One initial miss, one default reopen, no KEEP miss. */
+                if (reads != (opens < 3 ? opens - 1 : 2)) wrong = 1;
+            }
             put(u, 0, &o, sizeof o);
+            break;
+        }
+        case SETATTR: {
+            size = ((uint64_t *)arg)[2];
+            struct attr_out a = { .attr = attrs(h->nodeid) };
+            put(u, 0, &a, sizeof a);
             break;
         }
         case READ: {
             struct read_in *r = arg;
+            reads++;
+            if (bad == PRESSURE) {
+                static char bytes[131072];
+                if (r->size > sizeof bytes) _exit(6);
+                memset(bytes, 'q', r->size);
+                put(u, 0, bytes, r->size);
+                break;
+            }
+            if (bad == CACHE && reads <= 6 &&
+                r->size != (reads == 3 || reads == 4 ? 1u : 4096u))
+                wrong = 1;
             if (bad == SCALE && h->nodeid > 2) {
                 unsigned char byte = h->nodeid;
                 if (r->fh != HANDLE + h->nodeid || r->offset != 0) wrong = 1;
@@ -163,7 +192,10 @@ static void serve(void)
             /* read_in and write_in have the same layout. */
             struct read_in *w = arg;
             uint32_t k = w->size;
-            if (bad >= LARGE) {
+            /* Two direct reads, buffered refetch and direct mmap.
+             * Neither process needs a new READ for the next map. */
+            if (bad == CACHE && ++writes == 1 && reads != 6) wrong = 1;
+            if (bad >= LARGE && bad != CACHE) {
                 unsigned want = step == 4 ? PREFIX : BIG;
                 writes++;
                 if (h->len != n || len != sizeof *w + k || w->fh != HANDLE + 2 ||
@@ -189,7 +221,7 @@ static void serve(void)
             }
             /* Linux can exceed a sub-page max_write. Here even the
              * smaller negotiated limit must hold for each request. */
-            if (len != sizeof *w + k || w->fh != HANDLE + 2 || k > (bad == SCALE ? 8192u : ours ? 127u : 4096u) ||
+            if (len != sizeof *w + k || w->fh != HANDLE + 2 || k > (bad == CACHE ? PAYLOAD : bad == SCALE ? 8192u : ours ? 127u : 4096u) ||
                 w->offset > sizeof data || k > sizeof data - w->offset) {
                 wrong = 1;
                 put(u, -EIO, NULL, 0);
@@ -197,7 +229,7 @@ static void serve(void)
             }
             if (bad == PART && k > 2) k = 2;
             if (bad == ZERO) k = 0;
-            if (bad == NORMAL || bad == PART || bad == SCALE) {
+            if (bad == NORMAL || bad == PART || bad == SCALE || bad == CACHE) {
                 memcpy(data + w->offset, w + 1, k);
                 if (size < w->offset + k) size = w->offset + k;
             }
@@ -309,6 +341,113 @@ static int large(int mode)
 
 static long result(long r) { return r < 0 ? -errno : r; }
 
+/* The parent already has SPAN resident. In the child, fault an
+ * independent private alias while both mappings are live. Allow
+ * room for page tables, far less than 512 private frame copies. */
+static int alias(int fd, int census)
+{
+    volatile char *p = mmap(NULL, SPAN, PROT_READ | PROT_EXEC, MAP_PRIVATE, fd, 0);
+    if (p == MAP_FAILED) return 0;
+    unsigned long before[FRAME_WORDS], after[FRAME_WORDS];
+    for (int attempt = 0; attempt < FRAME_TRIES; attempt++) {
+        if (ours && frame_words_quiet(census, before)) return 0;
+        for (size_t i = 0; i < SPAN; i += 4096)
+            if (p[i] != 'q') return 0;
+        if (!ours) return 1;
+        if (frame_words_quiet(census, after)) return 0;
+        if (!units_born(before, after))
+            return frames_loose(before) - frames_loose(after) < 16;
+        if (madvise((void *)p, SPAN, MADV_DONTNEED)) return 0;
+        usleep(500000);
+    }
+    return 0;
+}
+
+/* Populate more clean FUSE pages than the pressure stretch needs.
+ * The daemon checks for refaults after the anonymous mapping goes. */
+static int pressure(void)
+{
+    if (start(PRESSURE)) return 0;
+    int fd = open(PATH, O_RDONLY);
+    int census = open("/dev/null", O_RDONLY);
+    unsigned long w[FRAME_WORDS];
+    volatile char *p = mmap(NULL, SPAN, PROT_READ, MAP_SHARED, fd, 0);
+    size_t limit = 128UL << 20;
+    volatile char *m = mmap(NULL, limit, PROT_READ | PROT_WRITE,
+                            MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    int ok = p != MAP_FAILED && m != MAP_FAILED;
+    if (ok) {
+        for (size_t i = 0; i < SPAN; i += 4096)
+            ok &= p[i] == 'q';
+        pid_t pid = fork();
+        if (!pid) _exit(!alias(fd, census));
+        int status;
+        ok &= pid > 0 && waitpid(pid, &status, 0) == pid && !status;
+        if (ours) usleep(500000);
+        size_t pages = 8192;
+        if (ours) {
+            if (frame_words_quiet(census, w)) ok = 0;
+            else pages = w[0] + 64;
+        }
+        if (pages > limit / 4096) ok = 0;
+        if (ok)
+            for (size_t i = 0; i < pages; i++)
+                m[i * 4096] = 1;
+        munmap((void *)m, limit);
+        for (size_t i = 0; i < SPAN; i += 4096)
+            ok &= p[i] == 'q';
+        munmap((void *)p, SPAN);
+    }
+    close(fd);
+    close(census);
+    return !stop() && ok;
+}
+
+static int cache_round(int report)
+{
+    if (start(CACHE)) return 0;
+    char b[8] = {0};
+    int fd = open(PATH, O_RDWR);
+    int ok = read(fd, b, 1) == 1 && !lseek(fd, 0, SEEK_SET) && read(fd, b + 1, 1) == 1;
+    close(fd);
+    fd = open(PATH, O_RDWR);
+    ok &= read(fd, b + 2, 1) == 1;
+    close(fd);
+    fd = open(PATH, O_RDWR);
+    ok &= read(fd, b + 3, 1) == 1;
+    int direct = open(PATH, O_RDONLY);
+    ok &= pread(direct, b + 4, 1, 0) == 1 && pread(direct, b + 5, 1, 0) == 1;
+    ok &= pread(fd, b + 6, 1, 0) == 1;
+    char *d = mmap(NULL, 4096, PROT_READ, MAP_PRIVATE, direct, 0);
+    long shared = result((long)mmap(NULL, 4096, PROT_READ, MAP_SHARED, direct, 0));
+    int private_byte = d == MAP_FAILED ? -1 : *d;
+    if (report) printf("t: cache %s private %d shared %ld\n", b, private_byte, shared);
+    ok &= !strcmp(b, "AABBDDD") && private_byte == 'D' && shared == -ENODEV;
+    if (shared > 0) munmap((void *)shared, 4096);
+    if (d != MAP_FAILED) munmap(d, 4096);
+    close(direct);
+    volatile char *p = mmap(NULL, 8192, PROT_READ | PROT_EXEC, MAP_PRIVATE, fd, 0);
+    if (p == MAP_FAILED) ok = 0;
+    else {
+        int status;
+        pid_t pid = fork();
+        if (!pid) _exit(p[0] != b[6]);
+        ok &= waitpid(pid, &status, 0) == pid && !status && p[0] == b[6];
+        ok &= pwrite(fd, "x", 1, 0) == 1 && p[0] == 'x' && pread(fd, b, 1, 0) == 1 && *b == 'x';
+        ok &= pwrite(fd, src64, 8192, 0) == 8192 && !memcmp((void *)p, src64, 8192);
+        ok &= pread(fd, b, 8, 4093) == 8 && !memcmp(b, src64 + 4093, 8);
+        ok &= !ftruncate(fd, 3) && !p[3] && p[2] == (char)src64[2] && pread(fd, b, 8, 0) == 3;
+        pid = fork();
+        if (!pid) _exit(p[4096]);
+        ok &= waitpid(pid, &status, 0) == pid && WIFSIGNALED(status) && WTERMSIG(status) == SIGBUS;
+        munmap((void *)p, 8192);
+    }
+    close(fd);
+    int daemon = stop();
+    if (report) printf("t: cache coherence %d daemon %d\n", ok, daemon);
+    return ok && !daemon;
+}
+
 static void exercise(void)
 {
     static char src[8192], dst[8192];
@@ -416,6 +555,7 @@ int main(void)
     setvbuf(stdout, NULL, _IOLBF, 0);
     for (size_t i = 0; i < BIG; i++)
         src64[i] = (unsigned char)(i * 13 + i / 251);
+    cache_round(1);
     printf("t: 64K two writes, readv room, offsets and faults %d\n", large(LARGE));
     printf("t: 64K sixteen 4K writes %d\n", large(CLAMP));
     printf("t: short second write %d\n", large(PARTIAL));
@@ -454,7 +594,7 @@ int main(void)
         for (int i = 0; i < FRAME_TRIES; i++) {
             usleep(500000);
             if (frame_words_quiet(fd, before)) break;
-            if (!scale(!i) || !large(LARGE) || !large(PARTIAL)) break;
+            if (!cache_round(0) || !scale(!i) || !large(LARGE) || !large(PARTIAL)) break;
             usleep(500000);
             if (frame_words_quiet(fd, after)) break;
             if (units_born(before, after)) continue;
@@ -466,6 +606,7 @@ int main(void)
         scale(1);
     }
     printf("t: frames preserved %d\n", preserved);
+    printf("t: FUSE shared frames and refault %d\n", pressure());
     printf("t: done\n");
     fflush(stdout);
     for (;;) pause();

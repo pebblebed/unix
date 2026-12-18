@@ -48,7 +48,9 @@ bool frame_reclaim(void)
         return false;
     bool freed = false;
     for (uint64_t used = 0; reclaim_scan(used); used++) {
-        enum reclaim_result r = initramfs_reclaim_one();
+        enum reclaim_result r = used % 2 ? initramfs_reclaim_one() : fuse_reclaim_one();
+        if (r == RECLAIM_EMPTY)
+            r = used % 2 ? fuse_reclaim_one() : initramfs_reclaim_one();
         if (r == RECLAIM_EMPTY)
             break;
         freed |= r == RECLAIM_FREED;

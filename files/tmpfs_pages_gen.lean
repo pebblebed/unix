@@ -81,6 +81,11 @@ def cache_actionFn : Fn :=
     paramNames := ["hit", "shared"], body := Decision.cache_action.body,
     retType := "uint64_t", retVal := some (.var "r") }
 
+def cache_publishFn : Fn :=
+  { name := "cache_publish", params := "uint64_t saved, uint64_t epoch, uint64_t busy",
+    paramNames := ["saved", "epoch", "busy"], body := Decision.cache_publish.body,
+    retType := "uint64_t", retVal := some (.var "r") }
+
 def cache_detachFn : Fn :=
   { name := "cache_detach", params := "uint64_t first, uint64_t index",
     paramNames := ["first", "index"], body := Decision.cache_detach.body,
@@ -120,4 +125,5 @@ end Files.TmpfsPages
 def main : IO Unit :=
   IO.print (Model.emit Files.TmpfsPages.ctx Files.TmpfsPages.header
     [Files.TmpfsPages.findFn, Files.TmpfsPages.makeFn, Files.TmpfsPages.detachFn, Files.TmpfsPages.treeFreeFn,
-     Files.TmpfsPages.zeroFn, Files.TmpfsPages.cutFn, Files.TmpfsPages.resizeFn, Files.TmpfsPages.cache_actionFn, Files.TmpfsPages.cache_detachFn])
+     Files.TmpfsPages.zeroFn, Files.TmpfsPages.cutFn, Files.TmpfsPages.resizeFn, Files.TmpfsPages.cache_actionFn, Files.TmpfsPages.cache_detachFn,
+     Files.TmpfsPages.cache_publishFn])

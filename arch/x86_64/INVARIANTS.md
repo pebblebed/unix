@@ -2770,10 +2770,10 @@ establishes is taken as an axiom by everything that runs after it.
     (static asserts where a
     structure has padding), calls fuse_request holding no lock, and
     hands the reply's buffer and the count fuse_request gave, and
-    nothing else, to fuse_reply.c's reader of that shape; a READ's
-    reply goes into the file layer's chunk with cap its length, a
-    READDIR's into the open file's FUSE_DIR_BUF bytes with that cap,
-    a READLINK's into PATH_MAX_KERNEL bytes with cap one fewer and a
+    nothing else, to fuse_reply.c's reader of that shape. READ
+    fills a direct chunk or one unpublished frame capped at its
+    capacity. READDIR uses the open file's FUSE_DIR_BUF bytes.
+    READLINK uses PATH_MAX_KERNEL bytes with cap one fewer and a
     NUL stored after the count. MKNOD, MKDIR, LINK and SYMLINK use
     the entry reader and check the type. MKNOD takes a regular
     file, socket or FIFO type and at most 12 permission bits.
@@ -2883,6 +2883,20 @@ establishes is taken as an axiom by everything that runs after it.
     that word; every removal or conversion advances it and wakes.
     A flock entry pins its vnode until its removal; the pin is put
     outside mount_lock.
+  FUSE paging (PEB-1259). files/fuse_vnops.c and fuse_fs.h own
+    one slot per resident offset and the epoch and size of each
+    regular node. Trusted to drop locks for IPC, pass the actual
+    saved and current epochs to cache_publish, pad the final frame
+    and discard stale or duplicate fills. proc/sys.c retains the
+    file and forbids writable shared aliases. Each invalidation
+    scans 32 buckets plus at most one slot per resident frame,
+    with at most one matching reverse walk per slot and a separate
+    walk for shrink. frame_table.c alternates queue preference.
+    FUSE FIFO operations under frame_lock take constant time.
+    A scanner visits at most 32 heads, pins a frame and rechecks
+    identity and counts under page_lock. Last release transfers
+    storage to any active scanner before dropping the parent.
+
   Clean archive eviction (PEB-1208). hal/user.c and proc/sys.c forward
     allocation failures in thread context. memory_management/page_alloc/
     frame_table.c runs one unlocked batch before retry.
