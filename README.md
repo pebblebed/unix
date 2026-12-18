@@ -2642,6 +2642,9 @@ Map of the source tree:
                          userland run on this kernel (PEB-1218):
                          how to repeat the runs, what passed, the
                          gaps by impact
+                         debian-bringup.md: boot Bookworm on ext4,
+                         install a package and verify persistence
+                         after reboot (PEB-1258)
                          fuse2fs-debian-survey.md: measured ext4 and
                          Bookworm bring-up on Punix and Linux 6.12
                          (PEB-1253)
@@ -2745,6 +2748,10 @@ Map of the source tree:
                          alpine-bringup.md); not in the gate
       alpine/shell.sh    launches Alpine login ash on the serial
                          console (see doc/alpine-bringup.md)
+      debian/run.sh      boots Debian twice on the same virtio disk
+                         and checks ext4 after each shutdown
+      debian/shell.sh    Debian bash on ext4, optionally with netd
+                         (see doc/debian-bringup.md)
       reclaim/run.py     the eviction scanner on the host, across a
                          held fault pin (run by files' make check)
    tools/                toolchain, QEMU runners; mkinitrd.py writes
