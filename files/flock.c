@@ -188,7 +188,7 @@ static uint64_t whole(struct file *f, int type, bool nb)
     return r;
 }
 
-uint64_t sys_flock(uint64_t fd, uint64_t op)
+uint64_t sys_flock(uint32_t fd, uint64_t op)
 {
     struct file *f = fd_file(fd);
     if (!f)

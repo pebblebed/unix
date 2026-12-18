@@ -22,9 +22,9 @@
  * the descriptor and the whole checked range [p, p + n) and hand it
  * to the emitted copies (files/rw.c), whose proof keeps every chunk
  * inside it; the result is the count moved or an error. */
-uint64_t sys_read(uint64_t fd, uint64_t p, uint64_t n, bool vector);
-uint64_t sys_write(uint64_t fd, uint64_t p, uint64_t n);
-uint64_t sys_getdents64(uint64_t fd, uint64_t p, uint64_t n);
+uint64_t sys_read(uint32_t fd, uint64_t p, uint64_t n, bool vector);
+uint64_t sys_write(uint32_t fd, uint64_t p, uint64_t n);
+uint64_t sys_getdents64(uint32_t fd, uint64_t p, uint64_t n);
 /* writev on a record file (files/netdev_glue.c; dispatch.lean's
  * `gather`). sys_fd_record: 0 when fd names no FILE_RECORD file open
  * for writing; else the room of the stage it took for the call,
@@ -41,11 +41,11 @@ uint64_t sys_getdents64(uint64_t fd, uint64_t p, uint64_t n);
  * longer names a record file open for writing). record_done(): the
  * stage's frames given back, once on every path after a room was
  * answered (record_done_once). */
-uint64_t sys_fd_record(uint64_t fd);
+uint64_t sys_fd_record(uint32_t fd);
 uint64_t vfs_copy_in_chunk(uint64_t p, uint64_t n);
 void record_put(uint64_t off, uint64_t k);
 uint64_t record_too_long(void);
-uint64_t sys_write_record(uint64_t fd, uint64_t tot);
+uint64_t sys_write_record(uint32_t fd, uint64_t tot);
 void record_done(void);
 /* A path into the thread's path buffer (exec's copy; precondition
  * p + EXEC_STR_MAX <= USER_TOP): 0, EFAULT, or ENAMETOOLONG. */
@@ -66,7 +66,7 @@ uint64_t sys_readlinkat(uint64_t dirfd);
 /* statfs of the path buffer's vnode, and fstatfs of a descriptor's
  * file: the struct statfs into the scratch area (STATFS_LEN). */
 uint64_t sys_statfs(uint64_t dirfd);
-uint64_t sys_fstatfs(uint64_t fd);
+uint64_t sys_fstatfs(uint32_t fd);
 /* mount and umount2 (files/mountcall.c). mount_type_in: mount's type
  * into the thread's chunk buffer (precondition p + EXEC_STR_MAX <=
  * USER_TOP), 0 or EFAULT (a type with no NUL within EXEC_STR_MAX is
@@ -135,16 +135,16 @@ uint64_t sys_symlink(void);
  * into the scratch area's first four bytes. None dereferences a user
  * pointer but through those copies. */
 uint64_t sys_socketpair(uint64_t domain, uint64_t type, uint64_t protocol);
-uint64_t sys_shutdown(uint64_t fd, uint64_t how);
-uint64_t sys_send_begin(uint64_t fd, uint64_t flags, uint64_t addr, uint64_t alen);
-uint64_t sys_send_end(uint64_t fd, uint64_t n, uint64_t ret);
-uint64_t sys_recv_begin(uint64_t fd, uint64_t flags);
+uint64_t sys_shutdown(uint32_t fd, uint64_t how);
+uint64_t sys_send_begin(uint32_t fd, uint64_t flags, uint64_t addr, uint64_t alen);
+uint64_t sys_send_end(uint32_t fd, uint64_t n, uint64_t ret);
+uint64_t sys_recv_begin(uint32_t fd, uint64_t flags);
 uint64_t sys_recv_end(uint64_t ret);
-uint64_t sys_sendmsg_begin(uint64_t fd, uint64_t flags);
-uint64_t sys_sendmsg_ctl(uint64_t fd);
-uint64_t sys_sendmsg_end(uint64_t fd, uint64_t ret);
-uint64_t sys_recvmsg_begin(uint64_t fd, uint64_t flags);
-uint64_t sys_recvmsg_ctl(uint64_t fd);
+uint64_t sys_sendmsg_begin(uint32_t fd, uint64_t flags);
+uint64_t sys_sendmsg_ctl(uint32_t fd);
+uint64_t sys_sendmsg_end(uint32_t fd, uint64_t ret);
+uint64_t sys_recvmsg_begin(uint32_t fd, uint64_t flags);
+uint64_t sys_recvmsg_ctl(uint32_t fd);
 uint64_t sys_recvmsg_end(uint64_t ret);
 uint64_t sock_iov(void);
 uint64_t sock_iovlen(void);
@@ -152,10 +152,10 @@ uint64_t sock_ctl_ptr(void);
 uint64_t sock_ctl_len(void);
 uint64_t sock_ctl_in(uint64_t p, uint64_t k);
 uint64_t sock_ctl_out(uint64_t p, uint64_t k);
-uint64_t sys_getsockopt(uint64_t fd, uint64_t level, uint64_t opt);
+uint64_t sys_getsockopt(uint32_t fd, uint64_t level, uint64_t opt);
 uint64_t sys_getsockopt_len(void);
 void sys_getsockopt_put(void);
-uint64_t sys_setsockopt(uint64_t fd, uint64_t level, uint64_t opt, uint64_t has_val);
+uint64_t sys_setsockopt(uint32_t fd, uint64_t level, uint64_t opt, uint64_t has_val);
 /* Names (n2c; files/sockcall.c). sock_fd_check: 0, or EBADF or
  * ENOTSOCK, before an address is copied. sock_name_len: the bytes of
  * an address to copy in, at most SOCK_NAME_MAX, or EINVAL; the
@@ -175,10 +175,10 @@ uint64_t sys_setsockopt(uint64_t fd, uint64_t level, uint64_t opt, uint64_t has_
  * sock_devname_len: the bytes of SO_BINDTODEVICE's name to copy in,
  * at most IFNAMSIZ - 1, or EINVAL; sys_setsockopt_buf: setsockopt
  * with that many bytes in the scratch area. */
-uint64_t sock_fd_check(uint64_t fd);
+uint64_t sock_fd_check(uint32_t fd);
 uint64_t sock_name_len(uint64_t len);
-uint64_t sys_bind(uint64_t fd, uint64_t n);
-uint64_t sys_getname(uint64_t fd, uint64_t peer);
+uint64_t sys_bind(uint32_t fd, uint64_t n);
+uint64_t sys_getname(uint32_t fd, uint64_t peer);
 uint64_t sock_name_out(void);
 uint64_t sock_name_n(void);
 void sock_name_put(void);
@@ -187,7 +187,7 @@ uint64_t sock_msg_namelen(void);
 uint64_t sock_msg_name(void);
 uint64_t sock_msg_nameout(void);
 uint64_t sock_devname_len(uint64_t len);
-uint64_t sys_setsockopt_buf(uint64_t fd, uint64_t level, uint64_t opt, uint64_t n);
+uint64_t sys_setsockopt_buf(uint32_t fd, uint64_t level, uint64_t opt, uint64_t n);
 /* files/sockcall.c and files/sock_glue.c: listeners (PLAN.md, n2f.2).
  * sys_listen. sys_accept: accept's and accept4's first half, as
  * sys_pipe2's: a descriptor reserved, a waiting connection taken (it
@@ -199,8 +199,8 @@ uint64_t sys_setsockopt_buf(uint64_t fd, uint64_t level, uint64_t opt, uint64_t 
  * descriptor given back and the file put. sys_connect_name: connect
  * with an address of n bytes (0..SOCK_NAME_MAX) in the scratch area,
  * for every length but SOCKADDR_IN_LEN, which is sys_connect's. */
-uint64_t sys_listen(uint64_t fd, uint64_t backlog);
-uint64_t sys_accept(uint64_t fd, uint64_t flags);
+uint64_t sys_listen(uint32_t fd, uint64_t backlog);
+uint64_t sys_accept(uint32_t fd, uint64_t flags);
 uint64_t sys_accept_commit(void);
 void sys_accept_abort(void);
 uint64_t sys_connect_name(uint64_t fd, uint64_t n);
@@ -209,26 +209,26 @@ uint64_t sys_connect_name(uint64_t fd, uint64_t n);
  * path buffer; sys_utimensat reads its two timespecs from the
  * scratch area where has_times, and a path where has_path. */
 uint64_t sys_fchmodat(uint64_t dirfd, uint64_t mode);
-uint64_t sys_fchmod(uint64_t fd, uint64_t mode);
+uint64_t sys_fchmod(uint32_t fd, uint64_t mode);
 uint64_t sys_fchownat(uint64_t dirfd, uint64_t uid, uint64_t gid, uint64_t flags);
-uint64_t sys_fchown(uint64_t fd, uint64_t uid, uint64_t gid);
+uint64_t sys_fchown(uint32_t fd, uint64_t uid, uint64_t gid);
 uint64_t sys_utimensat(uint64_t dirfd, bool has_path, bool has_times, uint64_t flags);
 uint64_t sys_truncate(uint64_t len);
-uint64_t sys_ftruncate(uint64_t fd, uint64_t len);
-uint64_t sys_fsync(uint64_t fd, bool datasync);
+uint64_t sys_ftruncate(uint32_t fd, uint64_t len);
+uint64_t sys_fsync(uint32_t fd, bool datasync);
 uint64_t sys_umask(uint64_t mask);
 /* files/calls.c: pread64 and pwrite64, the range [p, p + n) checked
  * whole as read's and write's, at off, the position untouched. */
-uint64_t sys_pread64(uint64_t fd, uint64_t p, uint64_t n, uint64_t off);
-uint64_t sys_pwrite64(uint64_t fd, uint64_t p, uint64_t n, uint64_t off);
+uint64_t sys_pread64(uint32_t fd, uint64_t p, uint64_t n, uint64_t off);
+uint64_t sys_pwrite64(uint32_t fd, uint64_t p, uint64_t n, uint64_t off);
 /* Descriptors alone. */
-uint64_t sys_close(uint64_t fd);
-uint64_t sys_lseek(uint64_t fd, uint64_t off, uint64_t whence);
-uint64_t sys_fstat(uint64_t fd);
-uint64_t sys_dup(uint64_t fd);
-uint64_t sys_dup2(uint64_t oldfd, uint64_t newfd);
-uint64_t sys_dup3(uint64_t oldfd, uint64_t newfd, uint64_t flags);
-uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg);
+uint64_t sys_close(uint32_t fd);
+uint64_t sys_lseek(uint32_t fd, uint64_t off, uint64_t whence);
+uint64_t sys_fstat(uint32_t fd);
+uint64_t sys_dup(uint32_t fd);
+uint64_t sys_dup2(uint32_t oldfd, uint32_t newfd);
+uint64_t sys_dup3(uint32_t oldfd, uint32_t newfd, uint64_t flags);
+uint64_t sys_fcntl(uint32_t fd, uint64_t cmd, uint64_t arg);
 /* getcwd: the path into the scratch area, its length with the NUL
  * in *len (at most n, which is at most SCRATCH_LEN): 0 or an error. */
 uint64_t sys_getcwd(uint64_t n, uint64_t *len);
@@ -305,7 +305,7 @@ uint64_t exec_image_kernel(const char *name, struct trap_frame *f);
  * the pointer itself is the dispatcher's. getrusage: who's struct
  * rusage into the scratch area, 0, or EINVAL for a who it does not
  * know. */
-uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st);
+uint64_t sys_wait4(uint64_t pid, uint32_t options, uint64_t rusage, uint64_t *st);
 uint64_t sys_getrusage(uint64_t who);
 uint64_t copy_out_word(uint64_t p, uint64_t st);
 /* clone's CLONE_PARENT_SETTID write of the child's id to p after the
@@ -322,10 +322,10 @@ uint64_t copy_out_scratch(uint64_t q, uint64_t n);
 
 /* The primitives over scratch (proc/sys.c and proc/proc.c): has_in and
  * has_out say which pointers the caller gave. */
-uint64_t sys_rt_sigaction(uint64_t sig, bool has_act, bool has_oact, uint64_t setsize);
-uint64_t sys_rt_sigprocmask(uint64_t how, bool has_set, bool has_oset, uint64_t setsize);
-uint64_t sys_prlimit64(uint64_t pid, uint64_t resource, bool has_new, bool has_old);
-uint64_t sys_clock_gettime(uint64_t clk);
+uint64_t sys_rt_sigaction(uint32_t sig, bool has_act, bool has_oact, uint64_t setsize);
+uint64_t sys_rt_sigprocmask(uint32_t how, bool has_set, bool has_oset, uint64_t setsize);
+uint64_t sys_prlimit64(int32_t pid, uint32_t resource, bool has_new, bool has_old);
+uint64_t sys_clock_gettime(uint32_t clk);
 uint64_t sys_getitimer(uint64_t which);
 uint64_t sys_setitimer(uint64_t which, uint64_t given);
 uint64_t sys_nanosleep(void);
@@ -363,10 +363,10 @@ uint64_t sys_sigreturn_fail(void);
  * robust list (kept, never read), the ids, a yield, the no-ops. */
 uint64_t sys_arch_prctl(uint64_t code, uint64_t addr);
 /* Process groups and sessions (proc/proc.c). */
-uint64_t sys_setpgid(uint64_t pid, uint64_t pgid);
-uint64_t sys_getpgid(uint64_t pid);
+uint64_t sys_setpgid(int32_t pid, int32_t group);
+uint64_t sys_getpgid(int32_t pid);
 uint64_t sys_setsid(void);
-uint64_t sys_getsid(uint64_t pid);
+uint64_t sys_getsid(int32_t pid);
 uint64_t sys_set_tid_address(uint64_t p);
 uint64_t sys_set_robust_list(uint64_t head, uint64_t len);
 uint64_t sys_brk(uint64_t addr);
@@ -374,7 +374,7 @@ uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, ui
 uint64_t sys_munmap(uint64_t addr, uint64_t len);
 uint64_t sys_mprotect(uint64_t addr, uint64_t len, uint64_t prot);
 uint64_t sys_mremap(uint64_t old_addr, uint64_t old_size, uint64_t new_size, uint64_t flags, uint64_t new_addr);
-uint64_t sys_tkill(uint64_t tid, uint64_t sig);
+uint64_t sys_tkill(int32_t tid, uint32_t sig);
 /* sched_getaffinity: the mask in the scratch area; the bytes to copy
  * out (at most CPUMASK_LEN) or an error. */
 uint64_t sys_sched_getaffinity(uint64_t pid, uint64_t len);
@@ -398,8 +398,8 @@ uint64_t sys_socket(uint64_t domain, uint64_t type, uint64_t protocol);
 uint64_t sys_connect(uint64_t fd, bool has, uint64_t addrlen);
 uint64_t sys_epoll_pwait(uint64_t epfd, uint64_t p, uint64_t maxevents, uint64_t c, uint64_t timeout_ms,
                          bool has_mask, uint64_t mask, bool buf_ok);
-uint64_t sys_tgkill(uint64_t tgid, uint64_t tid, uint64_t sig);
-uint64_t sys_clock_nanosleep(uint64_t clock, uint64_t flags);
+uint64_t sys_tgkill(int32_t tgid, int32_t tid, uint32_t sig);
+uint64_t sys_clock_nanosleep(uint32_t clock, uint64_t flags);
 /* futex: w is the checked word address; timeout is given when the
  * scratch area holds a timespec. */
 uint64_t sys_futex(uint64_t w, uint64_t op, uint64_t val, bool timeout, uint64_t a3, uint64_t uaddr2,
@@ -408,7 +408,7 @@ uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice);
 /* ioctl: the request's structure size for the dispatcher's copies
  * (0: none), then the call over the scratch area. */
 uint64_t sys_ioctl_len(uint32_t req);
-uint64_t sys_ioctl(uint64_t fd, uint32_t req, uint64_t arg);
+uint64_t sys_ioctl(uint32_t fd, uint32_t req, uint64_t arg);
 uint64_t sys_sched_yield(void);
 uint64_t sys_getuid(void);
 uint64_t sys_getgid(void);
@@ -428,4 +428,4 @@ uint64_t sys_gettid(void);
 uint64_t sys_clone(uint64_t flags, uint64_t stack, uint64_t ptid, uint64_t ctid, uint64_t tls);
 uint64_t sys_fork(void);
 uint64_t sys_vfork(void);
-uint64_t sys_kill(uint64_t pid, uint64_t sig);
+uint64_t sys_kill(uint64_t pid, uint32_t sig);

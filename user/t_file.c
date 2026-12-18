@@ -22,6 +22,7 @@
 #include <string.h>
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
+#include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/mount.h>
@@ -343,11 +344,93 @@ static void nonblock_tests(void)
     munmap(ro, 4096);
 }
 
+/* Use the same file for both passes. Socket calls distinguish a
+ * valid non-socket (ENOTSOCK) from a missing descriptor (EBADF).
+ * Print failures as negative errno and normalize addresses. */
+static void raw_fd(const char *name, long r)
+{
+    printf("t: raw %s %ld\n", name, r < 0 ? -errno : r);
+}
+
+static void descriptor_width(void)
+{
+    const unsigned long high = 0xdead000000000000UL;
+    const char *path = "tmp/width";
+    int file = open(path, O_CREAT | O_EXCL | O_RDWR, 0600);
+    if (file < 0)
+        return;
+    for (int pass = 0; pass < 2; pass++) {
+        printf("t: raw descriptors %s\n", pass ? "high bits" : "-1");
+        unsigned long fd = pass ? high | (unsigned)file : 0xffffffffL;
+        unsigned long dir = pass ? high | (unsigned)AT_FDCWD : 0xffffffffL;
+        char b[256] = { 0 };
+        struct stat st;
+        struct iovec vec = { b, 1 };
+        struct flock lock = { .l_type = F_WRLCK, .l_whence = SEEK_SET };
+        raw_fd("write", syscall(SYS_write, fd, b, 1));
+        raw_fd("writev", syscall(SYS_writev, fd, &vec, 1));
+        raw_fd("lseek", syscall(SYS_lseek, fd, 0, SEEK_SET));
+        raw_fd("read", syscall(SYS_read, fd, b, 1));
+        raw_fd("readv", syscall(SYS_readv, fd, &vec, 1));
+        raw_fd("pread", syscall(SYS_pread64, fd, b, 1, 0));
+        raw_fd("pwrite", syscall(SYS_pwrite64, fd, b, 1, 0));
+        raw_fd("fstat", syscall(SYS_fstat, fd, &st));
+        raw_fd("fstatfs", syscall(SYS_fstatfs, fd, b));
+        raw_fd("getdents64", syscall(SYS_getdents64, fd, b, sizeof b));
+        raw_fd("fsync", syscall(SYS_fsync, fd));
+        raw_fd("fdatasync", syscall(SYS_fdatasync, fd));
+        raw_fd("ftruncate", syscall(SYS_ftruncate, fd, 4096));
+        raw_fd("fchmod", syscall(SYS_fchmod, fd, 0600));
+        raw_fd("fchown", syscall(SYS_fchown, fd, 0, 0));
+        raw_fd("fchmodat", syscall(SYS_fchmodat, dir, path, 0600));
+        raw_fd("fchownat", syscall(SYS_fchownat, dir, path, 0, 0, 0));
+        raw_fd("faccessat", syscall(SYS_faccessat, dir, path, F_OK));
+        raw_fd("readlinkat", syscall(SYS_readlinkat, dir, path, b, sizeof b));
+        raw_fd("fcntl", syscall(SYS_fcntl, fd, F_GETFD));
+        raw_fd("getlk", syscall(SYS_fcntl, fd, F_GETLK, &lock));
+        raw_fd("flock", syscall(SYS_flock, fd, LOCK_UN));
+        raw_fd("ioctl", syscall(SYS_ioctl, fd, FIONREAD, b));
+        long addr = syscall(SYS_mmap, NULL, 4096, PROT_READ, MAP_PRIVATE, fd, 0);
+        raw_fd("mmap", addr < 0 ? addr : 0);
+        if (addr >= 0)
+            munmap((void *)addr, 4096);
+
+        struct msghdr msg = { 0 };
+        struct sockaddr sa = { .sa_family = AF_UNIX };
+        socklen_t len = sizeof sa;
+        int opt = 1;
+        raw_fd("bind", syscall(SYS_bind, fd, &sa, sizeof sa));
+        raw_fd("listen", syscall(SYS_listen, fd, 1));
+        raw_fd("accept", syscall(SYS_accept, fd, NULL, NULL));
+        raw_fd("accept4", syscall(SYS_accept4, fd, NULL, NULL, 0));
+        raw_fd("sockname", syscall(SYS_getsockname, fd, &sa, &len));
+        raw_fd("peername", syscall(SYS_getpeername, fd, &sa, &len));
+        raw_fd("getsockopt", syscall(SYS_getsockopt, fd, SOL_SOCKET, SO_TYPE, b, &len));
+        raw_fd("setsockopt", syscall(SYS_setsockopt, fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof opt));
+        raw_fd("sendto", syscall(SYS_sendto, fd, b, 1, 0, NULL, 0));
+        raw_fd("recvfrom", syscall(SYS_recvfrom, fd, b, 1, 0, NULL, NULL));
+        raw_fd("sendmsg", syscall(SYS_sendmsg, fd, &msg, 0));
+        raw_fd("recvmsg", syscall(SYS_recvmsg, fd, &msg, 0));
+        raw_fd("shutdown", syscall(SYS_shutdown, fd, SHUT_RDWR));
+
+        long copy = syscall(SYS_dup, fd);
+        raw_fd("dup", copy);
+        if (copy >= 0)
+            close(copy);
+        raw_fd("dup2", syscall(SYS_dup2, fd, high | 50));
+        raw_fd("dup3", syscall(SYS_dup3, fd, high | 50, O_CLOEXEC));
+        raw_fd("close", syscall(SYS_close, fd));
+    }
+    close(50);
+    unlink(path);
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 4 && strcmp(argv[1], "child") == 0)
         child_check(argv);
 
+    descriptor_width();
     nonblock_tests();
 
     /* a file of the archive, read whole */
@@ -1012,6 +1095,5 @@ int main(int argc, char **argv)
 
     printf("t: done\n");
     fflush(stdout);
-    for (;;)
-        sleep(1);
+    pause();
 }

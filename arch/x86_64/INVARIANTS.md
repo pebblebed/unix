@@ -3527,6 +3527,19 @@ establishes is taken as an axiom by everything that runs after it.
     assignments under the arena's lock. Slots and addresses are
     64-bit in the C and natural numbers in the model
     (slot_arena.lean, "Assumptions").
+  Integer syscall arguments (PEB-1260). Trust the x86_64 C ABI
+    and compiler to take the low 32 bits for int32_t and uint32_t
+    parameters and casts, with two's complement signed conversion.
+    In proc/proc.c, wait4 and kill widen signed selectors to int64_t
+    before negating them and reject INT32_MIN. Positive thread IDs
+    are bounded by INT32_MAX and signals by NSIG. proc/sys.c uses
+    the same low word for process, resource, signal and clock IDs.
+    The descriptor parameters in syscall/dispatch_prims.h and
+    syscall/syscall.h agree with the emitted file calls and with
+    files/calls.c, flock.c, netdev_glue.c and sockcall.c. The
+    table still checks the index against its size. A signed dirfd
+    cast in syscall/dispatch.lean preserves AT_FDCWD. No narrowing
+    here applies to user pointers or changes a proved copy bound.
   proc/proc.c, ITIMER_REAL (PEB-1243). Trust sys_setitimer and
     sys_getitimer to interpret exactly ITIMER_LEN bytes of thread
     scratch as two pairs of signed x86_64 words and never follow a

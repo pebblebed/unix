@@ -25,9 +25,11 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <termios.h>
@@ -199,6 +201,80 @@ static pid_t paused_child(void)
         for (;;)
             pause();
     return c;
+}
+
+static unsigned long high(int id)
+{
+    return 0xdead000000000000UL | (uint32_t)id;
+}
+
+/* Report errors by number and successful lookups by identity. */
+static void probe(const char *name, long result, long expected)
+{
+    int error = result < 0 ? errno : 0;
+    printf("t: raw %s match %d errno %d\n", name, result == expected, error);
+}
+
+static void raw_ids(int tty)
+{
+    const long neg = 0xffffffffL;
+    pid_t c = paused_child();
+    if (c < 0)
+        return;
+    probe("setpgid pid -1", syscall(SYS_setpgid, neg, 0), 0);
+    probe("setpgid pgid -1", syscall(SYS_setpgid, c, neg), 0);
+    probe("setpgid", syscall(SYS_setpgid, high(c), high(c)), 0);
+    probe("getpgid", syscall(SYS_getpgid, high(c)), c);
+    probe("getpgid -1", syscall(SYS_getpgid, neg), 0);
+    pid_t sid = getsid(0);
+    probe("getsid", syscall(SYS_getsid, high(c)), sid);
+    probe("getsid -1", syscall(SYS_getsid, neg), 0);
+    int32_t group = -1;
+    probe("TIOCSPGRP", syscall(SYS_ioctl, high(tty), TIOCSPGRP, &group), 0);
+
+    /* Keep a live target for broadcast and group probes. */
+    probe("kill child", syscall(SYS_kill, high(c), high(0)), 0);
+    probe("kill -1", syscall(SYS_kill, neg, 0), 0);
+    probe("kill high -1", syscall(SYS_kill, high(-1), high(0)), 0);
+    probe("kill group", syscall(SYS_kill, (uint32_t)-c, 0), 0);
+    probe("wait4 high group", syscall(SYS_wait4, high(-c), NULL, high(WNOHANG), NULL), 0);
+    probe("kill INT32_MIN", syscall(SYS_kill, 0x80000000L, 0), 0);
+    probe("kill sig -1", syscall(SYS_kill, c, neg), 0);
+    probe("tkill", syscall(SYS_tkill, high(c), high(0)), 0);
+    probe("tkill sig -1", syscall(SYS_tkill, c, neg), 0);
+    probe("tkill -1", syscall(SYS_tkill, neg, 0), 0);
+    probe("tgkill", syscall(SYS_tgkill, high(c), high(c), high(0)), 0);
+    probe("tgkill sig -1", syscall(SYS_tgkill, c, c, neg), 0);
+    probe("tgkill -1", syscall(SYS_tgkill, neg, c, 0), 0);
+    probe("tgkill tid -1", syscall(SYS_tgkill, c, neg, 0), 0);
+    long r = syscall(SYS_kill, high(-c), high(SIGKILL));
+    probe("kill high group", r, 0);
+    if (r < 0)
+        kill(c, SIGKILL);
+    int st = 0;
+    r = syscall(SYS_wait4, (uint32_t)-c, &st, 0, NULL);
+    probe("wait4 group", r, c);
+    printf("t: raw group signal %d\n", WIFSIGNALED(st) && WTERMSIG(st) == SIGKILL);
+    if (r < 0)
+        waitpid(c, NULL, 0);
+
+    unsigned long mask = 0;
+    probe("sigaction", syscall(SYS_rt_sigaction, high(SIGUSR1), NULL, NULL, 8), 0);
+    probe("sigaction -1", syscall(SYS_rt_sigaction, neg, NULL, NULL, 8), 0);
+    probe("sigmask", syscall(SYS_rt_sigprocmask, high(SIG_BLOCK), &mask, NULL, 8), 0);
+    probe("sigmask -1", syscall(SYS_rt_sigprocmask, neg, &mask, NULL, 8), 0);
+    struct rlimit lim;
+    probe("prlimit64", syscall(SYS_prlimit64, high(getpid()), high(RLIMIT_NOFILE), NULL, &lim), 0);
+    probe("prlimit64 self", syscall(SYS_prlimit64, high(0), RLIMIT_NOFILE, NULL, &lim), 0);
+    probe("prlimit64 resource -1", syscall(SYS_prlimit64, 0, neg, NULL, &lim), 0);
+    probe("prlimit64 -1", syscall(SYS_prlimit64, neg, RLIMIT_NOFILE, NULL, &lim), 0);
+    probe("affinity", syscall(SYS_sched_getaffinity, high(gettid()), 8, &mask), 8);
+    probe("affinity -1", syscall(SYS_sched_getaffinity, neg, 8, &mask), 8);
+    struct timespec ts, zero = { 0 };
+    probe("clock_gettime", syscall(SYS_clock_gettime, high(CLOCK_MONOTONIC), &ts), 0);
+    probe("clock_gettime -1", syscall(SYS_clock_gettime, neg, &ts), 0);
+    probe("clock_nanosleep", syscall(SYS_clock_nanosleep, high(CLOCK_MONOTONIC), 0, &zero, NULL), 0);
+    probe("clock_nanosleep -1", syscall(SYS_clock_nanosleep, neg, 0, &zero, NULL), 0);
 }
 
 static void nocldstop(void)
@@ -533,6 +609,7 @@ int main(void)
     printf("t: child done %d\n", WIFEXITED(st) && WEXITSTATUS(st) == 0);
 
     signal(SIGTTOU, SIG_IGN);                        /* tcsetpgrp from the background, as a shell does */
+    raw_ids(t);
     stop_and_continue();
     interrupt_child(t);
     interrupted_read();
@@ -542,6 +619,5 @@ int main(void)
     sleep_across_stop();
     printf("t: done\n");
     fflush(stdout);
-    for (;;)
-        sleep(1);
+    pause();
 }

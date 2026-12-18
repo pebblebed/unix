@@ -16,12 +16,12 @@
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
 
-uint64_t sys_close(uint64_t fd);
-uint64_t sys_dup(uint64_t fd);
-uint64_t sys_dup2(uint64_t oldfd, uint64_t newfd);
-uint64_t sys_dup3(uint64_t oldfd, uint64_t newfd, uint64_t flags);
+uint64_t sys_close(uint32_t fd);
+uint64_t sys_dup(uint32_t fd);
+uint64_t sys_dup2(uint32_t oldfd, uint32_t newfd);
+uint64_t sys_dup3(uint32_t oldfd, uint32_t newfd, uint64_t flags);
 
-uint64_t sys_close(uint64_t fd)
+uint64_t sys_close(uint32_t fd)
 {
     struct fdtable *t;
     uint64_t r;
@@ -34,7 +34,7 @@ uint64_t sys_close(uint64_t fd)
     return r;
 }
 
-uint64_t sys_dup(uint64_t fd)
+uint64_t sys_dup(uint32_t fd)
 {
     struct fdtable *t;
     struct file *f;
@@ -56,7 +56,7 @@ uint64_t sys_dup(uint64_t fd)
     return r;
 }
 
-uint64_t sys_dup2(uint64_t oldfd, uint64_t newfd)
+uint64_t sys_dup2(uint32_t oldfd, uint32_t newfd)
 {
     struct fdtable *t;
     struct file *f;
@@ -80,7 +80,7 @@ uint64_t sys_dup2(uint64_t oldfd, uint64_t newfd)
     return r;
 }
 
-uint64_t sys_dup3(uint64_t oldfd, uint64_t newfd, uint64_t flags)
+uint64_t sys_dup3(uint32_t oldfd, uint32_t newfd, uint64_t flags)
 {
     struct fdtable *t;
     uint64_t r;

@@ -17,12 +17,12 @@ def ctx : Ctx where
 /-- sys_fcntl: the result in `r`; `t`, `f`, `pa` and `r` are assigned
 by the calls' texts. -/
 def fn : Fn :=
-  { name := "sys_fcntl", params := "uint64_t fd, uint64_t cmd, uint64_t arg",
+  { name := "sys_fcntl", params := "uint32_t fd, uint64_t cmd, uint64_t arg",
     paramNames := ["fd", "cmd", "arg"], body := fcntlS, retType := "uint64_t",
     retVal := some (.var "r"), extraLocals := ["t", "f", "pa", "r"] }
 
 def lockFn : Fn :=
-  { name := "sys_fcntl_lock", params := "uint64_t fd, uint64_t cmd",
+  { name := "sys_fcntl_lock", params := "uint32_t fd, uint64_t cmd",
     paramNames := ["fd", "cmd"], body := lockS, retType := "uint64_t",
     retVal := some (.var "r"), extraLocals := ["t", "f", "pa", "r"] }
 
