@@ -19,7 +19,7 @@ static uint64_t blk_open(struct file *f)
 {
     if (vnode_major(f->v) != 254 || vnode_minor(f->v) != 0 || !virtio_blk_up())
         return ERR(ENXIO);
-    return (f->flags & FILE_WRITE) && virtio_blk_readonly() ? ERR(EROFS) : 0;
+    return 0;
 }
 
 static uint64_t blk_transfer(struct file *f, void *buf, uint64_t n, bool write)
@@ -43,6 +43,9 @@ static uint64_t blk_read(struct file *f, void *buf, uint64_t n)
 
 static uint64_t blk_write(struct file *f, const void *buf, uint64_t n)
 {
+    /* Linux 6.12 checks the disk here, before the capacity check. */
+    if (virtio_blk_readonly())
+        return ERR(EPERM);
     return blk_transfer(f, (void *)buf, n, true);
 }
 

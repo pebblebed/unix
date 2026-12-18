@@ -2441,8 +2441,10 @@ establishes is taken as an axiom by everything that runs after it.
     `ep->slot[j].word`, every access atomic.
   files/blkdev.c, files/initramfs.c, files/vfs.c and files/calls.c.
     Trust newc mode and rdev decoding, nodev enforcement, the
-    254:0 open and access checks, block dispatch for explicit I/O
-    and sync, and file_pos_word selection. Seek and transfer cap
+    254:0 open check, block dispatch for explicit I/O and sync,
+    and file_pos_word selection. The negotiated read-only bit
+    stays fixed after probe. Every block write checks it before
+    transfer and returns EPERM if set. Seek and transfer cap
     positions at the signed byte capacity. The emitted loops
     supply kernel chunks of at most SYS_WRITE_MAX bytes. Each
     ioctl result fits scratch. Check arg against USER_TOP minus

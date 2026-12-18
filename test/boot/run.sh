@@ -348,21 +348,32 @@ case_blkdev() {
 
     diskdir=$(mktemp -d) || exit 1
     disk=$diskdir/disk.img
-    dd if=/dev/zero of="$disk" bs=1048576 count=2 2>/dev/null || exit 1
-    for phase in written persisted; do
+    for phase in written persisted 4k; do
         begin_case "init=/bin/t_blkdev, $phase"
         fail=0
         opts=readonly=off
         slot=3
+        sector=512
+        flush=1
+        device_opts=
+        expected=written
         if [ "$phase" = persisted ]; then
             opts=readonly=on
             slot=5
+            expected=persisted
+        else
+            dd if=/dev/zero of="$disk" bs=1048576 count=2 2>/dev/null || exit 1
+        fi
+        if [ "$phase" = 4k ]; then
+            sector=4096
+            flush=0
+            device_opts=",logical_block_size=4096,physical_block_size=4096,write-cache=off,config-wce=off"
         fi
         boot "init=/bin/t_blkdev" "^t: blk done\|panic:" \
             -drive "file=$disk,format=raw,if=none,id=d0,$opts" \
-            -device "virtio-blk-pci,addr=$slot,drive=d0,disable-legacy=on" || boot_failed
-        expect serial "modern block disk with flush" grep -q "^virtio-blk: 2097152 bytes, sector 512, flush 1," "$serial"
-        expect serial "disk $phase and frame census stable" grep -q "^t: blk $phase$" "$serial"
+            -device "virtio-blk-pci,addr=$slot,drive=d0,disable-legacy=on$device_opts" || boot_failed
+        expect serial "modern block disk, sector $sector, flush $flush" grep -q "^virtio-blk: 2097152 bytes, sector $sector, flush $flush," "$serial"
+        expect serial "disk $phase and frame census stable" grep -q "^t: blk $expected sector $sector$" "$serial"
         expect serial "no panic, exception or halt" no_fault
         expect host "raw disk agrees byte for byte" python3 -I - "$disk" <<'PY'
 import sys
