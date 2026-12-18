@@ -205,10 +205,15 @@ static int ledgers(void)
             ftruncate(fd, 0);
             close(fd);
             munmap(p, 3 * P);
-            if (i == 15) {
+            /* The first sample follows one whole round after the
+             * sleep. Threads the kernel makes during the sleep
+             * take slab objects, and the next round can then need
+             * a frame more, which the slab keeps (frame_words.h).
+             * That step is no leak. A leak rises on later rounds. */
+            if (i == 15)
                 usleep(100000);
+            if (i == 16)
                 frame_words(dev, before);
-            }
         }
         if (frame_words(dev, after))
             break;                      /* the reference kernel: no count */
