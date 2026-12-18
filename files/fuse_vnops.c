@@ -217,7 +217,7 @@ static void finish_change(struct fuse_node *n)
     cache_wake(c);
 }
 
-enum change { REOPEN, WRITE_RANGE, RESIZE, REFRESH };
+enum change { REOPEN, WRITE_RANGE, RESIZE, REFRESH, TRIM };
 
 /* Drop matching canonical aliases only. Shrink also revokes private
  * pages past EOF. Discard the boundary frame so the next fill pads
@@ -227,7 +227,17 @@ static void invalidate(struct fuse_node *n, enum change why, uint64_t start, uin
     struct page_cache *c = n->v.cache;
     if (!c)
         return;
-    cache_enter(c, NULL);
+    if (why == TRIM) {
+        /* Close can run during a reverse walk. Never wait for a
+         * gate or revoke a mapping just to shed a stream's pages. */
+        adaptive_acquire(c->lock);
+        if (!n->resident || c->intent || c->builders || c->live || c->pending) {
+            adaptive_release(c->lock);
+            return;
+        }
+    } else {
+        cache_enter(c, NULL);
+    }
     uint64_t old = n->v.size;
     if (why == REFRESH && (old == end || start < n->version)) {
         adaptive_release(c->lock);
@@ -269,10 +279,12 @@ static void invalidate(struct fuse_node *n, enum change why, uint64_t start, uin
     finish_change(n);
 }
 
-enum reclaim_result fuse_reclaim_one(void)
+enum reclaim_result fuse_reclaim_one(struct fuse_node *source)
 {
     adaptive_acquire(&frame_lock);
-    struct fuse_node *n = head;
+    /* A buffered reader pins its node. A non-NULL backlink means
+     * the FIFO still owns it and no other scanner has it. */
+    struct fuse_node *n = source ? (source->prev ? source : NULL) : head;
     if (n) {
         unqueue(n);
         n->scanning = true;
@@ -849,6 +861,7 @@ struct ffile {
     uint64_t fh;
     uint64_t busy;
     uint8_t *dbuf;
+    bool pressure;      /* set under page_lock, read at last close */
 };
 
 static struct wchan busy_chan(struct ffile *h)
@@ -952,6 +965,8 @@ static void ff_close(struct file *f)
         return;
     struct fuse_node *n = fuse_node_of(f->v);
     if (S_ISREG(f->v->mode)) {
+        if (h->pressure)
+            invalidate(n, TRIM, 0, 0);
         struct { uint64_t fh; uint32_t unused, padding; uint64_t lock_owner; } flush = { h->fh, 0, 0, 0 };
         /* Even an interrupted FLUSH must leave the handle to RELEASE. */
         (void)optional_call(n, FUSE_FLUSH, &n->fs->no_flush, &flush, sizeof flush);
@@ -977,10 +992,14 @@ struct fuse_read_in {
 };
 _Static_assert(sizeof(struct fuse_read_in) == 40, "struct fuse_read_in");
 
+/* Leave another reserve for the page tables and COW faults of a
+ * fork after a long read. A mapping fault can use this headroom. */
+#define READ_RESERVE (2 * USER_FRAME_RESERVE)
+
 /* Enter and return holding page_lock. The retained handle, never
  * the lock, crosses READ. A stale result (including an error) asks
  * the caller to retry against its new size and mapping snapshot. */
-static uint64_t fetch(struct file *f, uint64_t off, struct frame **out)
+static uint64_t fetch_page(struct file *f, uint64_t off, struct frame **out, bool *pressure)
 {
     struct fuse_node *n = fuse_node_of(f->v);
     struct page_cache *c = &n->cache;
@@ -990,9 +1009,12 @@ static uint64_t fetch(struct file *f, uint64_t off, struct frame **out)
         adaptive_release(c->lock);
         struct fuse_page *fresh = kmalloc(sizeof *fresh);
         struct frame *frame = NULL;
-        if (fresh && __atomic_load_n(&frame_nfree, __ATOMIC_RELAXED) > USER_FRAME_RESERVE)
+        uint64_t reserve = pressure ? READ_RESERVE : USER_FRAME_RESERVE;
+        if (fresh && __atomic_load_n(&frame_nfree, __ATOMIC_RELAXED) > reserve)
             frame = frame_alloc(FRAME_OWNER_USER);
         struct page_info info = {0};
+        if (!frame && pressure)
+            *pressure = true;
         uint64_t err = frame ? f->v->ops->page_read(f->v, f, off, frame, &info) : ERR(ENOMEM);
         adaptive_acquire(c->lock);
         struct fuse_page **link = slot(n, off);
@@ -1031,9 +1053,24 @@ static uint64_t fetch(struct file *f, uint64_t off, struct frame **out)
     return 0;
 }
 
+static uint64_t fetch(struct file *f, uint64_t off, struct frame **out)
+{
+    return fetch_page(f, off, out, NULL);
+}
+
+static uint64_t direct_read(struct file *f, void *buf, uint64_t n, uint64_t pos, uint64_t *got)
+{
+    struct ffile *h = f->priv;
+    struct fuse_node *nd = fuse_node_of(f->v);
+    struct fuse_read_in in = { .fh = h->fh, .offset = pos, .size = (uint32_t)n, .flags = OPEN_FLAGS(f) };
+    uint64_t r = call(nd->fs, FUSE_READ, nd->nodeid, &in, sizeof in, buf, n, got);
+    return !r && fuse_reply_read(*got, n) ? ERR(EIO) : r;
+}
+
 static uint64_t cached_read(struct file *f, void *buf, uint64_t len, uint64_t pos, uint64_t *done)
 {
     struct page_cache *c = f->v->cache;
+    struct ffile *h = f->priv;
     while (*done < len) {
         if (fuse_fatal())
             return *done ? 0 : ERR(EINTR);
@@ -1050,15 +1087,37 @@ static uint64_t cached_read(struct file *f, void *buf, uint64_t len, uint64_t po
             k = len - *done;
         struct frame *frame = NULL;
         uint64_t epoch = c->epoch;
-        uint64_t r = fetch(f, pos - delta, &frame);
+        bool pressure = false;
+        uint64_t r = fetch_page(f, pos - delta, &frame, &pressure);
         bool stale = epoch != c->epoch || c->invalidating;
+        if (r && pressure && !stale)
+            h->pressure = true;
         adaptive_release(c->lock);
         if (stale)
             continue;
+        if (r && pressure) {
+            /* No builder reservation. Ordinary reads (including exec)
+             * hold only the busy mark, pread uses a private offset.
+             * Reclaim can therefore scan this node too. */
+            if (frame_reclaim(READ_RESERVE, fuse_node_of(f->v)))
+                continue;
+            if (fuse_fatal())
+                return *done ? 0 : ERR(EINTR);
+            uint64_t got = 0;
+            r = direct_read(f, (char *)buf + *done, k, pos, &got);
+            adaptive_acquire(c->lock);
+            stale = epoch != c->epoch || c->invalidating;
+            adaptive_release(c->lock);
+            if (stale)
+                continue;
+            if (!r && got != k)
+                r = ERR(EIO);
+        } else if (!r) {
+            memcpy((char *)buf + *done, (char *)frame_virt(frame) + delta, k);
+            frame_drop(frame);
+        }
         if (r)
             return *done ? 0 : r;
-        memcpy((char *)buf + *done, (char *)frame_virt(frame) + delta, k);
-        frame_drop(frame);
         *done += k;
         pos += k;
     }
@@ -1075,15 +1134,11 @@ static uint64_t ff_read(struct file *f, void *buf, uint64_t n)
     uint64_t r = pos == &f->pos ? pos_begin(f, h) : 0;
     if (r != 0)
         return r;
-    struct fuse_read_in in = { .fh = h->fh, .offset = *pos, .size = (uint32_t)n, .flags = OPEN_FLAGS(f) };
     uint64_t rlen = 0;
-    if (h->open_flags & FOPEN_DIRECT_IO) {
-        r = call(nd->fs, FUSE_READ, nd->nodeid, &in, sizeof in, buf, n, &rlen);
-        if (!r && fuse_reply_read(rlen, n))
-            r = ERR(EIO);
-    } else {
+    if (h->open_flags & FOPEN_DIRECT_IO)
+        r = direct_read(f, buf, n, *pos, &rlen);
+    else
         r = cached_read(f, buf, n, *pos, &rlen);
-    }
     if (pos == &f->pos)
         pos_end(f, h);
     if (r != 0)

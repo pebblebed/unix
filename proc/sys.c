@@ -1076,7 +1076,7 @@ static uint64_t fault_attempt(struct mm *m, uintptr_t page, uint64_t kind)
 uint64_t proc_fault(struct mm *m, uintptr_t page, uint64_t kind)
 {
     uint64_t r = fault_attempt(m, page, kind);
-    if (r == SPACE_FAULT_NOMEM && frame_reclaim())
+    if (r == SPACE_FAULT_NOMEM && frame_reclaim(USER_FRAME_RESERVE, NULL))
         r = fault_attempt(m, page, kind);
     return r;
 }

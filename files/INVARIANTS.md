@@ -2991,6 +2991,25 @@ the saved epoch and an open gate. A second lookup takes a share of
 the winner if two fills raced. A losing frame is dropped. Each slot
 owns one share until removal. Bytes past the cached EOF are zero.
 
+A buffered read, including an exec header or interpreter name,
+holds no fork reservation. The busy mark replaces the position
+lock during the read. An explicit offset needs neither. On local
+allocation failure the reader releases page_lock before calling
+frame_reclaim. The open file pins the node. The scanner takes
+only that node and only if its FIFO backlink is present under
+frame_lock. This keeps the stream from evicting the daemon's code.
+Progress restarts the lookup. Otherwise a direct READ supplies
+just the requested bytes up to the page boundary and EOF. The
+same epoch check protects the reply, errors included. Only bytes
+accepted count toward the position. Daemon errors propagate.
+
+A handle records local cache pressure under page_lock. Its last
+close tries to discard the remaining clean slots so a large read
+does not leave subsequent programs competing with a closed file.
+This uses the invalidation gate and epoch. It skips an empty,
+mapped or busy node, including a node with fork builders, without
+waiting for the gate. The node table can outlive the last close.
+
 The object gate excludes new fork builders before a change. It
 never covers a fill request. Each acknowledged WRITE invalidates
 overlapping slots, including on direct handles. Default OPEN and
@@ -3027,8 +3046,9 @@ could keep the mount busy. Last vnode release unlinks the node or
 marks it retired under frame_lock. A scanner seeing retirement
 frees the remaining slots and node without touching the mount or
 parent. The same isolate, recheck and drop decisions protect the
-slot while the reverse walk runs without page_lock. The two queues
-alternate priority within one scan budget.
+slot while the reverse walk runs without page_lock. Global scans
+alternate queue priority within one scan budget. The same budget
+bounds a buffered reader's scan of its own node.
 
 Before a positioned transfer, tmpfs explicit offset or pipe bracket,
 prepare the checked range unlocked. A bad suffix can precede EOF or a

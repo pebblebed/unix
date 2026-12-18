@@ -1,6 +1,6 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Regular files served by a child on a fresh mount each
- * round. Only CACHE and PRESSURE use buffered file handles.
+ * round. CACHE, PRESSURE and STREAM use buffered handles.
  * The daemon reports protocol checks and ENOSYS suppression at exit. */
 #include <errno.h>
 #include <fcntl.h>
@@ -39,14 +39,15 @@ struct init_out {
 };
 enum { LOOKUP = 1, FORGET = 2, GETATTR = 3, SETATTR = 4, OPEN = 14, READ = 15, WRITE = 16, RELEASE = 18,
        FSYNC = 20, FLUSH = 25, INIT = 26, OPENDIR = 27, RELEASEDIR = 29, FSYNCDIR = 30, DESTROY = 38 };
-enum { NORMAL, RDONLY, SHORT, LONG, MORE, PART, ZERO, SCALE, LARGE, CLAMP, PARTIAL, UNEVEN, WIDE, CACHE, PRESSURE };
+enum { NORMAL, RDONLY, SHORT, LONG, MORE, PART, ZERO, SCALE, LARGE, CLAMP, PARTIAL, UNEVEN, WIDE, CACHE, PRESSURE, STREAM };
+enum { STREAM_SIZE = 140 << 20 };
 enum { SPAN = 512 * 4096, LIVE = 128, TOTAL = 1040, PAYLOAD = 32768, BIG = 65536, PREFIX = 8192 + 37 };
 #define PATH "/mnt/a/f"
 #define HANDLE UINT64_C(0x123456789)
 static int dev, bad, ours;
 static _Alignas(8) char in[128 * 1024 + 80];
 static char data[PAYLOAD];
-static size_t size;
+static size_t size, hello_size;
 static _Alignas(4096) unsigned char src64[BIG];
 
 static long put(uint64_t unique, int error, const void *body, size_t n)
@@ -61,6 +62,9 @@ static long put(uint64_t unique, int error, const void *body, size_t n)
 
 static struct attr attrs(uint64_t node)
 {
+    if (bad == STREAM && node == 3)
+        return (struct attr){ .ino = node, .nlink = 1, .blksize = 4096, .size = hello_size,
+                              .mode = S_IFREG | 0755 };
     return (struct attr){ .ino = node, .nlink = 1, .blksize = 4096, .size = node == 1 ? 0 : node == 2 ? size : 1,
                           .mode = node == 1 ? S_IFDIR | 0755 : S_IFREG | 0666 };
 }
@@ -79,11 +83,25 @@ static int reply_limit(void)
     return writev(dev, v, 3) == -1 && errno == EINVAL;
 }
 
+/* Generate any slice without keeping the file in the daemon. */
+static void pattern(unsigned char *p, size_t off, size_t n)
+{
+    while (n) {
+        size_t k = 4096 - off % 4096;
+        if (k > n) k = n;
+        memset(p, (off / 4096) % 251, k);
+        off += k;
+        p += k;
+        n -= k;
+    }
+}
+
 static void serve(void)
 {
     int opens = 0, reads = 0;
     if (bad == CACHE) size = 4096;
     if (bad == PRESSURE) size = SPAN;
+    if (bad == STREAM) size = STREAM_SIZE;
     int forgotten = 0, writes = 0;
     unsigned limit = bad == SCALE ? 8192 : bad >= LARGE ? PAYLOAD : 127;
     if (bad == CLAMP) limit = 4096;
@@ -136,6 +154,7 @@ static void serve(void)
         }
         case LOOKUP: {
             uint64_t id = bad == SCALE ? 2 + strtoul(arg, NULL, 10) : 2;
+            if (bad == STREAM && !strcmp(arg, "hello")) id = 3;
             struct entry_out e = { .nodeid = id, .attr = attrs(id) };
             put(u, 0, &e, sizeof e);
             break;
@@ -148,7 +167,7 @@ static void serve(void)
         case OPEN:
         case OPENDIR: {
             struct open_out o = { .fh = HANDLE + h->nodeid, .open_flags = h->opcode == OPEN };
-            if (bad == PRESSURE) o.open_flags = 0;
+            if (bad == PRESSURE || bad == STREAM) o.open_flags = 0;
             if (bad == CACHE) {
                 data[0] = 'A' + opens++;
                 o.open_flags = opens == 3 ? 2 : opens == 4 ? 1 : 0;
@@ -167,11 +186,19 @@ static void serve(void)
         case READ: {
             struct read_in *r = arg;
             reads++;
-            if (bad == PRESSURE) {
-                static char bytes[131072];
+            if (bad == PRESSURE || bad == STREAM) {
+                static unsigned char bytes[131072];
                 if (r->size > sizeof bytes) _exit(6);
-                memset(bytes, 'q', r->size);
-                put(u, 0, bytes, r->size);
+                size_t end = h->nodeid == 3 ? hello_size : size;
+                size_t k = r->offset < end ? end - r->offset : 0;
+                if (k > r->size) k = r->size;
+                if (bad == PRESSURE)
+                    memset(bytes, 'q', k);
+                else if (h->nodeid == 3) {
+                    if (k) memcpy(bytes, data + r->offset, k);
+                } else
+                    pattern(bytes, r->offset, k);
+                put(u, 0, bytes, k);
                 break;
             }
             if (bad == CACHE && reads <= 6 &&
@@ -253,7 +280,7 @@ static void serve(void)
             break;
         }
         case RELEASE:
-            if (flushes == 0) wrong = 1;
+            if (flushes == 0 && bad != STREAM) wrong = 1;
             put(u, 0, NULL, 0);
             break;
         case RELEASEDIR:
@@ -401,6 +428,62 @@ static int pressure(void)
     close(fd);
     close(census);
     return !stop() && ok;
+}
+
+/* Both guests have 128 MiB. Keep the stream open across exec so
+ * the loader competes with the same cache for frames. */
+static int stream_round(void)
+{
+    if (start(STREAM)) return 0;
+    int fd = open(PATH, O_RDONLY | O_CLOEXEC);
+    int ok = fd >= 0;
+    for (int pass = 0; ok && pass < 2; pass++) {
+        ok = lseek(fd, 0, SEEK_SET) == 0;
+        for (size_t off = 0; ok && off < STREAM_SIZE; off += BIG) {
+            pattern(src64, off, BIG);
+            ok = read(fd, in, BIG) == BIG && !memcmp(in, src64, BIG);
+        }
+        if (ok) ok = read(fd, in, 1) == 0;
+    }
+    if (ok) {
+        pid_t pid = fork();
+        if (!pid) {
+            execl("/mnt/a/hello", "hello", (char *)NULL);
+            _exit(1);
+        }
+        int status;
+        ok = pid > 0 && waitpid(pid, &status, 0) == pid &&
+             WIFEXITED(status) && WEXITSTATUS(status) == 7;
+    }
+    close(fd);
+    return !stop() && ok;
+}
+
+static int stream(void)
+{
+    int fd = open("/bin/hello", O_RDONLY);
+    ssize_t n = read(fd, data, sizeof data);
+    close(fd);
+    if (n <= 0 || n == sizeof data) return 0;
+    hello_size = n;
+    memset(in, 0, BIG);     /* Fault in the destination before the census. */
+    if (!ours) return stream_round();
+
+    int census = open("/dev/null", O_RDONLY);
+    unsigned long before[FRAME_WORDS], after[FRAME_WORDS];
+    int ok = 0;
+    for (int i = 0; i < FRAME_TRIES; i++) {
+        usleep(500000);
+        if (frame_words_quiet(census, before) || !stream_round()) break;
+        usleep(500000);
+        if (frame_words_quiet(census, after)) break;
+        if (units_born(before, after)) continue;
+        /* Reclaim can also release pre-existing archive frames. */
+        ok = frames_loose(after) >= frames_loose(before);
+        break;
+    }
+    close(census);
+    return ok;
 }
 
 static int cache_round(int report)
@@ -607,6 +690,7 @@ int main(void)
     }
     printf("t: frames preserved %d\n", preserved);
     printf("t: FUSE shared frames and refault %d\n", pressure());
+    printf("t: FUSE 140 MiB twice, exec and recovery %d\n", stream());
     printf("t: done\n");
     fflush(stdout);
     for (;;) pause();
