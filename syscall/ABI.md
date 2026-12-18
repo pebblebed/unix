@@ -2052,10 +2052,14 @@ sent; no notification is accepted; a request read into a buffer that
 faults is not ended with EIO (its sender waits for the abort or its
 own death).
 
-/dev/vda (block 254:0, mode 0600) opens with ENXIO if absent and
-refuses writers with EROFS on a read-only disk. Read and write,
-including vectors and explicit offsets, stop at capacity. A read
-there or beyond returns zero and a nonempty write gives ENOSPC.
+/dev/vda (block 254:0, mode 0600) opens with ENXIO if absent.
+As on Linux 6.12, O_WRONLY and O_RDWR opens succeed even on a
+read-only disk. Writes then fail with EPERM, including at the end
+of the disk. A descriptor opened O_RDONLY gives EBADF on write.
+Stat and fstat report size zero. Reads and writes, including
+vectors and explicit offsets, stop at capacity. A read there or
+beyond returns zero. On a writable disk a nonempty write there
+or beyond gives ENOSPC.
 Negative offsets give EINVAL. Both sync calls issue FLUSH when
 negotiated. A failed request returns EIO. The following ioctls use
 the low 32 bits of the request and write to arg (EFAULT on a bad

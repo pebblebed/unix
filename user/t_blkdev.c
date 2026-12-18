@@ -36,7 +36,7 @@ static void exercise(void)
     int logical = 0, block = 0, ro = -1;
     CHECK(!ioctl(fd, 0x80081272, &size) && size == DISK);
     CHECK(!ioctl(fd, 0x1260, &sectors) && sectors == DISK / 512);
-    CHECK(!ioctl(fd, 0x1268, &logical) && logical == 512);
+    CHECK(!ioctl(fd, 0x1268, &logical) && (logical == 512 || logical == 4096));
     CHECK(!ioctl(fd, 0x80081270, &block) && block == 4096);
     CHECK(!ioctl(fd, 0x125e, &ro) && (ro == 0 || ro == 1));
     CHECK(ioctl(fd, 0x80081272, (void *)1) == -1 && errno == EFAULT);
@@ -66,7 +66,12 @@ static void exercise(void)
         CHECK(lseek(fd, 0, SEEK_CUR) == 1);
         CHECK(!fdatasync(fd) && !fsync(fd));
     } else {
-        CHECK(open(path, O_RDWR) == -1 && errno == EROFS);
+        int wr = open(path, O_WRONLY);
+        CHECK(wr >= 0 && write(wr, marker, 1) == -1 && errno == EPERM);
+        CHECK(!close(wr));
+        wr = open(path, O_RDWR);
+        CHECK(wr >= 0 && pwrite(wr, marker, 1, DISK) == -1 && errno == EPERM);
+        CHECK(!close(wr));
     }
     CHECK(lseek(fd, 0, SEEK_SET) == 0);
     vec[0].iov_base = observed;
@@ -87,7 +92,7 @@ static void exercise(void)
             continue;
         CHECK(frames_loose(before) == frames_loose(after));
         CHECK(!close(census));
-        puts(ro ? "t: blk persisted" : "t: blk written");
+        printf("t: blk %s sector %d\n", ro ? "persisted" : "written", logical);
         return;
     }
     puts("t: blk census unstable");

@@ -1622,7 +1622,11 @@ Map of the source tree:
                          assertion), in the image and not in the
                          gate's list;
                          t_blkdev.c checks disk persistence across
-                         two boots with one raw image.
+                         two boots with one raw image and tests
+                         4 KiB sectors without FLUSH.
+                         t_blkdev_diff.c compares /dev/vda against
+                         Linux with writable and read-only disks
+                         (t_blkdev_diff and t_blkro).
                          t_net the boot test's judge of /dev/net0, run
                          as init; t_cap the boot test's judge of the
                          cap on threads, run as init with a small

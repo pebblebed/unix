@@ -27,7 +27,7 @@ initrd=${INITRD:-$(dirname "$kernel")/initramfs.cpio}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 linux=${LINUX_KERNEL:-$HOME/src/linux-images/alpine-3.21/vmlinuz-virt}
-progs=${*:-t_abi t_musl t_thread t_file t_flock t_tty t_job t_poll t_fault t_cow t_exec t_sigret t_itimer t_region t_mmap t_mmapfile t_mapshared t_mappressure t_mremap t_bss t_bssexec t_bigroexec t_oom t_random t_eventfd t_epoll t_grow t_link t_gohello t_gotimers t_wait t_range t_storm t_anon t_fixed t_fusemount t_fusehello t_fusebad t_fusewrite t_fusesetattr t_fusedir t_fusehold t_dontneed t_trim t_sigkill t_initsig t_procfs t_tmpfs t_tmpmount t_chroot t_exitwait t_orphanwait t_clonetid t_tmplink t_tmprename t_getcwd t_rdfault t_unix t_unixname t_vmshare t_execrace t_execimg t_demandexec t_stackgrow t_dynexec t_udp t_spread_c sh}
+progs=${*:-t_abi t_musl t_thread t_file t_flock t_tty t_job t_poll t_fault t_cow t_exec t_sigret t_itimer t_region t_mmap t_mmapfile t_mapshared t_mappressure t_mremap t_bss t_bssexec t_bigroexec t_oom t_random t_eventfd t_epoll t_grow t_blkdev_diff t_blkro t_link t_gohello t_gotimers t_wait t_range t_storm t_anon t_fixed t_fusemount t_fusehello t_fusebad t_fusewrite t_fusesetattr t_fusedir t_fusehold t_dontneed t_trim t_sigkill t_initsig t_procfs t_tmpfs t_tmpmount t_chroot t_exitwait t_orphanwait t_clonetid t_tmplink t_tmprename t_getcwd t_rdfault t_unix t_unixname t_vmshare t_execrace t_execimg t_demandexec t_stackgrow t_dynexec t_udp t_spread_c sh}
 settle=${DIFF_SETTLE:-12}     # seconds before each boot is abandoned
 # What fails a program whatever its lines say: this kernel's panic
 # (lib/panic.c, "panic: ..."; an exception in the kernel is "panic:
@@ -90,6 +90,12 @@ boot_lines() {
     accel=$qemu_accel
     if [ "$kind" = ref ] && [ "${PUNIX_ACCEL:-tcg}" = tcg ] && [ "$p" != t_spread_c ]; then
         accel="-accel tcg,thread=single"
+    fi
+    # Start each boot (including a retry) with a fresh 2 MiB disk.
+    if [ -n "$disk_ro" ]; then
+        dd if=/dev/zero of="$serial.raw" bs=1048576 count=2 2>/dev/null || exit 2
+        set -- "$@" -drive "file=$serial.raw,format=raw,if=none,id=d0,readonly=$disk_ro" \
+            -device virtio-blk-pci,addr=5,drive=d0,disable-legacy=on
     fi
     if [ -n "$input" ]; then
         mkfifo "$serial.in" "$serial.out"
@@ -184,10 +190,22 @@ for p in $progs; do
     # (below), and those lines, so what only
     # it needs (t_bigroexec's 20 MB image) costs no other boot memory.
     img=$initrd
+    disk_ro=
+    manifest=$root/user/$p.manifest
+    case $p in
+    # Alpine 6.12 builds virtio PCI in. modules.dep lists no
+    # dependencies for virtio_blk. Run the same ELF in both modes.
+    t_blkdev_diff|t_blkro)
+        disk_ro=off
+        [ "$p" = t_blkro ] && disk_ro=on
+        python3 -I "$root/user/fuse/refmod.py" "$linux" "$out/virtio_blk.ko" \
+            drivers/block/virtio_blk.ko || exit 2
+        manifest=$out/block.manifest
+        echo "file bin/$p 755 user/bin/t_blkdev_diff.elf" > "$manifest"
+        echo "file lib/virtio_blk.ko 644 $out/virtio_blk.ko" >> "$manifest" ;;
     # The FUSE judges' images carry the reference kernel's fuse.ko
     # (user/fuse/refmod.py: from Alpine's netboot initramfs, fetched
     # once beside the bzImage).
-    case $p in
     t_fuse*|t_sigkill)
         if [ ! -f "$root/build/fuse.ko" ]; then
             python3 -I "$root/user/fuse/refmod.py" "$linux" "$root/build/fuse.ko" || bad=1
@@ -198,7 +216,7 @@ for p in $progs; do
     t_udp)
         "$root/user/go/netd/build.sh" "$root/build/netd/netd" > /dev/null || bad=1 ;;
     esac
-    if [ -f "$root/user/$p.manifest" ]; then
+    if [ -f "$manifest" ]; then
         img=$out/initramfs.cpio
         # Of the gate's manifest, every test program but this one is
         # left out (the "file bin/t_NAME" lines and the links to
@@ -215,7 +233,7 @@ for p in $progs; do
             $1 == "file" && $2 ~ /^bin\/t_/ && $2 != own { next }
             $1 == "link" && $3 ~ /^bin\/t_/ && $3 != own { next }
             { print }' "$root/user/initramfs.manifest" > "$out/manifest"
-        cat "$root/user/$p.manifest" >> "$out/manifest"
+        cat "$manifest" >> "$out/manifest"
         (cd "$root" && python3 -I tools/mkinitrd.py "$out/manifest" "$img") || bad=1
     fi
     # The reference kernel's own messages share the port and can land
@@ -275,12 +293,17 @@ for p in $progs; do
         sed 's/^/  /' "$out/diff.txt"
         bad=1
     fi
-    # Two identical prefixes could mean both kernels hung in waitpid.
-    if [ "$p" = t_sigkill ] && [ "$bad" = 0 ]; then
+    # Matching prefixes alone could hide a hang or a setup failure.
+    if { [ "$p" = t_sigkill ] || [ -n "$disk_ro" ]; } && [ "$bad" = 0 ]; then
         if ! grep -qx 't: done' "$out/ours.txt" || grep -q '^t: FAIL' "$out/ours.txt"; then
-            echo "  wait inventory failed or incomplete"
+            echo "  $p failed or incomplete"
             bad=1
         fi
+    fi
+    if [ -n "$disk_ro" ] && [ "$bad" = 0 ] &&
+            ! grep -qx "t: readonly $disk_ro" "$out/ours.txt"; then
+        echo "  expected readonly=$disk_ro"
+        bad=1
     fi
     case $bad in
     1) wrong="$wrong $p"; status=1 ;;

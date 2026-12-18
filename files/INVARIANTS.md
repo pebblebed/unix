@@ -4232,6 +4232,9 @@ numbers are Linux's, so the same initramfs serves both kernels.
 A block node retains its mode and rdev from newc. The initramfs
 reports DT_BLK. file_for_vnode checks nodev before selecting
 blkdev_ops, whose open accepts only the attached disk at 254:0.
+The disk's read-only bit does not restrict open. blk_write checks
+it before testing capacity or issuing I/O. EPERM leaves both the
+disk and the file position unchanged.
 The file keeps a position. Ordinary I/O and seek hold pos_lock.
 Explicit I/O uses file_pos_word on the thread's private offset.
 The emitted chunk loops handle copies, short counts and rollback
