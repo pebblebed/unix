@@ -62,8 +62,15 @@ straight after a sleep. The survey's four faults are mended:
 `[PEB-1241]` landed at `9729a35e`, and `[PEB-1260]`, `[PEB-1261]`
 and `[PEB-1262]` together at `e34d1c41`. The larger FUSE writes
 (`[PEB-1256]`) went back for rework: with the futex mask in struct
-thread they pass its 1024-byte bound. Gate at `e34d1c41`: 295 boot
-checks, 68 of 68 differential programs.
+thread they pass its 1024-byte bound. /dev/vda is now compared
+with Linux, a read-only disk refusing each write with EPERM
+(`[PEB-1263]`, `412e2ea4`). The harness landed at `ca2714c9`
+(`[PEB-1258]`, test/debian, doc/debian-bringup.md): Debian 12 boots
+from the ext4 disk, installs a package with dpkg, and after a
+second boot the disk passes e2fsck with the files in place. It found
+`[PEB-1264]` (glibc's 32-bit AT_FDCWD is EBADF, so relative opens
+fail) and `[PEB-1265]` (a fault in fuse2fs, cause unknown). Gate at
+`412e2ea4`: 299 boot checks, 70 of 70 differential programs.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
@@ -1376,7 +1383,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `e34d1c41`; no
+under QEMU TCG, 4 CPUs, its gate clean at `412e2ea4`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
