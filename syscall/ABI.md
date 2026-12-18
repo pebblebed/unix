@@ -33,14 +33,21 @@ interval timers already narrow their selectors. TIOCSPGRP reads
 a signed four-byte group ID through a pointer.
 
 Ordinary descriptors use the low 32 bits, including both ends of
-dup2 and dup3, record locks, socket calls and file-backed mmap.
-A negative descriptor is outside the table. Directory descriptors
-can also name AT_FDCWD. faccessat, readlinkat, fchmodat and
-fchownat sign-extend that argument before path lookup.
+dup2 and dup3, record locks, fchdir, file-backed mmap, socket calls
+(including both connect paths), epoll_ctl, epoll_wait and epoll_pwait.
+A negative descriptor is outside the table.
+
+For every *at call the dispatcher sign-extends the low 32 bits of
+each directory descriptor before lookup. This includes both paths of
+linkat, renameat and renameat2, and the second argument of symlinkat.
+Thus 0xffffff9c, -100 and any register with the same low word name
+AT_FDCWD. A relative path uses the working directory in that case.
+An absolute path ignores its directory descriptor.
 
 There is no F_SETOWN, waitid, sched_setaffinity, queued signal
 syscall, pidfd, ioprio or getpriority/setpriority implementation.
-The raw register tests are in user/t_wait.c, t_job.c and t_file.c.
+The raw register tests are in user/t_wait.c, t_job.c, t_file.c,
+t_tmpfs.c, t_udp.c, t_unixname.c and t_epoll.c.
 
 /proc
 -----

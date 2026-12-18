@@ -552,7 +552,8 @@ static void connected(void)
     printf("t: connect short %s, family 10 %s, bad pointer %s, null %s\n", ans(connect_(cli, &sa, 8)),
            ans(connect_(cli, &six, sizeof six)), ans(connect_(cli, (void *)16, sizeof sa)),
            ans(connect_(cli, NULL, sizeof sa)));
-    long c = connect_(cli, &sa, sizeof sa);
+    printf("t: udp connect bad fd %s\n", ans(SC(SYS_connect, 0xffffffffUL, &sa, sizeof sa)));
+    long c = SC(SYS_connect, (1UL << 32) | cli, &sa, sizeof sa);
     int cport = port_of(cli);
     printf("t: connect %s, name %s, peer %s\n", ans(c), name_of(cli, 0), name_of(cli, 1));
     long w = SC(SYS_sendto, cli, "via send", 8, 0, 0, 0);
@@ -1261,7 +1262,8 @@ static void streams(void)
     long b = bind_(s, &a, sizeof a);
     printf("t: tcp bind %s, name %s, peer %s\n", ans(b), name_of(s, 0), name_of(s, 1));
     struct sockaddr_in nb = in4("127.0.0.1", P9);
-    long c = connect_(s, &nb, sizeof nb);
+    printf("t: tcp connect bad fd %s\n", ans(SC(SYS_connect, 0xffffffffUL, &nb, sizeof nb)));
+    long c = SC(SYS_connect, (1UL << 32) | s, &nb, sizeof nb);
     printf("t: tcp connect to nobody %s\n", ans(c));
     close(s);
 }

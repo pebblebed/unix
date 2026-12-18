@@ -33,7 +33,7 @@ def chdirFn : Fn :=
     retVal := some (.var "r"), extraLocals := ["fs", "v", "ok"] }
 
 def fchdirFn : Fn :=
-  { chdirFn with name := "sys_fchdir", params := "uint64_t fd", paramNames := ["fd"], body := fchdirS }
+  { chdirFn with name := "sys_fchdir", params := "uint32_t fd", paramNames := ["fd"], body := fchdirS }
 
 def chrootFn : Fn := { chdirFn with name := "sys_chroot", body := chrootS }
 

@@ -303,6 +303,13 @@ int main(void)
     int ep = epoll_create1(0);
     int fdfl = ep < 0 ? -1 : fcntl(ep, F_GETFD);
     printf("t: ep create1(0): made %d, cloexec %d\n", ep >= 0, fdfl & FD_CLOEXEC);
+    struct epoll_event out;
+    unsigned long high = (1UL << 32) | ep;
+    printf("t: ep wait high %s bad %s, pwait high %s bad %s\n",
+           ans(syscall(SYS_epoll_wait, high, &out, 1, 0)),
+           ans(syscall(SYS_epoll_wait, 0xffffffffUL, &out, 1, 0)),
+           ans(syscall(SYS_epoll_pwait, high, &out, 1, 0, NULL, 8)),
+           ans(syscall(SYS_epoll_pwait, 0xffffffffUL, &out, 1, 0, NULL, 8)));
     int epc = epoll_create1(EPOLL_CLOEXEC);
     fdfl = epc < 0 ? -1 : fcntl(epc, F_GETFD);
     printf("t: ep create1(EPOLL_CLOEXEC): made %d, cloexec %d\n", epc >= 0, fdfl & FD_CLOEXEC);
@@ -315,7 +322,8 @@ int main(void)
     /* epoll_ctl: the three operations and their errors */
     int e1 = efd(), e2 = efd();
     pipe(p);
-    printf("t: ep ADD: %s\n", ctls(ep, EPOLL_CTL_ADD, e1, EPOLLIN, DA));
+    struct epoll_event add = { .events = EPOLLIN, .data.u64 = DA };
+    printf("t: ep ADD high: %s\n", ans(syscall(SYS_epoll_ctl, high, EPOLL_CTL_ADD, (1UL << 32) | e1, &add)));
     printf("t: ep ADD twice: %s\n", ctls(ep, EPOLL_CTL_ADD, e1, EPOLLIN, DA));
     printf("t: ep MOD: %s\n", ctls(ep, EPOLL_CTL_MOD, e1, EPOLLIN | EPOLLOUT, DB));
     printf("t: ep wait after MOD to IN|OUT, new data: %s\n", wt(ep, 8, 0));
@@ -953,5 +961,5 @@ int main(void)
     printf("t: done\n");
     fflush(stdout);
     for (;;)
-        sleep(1);
+        pause();
 }

@@ -1477,10 +1477,10 @@ static uint64_t inet_connect(struct file *f, bool has, uint64_t addrlen)
 /* connect with an address of SOCKADDR_IN_LEN bytes, in the scratch
  * area when `has` (the dispatcher's first connect arm): the daemon's
  * sockets here; another family's by its own operation (n2f.2). */
-uint64_t sys_connect(uint64_t fd, bool has, uint64_t addrlen)
+uint64_t sys_connect(uint32_t fd, bool has, uint64_t addrlen)
 {
     struct fdtable *t = fd_table();
-    struct file *f = t != NULL ? fd_lookup(t, (uint32_t)fd) : NULL;
+    struct file *f = t != NULL ? fd_lookup(t, fd) : NULL;
     if (f == NULL)
         return ERR(EBADF);
     const struct sock_ops *ops = sock_ops_of(f);
@@ -1508,12 +1508,12 @@ uint64_t sys_connect(uint64_t fd, bool has, uint64_t addrlen)
  * daemon's sockets read SOCKADDR_IN_LEN bytes of the area whatever n
  * is, and refuse a shorter address by its length before they trust
  * any byte past it. */
-uint64_t sys_connect_name(uint64_t fd, uint64_t n)
+uint64_t sys_connect_name(uint32_t fd, uint64_t n)
 {
     if (n > SOCK_NAME_MAX)
         panic("sys_connect_name: an address of %lu bytes", n);
     struct fdtable *t = fd_table();
-    struct file *f = t != NULL ? fd_lookup(t, (uint32_t)fd) : NULL;
+    struct file *f = t != NULL ? fd_lookup(t, fd) : NULL;
     if (f == NULL)
         return ERR(EBADF);
     const struct sock_ops *ops = sock_ops_of(f);

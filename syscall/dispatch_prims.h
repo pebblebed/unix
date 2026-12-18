@@ -50,6 +50,8 @@ void record_done(void);
 /* A path into the thread's path buffer (exec's copy; precondition
  * p + EXEC_STR_MAX <= USER_TOP): 0, EFAULT, or ENAMETOOLONG. */
 uint64_t vfs_path_in(uint64_t p);
+/* Every dirfd here is already sign-extended from the low 32 bits
+ * by dispatch, including both arguments of linkat and renameat2. */
 /* Over the path buffer: open at a directory descriptor or AT_FDCWD;
  * stat into the scratch area (STAT_LEN); access; chdir; readlinkat
  * (a link's text into the scratch area, no NUL, and its length, at
@@ -58,7 +60,7 @@ uint64_t sys_openat(uint64_t dirfd, uint64_t flags, uint64_t mode);
 uint64_t sys_stat(uint64_t dirfd, uint64_t atflags);
 uint64_t sys_faccessat(uint64_t dirfd, uint64_t mode, uint64_t atflags);
 uint64_t sys_chdir(void);
-uint64_t sys_fchdir(uint64_t fd);
+uint64_t sys_fchdir(uint32_t fd);
 uint64_t sys_chroot(void);
 uint64_t sys_pivot_root(void);
 uint64_t sys_mknodat(uint64_t dirfd, uint64_t mode);
@@ -203,7 +205,7 @@ uint64_t sys_listen(uint32_t fd, uint64_t backlog);
 uint64_t sys_accept(uint32_t fd, uint64_t flags);
 uint64_t sys_accept_commit(void);
 void sys_accept_abort(void);
-uint64_t sys_connect_name(uint64_t fd, uint64_t n);
+uint64_t sys_connect_name(uint32_t fd, uint64_t n);
 /* files/calls.c: the attribute calls (PLAN.md, w2c), each through
  * the node's filesystem's setattr. The path ones read the path in the
  * path buffer; sys_utimensat reads its two timespecs from the
@@ -370,7 +372,7 @@ uint64_t sys_getsid(int32_t pid);
 uint64_t sys_set_tid_address(uint64_t p);
 uint64_t sys_set_robust_list(uint64_t head, uint64_t len);
 uint64_t sys_brk(uint64_t addr);
-uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, uint64_t fd, uint64_t off);
+uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, uint32_t fd, uint64_t off);
 uint64_t sys_munmap(uint64_t addr, uint64_t len);
 uint64_t sys_mprotect(uint64_t addr, uint64_t len, uint64_t prot);
 uint64_t sys_mremap(uint64_t old_addr, uint64_t old_size, uint64_t new_size, uint64_t flags, uint64_t new_addr);
@@ -389,14 +391,14 @@ uint64_t sys_eventfd2(uint64_t initval, uint64_t flags);
  * EPOLL_WATCH_MAX and [p, p + EPOLL_EVENT_LEN * c) the checked range
  * when buf_ok; the scan copies each event out by copy_out_scratch. */
 uint64_t sys_epoll_create1(uint64_t flags);
-uint64_t sys_epoll_ctl(uint64_t epfd, uint64_t op, uint64_t fd, bool has_event);
+uint64_t sys_epoll_ctl(uint32_t epfd, uint64_t op, uint32_t fd, bool has_event);
 /* socket(2) and connect(2) (files/sock_glue.c; PLAN.md, n2b).
  * sys_connect: the address in the scratch area when `has`,
  * SOCKADDR_IN_LEN bytes of it, [p, p + SOCKADDR_IN_LEN) the checked
  * range; `addrlen` is the primitive's to check. */
 uint64_t sys_socket(uint64_t domain, uint64_t type, uint64_t protocol);
-uint64_t sys_connect(uint64_t fd, bool has, uint64_t addrlen);
-uint64_t sys_epoll_pwait(uint64_t epfd, uint64_t p, uint64_t maxevents, uint64_t c, uint64_t timeout_ms,
+uint64_t sys_connect(uint32_t fd, bool has, uint64_t addrlen);
+uint64_t sys_epoll_pwait(uint32_t epfd, uint64_t p, uint64_t maxevents, uint64_t c, uint64_t timeout_ms,
                          bool has_mask, uint64_t mask, bool buf_ok);
 uint64_t sys_tgkill(int32_t tgid, int32_t tid, uint32_t sig);
 uint64_t sys_clock_nanosleep(uint32_t clock, uint64_t flags);

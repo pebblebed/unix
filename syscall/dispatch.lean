@@ -759,7 +759,7 @@ def withPath (arg : Expr) (body : Stmt) : Stmt :=
 
 /-- `open(path, flags, mode)` and `openat(dirfd, path, flags, mode)`. -/
 def «open» : Stmt := withPath (.var "a0") (plain "ret = sys_openat(AT_FDCWD, a1, a2)")
-def openat : Stmt := withPath (.var "a1") (plain "ret = sys_openat(a0, a2, a3)")
+def openat : Stmt := withPath (.var "a1") (plain "ret = sys_openat((int32_t)a0, a2, a3)")
 /-- `stat`, `lstat` (a last link not followed), `newfstatat(dirfd,
 path, buf, flags)` and `fstat(fd, buf)`: the struct stat out of the
 scratch area. -/
@@ -1155,14 +1155,14 @@ every path call's, and the call (files/calls.c), which reads the
 buffer; the flags are the call's to refuse, after the path as Linux
 has it. -/
 def unlink : Stmt := withPath (.var "a0") (plain "ret = sys_unlink()")
-def unlinkat : Stmt := withPath (.var "a1") (plain "ret = sys_unlinkat(a0, a2)")
+def unlinkat : Stmt := withPath (.var "a1") (plain "ret = sys_unlinkat((int32_t)a0, a2)")
 
 def sysMkdir : Expr := .sym "SYS_mkdir" 83
 def sysRmdir : Expr := .sym "SYS_rmdir" 84
 def sysMkdirat : Expr := .sym "SYS_mkdirat" 258
 def mkdir : Stmt := withPath (.var "a0") (plain "ret = sys_mkdir(a1)")
 def rmdir : Stmt := withPath (.var "a0") (plain "ret = sys_rmdir()")
-def mkdirat : Stmt := withPath (.var "a1") (plain "ret = sys_mkdirat(a0, a2)")
+def mkdirat : Stmt := withPath (.var "a1") (plain "ret = sys_mkdirat((int32_t)a0, a2)")
 
 /-- `link`, `linkat`, `symlink` and `symlinkat` (PLAN.md, w2f): two
 strings, the first (link's old path, symlink's target) checked for
@@ -1189,21 +1189,21 @@ def sysRenameat2 : Expr := .sym "SYS_renameat2" 316
 def rename : Stmt := withPath2 (.var "a0") (.var "a1")
   (plain "ret = sys_renameat2(AT_FDCWD, AT_FDCWD, 0)")
 def renameat : Stmt := withPath2 (.var "a1") (.var "a3")
-  (plain "ret = sys_renameat2(a0, a2, 0)")
+  (plain "ret = sys_renameat2((int32_t)a0, (int32_t)a2, 0)")
 def renameat2 : Stmt :=
   .seq (.call "ret = sys_rename_flags(a4)" (result "ret"))
   (.ite (.eq (.var "ret") (.lit 0))
-     (withPath2 (.var "a1") (.var "a3") (plain "ret = sys_renameat2(a0, a2, a4)"))
+     (withPath2 (.var "a1") (.var "a3") (plain "ret = sys_renameat2((int32_t)a0, (int32_t)a2, a4)"))
      .skip)
 
 def link : Stmt := withPath2 (.var "a0") (.var "a1") (plain "ret = sys_link()")
 def linkat : Stmt :=
   .seq (.call "ret = sys_linkat_flags(a4)" (result "ret"))
   (.ite (.eq (.var "ret") (.lit 0))
-     (withPath2 (.var "a1") (.var "a3") (plain "ret = sys_linkat(a0, a2, a4)"))
+     (withPath2 (.var "a1") (.var "a3") (plain "ret = sys_linkat((int32_t)a0, (int32_t)a2, a4)"))
      .skip)
 def symlink : Stmt := withPath2 (.var "a0") (.var "a1") (plain "ret = sys_symlink()")
-def symlinkat : Stmt := withPath2 (.var "a0") (.var "a2") (plain "ret = sys_symlinkat(a1)")
+def symlinkat : Stmt := withPath2 (.var "a0") (.var "a2") (plain "ret = sys_symlinkat((int32_t)a1)")
 
 /-! ### The socket calls (files/sock.h, files/sockcall.c; PLAN.md, n2f)
 
@@ -1640,8 +1640,8 @@ def utimensat : Stmt :=
      (.ite (.ne (.var "left") (.lit 0))
         (.assign "ret" efault)
         (.ite (.eq (.var "a1") (.lit 0))
-           (plain "ret = sys_utimensat(a0, 0, q != 0, a3)")
-           (withPath (.var "a1") (plain "ret = sys_utimensat(a0, 1, q != 0, a3)"))))))
+           (plain "ret = sys_utimensat((int32_t)a0, 0, q != 0, a3)")
+           (withPath (.var "a1") (plain "ret = sys_utimensat((int32_t)a0, 1, q != 0, a3)"))))))
      (.assign "ret" efault))
 
 def lockLen : Expr := .sym "FLOCK_LEN" 32
@@ -1822,7 +1822,7 @@ def cases : List (Cond × Stmt) :=
    (on (.sym "SYS_chroot" 161), withPath (.var "a0") (plain "ret = sys_chroot()")),
    (on (.sym "SYS_pivot_root" 155), withPath2 (.var "a0") (.var "a1") (plain "ret = sys_pivot_root()")),
    (on (.sym "SYS_mknod" 133), withPath (.var "a0") (plain "ret = sys_mknodat(AT_FDCWD, a1)")),
-   (on (.sym "SYS_mknodat" 259), withPath (.var "a1") (plain "ret = sys_mknodat(a0, a2)")),
+   (on (.sym "SYS_mknodat" 259), withPath (.var "a1") (plain "ret = sys_mknodat((int32_t)a0, a2)")),
    (on (.sym "SYS_mremap" 25), plain "ret = sys_mremap(a0, a1, a2, a3, a4)"),
    (on (.sym "SYS_sysinfo" 99),
     outOnly (.var "a0") (.sym "SYSINFO_LEN" 112) "SYSINFO_LEN" "ret = sys_sysinfo()"),

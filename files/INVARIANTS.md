@@ -981,6 +981,11 @@ held and not freed, each slot held reserved at its commit or its
 giving back). Not proved: the link to pipe2.lean's invariant (the
 ends' counts).
 
+The dispatcher sign-extends each directory descriptor from its low
+32 bits before passing it to the file layer. Thus the word compared
+with AT_FDCWD is the same for all encodings of -100, including in
+the empty-path cases and in both lookups of a two-path call.
+
 The path calls' get, start_dir and resolve (files/resolve.lean ->
 resolve.c; they were calls.c's, trusted; vncall.c's vn_resolve and
 calls.c's callers call resolve). Guarantees, run alone from any

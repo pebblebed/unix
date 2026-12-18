@@ -36,5 +36,5 @@ struct vnode;
 struct fscontext *cwd_fs(void);
 char *cwd_scratch(void);
 const char *cwd_path(void);
-uint64_t cwd_fd(uint64_t fd, struct vnode **out);
+uint64_t cwd_fd(uint32_t fd, struct vnode **out);
 bool cwd_is_dir(struct vnode *v);
