@@ -84,8 +84,8 @@ path out of the gather
 (`record_done_once`, of the program's text), and the one hand-over
 of the stage reached only when every iovec was copied whole
 (`record_write_whole`), so a fault part-way hands nothing on;
-the paths of open, openat, creat, stat, lstat, newfstatat, access,
-faccessat, chdir, chroot, pivot_root (put_old), mknod, mknodat,
+the paths of open, openat, creat, stat, lstat, newfstatat, statx,
+access, faccessat, chdir, chroot, pivot_root (put_old), mknod, mknodat,
 readlinkat, mkdir, mkdirat, rmdir,
 mount (its target and its source), umount2 and the new names of
 link, linkat, symlink and symlinkat (EXEC_STR_MAX bytes each, into
@@ -95,9 +95,11 @@ path and symlink's and symlinkat's target (PLAN.md, w2f), each
 EXEC_STR_MAX bytes into the thread's chunk buffer; mount's data
 string (SCRATCH_LEN bytes, into the scratch area), each
 NULL or checked straight before its copy; the struct stat copies
-of fstat, stat, lstat
-and newfstatat (STAT_LEN); getcwd's copy out of `len` bytes, `len`
-the primitive's answer drawn at most `n`, the checked size;
+of fstat, stat, lstat and newfstatat (STAT_LEN), the 256-byte
+statx result checked after lookup, time's optional eight bytes
+and gettimeofday's optional 16 and eight bytes checked in order,
+each copied from scratch. For getcwd's copy out of `len` bytes,
+`len` is the primitive's answer drawn at most `n`, the checked size;
 sched_getaffinity's mask, `n` bytes, the primitive's answer cut to
 CPUMASK_LEN, the pointer checked after the primitive so the errors
 come in Linux's order; readlinkat's and readlink's copy out of

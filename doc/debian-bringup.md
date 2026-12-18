@@ -112,30 +112,32 @@ An interactive run printed uname -a and the first five lines of
 dpkg -l. A second shell with --net received 10.0.2.15/24 via DHCP
 and read the first session's marker. Both modes passed e2fsck.
 
-## Gaps and workarounds
+## Relative paths and clocks (PEB-1266)
 
-* On this kernel, from /etc, a glibc probe using syscall 257 gave
-  EBADF for `openat(0xffffff9cL, "passwd", 0)`. With -100L it
-  returned fd 3. Plain glibc open("passwd", 0) gave EBADF too.
-  sys_openat forwards the full dirfd through vn_resolve to
-  start_dir, which compares it with 64-bit AT_FDCWD. The low
-  32 bits agree. The upper bits differ. Absolute paths avoid that
-  lookup. This affects bash redirects, tee, mkdir -p and tar.
-* Smoke uses absolute paths and passes tar an explicit directory
-  with -C. During dpkg commands a PATH wrapper runs Debian's
-  `/bin/tar -C "$(pwd -P)" "$@"` so relative members use a real
-  directory fd. Without it the control tar failed opening . and
-  ./control with EBADF and returned 2. Both package builds and
-  extraction run in the guest. Interactive bash has no wrapper.
+The dispatcher sign-extends the low 32 bits of directory descriptors
+(PEB-1264). Both glibc's 0xffffff9c and -100 select AT_FDCWD.
+From /tmp the smoke test redirects into `words`, runs
+`tar cf words.tar words` and extracts the archive in place. It
+creates the package under `pkg` and runs dpkg-deb and dpkg -i
+with Debian's own tar on the original PATH.
+
+The kernel now implements statx (332), gettimeofday (96) and
+time (201). See syscall/ABI.md for the available statx fields and
+the UTC clock used by both time calls. On TCG both boots reached
+DEBIAN OK without ENOSYS for any of the three. Both e2fsck -fn
+runs passed, and the host verified both markers and the payload.
+
+## Remaining gaps
+
 * In two diagnostic boots that continued after the failed xz
   build, starting the uncompressed build coincided with a fault
   in fuse2fs at RIP 0x2a43eb (musl get_meta, address 0x7f2bb710).
   Bash then reported a bus error and the mount returned ENOTCONN.
   The allocator fault's cause is unresolved. The harness stops on
   command failure and treats unexpected user faults as failures.
-* The console reported ENOSYS for gettimeofday (96), prctl (157),
-  time (201), fadvise64 (221), sync_file_range (277),
-  copy_file_range (326), statx (332), rseq (334) and clone3 (435).
+* The console reported ENOSYS for prctl (157), fadvise64 (221),
+  sync_file_range (277), copy_file_range (326), rseq (334) and
+  clone3 (435).
   The tested commands continued. /dev/urandom was absent. Bash
   reported ENOTTY when setting its terminal process group and ran
   without job control.

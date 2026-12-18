@@ -635,6 +635,17 @@ both operations use calls.c's stream_stat. Socket modes include
 execute bits. Pipe modes and the shared anonymous inode mode of
 epoll and eventfd have none. Root passes read and write checks on
 all four kinds regardless of which end of a pipe is open.
+For statx the dispatcher validates flags and mask before path
+input. statx_begin prepares an empty path for NULL with a
+nonnegative descriptor and AT_EMPTY_PATH. sys_statx drops the
+sync hints and calls sys_stat, including its held file path for
+pipes, sockets, epoll and eventfd. stat_of saves a kstat prefix
+and mount and birth details in thread scratch before the put.
+The pinned vnode keeps its mount live. A tmpfs node's birth time
+is fixed before publication. No pointer into either survives
+the put. The stat calls copy just the 144-byte prefix. statx
+packs a fresh 256-byte result with reserved words zeroed.
+
 Which last link each follows is the get's text, pinned by calls_eq
 (grain F4f): stat's and faccessat's atflags, readlinkat's
 AT_SYMLINK_NOFOLLOW; resolve turns it into the walk's flag.

@@ -58,6 +58,10 @@ uint64_t vfs_path_in(uint64_t p);
  * most SCRATCH_LEN; EINVAL for a path that is no link). */
 uint64_t sys_openat(uint64_t dirfd, uint64_t flags, uint64_t mode);
 uint64_t sys_stat(uint64_t dirfd, uint64_t atflags);
+/* Validate before path input. Return 1 for a prepared empty path,
+ * 0 for normal input or a negative errno. statx fills 256 bytes. */
+uint64_t statx_begin(int32_t fd, bool null_path, uint32_t flags, uint32_t mask);
+uint64_t sys_statx(uint64_t dirfd, uint32_t flags, uint32_t mask);
 uint64_t sys_faccessat(uint64_t dirfd, uint64_t mode, uint64_t atflags);
 uint64_t sys_chdir(void);
 uint64_t sys_fchdir(uint32_t fd);
@@ -328,6 +332,11 @@ uint64_t sys_rt_sigaction(uint32_t sig, bool has_act, bool has_oact, uint64_t se
 uint64_t sys_rt_sigprocmask(uint32_t how, bool has_set, bool has_oset, uint64_t setsize);
 uint64_t sys_prlimit64(int32_t pid, uint32_t resource, bool has_new, bool has_old);
 uint64_t sys_clock_gettime(uint32_t clk);
+/* Realtime seconds (also returned), timeval and UTC timezone fill
+ * the first 8, 16 and 8 bytes of scratch respectively. */
+uint64_t sys_time(void);
+uint64_t sys_timeval(void);
+uint64_t sys_timezone(void);
 uint64_t sys_getitimer(uint64_t which);
 uint64_t sys_setitimer(uint64_t which, uint64_t given);
 uint64_t sys_nanosleep(void);

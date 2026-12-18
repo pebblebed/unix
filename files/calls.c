@@ -9,6 +9,7 @@
  * is one operation on the position. Trusted C. */
 #include <stddef.h>
 #include "files/vfs.h"
+#include "files/tmpfs.h"
 #include "arch/x86_64/boot/layout.h"
 #include "arch/x86_64/hal/uaccess_wrap_prims.h"
 #include "vm/space.h"
@@ -1075,19 +1076,116 @@ static void stream_stat(struct file *f, struct kstat *st)
     st->blksize = 4096;
 }
 
+/* The stat calls copy only the kstat prefix. Save the additional
+ * facts while sys_stat still holds its file or vnode reference. */
+struct stat_record {
+    struct kstat st;
+    uint64_t btime[2];
+    uint64_t mount_id;
+    bool root, has_btime;
+};
+_Static_assert(sizeof(struct stat_record) <= SCRATCH_LEN, "stat record fits scratch");
+
 static uint64_t stat_of(struct file *f, struct vnode *v)
 {
-    struct kstat st;
-    uint64_t r;
+    struct stat_record rec;
+    memset(&rec, 0, sizeof rec);
     if (v != NULL) {
-        r = vfs_getattr(v, &st);
+        uint64_t r = vfs_getattr(v, &rec.st);
+        if (IS_ERR(r))
+            return r;
+        rec.mount_id = rec.st.dev + 3;
+        rec.root = v->mnt && v == v->mnt->root;
+        /* The read-only archive has the same zero epoch as stat. */
+        rec.has_btime = tmpfs_btime(v, rec.btime) ||
+            (v->mnt && !strncmp(v->mnt->fs->name, "initramfs", sizeof "initramfs"));
     } else {
-        stream_stat(f, &st);
-        r = 0;
+        stream_stat(f, &rec.st);
+        /* The three pseudo filesystems have no VFS mount record. */
+        rec.mount_id = S_ISFIFO(rec.st.mode) ? 1 : S_ISSOCK(rec.st.mode) ? 2 : 3;
     }
-    if (!IS_ERR(r))
-        memcpy(scratch(), &st, sizeof st);
-    return r;
+    memcpy(scratch(), &rec, sizeof rec);
+    return 0;
+}
+
+#define AT_STATX_SYNC_TYPE 0x6000u
+#define STATX_BASIC_STATS 0x7ffu
+#define STATX_BTIME 0x800u
+#define STATX_MNT_ID 0x1000u
+#define STATX_MNT_ID_UNIQUE 0x4000u
+#define STATX_ATTR_MOUNT_ROOT 0x2000u
+
+uint64_t statx_begin(int32_t fd, bool null_path, uint32_t flags, uint32_t mask)
+{
+    if ((mask & 0x80000000u) || (flags & AT_STATX_SYNC_TYPE) == AT_STATX_SYNC_TYPE ||
+        !vn_stat_flags_ok(flags & ~AT_STATX_SYNC_TYPE))
+        return ERR(EINVAL);
+    if (null_path && fd >= 0 && (flags & AT_EMPTY_PATH)) {
+        path()[0] = 0;
+        return 1;
+    }
+    return 0;
+}
+
+struct statx_time {
+    uint64_t sec;
+    uint32_t nsec, reserved;
+};
+
+struct kstatx {
+    uint32_t mask, blksize;
+    uint64_t attributes;
+    uint32_t nlink, uid, gid;
+    uint16_t mode, pad;
+    uint64_t ino, size, blocks, attributes_mask;
+    struct statx_time atime, btime, ctime, mtime;
+    uint32_t rdev_major, rdev_minor, dev_major, dev_minor;
+    uint64_t mnt_id, reserved[13];
+};
+_Static_assert(sizeof(struct kstatx) == 256 && SCRATCH_LEN >= 256, "statx ABI");
+
+static struct statx_time statx_time_of(const uint64_t ts[2])
+{
+    return (struct statx_time){ ts[0], ts[1], 0 };
+}
+
+uint64_t sys_statx(uint64_t dirfd, uint32_t flags, uint32_t mask)
+{
+    uint64_t r = sys_stat(dirfd, flags & ~AT_STATX_SYNC_TYPE);
+    if (IS_ERR(r))
+        return r;
+    struct stat_record rec;
+    memcpy(&rec, scratch(), sizeof rec);
+    const struct kstat *st = &rec.st;
+    struct kstatx x = {0};
+    bool unique = (mask & STATX_MNT_ID_UNIQUE) != 0;
+    x.mask = STATX_BASIC_STATS | (unique ? STATX_MNT_ID_UNIQUE : STATX_MNT_ID);
+    x.blksize = st->blksize;
+    x.attributes = rec.root ? STATX_ATTR_MOUNT_ROOT : 0;
+    /* Linux 6.12 reports automount, mount root and DAX, plus the
+     * immutable, append and nodump bits on its shmem files. */
+    x.attributes_mask = rec.has_btime ? 0x203070 : 0x203000;
+    x.nlink = st->nlink;
+    x.uid = st->uid;
+    x.gid = st->gid;
+    x.mode = st->mode;
+    x.ino = st->ino;
+    x.size = st->size;
+    x.blocks = st->blocks;
+    x.atime = statx_time_of(st->atime);
+    x.ctime = statx_time_of(st->ctime);
+    x.mtime = statx_time_of(st->mtime);
+    if (rec.has_btime && (mask & STATX_BTIME)) {
+        x.mask |= STATX_BTIME;
+        x.btime = statx_time_of(rec.btime);
+    }
+    x.rdev_major = (st->rdev >> 8) & 0xfff;
+    x.rdev_minor = (st->rdev & 0xff) | ((st->rdev >> 12) & 0xfff00);
+    x.dev_major = (st->dev >> 8) & 0xfff;
+    x.dev_minor = (st->dev & 0xff) | ((st->dev >> 12) & 0xfff00);
+    x.mnt_id = rec.mount_id + (unique ? 1ull << 32 : 0);
+    memcpy(scratch(), &x, sizeof x);
+    return 0;
 }
 
 /* sys_fstat is emitted (files/fdcall.c, the second shape); its use,

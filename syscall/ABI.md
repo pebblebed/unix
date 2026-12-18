@@ -47,7 +47,7 @@ An absolute path ignores its directory descriptor.
 There is no F_SETOWN, waitid, sched_setaffinity, queued signal
 syscall, pidfd, ioprio or getpriority/setpriority implementation.
 The raw register tests are in user/t_wait.c, t_job.c, t_file.c,
-t_tmpfs.c, t_udp.c, t_unixname.c and t_epoll.c.
+t_statx.c, t_tmpfs.c, t_udp.c, t_unixname.c and t_epoll.c.
 
 /proc
 -----
@@ -405,6 +405,22 @@ bodies):
                        (no effect here for the latter). Other bits
                        give EINVAL. A bad output address gives
                        EFAULT.
+    statx        332   newfstatat lookup and flags. AT_EMPTY_PATH
+                       also accepts NULL for a nonnegative fd.
+                       Either AT_STATX_FORCE_SYNC or
+                       AT_STATX_DONT_SYNC uses normal getattr.
+                       Both together, unknown flags or mask bit 31
+                       give EINVAL before pathname input. Lookup
+                       errors precede EFAULT on the 256-byte result.
+                       The mask includes BASIC_STATS and MNT_ID
+                       even for a zero request. MNT_ID_UNIQUE
+                       replaces MNT_ID when requested. Mount IDs
+                       use the mount's device counter, with separate
+                       IDs for pipes, sockets and anonymous inodes.
+                       Requested BTIME is the creation time on
+                       tmpfs and zero on the read-only initramfs,
+                       including device nodes. Other filesystems
+                       omit it. Unsupported fields are zero.
     readlinkat   267   a link's target, at most the size's bytes,
                        no NUL, and the count copied; EINVAL for a
                        path that is no link; a size of zero or less
@@ -1081,10 +1097,16 @@ bodies):
                        tick count (TICK_MS resolution); REALTIME is
                        the CMOS clock's epoch at boot plus the same
                        ticks (time/INVARIANTS.md, "Wall clock");
-                       others EINVAL. musl's gettimeofday and time
-                       are this call's REALTIME, so they answer the
-                       same clock; the system calls gettimeofday (96)
-                       and time (201) themselves are ENOSYS
+                       others EINVAL.
+    time         201   REALTIME seconds, also written as a 64-bit
+                       word if tloc is non-NULL. EFAULT on a bad
+                       destination.
+    gettimeofday  96   REALTIME seconds and truncated microseconds
+                       as two 64-bit words, then UTC timezone as
+                       two zero 32-bit words. Either or both outputs
+                       may be NULL. Returns zero or EFAULT at the
+                       first bad copy. A timezone fault leaves a
+                       completed timeval in place.
     sched_getaffinity 204  the online CPUs (0 to the count online,
                        at most MAX_CPUS) for the caller (pid 0) or
                        any live thread by its id; nothing pins a user
