@@ -5175,6 +5175,17 @@ establishes is taken as an axiom by everything that runs after it.
     path byte. sys_statx uses sys_stat and repacks its successful
     result into 256 initialized scratch bytes. Mount IDs assume
     fewer than 2^32 - 3 mounts per boot.
+    In proc/sys.c, prctl_name_in clears 16 scratch bytes and passes
+    the checked address unchanged to copy_in_str with bound 15.
+    Trust it to accept truncation and reject faults. The name
+    primitives move 16 bytes between scratch and the caller's
+    comm. proc/proc.c copies comm and no_new_privs before making
+    the child runnable. proc/exec.c copies at most 15 basename
+    bytes into a cleared comm. The leader snapshot in struct proc
+    and its copy in files/procfs.c use proc_lock. Only the caller
+    can set its sticky bit. Trust proc/mm_alloc.c to initialize
+    dumpability to one and copy it on fork under the mm lock.
+    proc/sys.c reads and stores the validated bit under that lock.
     In proc/sys.c, sys_time and sys_timeval split clock_ns of
     CLOCK_REALTIME into seconds and, for timeval, microseconds.
     They fill 8 and 16 scratch bytes. sys_timezone clears eight.

@@ -20,8 +20,8 @@ proves each asks only for copies inside the range its arguments name
 ## The table
 
 `rows` pairs a site of the dispatcher with the copy call of the body
-its primitive runs (a pc of ucopy.lean's program). This covers 173
-of 192 sites. Of these, 116 call a body directly and 57 forward
+its primitive runs (a pc of ucopy.lean's program). This covers 175
+of 194 sites. Of these, 117 call a body directly and 58 forward
 through helpers, including sock_ctl_in and sock_ctl_out in
 files/sockcall.c. `chunkRows` has 13 more, the ranges
 handed to the file layer, whose chunk loop (files/rw.lean) calls a
@@ -88,6 +88,7 @@ the dispatcher and of the bodies, computed from the statements.
   buffer of that many bytes; `mount_type_in` and `mount_data_in`
   (files/mountcall.c) to `copy_in_str` with EXEC_STR_MAX and the
   chunk buffer, and with SCRATCH_LEN and the scratch area;
+  `prctl_name_in` (proc/sys.c) to `copy_in_str` with a bound of 15;
   `clone_settid` (proc/proc.c) to
   `copy_out_word`; `copy_in_fpu` (hal/fpu_image.c) to `fpu_image_in` with
   a buffer of FPSTATE_LEN bytes. syscall/INVARIANTS.md lists them.
@@ -294,6 +295,8 @@ def rows : List (Nat × Nat) := [
   (Dispatch.siteRangeDstOut, Ucopy.siteScratchOut),
   (Dispatch.siteCloneArgs, Ucopy.siteScratchIn),
   (Dispatch.siteClone3Tid, Ucopy.siteWordOut),
+  (Dispatch.siteNameIn, Ucopy.siteStr),
+  (Dispatch.siteNameOut, Ucopy.siteScratchOut),
   (Dispatch.sitePathCreat, Ucopy.sitePath)
 ]
 
@@ -341,7 +344,7 @@ theorem rows_cover :
   decide
 
 set_option maxRecDepth 100000 in
-theorem rows_count : rows.length = 173 ∧ chunkRows.length = 13 ∧ scanRows.length = 2 ∧
+theorem rows_count : rows.length = 175 ∧ chunkRows.length = 13 ∧ scanRows.length = 2 ∧
     outside.length = 4 := by decide
 
 def dirOf (d : DispatchCopy.Dir) : Ucopy.Dir :=
@@ -582,7 +585,9 @@ theorem site_calls :
   (2571, "left = copy_out_scratch(q, 8)"),
   (2602, "left = copy_in_scratch(p, n)"),
   (2623, "ret = sys_clone(a0, a1, a2, a3, a4)"),
-  (2625, "left = clone_settid(p, ret)")] := by
+  (2625, "left = clone_settid(p, ret)"),
+  (2642, "left = prctl_name_in(p)"),
+  (2655, "left = copy_out_scratch(q, 16)")] := by
   decide +kernel
 
 /-- The bodies' call at each of their sites: a copy routine, given

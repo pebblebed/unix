@@ -220,6 +220,8 @@ struct thread {
     uint8_t fuse_npages;              /* WRITE pins in the exec buffer until syscall return */
     bool fuse_stage;                  /* current stage_serial names a FUSE request */
     uint64_t io_progress;             /* earlier vectors of this syscall */
+    char comm[16];                   /* user task name, private to this thread */
+    bool no_new_privs;               /* sticky across exec */
 };
 
 /* One frame per thread. Exec uses the pack area for pointers to

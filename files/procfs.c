@@ -539,26 +539,17 @@ static uint64_t process_info(struct snapshot *s, uint64_t pid, enum kind kind)
     uint64_t pgid = p->pgid, sid = p->sid;
     bool tty = p->ctty != NULL;
     uint64_t fg = tty ? p->ctty->pgrp : 0;
-    struct mm *m = pin_mm(p);
+    char name[sizeof p->comm];
+    memcpy(name, p->comm, sizeof name);
+    struct mm *m = kind == STAT ? pin_mm(p) : NULL;
     adaptive_release(&proc_lock);
 
     uint64_t bytes = 0, rss = 0;
-    char path[PATH_MAX_KERNEL];
-    const char *name = "unknown";
     if (m) {
-        if (!pathname(m->exe, path)) {
-            name = path;
-            for (char *c = path; *c; c++)
-                if (*c == '/')
-                    name = c + 1;
-        }
-        if (kind == STAT)
-            memory_usage(m, &bytes, &rss);
+        memory_usage(m, &bytes, &rss);
         mm_put(m);
     }
     size_t len = strlen(name);
-    if (len > 15)
-        len = 15;
     if (kind == CMDLINE) {
         /* No saved argv. Return one NUL-terminated comm. */
         if (*state != 'Z') {
@@ -594,6 +585,8 @@ static uint64_t process_info(struct snapshot *s, uint64_t pid, enum kind kind)
     for (unsigned i = 0; i < len; i++) {
         if (name[i] == '\n')
             emit(s, "\\n");
+        else if (name[i] == '\\')
+            emit(s, "\\\\");
         else
             append(s, name + i, 1);
     }

@@ -143,6 +143,17 @@ Tracing showed that fork called clone directly. pthread_create
 and posix_spawn used clone3 with 88-byte arguments and flags
 0x3d0f00 and 0x4100 respectively. Neither needed ENOSYS fallback.
 
+## Process controls (PEB-1266)
+
+Punix handles prctl (157), including APT's bounding set probes
+and PR_SET_NO_NEW_PRIVS. The Linux comparison also covers task
+names and dumpability. See syscall/ABI.md for the supported
+options and the limits of the privilege model.
+
+Both TCG boots reached DEBIAN OK with no ENOSYS for prctl.
+Both e2fsck -fn runs passed. The host checked the two markers
+and installed package payload after the second shutdown.
+
 ## Remaining gaps
 
 * In two diagnostic boots that continued after the failed xz
@@ -151,7 +162,7 @@ and posix_spawn used clone3 with 88-byte arguments and flags
   Bash then reported a bus error and the mount returned ENOTCONN.
   The allocator fault's cause is unresolved. The harness stops on
   command failure and treats unexpected user faults as failures.
-* The console reported ENOSYS for prctl (157) and rseq (334).
+* Only rseq (334) still reported ENOSYS in the smoke test.
   The tested commands continued. /dev/urandom was absent. Bash
   reported ENOTTY when setting its terminal process group and ran
   without job control.

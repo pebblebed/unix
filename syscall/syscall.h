@@ -99,6 +99,7 @@
 #define SYS_getsid          124
 #define SYS_rt_sigsuspend   130
 #define SYS_sigaltstack     131
+#define SYS_prctl           157
 #define SYS_arch_prctl      158
 #define SYS_gettid          186
 #define SYS_set_tid_address 218

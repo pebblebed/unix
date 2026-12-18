@@ -77,6 +77,7 @@ CALLEES = {
                       "copy_in_str(ucopy_chunk(), p, EXEC_STR_MAX)"),
     "vfs_path2_in": (0, "EXEC_STR_MAX", "files/calls.c, trusted: "
                      "copy_in_str(ucopy_chunk(), p, EXEC_STR_MAX)"),
+    "prctl_name_in": (0, "15", "proc/sys.c, trusted: copy_in_str(scratch(), p, 15)"),
     "mount_data_in": (0, "SCRATCH_LEN", "files/mountcall.c, trusted: "
                       "copy_in_str(ucopy_scratch(), p, SCRATCH_LEN)"),
     "clone_settid": (0, "4", "proc/proc.c, trusted: copy_out_word(p, tid)"),

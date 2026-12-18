@@ -60,6 +60,7 @@ struct mm {
     struct vma *head;
     uint64_t nvma;
     uint64_t edits;
+    uint64_t dumpable;              /* under lock, shared by CLONE_VM */
 };
 
 uint64_t vma_classify(uint64_t, uint64_t, uint64_t);

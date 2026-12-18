@@ -574,6 +574,14 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     mm_put(old);                                     /* the last group's: the space's put evicts this CPU's
                                                         lazy root; we stay in the kernel */
     adaptive_acquire(&proc_lock);                    /* dispositions back to the default, SIG_IGN kept */
+    const char *base = b->path;
+    for (const char *s = base; *s; s++)
+        if (*s == '/')
+            base = s + 1;
+    memset(t->comm, 0, sizeof t->comm);
+    for (size_t i = 0; i < sizeof t->comm - 1 && base[i]; i++)
+        t->comm[i] = base[i];
+    memcpy(p->comm, t->comm, sizeof p->comm);
     p->did_exec = 1;                                 /* setpgid on this group is its own affair now */
     t->utid = p->pid;                                /* the image's one thread is the group's first, whichever
                                                         thread exec'd (the lookups by id hold proc_lock) */
