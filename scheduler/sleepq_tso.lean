@@ -25,7 +25,7 @@ windows hold loads. The waiter's enqueue reads its lock's tail word
 (72) after clearing its own thread's link. The requeue is the long
 one: it stores a moved thread's new channel last (305, 306), and then
 goes round its loop with those two stores pending, scanning the list
-(the head at 242, each thread's channel at 245 and 246, its link at
+(the head at 242, each thread's channel at 244 and 245, its link at
 250), reading the next thread's links (281, 282) and the new list's
 tail (296), eight plain loads in all, before the next exchange.
 Since X12a (ii) it reads the mark of the thread it found (255), a
@@ -115,7 +115,7 @@ def rqW (pc : Nat) : Bool := decide ((238 ≤ pc ∧ pc ≤ 303) ∨ (305 ≤ pc
 
 /-- The plain loads inside a window. -/
 def LD : List (Nat × Ref) :=
-  [(72, tailOf (v "eq")), (242, headOf (v "nq")), (245, wcaOf (v "nc")), (246, wcbOf (v "nc")),
+  [(72, tailOf (v "eq")), (242, headOf (v "nq")), (244, wcaOf (v "nc")), (245, wcbOf (v "nc")),
    (250, nxtOf (v "nc")), (262, prvOf (v "ut")), (263, nxtOf (v "ut")), (281, prvOf (v "ut")),
    (282, nxtOf (v "ut")), (296, tailOf (v "eq"))]
 

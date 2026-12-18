@@ -598,8 +598,7 @@ def inOut (inArg : Expr) (inLen : Expr) (inName : String)
 
 /-- In only, optional: `p` is NULL or `inLen` bytes copied into the
 scratch area; the primitive's text says whether it was given. -/
-def inOpt (inArg : Expr) (inLen : Expr) (inName : String) (prim : String) : Stmt :=
-  .seq (.assign "p" inArg)
+def inOptP (inLen : Expr) (inName : String) (prim : String) : Stmt :=
   (.ite (optBelow "p" inLen)
      (.seq (.assign "left" (.lit 0))
      (.seq (.ite (.ne (.var "p") (.lit 0)) (.call (inCall inName) (flag "left")) .skip)
@@ -607,6 +606,9 @@ def inOpt (inArg : Expr) (inLen : Expr) (inName : String) (prim : String) : Stmt
         (.assign "ret" efault)
         (.call prim (result "ret")))))
      (.assign "ret" efault))
+
+def inOpt (inArg : Expr) (inLen : Expr) (inName : String) (prim : String) : Stmt :=
+  .seq (.assign "p" inArg) (inOptP inLen inName prim)
 
 /-- Out only: `q` must be given. -/
 def outOnly (outArg : Expr) (outLen : Expr) (outName : String) (prim : String) : Stmt :=
@@ -678,16 +680,21 @@ is read under the sleep-queue lock through the non-faulting site
 checks any pointer, four bytes inside the user half; for a wait the
 fourth argument is a timespec copied in when given, for the other
 operations a count. uaddr2 is a key, never accessed. -/
-def futexWaitOp : Expr := .sym "FUTEX_WAIT" 0
-def futexWaitPrivate : Expr := .sym "(FUTEX_WAIT | FUTEX_PRIVATE_FLAG)" 128
-def futexIsWait : Cond := .or (.eq (.var "a1") futexWaitOp) (.eq (.var "a1") futexWaitPrivate)
+-- Linux copies a WAIT timeout even before rejecting CLOCK_REALTIME.
+def futexIsWait : Cond :=
+  let op := Expr.mod (.var "a1") (.sym "INT_ARG_SPAN" 4294967296)
+  let cmd := Expr.mod op (.sym "FUTEX_PRIVATE_FLAG" 128)
+  .and (.lt op (.lit 512))
+    (.or (.eq cmd (.sym "FUTEX_WAIT" 0)) (.eq cmd (.sym "FUTEX_WAIT_BITSET" 9)))
+/-- Keep only the alignment of an invalid address. The primitive
+gets the range failure separately so timeout and mask errors can
+take precedence. All operations share one checked word site. -/
 def futex : Stmt :=
-  .seq (.assign "w" (.var "a0"))
-  (.ite (below "w" (.lit 4))
-     (.ite futexIsWait
-        (inOpt (.var "a3") timespecLen "TIMESPEC_LEN" "ret = sys_futex(w, a1, a2, p != 0, a3, a4, a5)")
-        (plain "ret = sys_futex(w, a1, a2, false, a3, a4, a5)"))
-     (.assign "ret" efault))
+  .seq (.ite (below "a0" (.lit 4))
+          (.assign "w" (.var "a0"))
+          (.assign "w" (.mod (.var "a0") (.lit 4))))
+  (.seq (.ite futexIsWait (.assign "p" (.var "a3")) (.assign "p" (.lit 0)))
+     (inOptP timespecLen "TIMESPEC_LEN" "ret = sys_futex(w, a1, a2, p != 0, a3, a4, a5, w != a0)"))
 /-- `clock_nanosleep(clock, flags, req, rem)`: req copied in; rem is
 not written (nothing is left: the call restarts or returns EINTR). -/
 def clockNanosleep : Stmt :=
@@ -2333,20 +2340,20 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 482
       .jmp 2448,   -- 483
       .br (.eq (.var "nr") (.sym "SYS_futex" 202)) 505,   -- 484
-      .assign "w" (.var "a0"),   -- 485
-      .br (.lt (.var "w") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 4)) (.lit 1))) 503,   -- 486
-      .br (.or (.eq (.var "a1") (.sym "FUTEX_WAIT" 0)) (.eq (.var "a1") (.sym "(FUTEX_WAIT | FUTEX_PRIVATE_FLAG)" 128))) 501,   -- 487
-      .assign "p" (.var "a3"),   -- 488
-      .br (.or (.eq (.var "p") (.lit 0)) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "TIMESPEC_LEN" 16)) (.lit 1)))) 499,   -- 489
-      .assign "left" (.lit 0),   -- 490
-      .br (.ne (.var "p") (.lit 0)) 494,   -- 491
-      .choose "left" (.lit 2),   -- 492
-      .jmp 494,   -- 493
-      .br (.ne (.var "left") (.lit 0)) 497,   -- 494
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 495
-      .jmp 498,   -- 496
-      .choose "ret" (.lit 18446744073709551616),   -- 497
-      .jmp 500,   -- 498
+      .br (.lt (.var "a0") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 4)) (.lit 1))) 488,   -- 485
+      .assign "w" (.var "a0"),   -- 486
+      .jmp 489,   -- 487
+      .assign "w" (.mod (.var "a0") (.lit 4)),   -- 488
+      .br (.and (.lt (.mod (.var "a1") (.sym "INT_ARG_SPAN" 4294967296)) (.lit 512)) (.or (.eq (.mod (.mod (.var "a1") (.sym "INT_ARG_SPAN" 4294967296)) (.sym "FUTEX_PRIVATE_FLAG" 128)) (.sym "FUTEX_WAIT" 0)) (.eq (.mod (.mod (.var "a1") (.sym "INT_ARG_SPAN" 4294967296)) (.sym "FUTEX_PRIVATE_FLAG" 128)) (.sym "FUTEX_WAIT_BITSET" 9)))) 492,   -- 489
+      .assign "p" (.var "a3"),   -- 490
+      .jmp 493,   -- 491
+      .assign "p" (.lit 0),   -- 492
+      .br (.or (.eq (.var "p") (.lit 0)) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "TIMESPEC_LEN" 16)) (.lit 1)))) 503,   -- 493
+      .assign "left" (.lit 0),   -- 494
+      .br (.ne (.var "p") (.lit 0)) 498,   -- 495
+      .choose "left" (.lit 2),   -- 496
+      .jmp 498,   -- 497
+      .br (.ne (.var "left") (.lit 0)) 501,   -- 498
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 499
       .jmp 502,   -- 500
       .choose "ret" (.lit 18446744073709551616),   -- 501
@@ -4336,8 +4343,8 @@ def siteSigreturnFp : Nat := 471  -- left = copy_in_fpu(w)
 def siteCloneCtid : Nat := 220    -- ret = sys_clone(a0, a1, a2, a3, a4): q kept by the child for its exit's clear
 def siteCloneTid : Nat := 222     -- left = clone_settid(p, ret)
 def siteClockSleep : Nat := 514   -- left = copy_in_scratch(p, TIMESPEC_LEN), clock_nanosleep's
-def siteFutexIn : Nat := 492      -- left = copy_in_scratch(p, TIMESPEC_LEN), the timeout
-def siteFutex : Nat := 497        -- ret = sys_futex(w, ...): the word read under the sleepq lock
+def siteFutexIn : Nat := 496      -- left = copy_in_scratch(p, TIMESPEC_LEN), the timeout
+def siteFutex : Nat := 501        -- ret = sys_futex(w, ...): the word read under the sleepq lock
 def siteWrite : Nat := 12         -- ret = sys_write(a0, p, n): the range handed to the file layer
 def siteIovBase : Nat := 27       -- left = copy_in_word(v + 16 * j, &w), writev's; its word is 28
 def siteIovLen : Nat := 34        -- left = copy_in_word(v + 16 * j + 8, &w); its word is 35
@@ -4866,8 +4873,10 @@ def InvCpu (c : Cpu) : Prop :=
   (c.pc = siteAltstackOut → c.l "q" ≠ 0 ∧ c.l "q" + 24 ≤ T) ∧
   (c.pc = siteSigreturnUc → c.l "p" + 304 ≤ T) ∧
   (c.pc = siteSigreturnFp → c.l "w" + 512 ≤ T) ∧
-  (487 ≤ c.pc ∧ c.pc ≤ 501 → c.l "w" + 4 ≤ T) ∧
-  (490 ≤ c.pc ∧ c.pc ≤ 494 → c.l "p" = 0 ∨ c.l "p" + 16 ≤ T) ∧
+  (c.pc = 486 → c.l "a0" + 4 ≤ T) ∧
+  (c.pc = 487 → c.l "w" + 4 ≤ T) ∧
+  (489 ≤ c.pc ∧ c.pc ≤ 501 → c.l "w" + 4 ≤ T) ∧
+  (494 ≤ c.pc ∧ c.pc ≤ 498 → c.l "p" = 0 ∨ c.l "p" + 16 ≤ T) ∧
   (c.pc = siteFutexIn → c.l "p" ≠ 0 ∧ c.l "p" + 16 ≤ T) ∧
   (220 ≤ c.pc ∧ c.pc ≤ 223 → c.l "p" = 0 ∨ c.l "p" + 4 ≤ T) ∧
   (c.pc = siteCloneCtid → c.l "q" = 0 ∨ c.l "q" + 4 ≤ T) ∧
@@ -5206,8 +5215,10 @@ def quiet (p : Nat) : Bool :=
   !decide (p = siteAltstackOut) && (
   !decide (p = siteSigreturnUc) && (
   !decide (p = siteSigreturnFp) && (
-  !decide (487 ≤ p ∧ p ≤ 501) && (
-  !decide (490 ≤ p ∧ p ≤ 494) && (
+  !decide (p = 486) && (
+  !decide (p = 487) && (
+  !decide (489 ≤ p ∧ p ≤ 501) && (
+  !decide (494 ≤ p ∧ p ≤ 498) && (
   !decide (p = siteFutexIn) && (
   !decide (220 ≤ p ∧ p ≤ 223) && (
   !decide (p = siteCloneCtid) && (
@@ -5396,7 +5407,7 @@ def quiet (p : Nat) : Bool :=
   !decide (p = sitePathMknod) && (
   !decide (p = sitePathMknodat) && (
   !decide (p = siteLockIn) && (
-  !decide (p = siteLockOut))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+  !decide (p = siteLockOut))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 set_option maxRecDepth 100000 in
 /-- At a quiet pc the invariant holds: no clause is in force. -/

@@ -51,7 +51,7 @@ def unlinkFn : Fn :=
   { name := "unlink", params := "uint64_t uq, struct thread *ut", paramNames := ["uq", "ut"], body := unlink,
     retType := "static void" }
 def nextOnFn : Fn :=
-  { name := "next_on", params := "uint64_t nq, struct wchan c", paramNames := ["nq", "c"], body := nextOn,
+  { name := "next_on", params := "uint64_t nq, struct wchan c, uint32_t mask", paramNames := ["nq", "c", "mask"], body := nextOn, extraLocals := ["eligible"],
     retType := "static struct thread *", retVal := some (.var "nc") }
 def dequeueWakeFn : Fn :=
   { name := "dequeue_wake", params := "uint64_t dq, struct thread *dt, uint64_t reason",
@@ -67,7 +67,7 @@ def waitFn : Fn :=
     paramNames := ["c", "word", "uaddr", "expected", "ticks", "flags", "check"], body := wait,
     retType := "uint64_t", retVal := some (.var "r"), extraLocals := ["i", "fault", "uv"] }
 def wakeLockedFn : Fn :=
-  { name := "sleepq_wake_locked", params := "struct wchan c, uint64_t n", paramNames := ["c", "n"],
+  { name := "sleepq_wake_mask_locked", params := "struct wchan c, uint64_t n, uint32_t mask", paramNames := ["c", "n", "mask"],
     body := wakeLocked, retType := "uint64_t", retVal := some (.var "woken"), extraLocals := ["i"] }
 def acquireFn : Fn :=
   { name := "sleepq_acquire", params := "struct wchan c", paramNames := ["c"], body := sqAcquire,
@@ -76,7 +76,7 @@ def releaseFn : Fn :=
   { name := "sleepq_release", params := "struct wchan c", paramNames := ["c"], body := sqRelease,
     extraLocals := ["i"] }
 def wakeFn : Fn :=
-  { name := "sleepq_wake", params := "struct wchan c, uint64_t n", paramNames := ["c", "n"], body := wake,
+  { name := "sleepq_wake_mask", params := "struct wchan c, uint64_t n, uint32_t mask", paramNames := ["c", "n", "mask"], body := wake,
     retType := "uint64_t", retVal := some (.var "woken"), extraLocals := ["woken"] }
 def requeueFn : Fn :=
   { name := "sleepq_requeue", params := "struct wchan c, struct wchan d, uint64_t nwake, uint64_t nmove, struct futex_batch *batch",

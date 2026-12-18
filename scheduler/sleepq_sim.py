@@ -205,7 +205,7 @@ def locok(c):
     chk('rs2', imp(202 <= p <= 216, l('reason') == 1))
     chk('nq', imp(110 <= p <= 120 or 187 <= p <= 197 or 242 <= p <= 252, l('nq') == l('i')))
     chk('ncZ', imp(p in (108, 109, 185, 186, 240, 241), l('nc') == 0))
-    chk('scanNZ', imp(113 <= p <= 118 or 190 <= p <= 195 or 245 <= p <= 250, l('nc') != 0))
+    chk('scanNZ', imp(112 <= p <= 118 or 189 <= p <= 195 or 244 <= p <= 250, l('nc') != 0))
     chk('ncNZ', imp(122 <= p <= 141 or 199 <= p <= 218 or 254 <= p <= 306, l('nc') != 0))
     chk('rIJ', imp(279 <= p <= 303, l('i') != l('j')))
     chk('kT', imp(321 <= p <= 361, 1 <= l('kt') <= NTH)); chk('kTc', imp(p == 320, l('kt') < NTH))

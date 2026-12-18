@@ -312,7 +312,7 @@ def L_ncZ : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hl "nc" (by simp)] using h⟩
 
 def L_scanNZ : Cl :=
-  ⟨.pc (fun p => (113 ≤ p ∧ p ≤ 118) ∨ (190 ≤ p ∧ p ≤ 195) ∨ (245 ≤ p ∧ p ≤ 250)) (fun _ => inferInstance),
+  ⟨.pc (fun p => (112 ≤ p ∧ p ≤ 118) ∨ (189 ≤ p ∧ p ≤ 195) ∨ (244 ≤ p ∧ p ≤ 250)) (fun _ => inferInstance),
    ["nc"], [], fun _ c => c.l "nc" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "nc" (by simp)] using h⟩
 
@@ -605,7 +605,7 @@ theorem L_nq_at (g : Store) (c : Cpu) :
 theorem L_ncZ_at (g : Store) (c : Cpu) :
     OblAt g c locCl 43 = (c.pc = 108 ∨ c.pc = 109 ∨ c.pc = 185 ∨ c.pc = 186 ∨ c.pc = 240 ∨ c.pc = 241 → c.l "nc" = 0) := rfl
 theorem L_scanNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 44 = ((113 ≤ c.pc ∧ c.pc ≤ 118) ∨ (190 ≤ c.pc ∧ c.pc ≤ 195) ∨ (245 ≤ c.pc ∧ c.pc ≤ 250) → c.l "nc" ≠ 0) := rfl
+    OblAt g c locCl 44 = ((112 ≤ c.pc ∧ c.pc ≤ 118) ∨ (189 ≤ c.pc ∧ c.pc ≤ 195) ∨ (244 ≤ c.pc ∧ c.pc ≤ 250) → c.l "nc" ≠ 0) := rfl
 theorem L_ncNZ_at (g : Store) (c : Cpu) :
     OblAt g c locCl 45 = ((122 ≤ c.pc ∧ c.pc ≤ 141) ∨ (199 ≤ c.pc ∧ c.pc ≤ 218) ∨ (254 ≤ c.pc ∧ c.pc ≤ 306) → c.l "nc" ≠ 0) := rfl
 theorem L_rIJ_at (g : Store) (c : Cpu) :

@@ -281,11 +281,25 @@ and offset decisions and publication and unwind consequences.
 Allocation, lock adapters and correspondence of the C records to these
 projections remain trusted.
 
-Unflagged futex calls resolve both keys in one mm section and release mm
-before any queue lock. Edits bracket PTE and list changes with odd and
-even sequence values. The queue validates a sample against the saved
-even value. A fault or stale sample can retry before progress only.
+Futex calls without FUTEX_PRIVATE_FLAG resolve their keys
+in one mm section and release mm before any queue lock. Edits bracket
+PTE and list changes with odd and even sequence values. The queue
+validates a sample against the saved even value.
+A fault or stale sample can retry before progress only.
 Flagged private resolution skips mm.
+
+sys_futex sets the thread's 32-bit mask before entering the queue.
+It stays fixed until return, including across moves. WAIT uses all
+bits. WAIT_BITSET uses the nonzero low word of val3. Signal and
+timer kicks find the thread by its queue index as for WAIT.
+
+WAIT_BITSET takes an absolute deadline on the boot CPU's monotonic
+clock or that clock plus the boot epoch. Each retry computes the
+remaining ticks from that same deadline. A local timer can run
+ahead, so a timeout is checked against the selected clock. At entry
+or after a fault, even an expired wait must compare the word. The
+checked requeue with both budgets zero performs that sample without
+changing the queue. An unequal word gives EAGAIN before ETIMEDOUT.
 
 One mm a space (PLAN.md, m6). The address space as clone shares
 it is the mm (proc/mm.h): the space, one lock (class mm) and the

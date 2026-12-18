@@ -559,25 +559,25 @@ uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, ui
                                                                                                                                                     ret = sys_mprotect(a0, a1, a2);
                                                                                                                                                 } else {
                                                                                                                                                     if (nr == SYS_futex) {
-                                                                                                                                                        w = a0;
-                                                                                                                                                        if (w < USER_TOP - 4 + 1) {
-                                                                                                                                                            if (a1 == FUTEX_WAIT || a1 == (FUTEX_WAIT | FUTEX_PRIVATE_FLAG)) {
-                                                                                                                                                                p = a3;
-                                                                                                                                                                if (p == 0 || p < USER_TOP - TIMESPEC_LEN + 1) {
-                                                                                                                                                                    left = 0;
-                                                                                                                                                                    if (p != 0) {
-                                                                                                                                                                        left = copy_in_scratch(p, TIMESPEC_LEN);
-                                                                                                                                                                    }
-                                                                                                                                                                    if (left != 0) {
-                                                                                                                                                                        ret = ERR(EFAULT);
-                                                                                                                                                                    } else {
-                                                                                                                                                                        ret = sys_futex(w, a1, a2, p != 0, a3, a4, a5);
-                                                                                                                                                                    }
-                                                                                                                                                                } else {
-                                                                                                                                                                    ret = ERR(EFAULT);
-                                                                                                                                                                }
+                                                                                                                                                        if (a0 < USER_TOP - 4 + 1) {
+                                                                                                                                                            w = a0;
+                                                                                                                                                        } else {
+                                                                                                                                                            w = (a0) % (4);
+                                                                                                                                                        }
+                                                                                                                                                        if ((a1) % (INT_ARG_SPAN) < 512 && (((a1) % (INT_ARG_SPAN)) % (FUTEX_PRIVATE_FLAG) == FUTEX_WAIT || ((a1) % (INT_ARG_SPAN)) % (FUTEX_PRIVATE_FLAG) == FUTEX_WAIT_BITSET)) {
+                                                                                                                                                            p = a3;
+                                                                                                                                                        } else {
+                                                                                                                                                            p = 0;
+                                                                                                                                                        }
+                                                                                                                                                        if (p == 0 || p < USER_TOP - TIMESPEC_LEN + 1) {
+                                                                                                                                                            left = 0;
+                                                                                                                                                            if (p != 0) {
+                                                                                                                                                                left = copy_in_scratch(p, TIMESPEC_LEN);
+                                                                                                                                                            }
+                                                                                                                                                            if (left != 0) {
+                                                                                                                                                                ret = ERR(EFAULT);
                                                                                                                                                             } else {
-                                                                                                                                                                ret = sys_futex(w, a1, a2, false, a3, a4, a5);
+                                                                                                                                                                ret = sys_futex(w, a1, a2, p != 0, a3, a4, a5, w != a0);
                                                                                                                                                             }
                                                                                                                                                         } else {
                                                                                                                                                             ret = ERR(EFAULT);

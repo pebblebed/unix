@@ -111,13 +111,21 @@ static inline uint64_t sleepq_wait_user(struct wchan c, uint64_t uaddr, uint32_t
 
 /* Wake up to n threads blocked on c, oldest first; the number woken.
  * Any context but a stub; no sleepq lock held. */
-uint64_t sleepq_wake(struct wchan c, uint64_t n);
+uint64_t sleepq_wake_mask(struct wchan c, uint64_t n, uint32_t mask);
+static inline uint64_t sleepq_wake(struct wchan c, uint64_t n)
+{
+    return sleepq_wake_mask(c, n, 0);
+}
 
 /* The locked forms for a caller that must change a kernel word and
  * wake under one section: take c's lock, store, wake, release. */
 void sleepq_acquire(struct wchan c);
 void sleepq_release(struct wchan c);
-uint64_t sleepq_wake_locked(struct wchan c, uint64_t n);
+uint64_t sleepq_wake_mask_locked(struct wchan c, uint64_t n, uint32_t mask);
+static inline uint64_t sleepq_wake_locked(struct wchan c, uint64_t n)
+{
+    return sleepq_wake_mask_locked(c, n, 0);
+}
 
 /* Wake up to nwake threads blocked on c and move up to nmove more to
  * d (they wake on d from now on); the count woken plus moved. Both

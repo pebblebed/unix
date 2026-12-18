@@ -58,6 +58,12 @@ text uaccess_fixup_gen uaccess_fixup: `f->rip = land`
 
 # ---- scheduler, devices, lib
 
+text sleepq_gen next_on: `eligible = mask == 0 || (nc->futex_bitset & mask) != 0`
+  The model admits either Boolean. The waiting thread sets its mask
+  before enqueue and leaves it fixed while linked. The bucket lock
+  protects this read. Zero disables filtering, so pipe wakes always
+  select one for this choice (files/pipe2_sleepq.lean, pipe_choice).
+
 sym wakebatch_gen DRAIN_BATCH 2
   scheduler/wakebatch.lean:82: the model drains 2 for the kernel's
   16; no theorem reads the value (a bound by name).

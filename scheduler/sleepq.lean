@@ -129,20 +129,22 @@ def unlink : Stmt := seqs [
 def callUnlink (q t : String) : Stmt :=
   .seq (.ghost (.seq (.assign "uq" (v q)) (.assign "ut" (v t)))) (.call s!"unlink({q}, {t})" unlink)
 
-/-- `nc = next_on(nq, c)`: under lock `nq`, the oldest thread waiting on
-channel `c`, or none. -/
-def nextOn : Stmt := seqs [
+/-- Return the first eligible waiter under the bucket lock. The
+mask test may answer either way in the safety proof. Zero disables
+filtering for kernel wakes and both shares of requeue. -/
+def nextOn : Stmt := .block (seqs [
   .load "nc" (headOf (v "nq")),
-  .assign "m" (.lit 0),
-  .«while» (.and (.ne (v "nc") NONE) (.eq (v "m") (.lit 0))) (seqs [
+  .«while» (.ne (v "nc") NONE) (seqs [
     .load "wa" (wcaOf (v "nc")),
     .load "wb" (wcbOf (v "nc")),
-    .ite (.and (.eq (v "wa") (v "c.a")) (.eq (v "wb") (v "c.b")))
-      (.assign "m" (.lit 1))
-      (.load "nc" (nxtOf (v "nc")))])]
+    .call "eligible = mask == 0 || (nc->futex_bitset & mask) != 0" (.choose "eligible" (.lit 2)),
+    .ite (.and (.eq (v "wa") (v "c.a"))
+               (.and (.eq (v "wb") (v "c.b")) (.ne (v "eligible") (.lit 0))))
+      .ret
+      (.load "nc" (nxtOf (v "nc")))])])
 
-def callNextOn (q : String) : Stmt :=
-  .seq (.ghost (.assign "nq" (v q))) (.call s!"nc = next_on({q}, c)" nextOn)
+def callNextOn (q mask : String) : Stmt :=
+  .seq (.ghost (.assign "nq" (v q))) (.call s!"nc = next_on({q}, c, {mask})" nextOn)
 
 /-- `sched_wake(dt)`, abstracted as in concurrency/turnstile.lean: the
 BLOCKED -> WAKING exchange. -/
@@ -225,7 +227,7 @@ def wait : Stmt := .block (seqs [
   .ite (.lt (.lit 0) (v "ticks")) (.prim "sleepq_disarm") .skip,
   .load "r" (markOf (v "t"))])
 
-/-- `woken = sleepq_wake_locked(c, n)`: under c's lock, wake up to `n`
+/-- `woken = sleepq_wake_mask_locked(c, n, mask)`: under c's lock, wake up to `n`
 threads waiting on `c`, oldest first. -/
 def wakeLocked : Stmt := seqs [
   index "i" "c",
@@ -233,7 +235,7 @@ def wakeLocked : Stmt := seqs [
   .assign "more" (.lit 1),
   .«while» (.ne (v "more") (.lit 0)) (seqs [
     .assign "nc" NONE,
-    .ite (.lt (v "woken") (v "n")) (callNextOn "i") .skip,
+    .ite (.lt (v "woken") (v "n")) (callNextOn "i" "mask") .skip,
     .ite (.ne (v "nc") NONE)
       (.seq (callDequeueWake "i" "nc") (.assign "woken" (.add (v "woken") (.lit 1))))
       (.assign "more" (.lit 0))])]
@@ -242,10 +244,10 @@ def wakeLocked : Stmt := seqs [
 def sqAcquire : Stmt := .seq (index "i" "c") (lockAcq "i" "tk" "sv")
 def sqRelease : Stmt := .seq (index "i" "c") (lockRel "i")
 
-/-- `woken = sleepq_wake(c, n)`. -/
+/-- `woken = sleepq_wake_mask(c, n, mask)`. -/
 def wake : Stmt := seqs [
   .call "sleepq_acquire(c)" sqAcquire,
-  .call "woken = sleepq_wake_locked(c, n)" wakeLocked,
+  .call "woken = sleepq_wake_mask_locked(c, n, mask)" wakeLocked,
   .call "sleepq_release(c)" sqRelease]
 
 /-- The move share between distinct channels, after the wake share. -/
@@ -253,7 +255,7 @@ def moveWaiters : Stmt := seqs [
   .assign "more" (.lit 1),
   .«while» (.ne (v "more") (.lit 0)) (seqs [
     .assign "nc" NONE,
-    .ite (.lt (.lit 0) (v "nmove")) (callNextOn "i") .skip,
+    .ite (.lt (.lit 0) (v "nmove")) (callNextOn "i" "0") .skip,
     .ite (.ne (v "nc") NONE)
       (seqs [
         .fence,
@@ -295,7 +297,7 @@ index order, wake up to `nwake` threads waiting on `c`, then the move
 share (`move`): up to `nmove` more. -/
 def requeueBody (move : Stmt) : Stmt := seqs [
   .ghost (.assign "n" (v "nwake")),
-  .call "done = sleepq_wake_locked(c, nwake)" wakeLocked,
+  .call "done = sleepq_wake_mask_locked(c, nwake, 0)" wakeLocked,
   .ghost (.assign "done" (v "woken")),
   move]
 
@@ -383,7 +385,7 @@ def test : Stmt :=
              .choose "ticks" (.lit 2), .choose "flags" (.lit 2),
              .call "r = sleepq_wait_any(c, word, uaddr, expected, ticks, flags)" wait])
       (.ite (.eq (v "op") (.lit 1))
-        (seqs [.choose "n" (.lit 3), .call "woken = sleepq_wake(c, n)" wake])
+        (seqs [.choose "n" (.lit 3), .call "woken = sleepq_wake_mask(c, n, mask)" wake])
         (.ite (.eq (v "op") (.lit 2))
           (seqs [.choose "d.a" (.lit 2), .choose "d.b" (.lit 2), .choose "nwake" (.lit 2),
                  .choose "nmove" (.lit 2), .call "done = sleepq_requeue(c, d, nwake, nmove)" requeue])
@@ -506,15 +508,15 @@ def progL : List Instr :=
     .br (.lt (.var "woken") (.var "n")) 121,   -- 108
     .assign "nq" (.var "i"),   -- 109
     .load "nc" (Ref.at "head" (.var "nq")),   -- 110
-    .assign "m" (.lit 0),   -- 111
-    .br (.and (.ne (.var "nc") (.sym "THREAD_NONE" 0)) (.eq (.var "m") (.lit 0))) 120,   -- 112
-    .load "wa" (Ref.at "wca" (.var "nc")),   -- 113
-    .load "wb" (Ref.at "wcb" (.var "nc")),   -- 114
-    .br (.and (.eq (.var "wa") (.var "c.a")) (.eq (.var "wb") (.var "c.b"))) 118,   -- 115
-    .assign "m" (.lit 1),   -- 116
+    .br (.ne (.var "nc") (.sym "THREAD_NONE" 0)) 120,   -- 111
+    .load "wa" (Ref.at "wca" (.var "nc")),   -- 112
+    .load "wb" (Ref.at "wcb" (.var "nc")),   -- 113
+    .choose "eligible" (.lit 2),   -- 114
+    .br (.and (.eq (.var "wa") (.var "c.a")) (.and (.eq (.var "wb") (.var "c.b")) (.ne (.var "eligible") (.lit 0)))) 118,   -- 115
+    .jmp 120,   -- 116
     .jmp 119,   -- 117
     .load "nc" (Ref.at "nxt" (.var "nc")),   -- 118
-    .jmp 112,   -- 119
+    .jmp 111,   -- 119
     .jmp 121,   -- 120
     .br (.ne (.var "nc") (.sym "THREAD_NONE" 0)) 144,   -- 121
     .assign "dq" (.var "i"),   -- 122
@@ -583,15 +585,15 @@ def progL : List Instr :=
     .br (.lt (.var "woken") (.var "n")) 198,   -- 185
     .assign "nq" (.var "i"),   -- 186
     .load "nc" (Ref.at "head" (.var "nq")),   -- 187
-    .assign "m" (.lit 0),   -- 188
-    .br (.and (.ne (.var "nc") (.sym "THREAD_NONE" 0)) (.eq (.var "m") (.lit 0))) 197,   -- 189
-    .load "wa" (Ref.at "wca" (.var "nc")),   -- 190
-    .load "wb" (Ref.at "wcb" (.var "nc")),   -- 191
-    .br (.and (.eq (.var "wa") (.var "c.a")) (.eq (.var "wb") (.var "c.b"))) 195,   -- 192
-    .assign "m" (.lit 1),   -- 193
+    .br (.ne (.var "nc") (.sym "THREAD_NONE" 0)) 197,   -- 188
+    .load "wa" (Ref.at "wca" (.var "nc")),   -- 189
+    .load "wb" (Ref.at "wcb" (.var "nc")),   -- 190
+    .choose "eligible" (.lit 2),   -- 191
+    .br (.and (.eq (.var "wa") (.var "c.a")) (.and (.eq (.var "wb") (.var "c.b")) (.ne (.var "eligible") (.lit 0)))) 195,   -- 192
+    .jmp 197,   -- 193
     .jmp 196,   -- 194
     .load "nc" (Ref.at "nxt" (.var "nc")),   -- 195
-    .jmp 189,   -- 196
+    .jmp 188,   -- 196
     .jmp 198,   -- 197
     .br (.ne (.var "nc") (.sym "THREAD_NONE" 0)) 221,   -- 198
     .assign "dq" (.var "i"),   -- 199
@@ -638,15 +640,15 @@ def progL : List Instr :=
     .br (.lt (.lit 0) (.var "nmove")) 253,   -- 240
     .assign "nq" (.var "i"),   -- 241
     .load "nc" (Ref.at "head" (.var "nq")),   -- 242
-    .assign "m" (.lit 0),   -- 243
-    .br (.and (.ne (.var "nc") (.sym "THREAD_NONE" 0)) (.eq (.var "m") (.lit 0))) 252,   -- 244
-    .load "wa" (Ref.at "wca" (.var "nc")),   -- 245
-    .load "wb" (Ref.at "wcb" (.var "nc")),   -- 246
-    .br (.and (.eq (.var "wa") (.var "c.a")) (.eq (.var "wb") (.var "c.b"))) 250,   -- 247
-    .assign "m" (.lit 1),   -- 248
+    .br (.ne (.var "nc") (.sym "THREAD_NONE" 0)) 252,   -- 243
+    .load "wa" (Ref.at "wca" (.var "nc")),   -- 244
+    .load "wb" (Ref.at "wcb" (.var "nc")),   -- 245
+    .choose "eligible" (.lit 2),   -- 246
+    .br (.and (.eq (.var "wa") (.var "c.a")) (.and (.eq (.var "wb") (.var "c.b")) (.ne (.var "eligible") (.lit 0)))) 250,   -- 247
+    .jmp 252,   -- 248
     .jmp 251,   -- 249
     .load "nc" (Ref.at "nxt" (.var "nc")),   -- 250
-    .jmp 244,   -- 251
+    .jmp 243,   -- 251
     .jmp 253,   -- 252
     .br (.ne (.var "nc") (.sym "THREAD_NONE" 0)) 310,   -- 253
     .fence,   -- 254
@@ -968,7 +970,7 @@ structure LocOK (c : Cpu) : Prop where
   rs2 : 202 ≤ c.pc ∧ c.pc ≤ 216 → c.l "reason" = 1
   nq : (110 ≤ c.pc ∧ c.pc ≤ 120) ∨ (187 ≤ c.pc ∧ c.pc ≤ 197) ∨ (242 ≤ c.pc ∧ c.pc ≤ 252) → c.l "nq" = c.l "i"
   ncZ : c.pc = 108 ∨ c.pc = 109 ∨ c.pc = 185 ∨ c.pc = 186 ∨ c.pc = 240 ∨ c.pc = 241 → c.l "nc" = 0
-  scanNZ : (113 ≤ c.pc ∧ c.pc ≤ 118) ∨ (190 ≤ c.pc ∧ c.pc ≤ 195) ∨ (245 ≤ c.pc ∧ c.pc ≤ 250) → c.l "nc" ≠ 0
+  scanNZ : (112 ≤ c.pc ∧ c.pc ≤ 118) ∨ (189 ≤ c.pc ∧ c.pc ≤ 195) ∨ (244 ≤ c.pc ∧ c.pc ≤ 250) → c.l "nc" ≠ 0
   ncNZ : (122 ≤ c.pc ∧ c.pc ≤ 141) ∨ (199 ≤ c.pc ∧ c.pc ≤ 218) ∨ (254 ≤ c.pc ∧ c.pc ≤ 306) → c.l "nc" ≠ 0
   rIJ : 279 ≤ c.pc ∧ c.pc ≤ 303 → c.l "i" ≠ c.l "j"
   /-- The kick's target, reason and lock. -/

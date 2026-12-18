@@ -109,13 +109,6 @@ CALLEES = {
 # scratch area the copy after them reads (ucopy_sites.lean, site_calls).
 NOADDR = {"sys_select_get", "sys_time_left"}
 
-# Exact call texts of a callee in CALLEES that copy nothing, and why.
-NOT_COPIES = {
-    "ret = sys_futex(w, a1, a2, false, a3, a4, a5)":
-        "proc/sys.c, trusted: the operations that are not a wait (FUTEX_WAKE, "
-        "FUTEX_REQUEUE) hash the address (futex_chan) and never read the word",
-}
-
 CALL = re.compile(r"^\s*(?:[\w.>*-]+\s*=\s*)?(\w+)\s*\((.*)\)\s*$", re.S)
 EXPR = re.compile(r"^[\w\s+*<>!=()$-]+$")
 
@@ -268,7 +261,7 @@ def main():
         at[pc] = copy[0]
     for pc, texts in sorted(calls.items()):
         for t in texts:
-            if parse_call(t)[0] in CALLEES and pc not in sites and t not in NOT_COPIES:
+            if parse_call(t)[0] in CALLEES and pc not in sites:
                 bad.append(f"pc {pc}: `{t}` copies and is no site of dispatch_copy.lean's sites")
     macros = set()
     for pc, t in at.items():

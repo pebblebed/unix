@@ -1026,7 +1026,8 @@ bodies):
                        of a wait; 0 probes; SIGKILL is the group's
     futex         202  FUTEX_WAIT with a relative timeout (EAGAIN,
                        ETIMEDOUT, EINTR, EFAULT as on Linux),
-                       FUTEX_WAKE, FUTEX_REQUEUE and FUTEX_CMP_REQUEUE.
+                       FUTEX_WAKE, FUTEX_WAIT_BITSET, FUTEX_WAKE_BITSET,
+                       FUTEX_REQUEUE and FUTEX_CMP_REQUEUE.
                        With FUTEX_PRIVATE_FLAG the key is the space and
                        virtual address. Without it shared file words use
                        object identity and byte offset. Other mappings
@@ -1035,15 +1036,32 @@ bodies):
                        A missing translation can be prepared after
                        unlock and retried.
 
+                       WAIT_BITSET takes an absolute CLOCK_MONOTONIC
+                       deadline, or CLOCK_REALTIME with the flag
+                       FUTEX_CLOCK_REALTIME. NULL waits indefinitely.
+                       A bad timeout pointer gives EFAULT. A negative
+                       field or nanoseconds above 999999999 give EINVAL.
+                       Both bitset operations reject a zero low word
+                       of val3 with EINVAL before word access. A word
+                       mismatch gives EAGAIN even at expiry. A match
+                       at expiry gives ETIMEDOUT.
+
+                       WAKE_BITSET selects waiters sharing any set bit
+                       with its mask. WAIT and WAKE match all bits.
+                       Moves preserve masks. Both wakes test the signed
+                       32-bit count after a match, so even a count of
+                       zero or less can wake one waiter.
+
                        CMP_REQUEUE compares the low 32 bits of val3
                        before the first batch. A mismatch gives EAGAIN
                        without wakes or moves. Batches of FUTEX_BATCH
                        can interleave with other calls. Requeue to an
                        alias of the same word counts remaining waiters
                        up to the move limit. A move can finish a marked
-                       wait in place and count it. WAKE_OP, bitset and
-                       PI operations and FUTEX_CLOCK_REALTIME on WAIT
-                       give ENOSYS.
+                       wait in place and count it. WAKE_OP and PI
+                       operations give ENOSYS. Only WAIT_BITSET accepts
+                       FUTEX_CLOCK_REALTIME here. Other supported
+                       commands with that flag give ENOSYS.
     set_tid_address 218  the word is zeroed and futex-woken when the
                        thread leaves its group; a pointer that fails
                        the check is kept as NULL
@@ -2172,11 +2190,11 @@ and tgkill, with si_pid the sender's pid and si_uid 0; SI_KERNEL and
 pid 0 for the terminal's signals, its hangup and SIGCHLD. One
 sender is kept per pending signal number, the first's, so a signal
 sent again while pending is merged with its first instance, as Linux
-does for the standard signals. A
-thread in wait4, nanosleep, clock_nanosleep, FUTEX_WAIT, poll, pause,
-rt_sigsuspend, a read of the terminal or a read or write of a pipe
-that does not block the signal is woken (vfork's and exec's waits
-are not interruptible, as on Linux). Restart: wait4, the terminal's
+does for the standard signals. A thread that does not block the
+signal is woken in wait4, nanosleep, clock_nanosleep, either futex
+wait, poll, pause, rt_sigsuspend, a read of the terminal or a read
+or write of a pipe. As on Linux, vfork and exec are uninterruptible.
+Restart: wait4, the terminal's
 read and the pipe's read and write return EINTR when the handler was
 installed without SA_RESTART and are restarted after it otherwise,
 and are restarted when no handler runs (the signal stopped the
@@ -2186,7 +2204,11 @@ clock_nanosleep return EINTR after a handler and are restarted
 otherwise; a restarted sleep or poll waits to the deadline of the
 first call, not for the whole time again (a stop and a continue
 cost a sleep no time, as Linux's restart block); FUTEX_WAIT returns
-EINTR either way. Stop and continue: SIGSTOP, SIGTSTP, SIGTTIN and
+EINTR either way. FUTEX_WAIT_BITSET restarts without a handler.
+With a handler it returns EINTR unless the timeout was NULL and the
+handler has SA_RESTART, in which case it restarts.
+
+Stop and continue: SIGSTOP, SIGTSTP, SIGTTIN and
 SIGTTOU by default stop the process (every thread parks at its next
 return to user mode, so one spinning in user mode stops within a
 tick), its parent getting SIGCHLD and a wait4 with WUNTRACED the

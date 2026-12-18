@@ -115,42 +115,52 @@ def dequeue (f : Nat → Bool) : List Nat → Option (Nat × List Nat)
     if f x then some (x, xs)
     else (dequeue f xs).map fun (t, rest) => (t, x :: rest)
 
+/-- Pipe wakes pass mask zero. The eligibility test at 114 therefore
+always answers one. Specialize that choice for Run.runN, which does
+not execute choose instructions. -/
+def pipeScan := Scheduler.Sleepq.prog.set 114 (.assign "eligible" (.lit 1))
+
+set_option maxRecDepth 4096 in
+theorem pipe_choice (g : Store) (c : Cpu) :
+    Scheduler.Sleepq.prog[114]?.map (execInstr g c 1) =
+      pipeScan[114]?.map (execInstr g c 0) := by
+  rw [pipeScan, Scheduler.Sleepq.prog_eq]
+  rfl
+
 set_option maxRecDepth 4096 in
 /-- The compiled nextOn loop returns exactly the thread selected by
 dequeue, or THREAD_NONE. No restriction on the channel or list size. -/
 theorem scan_code (g : Store) (id : Nat) (l : String → Nat) {head : Nat} {xs : List Nat}
     (chain : Chain (Scheduler.Sleepq.Nxt g) head xs)
-    (cursor : l "nc" = head) (start : l "m" = 0) :
-    ∃ steps out, runN Scheduler.Sleepq.prog steps (g, ⟨112, id, l⟩) = some (g, ⟨121, id, out⟩) ∧
+    (cursor : l "nc" = head) :
+    ∃ steps out, runN pipeScan steps (g, ⟨111, id, l⟩) = some (g, ⟨121, id, out⟩) ∧
       out "nc" = ((dequeue (Scheduler.Sleepq.matchesChannel g (l "c.a") (l "c.b")) xs).map
         Prod.fst).getD 0 := by
-  rw [Scheduler.Sleepq.prog_eq]
   induction chain generalizing l with
   | nil =>
     refine ⟨2, l, ?_, cursor⟩
-    change runN Scheduler.Sleepq.progL 1
-      (g, ⟨if (l "nc" != 0 && l "m" == 0) then 113 else 120, id, l⟩) = _
+    change runN pipeScan 1 (g, ⟨if (l "nc" != 0) then 112 else 120, id, l⟩) = _
     rw [cursor]
     rfl
   | @cons x next xs nz link _ ih =>
-    let reads := upd (upd l "wa" (g "wca" x)) "wb" (g "wcb" x)
+    let reads := upd (upd (upd l "wa" (g "wca" x)) "wb" (g "wcb" x)) "eligible" 1
     let f := Scheduler.Sleepq.matchesChannel g (l "c.a") (l "c.b")
-    have test : runN Scheduler.Sleepq.progL 4 (g, ⟨112, id, l⟩) =
+    have test : runN pipeScan 5 (g, ⟨111, id, l⟩) =
         some (g, ⟨if f x then 116 else 118, id, reads⟩) := by
-      change runN Scheduler.Sleepq.progL 3
-        (g, ⟨if (l "nc" != 0 && l "m" == 0) then 113 else 120, id, l⟩) = _
-      rw [ite_eq_left (by simp [cursor, nz, start])]
-      change some (α := Store × Cpu) (g, ⟨if f (l "nc") then 116 else 118, id,
-        upd (upd l "wa" (g "wca" (l "nc"))) "wb" (g "wcb" (l "nc"))⟩) = _
-      rw [cursor]
+      change runN pipeScan 4
+        (g, ⟨if (l "nc" != 0) then 112 else 120, id, l⟩) = _
+      rw [ite_eq_left (by simp [cursor, nz])]
+      change some (α := Store × Cpu) (g,
+        ⟨if (g "wca" (l "nc") == l "c.a" && (g "wcb" (l "nc") == l "c.b" && true))
+          then 116 else 118, id,
+          upd (upd (upd l "wa" (g "wca" (l "nc"))) "wb" (g "wcb" (l "nc"))) "eligible" 1⟩) = _
+      rw [cursor, Bool.and_true]
+      rfl
     cases hx : f x with
     | true =>
       rw [hx] at test
-      refine ⟨4 + 5, upd reads "m" 1, runN_trans test ?_, ?_⟩
-      · change runN Scheduler.Sleepq.progL 1
-          (g, ⟨if (l "nc" != 0 && (1 : Nat) == 0) then 113 else 120, id, upd reads "m" 1⟩) = _
-        rw [ite_eq_right (by simp)]
-        rfl
+      refine ⟨5 + 2, reads, runN_trans test ?_, ?_⟩
+      · rfl
       · change l "nc" = ((dequeue f (x :: xs)).map Prod.fst).getD 0
         simp [dequeue, hx, cursor]
     | false =>
@@ -159,8 +169,8 @@ theorem scan_code (g : Store) (id : Nat) (l : String → Nat) {head : Nat} {xs :
       have atNext : advance "nc" = next := by
         change g "nxt" (l "nc") = next
         rw [cursor]; exact link
-      obtain ⟨k, out, run, result⟩ := ih advance atNext start
-      refine ⟨4 + (2 + k), out, runN_trans test (runN_trans (m := 2) ?_ run), ?_⟩
+      obtain ⟨k, out, run, result⟩ := ih advance atNext
+      refine ⟨5 + (2 + k), out, runN_trans test (runN_trans (m := 2) ?_ run), ?_⟩
       · rfl
       · change out "nc" = ((dequeue f xs).map Prod.fst).getD 0 at result
         change out "nc" = ((dequeue f (x :: xs)).map Prod.fst).getD 0
@@ -313,7 +323,7 @@ theorem paid_reaches (hr : Reach prog (init n) s) (x : Fin n) (v : Nat)
 /-- info: 'Files.Pipe2.Sleepq.blocks_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms blocks_iff
 
-/-- info: 'Files.Pipe2.Sleepq.scan_code' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Files.Pipe2.Sleepq.scan_code' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms scan_code
 
 /-- info: 'Files.Pipe2.Sleepq.wake_all' depends on axioms: [propext, Classical.choice, Quot.sound] -/
