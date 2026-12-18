@@ -1,6 +1,7 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Regular files served by a child on a fresh mount each
- * round. CACHE, PRESSURE and STREAM use buffered handles.
+ * round. CACHE, PRESSURE and STREAM use buffered handles. ONCE
+ * counts the RELEASEs of a closer killed inside one and of an exit.
  * The daemon reports protocol checks and ENOSYS suppression at exit. */
 #include <errno.h>
 #include <fcntl.h>
@@ -39,12 +40,14 @@ struct init_out {
 };
 enum { LOOKUP = 1, FORGET = 2, GETATTR = 3, SETATTR = 4, OPEN = 14, READ = 15, WRITE = 16, RELEASE = 18,
        FSYNC = 20, FLUSH = 25, INIT = 26, OPENDIR = 27, RELEASEDIR = 29, FSYNCDIR = 30, DESTROY = 38 };
-enum { NORMAL, RDONLY, SHORT, LONG, MORE, PART, ZERO, SCALE, LARGE, CLAMP, PARTIAL, UNEVEN, WIDE, CACHE, PRESSURE, STREAM };
+enum { NORMAL, RDONLY, SHORT, LONG, MORE, PART, ZERO, SCALE, LARGE, CLAMP, PARTIAL, UNEVEN, WIDE, CACHE, PRESSURE, STREAM,
+       ONCE };
 enum { STREAM_SIZE = 140 << 20 };
 enum { SPAN = 512 * 4096, LIVE = 128, TOTAL = 1040, PAYLOAD = 32768, BIG = 65536, PREFIX = 8192 + 37 };
 #define PATH "/mnt/a/f"
 #define HANDLE UINT64_C(0x123456789)
 static int dev, bad, ours;
+static int held[2], go[2];             /* ONCE: the daemon read a RELEASE; it may answer the first */
 static _Alignas(8) char in[128 * 1024 + 80];
 static char data[PAYLOAD];
 static size_t size, hello_size;
@@ -111,7 +114,7 @@ static void serve(void)
      * accessible prefix of a faulting write, in that order. */
     const size_t starts[] = { 0, 7, BIG, BIG * 2, 0 };
     unsigned step = 0, progress = 0;
-    int syncs = 0, dirs = 0, flushes = 0, wrong = 0;
+    int syncs = 0, dirs = 0, flushes = 0, wrong = 0, releases = 0;
     for (;;) {
         struct iovec v[] = { { in, 73 }, { in + 73, 4200 }, { in + 4273, PAYLOAD + 80 - 4273 } };
         long n = bad == LARGE ? readv(dev, v, 3) : read(dev, in, bad >= SCALE ? sizeof in : 8192);
@@ -135,6 +138,7 @@ static void serve(void)
             if (bad == PARTIAL && (writes != 2 || progress != PAYLOAD + 19)) wrong = 1;
             if (bad == PRESSURE && ours && reads <= SPAN / 4096) wrong = 1;
             if (bad == CACHE && (!writes || opens != 4)) wrong = 1;
+            if (bad == ONCE && releases != 2) wrong = 1;
             _exit(wrong ? 3 : 0);
         }
         struct in_header *h = (void *)in;
@@ -281,6 +285,13 @@ static void serve(void)
         }
         case RELEASE:
             if (flushes == 0 && bad != STREAM) wrong = 1;
+            /* The first closer is killed with this request read and
+             * not answered. The answer may find no request then. */
+            if (bad == ONCE) {
+                char c = 0;
+                if (write(held[1], &c, 1) != 1 || (!releases++ && read(go[0], &c, 1) != 1))
+                    wrong = 1;
+            }
             put(u, 0, NULL, 0);
             break;
         case RELEASEDIR:
@@ -531,6 +542,32 @@ static int cache_round(int report)
     return ok && !daemon;
 }
 
+/* A daemon frees its handle at RELEASE, so an open gets one. A
+ * closer killed after the daemon read its RELEASE must not have a
+ * second sent for it. One that exits with the file open must still
+ * have its one. The daemon counts two. */
+static int once(void)
+{
+    if (pipe(held) || pipe(go) || start(ONCE)) return 0;
+    char c = 0;
+    int status;
+    pid_t closer = fork();
+    if (!closer) {
+        close(open(PATH, O_RDONLY));
+        for (;;) pause();
+    }
+    int ok = closer > 0 && read(held[0], &c, 1) == 1 && !kill(closer, SIGKILL) &&
+             waitpid(closer, &status, 0) == closer && write(go[1], &c, 1) == 1;
+    if (!ok && closer > 0) kill(closer, SIGKILL);
+    pid_t leaver = ok ? fork() : -1;
+    if (!leaver) _exit(open(PATH, O_RDONLY) < 0);
+    ok = ok && leaver > 0 && waitpid(leaver, &status, 0) == leaver && !status &&
+         read(held[0], &c, 1) == 1;
+    int daemon = stop();
+    close(held[0]); close(held[1]); close(go[0]); close(go[1]);
+    return ok && !daemon;
+}
+
 static void exercise(void)
 {
     static char src[8192], dst[8192];
@@ -639,6 +676,7 @@ int main(void)
     for (size_t i = 0; i < BIG; i++)
         src64[i] = (unsigned char)(i * 13 + i / 251);
     cache_round(1);
+    printf("t: one RELEASE for a killed closer and for an exit %d\n", once());
     printf("t: 64K two writes, readv room, offsets and faults %d\n", large(LARGE));
     printf("t: 64K sixteen 4K writes %d\n", large(CLAMP));
     printf("t: short second write %d\n", large(PARTIAL));

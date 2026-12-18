@@ -95,7 +95,8 @@ _Static_assert(sizeof(struct fuse_in_header) == 40 && sizeof(struct fuse_out_hea
  * answer. Written by fuse_slot_fill (the sender, FILL), read by
  * fuse_slot_out (the reader, READ or READN), answered by
  * fuse_slot_in (the writer, ANSW), collected by fuse_slot_result
- * (the sender, DONE). */
+ * (the sender, DONE). fuse_slot_out also sets a waiting sender's
+ * fuse_req.taken, in READ, where that sender cannot have returned. */
 struct fuse_slot {
     uint64_t unique;
     uint64_t nodeid;
@@ -109,7 +110,10 @@ struct fuse_slot {
     uint64_t err;                       /* the answer's errno, 0 for none */
     union {
         uint8_t keep[FUSE_NOREPLY_MAX];
-        struct fuse_payload payload;    /* only a waiting sender can lend frames */
+        struct {
+            struct fuse_payload payload;    /* only a waiting sender can lend frames */
+            uint32_t *taken;                /* and only one is told its request was read */
+        };
     };
 };
 

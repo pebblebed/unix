@@ -81,14 +81,21 @@ bound. statx, gettimeofday and time landed at `c8f50fff`
 Debian smoke test now uses relative paths. The FUSE page cache
 (`[PEB-1259]`) went back for rework: a read of a file larger than
 free memory failed with ENOMEM, since only a fault reclaims. Its
-second head mends that and passed the gate, but is held: under a
-128 MB probe fuse2fs died in musl's allocator in 2 of 5 runs, none
-of 5 on main, the address that of `[PEB-1265]`; the cause is not
-known. clone3, fadvise64, sync_file_range and copy_file_range
+second head mended that and passed the gate, but under a 128 MB
+probe fuse2fs died in musl's allocator in 2 of 5 runs, none of 5
+on main. clone3, fadvise64, sync_file_range and copy_file_range
 landed at `7fd1f9eb` (`[PEB-1266]`, second part), and prctl at
 `deaff8d4` (third part): task names, bounding set probes,
 no_new_privs and dumpability. Only rseq remains. Gate at
 `deaff8d4`: 299 boot checks, 73 of 73 differential programs.
+`[PEB-1265]` is explained and mended on the page cache's branch:
+a dying closer whose RELEASE the daemon had already read sent a
+second one, and fuse2fs freed the file handle twice. The fault
+was musl's, in free, reading a freed slot's neighbour as its
+header. Release now sends the second only when no read took the
+first (files/fuse_vnops.c, ff_close; fuse_req.taken), and
+t_fusewrite counts the RELEASEs of a closer killed inside one
+and of a process that exits with the file open.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,

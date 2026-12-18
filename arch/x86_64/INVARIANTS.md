@@ -2657,7 +2657,13 @@ establishes is taken as an axiom by everything that runs after it.
     the message length, at most FUSE_IO_MAX. Only waiting senders
     can lend frames. During READ, fuse_slot_out takes one frame_share
     per overlapping page, at most eight. The sender never modifies
-    them again. The page pointers live in the reading thread's
+    them again. In the same phase it stores 1 to a waiting sender's
+    fuse_req.taken through a pointer fuse_slot_fill kept beside the
+    payload: fuse_send leaves READ only through SENT, so the request
+    is still the sender's memory, and the exchange that enters SENT
+    drains the store before the sender can read it. A request with
+    no reply has no such pointer (its bytes are there instead) and
+    none is followed. The page pointers live in the reading thread's
     permanent exec buffer, in the pack. fuse_dev_read takes at
     most one request per call and drains it in bounded chunks.
     If the fd changes between vectors, fuse_stage distinguishes

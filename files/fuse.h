@@ -56,6 +56,8 @@ struct fuse_req {
     uint64_t cap;                       /* <= FUSE_REPLY_MAX - 16, FUSE_IO_MAX */
     uint64_t rlen;                      /* out: the bytes of the reply, <= cap, when the answer is 0 */
     uint32_t noreply;                   /* the call's own: set by fuse_request and _noreply */
+    uint32_t taken;                     /* out, fuse_request's: a read of the descriptor took the
+                                           request, so the daemon has it whatever the answer is */
 };
 
 /* Send q and sleep for its reply. 0: the daemon answered with error
@@ -66,7 +68,10 @@ struct fuse_req {
  * became, aborted; nothing was answered. ERR(EINTR): the calling
  * thread is dying (a fatal signal, its group's exit or exec); the
  * request is forgotten, and a reply that comes for it later is
- * refused, never given to another request. ERR(EINVAL): the request
+ * refused, never given to another request. The daemon may have read
+ * it first and will then act on it: q->taken says which, so a
+ * request that must reach the daemon once (RELEASE) is sent again
+ * only when it is 0. ERR(EINVAL): the request
  * breaks a bound above. A signal the thread catches does not end the
  * wait. Thread context, no lock held. */
 uint64_t fuse_request(struct fuse_conn *c, struct fuse_req *q);

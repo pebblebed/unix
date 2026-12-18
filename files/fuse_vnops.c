@@ -956,8 +956,11 @@ static uint64_t ff_fsync(struct file *f, bool datasync)
 }
 
 /* The last reference to the open file: RELEASE, waited for unless
- * the thread is dying (then queued with no reply expected, and the
- * daemon's answer to it refused). */
+ * the thread is dying. A dying thread takes its request back
+ * (EINTR). If no read of the descriptor had taken it, it is queued
+ * again with no reply expected. If one had, the daemon has its
+ * RELEASE and frees the handle at it: a second would name a handle
+ * already freed. */
 static void ff_close(struct file *f)
 {
     struct ffile *h = f->priv;
@@ -973,11 +976,12 @@ static void ff_close(struct file *f)
     }
     struct { uint64_t fh; uint32_t flags, release_flags; uint64_t lock_owner; } in = { h->fh, OPEN_FLAGS(f), 0, 0 };
     uint32_t op = S_ISDIR(f->v->mode) ? FUSE_RELEASEDIR : FUSE_RELEASE;
-    uint64_t rlen = 0;
-    if (call(n->fs, op, n->nodeid, &in, sizeof in, NULL, 0, &rlen) == ERR(EINTR)) {
-        struct fuse_req q = { .opcode = op, .nodeid = n->nodeid, .arg = &in, .arglen = sizeof in };
+    struct fuse_req q = { .opcode = op, .nodeid = n->nodeid, .arg = &in, .arglen = sizeof in };
+    uint64_t r = fusefs_ready(n->fs);
+    if (r == 0)
+        r = fuse_request(n->fs->conn, &q);
+    if (r == ERR(EINTR) && !q.taken)
         (void)fuse_request_noreply(n->fs->conn, &q);
-    }
     f->priv = NULL;
     if (h->dbuf != NULL)
         kfree(h->dbuf);

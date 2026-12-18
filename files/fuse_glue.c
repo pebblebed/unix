@@ -147,6 +147,7 @@ void fuse_slot_fill(struct fuse_conn *c, uint64_t i, uint64_t uq, struct fuse_re
         s->cap = 0;
     } else {
         s->payload = q->payload;
+        s->taken = &q->taken;
         s->arg = q->arg;
         s->reply = q->reply;
         s->cap = q->cap;
@@ -164,8 +165,13 @@ void fuse_slot_out(struct fuse_conn *c, uint64_t i)
         .nodeid = s->nodeid, .uid = 0, .gid = 0, .pid = s->pid,
     };
     st->head = h.len;
-    /* READ owns the slot. Pin the slice before SENT allows the
-     * sender to return, even on a fatal signal or early reply. */
+    /* READ owns the slot and the sender cannot return before SENT,
+     * so its request is still there to write. From here the daemon
+     * has the request, even if the sender then takes it back. */
+    if (s->arg != s->keep)
+        *s->taken = 1;
+    /* Pin the slice before SENT allows the sender to return, even
+     * on a fatal signal or early reply. */
     if (s->arg != s->keep && s->payload.len) {
         const struct fuse_payload *p = &s->payload;
         struct thread *t = thread_self();
@@ -276,6 +282,7 @@ uint64_t fuse_request(struct fuse_conn *c, struct fuse_req *q)
         return ERR(EINVAL);
     q->noreply = 0;
     q->rlen = 0;
+    q->taken = 0;
     return fuse_send(c, q, 0);
 }
 

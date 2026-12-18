@@ -1442,7 +1442,9 @@ bodies):
                        Concurrent appends can race across opens.
                        Last put sends FLUSH before RELEASE for a
                        regular file (FLUSH errors ignored, ENOSYS
-                       suppresses later FLUSH on that mount). A
+                       suppresses later FLUSH on that mount). An
+                       open gets one RELEASE, also when its closer
+                       is killed while the daemon holds it. A
                        directory gets RELEASEDIR, a link's target
                        READLINK; FORGET when a vnode nothing holds
                        makes room; a statfs STATFS (statfs, below);

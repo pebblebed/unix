@@ -4028,6 +4028,10 @@ Implementations:
     exit or exec) it takes the request back, queued or with the
     daemon, and leaves with EINTR, and a reply that comes later
     finds no such request: ENOENT to the daemon, nothing delivered.
+    A daemon that had read the request still acts on it. The read
+    sets fuse_req.taken before the sender can leave, so the caller
+    of a request that must reach the daemon once knows whether it
+    did.
     A signal the thread catches does not end the wait. With every
     slot taken a sender sleeps a tick and looks again (no wait
     word). A request that expects no reply (fuse_request_noreply)
@@ -4122,8 +4126,12 @@ Implementations:
     refused open leaves priv NULL and its put's release sends
     nothing. At the last put a regular file sends FLUSH, even for a
     read-only open. Regardless of its result, release sends RELEASE
-    or RELEASEDIR, waited for unless the
-    thread is dying, when it is queued with no reply expected.
+    or RELEASEDIR, waited for unless the thread is dying. A dying
+    thread's request comes back EINTR: one the daemon had not read
+    is queued again with no reply expected, and one it had read is
+    not, so an open gets one RELEASE. A daemon frees its handle at
+    RELEASE and a second would free it again (fuse2fs faulted in
+    free: `[PEB-1265]`).
     FOPEN_DIRECT_IO bypasses slots for read and write. A direct
     read sends one READ per chunk at the position. Buffered reads
     and file faults ask for one frame on a miss. FOPEN_KEEP_CACHE
