@@ -76,8 +76,12 @@ mmap, connect and the epoll calls take 32-bit descriptors. The
 larger FUSE writes landed at `72f42bc6` (`[PEB-1256]`): requests of
 up to FUSE_IO_MAX bytes, the sender's pages pinned by the daemon's
 read and held in the exec buffer's pack, so struct thread keeps its
-bound. Gate at `72f42bc6`: 299 boot checks, 70 of 70 differential
-programs.
+bound. statx, gettimeofday and time landed at `c8f50fff`
+(`[PEB-1266]`, first part), through the proved dispatcher, and the
+Debian smoke test now uses relative paths. The FUSE page cache
+(`[PEB-1259]`) went back for rework: a read of a file larger than
+free memory failed with ENOMEM, since only a fault reclaims. Gate
+at `c8f50fff`: 299 boot checks, 71 of 71 differential programs.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
@@ -1390,7 +1394,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `72f42bc6`; no
+under QEMU TCG, 4 CPUs, its gate clean at `c8f50fff`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
