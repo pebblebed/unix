@@ -142,6 +142,7 @@ struct proc {
     bool replacing_mm;              /* under proc_lock, exec may swap mm without it */
     uint64_t alarm_deadline;        /* monotonic us, zero if disarmed */
     uint64_t alarm_interval;        /* us, zero for a one-shot */
+    char comm[16];                  /* leader name for procfs, under proc_lock */
 };
 
 struct sigact {

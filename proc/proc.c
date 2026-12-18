@@ -276,6 +276,7 @@ static struct proc *proc_new(struct proc *parent, struct mm *m, struct fdtable *
     }
     proc_tree_enter(p, parent);                      /* its pid, its place on the table and the tree, live */
     if (parent != NULL) {
+        memcpy(p->comm, me()->comm, sizeof p->comm);
         p->pgid = parent->pgid;                      /* the process group, the session and the terminal go with a fork */
         p->sid = parent->sid;
         p->ctty = parent->ctty;
@@ -630,6 +631,8 @@ static uint64_t clone_make(const struct clone_pending *cp)
      * nothing from an allocator: the record and the block were had
      * above, before any lock. */
     adaptive_acquire(&proc_lock);
+    memcpy(c->comm, t->comm, sizeof c->comm);
+    c->no_new_privs = t->no_new_privs;
     c = thread_create_user_frame_in(c, start, thread ? "thread" : "proc", child_proc, S, &f,
                                     t->fpu,                  /* the parent's area: fpu_area_copy saves its live registers first */
                                     &u, USER_THREAD_PRIO);

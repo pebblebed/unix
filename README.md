@@ -1528,11 +1528,12 @@ Map of the source tree:
                          archive both kernels boot); t_abi.c,
                          t_musl.c, t_thread.c, t_file.c, t_statx.c,
                          t_copyrange.c (file ranges and clone3),
+                         t_prctl.c (task names and process flags),
                          t_tty.c, t_job.c, t_poll.c, t_fault.c,
                          t_cow.c, t_exec.c, t_sigret.c, t_itimer.c
-                         and t_region.c (the last fourteen hosted
-                         C against musl; t_fault hands each kind of
-                         user copy a bad pointer, t_cow forks and
+                         and t_region.c (hosted C against musl;
+                         t_fault hands each kind of user copy a
+                         bad pointer, t_cow forks and
                          writes on both sides, t_exec execs the
                          hostile images tools/mkhostile.py makes of
                          hello.elf, t_sigret hands rt_sigreturn

@@ -9,6 +9,27 @@ The trusted C left in this directory is 2636 lines (proc.c, sys.c,
 signal.c and exec.c, 2026-11-12, after P2's p9).
 
 
+Process controls
+----------------
+
+Each thread owns a zero-padded 16-byte comm and a sticky
+no_new_privs bit. These fit in the thread record's trailing
+padding. The scheduler's name pointer stays separate. clone_make
+copies both fields from the caller before the child can run.
+A successful exec replaces comm with the basename of the supplied
+path and keeps no_new_privs. Only the current thread may change
+either field after publication.
+
+Under proc_lock, proc_new copies the caller's comm for the new
+group. Exec and a leader's SET_NAME update this snapshot. Procfs
+reads it under the same lock, even after the leader has exited.
+A worker's SET_NAME changes only its own comm.
+
+Dumpability belongs to the mm. mm_alloc sets it to one, including
+on exec. mm_account_copy copies it under the source mm lock on
+fork. CLONE_VM shares it. Both prctl accesses take the mm lock.
+
+
 Definitions
 -----------
 

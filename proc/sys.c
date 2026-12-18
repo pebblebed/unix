@@ -604,6 +604,64 @@ static struct mm *mm_lock(void)
 
 static void mm_unlock(struct mm *m) { adaptive_release(&m->lock); }
 
+/* prctl. The dispatcher checks the options, arguments and ranges.
+ * A full fifteen bytes without a NUL is a successful truncation. */
+uint64_t prctl_name_in(uint64_t p)
+{
+    memset(scratch(), 0, 16);
+    uint64_t r = copy_in_str((char *)scratch(), p, 15);
+    return r != 0 && r != ERR(E2BIG);
+}
+
+uint64_t sys_set_name(void)
+{
+    struct thread *t = me();
+    memcpy(t->comm, scratch(), sizeof t->comm);
+    if (t->proc && t->utid == t->proc->pid) {
+        adaptive_acquire(&proc_lock);
+        memcpy(t->proc->comm, t->comm, sizeof t->comm);
+        adaptive_release(&proc_lock);
+    }
+    return 0;
+}
+
+uint64_t sys_get_name(void)
+{
+    memcpy(scratch(), me()->comm, sizeof me()->comm);
+    return 0;
+}
+
+uint64_t sys_set_no_new_privs(void)
+{
+    me()->no_new_privs = true;
+    return 0;
+}
+
+uint64_t sys_get_no_new_privs(void)
+{
+    return me()->no_new_privs;
+}
+
+uint64_t sys_set_dumpable(uint64_t value)
+{
+    struct mm *m = mm_lock();
+    if (!m)
+        return ERR(EPERM);
+    m->dumpable = value;
+    mm_unlock(m);
+    return 0;
+}
+
+uint64_t sys_get_dumpable(void)
+{
+    struct mm *m = mm_lock();
+    if (!m)
+        return ERR(EPERM);
+    uint64_t value = m->dumpable;
+    mm_unlock(m);
+    return value;
+}
+
 /* --- Ordered mappings and private faults               ------------ */
 
 static uint64_t space_prot_of(uint64_t prot)

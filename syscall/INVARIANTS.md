@@ -73,6 +73,13 @@ scratch copy (at most 512 bytes). After decoding it checks the two
 four-byte tid ranges exactly as for clone. The invariant carries
 the parent range from preparation to publication in both arms.
 
+For prctl only the option is narrowed to 32 bits. The dispatcher
+checks a 15-byte range for SET_NAME and a 16-byte range for
+GET_NAME. The former runs the emitted string reader on cleared
+scratch. Filling all 15 bytes without a NUL counts as success.
+A fault skips publication. The latter copies out all 16 bytes.
+No other supported option interprets a word as a pointer.
+
 The sites: read's, write's and getdents64's ranges `[p, p + n)`
 checked whole
 (`n <= USER_TOP` first, so the subtraction cannot wrap) and handed to
@@ -230,7 +237,7 @@ proofs (`prim_copy_in`, `prim_copy_out`, `chunk_copy_in`,
 `chunk_copy_out`, `scan_copy_in`, `scan_copy_out`): a site of the
 dispatcher, its body at its copy call with the site's arguments, and
 the copy run on the machine of arch/x86_64/hal/uaccess.lean;
-188 of the 192 sites
+190 of the 194 sites
 (`rows_cover`), leaving the futex word and the pointers kept by
 set_tid_address, clone and clone3. A copy out goes on through
 the HAL's wrapper
@@ -244,7 +251,8 @@ uaccess_copy_out but the boot exercise's probes
 (arch/x86_64/boot/start.c). What the proofs do not cover, each a
 line or two of trusted C that hands a checked pointer on unchanged
 (inspection, as it was, of much less): the dispatcher's call text
-to the body's arguments, directly for 116 sites and through
+to the body's arguments, directly for 117 sites and through
+prctl_name_in (proc/sys.c, to copy_in_str with a bound of 15),
 vfs_path_in (files/calls.c, to exec_path, 40 sites),
 sock_ctl_in and sock_ctl_out (files/sockcall.c, to
 vfs_copy_in_chunk and vfs_copy_out_chunk with the chunk the

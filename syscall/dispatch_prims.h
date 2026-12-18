@@ -358,6 +358,16 @@ uint64_t sys_nanosleep(void);
 uint64_t sys_uname(void);
 uint64_t sys_arch_prctl_get_fs(void);
 
+/* prctl_name_in reads at most 15 checked bytes into scratch,
+ * returning one on fault. Both name calls use 16 padded bytes. */
+uint64_t prctl_name_in(uint64_t p);
+uint64_t sys_set_name(void);
+uint64_t sys_get_name(void);
+uint64_t sys_set_no_new_privs(void);
+uint64_t sys_get_no_new_privs(void);
+uint64_t sys_set_dumpable(uint64_t value);
+uint64_t sys_get_dumpable(void);
+
 /* files/procfs.c fills SYSINFO_LEN bytes of scratch. */
 uint64_t sys_sysinfo(void);
 

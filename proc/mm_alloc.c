@@ -195,6 +195,7 @@ struct mm *mm_alloc(void)
     if (m == NULL)
         return NULL;
     memset(m, 0, sizeof *m);
+    m->dumpable = 1;
     m->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_MM);
     /* The count last, and not a plain store: the model's is an
      * exchange, so nothing of the record waits in a store buffer
@@ -212,6 +213,7 @@ void mm_free(struct mm *mm)
 void mm_account_copy(struct mm *n, const struct mm *mm)
 {
     n->brk_start = mm->brk_start;
+    n->dumpable = mm->dumpable;
     n->brk = mm->brk;
     n->mmap_next = mm->mmap_next;
     n->mmap_pages = mm->mmap_pages;

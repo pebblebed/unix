@@ -81,17 +81,47 @@ as available. maps lists VMAs in address order with the offset and
 current path of each backing vnode, including the ELF interpreter.
 Anonymous regions have no path, with labels for heap and stack.
 
-stat has 52 fields. The parenthesized comm is the first 15 bytes of
-the executable basename, or unknown without a name. cmdline returns
-this comm with a trailing NUL because argv is not retained. A zombie
-has an empty cmdline. status and stat report running if any thread
-is runnable or running, sleeping otherwise, with stopped and zombie
-states taking precedence. stat reports parent, group, session, tty,
+stat has 52 fields. Its parenthesized comm and the Name field in
+status show the group leader's task name. status escapes newlines
+and backslashes. A worker can change its own name without changing
+the leader's. cmdline returns this comm with a trailing NUL because
+argv is not retained. A zombie has an empty cmdline.
+status and stat report running if any thread is runnable or running,
+sleeping otherwise, with stopped and zombie states taking precedence.
+stat reports parent, group, session, tty,
 live thread count, mapped bytes and resident pages excluding the
 shared zero frame. Untracked counters and times read as zero.
 status includes the name, ids, state and thread count.
 The kernel has only root credentials. During exec's mm exchange a
 lookup of exe or open of maps may return ENOENT.
+
+Process controls (prctl, measured on Linux 6.12.115)
+----------------------------------------------------
+
+Only the low 32 bits of the signed int option select the call. The
+other four arguments are full words. Unsupported options return
+EINVAL. These include PR_CAPBSET_DROP and both PDEATHSIG options.
+Punix has no capability enforcement or parent death notification.
+
+* PR_SET_NAME (15) reads up to 15 bytes, stopping at the first NUL.
+  PR_GET_NAME (16) writes all 16 bytes including zero padding.
+  Copy faults give EFAULT and a failed set keeps the old name.
+  A new thread or process inherits the caller's name. Successful
+  exec replaces it with up to 15 bytes of the path's basename.
+* PR_CAPBSET_READ (23) returns 1 for capabilities 0 through 40
+  and EINVAL otherwise, including values with high bits set.
+* PR_SET_NO_NEW_PRIVS (38) takes exactly (1, 0, 0, 0) and returns
+  zero. PR_GET_NO_NEW_PRIVS (39) takes four zeros and returns the
+  bit. Other arguments give EINVAL. The bit starts clear, sticks
+  to the thread across exec and passes to children on clone or
+  fork. Exec cannot raise privileges via setuid or file caps.
+* PR_SET_DUMPABLE (4) takes 0 or 1 and returns zero, or EINVAL for
+  any other value. PR_GET_DUMPABLE (3) reads the address space's
+  flag. Fork copies it and exec resets it to 1. Punix does not
+  write core dumps or provide ptrace.
+
+Name, capability and dumpable calls ignore unused arguments.
+user/t_prctl.c compares these operations against Linux.
 
 Implemented (syscall/syscall.h holds the numbers; syscall/dispatch.c,
 emitted from dispatch.lean, is the table; proc/sys.c most of the
@@ -1062,6 +1092,8 @@ bodies):
                        MINSIGSTKSZ inside the user half (ENOMEM,
                        EFAULT); other flags EINVAL; EPERM while on it;
                        a fork keeps it, a thread or an exec does not
+    prctl        157   task names, bounding set probes, dumpable
+                       and no_new_privs (details above)
     arch_prctl   158   ARCH_SET_FS (below USER_TOP, else EPERM) and
                        ARCH_GET_FS; the GS codes are EINVAL
     gettid       186   the pid for a group's first thread; a thread
