@@ -1743,6 +1743,7 @@ Map of the source tree:
                          executions; boot_map.c (reading the multiboot
                          structures, the storage) and
                          boot_alloc_prims.h are trusted
+      poison.h           poison=1 checks freed pages and slab objects
       page_alloc/
          frame.lean      the page frame allocator: a free list under the
                          adaptive lock, proved against the lock's

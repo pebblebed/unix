@@ -4093,6 +4093,18 @@ establishes is taken as an axiom by everything that runs after it.
     list, so frame_nfree never exceeds frame_total. proc/sys.c uses
     frame_total for writable overcommit without MAP_NORESERVE.
     space_reserve needs only the tighter free count for its tables.
+    boot/start.c sets mem_poison_on from the whole token poison=1
+    before boot_mem_release and never changes it. The trusted hooks
+    in page_alloc/frame_prims.h and slab_alloc/slab_prims.h use
+    memory_management/poison.h. They rely on the direct map and the
+    emitted ownership checks. In Lean each call is a skip. Page
+    contents are outside the frame model. A free slab link is never
+    poisoned while linked. Only the new holder overwrites that word
+    after removal, as any holder may. No hook changes the tables.
+    Each check or fill spans at most one page, in whole words for
+    the diagnostic read. Carving visits at most 256 slots and skips
+    each link. No hook acquires a lock or masks interrupts on the
+    returning path. A mismatch calls panic and never returns.
     frame_bad_free (page_alloc/frame_prims.h)
     does not return. vm/kstack.c: a stack is KSTACK_PAGES frames,
     each written to zero before it is mapped (PEB-1168),

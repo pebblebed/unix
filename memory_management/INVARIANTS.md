@@ -2,7 +2,7 @@ Memory management: the boot allocator, the page frame allocator, a
 frame's share count and the slab. Written in the three-part form of
 the root INVARIANTS.md. The frame allocator, the share count, the
 boot population and the slab are emitted from Lean; the multiboot
-parsing and the allocators' storage are trusted C.
+parsing, allocator storage and poison checks are trusted C.
 
 
 Definitions
@@ -129,6 +129,22 @@ Freed once (frame_c.lean, freed_once). The free list has no repeats and
 its members have owner 0, so a frame on the list cannot be freed
 again until it has been allocated. In the C, frame_free of a frame
 with owner 0 panics (frame_prims.h).
+
+Poisoning (boot option `poison=1`). The boot CPU sets mem_poison_on
+once before boot_mem_release. Both the initial handover and the last
+frame_drop go through frame_free. After checking ownership under
+frame_lock, frame_free fills the entire page with 0x6b before
+publishing it. A new slab frame starts with each slot poisoned after
+its eight-byte link. Under slab_lock, kfree restores those same bytes
+only after all pointer checks pass. Returning the frame poisons its
+links too.
+
+After dropping its lock and before returning to the caller, each
+allocator checks the free pattern and stops at the first changed
+byte. A free slab link belongs to the list and escapes this check.
+The new holder fills the whole page or size class, link included,
+with 0x5a. Neither pattern is a promise of zeroed storage. With the
+option off, each hook tests the flag and leaves storage untouched.
 
 The count is the list (frame_c.lean, frames, last conjunct). frame_nfree
 is the length of the free list whenever no CPU is between a head store

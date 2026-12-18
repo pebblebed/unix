@@ -40,6 +40,7 @@
 #include "concurrency/lockorder.h"
 #include "concurrency/turnstile.h"
 #include "memory_management/boot_alloc.h"
+#include "memory_management/poison.h"
 #include "memory_management/page_alloc/frame.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "vm/kstack.h"
@@ -132,6 +133,14 @@ static void frame_round(const char *name, uint64_t round)
     frame_rounds++;
 }
 
+/* Before smp_start, no other CPU can reuse the freed storage. */
+static void poison_expect(const uint8_t *p, uint64_t size, uint8_t value)
+{
+    for (uint64_t i = 0; i < size; i++)
+        if (p[i] != value)
+            panic("mem selftest: poison byte %lu got %x expected %x", i, p[i], value);
+}
+
 /* The allocators, once, on the boot CPU: frames are distinct and come
  * back, objects are distinct and come back. */
 static void mem_selftest(void)
@@ -150,14 +159,21 @@ static void mem_selftest(void)
     }
     if (frame_nfree != before - N)
         panic("mem selftest: count %lu after %d allocations from %lu", frame_nfree, N, before);
-    for (int i = 0; i < N; i++)
+    for (int i = 0; i < N; i++) {
+        if (mem_poison_on)
+            poison_expect(frame_virt(fr[i]), FRAME_SIZE, MEM_POISON_ALLOC);
         frame_free(fr[i]);
+        if (mem_poison_on)
+            poison_expect(frame_virt(fr[i]), FRAME_SIZE, MEM_POISON_FREE);
+    }
     if (frame_nfree != before)
         panic("mem selftest: count %lu after the frees, expected %lu", frame_nfree, before);
     for (int i = 0; i < N; i++) {
         ob[i] = kmalloc(16 + (40 * (uint64_t)i) % (KMALLOC_MAX - 16));
         if (!ob[i])
             panic("mem selftest: kmalloc %d failed", i);
+        if (mem_poison_on && i == 1)   /* 56 bytes rounds up to 64 */
+            poison_expect(ob[i], 64, MEM_POISON_ALLOC);
         memset(ob[i], i, 16);
         for (int j = 0; j < i; j++)
             if (ob[j] == ob[i])
@@ -167,6 +183,8 @@ static void mem_selftest(void)
         if (((uint8_t *)ob[i])[15] != (uint8_t)i)
             panic("mem selftest: object %d overwritten", i);
         kfree(ob[i]);
+        if (mem_poison_on && i == 1)
+            poison_expect((uint8_t *)ob[i] + 8, 64 - 8, MEM_POISON_FREE);
     }
     /* A frame's return: one frame's worth of 16-byte objects and one
      * more span two frames; with all freed, the class keeps one and
@@ -2473,6 +2491,20 @@ static void init_option(const char *cmdline)
     init_image[i] = 0;
 }
 
+bool mem_poison_on;
+
+static bool poison_option(const char *cmdline)
+{
+    const char *p = cmdline;
+    while ((p = strstr(p, "poison=1")) != NULL) {
+        char end = p[sizeof "poison=1" - 1];
+        if ((p == cmdline || p[-1] == ' ') && (end == 0 || end == ' '))
+            return true;
+        p++;
+    }
+    return false;
+}
+
 /* "threads=N": a cap on threads below the one the rule gives
  * (threads/thread.h, thread_cap_init), for a test or a small machine;
  * 0 when the command line has none or it is not a number. */
@@ -2633,6 +2665,10 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     const char *cmdline = boot_cmdline(magic, info_phys);
     printk("cmdline: \"%s\"\n", cmdline);
     init_option(cmdline);
+    uint64_t threads_arg = threads_option(cmdline);
+    mem_poison_on = poison_option(cmdline);
+    if (mem_poison_on)
+        printk("mem: poison on\n");
     selftest(cmdline);
     if (strstr(cmdline, "storm") != NULL) {
         storm_wanted = mt_skip = true;       /* the boot test's storm case */
@@ -2670,7 +2706,6 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
      * freed (threads/thread.h has the rule), before the two arenas
      * sized from it and before any thread is made; nothing writes it
      * after. */
-    uint64_t threads_arg = threads_option(cmdline);
     uint64_t cap = thread_cap_init(freed, threads_arg);
     printk("threads: cap %lu, from %lu frames free (%lu a place and %lu for the kernel's own, at most %lu)",
            cap, freed, (uint64_t)(THREADS_MEM_SHARE * THREAD_UNIT_FRAMES), (uint64_t)THREADS_KERNEL,
