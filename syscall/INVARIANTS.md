@@ -84,7 +84,7 @@ path out of the gather
 (`record_done_once`, of the program's text), and the one hand-over
 of the stage reached only when every iovec was copied whole
 (`record_write_whole`), so a fault part-way hands nothing on;
-the paths of open, openat, stat, lstat, newfstatat, access,
+the paths of open, openat, creat, stat, lstat, newfstatat, access,
 faccessat, chdir, chroot, pivot_root (put_old), mknod, mknodat,
 readlinkat, mkdir, mkdirat, rmdir,
 mount (its target and its source), umount2 and the new names of

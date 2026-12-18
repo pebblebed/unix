@@ -485,6 +485,60 @@ static void directories(void)
     close(root);
 }
 
+/* Use syscall 85 directly since libc can implement creat with open. */
+static void creat_error(const char *what, const char *path)
+{
+    int fd = syscall(SYS_creat, path, 0600);
+    printf("t: creat %s: %s\n", what, res(fd));
+    if (fd >= 0)
+        close(fd);
+}
+
+static void creat_cases(void)
+{
+    const char *path = "/tmp/created";
+    struct stat before = {0}, after = {0};
+    char c;
+    mode_t mask = umask(0027);
+    int fd = syscall(SYS_creat, path, 0xdeadbeeffffff000UL | 01766);
+    printf("t: creat new: %s\n", res(fd));
+    umask(mask);
+    int flags = fcntl(fd, F_GETFL);
+    printf("t: creat mode %04o, write-only %d, create/truncate bits %d\n",
+           mode_of(path), (flags & O_ACCMODE) == O_WRONLY, flags & (O_CREAT | O_TRUNC));
+    printf("t: creat read %s, write %ld\n", res(read(fd, &c, 1)), (long)write(fd, "x", 1));
+    printf("t: creat fstat %s\n", res(fstat(fd, &before)));
+    close(fd);
+
+    fd = syscall(SYS_creat, path, 0600);
+    printf("t: creat existing: %s\n", res(fd));
+    printf("t: creat fstat %s\n", res(fstat(fd, &after)));
+    printf("t: creat size %ld to %ld, same inode %d, mode %04o\n",
+           (long)before.st_size, (long)after.st_size,
+           before.st_dev == after.st_dev && before.st_ino == after.st_ino,
+           (unsigned)(after.st_mode & 07777));
+    close(fd);
+
+    creat_error("directory", "/tmp");
+    creat_error("bad pointer", (const char *)-1L);
+    creat_error("empty", "");
+    creat_error("missing parent", "/tmp/absent/file");
+    creat_error("trailing slash", "/tmp/absent/");
+
+    printf("t: creat symlink setup %s\n", res(symlink("target", "/tmp/dangling")));
+    fd = syscall(SYS_creat, "/tmp/dangling", 0644);
+    printf("t: creat dangling: %s, target mode %04o\n", res(fd), mode_of("/tmp/target"));
+    close(fd);
+    unlink("/tmp/dangling");
+    unlink("/tmp/target");
+
+    printf("t: creat remount ro %s\n", res(mount("tmpfs", "/tmp", "tmpfs", MS_REMOUNT | MS_RDONLY, 0)));
+    creat_error("read-only existing", path);
+    creat_error("read-only missing", "/tmp/absent");
+    printf("t: creat remount rw %s\n", res(mount("tmpfs", "/tmp", "tmpfs", MS_REMOUNT, 0)));
+    unlink(path);
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IOLBF, 0);
@@ -1247,6 +1301,7 @@ int main(void)
     }
 
     directories();
+    creat_cases();
     printf("t: names left in /tmp at the end: %d\n", names_in_tmp());
     printf("t: done\n");
     fflush(stdout);
