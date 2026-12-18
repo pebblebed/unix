@@ -64,6 +64,15 @@ listed copy site holds the pointer's range bounded and inside the
 user half. FIONBIO passes arg as a word to sys_ioctl. Its range
 check is in trusted C after descriptor lookup (files/calls.c,
 file_ioctl, four bytes to copy_in_scratch).
+For copy_file_range the dispatcher checks each optional eight-byte
+offset before reading it and again before writing it. The file
+primitive receives only the values and presence bits. The two pins
+from range_begin live until range_end, including on copy faults.
+For clone3 the dispatcher bounds the full argument range and each
+scratch copy (at most 512 bytes). After decoding it checks the two
+four-byte tid ranges exactly as for clone. The invariant carries
+the parent range from preparation to publication in both arms.
+
 The sites: read's, write's and getdents64's ranges `[p, p + n)`
 checked whole
 (`n <= USER_TOP` first, so the subtraction cannot wrap) and handed to
@@ -221,9 +230,10 @@ proofs (`prim_copy_in`, `prim_copy_out`, `chunk_copy_in`,
 `chunk_copy_out`, `scan_copy_in`, `scan_copy_out`): a site of the
 dispatcher, its body at its copy call with the site's arguments, and
 the copy run on the machine of arch/x86_64/hal/uaccess.lean;
-164 of the 167 sites
-(`rows_cover`), the other three being the futex word and the two
-kept pointers. A copy out goes on through the HAL's wrapper
+188 of the 192 sites
+(`rows_cover`), leaving the futex word and the pointers kept by
+set_tid_address, clone and clone3. A copy out goes on through
+the HAL's wrapper
 (`wrap_copy_out`): between one and UACCESS_COW_TRIES + 1 raw copies,
 each of the site's range and safe on the machine, the result the
 last one's. The emitted file variants use the same program
@@ -234,15 +244,15 @@ uaccess_copy_out but the boot exercise's probes
 (arch/x86_64/boot/start.c). What the proofs do not cover, each a
 line or two of trusted C that hands a checked pointer on unchanged
 (inspection, as it was, of much less): the dispatcher's call text
-to the body's arguments, directly for 101 sites and through
-vfs_path_in (files/calls.c, to exec_path, 33 sites),
+to the body's arguments, directly for 116 sites and through
+vfs_path_in (files/calls.c, to exec_path, 40 sites),
 sock_ctl_in and sock_ctl_out (files/sockcall.c, to
 vfs_copy_in_chunk and vfs_copy_out_chunk with the chunk the
 dispatcher cut: two sites),
 mount_type_in and mount_data_in (files/mountcall.c, to copy_in_str
 with EXEC_STR_MAX and the chunk buffer, SCRATCH_LEN and the scratch
 area: two sites), vfs_path2_in (files/calls.c, to copy_in_str with
-EXEC_STR_MAX and the chunk buffer: seven sites), pack_str
+EXEC_STR_MAX and the chunk buffer: eight sites), pack_str
 (proc/exec.c, exec_arg and exec_env to copy_in_str with
 EXEC_ARG_STR_MAX and a private page), clone_settid (proc/proc.c, to
 copy_out_word, its answer ignored, before it makes the thread

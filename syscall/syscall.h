@@ -38,6 +38,10 @@
 #define SYS_openat          257
 #define SYS_newfstatat      262
 #define SYS_statx           332
+#define SYS_fadvise64       221
+#define SYS_sync_file_range 277
+#define SYS_copy_file_range 326
+#define SYS_clone3          435
 #define SYS_readlinkat      267
 #define SYS_faccessat       269
 #define SYS_faccessat2      439
@@ -415,6 +419,8 @@
 #define CLONE_PARENT_SETTID  0x00100000
 #define CLONE_CHILD_CLEARTID 0x00200000
 #define CLONE_CHILD_SETTID   0x01000000
+#define CLONE_SYSVSEM       0x00040000
+#define CLONE_CLEAR_SIGHAND 0x100000000ULL
 #define CLONE_CSIGNAL   0x000000ff      /* the exit signal, SIGCHLD for fork */
 
 /* wait4 options and the status word: exited, killed by a signal,

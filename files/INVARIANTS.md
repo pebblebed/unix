@@ -1811,6 +1811,20 @@ holds, which is the caller's count of bytes: the frames of a
 truncation are freed with no lock held, a page at a time
 (INTR_OFF_MAX is as it was). The name lock and a node's lock are
 never held together.
+copy_file_range pins both open files before reading offset words.
+range_end drops each pin once even on a fault. It snapshots and
+updates implicit positions under one position lock at a time.
+As on Linux, simultaneous users of a position may race between
+these operations. Each transfer uses the thread's explicit offset
+and chunk buffer. A tmpfs read or write holds its own data lock
+for that chunk alone. Neither lock spans a FUSE request or a user
+copy. The loop checks group exit between chunks, stops on short
+I/O and counts only bytes accepted by the destination.
+
+fadvise64 holds a descriptor pin while checking its type. No hint
+changes file state. sync_file_range uses the pinned file's sync
+operation for writeback or completion without a position lock.
+
 A read-only tmpfs (PLAN.md, x-tmpfs-rdonly; files/calls.c,
 files/vfs.c, files/tmpfs.c, trusted). A mount with MS_RDONLY, or
 with ro last of ro and rw in its data, has rdonly set and ST_RDONLY

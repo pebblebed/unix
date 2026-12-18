@@ -867,6 +867,29 @@ bodies):
                        threads/thread.h) or no thread unit can be
                        had, as Linux answers at threads-max;
                        ENOMEM for the other resources
+    clone3       435   64 through 4096 bytes. Smaller gives EINVAL,
+                       larger E2BIG. An unreadable buffer gives
+                       EFAULT. Missing fields are zero. Bytes past
+                       the 88-byte v2 prefix must be zero or the
+                       call gives E2BIG. Stack base and size are
+                       both zero or both nonzero. Their sum gives
+                       the initial stack pointer in the user half.
+                       The exit signal is separate and at most 64.
+                       THREAD needs SIGHAND and no exit signal.
+                       SIGHAND needs VM and excludes CLEAR_SIGHAND.
+                       Invalid combinations give EINVAL.
+                       Uses clone's TLS and tid rules above and
+                       accepts VM, FS, FILES, SIGHAND, VFORK,
+                       THREAD, SYSVSEM, SETTLS, PARENT_SETTID,
+                       CHILD_SETTID and CHILD_CLEARTID. All names
+                       here have the CLONE_ prefix. CLEAR_SIGHAND
+                       resets caught handlers in the new group.
+                       As for clone, groups have private signal
+                       tables and exit notification uses SIGCHLD.
+                       There are no SysV semaphore adjustments.
+                       Punix returns EINVAL for other flags,
+                       including PIDFD, namespaces and INTO_CGROUP,
+                       and for a set_tid pointer or nonzero count.
     fork          57
     vfork         58
     execve        59   a regular file with an execute bit, by path
@@ -2067,6 +2090,36 @@ bodies):
                        regular files send READ at off.
     pwrite64      18   as pread64, writing; an O_APPEND file at its
                        end, as Linux's
+    fadvise64    221   Hints 0 through 5 succeed without changing
+                       caching. EBADF for bad or O_PATH descriptors,
+                       ESPIPE for a pipe or FIFO, then EINVAL for
+                       negative length or unknown advice. Sockets
+                       and directories accept hints. Offset ignored.
+    sync_file_range
+                 277   EBADF as above, then EINVAL for flags outside
+                       bits 0..2, negative ranges or signed overflow.
+                       Regular files, directories and block devices
+                       accept the call. Other types give ESPIPE.
+                       WRITE or WAIT_AFTER asks for a full data sync
+                       on files and block devices. WAIT_BEFORE alone
+                       and directory calls need no work here.
+    copy_file_range
+                 326   Checks both descriptors, reads both optional
+                       64-bit offsets, then rejects nonzero flags
+                       with EINVAL. Bad descriptors and O_PATH give
+                       EBADF. Directories give EISDIR, other special
+                       files EINVAL. Input must allow reads, output
+                       must allow writes without O_APPEND (EBADF).
+                       Different mounts give EXDEV. Unsigned end
+                       wrap gives EOVERFLOW before negative offsets
+                       give EINVAL. Same-file overlap after clipping
+                       to EOF gives EINVAL. Copies at most 0x7ffff000
+                       bytes, possibly fewer on EOF or interruption.
+                       Each NULL offset uses the open file position.
+                       Each supplied offset advances in memory alone.
+                       A fault gives EFAULT even if data moved before
+                       offset writeback. There is no atomic snapshot
+                       across chunks. FUSE uses READ and WRITE.
     fsync         74   FUSE sends FSYNC or FSYNCDIR with the open
                        handle, returning the daemon's error except
                        ENOSYS, which succeeds and suppresses that
