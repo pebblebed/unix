@@ -522,11 +522,18 @@ rm -rf "$out"
 # the free nodes statfs reports (nr_inodes' count, a name more for
 # each hard link) are back exactly. TMPSTRESS_ONLY=1 stops the run
 # after this case.
-begin_case "init=/bin/t_tmpstress, a tmpfs's names and pages under four threads"
+case_tmpstress() {
+begin_case "$1, a tmpfs's names and pages under four threads"
 fail=0
 settle_max=60; deadline=70
-boot "init=/bin/t_tmpstress" "^t: stress done\|panic:" || boot_failed
+boot "$1" "^t: stress done\|panic:" || boot_failed
 settle_max=12; deadline=20
+if [ "$2" = on ]; then
+    expect serial "poison enabled" grep -q '^mem: poison on$' "$serial"
+    expect serial "allocator selftest" grep -q '^mem: selftest ok,' "$serial"
+else
+    expect serial "poison disabled" sh -c "! grep -q '^mem: poison on$' '$serial'"
+fi
 expect serial "no answer a race does not allow" sh -c "! grep -q '^t: stress FAIL' '$serial'"
 expect serial "no name left" grep -q "^t: stress names 0\$" "$serial"
 expect serial "the free nodes back" grep -q "^t: stress nodes back\$" "$serial"
@@ -535,7 +542,10 @@ expect serial "the free frames back" grep -q "^t: stress frames back\$" "$serial
 expect serial "done" grep -q "^t: stress done\$" "$serial"
 expect serial "no panic, exception or halt" no_fault
 end_case
+}
+case_tmpstress "init=/bin/t_tmpstress" off
 [ -n "${TMPSTRESS_ONLY:-}" ] && exit $status
+case_tmpstress "poison=1 init=/bin/t_tmpstress" on
 
 begin_case "plain boot, 4 cpus"
 fail=0

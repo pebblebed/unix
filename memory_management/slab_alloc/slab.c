@@ -60,6 +60,7 @@ uint64_t slab_alloc(uint64_t size)
         f->aux = c;
         base = slab_frame_base(f);
         slab_meta_of(f)->head = 0;
+        slab_poison_carve(base, sz);
         off = 0;
         while (off + sz < FRAME_SIZE + 1) {
             o = base + off;
@@ -87,6 +88,7 @@ uint64_t slab_alloc(uint64_t size)
         slab_meta_of(f)->next = FRAME_NONE;
     }
     adaptive_release(l);
+    slab_poison_alloc(o, sz);
     return o;
 }
 
@@ -134,6 +136,7 @@ void slab_free(uint64_t p)
                 if (x != 0) {
                     slab_bad_free();
                 } else {
+                    slab_poison_free(p, sz);
                     h = slab_meta_of(f)->head;
                     ((struct slab_object *)p)->next = h;
                     slab_meta_of(f)->head = p;

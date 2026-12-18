@@ -2,7 +2,7 @@
 /* What slab.c (generated from slab.lean) takes on trust: the
  * storage's declarations, a free object's first word, a frame's entry
  * in the slab's table, the two conversions between a frame and its
- * address, and the bad path.
+ * address, payload poisoning and the bad path.
  *
  * In the model a frame is named by its address in the direct map, so
  * slab_frame_base is the identity there and slab_frame_of is "round
@@ -19,13 +19,13 @@
 #include <stdint.h>
 #include "memory_management/page_alloc/frame.h"
 #include "concurrency/adaptive.h"
-#include "lib/panic.h"
+#include "memory_management/poison.h"
 
 #define SLAB_NCLASSES 8                  /* 16, 32, ..., 2048 */
 #define SLAB_MIN 16                      /* class 0's size */
 
 /* A free object's first word: the next free object of its frame, 0 at
- * the end. The rest of a free object is not read or written. */
+ * the end. Only the poison checks use the remaining bytes. */
 struct slab_object { uint64_t next; };
 
 /* What the slab keeps of a frame it owns, outside the frame: its free
@@ -75,4 +75,29 @@ static inline struct frame *slab_frame_of(uint64_t p)
 static inline void slab_bad_free(void)
 {
     panic("kfree: the pointer is not an object in a hand");
+}
+
+static inline void slab_poison_payload(uint64_t p, uint64_t size)
+{
+    uint64_t link = sizeof(struct slab_object);
+    memset((void *)(p + link), MEM_POISON_FREE, size - link);
+}
+
+static inline void slab_poison_carve(uint64_t base, uint64_t size)
+{
+    if (mem_poison_on)
+        for (uint64_t off = 0; off < FRAME_SIZE; off += size)
+            slab_poison_payload(base + off, size);
+}
+
+static inline void slab_poison_free(uint64_t p, uint64_t size)
+{
+    if (mem_poison_on)
+        slab_poison_payload(p, size);
+}
+
+static inline void slab_poison_alloc(uint64_t p, uint64_t size)
+{
+    if (mem_poison_on)
+        mem_poison_alloc((uint8_t *)p, size, sizeof(struct slab_object));
 }

@@ -34,6 +34,7 @@ struct frame * frame_alloc(uint64_t owner)
     __atomic_store_n(&frame_nfree, c - 1, __ATOMIC_RELEASE);
     __atomic_store_n(&f->owner, owner, __ATOMIC_RELEASE);
     adaptive_release(l);
+    frame_poison_alloc(f);
     return f;
 }
 
@@ -49,6 +50,7 @@ void frame_free(struct frame *f)
     if (o == 0) {
         frame_bad_free();
     } else {
+        frame_poison_free(f);
         __atomic_store_n(&f->owner, 0, __ATOMIC_RELEASE);
         h = __atomic_load_n(&frame_head, __ATOMIC_ACQUIRE);
         __atomic_store_n(&f->fnext, h, __ATOMIC_RELEASE);

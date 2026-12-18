@@ -61,6 +61,7 @@ def fownerOf (f : Expr) : Ref := Ref.at "fowner" f
 def acquireCall (acq : Stmt) : Stmt := .call "adaptive_acquire(l)" acq
 def releaseCall (rel : Stmt) : Stmt := .call "adaptive_release(l)" rel
 
+-- Poisoning touches only page contents, outside the frame table model.
 /-- `frame_alloc(owner)`: pop the free list's head and mark it. -/
 def alloc (acq rel : Stmt) : Stmt :=
   .block (
@@ -73,7 +74,8 @@ def alloc (acq rel : Stmt) : Stmt :=
   (.seq (.load "c" nfreeRef)
   (.seq (.store nfreeRef (.sub (.var "c") (.lit 1)))
   (.seq (.store (fownerOf (.var "f")) (.var "owner"))
-        (releaseCall rel))))))))))
+  (.seq (releaseCall rel)
+        (.call "frame_poison_alloc(f)" .skip)))))))))))
 
 /-- `frame_free(f)`: an owned frame goes back on the list; an unowned
 one is a bug (frame_bad_free panics). -/
@@ -83,12 +85,13 @@ def free (acq rel : Stmt) : Stmt :=
   (.seq (.load "o" (fownerOf (.var "f")))
   (.seq (.ite (.eq (.var "o") (.lit 0))
           (.prim "frame_bad_free")
+          (.seq (.call "frame_poison_free(f)" .skip)
           (.seq (.store (fownerOf (.var "f")) (.lit 0))
           (.seq (.load "h" headRef)
           (.seq (.store (fnextOf (.var "f")) (.var "h"))
           (.seq (.store headRef (.var "f"))
           (.seq (.load "c" nfreeRef)
-                (.store nfreeRef (.add (.var "c") (.lit 1)))))))))
+                (.store nfreeRef (.add (.var "c") (.lit 1))))))))))
         (releaseCall rel))))
 
 /-- What every CPU in the proof runs, forever: its thread's birth frame

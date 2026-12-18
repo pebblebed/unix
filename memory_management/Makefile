@@ -34,7 +34,7 @@ $(FGEN): page_alloc/frame.lean page_alloc/frame_c.lean page_alloc/frame_lend.lea
 page_alloc/frame.c: $(FGEN)
 	$(FGEN) > $@.tmp && mv $@.tmp $@
 
-page_alloc/frame.o: page_alloc/frame.c page_alloc/frame.h page_alloc/frame_prims.h \
+page_alloc/frame.o: page_alloc/frame.c page_alloc/frame.h page_alloc/frame_prims.h poison.h \
                     $(ROOT)/concurrency/adaptive.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -72,11 +72,11 @@ $(KGEN): slab_alloc/slab.lean slab_alloc/slab_list.lean slab_alloc/slab_inv.lean
 slab_alloc/slab.c: $(KGEN)
 	$(KGEN) > $@.tmp && mv $@.tmp $@
 
-slab_alloc/slab.o: slab_alloc/slab.c slab_alloc/slab.h slab_alloc/slab_prims.h page_alloc/frame.h \
+slab_alloc/slab.o: slab_alloc/slab.c slab_alloc/slab.h slab_alloc/slab_prims.h page_alloc/frame.h poison.h \
                    $(ROOT)/concurrency/adaptive.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-slab_alloc/slab_table.o: slab_alloc/slab_table.c slab_alloc/slab.h slab_alloc/slab_prims.h boot_alloc.h \
+slab_alloc/slab_table.o: slab_alloc/slab_table.c slab_alloc/slab.h slab_alloc/slab_prims.h boot_alloc.h poison.h \
                          page_alloc/frame.h \
                          $(ROOT)/concurrency/adaptive.h
 	$(CC) $(CFLAGS) -c $< -o $@

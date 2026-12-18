@@ -156,6 +156,8 @@ call leaves nothing of the caller's in a store buffer, and the word
 is one that other users of frames read outside the slab's lock. -/
 def frameFree : Stmt := .xchg "_" (fownOf (.var "f")) (.lit 0)
 
+-- The poison calls leave free links intact. Only the new holder
+-- overwrites a link, after the slot has left the list.
 /-- `slab_alloc(size)`; the object is `o`, 0 when the size is not one
 the slab serves or no frame is to be had. -/
 def alloc (acq rel : Stmt) : Stmt := .block (seqs
@@ -175,6 +177,7 @@ def alloc (acq rel : Stmt) : Stmt := .block (seqs
         .store (fauxOf (.var "f")) (.var "c"),
         .call "base = slab_frame_base(f)" (.assign "base" (.var "f")),
         .store (mheadOf (.var "f")) (.lit 0),
+        .call "slab_poison_carve(base, sz)" .skip,
         .assign "off" (.lit 0),
         .«while» (.lt (.add (.var "off") (.var "sz")) (.add cFRAME (.lit 1))) (seqs
           [ .assign "o" (.add (.var "base") (.var "off")),
@@ -196,7 +199,8 @@ def alloc (acq rel : Stmt) : Stmt := .block (seqs
         .store (plOf (.var "c")) (.var "nx"),
         .ite (.ne (.var "nx") cFNONE) (.store (mprevOf (.var "nx")) cFNONE) .skip,
         .store (mnextOf (.var "f")) cFNONE ]) .skip,
-    releaseCall rel ])
+    releaseCall rel,
+    .call "slab_poison_alloc(o, sz)" .skip ])
 
 /-- `slab_free(p)`. -/
 def free (acq rel : Stmt) : Stmt :=
@@ -222,7 +226,8 @@ def free (acq rel : Stmt) : Stmt :=
               .«while» (.and (.ne (.var "x") (.lit 0)) (.ne (.var "x") (.var "p")))
                 (.load "x" (onextOf (.var "x"))),
               .ite (.ne (.var "x") (.lit 0)) (.prim "slab_bad_free") (seqs
-                [ .load "h" (mheadOf (.var "f")),
+                [ .call "slab_poison_free(p, sz)" .skip,
+                  .load "h" (mheadOf (.var "f")),
                   .store (onextOf (.var "p")) (.var "h"),
                   .store (mheadOf (.var "f")) (.var "p"),
                   .load "n" (minuseOf (.var "f")),
