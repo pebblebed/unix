@@ -69,8 +69,15 @@ with Linux, a read-only disk refusing each write with EPERM
 from the ext4 disk, installs a package with dpkg, and after a
 second boot the disk passes e2fsck with the files in place. It found
 `[PEB-1264]` (glibc's 32-bit AT_FDCWD is EBADF, so relative opens
-fail) and `[PEB-1265]` (a fault in fuse2fs, cause unknown). Gate at
-`412e2ea4`: 299 boot checks, 70 of 70 differential programs.
+fail) and `[PEB-1265]` (a fault in fuse2fs, cause unknown).
+`[PEB-1264]` landed at `3177da18`: the dispatcher sign-extends each
+directory descriptor from its low 32 bits, and fchdir, file-backed
+mmap, connect and the epoll calls take 32-bit descriptors. The
+larger FUSE writes landed at `72f42bc6` (`[PEB-1256]`): requests of
+up to FUSE_IO_MAX bytes, the sender's pages pinned by the daemon's
+read and held in the exec buffer's pack, so struct thread keeps its
+bound. Gate at `72f42bc6`: 299 boot checks, 70 of 70 differential
+programs.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
@@ -1383,7 +1390,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `412e2ea4`; no
+under QEMU TCG, 4 CPUs, its gate clean at `72f42bc6`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
