@@ -385,6 +385,7 @@ struct file_ops {
     uint64_t (*gen)(struct file *f);                  /* the event generation (below); NULL: none */
     bool staged_read;                                 /* after the first chunk, read only drains this call's stage */
     /* A record file's messages (FILE_RECORD, below). */
+    bool batch_write;                                 /* flush staged pages at msg_max or end of input */
     bool gather_write;                                /* gather plain writes over PIPE_BUF as one record */
     uint64_t msg_max;                                 /* the most bytes of one message: 1..RECORD_MSG_MAX */
     uint64_t msg_toolong;                             /* the answer to a writev that gathers more */
@@ -421,7 +422,7 @@ struct record_msg {
 };
 /* A multi-piece plain write to a gather_write file (netdev_glue.c). */
 void record_begin(struct file *f, uint64_t n);
-uint64_t record_append(const void *buf, uint64_t k);
+uint64_t record_append(struct file *f, const void *buf, uint64_t k);
 uint64_t record_end(struct file *f, uint64_t n, uint64_t ret);
 
 /* len bytes of m from byte off to dst, off + len <= m->n. */
@@ -515,20 +516,20 @@ uint64_t vfs_regfile_read(struct file *f, void *buf, uint64_t n);
 uint64_t vfs_regfile_write(struct file *f, const void *buf, uint64_t n);
 uint64_t vfs_regfile_lseek(struct file *f, uint64_t off, uint64_t whence);
 
-/* A pipe write's stage (files/rw.lean's staged write; vfs.c, trusted,
- * and syscall/ucopy.c, emitted). file_is_pipe: nonzero for a pipe's
- * end (FILE_STREAM and no vnode: only pipe_create makes such a file,
+/* Staged writes (files/rw.lean, vfs.c and syscall/ucopy.c).
+ * file_stages_write is nonzero for a pipe end (FILE_STREAM and
+ * no vnode, as only pipe_create makes such a file,
  * file_for_vnode's file gaining its vnode before any descriptor names
- * it), a named FIFO or a record file (FILE_RECORD), which take the
+ * it), a named FIFO, a record file or a batched file. All take the
  * same stage. file_write_stage: file_write_chunk over the bytes of the frame
  * fr, k <= PIPE_BUF, handed to the file's write as one piece, or
- * gathered for a gather_write file when n exceeds PIPE_BUF; the
+ * batched or gathered as one record above PIPE_BUF. The
  * count accepted, at most k, or 0 with *err the error. Neither takes
  * a lock of the files layer before the write itself; the frame is the
  * caller's. vfs_copy_in_stage: k bytes at user address p into the
  * frame's first k, k <= PIPE_BUF; the bytes not copied. */
 struct frame;
-uint64_t file_is_pipe(struct file *f);
+uint64_t file_stages_write(struct file *f);
 /* All regular file operations use this offset for reads and writes.
  * The thread's own offset for positioned I/O, else &f->pos under pos_lock. */
 void file_save_cookie(struct file *f);

@@ -8,7 +8,7 @@
  * A request is bytes: an opcode, a node id and an argument go to the
  * daemon behind a struct fuse_in_header; the daemon's reply, behind a
  * struct fuse_out_header, comes back as an error or the reply's bytes.
- * Nothing here knows what an opcode means.
+ * INIT supplies the read bound. WRITE can also carry pages.
  *
  * The caller holds a reference to the connection for the whole call
  * (the mount's, or one of its own from fuse_conn_get) and holds no
@@ -21,14 +21,13 @@
 #define FUSE_MAJOR 10                   /* Linux's misc major (NETDEV_MAJOR's) */
 #define FUSE_MINOR 229                  /* Linux's /dev/fuse */
 
-#define FUSE_ARG_MAX    2048            /* the most bytes of a request's argument, after its header */
-#define FUSE_REQUEST_MAX (40 + FUSE_ARG_MAX)
-                                        /* the read side's limit: the most bytes of a request, its
-                                           40-byte header counted (2088), what one read or readv of the
-                                           descriptor delivers; staged in the exec buffer's pack */
-/* Reply payload ceiling and upper bound on negotiated file I/O.
- * Requests share the smaller argument stage with /dev/netsock.
- * Both write and writev gather a whole reply up to FUSE_REPLY_MAX. */
+/* Ordinary arguments stay inline, including /dev/netsock's.
+ * WRITE may follow its inline argument with a slice of frames. */
+#define FUSE_ARG_MAX    2048
+#define FUSE_INLINE_MAX (40 + FUSE_ARG_MAX)
+#define FUSE_WRITE_HEADER 40
+#define FUSE_WRITE      16
+#define FUSE_INIT       26
 #define FUSE_IO_MAX     32768
 #define FUSE_REPLY_MAX  (16 + FUSE_IO_MAX)
 #define FUSE_NOREPLY_MAX 56             /* the most argument bytes of a request that expects no reply:
@@ -37,6 +36,13 @@
 
 struct fuse_conn;
 struct file;
+struct record_msg;
+struct fuse_payload {
+    const struct record_msg *msg;
+    uint64_t off, len;                   /* a slice of immutable stage frames */
+};
+
+void fuse_read_done(void);               /* drop a daemon read's frame references */
 
 /* One request, the caller's. `arg` and `reply` are kernel memory the
  * caller owns and keeps until the call returns. */
@@ -45,6 +51,7 @@ struct fuse_req {
     uint64_t nodeid;
     const void *arg;                    /* the argument's bytes, arglen <= FUSE_ARG_MAX */
     uint64_t arglen;
+    struct fuse_payload payload;
     void *reply;                        /* where the reply's bytes go, at most cap of them */
     uint64_t cap;                       /* <= FUSE_REPLY_MAX - 16, FUSE_IO_MAX */
     uint64_t rlen;                      /* out: the bytes of the reply, <= cap, when the answer is 0 */
@@ -100,7 +107,6 @@ uint64_t fuse_conn_dead(struct fuse_conn *c);
  * unique 0 is EINVAL), as /dev/fuse's write; and the bytes the calling
  * read(2) or readv(2) has room for, from the thread's saved frame, or
  * an error for any other call. */
-struct record_msg;
 struct fuse_conn *fuse_conn_new(void);
 uint64_t fuse_dev_read(struct fuse_conn *c, uint64_t nb, void *buf, uint64_t n);
 uint64_t fuse_dev_write(struct fuse_conn *c, const struct record_msg *m);

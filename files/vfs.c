@@ -1036,9 +1036,14 @@ void file_read_end(struct file *f)
         f->ops->call_end(f);
 }
 
+static bool gather_pieces(struct file *f, uint64_t n)
+{
+    return (f->ops->gather_write && n > PIPE_BUF) || (f->ops->batch_write && n > SYS_WRITE_MAX);
+}
+
 void file_write_begin(struct file *f, uint64_t n)
 {
-    if (f->ops->gather_write && n > PIPE_BUF)
+    if (gather_pieces(f, n))
         record_begin(f, n);
     if (f->ops->call_begin != NULL)
         f->ops->call_begin(f);
@@ -1046,7 +1051,7 @@ void file_write_begin(struct file *f, uint64_t n)
 
 uint64_t file_write_end(struct file *f, uint64_t n, uint64_t ret)
 {
-    if (f->ops->gather_write && n > PIPE_BUF)
+    if (gather_pieces(f, n))
         ret = record_end(f, n, ret);
     if (f->ops->call_end != NULL)
         f->ops->call_end(f);
@@ -1056,13 +1061,20 @@ uint64_t file_write_end(struct file *f, uint64_t n, uint64_t ret)
 /* A write's copy in faulted, `n` bytes of the call not yet written: the
  * file's answer (a pipe's pipe_write_fault: EPIPE with no reader,
  * EFAULT where the bytes would have merged, else, once a slot is free,
- * an empty record and EFAULT), else EFAULT. An error: the call's when
- * nothing was written before. */
-uint64_t file_write_fault(struct file *f, uint64_t n, uint64_t done)
+ * an empty record and EFAULT). Batched files can accept the copied
+ * prefix. Other files return EFAULT. */
+uint64_t file_write_fault(struct file *f, uint64_t n, uint64_t done, struct frame *fr, uint64_t copied)
 {
     struct copy_attempt *a = me()->copy_attempt;
-    if (!done && a && a->retry && a->len)
+    if (!done && !f->ops->batch_write && a && a->retry && a->len)
         return ERR(EFAULT); /* defer pipe effects until the final attempt */
+    if (f->ops->batch_write && copied) {
+        if (fr != FRAME_NONE)
+            return record_append(f, frame_virt(fr), copied);
+        uint64_t err;
+        uint64_t got = file_write_chunk(f, copied, &err);
+        return err ? err : got;
+    }
     if (f->ops->write_fault != NULL) {
         uint64_t r = f->ops->write_fault(f, n);
         if (!IS_ERR(r))
@@ -1139,14 +1151,14 @@ uint64_t file_write_chunk(struct file *f, uint64_t k, uint64_t *err)
  * vfs_copy_in_chunk, are emitted (syscall/ucopy.c, from
  * syscall/ucopy.lean). */
 
-/* --- A pipe write's stage (files/vfs.h; files/rw.lean) -------------- */
+/* --- A write's stage      (files/vfs.h; files/rw.lean) -------------- */
 
 _Static_assert(PIPE_BUF == RECORD_PART && PIPE_BUF <= FRAME_SIZE, "each full piece fills one record part");
 
-uint64_t file_is_pipe(struct file *f)
+uint64_t file_stages_write(struct file *f)
 {
-    return f->ops == &fifo_ops || ((f->flags & FILE_STREAM) != 0 && __atomic_load_n(&f->v, __ATOMIC_ACQUIRE) == NULL) ||
-           (f->flags & FILE_RECORD) != 0;
+    return f->ops->batch_write || f->ops == &fifo_ops || (f->flags & FILE_RECORD) != 0 ||
+           ((f->flags & FILE_STREAM) != 0 && __atomic_load_n(&f->v, __ATOMIC_ACQUIRE) == NULL);
 }
 
 uint64_t file_write_stage(struct file *f, struct frame *fr, uint64_t k, uint64_t n, uint64_t *err)
@@ -1159,8 +1171,8 @@ uint64_t file_write_stage(struct file *f, struct frame *fr, uint64_t k, uint64_t
         *err = ERR(EBADF);
         return 0;
     }
-    uint64_t got = f->ops->gather_write && n > PIPE_BUF ? record_append(frame_virt(fr), k)
-                                                        : f->ops->write(f, frame_virt(fr), k);
+    uint64_t got = gather_pieces(f, n)
+                 ? record_append(f, frame_virt(fr), k) : f->ops->write(f, frame_virt(fr), k);
     if (IS_ERR(got)) {
         *err = got;
         return 0;

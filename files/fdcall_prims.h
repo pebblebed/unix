@@ -23,6 +23,8 @@
  * file_transfer runs the emitted read, write or getdents loop.
  *   A zero-length scalar read can call vnode read directly with
  *   no buffer or return EISDIR. Empty readv elements skip both.
+ *   A switch from FUSE to a socket between readv elements ends
+ *   the read before the socket can reuse the request's stage.
  *   On a retry it releases the position and data locks before
  *   faulting, then takes them again. The caller retains its pin.
  * file_is_path(f): (f->flags & O_PATH) != 0, the file was opened

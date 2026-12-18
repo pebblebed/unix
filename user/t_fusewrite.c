@@ -15,7 +15,8 @@
 #include <sys/uio.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
-#include <time.h>
+#include <sys/mman.h>
+#include "frame_words.h"
 #include <unistd.h>
 
 /* Linux's include/uapi/linux/fuse.h, the part used. */
@@ -38,14 +39,15 @@ struct init_out {
 };
 enum { LOOKUP = 1, FORGET = 2, GETATTR = 3, OPEN = 14, READ = 15, WRITE = 16, RELEASE = 18,
        FSYNC = 20, FLUSH = 25, INIT = 26, OPENDIR = 27, RELEASEDIR = 29, FSYNCDIR = 30, DESTROY = 38 };
-enum { NORMAL, RDONLY, SHORT, LONG, MORE, PART, ZERO, SCALE };
-enum { LIVE = 128, TOTAL = 1040, PAYLOAD = 32768 };
+enum { NORMAL, RDONLY, SHORT, LONG, MORE, PART, ZERO, SCALE, LARGE, CLAMP, PARTIAL, UNEVEN, WIDE };
+enum { LIVE = 128, TOTAL = 1040, PAYLOAD = 32768, BIG = 65536, PREFIX = 8192 + 37 };
 #define PATH "/mnt/a/f"
 #define HANDLE UINT64_C(0x123456789)
 static int dev, bad, ours;
-static _Alignas(8) char in[128 * 1024];
+static _Alignas(8) char in[128 * 1024 + 80];
 static char data[PAYLOAD];
 static size_t size;
+static _Alignas(4096) unsigned char src64[BIG];
 
 static long put(uint64_t unique, int error, const void *body, size_t n)
 {
@@ -79,10 +81,19 @@ static int reply_limit(void)
 
 static void serve(void)
 {
-    int forgotten = 0;
+    int forgotten = 0, writes = 0;
+    unsigned limit = bad == SCALE ? 8192 : bad >= LARGE ? PAYLOAD : 127;
+    if (bad == CLAMP) limit = 4096;
+    if (bad == UNEVEN) limit = 5000;
+    if (bad == WIDE) limit = 131072;
+    /* The file offsets of write, pwrite, writev, append and the
+     * accessible prefix of a faulting write, in that order. */
+    const size_t starts[] = { 0, 7, BIG, BIG * 2, 0 };
+    unsigned step = 0, progress = 0;
     int syncs = 0, dirs = 0, flushes = 0, wrong = 0;
     for (;;) {
-        long n = read(dev, in, bad == SCALE ? sizeof in : 8192);
+        struct iovec v[] = { { in, 73 }, { in + 73, 4200 }, { in + 4273, PAYLOAD + 80 - 4273 } };
+        long n = bad == LARGE ? readv(dev, v, 3) : read(dev, in, bad >= SCALE ? sizeof in : 8192);
         if (n < 0 && errno == EINTR)
             continue;
         if (n < 0) {
@@ -96,6 +107,11 @@ static void serve(void)
                 _exit(2);
             if (bad == SCALE && ours && !forgotten)
                 _exit(4);
+            if (bad == LARGE && (step != 5 || progress)) wrong = 1;
+            if (bad == CLAMP && (writes != 16 || step != 1)) wrong = 1;
+            if (bad == UNEVEN && (step != 1 || (ours && writes != 14))) wrong = 1;
+            if (bad == WIDE && (step != 1 || writes != (ours ? 2 : 1))) wrong = 1;
+            if (bad == PARTIAL && (writes != 2 || progress != PAYLOAD + 19)) wrong = 1;
             _exit(wrong ? 3 : 0);
         }
         struct in_header *h = (void *)in;
@@ -104,9 +120,13 @@ static void serve(void)
         uint64_t u = h->unique;
         switch (h->opcode) {
         case INIT: {
-            struct init_out o = { .major = 7, .minor = 31, .max_write = bad == SCALE ? 8192 : 127, .time_gran = 1 };
+            struct init_out o = { .major = 7, .minor = 31, .max_write = limit, .time_gran = 1 };
             if (bad == SCALE && ours && !reply_limit()) wrong = 1;
             put(u, 0, &o, sizeof o);
+            if ((bad == LARGE || bad == WIDE) &&
+                (read(dev, in, 8192) != -1 || errno != EINVAL ||
+                 read(dev, in, limit + 79) != -1 || errno != EINVAL))
+                _exit(5);
             break;
         }
         case LOOKUP: {
@@ -143,6 +163,30 @@ static void serve(void)
             /* read_in and write_in have the same layout. */
             struct read_in *w = arg;
             uint32_t k = w->size;
+            if (bad >= LARGE) {
+                unsigned want = step == 4 ? PREFIX : BIG;
+                writes++;
+                if (h->len != n || len != sizeof *w + k || w->fh != HANDLE + 2 ||
+                    !k || k > limit || step >= 5 || w->offset != starts[step] + progress ||
+                    k > want - progress || (!step && bad <= PARTIAL && k != limit) ||
+                    (bad == WIDE && k != (ours ? PAYLOAD : BIG)) ||
+                    memcmp(w + 1, src64 + progress, k)) {
+                    wrong = 1;
+                    put(u, -EIO, NULL, 0);
+                    break;
+                }
+                if (bad == PARTIAL && writes == 2) k = 19;
+                if (size < w->offset + k) size = w->offset + k;
+                progress += k;
+                if (progress == want) {
+                    if (!step && bad == LARGE && writes != 2) wrong = 1;
+                    step++;
+                    progress = 0;
+                }
+                uint32_t out[2] = { k, 0 };
+                put(u, 0, out, sizeof out);
+                break;
+            }
             /* Linux can exceed a sub-page max_write. Here even the
              * smaller negotiated limit must hold for each request. */
             if (len != sizeof *w + k || w->fh != HANDLE + 2 || k > (bad == SCALE ? 8192u : ours ? 127u : 4096u) ||
@@ -233,36 +277,34 @@ static int stop(void)
     return r != 0 ? -1 : WIFEXITED(status) ? WEXITSTATUS(status) : 100 + WTERMSIG(status);
 }
 
-#define MEM_GETFRAMES 0x89f8            /* files/mem.h: this kernel's count of free frames */
-static int frames_fd = -1;
-
-static unsigned long words[19];        /* free_frames' last census */
-
-static long free_frames(void)
+static int large(int mode)
 {
-    unsigned long a[19], b[19];
-    struct timespec ts = { 0, 20000000L };
-    a[0] = 0;
-    if (ioctl(frames_fd, MEM_GETFRAMES, a) < 0) return -1;
-    for (int i = 0; i < 100; i++) {
-        nanosleep(&ts, 0);
-        b[0] = 0;
-        if (ioctl(frames_fd, MEM_GETFRAMES, b) < 0) return -1;
-        if (b[0] == a[0])
-            break;
-        a[0] = b[0];
+    if (start(mode)) return 0;
+    int fd = open(PATH, O_RDWR);
+    long want = mode == PARTIAL ? PAYLOAD + 19 : BIG;
+    int ok = write(fd, src64, BIG) == want && lseek(fd, 0, SEEK_CUR) == want;
+    if (mode == LARGE) {
+        struct iovec v[] = { { src64, 12345 }, { src64 + 12345, BIG - 12345 } };
+        ok &= pwrite(fd, src64, BIG, 7) == BIG && lseek(fd, 0, SEEK_CUR) == BIG;
+        ok &= writev(fd, v, 2) == BIG && lseek(fd, 0, SEEK_CUR) == 2 * BIG;
+        close(fd);
+        fd = open(PATH, O_RDWR | O_APPEND);
+        ok &= write(fd, src64, BIG) == BIG && lseek(fd, 0, SEEK_CUR) == 3 * BIG;
+        close(fd);
+        fd = open(PATH, O_RDWR);
+        char *p = mmap(NULL, 16384, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (p == MAP_FAILED || munmap(p + 12288, 4096)) {
+            ok = 0;
+        } else {
+            memcpy(p + 12288 - PREFIX, src64, PREFIX);
+            ok &= write(fd, p + 12288 - PREFIX, PREFIX + 1) == PREFIX;
+            ok &= write(fd, p + 12288, 1) == -1 && errno == EFAULT;
+            ok &= lseek(fd, 0, SEEK_CUR) == PREFIX;
+            munmap(p, 12288);
+        }
     }
-    /* Free frames, the slab's (owner 2: it gives a page back only
-     * when every object of it is free, so the pages the same live
-     * objects lie in vary) and those the thread units hold (frame.h's
-     * owners 5, 7 and 8: kernel stacks, exec buffers, FPU areas). An
-     * ended daemon
-     * and its mount's kernel thread keep theirs until the reaper's next
-     * pass (every 200 ms, longer than this settles), and a unit made
-     * meanwhile is kept for reuse, never given back (PEB-1199). */
-    for (int i = 0; i < 19; i++)
-        words[i] = b[i];
-    return (long)(b[0] + b[2] + b[5] + b[7] + b[8]);
+    close(fd);
+    return stop() == 0 && ok;
 }
 
 static long result(long r) { return r < 0 ? -errno : r; }
@@ -314,15 +356,15 @@ static void exercise(void)
 
 /* Keep the first LIVE nodes pinned while new lookups force eviction.
  * Node 2 carries the large transfer, others identify themselves. */
-static void scale(void)
+static int scale(int report)
 {
     static unsigned char src[PAYLOAD], dst[PAYLOAD];
     int fd[LIVE], opened = 0, checked = 0, closed = 0, looked = 0;
     char path[48];
     struct stat st;
     if (start(SCALE) != 0) {
-        printf("t: scale mount failed\n");
-        return;
+        if (report) printf("t: scale mount failed\n");
+        return 0;
     }
     for (int i = 0; i < TOTAL; i++) {
         snprintf(path, sizeof path, "/mnt/a/%d", i);
@@ -347,8 +389,11 @@ static void scale(void)
     }
     for (int i = 0; i < opened; i++)
         closed += close(fd[i]) == 0;
-    printf("t: nodes %d open %d read and stat %d closed %d 32K %d daemon %d\n",
-           looked, opened, checked, closed, large, stop());
+    int status = stop();
+    if (report)
+        printf("t: nodes %d open %d read and stat %d closed %d 32K %d daemon %d\n",
+               looked, opened, checked, closed, large, status);
+    return looked == TOTAL && checked == LIVE && closed == LIVE && large && !status;
 }
 
 int main(void)
@@ -357,10 +402,17 @@ int main(void)
     ours = syscall(SYS_finit_module, ko, "", 0) < 0 && errno == ENOSYS;
     close(ko);
     setvbuf(stdout, NULL, _IOLBF, 0);
-    frames_fd = open("/dev/null", O_RDWR);
+    for (size_t i = 0; i < BIG; i++)
+        src64[i] = (unsigned char)(i * 13 + i / 251);
+    printf("t: 64K two writes, readv room, offsets and faults %d\n", large(LARGE));
+    printf("t: 64K sixteen 4K writes %d\n", large(CLAMP));
+    printf("t: short second write %d\n", large(PARTIAL));
+    printf("t: unaligned 5000-byte limit %d\n", large(UNEVEN));
+    printf("t: 128K advertised limit %d\n", large(WIDE));
     if (start(NORMAL) != 0) {
         printf("t: no mount\nt: done\n");
-        return 1;
+        fflush(stdout);
+        for (;;) pause();
     }
     exercise();
     printf("t: handles, sync flags, flush and ENOSYS counts %d\n", stop());
@@ -369,10 +421,8 @@ int main(void)
         printf("t: MS_RDONLY rdwr %ld\n", result(open(PATH, O_RDWR)));
         printf("t: readonly daemon %d\n", stop());
     }
-    scale();
-    long before = ours ? free_frames() : 0;
-    unsigned long was[19];
-    memcpy(was, words, sizeof was);
+    scale(1);
+
     const char *names[] = { "short", "long", "excess", "partial", "zero" };
     for (int b = SHORT; b <= ZERO; b++) {
         if (start(b) != 0) {
@@ -385,21 +435,26 @@ int main(void)
         close(fd);
         printf("t: %s reply %ld position %ld daemon %d\n", names[b - SHORT], r, pos, stop());
     }
-    scale();
-    long after = ours ? free_frames() : 0;
-    /* The sum may fall by four, as t_fusebad allows, and the slab
-     * may grow by eight pages of the rounds' objects (a node kept
-     * for each lookup of a scale round would be thirty or more); the
-     * d: line names the owner that moved. */
-    long slab = (long)words[2] - (long)was[2];
+    int preserved = !ours;
     if (ours) {
-        printf("d: frames by owner, after less before:");
-        for (int i = 0; i < 19; i++)
-            if (words[i] != was[i])
-                printf(" %d:%ld", i, (long)words[i] - (long)was[i]);
-        printf("\n");
+        int fd = open("/dev/null", O_RDWR);
+        unsigned long before[FRAME_WORDS], after[FRAME_WORDS];
+        for (int i = 0; i < FRAME_TRIES; i++) {
+            usleep(500000);
+            if (frame_words_quiet(fd, before)) break;
+            if (!scale(!i) || !large(LARGE) || !large(PARTIAL)) break;
+            usleep(500000);
+            if (frame_words_quiet(fd, after)) break;
+            if (units_born(before, after)) continue;
+            preserved = frames_loose(after) == frames_loose(before);
+            break;
+        }
+        close(fd);
+    } else {
+        scale(1);
     }
-    printf("t: frames preserved %d\n", !ours || (before > 0 && after + 4 >= before && slab <= 8));
+    printf("t: frames preserved %d\n", preserved);
     printf("t: done\n");
+    fflush(stdout);
     for (;;) pause();
 }

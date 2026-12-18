@@ -197,6 +197,11 @@ static uint64_t transfer(struct file *f, uint64_t p, uint64_t n, unsigned op,
 
 uint64_t file_transfer(struct file *f, uint64_t p, uint64_t n, unsigned op)
 {
+    /* A socket substituted between readv elements would reuse
+     * the pack while it still holds a FUSE request. */
+    struct thread *t = me();
+    if (op == 3 && t->stage_serial == t->sys_serial && t->fuse_stage && sock_ops_of(f))
+        return 0;
     return transfer(f, p, n, op, false, 0);
 }
 

@@ -75,7 +75,8 @@ static void init_thread(void *arg)
     uint64_t r = fuse_request(f->conn, &q);
     if (r == 0 && fuse_reply_init(out, q.rlen, &ri) == 0) {
         f->minor = ri.minor;
-        f->max_write = ri.max_write != 0 && ri.max_write < FUSE_IO_MAX ? ri.max_write : FUSE_IO_MAX;
+        f->max_write = ri.max_write == 0 ? FRAME_SIZE :
+                       ri.max_write < FUSE_IO_MAX ? ri.max_write : FUSE_IO_MAX;
         s = FF_INIT_OK;
     } else {
         if (r != ERR(ENOTCONN))

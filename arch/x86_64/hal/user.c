@@ -40,6 +40,7 @@
 #include "threads/thread_prims.h"
 #include "syscall/syscall.h"
 #include "files/sock.h"
+#include "files/fuse.h"
 #include "syscall/dispatch_prims.h"
 #include "proc/proc.h"
 #include "concurrency/corelock_prims.h"
@@ -101,6 +102,8 @@ void syscall_glue(struct trap_frame *f)
      * here, after the last vector, even on that path. */
     if (reading && thread_self()->sock_serial == thread_self()->sys_serial)
         f->rax = inet_read_done(f->rax);
+    if (reading && thread_self()->fuse_npages)
+        fuse_read_done();
 }
 
 struct trap_frame *user_frame(struct thread *t)

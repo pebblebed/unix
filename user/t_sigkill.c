@@ -394,7 +394,7 @@ static void fuse(const char *name, unsigned op)
             CHECK(!flock(lock, LOCK_EX));
             read(fd, buf, 1);
             break;
-        case WRITE: write(fd, buf, 1); break;
+        case WRITE: write(fd, buf, sizeof buf); break;
         case READDIR: syscall(SYS_getdents64, fd, buf, sizeof buf); break;
         }
         fail(__LINE__);
@@ -623,6 +623,7 @@ int main(void)
     }
     puts("t: frames recovered");
     puts("t: done");
+    fflush(stdout);
     for (;;)
         pause();
 }

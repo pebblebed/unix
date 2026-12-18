@@ -52,12 +52,13 @@ when it is not zero. getdents64's keep is none
 (`file_getdents_keep`).
 
 The staged write (PLAN.md, the pipe's row, g7a, as the owner decided
-it on 2026-11-12). A write of more than SYS_WRITE_MAX bytes to a pipe
-(`file_is_pipe`) takes one frame for itself before its first copy
+it on 2026-11-12). Above SYS_WRITE_MAX a pipe, record or batched
+file (`file_stages_write`) takes a frame before its first copy
 (`frame_alloc(FRAME_OWNER_STAGE)`, which never waits), and moves the
-range in pieces of up to PIPE_BUF through it: each piece copied in
-whole (`vfs_copy_in_stage`, syscall/ucopy.lean) and handed to the pipe
-as one write (`file_write_stage`), which the pipe keeps whole
+range in pieces of up to PIPE_BUF through it (`vfs_copy_in_stage`,
+syscall/ucopy.lean). FUSE gathers pieces into batches. On a fault
+`fault_prefix` bounds the bytes available from the last copy.
+A pipe takes each complete piece as one write (`file_write_stage`)
 (files/pipe2_bytes.lean's `write_atomic`), so a write of up to PIPE_BUF is
 atomic against other writers as on Linux. No frame: ENOMEM, nothing
 having been written (Linux's pipe_write, fs/pipe.c, `ret ? : -ENOMEM`
@@ -101,8 +102,9 @@ What is assumed beyond the model, stated once here:
 * The copy primitives (`vfs_copy_out_chunk`, `vfs_copy_in_chunk`)
   move through the HAL's user-access sites with the chunk buffer as
   the kernel side and return the count they could not copy, zero on
-  success; the model sees zero or not (`left`). `vfs_copy_in_stage`
-  is the same with the stage frame's bytes as the kernel side.
+  success. The model sees the uncopied suffix on input and only
+  zero or nonzero on output. `vfs_copy_in_stage` uses the stage
+  frame as the kernel side.
 * `file_read_keep` and `file_getdents_keep` answer at most the open
   piece's bytes, `i - done + got`: the model draws `kept` below that
   plus one; the C answers `got - left` or 0, with `0 < left ≤ got`
@@ -114,7 +116,7 @@ What is assumed beyond the model, stated once here:
   record commits here); `file_write_fault` answers any value,
   which the model draws (`ret`) and the result turns into the count
   when one was written before.
-* `file_is_pipe` answers zero or not; `frame_alloc` answers
+* `file_stages_write` answers zero or not; `frame_alloc` answers
   FRAME_NONE (0) or a frame, which the model sees as 1;
   `file_write_stage` is `file_write_chunk` over the frame's bytes
   with PIPE_BUF for SYS_WRITE_MAX (files/vfs.c), and `frame_free`
@@ -246,9 +248,9 @@ def readLoop (peek keep : String) (commit : Stmt) : Stmt :=
   readResult)))))
 
 /-- The texts of the staged write's calls (files/vfs.c, files/vfs.h,
-syscall/ucopy.lean): whether the file is a pipe, the frame taken and
+syscall/ucopy.lean): whether the file stages writes, the frame taken and
 given back, the copy into it and the hand-over of one piece. -/
-def isPipeCall : String := "st = file_is_pipe(f)"
+def stagesWriteCall : String := "st = file_stages_write(f)"
 /-- The texts of the call's bracket (files/vfs.c): a pipe's call mutex
 taken for the whole call, as the reference kernel's pipe mutex, and
 given back. The write bracket also gathers large records. Its end
@@ -261,9 +263,10 @@ def writeEndCall : String := "ret = file_write_end(f, n, ret)"
 pipe answers as the reference kernel's pipe_write does a write whose
 copy faults (files/pipe2.lean, `writeFault`: EFAULT, with an empty
 record when the bytes would have taken a new one; EPIPE with no
-reader; EAGAIN or a wait for a slot); any other file EFAULT. The
+reader; EAGAIN or a wait for a slot). A batched file keeps the
+copied prefix and other files answer EFAULT. The
 result is the call's error when nothing was written before. -/
-def writeFaultCall : String := "ret = file_write_fault(f, n - i, i)"
+def writeFaultCall : String := "ret = file_write_fault(f, n - i, i, fr, k - left)"
 def takeCall : String := "fr = frame_alloc(FRAME_OWNER_STAGE)"
 def freeCall : String := "frame_free(fr)"
 def stageCopyCall : String := "left = vfs_copy_in_stage(fr, p + i, k)"
@@ -292,10 +295,13 @@ def cutStage : Stmt :=
 def stopFault : Stmt :=
   .seq (.assign "more" (.lit 0)) (.call writeFaultCall (.choose "ret" (.lit (2 ^ 64))))
 
+/-- The uncopied suffix leaves a prefix for a batched file. -/
+def copyLeft : Stmt := .choose "left" (.add (.var "k") (.lit 1))
+
 /-- One chunk through the thread's chunk buffer, as before the stage. -/
 def chunkStep : Stmt :=
   .seq cut
-  (.seq (.call copyInCall (flag "left"))
+  (.seq (.call copyInCall copyLeft)
   (.ite (.ne (.var "left") (.lit 0))
      stopFault
      (.seq (.call writeChunkCall chunkResult)
@@ -304,14 +310,14 @@ def chunkStep : Stmt :=
 /-- One piece through the stage: copied in whole, handed over whole. -/
 def stageStep : Stmt :=
   .seq cutStage
-  (.seq (.call stageCopyCall (flag "left"))
+  (.seq (.call stageCopyCall copyLeft)
   (.ite (.ne (.var "left") (.lit 0))
      stopFault
      (.seq (.call stageWriteCall chunkResult)
         (.ite (.ne (.var "err") (.lit 0)) (stop (.var "err")) advance))))
 
-/-- The write loop: a write of more than SYS_WRITE_MAX bytes to a pipe
-takes a frame first (none: ENOMEM, nothing written) and moves pieces
+/-- The write loop: a write of more than SYS_WRITE_MAX bytes to a staged
+file takes a frame first (none: ENOMEM, nothing written) and moves pieces
 of up to PIPE_BUF through it; any other write copies a chunk in and
 hands it to the file, as before. Either way until `n` bytes, a short
 piece, a fault or an error; the frame, if one was taken, is given back
@@ -323,7 +329,7 @@ def writeLoop : Stmt :=
   (.seq (.assign "ret" (.lit 0))
   (.seq (.assign "fr" frameNone)
   (.seq (.assign "st" (.lit 0))
-  (.seq (.ite (.lt chunkMax (.var "n")) (.call isPipeCall (flag "st")) .skip)
+  (.seq (.ite (.lt chunkMax (.var "n")) (.call stagesWriteCall (flag "st")) .skip)
   (.seq (.ite (.ne (.var "st") (.lit 0))
           (.seq (.call takeCall takeResult)
                 (.ite (.eq (.var "fr") frameNone) (stop enomem) .skip))
@@ -422,7 +428,7 @@ theorem prog_eq : prog =
       .br (.lt (.sym "PIPE_BUF" 4096) (.var "k")) 65,   -- 62
       .assign "k" (.sym "PIPE_BUF" 4096),   -- 63
       .jmp 65,   -- 64
-      .choose "left" (.lit 2),   -- 65
+      .choose "left" (.add (.var "k") (.lit 1)),   -- 65
       .br (.ne (.var "left") (.lit 0)) 70,   -- 66
       .assign "more" (.lit 0),   -- 67
       .choose "ret" (.lit 18446744073709551616),   -- 68
@@ -442,7 +448,7 @@ theorem prog_eq : prog =
       .br (.lt (.sym "SYS_WRITE_MAX" 256) (.var "k")) 85,   -- 82
       .assign "k" (.sym "SYS_WRITE_MAX" 256),   -- 83
       .jmp 85,   -- 84
-      .choose "left" (.lit 2),   -- 85
+      .choose "left" (.add (.var "k") (.lit 1)),   -- 85
       .br (.ne (.var "left") (.lit 0)) 90,   -- 86
       .assign "more" (.lit 0),   -- 87
       .choose "ret" (.lit 18446744073709551616),   -- 88
@@ -481,8 +487,8 @@ def siteCount : Nat := 39        -- ret = done, the read's count answered
 
 theorem sites_are_calls :
     prog[siteCopyOut]? = some (.choose "left" (.lit 2)) ∧
-    prog[siteCopyIn]? = some (.choose "left" (.lit 2)) ∧
-    prog[siteStageIn]? = some (.choose "left" (.lit 2)) := by
+    prog[siteCopyIn]? = some (.choose "left" (.add (.var "k") (.lit 1))) ∧
+    prog[siteStageIn]? = some (.choose "left" (.add (.var "k") (.lit 1))) := by
   rw [prog_eq]; decide
 
 /-! ## The invariant -/
@@ -530,11 +536,13 @@ def InvCpu (c : Cpu) : Prop :=
   (c.pc = 62 → c.l "i" + c.l "k" ≤ c.l "n") ∧
   (c.pc = 63 → 4096 < c.l "k" ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
   (64 ≤ c.pc ∧ c.pc ≤ 70 → c.l "k" ≤ 4096 ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
+  (66 ≤ c.pc ∧ c.pc ≤ 68 → c.l "left" ≤ c.l "k") ∧
   (71 ≤ c.pc ∧ c.pc ≤ 76 → c.l "got" ≤ c.l "k" ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
   (c.pc = 81 → c.l "i" < c.l "n") ∧
   (c.pc = 82 → c.l "i" + c.l "k" ≤ c.l "n") ∧
   (c.pc = 83 → 256 < c.l "k" ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
   (84 ≤ c.pc ∧ c.pc ≤ 90 → c.l "k" ≤ 256 ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
+  (86 ≤ c.pc ∧ c.pc ≤ 88 → c.l "left" ≤ c.l "k") ∧
   (91 ≤ c.pc ∧ c.pc ≤ 96 → c.l "got" ≤ c.l "k" ∧ c.l "i" + c.l "k" ≤ c.l "n")
 
 def Inv (s : Sys n) : Prop := ∀ c, InvCpu (s.cpu c)
@@ -665,6 +673,15 @@ theorem copy_stage_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c :
              and_false, true_implies, false_implies, implies_true, and_self] at hc
   omega
 
+/-- At either fault hand-over the copied prefix cannot underflow
+or extend past the checked user range. -/
+theorem fault_prefix (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = 68 ∨ (s.cpu c).pc = 88) :
+    (s.cpu c).l "left" ≤ (s.cpu c).l "k" ∧
+    (s.cpu c).l "i" + ((s.cpu c).l "k" - (s.cpu c).l "left") ≤ (s.cpu c).l "n" := by
+  have hc := copy_within n h c
+  rcases hs with hs | hs <;> at_site hc hs
+
 /-- A read's count, where it is answered, is at most the bytes asked
 for. -/
 theorem count_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
@@ -731,7 +748,7 @@ theorem calls_eq :
     callTexts readUser = [readBeginCall, readPeekCall, copyOutCall, readKeepCall, readCommitCall,
                           readEndCall] ∧
     callTexts getdentsUser = [getdentsChunkCall, copyOutCall, getdentsKeepCall] ∧
-    callTexts writeUser = [writeBeginCall, isPipeCall, takeCall, stageCopyCall, writeFaultCall,
+    callTexts writeUser = [writeBeginCall, stagesWriteCall, takeCall, stageCopyCall, writeFaultCall,
                            stageWriteCall, copyInCall, writeFaultCall, writeChunkCall, freeCall,
                            writeEndCall] := by
   decide

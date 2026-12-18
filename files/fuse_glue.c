@@ -16,11 +16,11 @@
  * a read's first chunk in a call takes a request into the thread's
  * stage (the exec buffer's pack, as the frame descriptor's:
  * files/netdev_glue.c), which that call's later chunks continue and,
- * once it is out, answer 0. A request always fits its reader: the
- * first chunk refuses a call with room for less than
- * FUSE_MIN_READ_BUFFER bytes (EINVAL, Linux's rule and number), and a
- * request is at most FUSE_REQUEST_MAX. The room is the call's, which
- * a file operation is not told: it is read from the thread's saved
+ * once it is out, answer 0. After INIT a reader needs at least
+ * FUSE_MIN_READ_BUFFER bytes and room for both WRITE headers plus
+ * the advertised max_write. The stage holds the inline bytes and
+ * references to any WRITE frames until syscall return. The room
+ * is read from the thread's saved
  * user frame, read(2)'s third argument or the sum of readv(2)'s
  * iovecs, those read again from user memory by the file layer's chunk
  * copy. A daemon that changes its iovecs between that sum and the
@@ -38,6 +38,7 @@
 #include <stdint.h>
 #include "files/vfs.h"
 #include "files/fuse.h"
+#include "files/fuse_reply.h"
 #include "files/fdcall_prims.h"
 #include "files/fuse_prims.h"
 #include "files/pipe_prims.h"
@@ -65,26 +66,44 @@ static struct thread *fuse_test_dying;
 /* --- The thread's stage ---------------------------------------------- */
 
 /* The request a read in progress has taken, in the exec buffer's
- * pack: valid while thread.stage_serial is the thread's current call,
- * as the frame descriptor's stage (which a call on another file uses
- * in a call of its own). */
+ * pack. The serial identifies subsequent chunks. The pin count
+ * lives on the thread so cleanup can skip the pack on other reads. */
 struct fuse_stage {
     uint64_t len;
     uint64_t off;
-    uint8_t bytes[FUSE_REQUEST_MAX];
+    uint64_t head, skip;
+    uint8_t bytes[FUSE_INLINE_MAX];
+    struct frame *pages[8];
 };
 _Static_assert(sizeof(struct fuse_stage) <= sizeof ((struct exec_buf *)0)->pack,
                "a request's stage fits the exec buffer's pack");
-_Static_assert(sizeof(struct fuse_in_header) + FUSE_ARG_MAX == FUSE_REQUEST_MAX,
+_Static_assert(sizeof(struct fuse_in_header) + FUSE_ARG_MAX == FUSE_INLINE_MAX,
                "a request is its header and its argument");
-_Static_assert(FUSE_REQUEST_MAX <= FUSE_MIN_READ_BUFFER,
-               "a request fits the smallest buffer a read may bring");
+_Static_assert(FUSE_INLINE_MAX <= FUSE_MIN_READ_BUFFER,
+               "inline bytes fit the smallest buffer a read may bring");
 _Static_assert(FUSE_REPLY_MAX <= RECORD_MSG_MAX, "a reply fits the writev gather");
 _Static_assert(FUSE_REPLY_MAX > RECORD_SCRATCH, "a long reply is staged in frames (write_msg)");
+
+#define FUSE_STAGE_PAGES (sizeof ((struct fuse_stage *)0)->pages / sizeof(struct frame *))
+_Static_assert(RECORD_PART == FRAME_SIZE && FUSE_STAGE_PAGES * FRAME_SIZE >= FUSE_IO_MAX,
+               "a daemon can pin every page of one write batch");
+_Static_assert(FUSE_STAGE_PAGES <= UINT8_MAX, "the thread can count every pin");
 
 static struct fuse_stage *stage(void)
 {
     return (struct fuse_stage *)thread_self()->exec->pack;
+}
+
+/* A short buffer after fuse_take can leave pins even though the
+ * read returned EINVAL before setting stage_serial. */
+void fuse_read_done(void)
+{
+    struct thread *t = thread_self();
+    if (!t->fuse_npages)
+        return;
+    struct fuse_stage *st = stage();
+    while (t->fuse_npages)
+        frame_drop(st->pages[--t->fuse_npages]);
 }
 
 /* --- What the emitted code calls (fuse_prims.h) ---------------------- */
@@ -127,6 +146,7 @@ void fuse_slot_fill(struct fuse_conn *c, uint64_t i, uint64_t uq, struct fuse_re
         s->reply = NULL;
         s->cap = 0;
     } else {
+        s->payload = q->payload;
         s->arg = q->arg;
         s->reply = q->reply;
         s->cap = q->cap;
@@ -143,9 +163,23 @@ void fuse_slot_out(struct fuse_conn *c, uint64_t i)
         .len = (uint32_t)(sizeof h + s->arglen), .opcode = s->opcode, .unique = s->unique,
         .nodeid = s->nodeid, .uid = 0, .gid = 0, .pid = s->pid,
     };
+    st->head = h.len;
+    /* READ owns the slot. Pin the slice before SENT allows the
+     * sender to return, even on a fatal signal or early reply. */
+    if (s->arg != s->keep && s->payload.len) {
+        const struct fuse_payload *p = &s->payload;
+        struct thread *t = thread_self();
+        st->skip = p->off % FRAME_SIZE;
+        for (uint64_t j = p->off / FRAME_SIZE; j * FRAME_SIZE < p->off + p->len; j++) {
+            struct frame *fr = frame_of_virt(p->msg->part[j]);
+            frame_share(fr);
+            st->pages[t->fuse_npages++] = fr;
+        }
+        h.len += p->len;
+    }
     memcpy(st->bytes, &h, sizeof h);
     memcpy(st->bytes + sizeof h, s->arg, s->arglen);
-    st->len = sizeof h + s->arglen;
+    st->len = h.len;
     st->off = 0;
 }
 
@@ -165,6 +199,13 @@ uint64_t fuse_slot_in(struct fuse_conn *c, uint64_t i, const void *buf, uint64_t
     }
     if (body != 0)
         record_msg_copy(s->reply, m, sizeof h, body);
+    /* Publish before the daemon can issue its next read, even if
+     * the mount thread has yet to run after its INIT wait. */
+    if (s->opcode == FUSE_INIT && s->nodeid == 0 && body == FUSE_INIT_OUT_SIZE) {
+        struct fuse_rinit ri;
+        if (fuse_reply_init(s->reply, body, &ri) == 0)
+            __atomic_store_n(&c->max_write, ri.max_write, __ATOMIC_RELEASE);
+    }
     s->rlen = body;
     s->err = (uint64_t)(-(int64_t)h.error);
     return len;
@@ -229,6 +270,10 @@ uint64_t fuse_request(struct fuse_conn *c, struct fuse_req *q)
 {
     if (q->arglen > FUSE_ARG_MAX || q->cap > FUSE_REPLY_MAX - sizeof(struct fuse_out_header))
         return ERR(EINVAL);
+    const struct fuse_payload *p = &q->payload;
+    if (p->len && (q->opcode != FUSE_WRITE || q->arglen != FUSE_WRITE_HEADER ||
+                   !p->msg || p->msg->n > FUSE_IO_MAX || p->off > p->msg->n || p->len > p->msg->n - p->off))
+        return ERR(EINVAL);
     q->noreply = 0;
     q->rlen = 0;
     return fuse_send(c, q, 0);
@@ -236,7 +281,7 @@ uint64_t fuse_request(struct fuse_conn *c, struct fuse_req *q)
 
 uint64_t fuse_request_noreply(struct fuse_conn *c, struct fuse_req *q)
 {
-    if (q->arglen > FUSE_NOREPLY_MAX)
+    if (q->arglen > FUSE_NOREPLY_MAX || q->payload.len)
         return ERR(EINVAL);
     q->noreply = 1;
     return fuse_send(c, q, 1);
@@ -302,25 +347,56 @@ uint64_t fuse_dev_read(struct fuse_conn *c, uint64_t nb, void *buf, uint64_t n)
 {
     struct thread *t = thread_self();
     struct fuse_stage *st = stage();
+    if (t->sock_serial == t->sys_serial)
+        return 0;                     /* a socket already used the pack in this readv */
     if (t->stage_serial != t->sys_serial) {         /* the call's first chunk: take a request */
         if (__atomic_load_n(&c->mounted, __ATOMIC_ACQUIRE) == 0)
             return ERR(EPERM);
         uint64_t room = fuse_call_room();
         if (IS_ERR(room))
             return room;
-        if (room < FUSE_MIN_READ_BUFFER)
+        uint64_t max = __atomic_load_n(&c->max_write, __ATOMIC_ACQUIRE);
+        if (room < FUSE_MIN_READ_BUFFER || room < sizeof(struct fuse_in_header) + FUSE_WRITE_HEADER + max)
             return ERR(EINVAL);
         uint64_t r = fuse_take(c, nb);
         if (r == 0)
             return ERR(EAGAIN);
         if (IS_ERR(r))
             return r;
+        if (room < st->len) {
+            /* A second reader already asleep before INIT can miss
+             * the new minimum. Fail that request as Linux does. */
+            struct fuse_in_header h;
+            memcpy(&h, st->bytes, sizeof h);
+            struct fuse_out_header out = { .len = sizeof out, .unique = h.unique, .error = -EIO };
+            struct record_msg m = { .n = sizeof out, .part = { (const uint8_t *)&out } };
+            (void)dev_write(c, &m);
+            return ERR(EINVAL);
+        }
         t->stage_serial = t->sys_serial;
+        t->fuse_stage = true;
+    } else if (!t->fuse_stage) {
+        return 0;                     /* fd replaced between readv elements */
     }
     uint64_t m = st->len - st->off;
     if (m > n)
         m = n;
-    memcpy(buf, st->bytes + st->off, m);
+    uint64_t copied = 0;
+    if (st->off < st->head) {
+        copied = st->head - st->off;
+        if (copied > m)
+            copied = m;
+        memcpy(buf, st->bytes + st->off, copied);
+    }
+    while (copied < m) {
+        uint64_t p = st->skip + st->off + copied - st->head;
+        uint64_t k = FRAME_SIZE - p % FRAME_SIZE;
+        if (k > m - copied)
+            k = m - copied;
+        const uint8_t *page = frame_virt(st->pages[p / FRAME_SIZE]);
+        memcpy((uint8_t *)buf + copied, page + p % FRAME_SIZE, k);
+        copied += k;
+    }
     st->off += m;
     return m;                                       /* 0 once the request is out: the call ends */
 }

@@ -26,9 +26,9 @@
  * and takes it again to move the position and clear the mark, so the
  * lock is never held across a daemon's answer and FILE_MAX stays its
  * bound; a second caller on the same open file sleeps on the mark,
- * the lock released, and a dying one leaves. One call's chunks
- * (SYS_WRITE_MAX bytes each: files/rw.c) may take several requests. Two
- * threads using one open file at once may interleave by chunk,
+ * the lock released, and a dying one leaves. A write batch can
+ * take several requests. Threads using one open file at once
+ * may interleave by read chunk or write batch,
  * where the reference kernel serialises whole calls. */
 #include <stdbool.h>
 #include <stdint.h>
@@ -777,14 +777,13 @@ struct fuse_write_in {
     uint32_t size, write_flags;
     uint64_t lock_owner;
     uint32_t flags, padding;
-    uint8_t data[];
 };
-_Static_assert(sizeof(struct fuse_write_in) == 40, "struct fuse_write_in");
-_Static_assert(sizeof(struct fuse_write_in) < FUSE_ARG_MAX && FUSE_ARG_MAX <= KMALLOC_MAX, "WRITE fits");
+_Static_assert(sizeof(struct fuse_write_in) == FUSE_WRITE_HEADER, "struct fuse_write_in");
+_Static_assert(sizeof(struct fuse_write_in) + SYS_WRITE_MAX <= FUSE_ARG_MAX, "WRITE fits");
 
 /* rw.c stops at a short transfer. Split at the negotiated and transport
  * limits here, stopping at the first short daemon answer (including 0). */
-static uint64_t write_chunk(struct file *f, const void *buf, uint64_t n, uint64_t *offset)
+static uint64_t write_chunk(struct file *f, const struct record_msg *m, uint64_t *offset)
 {
     struct ffile *h = f->priv;
     struct fuse_node *nd = fuse_node_of(f->v);
@@ -796,29 +795,33 @@ static uint64_t write_chunk(struct file *f, const void *buf, uint64_t n, uint64_
             return r;
         *offset = a.size;
     }
+    uint64_t n = m->n;
     if (*offset >= INT64_MAX)
         return ERR(EFBIG);
     if (n > INT64_MAX - *offset)
         n = INT64_MAX - *offset;
-    uint64_t limit = FUSE_ARG_MAX - sizeof(struct fuse_write_in);
-    if (limit > nd->fs->max_write)
-        limit = nd->fs->max_write;
-    if (limit > n)
-        limit = n;
-    struct fuse_write_in *in = kmalloc(sizeof *in + limit);
-    if (in == NULL)
-        return ERR(ENOMEM);
+    uint64_t limit = nd->fs->max_write;
     uint64_t done = 0, r = 0;
     while (done < n) {
         uint64_t k = n - done < limit ? n - done : limit;
-        *in = (struct fuse_write_in){ .fh = h->fh, .offset = *offset + done, .size = (uint32_t)k, .flags = flags };
-        memcpy(in->data, (const uint8_t *)buf + done, k);
+        struct {
+            struct fuse_write_in in;
+            uint8_t bytes[SYS_WRITE_MAX];
+        } arg = { .in = { .fh = h->fh, .offset = *offset + done, .size = (uint32_t)k, .flags = flags } };
         uint8_t reply[FUSE_WRITE_OUT_SIZE];
-        uint64_t len = 0, written;
-        r = call(nd->fs, FUSE_WRITE, nd->nodeid, in, sizeof *in + k, reply, sizeof reply, &len);
+        uint64_t written;
+        struct fuse_req q = { .opcode = FUSE_WRITE, .nodeid = nd->nodeid, .arg = &arg,
+                              .arglen = sizeof arg.in, .reply = reply, .cap = sizeof reply };
+        if (k <= sizeof arg.bytes) {
+            record_msg_copy(arg.bytes, m, done, k);
+            q.arglen += k;
+        } else {
+            q.payload = (struct fuse_payload){ .msg = m, .off = done, .len = k };
+        }
+        r = fuse_request(nd->fs->conn, &q);
         if (r != 0)
             break;
-        if (fuse_reply_write(reply, len, k, &written) != 0) {
+        if (fuse_reply_write(reply, q.rlen, k, &written) != 0) {
             r = ERR(EIO);
             break;
         }
@@ -826,11 +829,10 @@ static uint64_t write_chunk(struct file *f, const void *buf, uint64_t n, uint64_
         if (written < k)
             break;
     }
-    kfree(in);
     return done != 0 ? done : r;
 }
 
-static uint64_t ff_write(struct file *f, const void *buf, uint64_t n)
+static uint64_t ff_write_msg(struct file *f, const struct record_msg *m)
 {
     struct ffile *h = f->priv;
     uint64_t *pos = file_pos_word(f);
@@ -838,12 +840,20 @@ static uint64_t ff_write(struct file *f, const void *buf, uint64_t n)
     if (r != 0)
         return r;
     uint64_t offset = *pos;
-    r = write_chunk(f, buf, n, &offset);
+    r = write_chunk(f, m, &offset);
     if (pos == &f->pos)
         pos_end(f, h);
     if (!IS_ERR(r) && r != 0)
         *pos = offset + r;
     return r;
+}
+
+static uint64_t ff_write(struct file *f, const void *buf, uint64_t n)
+{
+    if (n > SYS_WRITE_MAX)
+        panic("ff_write: unstaged write");
+    struct record_msg m = { .n = n, .part = { buf } };
+    return ff_write_msg(f, &m);
 }
 
 static uint64_t read_dirents(struct file *f, void *buf, uint64_t n, struct fuse_rdir *o)
@@ -944,6 +954,7 @@ static uint64_t ff_truncate(struct file *f, uint64_t len)
 }
 
 static const struct file_ops fusefs_file_ops = {
+    .batch_write = true, .msg_max = FUSE_IO_MAX, .write_msg = ff_write_msg,
     .open = ff_open, .read = ff_read, .write = ff_write, .lseek = ff_lseek, .release = ff_close, .fsync = ff_fsync,
     .truncate = ff_truncate,
 };
