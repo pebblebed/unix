@@ -971,7 +971,7 @@ theorem calls_eq : callTexts dispatch =
     "left = copy_out_scratch(q, STAT_LEN)", "left = vfs_path_in(p)", "ret = sys_stat(AT_FDCWD, 0)",
     "left = copy_out_scratch(q, STAT_LEN)", "left = vfs_path_in(p)",
     "ret = sys_stat(AT_FDCWD, AT_SYMLINK_NOFOLLOW)", "left = copy_out_scratch(q, STAT_LEN)",
-    "left = vfs_path_in(p)", "ret = sys_stat(a0, a3)", "left = copy_out_scratch(q, STAT_LEN)",
+    "left = vfs_path_in(p)", "ret = sys_stat((int32_t)a0, (uint32_t)a3)", "left = copy_out_scratch(q, STAT_LEN)",
     "ret = sys_getdents64(a0, p, n)", "ret = sys_dup(a0)", "ret = sys_dup2(a0, a1)",
     "ret = sys_dup3(a0, a1, a2)", "ret = sys_fcntl(a0, a1, a2)", "left = vfs_path_in(p)",
     "ret = sys_faccessat(AT_FDCWD, a1, 0)", "left = vfs_path_in(p)", "ret = sys_faccessat(a0, a2, 0)",

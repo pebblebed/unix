@@ -585,7 +585,7 @@ fdcall.o: fdcall.c vfs.h fdcall_prims.h rw_prims.h $(ROOT)/syscall/syscall.h $(R
 opencall.o: opencall.c vfs.h fd.h fdtab_prims.h vncall_prims.h opencall_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-vncall.o: vncall.c vfs.h vncall_prims.h resolve_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
+vncall.o: vncall.c vfs.h fdcall_prims.h vncall_prims.h resolve_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 fdtab.o: fdtab.c vfs.h fd.h fdtab_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h

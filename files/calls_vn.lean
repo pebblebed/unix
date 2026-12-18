@@ -21,7 +21,7 @@ the checks of them).
 ## The operations
 
 The call modules' statements are taken as they are, not written
-again: files/vncall.lean's `shape statI`, `shape accessI` and
+again: files/vncall.lean's `atS statAt`, `atS accessAt` and
 `readlinkS`, with files/resolve.lean's `resolveS` for the body of
 `vn_resolve` and its `startDirS` for the body of `start_dir`, as the
 C calls them. Two changes are made, and `calls_texts` says no call's
@@ -69,8 +69,8 @@ text is among them.
 
   Every other call answers a test or uses the vnode, and is a choice
   of its answer (`resolve_path_empty`, `resolve_at_empty`,
-  `resolve_path_absolute`, `cwd_is_dir`, `vn_access_mode_ok`; the
-  uses `vn_stat`, `vn_access`, `vn_readlink`, any result): the
+  `resolve_path_absolute`, `cwd_is_dir`, `vn_stat_flags_ok`, `vn_access_mode_ok`; the
+  uses `file_stat`, `file_access`, `vn_stat`, `vn_access`, `vn_readlink`, any result): the
   module's own model of them was a load of an answer word, which in
   one program from one initial state would answer zero for ever.
   That they write no word and no local vnode.lean's program has is
@@ -308,7 +308,11 @@ def link : Stmt → Stmt
       else if t = "a = resolve_at_empty(atflags)" then .call t (pick "a")
       else if t = "b = resolve_path_absolute()" then .call t (pick "b")
       else if t = "d = cwd_is_dir(v)" then .call t (pick "d")
-      else if t = "ok = vn_access_mode_ok(mode)" then .call t (pick "cok")
+      else if t = "ok = vn_access_mode_ok(mode)" ∨ t = "ok = vn_stat_flags_ok(atflags)" then
+        .call t (pick "cok")
+      else if t = "r = file_stat(f)" ∨ t = "r = file_access(f, mode)" then
+        -- A file use, distinct from the vnode uses marked by choose "cr".
+        .call t (.seq (any "fr") (.assign "cr" (.var "fr")))
       else if t = "r = vn_stat(v)" ∨ t = "r = vn_access(v, mode)" ∨ t = "r = vn_readlink(v)" then
         .call t (any "cr")
       else .call t b
@@ -350,7 +354,7 @@ def linked (s : Stmt) : Stmt := linkV (rnS rn s)
 
 /-- The calls, the call modules' statements. -/
 def calls : List Stmt :=
-  [VnCall.shape VnCall.statI, VnCall.shape VnCall.accessI, VnCall.readlinkS, CwdCall.chdirS,
+  [VnCall.atS VnCall.statAt, VnCall.atS VnCall.accessAt, VnCall.readlinkS, CwdCall.chdirS,
    OpenCall.openS, CwdCall.getcwdS]
 
 /-- One call by a CPU with both hands empty, on a descriptor, flags

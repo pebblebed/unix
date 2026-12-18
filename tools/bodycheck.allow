@@ -26,7 +26,7 @@ cwdcall_gen * sequential: files/cwdcall.lean proves getcwd_tr, chdir_tr, fchdir_
 fcntl_gen * sequential: files/fcntl.lean's `fcntl_tr` is of `fcntlS`, the printed statement
 fdcall_gen * sequential: files/fdcall.lean's `shape_tr` and `shape2_tr` are of `shape i` and `shape2 i` for every instance, the printed statements
 fdtab_gen * sequential: files/fdtab.lean's `close_tr`, `dup_tr`, `dup2_tr` and `dup3_tr` are of the four printed statements
-vncall_gen * sequential: files/vncall.lean's `shape_tr` is of `shape i` for every instance and `readlink_tr` of `readlinkS`, the printed statements
+vncall_gen * sequential: files/vncall.lean's `at_tr` proves `atS i`, `shape_tr` proves `shape i` and `readlink_tr` proves `readlinkS`, the printed statements
 opencall_gen * sequential: files/opencall.lean's `open_tr` is of `openS`, the printed statement
 pack_gen * sequential: files/pack.lean's seven `_tr` theorems (`direntPack_tr` to `seekPos_tr`) are of the seven printed statements
 pipe2call_gen * sequential: files/pipe2call.lean's `whole_tr` is of `whole`, which runs `make` and then `commit` or `abort`, the three printed statements

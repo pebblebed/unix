@@ -139,6 +139,14 @@ static const struct file_ops pipe_write_ops = {
     .write_fault = pipe_write_fault_op,
 };
 
+uint64_t pipe_serial(const struct file *f)
+{
+    if (f->ops != &pipe_read_ops && f->ops != &pipe_write_ops)
+        return 0;
+    const struct pipe *p = f->priv;
+    return p->ino;
+}
+
 struct pipe *pipe_alloc(void)
 {
     struct pipe *p = kmalloc(sizeof *p);
@@ -172,6 +180,7 @@ uint64_t pipe_create(uint64_t flags, struct file **rd, struct file **wr)
         pipe_free(p);
         return ERR(ENOMEM);
     }
+    p->ino = r->serial;
     p->readers = 1;
     p->writers = 1;
     /* The model's exchange (allocBody's last instruction): `closed` is

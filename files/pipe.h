@@ -8,4 +8,6 @@
 
 struct file;
 
+/* Zero for other files. Both ends share the same nonzero serial. */
+uint64_t pipe_serial(const struct file *f);
 uint64_t pipe_create(uint64_t flags, struct file **rd, struct file **wr);

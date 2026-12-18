@@ -611,31 +611,34 @@ nothing, so the windows are fdg.lean's own sections. The vnode side
 of sys_openat (vnode.lean's count across the resolve, the open and
 the put) is the vnode calls' link below, in a program of its own.
 
-The vnode calls stat, faccessat and readlinkat (files/vncall.lean ->
-vncall.c; they were calls.c's, trusted) are one shape, get, use, put:
-for faccessat first its mode checked (EINVAL, nothing got), then the
-vnode the path names with a reference (vn_resolve, calls.c's
-resolve), the use that reads it, the one vnode_put. Guarantees, of
-each, run alone from any answers of its primitives (shape_tr,
-model/Seq.lean): the result is the check's errno when it fails, the
-get's error when it answers no vnode, else what the use returned; a
-run that got a vnode puts that vnode exactly once and one that got
-none puts nothing, and the calls the text makes are the check, the
-get, the use and the put (calls_eq), so no other count is touched.
-Relies on vncall_prims.h's contracts (calls.c: vn_resolve answers a
-vnode with one reference or NULL and the error, with every other
-reference it took dropped; the mode check reads its argument; the
-uses, stat_of and the mode tests, read a held vnode and touch no
-count). The link to vnode.lean's invariant, so that vnode_count
-covers a CPU inside the call, is proved ("The calls joined to the
-vnode count", below); resolve itself is resolve.lean's (below).
+The vnode calls (files/vncall.lean -> vncall.c) get, use and put
+a reference. For sys_stat and sys_faccessat, at_tr proves the
+result and the reference counts of atS for all primitive answers.
+A bad stat flag or access mode gives EINVAL with nothing acquired.
+For an empty name with AT_EMPTY_PATH and dirfd other than AT_FDCWD,
+fd_file takes one file reference or fails with EBADF. This includes
+O_PATH. The call uses that file once and puts it once. It never
+looks up the descriptor again, even if another CPU reuses the slot.
+All other names go through vn_resolve. A failed lookup returns its
+error. Success gives one vnode, used once and put once. In either
+arm the result on success is the use's answer. The calls and their
+order are pinned by calls_eq. The joined program below includes
+both arms and their puts.
+
+The uses touch no count (vncall_prims.h and fdcall_prims.h).
+file_stat is fstat's own primitive. A held file pins its vnode if
+present, so file_access can use vn_access directly. With no vnode
+both operations use calls.c's stream_stat. Socket modes include
+execute bits. Pipe modes and the shared anonymous inode mode of
+epoll and eventfd have none. Root passes read and write checks on
+all four kinds regardless of which end of a pipe is open.
 Which last link each follows is the get's text, pinned by calls_eq
 (grain F4f): stat's and faccessat's atflags, readlinkat's
 AT_SYMLINK_NOFOLLOW; resolve turns it into the walk's flag.
 For access and faccessat the dispatcher passes zero flags. For
 faccessat2 it first checks mode and flags with faccessat2_args_ok
 (calls.c), before copying the path. AT_EACCESS changes no IDs here.
-resolve uses AT_EMPTY_PATH for an empty name and tests
+resolve handles the empty name at AT_FDCWD and tests
 AT_SYMLINK_NOFOLLOW for the last component of a nonempty name.
 readlinkat takes an empty path itself before resolve is asked, as
 Linux's do_readlinkat looks it up from dirfd (grain c15; readlink_tr):
@@ -989,7 +992,7 @@ it gets handed out through *start or put, exactly one of the two.
 resolve's result errno for errno Linux 6.12's where grain c14 made
 it so (for the empty path: ENOENT without AT_EMPTY_PATH, before dirfd
 is looked at; for AT_FDCWD vfs_lookup's answer, the cwd; else EBADF
-with no file, ENOTDIR with no vnode, a pipe's, owed, and 0 with the
+with no file, ENOTDIR with no vnode, and 0 with the
 descriptor's vnode, whatever its type; for an absolute path
 vfs_lookup's answer from no start, dirfd not looked at; for any other
 path start_dir's error, else vfs_lookup's answer); the file got (start_dir's or the

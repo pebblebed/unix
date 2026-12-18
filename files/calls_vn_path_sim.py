@@ -5,7 +5,7 @@
 # every CPU, the clauses of `PathOK` read at the CPU's place through
 # `phiT` with its locals through `keptL` (the map `m` of
 # files/calls_vn_tab.lean: `m.abs`). That is sys_getcwd's use of
-# vfs_path_of, the joined program's own copy of it (pcs 5288 to 5435),
+# vfs_path_of, the joined program's own copy of it (pcs 5422 to 5569),
 # as well as the test round's copy. Check up_step in every copy of
 # the climb, including ordinary walks. Nothing is transliterated by hand:
 # the program, the map and the kept locals are the literals of
@@ -28,8 +28,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vnode_sim as vs  # noqa: E402
 
 TAB = open('files/calls_vn_tab.lean', encoding='utf-8').read()
-GETCWD = (5288, 5435)     # sys_getcwd's copy of vfs_path_of
-LOOP_TEST = 5290          # its loop's test: .br (.ne cur root) 5415
+GETCWD = (5422, 5569)     # sys_getcwd's copy of vfs_path_of
+LOOP_TEST = 5424          # its loop's test: .br (.ne cur root) 5549
 
 
 def read_listing():
@@ -87,10 +87,10 @@ def run(steps, ncpu, seed, mutant=False):
     rng = random.Random(seed)
     prog, phi, kept = read_listing(), read_phi(), read_kept()
     assert len(prog) == len(phi), (len(prog), len(phi))
-    assert prog[LOOP_TEST] == ['.br', ['.ne', ['.var', 'cur'], ['.var', 'root']], 5415]
+    assert prog[LOOP_TEST] == ['.br', ['.ne', ['.var', 'cur'], ['.var', 'root']], 5549]
     if mutant:
         prog = list(prog)
-        prog[LOOP_TEST] = ['.br', '.tt', 5415]
+        prog[LOOP_TEST] = ['.br', '.tt', 5549]
     vs.read_defs()
     path = vs.read_struct('PathOK', vs.SRC2)
     seen = [0] * len(EVENTS)

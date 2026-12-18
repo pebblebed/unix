@@ -24,8 +24,8 @@ clauses read in the CPU's own locals at the places that map to
 vfs_path_of's (`getcwd_*`).
 
 * `getcwd_copy`: sys_getcwd's copy of vfs_path_of is the joined
-  program's pcs 5288 to 5435, mapped into vnode.lean's 549 to 696,
-  its loop's test (5290) to 551, its body's first instruction to 552
+  program's pcs 5422 to 5569, mapped into vnode.lean's 549 to 696,
+  its loop's test (5424) to 551, its body's first instruction to 552
   and its return to 696; the statements below are of it (and of the
   test round's own copy, which maps there too).
 * `getcwd_stops`: in the loop's body, the step it calls among it, the
@@ -106,14 +106,14 @@ theorem path_reach_joined_tso {T : SysT n} (h : ReachT prog (initT n) T) (c : Fi
 /-! ## sys_getcwd's copy of vfs_path_of -/
 
 set_option maxRecDepth 100000 in
-/-- sys_getcwd's copy of vfs_path_of, the joined program's pcs 5288
-to 5435: each mapped into vnode.lean's vfs_path_of (549 to 696), its
+/-- sys_getcwd's copy of vfs_path_of, the joined program's pcs 5422
+to 5569: each mapped into vnode.lean's vfs_path_of (549 to 696), its
 loop's test, its body's first instruction and its return to that
 function's. -/
 theorem getcwd_copy :
-    (∀ p, p < 148 → 549 ≤ m.φ (5288 + p) ∧ m.φ (5288 + p) ≤ 696) ∧
-    progL[5290]? = some (.br (.ne (.var "cur") (.var "root")) 5415) ∧
-    m.φ 5290 = 551 ∧ m.φ 5291 = 552 ∧ m.φ 5435 = 696 := by
+    (∀ p, p < 148 → 549 ≤ m.φ (5422 + p) ∧ m.φ (5422 + p) ≤ 696) ∧
+    progL[5424]? = some (.br (.ne (.var "cur") (.var "root")) 5549) ∧
+    m.φ 5424 = 551 ∧ m.φ 5425 = 552 ∧ m.φ 5569 = 696 := by
   refine ⟨?_, ?_, ?_⟩
   · simp only [m_eq]; decide +kernel
   · decide +kernel

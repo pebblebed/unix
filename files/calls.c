@@ -1048,17 +1048,39 @@ uint64_t file_lseek(struct file *f, uint64_t off, uint64_t whence) { return f->o
 
 /* --- stat ----------------------------------------------------------- */
 
+bool vn_stat_flags_ok(uint64_t flags)
+{
+    return !(flags & ~(uint64_t)(AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT | AT_EMPTY_PATH));
+}
+
+/* Files without vnodes share device zero. Reserve inode one for
+ * Linux's shared anonymous inode (epoll and eventfd). */
+static void stream_stat(struct file *f, struct kstat *st)
+{
+    uint64_t pipe = pipe_serial(f);
+    memset(st, 0, sizeof *st);
+    if (sock_ops_of(f) != NULL) {
+        st->mode = S_IFSOCK | 0777;
+        st->ino = f->serial + 1;
+    } else if (pipe != 0) {
+        st->mode = S_IFIFO | 0600;
+        st->ino = pipe + 1;
+    } else {
+        st->mode = 0600;
+        st->ino = 1;
+    }
+    st->nlink = 1;
+    st->blksize = 4096;
+}
+
 static uint64_t stat_of(struct file *f, struct vnode *v)
 {
     struct kstat st;
     uint64_t r;
     if (v != NULL) {
         r = vfs_getattr(v, &st);
-    } else {                                         /* a file with no vnode: a pipe */
-        memset(&st, 0, sizeof st);
-        st.mode = f != NULL && sock_ops_of(f) != NULL ? S_IFSOCK | 0777 : S_IFIFO | 0600;   /* a socket's, as Linux's */
-        st.nlink = 1;
-        st.blksize = 4096;
+    } else {
+        stream_stat(f, &st);
         r = 0;
     }
     if (!IS_ERR(r))
@@ -1185,6 +1207,15 @@ uint64_t vn_access(struct vnode *v, uint64_t mode)
     if ((mode & X_OK) && !S_ISDIR(v->mode) && (v->mode & 0111) == 0)
         return ERR(EACCES);
     return 0;
+}
+
+uint64_t file_access(struct file *f, uint64_t mode)
+{
+    if (f->v != NULL)
+        return vn_access(f->v, mode);
+    struct kstat st;
+    stream_stat(f, &st);
+    return (mode & X_OK) && !(st.mode & 0111) ? ERR(EACCES) : 0;
 }
 
 /* sys_getcwd and sys_chdir are emitted (files/cwdcall.c, from
