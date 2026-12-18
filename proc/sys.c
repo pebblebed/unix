@@ -1021,12 +1021,12 @@ bool proc_fault_in(uintptr_t va, uint64_t n, uint64_t kind)
     return true;
 }
 
-uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, uint64_t fd, uint64_t off)
+uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, uint32_t fd, uint64_t off)
 {
     bool anon = flags & MAP_ANONYMOUS, fixed = flags & MAP_FIXED;
     if (off & (PAGE_SIZE - 1))
         return ERR(EINVAL);
-    struct file *f = anon ? NULL : fd_file((uint32_t)fd);
+    struct file *f = anon ? NULL : fd_file(fd);
     if (!anon && !f)
         return ERR(EBADF);
     uint64_t r = ERR(EINVAL);

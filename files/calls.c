@@ -249,7 +249,6 @@ uint64_t open_atflags(uint64_t flags)
  * caller's, and the name in the buffer; an error and no reference. */
 static uint64_t parent_at(uint64_t dirfd, const char *p, struct vnode **dir, const char **name, uint64_t *namelen)
 {
-    dirfd = (uint64_t)(int64_t)(int32_t)dirfd;        /* Linux's int, including zero-extended AT_FDCWD */
     struct vnode *start = NULL;
     if (p[0] == 0)
         return ERR(ENOENT);
@@ -607,11 +606,10 @@ uint64_t sys_renameat2(uint64_t olddirfd, uint64_t newdirfd, uint64_t flags)
     return r;
 }
 
-/* The vnode a path names from dirfd (sign-extended, as parent_of's),
+/* The vnode a path names from dirfd,
  * its last link followed or not: an empty path ENOENT. */
 static uint64_t lookup_at(uint64_t dirfd, const char *p, bool follow, struct vnode **out)
 {
-    dirfd = (uint64_t)(int64_t)(int32_t)dirfd;
     if (p[0] == 0)
         return ERR(ENOENT);
     struct vnode *start = NULL;
@@ -683,7 +681,7 @@ uint64_t sys_linkat(uint64_t olddirfd, uint64_t newdirfd, uint64_t flags)
     const char *name = NULL;
     uint64_t namelen = 0, r;
     if ((flags & AT_EMPTY_PATH) && path2()[0] == 0) {
-        struct file *f = get((uint64_t)(int64_t)(int32_t)olddirfd);
+        struct file *f = get(olddirfd);
         if (f == NULL)
             return ERR(EBADF);
         v = file_vnode_get(f);
@@ -855,7 +853,6 @@ static bool nsec_ok(uint64_t ns) { return ns < 1000000000ul || ns == UTIME_NOW |
 uint64_t sys_utimensat(uint64_t dirfd, bool has_path, bool has_times, uint64_t flags)
 {
     uint64_t t[4] = { 0, UTIME_NOW, 0, UTIME_NOW };
-    dirfd = (uint64_t)(int64_t)(int32_t)dirfd;  /* Linux's int dfd: the low half alone */
     if (has_times) {
         memcpy(t, scratch(), sizeof t);
         if (t[1] == UTIME_OMIT && t[3] == UTIME_OMIT)
@@ -1230,9 +1227,9 @@ struct fscontext *cwd_fs(void)
 char *cwd_scratch(void) { return (char *)scratch(); }
 const char *cwd_path(void) { return path(); }
 /* Same ownership as a successful lookup, including for O_PATH. */
-uint64_t cwd_fd(uint64_t fd, struct vnode **out)
+uint64_t cwd_fd(uint32_t fd, struct vnode **out)
 {
-    struct file *f = get((uint32_t)fd);
+    struct file *f = get(fd);
     if (f == NULL)
         return ERR(EBADF);
     *out = file_vnode_get(f);
@@ -1496,7 +1493,7 @@ uint64_t epoll_block(uint64_t sq, uint64_t deadline, uint64_t forever)
  * polled (EPERM), an epfd that is not an epoll or is fd's own file,
  * or an epoll as fd (EINVAL; Linux nests epolls, syscall/ABI.md), the
  * operation, EPOLLONESHOT and EPOLLEXCLUSIVE (EINVAL here). */
-uint64_t sys_epoll_ctl(uint64_t epfd, uint64_t op, uint64_t fd, bool has_event)
+uint64_t sys_epoll_ctl(uint32_t epfd, uint64_t op, uint32_t fd, bool has_event)
 {
     struct kepoll_event e = { 0, 0 };
     op = (uint32_t)op;
@@ -1505,10 +1502,10 @@ uint64_t sys_epoll_ctl(uint64_t epfd, uint64_t op, uint64_t fd, bool has_event)
             return ERR(EFAULT);
         memcpy(&e, scratch(), sizeof e);
     }
-    struct file *f = get((uint32_t)epfd);
+    struct file *f = get(epfd);
     if (f == NULL)
         return ERR(EBADF);
-    struct file *tf = get((uint32_t)fd);
+    struct file *tf = get(fd);
     if (tf == NULL) {
         file_put(f);
         return ERR(EBADF);
@@ -1524,14 +1521,14 @@ uint64_t sys_epoll_ctl(uint64_t epfd, uint64_t op, uint64_t fd, bool has_event)
     else if ((e.events & (EPOLLONESHOT | EPOLLEXCLUSIVE)) != 0)
         r = ERR(EINVAL);
     else {
-        r = epoll_ctl_slot(ep, op, (uint32_t)fd, tf->serial, e.events, (e.events & EPOLLET) != 0, e.data);
+        r = epoll_ctl_slot(ep, op, fd, tf->serial, e.events, (e.events & EPOLLET) != 0, e.data);
         if (r == ERR(ENOSPC)) {
             /* A full list may hold stale registrations, which an
              * epoll_ctl leaves and a scan takes out (files/epoll.lean;
              * PLAN.md, e4): a peek of every slot, no wait, and the
              * ADD once more. Linux has no such limit to meet. */
             (void)epoll_wait_user(ep, 0, EPOLL_WATCH_MAX, 1, 1, 0, 0);
-            r = epoll_ctl_slot(ep, op, (uint32_t)fd, tf->serial, e.events, (e.events & EPOLLET) != 0, e.data);
+            r = epoll_ctl_slot(ep, op, fd, tf->serial, e.events, (e.events & EPOLLET) != 0, e.data);
         }
     }
     file_put(tf);
@@ -1545,7 +1542,7 @@ uint64_t sys_epoll_ctl(uint64_t epfd, uint64_t op, uint64_t fd, bool has_event)
  * to EPOLL_WATCH_MAX (no wait returns more); buf_ok is false when
  * that range is not the caller's, and the call then waits as Linux's
  * does and answers EFAULT only when there is an event to deliver. */
-uint64_t sys_epoll_pwait(uint64_t epfd, uint64_t p, uint64_t maxevents, uint64_t c, uint64_t timeout_ms,
+uint64_t sys_epoll_pwait(uint32_t epfd, uint64_t p, uint64_t maxevents, uint64_t c, uint64_t timeout_ms,
                          bool has_mask, uint64_t mask, bool buf_ok)
 {
     int64_t max = (int32_t)maxevents;
@@ -1553,7 +1550,7 @@ uint64_t sys_epoll_pwait(uint64_t epfd, uint64_t p, uint64_t maxevents, uint64_t
         return ERR(EINVAL);
     if ((uint64_t)max > c)
         max = (int64_t)c;                            /* c is min(maxevents, EPOLL_WATCH_MAX) as 64 bits */
-    struct file *f = get((uint32_t)epfd);
+    struct file *f = get(epfd);
     if (f == NULL)
         return ERR(EBADF);
     struct epoll *ep = epoll_of(f);

@@ -19,7 +19,7 @@
 
 uint64_t sys_getcwd(uint64_t n, uint64_t *len);
 uint64_t sys_chdir(void);
-uint64_t sys_fchdir(uint64_t fd);
+uint64_t sys_fchdir(uint32_t fd);
 uint64_t sys_chroot(void);
 
 uint64_t sys_getcwd(uint64_t n, uint64_t *len)
@@ -69,7 +69,7 @@ uint64_t sys_chdir(void)
     return r;
 }
 
-uint64_t sys_fchdir(uint64_t fd)
+uint64_t sys_fchdir(uint32_t fd)
 {
     struct fscontext *fs;
     struct vnode *v;

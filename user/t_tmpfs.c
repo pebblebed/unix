@@ -539,6 +539,57 @@ static void creat_cases(void)
     unlink(path);
 }
 
+/* Use a file already present in the chosen directory so that a
+ * fallback to the cwd cannot pass for a real directory descriptor. */
+static void at_width(const char *kind, unsigned long d)
+{
+    struct stat st;
+    char buf[8];
+    long f = syscall(SYS_openat, d, "base", O_RDONLY, 0);
+    printf("t: at %s open %s stat %s access %s access2 %s\n", kind, res(f),
+           res(syscall(SYS_newfstatat, d, "base", &st, 0)),
+           res(syscall(SYS_faccessat, d, "base", F_OK)),
+           res(syscall(SYS_faccessat2, d, "base", F_OK, 0)));
+    if (f >= 0)
+        close(f);
+    printf("t: at %s empty stat %s null times %s\n", kind,
+           res(syscall(SYS_newfstatat, d, "", &st, AT_EMPTY_PATH)),
+           res(syscall(SYS_utimensat, d, NULL, NULL, 0)));
+    printf("t: at %s chmod %s chown %s times %s\n", kind,
+           res(syscall(SYS_fchmodat, d, "base", 0600)),
+           res(syscall(SYS_fchownat, d, "base", 0, 0, 0)),
+           res(syscall(SYS_utimensat, d, "base", NULL, 0)));
+    printf("t: at %s mkdir %s fifo %s symlink %s\n", kind,
+           res(syscall(SYS_mkdirat, d, "sub", 0700)),
+           res(syscall(SYS_mknodat, d, "fifo", S_IFIFO | 0600, 0)),
+           res(syscall(SYS_symlinkat, "base", d, "sym")));
+    long n = syscall(SYS_readlinkat, d, "sym", buf, sizeof buf);
+    printf("t: at %s readlink %d link %s\n", kind, n == 4 && !memcmp(buf, "base", 4),
+           res(syscall(SYS_linkat, d, "base", d, "hard", 0)));
+    printf("t: at %s rename %s\n", kind, res(syscall(SYS_renameat, d, "hard", d, "one")));
+    printf("t: at %s rename2 %s\n", kind, res(syscall(SYS_renameat2, d, "one", d, "two", 0)));
+    printf("t: at %s unlink %s %s %s rmdir %s\n", kind,
+           res(syscall(SYS_unlinkat, d, "two", 0)), res(syscall(SYS_unlinkat, d, "sym", 0)),
+           res(syscall(SYS_unlinkat, d, "fifo", 0)), res(syscall(SYS_unlinkat, d, "sub", AT_REMOVEDIR)));
+}
+
+static void dirfd_width(void)
+{
+    chdir("/tmp");
+    mkdir("at", 0700);
+    int d = open("at", O_RDONLY | O_DIRECTORY);
+    close(openat(d, "base", O_CREAT | O_RDWR, 0600));
+    at_width("dir", (1UL << 32) | d);
+    printf("t: at fchdir %s\n", res(syscall(SYS_fchdir, (1UL << 32) | d)));
+    at_width("signed", (unsigned long)AT_FDCWD);
+    at_width("zero", 0xffffff9cUL);
+    at_width("high", (1UL << 32) | 0xffffff9cUL);
+    unlink("base");
+    chdir("/tmp");
+    close(d);
+    rmdir("at");
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IOLBF, 0);
@@ -1302,6 +1353,7 @@ int main(void)
 
     directories();
     creat_cases();
+    dirfd_width();
     printf("t: names left in /tmp at the end: %d\n", names_in_tmp());
     printf("t: done\n");
     fflush(stdout);

@@ -302,7 +302,8 @@ static void t_autobind(void)
     /* An autobound name is a name: a client reaches its listener. */
     long li = E(listen(s, 1));
     int c = (int)sk(SOCK_STREAM);
-    long cr = E(connect(c, (struct sockaddr *)&o1, l1));
+    printf("t: unix connect bad fd %s\n", ans(E(syscall(SYS_connect, 0xffffffffUL, &o1, l1))));
+    long cr = E(syscall(SYS_connect, (1UL << 32) | c, &o1, l1));
     printf("t: autobind: listen %s connect to it %s\n", ans(li), ans(cr));
     close(s); close(s2); close(c);
 }
@@ -1072,6 +1073,7 @@ int main(void)
     }
     printf("t: frames back: %d\n", back);
     printf("t: done\n");
+    fflush(stdout);
     for (;;)
         pause();
 }
