@@ -58,8 +58,12 @@ it back (t_blkdev). With it came ioctl's 32-bit request and
 FIONREAD (`[PEB-1250]`, `[PEB-1249]`). The socket and FIFO nodes
 and the cloned /dev/fuse landed at `8fd328e8` (`[PEB-1255]`), with
 a mend to t_mapshared's leak check, which sampled the slab count
-straight after a sleep. Gate at `8fd328e8`: 295 boot checks, 68 of
-68 differential programs.
+straight after a sleep. The survey's four faults are mended:
+`[PEB-1241]` landed at `9729a35e`, and `[PEB-1260]`, `[PEB-1261]`
+and `[PEB-1262]` together at `e34d1c41`. The larger FUSE writes
+(`[PEB-1256]`) went back for rework: with the futex mask in struct
+thread they pass its 1024-byte bound. Gate at `e34d1c41`: 295 boot
+checks, 68 of 68 differential programs.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
@@ -1372,7 +1376,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `8fd328e8`; no
+under QEMU TCG, 4 CPUs, its gate clean at `e34d1c41`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
