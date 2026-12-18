@@ -55,8 +55,11 @@ The disk landed at `6cb2e738` (`[PEB-1254]`): /dev/vda over the
 unchanged proved queue, its three-buffer chain trusted, and a boot
 test that writes, starts a second QEMU on the same image and reads
 it back (t_blkdev). With it came ioctl's 32-bit request and
-FIONREAD (`[PEB-1250]`, `[PEB-1249]`). Gate at `6cb2e738`: 295
-boot checks, 68 of 68 differential programs.
+FIONREAD (`[PEB-1250]`, `[PEB-1249]`). The socket and FIFO nodes
+and the cloned /dev/fuse landed at `8fd328e8` (`[PEB-1255]`), with
+a mend to t_mapshared's leak check, which sampled the slab count
+straight after a sleep. Gate at `8fd328e8`: 295 boot checks, 68 of
+68 differential programs.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
@@ -1369,7 +1372,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `6cb2e738`; no
+under QEMU TCG, 4 CPUs, its gate clean at `8fd328e8`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
