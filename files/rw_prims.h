@@ -16,6 +16,7 @@
 #include <stdint.h>
 
 struct file;
+struct frame;
 
 /* A read's peek (PLAN.md, p3): the next chunk of the current piece,
  * `off` bytes into it, at most k bytes, with `want` still wanted;
@@ -45,13 +46,14 @@ uint64_t file_getdents_keep(struct file *f, uint64_t pend, uint64_t got, uint64_
  * whole read or write, as the reference kernel's pipe mutex, and given
  * back; a large datagram gathered until file_write_end. A copy in that faulted, `n` bytes
  * of the call not yet written: the file's answer (a pipe's
- * pipe_write_fault, files/pipe2.lean `writeFault`), else EFAULT. */
+ * pipe_write_fault, files/pipe2.lean `writeFault`), a batched file
+ * keeping the copied prefix, else EFAULT. */
 void file_read_begin(struct file *f);
 void file_read_end(struct file *f);
 void file_write_begin(struct file *f, uint64_t n);
 uint64_t file_write_end(struct file *f, uint64_t n, uint64_t ret);
 uint64_t file_retry(uint64_t used, uint64_t progress, uint64_t miss);
-uint64_t file_write_fault(struct file *f, uint64_t n, uint64_t done);
+uint64_t file_write_fault(struct file *f, uint64_t n, uint64_t done, struct frame *fr, uint64_t copied);
 uint64_t vfs_copy_in_chunk(uint64_t p, uint64_t n);
 
 /* The three emitted entry points (rw.c). Preconditions: f is a file

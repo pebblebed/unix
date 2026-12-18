@@ -126,11 +126,11 @@ them, in the first bytes of the calling thread's pack area
 pack is execve's strings and is idle outside an execve, which reads
 only what it packed after exec_begin reset it.
 
-Stage: a frame (FRAME_OWNER_STAGE) a write of more than SYS_WRITE_MAX
-bytes to a pipe takes for itself before its first copy and gives back
-on its one way out (files/rw.lean's writeLoop), through which its
-bytes pass in pieces of up to PIPE_BUF, each handed to the pipe as
-one write and so kept whole. No frame: ENOMEM, nothing written.
+Above SYS_WRITE_MAX, pipes, record files and FUSE regular files use
+one FRAME_OWNER_STAGE frame for copies of up to PIPE_BUF bytes.
+The emitted writeLoop returns the frame on every exit. A pipe takes
+each piece whole. A record can gather the entire call. A FUSE file
+gathers up to eight pages per batch and can commit several batches.
 
 Modes of an open file: derived from the access mode at open as Linux
 derives them, by (flags + 1) & O_ACCMODE: O_RDONLY reads, O_WRONLY
@@ -205,9 +205,11 @@ only at its commit); every other file's piece is one chunk. A read and
 a write of a pipe's file hold its call mutex across the call
 (file_read_begin and file_read_end, the write's, in vfs.c: calls with
 no result in rw.lean's text), and a write whose copy in faults returns
-the file's file_write_fault (a pipe's: pipe2.lean's `writeFault`; any
-other file's, EFAULT), the count before it when there is one. The two
-copies' bodies are
+the file's file_write_fault result. A pipe uses pipe2.lean's
+`writeFault`. FUSE can keep the copied prefix. The fault_prefix
+theorem proves that subtracting the uncopied suffix cannot wrap and
+that the prefix ends within the checked range. Other files answer
+EFAULT unless earlier pieces made progress. The copies are
 emitted as well (syscall/ucopy.lean, vfs_copy_out_chunk and
 vfs_copy_in_chunk: the chunk they are given is the range they ask
 the HAL for, at most the chunk buffer), and
@@ -3957,10 +3959,13 @@ Implementations:
     gone; its reader frees the slot. A read of the descriptor takes
     one queued request whole into the reading thread's stage, as
     the frame descriptor's read takes a frame: before the mount
-    EPERM; into room for less than FUSE_MIN_READ_BUFFER (8192)
-    bytes EINVAL, the room being the call's (read's count, readv's
-    iovecs' sum), so a request, at most 40 + FUSE_ARG_MAX bytes,
-    always fits; with none queued EAGAIN on a non-blocking file,
+    EPERM. Before taking a slot the reader checks the count or
+    iovec sum against both 8192 and INIT's max_write plus 80.
+    Less room gives EINVAL. The reader copies the inline argument
+    and pins any WRITE pages before releasing the slot. The pins
+    outlive the sender if it dies or receives an early reply.
+    Syscall return drops them even on a fault between iovecs.
+    With none queued, EAGAIN on a non-blocking file,
     else a sleep on the readers' wait word, loaded before the scan
     that found none, ERESTARTSYS for a signal; ENODEV once the
     connection is aborted. Several threads read at once: a request
@@ -4058,14 +4063,15 @@ Implementations:
     answers them, and the malformed one is EIO to the next call. A
     name is passed through as the daemon gave it ("." and ".." too:
     the core adds none). lseek: SEEK_END asks GETATTR for the size.
-    WRITE carries the handle and offset in a 40-byte header. Each
-    payload fits both INIT's max_write (zero or above FUSE_IO_MAX
-    means FUSE_IO_MAX) and FUSE_ARG_MAX less that header. The whole
-    argument fits KMALLOC_MAX. A chunk can need several requests,
-    each advancing by the count fuse_reply_write accepted. A short
-    count ends the chunk, including zero. An error after progress
-    returns the progress. O_APPEND asks GETATTR for the chunk's
-    starting offset, including on pwrite64. This pair of requests
+    WRITE carries the handle and offset in a 40-byte header.
+    Each write, pwrite64 or writev element sends batches of up to
+    FUSE_IO_MAX bytes. INIT's max_write further limits each request
+    (zero means 4096). Up to SYS_WRITE_MAX bytes travel inline.
+    Larger payloads use slices of immutable frames. A short count
+    including zero stops the batch and call. Only bytes accepted
+    by fuse_reply_write advance the position. After progress an
+    error returns that count. O_APPEND gets the starting offset
+    by GETATTR per batch, including on pwrite64. This pair
     is not atomic against another open or positioned I/O.
     file_ops.fsync sends FSYNC or FSYNCDIR with the open handle and
     the fdatasync bit. These and FLUSH have reply cap zero. ENOSYS
@@ -4078,7 +4084,7 @@ Implementations:
     daemon's answer (FILE_MAX stays its bound, concurrency/
     LOCKORDER), and a second caller on the same open file sleeps on
     the mark with the lock released, killable. Concurrent reads and
-    writes on a shared open file may interleave by chunk.
+    writes on a shared open file may interleave by chunk or batch.
 
 A FUSE daemon's replies (files/fuse_reply.lean -> fuse_reply.c, with
 fuse_reply_run.lean; fuse_reply.h and fuse_reply_prims.h trusted;

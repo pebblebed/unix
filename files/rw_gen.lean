@@ -53,7 +53,7 @@ def header : String :=
  * (file_read_peek, file_read_commit; PLAN.md, p3); a read whose copy
  * out faults asks the file what of the open piece it keeps
  * (file_read_keep) and ends there. The primitives are
- * files/rw_prims.h (files/vfs.c) and, for a pipe write's stage,
+ * files/rw_prims.h (files/vfs.c) and, for staged writes,
  * files/vfs.h and the frame allocator; the dispatcher calls these
  * three with a checked range (syscall/dispatch.lean).
  */

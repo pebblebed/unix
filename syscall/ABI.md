@@ -203,12 +203,11 @@ bodies):
                        tmpfs allows more), ENOSPC at the mount's
                        limit (half of memory), ENOMEM when no frame
                        is to be had, a short count when some bytes
-                       were taken first. A copy in that
-                       faults: nothing of the faulting chunk
-                       (SYS_WRITE_MAX; to a pipe, the PIPE_BUF
-                       piece) enters, the count before it returned,
-                       EFAULT if none, as Linux's page pieces. Known
-                       difference: /dev/null and /dev/zero copy in
+                       were taken first. FUSE keeps the copied
+                       prefix on a fault. Other files discard
+                       the faulting chunk or pipe piece. With
+                       no progress the usual error is EFAULT.
+                       Here /dev/null and /dev/zero copy in
                        first, so a bad source is EFAULT where Linux,
                        which never reads it, answers the count
     open           2   see openat
@@ -1336,14 +1335,14 @@ bodies):
                        OPENDIR, a read READ, a getdents64 READDIR
                        (the daemon's records passed through, "."
                        and ".." only if it gives them). Ordinary
-                       reads and writes use SYS_WRITE_MAX (256)
-                       byte chunks. READ respects max_read (4096
-                       through 32768, zero or absent means 32768).
-                       Page faults ask for 4096 bytes. WRITE fits
-                       the 2048-byte argument with its 40-byte
-                       header. A smaller nonzero INIT max_write
-                       splits a chunk further. O_APPEND gets EOF
-                       by GETATTR per chunk, including for pwrite64.
+                       reads use 256-byte chunks within max_read
+                       (4096 through 32768, default 32768).
+                       Page faults ask for 4096 bytes. Each write,
+                       pwrite64 or writev element sends up to
+                       32768 bytes per WRITE, further limited by
+                       INIT's max_write (zero means 4096). A short
+                       reply stops the call. O_APPEND uses GETATTR
+                       per batch, including for pwrite64.
                        Concurrent appends can race across opens.
                        Last put sends FLUSH before RELEASE for a
                        regular file (FLUSH errors ignored, ENOSYS
@@ -2082,7 +2081,9 @@ first request is INIT, and the rest are the mount's operations
 queue, proved and exercised by the boot test). Each open starts
 unbound. fstat reports S_IFCHR. read and readv take a whole request (a
 40-byte fuse_in_header and its argument): EINVAL when the call's
-buffers together are under 8192 bytes (FUSE_MIN_READ_BUFFER), EAGAIN
+buffers together are under 8192 bytes or under the daemon's
+advertised max_write plus 80 bytes for both headers. This check
+precedes dequeue, so a larger buffer can retry the read. EAGAIN
 on an O_NONBLOCK file with none queued, else a sleep (EINTR or a
 restart for a signal), ENODEV once the connection is aborted. write
 and writev give one whole reply (a 16-byte fuse_out_header and its
@@ -2094,9 +2095,9 @@ sender, expecting no reply, or after the abort). A reply is at most
 FUSE_REPLY_MAX, 32784 bytes including the header. Both write and
 writev gather up to this limit. A larger record fails with EINVAL
 and leaves the request awaiting a reply. Within the limit, a body
-larger than requested ends the request with EIO. A request is at
-most FUSE_REQUEST_MAX, 2088 bytes, so the minimum daemon read
-buffer of 8192 bytes still holds every request.
+larger than requested ends the request with EIO. A WRITE request
+can carry 32768 bytes after its two 40-byte headers. Other requests
+fit in 2088 bytes.
 poll: POLLOUT, and POLLIN with a request queued; POLLERR alone
 before the mount and after the abort. lseek ESPIPE. Alongside
 FIONBIO, ioctl(new, FUSE_DEV_IOC_CLONE, &old) binds a fresh open

@@ -600,9 +600,9 @@ chosen it is recorded here, with how it was obtained.
   COPY_STEPS     8 (hal/uaccess.lean): a raw copy of n bytes ends
                  within n + COPY_STEPS instructions and iterations,
                  a landed fault included
-  SYS_WRITE_MAX  256 (syscall/syscall.h): the most bytes one write
-                 takes, the bound the dispatcher's proof carries to
-                 the copy primitive (syscall/dispatch.lean)
+  SYS_WRITE_MAX  256 (syscall/syscall.h), the chunk buffer limit.
+                 Staged writes copy up to PIPE_BUF per piece.
+                 files/rw.lean proves both bounds.
   EXEC_STR_MAX   256 bytes per path. EXEC_ARG_STR_MAX is 4096
                  bytes per argument or environment string.
                  EXEC_ARGV_MAX is 512 pointers per vector,
@@ -2649,19 +2649,32 @@ establishes is taken as an axiom by everything that runs after it.
     boot selftest. The model takes any answer. fuse_pause() sleeps
     a tick.
     fuse_slot_fill, fuse_slot_out, fuse_slot_in and fuse_slot_result
-    read and write slot i's fields and the caller's own memory only
-    (the request and its buffers; the calling thread's stage), and
-    are called by the emitted code only in a phase that gives the
-    caller the slot (`own_excl`); fuse_slot_out copies at most
-    FUSE_REQUEST_MAX bytes, fuse_slot_in at most the sender's cap
+    access slot i only in a phase giving the caller ownership
+    (`own_excl`). fuse_slot_out copies at most FUSE_INLINE_MAX
+    bytes. For WRITE, fuse_request checks the frame slice against
+    the message length, at most FUSE_IO_MAX. Only waiting senders
+    can lend frames. During READ, fuse_slot_out takes one frame_share
+    per overlapping page, at most eight. The sender never modifies
+    them again. The page pointers live in the reading thread's
+    permanent exec buffer, in the pack. fuse_dev_read takes at
+    most one request per call and drains it in bounded chunks.
+    If the fd changes between vectors, fuse_stage distinguishes
+    this stage from netdev's. files/calls.c's file_transfer stops
+    a switch to a socket and fuse_dev_read checks sock_serial
+    for the reverse switch, so neither reuses the other's pack.
+    Before another syscall can use the pack, hal/user.c calls
+    fuse_read_done for a nonzero fuse_npages. It drops every pin
+    with frame_drop, even on a copy fault or an EINVAL after
+    fuse_take, when the stage serial has yet to be set.
+    fuse_slot_in copies at most the sender's cap
     (<= FUSE_IO_MAX) from the reply's struct record_msg (its `buf`,
     passed through the emitted fuse_reply; the write's one part or
     a gathered writev's frames, at most FUSE_REPLY_MAX bytes), each
     checked where the request is made (fuse_request) or in
     fuse_slot_in. A sender's buffers are its own until fuse_send
     returns, and fuse_send returns only with the slot's word freed
-    or never its request's, so no reader or writer copies after
-    that; a request with no reply has its argument in the slot. A
+    or never its request's. Only pinned pages can be read later.
+    A request with no reply has its argument in the slot. A
     connection starts with one reference at mount. Clone checks
     the low 32 request bits and copies one uint32_t into scratch
     after checking the user range. fd_file pins the source for
@@ -2677,7 +2690,11 @@ establishes is taken as an axiom by everything that runs after it.
     read's third argument; readv's iovecs, copied again from user
     memory by vfs_copy_in_chunk into the thread's chunk buffer,
     which the file layer fills only afterwards) and refuses less
-    than FUSE_MIN_READ_BUFFER, then takes a request into the
+    than FUSE_MIN_READ_BUFFER or 80 plus the advertised max_write.
+    fuse_slot_in publishes this value with release ordering after
+    fuse_reply_init accepts the reply, before the daemon returns.
+    A reader already asleep across INIT checks the actual length
+    too and answers an oversized request with EIO. Others take the
     thread's stage (the exec buffer's pack, under
     thread.stage_serial, as the frame descriptor's); later chunks
     copy out of it. The write checks the reply's header as Linux's
@@ -2743,10 +2760,12 @@ establishes is taken as an axiom by everything that runs after it.
     holders before exchanging the mount's expiry mark for 1.
   files/fuse_vnops.c and files/fuse_fs.h, the operations of the
     filesystem "fuse" (PLAN.md, u1e; files/INVARIANTS.md, vnode_ops,
-    file_ops). Each operation builds its argument on its stack or,
-    for WRITE, in one allocation of at most FUSE_ARG_MAX bytes freed
-    before return, as Linux 6.12's fuse.h lays it out (static
-    asserts where a
+    file_ops). Each operation builds the inline argument on its
+    stack. WRITE appends at most SYS_WRITE_MAX bytes there or
+    lends an immutable slice from a record_msg. fuse_mount.c sets
+    a positive batch limit from INIT (zero means one page, upper
+    bound FUSE_IO_MAX). Each operation follows Linux 6.12's fuse.h
+    (static asserts where a
     structure has padding), calls fuse_request holding no lock, and
     hands the reply's buffer and the count fuse_request gave, and
     nothing else, to fuse_reply.c's reader of that shape; a READ's
@@ -3368,25 +3387,24 @@ establishes is taken as an axiom by everything that runs after it.
     build. Trusted C, a check: one read of the flag (intr_enabled)
     before the function's own text, which is as it was. Nothing
     proved relies on it.
-  files/vfs.c's file_is_pipe and file_write_stage, the trusted parts
-    of a pipe write's stage (files/rw.lean's staged write, emitted as
-    files/rw.c; PLAN.md, the pipe's row, g7a). file_is_pipe(f) is
-    nonzero exactly for a pipe's end, FILE_STREAM and no vnode, a
-    pair only pipe_create makes (file_for_vnode's file gains its
-    vnode in file_open_vnode before any descriptor names it), and
-    for a FIFO or record file, whose write takes the same
+  files/vfs.c's file_stages_write and file_write_stage support the
+    emitted write loop (files/rw.lean). Pipes, named FIFOs, record
+    files and batched files such as FUSE regular files use the
     stage. The model draws zero or nonzero. file_write_stage(f, fr, k,
     n, &err) is file_write_chunk with the frame's bytes (frame_virt(fr),
     FRAME_SIZE, the caller's from its frame_alloc to its frame_free)
     for the chunk buffer and PIPE_BUF for SYS_WRITE_MAX: k above
     PIPE_BUF or no frame is a panic, and the implementation's count is
     checked against k (a panic above it), which is what lets rw.lean
-    draw `got` below k + 1. Neither takes a lock; the pipe's write
-    takes only the pipe's. rw.c calls frame_alloc(FRAME_OWNER_STAGE)
-    and frame_free, the emitted allocator's
-    (memory_management/page_alloc/frame.lean), with no lock held and
-    before any lock of the files layer (concurrency/LOCKORDER: frame
-    is a leaf), and frame_alloc answers FRAME_NONE rather than wait.
+    draw `got` below k + 1. The frame allocator takes a leaf lock
+    and returns FRAME_NONE on exhaustion. rw.c frees the copy frame.
+    In files/netdev_glue.c, record_begin checks that a batch holds
+    a positive whole number of pages within RECORD_MSG_MAX.
+    record_append allocates one page per aligned piece, copying only
+    its valid prefix. At the limit or on exit batch_flush hands off
+    the filled bytes, checks the returned count and drops each page.
+    A short reply stops the loop. record_end reports committed bytes
+    across batches or the first error if none were committed.
   files/vfs.c's file_read_peek and file_read_commit, the trusted
     halves of a read's piece (files/rw.lean's loop; PLAN.md, p3).
     For a file with a peek of its own (a pipe's read end, files/
@@ -3422,9 +3440,10 @@ establishes is taken as an axiom by everything that runs after it.
     (files/netdev_glue.c above). file_write_end answers that result or
     passes through the loop's answer for other writes. The model
     draws this final result and the other bracket calls change no local.
-    file_write_fault(f, n) is the file's write_fault (a pipe's
-    pipe_write_fault with cm 1) or EFAULT, and panics on an answer that
-    is not an error; to the model, a choice of `ret`.
+    A batch above SYS_WRITE_MAX also uses the bracket. On a fault
+    file_write_fault may submit the copied prefix from the frame or
+    chunk for a batched file. rw.lean bounds it by k. Other files
+    use write_fault (a pipe) or EFAULT as before.
   files/vfs.c's file_read_keep and file_getdents_keep, the trusted
     answers to a read's copy out that faulted (files/rw.lean's
     `faulted`; PLAN.md, p2). file_read_keep(f, pend, got, left), with

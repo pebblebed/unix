@@ -107,13 +107,17 @@ struct fuse_slot {
     uint64_t cap;
     uint64_t rlen;
     uint64_t err;                       /* the answer's errno, 0 for none */
-    uint8_t keep[FUSE_NOREPLY_MAX];
+    union {
+        uint8_t keep[FUSE_NOREPLY_MAX];
+        struct fuse_payload payload;    /* only a waiting sender can lend frames */
+    };
 };
 
 #define FUSE_SLOT_BLK 16
 _Static_assert(sizeof(struct fuse_slot) == 128 && FUSE_REQ_MAX % FUSE_SLOT_BLK == 0, "a block is 2048 bytes");
 
 struct fuse_conn {
+    uint64_t max_write;                 /* daemon read requirement after INIT */
     uint64_t devices;                   /* bound /dev/fuse open files, counted separately from refs */
     uint64_t test_page;                 /* one-page record limit during the boot ioctl only */
     uint64_t mounted;                   /* 0, then 1 for good */
@@ -180,8 +184,8 @@ uint64_t fuse_fatal(void);
 void fuse_pause(void);
 
 /* Slot i's fields (fuse_glue.c); the phases above. fuse_slot_out
- * copies the request, header and argument, to the calling thread's
- * stage. fuse_slot_in takes a whole reply, buf[0..len), its header
+ * copies the header and inline argument and pins any WRITE pages
+ * for the caller. fuse_slot_in takes a reply, buf[0..len), its header
  * checked by the caller: the request's answer recorded, the reply's
  * bytes copied to the sender's buffer; its return is the write's
  * (len, or ERR(EINVAL) for a body with an error or longer than the

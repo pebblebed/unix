@@ -20,8 +20,8 @@
  * datagram's (Linux's TAP answers so; gVisor's endpoint reads into
  * 65408 bytes of iovecs and never meets it). A write hands the file
  * its piece whole: up to PIPE_BUF through the stage (FILE_RECORD,
- * files/vfs.c's file_is_pipe), at most SYS_WRITE_MAX as one chunk; so
- * write(2) sends one frame. writev sends one frame of all its
+ * files/vfs.c's file_stages_write), at most SYS_WRITE_MAX as one
+ * chunk. write(2) sends one frame. writev sends one frame of all its
  * iovecs: the dispatcher asks sys_fd_record whether the descriptor
  * names a record file open for writing, gathers the iovecs through
  * the file layer's chunk copy into the thread's stage by record_put,
@@ -96,6 +96,9 @@ static uint64_t read_op(struct file *f, void *buf, uint64_t n)
         st->len = r < NET_FRAME_MAX ? r : NET_FRAME_MAX;
         st->off = 0;
         t->stage_serial = t->sys_serial;
+        t->fuse_stage = false;
+    } else if (t->fuse_stage) {
+        return 0;                     /* fd replaced between readv elements */
     }
     uint64_t m = st->len - st->off;
     if (m > n)
@@ -222,6 +225,7 @@ uint64_t netdev_ioctl_len(uint64_t req)
  * frame allocator's, before and after every user copy, and the file's
  * own in its write, after every copy. */
 struct record_stage {
+    uint64_t committed;                 /* batched file: actual count, or first error */
     uint64_t used;                      /* plain write: bytes gathered, or the allocation error */
     uint64_t room;                      /* the call's limit: the bytes the stage holds */
     uint64_t toolong;                   /* the device's answer to a message over it */
@@ -302,32 +306,75 @@ static uint64_t stage_write(struct file *f, struct record_stage *st, uint64_t n)
     return f->ops->write_msg(f, &m);
 }
 
-/* The plain write loop hands over aligned PIPE_BUF pieces. Commit only
- * after all user copies succeeded, even if the loop reports a prefix
- * on a later fault. Single pieces go directly to the file. */
+/* The plain write loop hands over aligned PIPE_BUF pieces.
+ * Records commit only after all copies succeed. Batched writes
+ * keep the copied prefix and can span multiple messages. */
 void record_begin(struct file *f, uint64_t n)
 {
     struct record_stage *st = rstage();
     st->nfr = 0;
+    if (f->ops->batch_write) {
+        st->room = f->ops->msg_max;
+        if (!st->room || st->room > RECORD_MSG_MAX || st->room % RECORD_PART)
+            panic("record_begin: bad batch size");
+        st->committed = st->used = 0;
+        return;
+    }
     st->room = n;
     st->used = n > f->ops->msg_max ? f->ops->msg_toolong : stage_frames(st, n);
 }
 
-uint64_t record_append(const void *buf, uint64_t k)
+/* A regular file commits each batch independently. A daemon can
+ * still be draining the frames after replying, so never reuse them. */
+static bool batch_flush(struct file *f, struct record_stage *st)
+{
+    uint64_t n = st->used;
+    uint64_t r = stage_write(f, st, n);
+    while (st->nfr)
+        frame_drop(st->fr[--st->nfr]);
+    st->used = 0;
+    if (IS_ERR(r)) {
+        if (!st->committed)
+            st->committed = r;
+    } else {
+        if (r > n)
+            panic("batch_flush: oversized write");
+        st->committed += r;
+    }
+    return r == n;
+}
+
+uint64_t record_append(struct file *f, const void *buf, uint64_t k)
 {
     struct record_stage *st = rstage();
     if (IS_ERR(st->used))
         return st->used;
     if (st->used % RECORD_PART || k > RECORD_PART || k > st->room - st->used)
         panic("record_append: bad piece");
+    if (f->ops->batch_write) {
+        struct frame *fr = frame_alloc(FRAME_OWNER_STAGE);
+        if (fr == FRAME_NONE) {
+            if (!st->used && !st->committed)
+                st->committed = ERR(ENOMEM);
+            return ERR(ENOMEM);
+        }
+        st->fr[st->nfr++] = fr;
+    }
     memcpy(frame_virt(st->fr[st->used / RECORD_PART]), buf, k);
     st->used += k;
+    if (f->ops->batch_write && st->used == st->room && !batch_flush(f, st))
+        return 0;                     /* stop rw.c, record_end has the exact result */
     return k;
 }
 
 uint64_t record_end(struct file *f, uint64_t n, uint64_t ret)
 {
     struct record_stage *st = rstage();
+    if (f->ops->batch_write) {
+        if (st->used)
+            (void)batch_flush(f, st);
+        return st->committed || !IS_ERR(ret) ? st->committed : ret;
+    }
     if (IS_ERR(st->used))
         ret = st->used;
     else if (!IS_ERR(ret))

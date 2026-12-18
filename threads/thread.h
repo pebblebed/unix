@@ -217,6 +217,8 @@ struct thread {
     struct copy_attempt *copy_attempt; /* scoped by files/calls.c */
     struct space *moved_space;        /* private requeue header pin */
     uint32_t futex_bitset;            /* fixed while on a sleep queue */
+    uint8_t fuse_npages;              /* WRITE pins in the exec buffer until syscall return */
+    bool fuse_stage;                  /* current stage_serial names a FUSE request */
     uint64_t io_progress;             /* earlier vectors of this syscall */
 };
 

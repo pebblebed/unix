@@ -162,13 +162,13 @@ def landmarks(prog):
     lm["loop"] = find(lambda x: x[0] == "br" and x[1][0] == "and", lm["take"])
     lm["stagecut"] = find(lambda x: x[0] == "br" and x[1] == ("lt", ("sym", "PIPE_BUF", 4096), ("var", "k")),
                           lm["loop"])
-    lm["stagecopy"] = find(lambda x: x == ("choose", "left", ("lit", 2)), lm["stagecut"])
+    lm["stagecopy"] = find(lambda x: x == ("choose", "left", ("add", ("var", "k"), ("lit", 1))), lm["stagecut"])
     lm["chunkcut"] = find(lambda x: x[0] == "br" and x[1] == ("lt", ("sym", "SYS_WRITE_MAX", 256), ("var", "k")),
                           lm["stagecopy"])
-    lm["chunkcopy"] = find(lambda x: x == ("choose", "left", ("lit", 2)), lm["chunkcut"])
+    lm["chunkcopy"] = find(lambda x: x == ("choose", "left", ("add", ("var", "k"), ("lit", 1))), lm["chunkcut"])
     lm["chunkstart"] = lm["chunkcut"] - 1
     # the stage's fault exit and error exit: the jumps out of the stage
-    # step after `ret = file_write_fault(f, n - i)` and after `ret = err`
+    # step after `ret = file_write_fault(...)` and after `ret = err`
     lm["stagefaultjmp"] = lm["stagecopy"] + 4
     lm["stageerrjmp"] = lm["stagecopy"] + 10
     assert prog[lm["stagefaultjmp"]][0] == "jmp" and prog[lm["stageerrjmp"]][0] == "jmp", lm
@@ -221,7 +221,7 @@ def draw(rng, x, bound, l, pipe):
     if x == "fr":
         return 0 if rng.random() < 0.15 else 1
     if x == "left":
-        return 1 if rng.random() < 0.06 else 0
+        return rng.randrange(1, bound) if rng.random() < 0.06 else 0
     if x == "err":
         return 1 if rng.random() < 0.06 else 0
     if x == "ret":

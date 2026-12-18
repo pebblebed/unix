@@ -28,12 +28,10 @@
 #define FUSE_LINK       13
 #define FUSE_OPEN       14
 #define FUSE_READ       15
-#define FUSE_WRITE      16
 #define FUSE_STATFS     17
 #define FUSE_RELEASE    18
 #define FUSE_FSYNC      20
 #define FUSE_FLUSH      25
-#define FUSE_INIT       26
 #define FUSE_OPENDIR    27
 #define FUSE_READDIR    28
 #define FUSE_RELEASEDIR 29

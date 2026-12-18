@@ -7,7 +7,7 @@
  * (file_read_peek, file_read_commit; PLAN.md, p3); a read whose copy
  * out faults asks the file what of the open piece it keeps
  * (file_read_keep) and ends there. The primitives are
- * files/rw_prims.h (files/vfs.c) and, for a pipe write's stage,
+ * files/rw_prims.h (files/vfs.c) and, for staged writes,
  * files/vfs.h and the frame allocator; the dispatcher calls these
  * three with a checked range (syscall/dispatch.lean).
  */
@@ -154,7 +154,7 @@ uint64_t vfs_write_user(struct file *f, uint64_t p, uint64_t n)
     fr = FRAME_NONE;
     st = 0;
     if (SYS_WRITE_MAX < n) {
-        st = file_is_pipe(f);
+        st = file_stages_write(f);
     }
     if (st != 0) {
         fr = frame_alloc(FRAME_OWNER_STAGE);
@@ -172,7 +172,7 @@ uint64_t vfs_write_user(struct file *f, uint64_t p, uint64_t n)
             left = vfs_copy_in_stage(fr, p + i, k);
             if (left != 0) {
                 more = 0;
-                ret = file_write_fault(f, n - i, i);
+                ret = file_write_fault(f, n - i, i, fr, k - left);
             } else {
                 got = file_write_stage(f, fr, k, n, &err);
                 if (err != 0) {
@@ -193,7 +193,7 @@ uint64_t vfs_write_user(struct file *f, uint64_t p, uint64_t n)
             left = vfs_copy_in_chunk(p + i, k);
             if (left != 0) {
                 more = 0;
-                ret = file_write_fault(f, n - i, i);
+                ret = file_write_fault(f, n - i, i, fr, k - left);
             } else {
                 got = file_write_chunk(f, k, &err);
                 if (err != 0) {
