@@ -85,9 +85,10 @@ second head mends that and passed the gate, but is held: under a
 128 MB probe fuse2fs died in musl's allocator in 2 of 5 runs, none
 of 5 on main, the address that of `[PEB-1265]`; the cause is not
 known. clone3, fadvise64, sync_file_range and copy_file_range
-landed at `7fd1f9eb` (`[PEB-1266]`, second part); prctl and rseq
-remain. Gate at `7fd1f9eb`: 299 boot checks, 72 of 72 differential
-programs.
+landed at `7fd1f9eb` (`[PEB-1266]`, second part), and prctl at
+`deaff8d4` (third part): task names, bounding set probes,
+no_new_privs and dumpability. Only rseq remains. Gate at
+`deaff8d4`: 299 boot checks, 73 of 73 differential programs.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
@@ -1400,7 +1401,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `7fd1f9eb`; no
+under QEMU TCG, 4 CPUs, its gate clean at `deaff8d4`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
