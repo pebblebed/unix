@@ -187,6 +187,8 @@ bodies):
                        first, so a bad source is EFAULT where Linux,
                        which never reads it, answers the count
     open           2   see openat
+    creat         85   open(path, O_CREAT | O_WRONLY | O_TRUNC, mode)
+                       with the same umask and symlink handling.
     close          3
     stat           4   struct stat as Linux fills it (files/vfs.h,
                        struct kstat): the mount's st_dev, the
@@ -318,7 +320,7 @@ bodies):
                        is absent for open, openat and F_SETFL.
                        On a tmpfs (/tmp) as Linux: O_CREAT makes a
                        missing regular file (the mode's permission
-                       bits kept, no umask yet: w2c), with O_EXCL
+                       bits masked by umask), with O_EXCL
                        EEXIST where the name is there; O_TRUNC
                        empties a regular file whatever the access
                        mode (O_PATH drops both); O_CREAT with
