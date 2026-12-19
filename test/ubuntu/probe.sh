@@ -20,6 +20,13 @@ if [[ ! -f /old/hosts ]]; then
 fi
 probe apt-get update
 probe apt-get -o APT::Sandbox::User=root update
-probe apt-get -o APT::Sandbox::User=root install -y --no-install-recommends jq python3
+# tzdata can prompt on the serial console during an unattended run.
+export DEBIAN_FRONTEND=noninteractive
+probe apt-get -o APT::Sandbox::User=root install -y \
+    --no-install-recommends jq python3
 probe python3 -c 'import ssl, urllib.request, pty, os; print("PY OK")'
 probe jq -n '1+2'
+probe jq --version
+echo '{"a":1}' | probe jq .a
+probe dpkg-query -W -f='${Package} ${Status}\n' \
+    jq python3-minimal python3
