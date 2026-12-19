@@ -112,7 +112,10 @@ Writable shared mappings on FUSE files landed at `103a2f0f`
 `munmap`, exit and `umount2` write dirty pages back, and a
 `fusewb` thread finishes what exit leaves; `sync` and `syncfs`
 are still missing (`[PEB-1272]`). Gate at `103a2f0f`: 309 boot
-checks, 74 of 74 differential programs.
+checks, 74 of 74 differential programs. An Ubuntu 24.04 base
+harness (test/ubuntu, `[PEB-1273]`, `faf07a51`, no kernel
+change) boots twice on ext4; doc/ubuntu-bringup.md has what
+live APT still lacks.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
