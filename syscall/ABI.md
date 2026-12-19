@@ -2190,6 +2190,19 @@ directories inside it, hard and symbolic links, rename and private
 file mappings). Init starts with
 argv {its path} and the environment the reference kernel gives its
 init, HOME=/ and TERM=linux; init's descriptors
+Unix98 PTYs. Open /dev/ptmx (5:2) for a locked master. TIOCGPTN,
+TIOCSPTLCK and TIOCGPTLCK each transfer four bytes. Mount devpts
+(0x1cd1) at /dev/pts to expose ptmx and active slaves (136:N).
+The default slave mode is 0600, or mount with mode=620 for 0620.
+Mounts share 64 slots. Independent instances, ownership options
+and TIOCGPTPEER are unsupported. The input queue holds 4096 bytes
+and the output queue 16384. Both ends share the window size and
+changes send SIGWINCH to the foreground group. A last slave close
+gives the master POLLHUP and EIO after output drains. Master close
+removes the name and gives the slave POLLIN, POLLOUT, POLLERR and
+POLLHUP. A blocked read returns EIO, subsequent reads return EOF
+and writes fail with EIO.
+
 0, 1 and 2 are /dev/console, the console's terminal
 (devices/tty/tty.c: the serial port's input through the line
 discipline with the reference kernel's default termios, ICANON,
@@ -2368,9 +2381,9 @@ SIGCHLD and a WCONTINUED report; with SA_NOCLDSTOP in the parent's
 SIGCHLD action neither a stop nor a continue sends it (an exit still
 does), the wait4 reports unchanged. Job control: a process is in a
 process group and a session (setsid, setpgid), copied by fork and
-kept by exec; the console is the controlling terminal of the session
-whose leader opened /dev/console without O_NOCTTY first, or asked
-for it with TIOCSCTTY; its interrupt, quit and suspend characters
+kept by exec. A session leader can acquire a PTY slave by opening
+it without O_NOCTTY or use TIOCSCTTY for a slave or the console.
+/dev/tty follows this choice. Interrupt, quit and suspend characters
 send SIGINT, SIGQUIT and SIGTSTP to the foreground group; a read of
 it from another group of its session stops that group with SIGTTIN
 (EIO when the signal is blocked or ignored), as do a write with

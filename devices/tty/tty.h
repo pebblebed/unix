@@ -30,6 +30,9 @@ struct kwinsize {
 #define TTY_LINES  256                  /* completed lines queued at most */
 
 struct tty {
+    void (*write_out)(struct tty *, const void *, uint64_t);
+    bool hungup;
+    uint32_t dev;                     /* controlling device for procfs */
     struct adaptive lock;               /* class tty: the queue, the lines, the settings */
     void (*putc)(char c);               /* output, one character */
     uint8_t in[TTY_INPUT];              /* the input ring: completed lines, then the line being edited */
@@ -118,3 +121,7 @@ uint64_t tty_ioctl_len(uint64_t req);
 #define FIONREAD   0x541B
 #define TIOCNOTTY  0x5422
 #define TIOCGSID   0x5429
+void tty_init_one(struct tty *t);
+#define TIOCGPTN   0x80045430
+#define TIOCSPTLCK 0x40045431
+#define TIOCGPTLCK 0x80045439

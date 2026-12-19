@@ -150,6 +150,10 @@ static uint64_t pathname(struct vnode *v, char *path)
             name = num;
         } else
             name = names[n->kind];
+    } else if (!strncmp(v->mnt->fs->name, "devpts", 7)) {
+        dir = v->mnt->root;
+        digits(num, vnode_minor(v), 10, 0);
+        name = vnode_major(v) == 5 ? "ptmx" : num;
     } else if (!strncmp(v->mnt->fs->name, "initramfs", 10)) {
         struct inode *i = (struct inode *)v;
         dir = &i->parent->v;
@@ -537,7 +541,7 @@ static uint64_t process_info(struct snapshot *s, uint64_t pid, enum kind kind)
     uint64_t threads = p->nthreads;
     const char *state = process_state(p);
     uint64_t pgid = p->pgid, sid = p->sid;
-    bool tty = p->ctty != NULL;
+    uint32_t tty = p->ctty ? p->ctty->dev : 0;
     uint64_t fg = tty ? p->ctty->pgrp : 0;
     char name[sizeof p->comm];
     memcpy(name, p->comm, sizeof name);
@@ -562,7 +566,7 @@ static uint64_t process_info(struct snapshot *s, uint64_t pid, enum kind kind)
         /* Index by Linux field number. Untracked counters are zero. */
         uint64_t fields[53] = {
             [4] = parent, [5] = pgid, [6] = sid,
-            [7] = tty ? (5 << 8) | 1 : 0, [8] = fg,
+            [7] = tty, [8] = fg,
             [18] = 20, [20] = threads, [23] = bytes, [24] = rss,
             [25] = UINT64_MAX, [38] = SIGCHLD,
         };

@@ -25,6 +25,7 @@ bb() {
     /old/lib/ld-musl-x86_64.so.1 /old/bin/busybox "$@"
 }
 bb mount -t proc proc /proc
+bb mount -t devpts -o mode=620 devpts /dev/pts
 rc=0
 case "$1" in
     net|shell)
@@ -51,6 +52,7 @@ case "$1" in
         ;;
     *) /bin/bash /old/smoke.sh "$1" || rc=$? ;;
 esac
+bb umount /dev/pts
 bb umount /proc
 echo "Returning to initramfs"
 bb pivot_root /old /old/mnt

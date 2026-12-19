@@ -3429,9 +3429,17 @@ Implementations:
     Both reject device ioctls with EINVAL. Only /dev/random has a
     poll method, always POLLIN after boot seeding. /dev/urandom
     gets the default POLLIN | POLLOUT and epoll_ctl gives EPERM.
-  console (consdev.c, major 5, minors 0 and 1; its open likewise
-    reads the minor through the file's vnode word and the caller's
-    controlling terminal, and touches no count): the console's
+  devpts (devpts.c) builds a root and ephemeral character vnodes.
+    Each child pins the root until release. Lookup and readdir
+    sample the published generation atomically, including under
+    the directory position lock. Slave open checks the generation
+    under proc_lock so stale vnodes cannot reopen recycled slots.
+    Major 136 selects the slave. Major 5 minor 2 opens a locked
+    master. Minor 0 takes a reference to the controlling terminal
+    under proc_lock. Each successful PTY open binds one endpoint
+    until the last file put, including descriptor install failure.
+  console (consdev.c, major 5 minor 1 or minor 0 for a process
+    controlled by the console): the console's
     terminal (devices/tty/tty.c): read through the line discipline,
     blocking interruptibly on the sleep queue (the fourth client,
     the pipe's shape); write to the console multiplexer; ioctl on

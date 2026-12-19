@@ -27,9 +27,20 @@ and whose tail is the line being edited, a queue of completed lines'
 lengths (a length of 0 marks an end of file), a window size, and
 two words of proc's, under proc_lock: the foreground process group
 and the session it is the controlling terminal of (proc/
-INVARIANTS.md, "Groups and sessions"). One exists, the console's,
-made at boot with the defaults the reference kernel gives a serial
-console.
+INVARIANTS.md, "Groups and sessions"). The boot console and up to
+64 Unix98 slave terminals share this discipline.
+
+PTYs (tty/pty.c, trusted). Each master write checks space and
+calls tty_ldisc_input under the tty lock, then sends any signal
+after release. Echo and slave writes use the same output routine
+under that lock. The 16384-byte ring reserves room for CR before
+LF with OPOST and ONLCR. Slave writes wait for room or return a
+short count or EAGAIN. Echo cannot sleep and may be dropped at
+capacity. The console continues to use console_write. Slave reads
+use tty_read. A hangup interrupts the wait primitive and the
+wrapper reports EIO to a blocked read and EOF to a fresh read.
+The master drains output before EIO on last slave close. The
+first slave open ends the initial state without POLLHUP.
 
 Canonical mode (ICANON): input is readable a completed line at a
 time; the erase and kill characters edit the line being written, the

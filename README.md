@@ -1529,6 +1529,7 @@ Map of the source tree:
                          t_musl.c, t_thread.c, t_file.c, t_statx.c,
                          t_copyrange.c (file ranges and clone3),
                          t_prctl.c (task names and process flags),
+                         t_pty.c (Unix98 pairs and devpts),
                          t_tty.c, t_job.c, t_poll.c, t_fault.c,
                          t_cow.c, t_exec.c, t_sigret.c, t_itimer.c
                          and t_region.c (hosted C against musl;
@@ -2514,6 +2515,7 @@ Map of the source tree:
                          flock(2) and fcntl's record locks, a
                          vnode's ranges and sleepers under the
                          mount lock; trusted
+      devpts.c           live PTY slave directory (devpts.h)
       procfs.c           the filesystem type "proc", read-only, on
                          /proc at boot (procfs.h: its magic): self,
                          a process's cmdline, exe, fd, maps, stat
@@ -2693,6 +2695,8 @@ Map of the source tree:
                          simulator)
          ldisc.c         generated; ldisc.h, ldisc_prims.h (the
                          output primitive, trusted)
+         pty.c           Unix98 pairs, master and slave file
+                         operations and slot lifetime (pty.h)
          tty.c           trusted: the wake and the wait as
                          primitives, VTIME's clock, the output, the
                          ioctls' copies
