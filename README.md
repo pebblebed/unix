@@ -53,7 +53,8 @@ Map of the source tree:
    lean-toolchain
    model/                the shared C subset: Lang.lean (syntax,
                          flat form), Print.lean (the printer; only
-                         the *_gen.lean files import it), Sem.lean (n-CPU SC
+                         the *_gen.lean files import it),
+                         Sem.lean (n-CPU SC
                          interleaving semantics, invariant method),
                          TSO.lean (x86 store-buffer semantics; the
                          store-buffering litmus), TSORun.lean (a TSO
@@ -1456,6 +1457,7 @@ Map of the source tree:
                          exec_stack.c; exec_stack_sim.py fuzzes it
       exec_stack.c       generated; exec_stack_prims.h (the copies
                          into the stack's frames: trusted)
+      sigkill_thm.lean   conditional fatal wait and group exit bounds
       sigmask.lean       every write of a thread's signal mask: no
                          value written has SIGKILL's bit or SIGSTOP's,
                          whatever is asked; sigmask_gen.lean prints
@@ -1759,7 +1761,8 @@ Map of the source tree:
                          to the program with the lock's real bodies,
                          the footprint every word under the lock but
                          an unborn thread's frame's owner
-         frame.c         generated; frame.h, frame_prims.h, frame_table.c
+         frame.c         generated; frame.h, frame_prims.h,
+                         frame_table.c
          share.lean      a frame's share count, for the mappings
                          copy-on-write makes of one frame: two words
                          that only grow, moved by atomic adds; the
@@ -1960,8 +1963,9 @@ Map of the source tree:
                          translations; checks the five statements
                          owed as theorems (PLAN.md, item 9) and that
                          five mutations of the protocol break them
-      space_prot.lean    the HAL's permission encoding against tlb.lean's
-                         Perm (space_word's prot is a Perm; the test
+      space_prot.lean    the HAL's permission encoding against
+                         tlb.lean's Perm
+                         (space_word's prot is a Perm; the test
                          space_protect makes is "takes a right away";
                          copy-on-write is read-only to the walker)
       space_sim.lean     the second half of space.lean's proof: the
@@ -2804,15 +2808,15 @@ the kernel.
 Building
 --------
 
-Needs: Homebrew's llvm (clang, llvm-objcopy), lld and qemu, plus GNU make
-and elan for Lean (the version in lean-toolchain). Then:
+Needs: Homebrew's llvm (clang, llvm-objcopy), lld and qemu, plus
+GNU make and elan for Lean (the version in lean-toolchain). Then:
 
     make            # proves the Lean, emits the C, links
                     # build/kernel.bin, writes build/initramfs.cpio
     make test       # boots under QEMU headless and checks the banner
     make run        # boots and ticks on the terminal (Ctrl-A X quits)
     make run-gui    # the same with the text-mode display shown
-    make run APPEND=selftest=div0   # kernel command line, e.g. a self-test
+    make run APPEND=selftest=div0   # kernel command line
 
 x86_64 only for now, under QEMU's TCG with four CPUs; nothing has run on
 hardware. SMP=1 make run boots one. The boot test's machine has a
@@ -2912,7 +2916,8 @@ the reason).
 
 Known gaps, in progress as of 2026-11-16 in other sessions: the walk's
 arrival theorem restated for links (F4e: walk_arrives and walk_names are
-of the walk before links); epoll's no lost wakeup (e1); the virtqueue's x86-TSO theorem joined to
+of the walk before links); epoll's no lost wakeup (e1);
+the virtqueue's x86-TSO theorem joined to
 the device's contract (q1); the callout pass's termination (t1). Not
 started: the eviction inside the proved boundary (v7c). PLAN.md has
 each.

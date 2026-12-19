@@ -109,11 +109,11 @@ sigtake.c: $(TGEN)
 sigtake.o: sigtake.c sigtake_prims.h proc.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(FGEN): sigfatal.lean sigfatal_gen.lean $(ROOT)/model/Lang.lean \
+$(FGEN): sigkill_thm.lean sigfatal.lean sigfatal_gen.lean $(ROOT)/model/Lang.lean \
          $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Tactics.lean \
          $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
-	cd $(ROOT) && $(LAKE) build sigfatal_gen
+	cd $(ROOT) && $(LAKE) build sigfatal_gen proc.sigkill_thm
 
 sigfatal.c: $(FGEN)
 	$(FGEN) > $@.tmp && mv $@.tmp $@
