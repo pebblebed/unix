@@ -2520,6 +2520,9 @@ establishes is taken as an axiom by everything that runs after it.
     files/sock.c (files/sock.lean: alloc, free, notify, abort,
     wait) and whose requests travel on a connection of the emitted
     files/fuse.c, unchanged (PLAN.md, n2b; doc/netsock.md). The
+    UDP IP_RECVERR flag is socket-local. A set normalizes four
+    copied bytes to a boolean. Relaxed atomic loads and stores
+    suffice because the flag publishes no other data. The
     1.4 FIONREAD query checks the daemon minor and takes exactly
     four reply bytes. UDP is bounded by NETSOCK_DGRAM_MAX. TCP adds
     an acquire load of unread (at most one stage frame) only if

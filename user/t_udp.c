@@ -323,6 +323,12 @@ static void binds(void)
     close(s);
     close(t);
     s = (int)sk(SOCK_DGRAM, 0);
+    long initial = gso(s, IPPROTO_IP, IP_RECVERR);
+    long on = sso(s, IPPROTO_IP, IP_RECVERR, 1);
+    long enabled = gso(s, IPPROTO_IP, IP_RECVERR);
+    long off = sso(s, IPPROTO_IP, IP_RECVERR, 0);
+    printf("t: IP_RECVERR default %ld, on %s %ld, off %s %ld\n", initial, ans(on), enabled,
+           ans(off), gso(s, IPPROTO_IP, IP_RECVERR));
     long o3 = sso(s, SOL_SOCKET, SO_BROADCAST, 1);
     long b1 = gso(s, SOL_SOCKET, SO_BROADCAST);
     long o4 = sso(s, SOL_SOCKET, SO_BROADCAST, 0);

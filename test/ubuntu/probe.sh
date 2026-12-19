@@ -13,6 +13,11 @@ fi
 if [[ -f /old/apt.conf ]]; then
     export APT_CONFIG=/old/apt.conf
 fi
+if [[ ! -f /old/hosts ]]; then
+    probe getent hosts archive.ubuntu.com
+    probe getent hosts security.ubuntu.com
+    probe getent ahosts archive.ubuntu.com
+fi
 probe apt-get update
 probe apt-get -o APT::Sandbox::User=root update
 probe apt-get -o APT::Sandbox::User=root install -y --no-install-recommends jq python3

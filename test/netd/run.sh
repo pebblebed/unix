@@ -183,6 +183,7 @@ init=/bin/ninit
     echo "chr  dev/net0 600 10 0"
     echo "chr  dev/netsock 600 10 230"
     echo "dir  etc 755"
+    echo "dir  proc 555"
     # This kernel mounts its tmpfs on /tmp at boot and stops without it
     # (PLAN.md, w2b).
     echo "dir  tmp 1777"

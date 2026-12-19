@@ -175,6 +175,13 @@ seconds each, and the answer whole back; netd parses only the id,
 for the SERVFAIL it answers when no server does (with -dev none
 there is none). It caches nothing and serves no name itself.
 
+Ubuntu 24.04 glibc opens a nonblocking UDP socket and sets
+IP_RECVERR before connecting to the forwarder. The kernel stores
+the option but provides no extended error queue. The Ubuntu and
+Debian network boots also set "options single-request" in
+/etc/resolv.conf. This sends A and AAAA queries in sequence on
+the same socket because sendmmsg is unavailable.
+
 
 What it trusts
 --------------
