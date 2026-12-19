@@ -343,8 +343,7 @@ static struct tmpfs_node *node_new(struct tmpfs *tf, uint32_t mode, uint64_t *er
     if (S_ISREG(mode))
         cache_init(&n->v, &n->cache, &n->lock);
     n->dir.nextc = 2;                                /* after "." and "..": a cookie is never 0 */
-    now(n->atime);                                   /* made: the three times now, owner and group
-                                                        root's (every caller is uid 0) */
+    now(n->atime);
     tset(n->mtime, n->atime);
     tset(n->ctime, n->atime);
     tset(n->btime, n->atime);
@@ -558,7 +557,8 @@ static uint64_t tmpfs_make(struct vnode *dir, const char *name, uint64_t len, ui
                                                         the last frames, as it keeps a write's pages */
         return ERR(ENOMEM);
     struct tmpfs_node *d = node_of(dir);
-    uint32_t bits = kind == S_IFLNK ? 0777 : mode & (directory ? 01777 : 07777), gid = 0;
+    uint64_t ids = cred_effective();
+    uint32_t bits = kind == S_IFLNK ? 0777 : mode & (directory ? 01777 : 07777), gid = ids >> 32;
     uint64_t err = 0;
     adaptive_acquire(&d->lock);
     if (dir->mode & 02000) {                         /* a setgid parent supplies the group; a subdirectory
@@ -593,8 +593,11 @@ static uint64_t tmpfs_make(struct vnode *dir, const char *name, uint64_t len, ui
         return ERR(ENOMEM);
     }
     memset(e, 0, sizeof *e);
+    n->uid = (uint32_t)ids;
     n->gid = gid;                                   /* private until the insert publishes the name */
+    adaptive_acquire(&d->tf->mutation);
     struct vnode *was = tmpfs_dir_insert(d->tf, own_of(d), e, own_of(n), directory, 1, name, len, &err);
+    adaptive_release(&d->tf->mutation);
     if (was == NULL && err == 0) {                   /* made: the record is the list's, the node named */
         dir_changed(d);
         *out = hand_out(n);                          /* the maker's reference becomes the caller's */
@@ -685,7 +688,9 @@ static uint64_t tmpfs_link(struct vnode *v, struct vnode *dir, const char *name,
     }
     memset(e, 0, sizeof *e);
     uint64_t err = 0;
+    adaptive_acquire(&d->tf->mutation);
     struct vnode *was = tmpfs_dir_insert(d->tf, own_of(d), e, own_of(n), 0, 0, name, len, &err);
+    adaptive_release(&d->tf->mutation);
     if (was == NULL && err == 0) {                   /* named: the node's ctime, the directory's times */
         adaptive_acquire(&n->lock);
         uint64_t t[2];
@@ -719,6 +724,21 @@ static uint64_t tmpfs_readlink(struct vnode *v, char *buf, uint64_t n)
     return k;
 }
 
+/* Serialize the last check with every name change. A previous
+ * lookup in the VFS may have seen a different node. The mutation
+ * lock also excludes changes of mode and ownership. */
+static uint64_t sticky_check(struct tmpfs_node *d, const char *name, uint64_t len, uint32_t uid)
+{
+    if (!uid || uid == d->uid || !(d->v.mode & 01000))
+        return 0;
+    struct vnode *x = tmpfs_dir_lookup(d->tf, own_of(d), name, len);
+    if (!x)
+        return 0;
+    bool allowed = uid == node_own(x)->uid;
+    vnode_put(x);
+    return allowed ? 0 : ERR(EPERM);
+}
+
 /* The emitted remove checks the kind and emptiness atomically under
  * the name lock; tmpfs_unlinked sets the exact node's ctime before
  * putting the name's reference. Only the detached record is ours. */
@@ -727,8 +747,10 @@ static uint64_t tmpfs_remove(struct vnode *dir, const char *name, uint64_t len, 
     if (!S_ISDIR(dir->mode))
         return ERR(ENOTDIR);
     struct tmpfs_node *d = node_of(dir);
-    uint64_t err = 0;
-    struct tmpfs_ent *e = tmpfs_dir_remove(d->tf, own_of(d), directory, name, len, &err);
+    adaptive_acquire(&d->tf->mutation);
+    uint64_t err = sticky_check(d, name, len, (uint32_t)cred_effective());
+    struct tmpfs_ent *e = err ? NULL : tmpfs_dir_remove(d->tf, own_of(d), directory, name, len, &err);
+    adaptive_release(&d->tf->mutation);
     if (e == NULL)
         return err != 0 ? err : ERR(ENOENT);
     kfree(e);                                        /* out of the list, its reference put: the caller's */
@@ -763,8 +785,16 @@ static uint64_t tmpfs_rename(struct vnode *sd, const char *sn, uint64_t sl,
     if (sl > NAME_MAX || dl > NAME_MAX)
         return ERR(ENAMETOOLONG);
     struct tmpfs_node *s = node_of(sd), *d = node_of(dd);
-    return tmpfs_dir_rename(s->tf, own_of(s), sn, sl, own_of(d), dn, dl,
-                            flags & RENAME_NOREPLACE, sn[sl] == '/' || dn[dl] == '/');
+    adaptive_acquire(&s->tf->mutation);
+    uint32_t uid = (uint32_t)cred_effective();
+    uint64_t r = sticky_check(s, sn, sl, uid);
+    if (!r)
+        r = sticky_check(d, dn, dl, uid);
+    if (!r)
+        r = tmpfs_dir_rename(s->tf, own_of(s), sn, sl, own_of(d), dn, dl,
+                             flags & RENAME_NOREPLACE, sn[sl] == '/' || dn[dl] == '/');
+    adaptive_release(&s->tf->mutation);
+    return r;
 }
 
 static uint64_t tmpfs_unlink(struct vnode *dir, const char *name, uint64_t len)
@@ -1079,10 +1109,21 @@ static uint64_t tmpfs_setattr(struct vnode *v, uint64_t valid, const struct katt
         return S_ISREG(v->mode) ? ERR(EFBIG) : ERR(EINVAL);
     struct frame *rt = NULL;
     uint64_t t[2];
+    bool metadata = valid & (KATTR_MODE | KATTR_UID | KATTR_GID | KATTR_KILL_SUIDGID);
+    if (metadata)
+        adaptive_acquire(&n->tf->mutation);
     if (v->cache)
         cache_enter(v->cache, NULL);
     else
         adaptive_acquire(&n->lock);
+    if (metadata) {
+        uint32_t uid = (uint32_t)cred_effective();
+        if (uid && uid != n->uid && (valid & (KATTR_MODE | KATTR_UID | KATTR_GID))) {
+            adaptive_release(&n->lock);
+            adaptive_release(&n->tf->mutation);
+            return ERR(EPERM);
+        }
+    }
     now(t);
     if (valid & KATTR_SIZE)
         rt = tmpfs_truncate(n, a->size);
@@ -1109,6 +1150,8 @@ static uint64_t tmpfs_setattr(struct vnode *v, uint64_t valid, const struct katt
         tset(n->mtime, a->mtime);
     tset(n->ctime, t);
     adaptive_release(&n->lock);
+    if (metadata)
+        adaptive_release(&n->tf->mutation);
     if (valid & KATTR_SIZE)
         cache_wake(v->cache);
     tmpfs_tree_free(n->tf, rt);
@@ -1305,7 +1348,7 @@ static void tmpfs_args_fill(const struct tmpfs_opts *o, uint64_t stflags, struct
     if (o->ino_set)
         a->inodes = o->ino;
     a->mode = o->mode_set ? (uint32_t)o->mode : 01777;
-    a->uid = o->uid_set ? (uint32_t)o->uid : 0;        /* every caller is uid 0 */
+    a->uid = o->uid_set ? (uint32_t)o->uid : 0;        /* mounts require root */
     a->gid = o->gid_set ? (uint32_t)o->gid : 0;
     /* The data's superblock flags, the last of each pair: ro makes
      * the mount read-only, rw does not undo MS_RDONLY (the reference
@@ -1339,6 +1382,7 @@ static uint64_t tmpfs_mount(struct mount *m, const void *source, uint64_t source
     if (tf == NULL)
         return ERR(ENOMEM);
     memset(tf, 0, sizeof *tf);
+    tf->mutation = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_FILE);
     tf->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_TMPFS);
     tf->limit = a->pages != 0 ? a->pages : frame_total;
     tf->room = tf->limit;

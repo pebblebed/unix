@@ -13,6 +13,8 @@
  *   holds and touches no count.
  * file_set_status_flags(f, arg): sets O_APPEND, O_NONBLOCK and
  *   O_NOATIME from arg in one atomic release store (F_SETFL).
+ *   Adding O_NOATIME requires root or the owner. A failed check
+ *   returns an error and leaves the flags unchanged.
  *   It keeps every other bit, including the access mode and
  *   FILE_STREAM (files/fdcall_prims.h's position lock reads it).
  *   Writes a file the caller holds and touches no count.
@@ -28,4 +30,4 @@
 #include "files/flock.h"
 
 uint64_t file_status_flags(struct file *f);
-void file_set_status_flags(struct file *f, uint64_t arg);
+uint64_t file_set_status_flags(struct file *f, uint64_t arg);

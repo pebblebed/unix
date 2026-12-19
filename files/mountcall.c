@@ -76,6 +76,8 @@ static uint64_t mount_stflags(uint64_t flags)
 
 uint64_t sys_mount(bool have_src, bool have_type, uint64_t flags, bool have_data)
 {
+    if (sys_geteuid())
+        return ERR(EPERM);
     /* The walk can reuse both thread buffers. Save the data even
      * for a remount, whose parser is chosen by the walk itself. */
     if ((flags & MS_MGC_MSK) == MS_MGC_VAL)
@@ -106,8 +108,11 @@ uint64_t sys_mount(bool have_src, bool have_type, uint64_t flags, bool have_data
         r = type_err;
     else if (S_ISDIR(at->mode) && at->mnt->fs->no_cover)
         r = ERR(EBUSY);
-    else
+    else {
         r = fs->ops->user_mount(at, &opts);
+        if (!r)
+            mount_remember(at, ucopy_path());
+    }
     vnode_put(at);
     return r;
 }
@@ -121,6 +126,8 @@ uint64_t sys_umount2_flags(uint64_t flags)
 
 uint64_t sys_umount2(uint64_t flags)
 {
+    if (sys_geteuid())
+        return ERR(EPERM);
     struct vnode *v = NULL;
     uint64_t r = vfs_lookup_umount(ucopy_path(), (flags & UMOUNT_NOFOLLOW) == 0, &v);
     if (IS_ERR(r))

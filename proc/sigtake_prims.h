@@ -52,7 +52,7 @@ static inline void sig_take_sender(uint64_t sg, struct sig_taken *out) { out->si
  * read under proc_lock in the same section. */
 static inline void sig_thread_take(struct thread *t, uint64_t sg, struct sig_taken *out)
 {
-    out->from = (struct sigsender){ SI_TKILL, t->sigfrom[sg - 1] };
+    out->from = (struct sigsender){ SI_TKILL, t->sigfrom[sg - 1].pid, t->sigfrom[sg - 1].uid };
     t->sigpending &= ~SIG_CELL(sg);
 }
 
@@ -77,7 +77,10 @@ static inline uint64_t sig_is_init(struct proc *p) { return p->pid == INIT_PID; 
  * post_thread_slot), and the bit set. */
 static inline void sig_group_from(struct proc *p, uint64_t sig, struct sigsender from) { p->sigfrom[sig - 1] = from; }
 static inline void sig_group_set(struct proc *p, uint64_t sig) { p->sigpending |= SIG_CELL(sig); }
-static inline void sig_thread_from(struct thread *t, uint64_t sig, uint32_t pid) { t->sigfrom[sig - 1] = pid; }
+static inline void sig_thread_from(struct thread *t, uint64_t sig, uint32_t pid) {
+    struct proc *sender = me_proc();
+    t->sigfrom[sig - 1] = (struct thread_sender){ pid, sender ? sender->cred.ruid : 0 };
+}
 static inline void sig_thread_set(struct thread *t, uint64_t sig) { t->sigpending |= SIG_CELL(sig); }
 
 /* rt_sigaction's two copies: the action as it is, and the new one. The

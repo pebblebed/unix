@@ -12,7 +12,8 @@
  *   OPEN_MADE where this call's create answered it; or NULL, no
  *   reference, and the error in r. After the create checks below,
  *   it is vn_resolve(dirfd, open_atflags(flags), &r) as specified
- *   in files/vncall_prims.h. Where that names nothing and the open
+ *   in files/vncall_prims.h, with access and O_NOATIME checked.
+ *   Where that names nothing and the open
  *   creates (O_CREAT without O_PATH), the
  *   parent directory found by vfs_lookup_parent and the file asked
  *   of its filesystem (vnode_ops.create, files/vfs.h: the name's

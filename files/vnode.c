@@ -312,7 +312,7 @@ uint64_t vfs_walk_run(struct vnode *start, struct vnode *root, const char *path,
                 return r;
             }
             dir = vnode_get(cur);
-            r = vfs_walk_step(dir, ws.comp, ws.len, root, &w);
+            r = vfs_search_step(dir, ws.comp, ws.len, root, &w);
             if (r != 0) {
                 vnode_put(cur);
                 return r;

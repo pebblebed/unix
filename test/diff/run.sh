@@ -27,7 +27,7 @@ initrd=${INITRD:-$(dirname "$kernel")/initramfs.cpio}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 linux=${LINUX_KERNEL:-$HOME/src/linux-images/alpine-3.21/vmlinuz-virt}
-progs=${*:-t_abi t_musl t_thread t_file t_statx t_copyrange t_flock t_tty t_job t_poll t_fault t_cow t_exec t_sigret t_itimer t_region t_mmap t_mmapfile t_mapshared t_mappressure t_mremap t_bss t_bssexec t_bigroexec t_oom t_random t_eventfd t_epoll t_grow t_blkdev_diff t_blkro t_link t_gohello t_gotimers t_wait t_range t_storm t_anon t_fixed t_fusemount t_fusehello t_fusebad t_fusewrite t_fusesetattr t_fusedir t_fusehold t_dontneed t_trim t_sigkill t_initsig t_prctl t_procfs t_tmpfs t_tmpmount t_chroot t_exitwait t_orphanwait t_clonetid t_tmplink t_tmprename t_getcwd t_rdfault t_unix t_unixname t_vmshare t_execrace t_execimg t_demandexec t_stackgrow t_dynexec t_udp t_spread_c sh}
+progs=${*:-t_abi t_musl t_thread t_file t_statx t_copyrange t_flock t_tty t_job t_poll t_fault t_cow t_exec t_sigret t_itimer t_region t_mmap t_mmapfile t_mapshared t_mappressure t_mremap t_bss t_bssexec t_bigroexec t_oom t_random t_eventfd t_epoll t_grow t_blkdev_diff t_blkro t_link t_gohello t_gotimers t_wait t_range t_storm t_anon t_fixed t_fusemount t_fusehello t_fusebad t_fusewrite t_fusesetattr t_fusedir t_fusehold t_dontneed t_trim t_sigkill t_initsig t_prctl t_cred t_procfs t_tmpfs t_tmpmount t_chroot t_exitwait t_orphanwait t_clonetid t_tmplink t_tmprename t_getcwd t_rdfault t_unix t_unixname t_vmshare t_execrace t_execimg t_demandexec t_stackgrow t_dynexec t_udp t_spread_c sh}
 settle=${DIFF_SETTLE:-12}     # seconds before each boot is abandoned
 # What fails a program whatever its lines say: this kernel's panic
 # (lib/panic.c, "panic: ..."; an exception in the kernel is "panic:
@@ -294,7 +294,7 @@ for p in $progs; do
         bad=1
     fi
     # Matching prefixes alone could hide a hang or a setup failure.
-    if { [ "$p" = t_sigkill ] || [ "$p" = t_prctl ] || [ -n "$disk_ro" ]; } && [ "$bad" = 0 ]; then
+    if { [ "$p" = t_sigkill ] || [ "$p" = t_prctl ] || [ "$p" = t_cred ] || [ -n "$disk_ro" ]; } && [ "$bad" = 0 ]; then
         if ! grep -qx 't: done' "$out/ours.txt" || grep -q '^t: FAIL' "$out/ours.txt"; then
             echo "  $p failed or incomplete"
             bad=1

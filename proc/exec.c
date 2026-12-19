@@ -167,7 +167,7 @@ static uint64_t image_open(const char *path, struct vnode **out)
     if (IS_ERR(r))
         return r;
     if (!S_ISREG(v->mode) || !v->ops->page_read ||
-        (!v->ops->page_handle && (!(v->mode & 0111) || !v->ops->read))) {
+        (!v->ops->page_handle && (!v->ops->read || vfs_may(v, X_OK, false)))) {
         vnode_put(v);
         return ERR(EACCES);
     }
@@ -191,7 +191,8 @@ static uint64_t image_handle(struct load *L)
     uint64_t r = vfs_getattr(v, &st);
     if (r)
         return r;
-    if (!S_ISREG(st.mode) || !(st.mode & 0111))
+    struct credentials c = cred_current();
+    if (!S_ISREG(st.mode) || vfs_dac(&c, &st, X_OK))
         return ERR(EACCES);
     L->handle_size = st.size;
     return file_open_vnode(v, O_RDONLY, &L->handle);
@@ -475,11 +476,12 @@ void exec_stack_auxv(struct stack_build *sb, uint64_t at, uint64_t rnd)
 {
     struct load *L = sb->L;
     uint64_t name = at + EXEC_AUXV_BYTES - EXEC_STR_MAX;
+    struct credentials c = cred_current();
     uint64_t auxv[][2] = {
         { AT_PHDR, L->phdr }, { AT_PHENT, L->phent }, { AT_PHNUM, L->phnum },
         { AT_PAGESZ, PAGE_SIZE }, { AT_ENTRY, L->entry }, { AT_RANDOM, rnd },
-        { AT_BASE, L->at_base }, { AT_UID, 0 }, { AT_EUID, 0 },
-        { AT_GID, 0 }, { AT_EGID, 0 }, { AT_SECURE, 0 }, { AT_EXECFN, name },
+        { AT_BASE, L->at_base }, { AT_UID, c.ruid }, { AT_EUID, c.euid },
+        { AT_GID, c.rgid }, { AT_EGID, c.egid }, { AT_SECURE, 0 }, { AT_EXECFN, name },
         { AT_NULL, 0 },
     };
     _Static_assert(sizeof auxv + EXEC_STR_MAX == EXEC_AUXV_BYTES + VECTOR_SHIFT,

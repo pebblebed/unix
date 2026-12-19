@@ -134,7 +134,7 @@ def run (seed : UInt64) (ncalls cap : Nat) : IO Unit := do
     if pc == 1 then k := k + 1
     if unseen.contains pc then unseen := unseen.erase pc
     for σ in byPc.getD pc [] do
-      let vs := (namesAt.getD pc []).map fun x => s!"{x}={c.l x}"
+      let vs := ("nr" :: namesAt.getD pc []).map fun x => s!"{x}={c.l x}"
       out := out ++ s!"hit {pc} {σ.base c} {σ.len c} {" ".intercalate vs}\n"
     let mut v := 0
     if let .choose x b := ins then

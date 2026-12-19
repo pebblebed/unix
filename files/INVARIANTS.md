@@ -16,6 +16,32 @@ first filesystem that can be written) and the first devices
 /dev/zero; consdev.c for the console until it is a terminal). The calls' primitives the proved dispatcher
 invokes are calls.c. PLAN.md, item 13 and decision 16.
 
+Access checks
+-------------
+
+vfs_search_step checks search permission even for dot and dot-dot.
+On denial it drops the same input reference as a failed step.
+access_resolve scopes the real-ID choice to the calling thread's
+walk, including symbolic links. A permission check uses one
+credential snapshot. No proc_lock is held across vnode operations
+or user copies. The effective pair alone is one atomic word, also
+used when filling Unix peer credentials and FUSE requests.
+
+tmpfs serializes inserts, removals, renames and ownership or mode
+changes under its mutation lock. Recheck sticky entries there
+before changing either name. The VFS checks permissions on held
+vnodes. Multiple checks in a syscall can see different snapshots.
+For FUSE, the daemon owns final serialization of its mutations.
+
+A single-threaded FUSE server may read the requester's groups via
+/proc/PID/task/PID/status. If it serves the root, asking it to
+look up proc again would block both parties. After mounting on a
+direct child of that root, mount_remember verifies the name and
+covered vnode. mount_child pins that vnode under mount_lock for
+the normal crossing. The name is cleared on reuse or pivot. This
+shortcut assumes stable covered names. It handles absolute paths
+with a single non-dot-prefixed component, including /proc.
+
 The layer is three tables of operations, each an interface with a
 contract written here, and a core that calls through them. A
 filesystem, a device or a kind of open file is added by filling a
@@ -826,10 +852,11 @@ on each arm (EBADF with no table or no file whatever the request, and
 on an O_PATH file for any but the dups, F_GETFD, F_SETFD and F_GETFL;
 then F_DUPFD and F_DUPFD_CLOEXEC fd_install's answer, its minimum cut
 to 32 bits; F_GETFD and F_SETFD fd.c's answer; F_GETFL the file's
-status flags; F_SETFL 0; any other request EINVAL); a file is got
+status flags; F_SETFL the setter's result, any other request EINVAL).
+A file is got
 exactly with a table and a file, and is handed to a slot (a dup whose
 fd_install answered a descriptor) or put, exactly one of the two on
-every run; F_SETFL stores the flags once, to the file got when it is
+every run; F_SETFL calls the setter once on the file got when it is
 not O_PATH; and the calls the text makes are those and no other
 (calls_eq).
 Under fcntl_prims.h's contract, file_status_flags reads the flags.

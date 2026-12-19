@@ -336,6 +336,8 @@ static void *dirworker(void *arg)
 #define TURNSTILE_SLAB_BYTES 128        /* sizeof(struct turnstile) in 128-B class (thread_alloc_unit.c) */
 #define BUSY_THREADS 6                  /* arch/x86_64/boot/start.c: RQX_BUSY (kthread_busy A..F) */
 #define BUSY_SLAB_BYTES 256             /* start.c: frame_round's kmalloc(200) -> 256-B class */
+#define SENDER_SLAB_BYTES 512
+#define SENDERS_PER_FRAME (PG / SENDER_SLAB_BYTES)
 #define THREADS_PER_FRAME (PG / THREAD_SLAB_BYTES)
 #define TURNSTILES_PER_FRAME (PG / TURNSTILE_SLAB_BYTES)
 #define BUSY_PER_FRAME (PG / BUSY_SLAB_BYTES)
@@ -439,14 +441,16 @@ static int quiet_count(struct count *c)
  * 3. Accounted delta lost = accounted(a) - accounted(b) must lie in
  *    [-SLAB_SLACK, SLAB_SLACK + unit_slab], where SLAB_SLACK =
  *    SLAB_CLASSES + BUSY_SLAB_FRAMES (8 + 1 = 9) and unit_slab =
- *    ceil(k / THREADS_PER_FRAME) + ceil(k / TURNSTILES_PER_FRAME) for
+ *    ceil(k / THREADS_PER_FRAME) + ceil(k / TURNSTILES_PER_FRAME)
+ *    + ceil(k / SENDERS_PER_FRAME) for
  *    k = b.w[8] - a.w[8] new thread units.
  *    Premise (argued, not proved): PEB-1160 (user/t_storm.c) showed
  *    the slab's frame count is not a function of its live object
  *    count in general (a frame stays while any old object sits in it).
  *    "At most one empty frame per class" (slab.c, slab_free) bounds
  *    the delta only when the live objects after are the same live
- *    objects as before plus the k new thread records and turnstiles
+ *    objects as before plus the k new records, sender arrays and
+ *    turnstiles
  *    (each opening at most ceil(k / M) frames in an M-per-frame
  *    class). That premise holds here because t_tmpstress frees every
  *    slab object it allocates (tmpfs_node, tmpfs_ent, file, symlink
@@ -504,6 +508,7 @@ static int frames_ok(const struct count *a, const struct count *b, struct frame_
     long k = (long)(b->w[8] - a->w[8]);
     long unit_slab = k > 0
         ? (k + THREADS_PER_FRAME - 1) / THREADS_PER_FRAME
+          + (k + SENDERS_PER_FRAME - 1) / SENDERS_PER_FRAME
           + (k + TURNSTILES_PER_FRAME - 1) / TURNSTILES_PER_FRAME
         : 0;
     long lo = -SLAB_SLACK;

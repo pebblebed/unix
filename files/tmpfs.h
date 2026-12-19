@@ -70,6 +70,7 @@ struct tmpfs_ent;
 struct tmpfs_node;
 
 struct tmpfs {
+    struct adaptive mutation;       /* sticky check through name change */
     struct adaptive lock;           /* class tmpfs: the names of every directory of the mount */
     uint64_t used;                  /* pages charged, including charges in flight */
     uint64_t room;                  /* capacity available for charges or shrinking */
