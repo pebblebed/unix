@@ -21,11 +21,11 @@
 #include "vm/space.h"
 #include "lib/string.h"
 
-enum kind { ROOT, SELF, CPUINFO, MEMINFO, MOUNTS, PID, EXE, MAPS, STATUS, STAT, CMDLINE, FD, LINK };
+enum kind { ROOT, SELF, CPUINFO, MEMINFO, MOUNTS, PID, EXE, MAPS, STATUS, STAT, CMDLINE, COMM, FD, LINK };
 static const char *const names[] = {
     [SELF] = "self", [CPUINFO] = "cpuinfo", [MEMINFO] = "meminfo",
     [MOUNTS] = "mounts", [EXE] = "exe", [MAPS] = "maps", [STATUS] = "status",
-    [STAT] = "stat", [CMDLINE] = "cmdline", [FD] = "fd",
+    [STAT] = "stat", [CMDLINE] = "cmdline", [COMM] = "comm", [FD] = "fd",
 };
 
 struct node {
@@ -554,6 +554,11 @@ static uint64_t process_info(struct snapshot *s, uint64_t pid, enum kind kind)
         mm_put(m);
     }
     size_t len = strlen(name);
+    if (kind == COMM) {
+        append(s, name, len);
+        append(s, "\n", 1);
+        return 0;
+    }
     if (kind == CMDLINE) {
         /* No saved argv. Return one NUL-terminated comm. */
         if (*state != 'Z') {
@@ -737,7 +742,7 @@ static uint64_t open_file(struct file *f)
         append(s, table->data, table->v.size);
         break;
     }
-    case STAT: case CMDLINE: case STATUS: r = process_info(s, n->pid, n->kind); break;
+    case STAT: case COMM: case CMDLINE: case STATUS: r = process_info(s, n->pid, n->kind); break;
     case MAPS: r = maps(s, n->pid); break;
     default: r = directory(s, n); break;
     }

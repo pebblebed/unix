@@ -600,7 +600,7 @@ theorem body_calls :
   (25, "left = uaccess_file_in(ucopy_chunk(), (const void *)u, len)"),
   (32, "left = uaccess_file_out((void *)u, ucopy_chunk(), len)"),
   (39, "left = uaccess_copy_out((void *)u, ucopy_chunk(), len)"),
-  (42, "left = uaccess_copy_in(w, (const void *)u, len)"),
+  (42, "left = ucopy_word_in(w, (const void *)u, len)"),
   (49, "left = uaccess_copy_out((void *)u, &word, len)"),
   (56, "left = uaccess_copy_in(&dst[i], (const void *)u, len)"),
   (77, "left = uaccess_copy_in(&ucopy_path()[i], (const void *)u, len)"),
