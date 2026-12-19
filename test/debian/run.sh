@@ -3,6 +3,10 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/../../tools/accel.sh"
+poison=
+if [ "${PUNIX_POISON:-0}" = 1 ]; then
+    poison=" poison=1"
+fi
 kernel=${1:?usage: test/debian/run.sh build/kernel.bin [--shell [--net]]}
 shift
 case "$*" in
@@ -46,7 +50,7 @@ fi
 for boot in $boots; do
     python3 "$here/pack.py" "$source" "$work/root.cpio" "$boot"
     set -- qemu-system-x86_64 $qemu_accel -cpu max -smp 2 -m "${DEBIAN_MEM:-1G}" \
-        -kernel "$kernel" -initrd "$work/root.cpio" -append init=-ash \
+        -kernel "$kernel" -initrd "$work/root.cpio" -append "init=-ash$poison" \
         -display none -no-reboot -drive "if=none,id=d0,file=$disk,format=raw" \
         -device virtio-blk-pci,drive=d0,disable-legacy=on
     if [ "$boot" = net ]; then

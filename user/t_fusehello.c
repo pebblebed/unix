@@ -12,6 +12,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -105,30 +106,40 @@ int main(void)
     }
     setvbuf(stdout, NULL, _IOLBF, 0);
 
+    int ready[2];
+    if (pipe(ready) != 0) {
+        show("pipe", -1);
+        goto done;
+    }
     pid_t daemon = fork();
     if (daemon == 0) {
+        close(ready[0]);
+        char fd[16];
+        snprintf(fd, sizeof fd, "%d", ready[1]);
         int nul = open("/dev/null", O_WRONLY);  /* the library's log is not the test's */
         if (nul >= 0) {
             dup2(nul, 2);
             close(nul);
         }
-        execl("/bin/gohello", "gohello", "-direct", "-minimal", "-image", "/bin/hello", "/mnt/a", (char *)NULL);
+        execl("/bin/gohello", "gohello", "-direct", "-minimal", "-image", "/bin/hello",
+              "-ready-fd", fd, "/mnt/a", (char *)NULL);
         _exit(127);
     }
     show("fork", daemon < 0 ? -1 : 0);
 
-    /* The mount is there when the daemon's file is. */
-    struct stat st;
-    int tries = 0;
-    while (stat("/mnt/a/file.txt", &st) != 0 && tries < 200) {
-        usleep(50000);
-        tries++;
-    }
-    printf("t: mounted: %s\n", tries < 200 ? "yes" : "no");
-    if (tries == 200) {
-        kill(daemon, SIGKILL);
-        printf("t: done\n");
-        return 1;
+    /* The file is visible while WaitMount still has its poll probe
+     * open. Wait for fs.Mount to return so MNT_EXPIRE cannot race it. */
+    close(ready[1]);
+    struct pollfd pfd = { .fd = ready[0], .events = POLLIN };
+    char byte;
+    int mounted = daemon > 0 && poll(&pfd, 1, 10000) > 0 &&
+                  read(ready[0], &byte, 1) == 1 && byte == 'R';
+    close(ready[0]);
+    printf("t: mounted: %s\n", mounted ? "yes" : "no");
+    if (!mounted) {
+        if (daemon > 0)
+            kill(daemon, SIGKILL);
+        goto done;
     }
 
     show_stat("of the root", "/mnt/a");
@@ -227,6 +238,7 @@ int main(void)
     show("chdir out", chdir("/"));
     /* Each EAGAIN marks the mount for the next operation. */
     show("MNT_EXPIRE mark", umount2("/mnt/a", MNT_EXPIRE));
+    struct stat st;
     show("stat root", stat("/mnt/a", &st));
     show("expire after stat root", umount2("/mnt/a", MNT_EXPIRE));
     show("stat file", stat("/mnt/a/file.txt", &st));
@@ -243,6 +255,7 @@ int main(void)
     printf("t: the daemon: %s, exited %d, status %d\n", w == daemon ? "reaped" : "not reaped", WIFEXITED(status),
            WIFEXITED(status) ? WEXITSTATUS(status) : -1);
     show_stat("of the mount point", "/mnt/a/file.txt");
+done:
     printf("t: done\n");
     fflush(stdout);
     for (;;)

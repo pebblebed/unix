@@ -20,6 +20,9 @@ ALPINE_ROOTFS if it is somewhere else.
     test/debian/run.sh build/kernel.bin
     test/debian/shell.sh build/kernel.bin
 
+Set `PUNIX_POISON=1` to boot Punix with `poison=1` in the shell
+or on both smoke test boots. Each serial log reports `mem: poison on`.
+
 Smoke always starts with a fresh 256 MiB raw disk. The shell uses
 a throwaway disk by default. To keep changes, give it a filename.
 An existing image is opened read-write. Use only one VM at a time

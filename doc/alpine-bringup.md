@@ -9,6 +9,9 @@ on PATH, run
     test/alpine/run.sh build/kernel.bin
     PUNIX_ACCEL=kvm test/alpine/run.sh build/kernel.bin
 
+Set `PUNIX_POISON=1` to boot Punix with `poison=1` in the smoke
+test or shell. The serial log reports `mem: poison on`.
+
 TCG is the default. KVM requires read/write access to /dev/kvm.
 Both use tools/accel.sh, four CPUs and no NIC. Both launchers
 default to 256 MiB. Set `ALPINE_MEM` to change guest RAM, for

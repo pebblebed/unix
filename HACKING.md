@@ -57,6 +57,11 @@ Smoke test and common targets:
     make run APPEND=selftest=div0         # pass kernel command line
     PUNIX_ACCEL=kvm make test             # on the host's CPU (default: tcg)
 
+Set `PUNIX_POISON=1` for the differential, Debian or Alpine harness
+to check freed pages and slab objects on reuse. The differential
+harness adds `poison=1` only to the Punix command line. Look for
+`mem: poison on` in the serial log.
+
 **`PUNIX_ACCEL=tcg|kvm`** (`tools/accel.sh`, used by the scripts that
 boot Punix) picks QEMU's accelerator and prints it. TCG is the
 default and the gate; there is no automatic choice or fallback. KVM

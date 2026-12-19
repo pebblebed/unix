@@ -72,6 +72,7 @@ func main() {
 	direct := flag.Bool("direct", false, "mount(2) directly, no fusermount")
 	minimal := flag.Bool("minimal", false, "take no INIT capability")
 	image := flag.String("image", "", "serve this executable as hello")
+	readyFD := flag.Int("ready-fd", -1, "write R to this descriptor after mounting")
 	flag.Parse()
 	if flag.NArg() != 1 {
 		log.Fatal("usage: gohello [-debug] [-direct] MOUNTPOINT")
@@ -94,6 +95,13 @@ func main() {
 	server, err := fs.Mount(flag.Arg(0), r, opts)
 	if err != nil {
 		log.Fatalf("mount: %v", err)
+	}
+	if *readyFD >= 0 {
+		ready := os.NewFile(uintptr(*readyFD), "ready")
+		if _, err := ready.WriteString("R"); err != nil {
+			log.Fatal(err)
+		}
+		ready.Close()
 	}
 	server.Wait()
 }

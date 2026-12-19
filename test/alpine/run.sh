@@ -3,6 +3,10 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/../../tools/accel.sh"
+poison=
+if [ "${PUNIX_POISON:-0}" = 1 ]; then
+    poison=" poison=1"
+fi
 kernel=${1:?usage: test/alpine/run.sh build/kernel.bin [--shell [--net]]}
 shift
 case "$*" in
@@ -35,7 +39,7 @@ export ALPINE_MEM=${ALPINE_MEM:-256M}
 python3 "$here/pack.py" "$source" "$work/root.cpio" "$@"
 # accel.sh supplies two words.
 set -- qemu-system-x86_64 $qemu_accel -cpu max -smp 4 -m "$ALPINE_MEM" \
-    -kernel "$kernel" -initrd "$work/root.cpio" -append init=-ash \
+    -kernel "$kernel" -initrd "$work/root.cpio" -append "init=-ash$poison" \
     -display none -no-reboot
 if [ "$net" = --net ]; then
     set -- "$@" -netdev user,id=n0,ipv6=off -device virtio-net-pci,addr=4,netdev=n0
