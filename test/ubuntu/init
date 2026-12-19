@@ -1,0 +1,71 @@
+#!/bin/ash
+# Copyright 2026 Pebblebed Management Company, LLC.
+set -e
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export HOME=/root LC_ALL=C TERM=vt100
+/fuse2fs -f -s -o rw /dev/vda /mnt &
+daemon=$!
+tries=0
+until [ -f /mnt/etc/os-release ]; do
+    kill -0 "$daemon"
+    [ "$tries" -lt 100 ]
+    busybox sleep 0.1
+    tries=$((tries + 1))
+done
+busybox mkdir -p /mnt/old /mnt/proc /mnt/dev /mnt/tmp
+for node in /dev/*; do
+    [ -L "/mnt$node" ] || busybox ln -s "/old$node" "/mnt$node"
+done
+echo "Pivoting to Ubuntu on /dev/vda"
+busybox pivot_root /mnt /mnt/old
+cd /
+# Keep running bootstrap applets after the pivot without installing
+# Alpine's interpreter in Ubuntu.
+bb() {
+    /old/lib/ld-musl-x86_64.so.1 /old/bin/busybox "$@"
+}
+bb mount -t proc proc /proc
+bb mount -t devpts -o mode=620 devpts /dev/pts
+rc=0
+case "$1" in
+    probe|net|shell)
+        if [ "$1" != shell ]; then
+            echo nameserver 127.0.0.1 > /etc/resolv.conf
+            if [ -f /old/hosts ]; then
+                bb cat /old/hosts >> /etc/hosts
+            fi
+            # Keep netd and its log on the bootstrap mount until QEMU exits.
+            cd /old/tmp
+            /old/netd -dev /dev/net0 -nebula none </dev/null >/old/tmp/netd.log 2>&1 &
+            netd=$!
+            cd /
+            tries=0
+            until bb grep -q 'netsock: kernel ' /old/tmp/netd.log &&
+                  bb grep -q 'dhcp: lease ' /old/tmp/netd.log; do
+                if ! kill -0 "$netd" || [ "$tries" -ge 100 ]; then
+                    echo 'Network not ready. See /old/tmp/netd.log.'
+                    break
+                fi
+                bb sleep 0.1
+                tries=$((tries + 1))
+            done
+            bb grep 'dhcp: lease ' /old/tmp/netd.log || bb cat /old/tmp/netd.log
+        fi
+        if [ "$1" = probe ]; then
+            /bin/bash /old/probe.sh || rc=$?
+        else
+            /bin/bash --noprofile --norc -i || rc=$?
+        fi
+        ;;
+    *) /bin/bash /old/smoke.sh "$1" || rc=$? ;;
+esac
+bb umount /dev/pts
+bb umount /proc
+echo "Returning to initramfs"
+bb pivot_root /old /old/mnt
+cd /
+busybox umount /mnt
+wait "$daemon"
+echo "Unmounted and reaped fuse2fs"
+[ "$rc" = 0 ] || exit "$rc"
+echo UBUNTU OK
