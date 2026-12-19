@@ -28,7 +28,7 @@ writer. Every record but the idle threads' comes from the thread
 cache; a CPU's idle thread is the record embedded in its CCB
 (scheduler/ccb.h), the boot context on the boot stack.
 
-Unit: a record together with the turnstile it was born with and a
+Unit: a record, its 64 pending sender pairs, its turnstile and a
 kernel stack (vm/kstack.h). Units are made from the slab and the
 stack cache and live, when free, on the thread cache
 (thread_alloc.c, generated from thread_alloc.lean), a list under the

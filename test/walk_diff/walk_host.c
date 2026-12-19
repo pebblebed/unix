@@ -329,3 +329,19 @@ int main(void)
     }
     return 0;
 }
+
+/* These reference models run with root search permission and no
+ * FUSE daemon. The generated step still consumes the directory. */
+struct vnode *mount_child(struct vnode *dir, const char *name, uint64_t len)
+{
+    (void)dir;
+    (void)name;
+    (void)len;
+    return NULL;
+}
+
+uint64_t vfs_search_step(struct vnode *dir, const char *name, uint64_t len,
+                         struct vnode *root, struct vnode **out)
+{
+    return vfs_walk_step(dir, name, len, root, out);
+}

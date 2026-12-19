@@ -54,7 +54,7 @@ uint64_t sys_chdir(void)
     if (fs == NULL) {
         r = ERR(EPERM);
     } else {
-        r = vfs_lookup(NULL, cwd_path(), true, &v);
+        r = cwd_lookup(false, &v);
         if (r < ERR_FIRST) {
             ok = cwd_is_dir(v);
             if (ok == 0) {
@@ -104,7 +104,7 @@ uint64_t sys_chroot(void)
     if (fs == NULL) {
         r = ERR(EPERM);
     } else {
-        r = vfs_lookup(NULL, cwd_path(), true, &v);
+        r = cwd_lookup(true, &v);
         if (r < ERR_FIRST) {
             ok = cwd_is_dir(v);
             if (ok == 0) {

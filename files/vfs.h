@@ -606,6 +606,7 @@ struct fs_type {
  * and read with no lock by files/mtab.c's two readers. */
 #define MOUNT_MAX 8                 /* mounts at one time, the root mount among them */
 struct mount {
+    char root_name[NAME_MAX + 1];   /* covered root child, under mount_lock */
     const struct fs_type *fs;
     struct vnode *root;             /* the filesystem's root; one reference */
     struct vnode *covered;          /* the vnode this mount covers, NULL for the root mount */
@@ -655,6 +656,8 @@ uint64_t vfs_mount(const char *fs, const void *source, uint64_t source_len, stru
  * flag). */
 uint64_t vfs_umount(struct vnode *root);
 uint64_t vfs_pivot(struct vnode *old, struct vnode *next, struct vnode *put);
+void mount_remember(struct vnode *at, const char *path);
+struct vnode *mount_child(struct vnode *dir, const char *name, uint64_t len);
 struct vnode *vfs_root(void);       /* the namespace's root, one reference */
 /* files/vnode.c, generated from files/vnode.lean: a mount of fs over
  * `at`, holding a reference to `at` and the filesystem's to its
@@ -689,6 +692,12 @@ void cdev_register(uint64_t major, const struct file_ops *ops);
  * SYMLINK_MAX (40) in one walk, the next is ELOOP. A link's target
  * is read from the root where it is absolute and from the directory
  * the link is in where it is not. Only umount2 preserves expiry marks. */
+struct credentials;
+bool cred_in_group(const struct credentials *c, uint32_t gid);
+uint64_t vfs_dac(const struct credentials *c, const struct kstat *st, unsigned want);
+uint64_t vfs_may(struct vnode *v, unsigned want, bool real);
+uint64_t vfs_walk_step(struct vnode *dir, const char *name, uint64_t len, struct vnode *root, struct vnode **out);
+uint64_t vfs_search_step(struct vnode *dir, const char *name, uint64_t len, struct vnode *root, struct vnode **out);
 uint64_t vfs_step(struct vnode *dir, const char *name, uint64_t len, struct vnode *root, struct vnode **out);
 uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow,
                   struct vnode **out, const char **name, uint64_t *namelen, bool umount);

@@ -155,6 +155,7 @@ struct unix_sock {
     uint64_t dest;                      /* connected datagram peer id, under unix_name_lock */
     struct unix_addr remote;            /* peer name snapshot, under unix_name_lock */
     uint64_t rec;                       /* its name record, written before US_BOUND is set */
+    uint64_t peerids;
     uint64_t peerpid;                   /* SO_PEERCRED's pid, written before US_CONN is set */
     struct unix_addr addr;              /* its name, written before US_NAMED is set, never after */
 };
@@ -944,6 +945,7 @@ static uint64_t pair_make(uint64_t type, uint64_t nb, struct file **f0, struct f
     }
     for (int i = 0; i < 2; i++) {
         pr->s[i].self = f[i];
+        pr->s[i].peerids = cred_effective();
         pr->s[i].peerpid = pr->pid;
         pr->s[i].state = US_CONN;
         if (type == SOCK_DGRAM)
@@ -1121,8 +1123,10 @@ static uint64_t make_path(struct unix_addr *a)
             x = ERR(EEXIST);
         } else if (x == ERR(ENOENT) && base[n] != '/') {
             uint32_t mode = 0777 & ~__atomic_load_n(&me_proc()->fs->umask, __ATOMIC_ACQUIRE);
-            x = vnode_rdonly(dir) || !dir->ops->mksock ? ERR(EROFS) :
-                dir->ops->mksock(dir, base, n, mode, &a->node);
+            x = vfs_may(dir, W_OK | X_OK, false);
+            if (!x)
+                x = vnode_rdonly(dir) || !dir->ops->mksock ? ERR(EROFS) :
+                    dir->ops->mksock(dir, base, n, mode, &a->node);
         }
     }
     vnode_put(dir);
@@ -1361,7 +1365,10 @@ static uint64_t unix_listen(struct file *f, uint64_t backlog)
     if ((st & US_BOUND) == 0 || (st & US_CONN) != 0) {
         x = ERR(EINVAL);
     } else {
-        (void)__atomic_exchange_n(&unix_names[s->rec].pid, my_pid(), __ATOMIC_ACQ_REL);
+        adaptive_acquire(&unix_name_lock);
+        unix_names[s->rec].pid = my_pid();
+        unix_names[s->rec].effective = cred_effective();
+        adaptive_release(&unix_name_lock);
         unix_name_listen(s->rec, (uint64_t)(uint32_t)backlog + 1);
         (void)__atomic_fetch_or(&s->state, US_LISTEN, __ATOMIC_ACQ_REL);
         unix_name_wake(s->rec);
@@ -1376,7 +1383,7 @@ static uint64_t connect_name(struct file *f, struct unix_addr *a)
 {
     struct unix_sock *s = f->priv, *e = s->peer;
     struct unix_pair *pr = s->pair;
-    uint64_t pid = 0, r;
+    uint64_t pid = 0, ids = 0, r;
     if (is_dgram(s))
         return dgram_connect(s, a);
     adaptive_acquire(&unix_name_lock);
@@ -1385,7 +1392,8 @@ static uint64_t connect_name(struct file *f, struct unix_addr *a)
         if (!ld(&unix_names[r].backlog))
             x = ERR(ECONNREFUSED);
         else {
-            pid = ld(&unix_names[r].pid);
+            pid = unix_names[r].pid;
+            ids = unix_names[r].effective;
             *a = unix_names[r].addr;
         }
     }
@@ -1407,8 +1415,10 @@ static uint64_t connect_name(struct file *f, struct unix_addr *a)
     }
     e->addr = *a;
     e->addr.node = NULL;
+    e->peerids = cred_effective();
     e->peerpid = my_pid();
     e->state = US_NAMED | US_CONN;
+    s->peerids = ids;
     s->peerpid = pid;
     (void)__atomic_fetch_add(&pr->refs, 1, __ATOMIC_ACQ_REL);      /* the embryo's half */
     for (;;) {
@@ -1773,9 +1783,11 @@ static uint64_t unix_getsockopt(struct file *f, uint64_t level, uint64_t opt, ui
     case SO_PROTOCOL: v[0] = 0; break;
     case SO_DOMAIN: v[0] = AF_UNIX; break;
     case SO_PASSCRED: v[0] = (uint32_t)ld(&s->passcred); break;
-    case SO_PEERCRED:                                /* uid and gid 0; with no peer, the reference kernel's 0, -1, -1 */
+    case SO_PEERCRED:                                /* with no peer, the reference kernel's 0, -1, -1 */
         if (connected(s)) {
             v[0] = (uint32_t)s->peerpid;
+            v[1] = (uint32_t)s->peerids;
+            v[2] = s->peerids >> 32;
         } else {
             v[1] = ~0u;
             v[2] = ~0u;

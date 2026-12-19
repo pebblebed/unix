@@ -270,6 +270,8 @@ static uint64_t parent_at(uint64_t dirfd, const char *p, struct vnode **dir, con
         vnode_put(*dir);
         r = ERR(ENOTDIR);
     }
+    if (!r && (r = vfs_may(*dir, W_OK | X_OK, false)) != 0)
+        vnode_put(*dir);
     return r;
 }
 
@@ -299,6 +301,50 @@ static uint64_t umask_now(void)
 static void refused_set(uint64_t x) { memcpy(scratch(), &x, sizeof x); }
 static uint64_t refused_get(void) { uint64_t x; memcpy(&x, scratch(), sizeof x); return x; }
 
+static uint64_t check_owner(struct vnode *v)
+{
+    uint32_t uid = sys_geteuid();
+    if (!uid)
+        return 0;
+    struct kstat st;
+    uint64_t r = vfs_getattr(v, &st);
+    return r ? r : uid == st.uid ? 0 : ERR(EPERM);
+}
+
+static uint64_t open_access(struct vnode *v, uint64_t flags)
+{
+    if ((flags & O_PATH) || (creating(flags) && (flags & O_EXCL)))
+        return 0;
+    unsigned mode = flags & O_ACCMODE;
+    unsigned want = mode == O_WRONLY ? W_OK : mode == O_RDONLY ? R_OK : R_OK | W_OK;
+    if (flags & O_TRUNC)
+        want |= W_OK;
+    uint64_t r = vfs_may(v, want, false);
+    return r || !(flags & O_NOATIME) ? r : check_owner(v);
+}
+
+/* A nonexclusive create can race a new entry. For unprivileged
+ * opens, distinguish creation (no mode check) from opening that
+ * existing file. A dangling link still goes to create_through. */
+static uint64_t create_file(struct vnode *dir, const char *name, uint64_t len,
+                            uint32_t mode, uint64_t flags, struct vnode **out)
+{
+    bool excl = flags & O_EXCL;
+    bool check = !excl && sys_geteuid();
+    uint64_t r = dir->ops->create(dir, name, len, mode, excl || check, out);
+    if (!check || r != ERR(EEXIST))
+        return r;
+    r = dir->ops->lookup(dir, name, len, out);
+    if (!r && !S_ISLNK((*out)->mode)) {
+        r = open_access(*out, flags);
+        if (r) {
+            vnode_put(*out);
+            *out = NULL;
+        }
+    }
+    return r;
+}
+
 /* O_CREAT through a link the create found where the walk found
  * nothing (a dangling link, PLAN.md w2f): the link's text is walked
  * to its parent from the link's directory, and the file is made
@@ -309,7 +355,7 @@ static uint64_t refused_get(void) { uint64_t x; memcpy(&x, scratch(), sizeof x);
  * a filesystem that makes nothing ENOENT with open_creates' EROFS.
  * *dir and *lnk are the caller's references, put here; the answer is
  * the file with a reference and *r OPEN_MADE, or NULL and an error. */
-static struct vnode *create_through(struct vnode *dir, struct vnode *lnk, uint64_t mode, uint64_t *r)
+static struct vnode *create_through(struct vnode *dir, struct vnode *lnk, uint64_t mode, uint64_t flags, uint64_t *r)
 {
     for (unsigned k = 0;; k++) {
         struct vnode *d2 = NULL, *v = NULL;
@@ -325,8 +371,8 @@ static struct vnode *create_through(struct vnode *dir, struct vnode *lnk, uint64
             else if (d2->ops->create == NULL || vnode_rdonly(d2)) {
                 refused_set(1);                      /* ENOENT, and EROFS by open_creates */
                 *r = ERR(ENOENT);
-            } else
-                *r = d2->ops->create(d2, name, namelen, (uint32_t)mode, false, &v);
+            } else if (!(*r = vfs_may(d2, W_OK | X_OK, false)))
+                *r = create_file(d2, name, namelen, (uint32_t)mode, flags, &v);
         }
         vnode_put(lnk);                              /* the text (name points into it) is done with */
         vnode_put(dir);
@@ -384,7 +430,11 @@ struct vnode *open_resolve(uint64_t dirfd, uint64_t flags, uint64_t mode, uint64
     }
     struct vnode *v = vn_resolve(dirfd, open_atflags(flags), r);
     if (v != NULL) {
-        *r = 0;
+        *r = open_access(v, flags);
+        if (*r) {
+            vnode_put(v);
+            return NULL;
+        }
         return v;
     }
     if (!creating(flags) || (*r != ERR(ENOENT) && *r != ERR(ENOTDIR)))
@@ -405,14 +455,13 @@ struct vnode *open_resolve(uint64_t dirfd, uint64_t flags, uint64_t mode, uint64
         refused_set(1);                              /* ENOENT, and EROFS by open_creates */
         *r = ERR(ENOENT);
     } else {
-        *r = dir->ops->create(dir, name, namelen, (uint32_t)(mode & ~umask_now() & 07777),
-                              (flags & O_EXCL) != 0, &v);
+        *r = create_file(dir, name, namelen, (uint32_t)(mode & ~umask_now() & 07777), flags, &v);
         if (*r == 0) {
             if (v == NULL)
                 panic("vfs: a create succeeded with no vnode");   /* the vnode_ops contract */
             *r = OPEN_MADE;
             if (S_ISLNK(v->mode) && !(flags & (O_EXCL | O_NOFOLLOW)))
-                return create_through(dir, v, mode & ~umask_now() & 07777, r);
+                return create_through(dir, v, mode & ~umask_now() & 07777, flags, r);
         } else {
             v = NULL;
         }
@@ -435,6 +484,31 @@ bool open_truncates_dir(uint64_t flags, struct vnode *v)
 }
 
 /* --- unlink --------------------------------------------------------- */
+
+static uint64_t sticky(struct vnode *dir, struct vnode *v)
+{
+    uint32_t uid = sys_geteuid();
+    if (!uid)
+        return 0;
+    struct kstat st;
+    uint64_t r = vfs_getattr(dir, &st);
+    if (r || !(st.mode & 01000) || uid == st.uid)
+        return r;
+    return check_owner(v);
+}
+
+static uint64_t rename_allowed(struct vnode *dir, const char *name, uint64_t len, bool dest)
+{
+    if (!sys_geteuid())
+        return 0;
+    struct vnode *v;
+    uint64_t r = dir->ops->lookup(dir, name, len, &v);
+    if (r)
+        return dest && r == ERR(ENOENT) ? 0 : r;
+    r = sticky(dir, v);
+    vnode_put(v);
+    return r;
+}
 
 /* unlink(path) and unlinkat(dirfd, path, flags) of the path in the
  * thread's buffer: a name that is not a directory's, out of its
@@ -475,6 +549,8 @@ static uint64_t remove_at(uint64_t dirfd, bool directory)
                 __atomic_load_n(&v->mounted, __ATOMIC_ACQUIRE) != 0 ? ERR(EBUSY) : 0;
         else
             r = S_ISDIR(v->mode) ? ERR(EISDIR) : name[namelen] == '/' ? ERR(ENOTDIR) : 0;
+        if (!r)
+            r = sticky(dir, v);
         vnode_put(v);
     }
     if (r == 0) {
@@ -561,6 +637,8 @@ static const char *path2(void) { return (const char *)ucopy_chunk(); }
 
 uint64_t sys_pivot_root(void)
 {
+    if (sys_geteuid())
+        return ERR(EPERM);
     struct vnode *next, *put;
     uint64_t r = vfs_lookup(NULL, path2(), true, &next);
     if (r)
@@ -604,7 +682,8 @@ uint64_t sys_renameat2(uint64_t olddirfd, uint64_t newdirfd, uint64_t flags)
             r = flags & RENAME_NOREPLACE ? ERR(EEXIST) : ERR(EBUSY);
         else if (vnode_rdonly(sd) || sd->ops->rename == NULL)
             r = ERR(EROFS);
-        else
+        else if (!(r = rename_allowed(sd, sn, sl, false)) &&
+                 !(r = rename_allowed(dd, dn, dl, true)))
             r = sd->ops->rename(sd, sn, sl, dd, dn, dl, flags);
         vnode_put(dd);
     }
@@ -745,9 +824,7 @@ uint64_t sys_symlink(void) { return sys_symlinkat(AT_FDCWD); }
  * a filesystem with none is read-only: EROFS (the initramfs, whose
  * root the reference kernel's rootfs has writable: syscall/ABI.md),
  * and so is a read-only mount (vfs.h, vnode_rdonly).
- * Every caller is root (uid 0), as on this kernel every process is,
- * so no permission is checked. Linux's answers, as measured on the
- * reference kernel (user/t_tmpfs.c). */
+ * File ownership checks precede the filesystem operation. */
 static uint64_t setattr(struct vnode *v, uint64_t valid, const struct kattr *a)
 {
     return v->ops->setattr != NULL && !vnode_rdonly(v) ? v->ops->setattr(v, valid, a) : ERR(EROFS);
@@ -782,7 +859,16 @@ static uint64_t path_vnode(uint64_t dirfd, uint64_t atflags, struct vnode **out)
 static uint64_t chmod_of(struct vnode *v, uint64_t mode)
 {
     struct kattr a = { .mode = (uint32_t)(mode & 07777) };
-    uint64_t r = setattr(v, KATTR_MODE, &a);
+    uint64_t r = check_owner(v);
+    if (!r && (a.mode & 02000) && sys_geteuid()) {
+        struct credentials c = cred_current();
+        struct kstat st;
+        r = vfs_getattr(v, &st);
+        if (!r && !cred_in_group(&c, st.gid))
+            a.mode &= ~02000u;
+    }
+    if (!r)
+        r = setattr(v, KATTR_MODE, &a);
     vnode_put(v);
     return r;
 }
@@ -817,7 +903,17 @@ static uint64_t chown_of(struct vnode *v, uint64_t uid, uint64_t gid)
         valid |= KATTR_GID;
     if (!S_ISDIR(v->mode))
         valid |= KATTR_KILL_SUIDGID;
-    uint64_t r = setattr(v, valid, &a);
+    struct credentials c = cred_current();
+    uint64_t r = 0;
+    if (c.euid && (valid & (KATTR_UID | KATTR_GID))) {
+        struct kstat st;
+        r = vfs_getattr(v, &st);
+        if (!r && (c.euid != st.uid || ((valid & KATTR_UID) && a.uid != st.uid) ||
+                   ((valid & KATTR_GID) && a.gid != st.gid && !cred_in_group(&c, a.gid))))
+            r = ERR(EPERM);
+    }
+    if (!r)
+        r = setattr(v, valid, &a);
     vnode_put(v);
     return r;
 }
@@ -886,7 +982,11 @@ uint64_t sys_utimensat(uint64_t dirfd, bool has_path, bool has_times, uint64_t f
     struct kattr a = { .atime = { t[0], t[1] }, .mtime = { t[2], t[3] } };
     uint64_t valid = t[1] == UTIME_NOW ? KATTR_ATIME_NOW : t[1] == UTIME_OMIT ? 0 : KATTR_ATIME;
     valid |= t[3] == UTIME_NOW ? KATTR_MTIME_NOW : t[3] == UTIME_OMIT ? 0 : KATTR_MTIME;
-    r = setattr(v, valid, &a);
+    r = check_owner(v);
+    if (r == ERR(EPERM) && valid == (KATTR_ATIME_NOW | KATTR_MTIME_NOW))
+        r = vfs_may(v, W_OK, false);
+    if (!r)
+        r = setattr(v, valid, &a);
     vnode_put(v);
     return r;
 }
@@ -915,6 +1015,7 @@ uint64_t sys_truncate(uint64_t len)
         r = ERR(EINVAL);
     else if (v->ops->setattr == NULL || vnode_rdonly(v))
         r = ERR(EROFS);
+    else if ((r = vfs_may(v, W_OK, false)) != 0) { /* denied */ }
     else if (!vnode_access_try(v, true))
         r = ERR(ETXTBSY);
     else {
@@ -1426,23 +1527,31 @@ uint64_t file_status_flags(struct file *f)
     return f->flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_NOATIME | O_PATH);
 }
 
-void file_set_status_flags(struct file *f, uint64_t arg)
+uint64_t file_set_status_flags(struct file *f, uint64_t arg)
 {
+    if (f->v && (arg & O_NOATIME) && !(f->flags & O_NOATIME)) {
+        uint64_t r = check_owner(f->v);
+        if (r)
+            return r;
+    }
     const uint64_t mask = O_APPEND | O_NONBLOCK | O_NOATIME;
     __atomic_store_n(&f->flags, (f->flags & ~mask) | (arg & mask), __ATOMIC_RELEASE);
+    return 0;
 }
 
 /* --- access, getcwd, chdir, readlinkat ------------------------------ */
 
-/* faccessat's mode check and use (files/vncall.c calls them). As the
- * one user, root: readable and writable files are every file (a write
- * to a read-only filesystem is EROFS), an executable one is a
- * directory (root searches any, as Linux's generic_permission lets
- * CAP_DAC_OVERRIDE) or has some execute bit. */
+struct vnode *access_resolve(uint64_t dirfd, uint64_t atflags, uint64_t *err)
+{
+    me()->access_real = !(atflags & AT_EACCESS);
+    struct vnode *v = vn_resolve(dirfd, atflags, err);
+    me()->access_real = false;
+    return v;
+}
+
 bool vn_access_mode_ok(uint64_t mode) { return (mode & ~(uint64_t)(R_OK | W_OK | X_OK)) == 0; }
 
-/* The dispatcher has narrowed both arguments to Linux ints.
- * Real and effective IDs are both root. */
+/* The dispatcher has narrowed both arguments to Linux ints. */
 uint64_t faccessat2_args_ok(uint64_t mode, uint64_t flags)
 {
     return vn_access_mode_ok(mode) &&
@@ -1466,19 +1575,17 @@ static bool read_only(struct vnode *v)
     return v->ops->write == NULL;
 }
 
-uint64_t vn_access(struct vnode *v, uint64_t mode)
+uint64_t vn_access(struct vnode *v, uint64_t mode, uint64_t atflags)
 {
     if ((mode & W_OK) && read_only(v))
         return ERR(EROFS);
-    if ((mode & X_OK) && !S_ISDIR(v->mode) && (v->mode & 0111) == 0)
-        return ERR(EACCES);
-    return 0;
+    return vfs_may(v, mode, !(atflags & AT_EACCESS));
 }
 
-uint64_t file_access(struct file *f, uint64_t mode)
+uint64_t file_access(struct file *f, uint64_t mode, uint64_t atflags)
 {
     if (f->v != NULL)
-        return vn_access(f->v, mode);
+        return vn_access(f->v, mode, atflags);
     struct kstat st;
     stream_stat(f, &st);
     return (mode & X_OK) && !(st.mode & 0111) ? ERR(EACCES) : 0;
@@ -1494,7 +1601,22 @@ struct fscontext *cwd_fs(void)
     return p != NULL ? p->fs : NULL;
 }
 char *cwd_scratch(void) { return (char *)scratch(); }
-const char *cwd_path(void) { return path(); }
+static uint64_t cwd_check(struct vnode *v)
+{
+    uint64_t r = S_ISDIR(v->mode) ? vfs_may(v, X_OK, false) : 0;
+    if (r)
+        vnode_put(v);
+    return r;
+}
+
+uint64_t cwd_lookup(bool root, struct vnode **out)
+{
+    if (root && sys_geteuid())
+        return ERR(EPERM);
+    uint64_t r = vfs_lookup(NULL, path(), true, out);
+    return r ? r : cwd_check(*out);
+}
+
 /* Same ownership as a successful lookup, including for O_PATH. */
 uint64_t cwd_fd(uint32_t fd, struct vnode **out)
 {
@@ -1503,7 +1625,7 @@ uint64_t cwd_fd(uint32_t fd, struct vnode **out)
         return ERR(EBADF);
     *out = file_vnode_get(f);
     file_put(f);
-    return *out == NULL ? ERR(ENOTDIR) : 0;
+    return *out == NULL ? ERR(ENOTDIR) : cwd_check(*out);
 }
 
 bool cwd_is_dir(struct vnode *v) { return S_ISDIR(v->mode); }

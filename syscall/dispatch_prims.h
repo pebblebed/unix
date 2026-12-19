@@ -448,6 +448,13 @@ uint64_t sys_ioctl_len(uint32_t req);
 uint64_t sys_ioctl(uint32_t fd, uint32_t req, uint64_t arg);
 uint64_t sys_sched_yield(void);
 uint64_t sys_getuid(void);
+uint64_t sys_geteuid(void);
+uint64_t sys_getegid(void);
+uint64_t sys_setids(uint64_t nr, uint32_t a, uint32_t b, uint32_t d);
+uint64_t sys_res_snapshot(uint64_t nr);
+uint64_t sys_resid(unsigned i);
+uint64_t sys_groups_prepare(uint64_t nr, uint32_t size);
+uint64_t sys_groups_finish(uint64_t nr, uint64_t n);
 uint64_t sys_getgid(void);
 uint64_t sys_getppid(void);
 

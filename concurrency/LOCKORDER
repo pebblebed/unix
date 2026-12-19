@@ -340,6 +340,12 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             a wait releases it first. A
                                             pipe's file is a stream, so
                                             no thread holds both kinds.
+                                            tmpfs::mutation covers
+                                            name changes and mode
+                                            and owner updates. It
+                                            may take tmpfs or tmpnode
+                                            below, outside file I/O
+                                            and FIFO attachment.
                                             fifo_lock (files/fifo.c)
                                             protects FIFO attachment
                                             at open and last put,

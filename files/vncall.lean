@@ -26,7 +26,7 @@ sys_statfs (u1e2):
 
     instance         check                    errno         get's a      use
     sys_stat         vn_stat_flags_ok(atflags) ERR(EINVAL)  atflags      vn_stat(v)
-    sys_faccessat    vn_access_mode_ok(mode)  ERR(EINVAL)   atflags      vn_access(v, mode)
+    sys_faccessat    vn_access_mode_ok(mode)  ERR(EINVAL)   atflags      vn_access(v, mode, atflags)
     sys_readlinkat   (none)                                 (below)      vn_readlink(v)
     sys_statfs       (none)                                 0            vn_statfs(v)
 
@@ -437,9 +437,9 @@ def statAt : AtCall :=
      use := "r = vn_stat(v)" },
    "ok = vn_stat_flags_ok(atflags)", "atflags", "r = file_stat(f)"⟩
 def accessAt : AtCall :=
-  ⟨{ name := "sys_faccessat", pre := none, get := "v = vn_resolve(dirfd, atflags, &r)",
-     use := "r = vn_access(v, mode)" },
-   "ok = vn_access_mode_ok(mode)", "mode", "r = file_access(f, mode)"⟩
+  ⟨{ name := "sys_faccessat", pre := none, get := "v = access_resolve(dirfd, atflags, &r)",
+     use := "r = vn_access(v, mode, atflags)" },
+   "ok = vn_access_mode_ok(mode)", "mode", "r = file_access(f, mode, atflags)"⟩
 
 def atS (i : AtCall) : Stmt :=
   .seq (.call i.check (checkBody i.arg))
@@ -512,8 +512,8 @@ theorem calls_eq :
       "v = vn_resolve(dirfd, atflags, &r)", "r = vn_stat(v)",
       "vnode_put(v)"] ∧
     callTexts (atS accessAt) = ["ok = vn_access_mode_ok(mode)", "e = resolve_path_empty()",
-      "a = resolve_at_empty(atflags)", "f = fd_file(dirfd)", "r = file_access(f, mode)", "file_put(f)",
-      "v = vn_resolve(dirfd, atflags, &r)", "r = vn_access(v, mode)", "vnode_put(v)"] ∧
+      "a = resolve_at_empty(atflags)", "f = fd_file(dirfd)", "r = file_access(f, mode, atflags)", "file_put(f)",
+      "v = access_resolve(dirfd, atflags, &r)", "r = vn_access(v, mode, atflags)", "vnode_put(v)"] ∧
     callTexts readlinkS = ["e = resolve_path_empty()", "f = fd_file(dirfd)",
       "v = file_vnode_get(f)", "r = vn_readlink(v)", "vnode_put(v)", "file_put(f)",
       "v = vn_resolve(dirfd, AT_SYMLINK_NOFOLLOW, &r)", "r = vn_readlink(v)",

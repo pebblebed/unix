@@ -6,8 +6,9 @@
  * generated from thread_alloc.lean; the exit path and the reaper's
  * pass are thread_life.c, generated from thread_life.lean.
  *
- * A unit is a `struct thread` with the turnstile it was born with and
- * a kernel stack. Units come from the slab and the stack cache
+ * A unit includes a thread, its signal senders, its original
+ * turnstile and a kernel stack. Units come from the slab and
+ * the stack cache
  * (vm/kstack.c), which is thread context only (the slab takes an
  * adaptive lock), and sit
  * in a cache under a core lock, so thread_create itself never blocks:
@@ -71,6 +72,8 @@ _Static_assert(THREADS_KERNEL >= THREAD_CACHE_BOOT, "the least cap holds the boo
 _Static_assert(THREADS_KERNEL <= THREADS_MAX, "the margin is within the maximum");
 _Static_assert(sizeof(struct thread) <= 1024 && sizeof(struct thread) > 512,
                "struct thread sits in the 1024-byte slab class (user/t_tmpstress.c)");
+_Static_assert(64 * sizeof(struct thread_sender) == 512,
+               "signal senders sit in the 512-byte slab class");
 _Static_assert(sizeof(struct turnstile) <= 128 && sizeof(struct turnstile) > 64,
                "struct turnstile sits in the 128-byte slab class (user/t_tmpstress.c)");
 
@@ -104,11 +107,13 @@ uint64_t thread_next_tid(void)
 struct thread *thread_unit_new(void)
 {
     struct thread *t = kmalloc(sizeof *t);
+    struct thread_sender *senders = kmalloc(64 * sizeof *senders);
     struct turnstile *ts = kmalloc(sizeof *ts);
     void *stack = kstack_alloc();
     struct frame *ef = frame_alloc(FRAME_OWNER_EXEC);
     struct frame *ff = frame_alloc(FRAME_OWNER_FPU);
-    if (t == NULL || ts == NULL || stack == NULL || ef == FRAME_NONE || ff == FRAME_NONE) {
+    if (t == NULL || senders == NULL || ts == NULL || stack == NULL || ef == FRAME_NONE || ff == FRAME_NONE) {
+        kfree(senders);
         kfree(t);
         kfree(ts);
         if (stack != NULL)
@@ -121,6 +126,7 @@ struct thread *thread_unit_new(void)
     }
     memset(t, 0, sizeof *t);
     memset(ts, 0, sizeof *ts);
+    t->sigfrom = senders;
     t->ts = ts;
     t->stack = stack;
     t->exec = frame_virt(ef);
@@ -158,6 +164,7 @@ void thread_cache_init(void)
  * recycle_unlisted). */
 void thread_unit_reset(struct thread *t)
 {
+    struct thread_sender *senders = t->sigfrom;
     struct turnstile *ts = t->ts;
     void *stack = t->stack;
     struct exec_buf *exec = t->exec;
@@ -188,6 +195,7 @@ void thread_unit_reset(struct thread *t)
             panic("thread %lu exited lent level %u", t->tid, p);
     memset(t, 0, sizeof *t);
     memset(ts, 0, sizeof *ts);
+    t->sigfrom = senders;
     t->ts = ts;
     t->stack = stack;
     t->exec = exec;

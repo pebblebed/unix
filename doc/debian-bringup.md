@@ -100,7 +100,27 @@ actual archive and compressed the index with xz. Offline apt-get
 update ignored missing InRelease and Release on the trusted file
 source. apt-cache policy reported priority 500 for file:/repo.
 Source parts were disabled and APT::Sandbox::User was root. This
-leaves sandboxed downloads and repository authentication untested.
+left sandboxed downloads and repository authentication untested.
+
+A separate PEB-1270 run used the same cached Debian image under
+TCG (two CPUs, 1 GiB) with the root override removed in a temporary
+copy of the smoke script. The command was
+
+    apt-get -q -o Dir::Etc::sourceparts=- update
+
+It exited zero with the default sandbox. After the missing release
+files, APT read Packages (264 bytes) and completed the list update.
+apt-cache policy showed priority 500 for file:/repo. Neither boot
+needed a retry (6.51 s and 4.17 s). Both reported DEBIAN OK and
+passed e2fsck. The debugfs persistence comparison passed.
+
+A temporary syscall trace on a second successful run confirmed
+that apt-get set supplementary groups, switched to effective gid
+65534 and uid 42 (_apt), then restored root. Both file and store
+set groups and dropped to those IDs with all three calls returning
+zero. The FUSE server can read their groups through procfs without
+a recursive lookup on its own mount. This tests a trusted local
+source only. Network downloads and authentication remain untested.
 
 Both boots checked dpkg -s for installed status, the payload and
 the first marker. Boot 2 wrote a second marker. Both host e2fsck

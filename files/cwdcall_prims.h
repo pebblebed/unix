@@ -10,10 +10,10 @@
  * cwd_scratch(): the calling thread's scratch area (SCRATCH_LEN bytes,
  *   syscall/syscall.h), where getcwd's path is written for the
  *   dispatcher to copy out. Touches no count.
- * cwd_path(): the calling thread's path buffer, NUL-terminated, which
- *   the dispatcher filled (vfs_path_in). Touches no count.
+ * cwd_lookup(root, &v): follow the path and check search permission.
+ *   Require privilege for chroot. Keep one reference on success.
  * cwd_fd(fd, &v): holds the file while taking one vnode reference
- *   on success. EBADF or ENOTDIR leaves no reference.
+ *   on success. A failed search or bad descriptor keeps none.
  * cwd_is_dir(v): S_ISDIR of v's mode, of a vnode the caller holds.
  *   Touches no count.
  *
@@ -35,6 +35,6 @@ struct vnode;
 
 struct fscontext *cwd_fs(void);
 char *cwd_scratch(void);
-const char *cwd_path(void);
+uint64_t cwd_lookup(bool root, struct vnode **out);
 uint64_t cwd_fd(uint32_t fd, struct vnode **out);
 bool cwd_is_dir(struct vnode *v);

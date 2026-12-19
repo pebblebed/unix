@@ -37,7 +37,7 @@ sys_chdir, get, then hand over or put:
     if (fs == NULL) {
         r = ERR(EPERM);
     } else {
-        r = vfs_lookup(NULL, cwd_path(), true, &v);  -- get: a vnode,
+        r = cwd_lookup(false, &v);  -- get: a vnode,
                                                      -- on success
         if (r < ERR_FIRST) {
             ok = cwd_is_dir(v);
@@ -76,7 +76,7 @@ for every memory, so they hold whatever each primitive answers:
   the length with the NUL or an error; the ghosts `used`, `usedv`,
   `usedn` and `putsU` record that it ran, on which vnode, with which
   bound, and the puts made before it.
-* `vfs_lookup(NULL, cwd_path(), true, &v)`: the word `alook`, the
+* `cwd_lookup(root, &v)`: the word `alook`, the
   result, and on a result below ERR_FIRST the word `avn`, a vnode
   with one reference (`gets`); an error leaves none.
 * `cwd_is_dir(v)`: the word `adir` at the vnode, zero or not.
@@ -155,7 +155,7 @@ component (`true`, the walk's follow flag; grain F4f), as Linux's
 chdir looks its path up with LOOKUP_FOLLOW: the directory is the
 link's target. The model's lookup answers anything whatever the
 flag; the literal is the text, pinned by `calls_eq`. -/
-def lookCall : String := "r = vfs_lookup(NULL, cwd_path(), true, &v)"
+def lookCall : String := "r = cwd_lookup(false, &v)"
 def dirCall : String := "ok = cwd_is_dir(v)"
 def putVCall : String := "vnode_put(v)"
 def setCall : String := "fscontext_set_cwd(fs, v)"
@@ -208,7 +208,7 @@ def changeDir (lookup install : String) : Stmt :=
 
 def chdirS := changeDir lookCall setCall
 def fchdirS := changeDir "r = cwd_fd(fd, &v)" setCall
-def chrootS := changeDir lookCall "fscontext_set_root(fs, v)"
+def chrootS := changeDir "r = cwd_lookup(true, &v)" "fscontext_set_root(fs, v)"
 
 /-! ## What a run ends in -/
 
@@ -312,7 +312,7 @@ theorem fchdir_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
 
 theorem chroot_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
     Tr B id chrootS.size (fun g l => g = g0 ∧ l = l0) chrootS (CPost g0 l0) :=
-  change_tr lookCall "fscontext_set_root(fs, v)" g0 l0 h0
+  change_tr "r = cwd_lookup(true, &v)" "fscontext_set_root(fs, v)" g0 l0 h0
 
 /-- The calls a statement's text makes, in order (a call's body is
 the model of its callee and is not the caller's text); files/fdcall.lean's
@@ -330,9 +330,9 @@ theorem calls_eq :
       "cwd = fscontext_cwd(fs)", "r = vfs_path_of(cwd, cwd_scratch(), n)", "vnode_put(cwd)"] ∧
     callTexts fchdirS = ["fs = cwd_fs()", "r = cwd_fd(fd, &v)",
       "ok = cwd_is_dir(v)", "vnode_put(v)", "fscontext_set_cwd(fs, v)"] ∧
-    callTexts chrootS = ["fs = cwd_fs()", "r = vfs_lookup(NULL, cwd_path(), true, &v)",
+    callTexts chrootS = ["fs = cwd_fs()", "r = cwd_lookup(true, &v)",
       "ok = cwd_is_dir(v)", "vnode_put(v)", "fscontext_set_root(fs, v)"] ∧
-    callTexts chdirS = ["fs = cwd_fs()", "r = vfs_lookup(NULL, cwd_path(), true, &v)",
+    callTexts chdirS = ["fs = cwd_fs()", "r = cwd_lookup(false, &v)",
       "ok = cwd_is_dir(v)", "vnode_put(v)", "fscontext_set_cwd(fs, v)"] := by
   decide
 

@@ -59,6 +59,7 @@ struct unix_name_rec {
     uint64_t backlog;                   /* 0, or the most connections that may wait; exchanged */
     uint64_t stamp;                     /* the next cell's stamp; counted up under the lock */
     uint64_t seq;                       /* the wait word: counted up by unix_name_wake */
+    uint64_t effective;
     uint64_t pid;                       /* the listener's, as of its listen; for a client's SO_PEERCRED */
     struct unix_addr addr;              /* the name while bound; written under unix_name_lock */
 };

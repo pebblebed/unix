@@ -289,7 +289,7 @@ def link : Stmt → Stmt
       else if t = "file_put(f)" then .call t (run 8)
       else if t = Resolve.lookCall then .call t lookupL
       else if t = Resolve.lookNullCall then .call t lookupNullL
-      else if t = CwdCall.lookCall then
+      else if t = CwdCall.lookCall ∨ t = "r = cwd_lookup(true, &v)" then
         .call t (.seq lookupNullL (.assign "cv" (.var "hv")))
       else if t = "cwd = fscontext_cwd(fs)" then .call t cwdL
       else if t = "vnode_put(cwd)" then .call t (run 3)
@@ -310,10 +310,10 @@ def link : Stmt → Stmt
       else if t = "d = cwd_is_dir(v)" then .call t (pick "d")
       else if t = "ok = vn_access_mode_ok(mode)" ∨ t = "ok = vn_stat_flags_ok(atflags)" then
         .call t (pick "cok")
-      else if t = "r = file_stat(f)" ∨ t = "r = file_access(f, mode)" then
+      else if t = "r = file_stat(f)" ∨ t = "r = file_access(f, mode, atflags)" then
         -- A file use, distinct from the vnode uses marked by choose "cr".
         .call t (.seq (any "fr") (.assign "cr" (.var "fr")))
-      else if t = "r = vn_stat(v)" ∨ t = "r = vn_access(v, mode)" ∨ t = "r = vn_readlink(v)" then
+      else if t = "r = vn_stat(v)" ∨ t = "r = vn_access(v, mode, atflags)" ∨ t = "r = vn_readlink(v)" then
         .call t (any "cr")
       else .call t b
   | .seq a b => .seq (link a) (link b)
@@ -336,7 +336,8 @@ def vnResolveL : Stmt := .seq resolveL (.assign "cv" (.var "hv"))
 /-- The callers of vn_resolve: its body given, then `link`. -/
 def linkV : Stmt → Stmt
   | .call t b =>
-      if t = "v = vn_resolve(dirfd, atflags, &r)" ∨ t = VnCall.rlGetCall ∨
+      if t = "v = vn_resolve(dirfd, atflags, &r)" ∨
+          t = "v = access_resolve(dirfd, atflags, &r)" ∨ t = VnCall.rlGetCall ∨
           t = OpenCall.resolveCall then
         .call t vnResolveL
       else link (.call t b)
