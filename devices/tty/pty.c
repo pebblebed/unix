@@ -8,6 +8,7 @@
 #include "devices/tty/tty_io_prims.h"
 #include "devices/tty/ldisc.h"
 #include "files/vfs.h"
+#include "proc/proc.h"
 #include "scheduler/sleepq.h"
 #include "syscall/syscall.h"
 #include "lib/string.h"
@@ -15,7 +16,7 @@
 #define OUTPUT 16384
 struct pty {
     struct tty tty;
-    uint64_t generation, published, slaves, pins;
+    uint64_t generation, published, owner, slaves, pins;
     bool master, locked, closed;
     uint64_t head, count;
     uint8_t out[OUTPUT];
@@ -31,6 +32,11 @@ static bool dead(struct pty *p)
 uint64_t pty_generation(uint64_t index)
 {
     return __atomic_load_n(&pairs[index].published, __ATOMIC_ACQUIRE);
+}
+
+uint64_t pty_owner(uint64_t index)
+{
+    return __atomic_load_n(&pairs[index].owner, __ATOMIC_ACQUIRE);
 }
 
 static void output(struct tty *t, const void *buf, uint64_t n)
@@ -59,6 +65,7 @@ uint64_t pty_open_master(struct file *f)
         p->tty.tio.c_cflag = 0xbf;
         p->head = p->count = 0;
         p->generation++;
+        __atomic_store_n(&p->owner, cred_effective(), __ATOMIC_RELEASE);
         p->master = p->locked = true;
         p->closed = false;
         __atomic_store_n(&p->published, p->generation, __ATOMIC_RELEASE);

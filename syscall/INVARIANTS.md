@@ -237,7 +237,7 @@ proofs (`prim_copy_in`, `prim_copy_out`, `chunk_copy_in`,
 `chunk_copy_out`, `scan_copy_in`, `scan_copy_out`): a site of the
 dispatcher, its body at its copy call with the site's arguments, and
 the copy run on the machine of arch/x86_64/hal/uaccess.lean;
-190 of the 194 sites
+195 of the 199 sites
 (`rows_cover`), leaving the futex word and the pointers kept by
 set_tid_address, clone and clone3. A copy out goes on through
 the HAL's wrapper

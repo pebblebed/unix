@@ -99,7 +99,7 @@
 
 #define SIGSEGV 11
 #define SA_NOCLDSTOP 1                               /* rt_sigaction's flag, Linux's value */
-#define KERNEL_SENDER ((struct sigsender){ SI_KERNEL, 0 })
+#define KERNEL_SENDER ((struct sigsender){ SI_KERNEL, 0, 0 })
 #define USER_THREAD_PRIO 1
 
 struct adaptive proc_lock = ADAPTIVE_INIT(ADAPTIVE_PROC);           /* class proc, concurrency/LOCKORDER */
@@ -195,7 +195,7 @@ static void notify_parent(struct proc *p, bool cldstop)
     struct proc *parent = p->parent;
     if (parent != NULL && !proc_signal_ignored(parent, SIGCHLD) &&
         !(cldstop && (parent->sig[SIGCHLD - 1].flags & SA_NOCLDSTOP) != 0)) {
-        sig_post_group(parent, SIGCHLD, KERNEL_SENDER);   /* Linux's CLD_* codes are owed */
+        sig_post_group(parent, SIGCHLD, (struct sigsender){ SI_KERNEL, (uint32_t)p->pid, p->cred.ruid });   /* Linux's CLD_* codes are owed */
         kick_threads(parent, SIGCHLD);
     }
 }
@@ -277,6 +277,8 @@ static struct proc *proc_new(struct proc *parent, struct mm *m, struct fdtable *
     proc_tree_enter(p, parent);                      /* its pid, its place on the table and the tree, live */
     if (parent != NULL) {
         memcpy(p->comm, me()->comm, sizeof p->comm);
+        p->cred = parent->cred;
+        p->effective = parent->effective;
         p->pgid = parent->pgid;                      /* the process group, the session and the terminal go with a fork */
         p->sid = parent->sid;
         p->ctty = parent->ctty;
@@ -1110,14 +1112,23 @@ static void alarm_worker(void *unused)
 void proc_send(struct proc *p, uint64_t sig)
 {
     struct proc *wp = NULL, *me_p = me()->proc;
-    struct sigsender from = { SI_USER, me_p != NULL ? (uint32_t)me_p->pid : 0 };   /* as Linux's send_sig */
     adaptive_acquire(&proc_lock);
+    struct sigsender from = { SI_USER, me_p ? (uint32_t)me_p->pid : 0, me_p ? me_p->cred.ruid : 0 };
     bool wake = p->state == PROC_LIVE && post_signal(p, sig, from, &wp);
     finish_post(p, wake, wp);
     adaptive_release(&proc_lock);
 }
 
 struct proc *me_proc(void) { return me()->proc; }
+
+static bool may_signal(struct proc *p, struct proc *q, uint64_t sig)
+{
+    if (!p)
+        return false;
+    struct credentials *a = &p->cred, *b = &q->cred;
+    return p == q || !a->euid || a->ruid == b->ruid || a->ruid == b->suid ||
+           a->euid == b->ruid || a->euid == b->suid || (sig == SIGCONT && p->sid == q->sid);
+}
 
 /* Under proc_lock: sig to every live group of process group pgid;
  * the channels are woken here, under the lock, as every signal's are
@@ -1162,13 +1173,17 @@ uint64_t sys_kill(uint64_t pid, uint32_t sig)
     struct proc *p = me()->proc;
     if (p == NULL)
         return ERR(EPERM);
-    struct sigsender from = { SI_USER, (uint32_t)p->pid };
     adaptive_acquire(&proc_lock);
+    struct sigsender from = { SI_USER, (uint32_t)p->pid, p->cred.ruid };
     if (v > 0) {
         struct proc *target = proc_table_find((uint64_t)v);
         if (target == NULL || target->state != PROC_LIVE) {
             adaptive_release(&proc_lock);
             return ERR(ESRCH);
+        }
+        if (!may_signal(p, target, sig)) {
+            adaptive_release(&proc_lock);
+            return ERR(EPERM);
         }
         struct proc *wp = NULL;
         bool wake = sig != 0 && post_signal(target, sig, from, &wp);
@@ -1176,23 +1191,23 @@ uint64_t sys_kill(uint64_t pid, uint32_t sig)
         adaptive_release(&proc_lock);
         return 0;
     }
-    uint64_t n = 0;
-    if (v == -1) {
-        for (struct proc *q = all_procs; q != NULL; q = q->next_all) {
-            if (q->state != PROC_LIVE || q->pid == INIT_PID || q == p)
-                continue;
-            n++;
-            if (sig != 0) {
-                struct proc *wp = NULL;
-                bool wake = post_signal(q, sig, from, &wp);
-                finish_post(q, wake, wp);
-            }
+    bool matched = false, sent = false;
+    uint64_t pgid = v == 0 ? p->pgid : (uint64_t)-v;
+    for (struct proc *q = all_procs; q; q = q->next_all) {
+        if (q->state != PROC_LIVE || (v == -1 ? q->pid == INIT_PID || q == p : q->pgid != pgid))
+            continue;
+        matched = true;
+        if (!may_signal(p, q, sig))
+            continue;
+        sent = true;
+        if (sig) {
+            struct proc *wp = NULL;
+            bool wake = post_signal(q, sig, from, &wp);
+            finish_post(q, wake, wp);
         }
-    } else {
-        n = send_pgrp_locked(v == 0 ? p->pgid : (uint64_t)-v, sig, from);
     }
     adaptive_release(&proc_lock);
-    return n == 0 ? ERR(ESRCH) : 0;
+    return !matched ? ERR(ESRCH) : sent || v == -1 ? 0 : ERR(EPERM);
 }
 
 /* tkill(tid, sig) and tgkill(tgid, tid, sig): a signal to one thread,
@@ -1221,6 +1236,10 @@ static uint64_t kill_thread(uint64_t tgid, int32_t tid, uint32_t sig)
     if (t == THREAD_NONE) {
         adaptive_release(&proc_lock);
         return ERR(ESRCH);
+    }
+    if (!may_signal(me()->proc, g, sig)) {
+        adaptive_release(&proc_lock);
+        return ERR(EPERM);
     }
     if (sig == 0 || init_drops(g, t, sig)) {
         adaptive_release(&proc_lock);

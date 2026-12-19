@@ -87,6 +87,16 @@
 #define SYS_getrusage       98
 #define SYS_sysinfo         99
 #define SYS_uname           63
+#define SYS_setuid          105
+#define SYS_setgid          106
+#define SYS_setreuid        113
+#define SYS_setregid        114
+#define SYS_setresuid       117
+#define SYS_setresgid       119
+#define SYS_getresuid       118
+#define SYS_getresgid       120
+#define SYS_getgroups       115
+#define SYS_setgroups       116
 #define SYS_getuid          102
 #define SYS_getgid          104
 #define SYS_geteuid         107

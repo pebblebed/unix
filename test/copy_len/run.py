@@ -290,6 +290,14 @@ def main():
             at.pop(pc)
             continue
         reached[pc] = reached.get(pc, 0) + 1
+        # Group list lengths are checked before the copy. The model
+        # permits arbitrary answers from the trusted preparation call.
+        if loc["nr"] in (115, 116):
+            expected = "copy_out_scratch" if loc["nr"] == 115 else "copy_in_scratch"
+            if fn != expected or not 0 < cl <= 256:
+                bad.append(f"site {pc}: invalid group copy {fn} of {cl} bytes")
+        if loc["nr"] in (118, 120) and (fn != "copy_out_word" or cl != 4):
+            bad.append(f"site {pc}: invalid ID copy {fn} of {cl} bytes")
         if cb != base & M64 or base > M64:
             bad.append(f"site {pc}: `{t}`: the text's base {args[bi]} = {cb:#x}, the site's "
                        f"base {base:#x} (locals {loc})")

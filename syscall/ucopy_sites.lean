@@ -20,8 +20,8 @@ proves each asks only for copies inside the range its arguments name
 ## The table
 
 `rows` pairs a site of the dispatcher with the copy call of the body
-its primitive runs (a pc of ucopy.lean's program). This covers 175
-of 194 sites. Of these, 117 call a body directly and 58 forward
+its primitive runs (a pc of ucopy.lean's program). This covers 180
+of 199 sites. Of these, 122 call a body directly and 58 forward
 through helpers, including sock_ctl_in and sock_ctl_out in
 files/sockcall.c. `chunkRows` has 13 more, the ranges
 handed to the file layer, whose chunk loop (files/rw.lean) calls a
@@ -296,6 +296,11 @@ def rows : List (Nat × Nat) := [
   (Dispatch.siteCloneArgs, Ucopy.siteScratchIn),
   (Dispatch.siteClone3Tid, Ucopy.siteWordOut),
   (Dispatch.siteNameIn, Ucopy.siteStr),
+  (Dispatch.siteRealId, Ucopy.siteWordOut),
+  (Dispatch.siteEffectiveId, Ucopy.siteWordOut),
+  (Dispatch.siteSavedId, Ucopy.siteWordOut),
+  (Dispatch.siteGroupsOut, Ucopy.siteScratchOut),
+  (Dispatch.siteGroupsIn, Ucopy.siteScratchIn),
   (Dispatch.siteNameOut, Ucopy.siteScratchOut),
   (Dispatch.sitePathCreat, Ucopy.sitePath)
 ]
@@ -344,7 +349,7 @@ theorem rows_cover :
   decide
 
 set_option maxRecDepth 100000 in
-theorem rows_count : rows.length = 175 ∧ chunkRows.length = 13 ∧ scanRows.length = 2 ∧
+theorem rows_count : rows.length = 180 ∧ chunkRows.length = 13 ∧ scanRows.length = 2 ∧
     outside.length = 4 := by decide
 
 def dirOf (d : DispatchCopy.Dir) : Ucopy.Dir :=
@@ -587,7 +592,12 @@ theorem site_calls :
   (2623, "ret = sys_clone(a0, a1, a2, a3, a4)"),
   (2625, "left = clone_settid(p, ret)"),
   (2642, "left = prctl_name_in(p)"),
-  (2655, "left = copy_out_scratch(q, 16)")] := by
+  (2655, "left = copy_out_scratch(q, 16)"),
+  (2709, "left = copy_out_word(p, st)"),
+  (2719, "left = copy_out_word(p, st)"),
+  (2729, "left = copy_out_word(p, st)"),
+  (2747, "left = copy_out_scratch(p, n)"),
+  (2765, "left = copy_in_scratch(p, n)")] := by
   decide +kernel
 
 /-- The bodies' call at each of their sites: a copy routine, given

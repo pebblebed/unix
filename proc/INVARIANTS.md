@@ -39,8 +39,7 @@ fresh one). The choice is made independently per resource, by flag.
 
 Shareable resources: the address space; the file descriptor table; the
 filesystem context (root, cwd, umask); the signal handler table; the
-thread group; the credentials. This list is the list of things that
-have a clone flag. Nothing else is shared or copied by clone.
+thread group. Credentials follow the thread group.
 
 Thread group: the set of threads that share a thread-group identity,
 which is what user space sees as a PID. Signals addressed to a process
@@ -161,7 +160,11 @@ filesystem context (files/fd.h, item 13) are the group's: shared by
 clone with CLONE_FILES and CLONE_FS, copied otherwise, dropped by the
 last thread out, the close-on-exec descriptors closed by exec, and
 init's made by the kernel with the console on 0, 1 and 2. The
-credentials do not exist yet: their flag is accepted and ignored.
+credentials belong to the process. proc_lock protects the six IDs
+and the sorted list of up to 64 supplementary gids. A release store
+publishes the effective pair in one word for readers under file
+locks. Fork copies both under proc_lock. Exec retains both.
+User copies use a thread scratch snapshot outside proc_lock.
 A signal is a number with its default action, which is fatal for
 every signal but SIGCHLD, SIGURG, SIGWINCH and SIGCONT (ignored) and
 the four stop signals (the group stops).
@@ -199,7 +202,7 @@ signal every thread then leaves by, or delivered to its handler on
 the frame arch/x86_64/hal/signal.c writes on the thread's stack or
 alternate stack, with rt_sigreturn restoring the context and the
 mask, the siginfo carrying the sender kept beside the pending bit
-(struct sigsender: si_code and si_pid, the first sender's while the
+(struct sigsender: code, pid and real uid of the first sender while the
 signal stays pending); a fault in ring 3 goes to the faulting
 thread's handler at once when it has one; wait4 and nanosleep
 return EINTR when there is a signal to take; a child's exit sends

@@ -76,10 +76,11 @@ def stepFn : Fn :=
 /-- vfs.c calls the public step only from vfs_path_of. -/
 def parentStepFn : Fn := { stepFn with name := "vfs_step", body := parentStep }
 
-/-- The forward step has its own name and passes its result through
+/-- The trusted search check consumes dir on denial. Success calls
+the forward step, which passes its result through
 walk_step_out. Both printed bodies compile to the walk proofs' code. -/
 theorem walk_step_name (base : Nat) :
-    compile (walkRunWith stepFn.name) base = compile walkRunS base ∧
+    compile (walkRunWith "vfs_search_step") base = compile walkRunS base ∧
     compile stepFn.body base = compile stepS base :=
   ⟨rfl, rfl⟩
 
@@ -87,7 +88,7 @@ def walkRunFn : Fn :=
   { name := "vfs_walk_run",
     params := "struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow, struct walk_frames *wf, struct vnode **out, const char **name, uint64_t *namelen",
     paramNames := ["start", "root", "path", "want_last", "follow", "wf", "out", "name", "namelen"],
-    body := walkRunWith stepFn.name, retType := "uint64_t", retVal := some (.var "r"),
+    body := walkRunWith "vfs_search_step", retType := "uint64_t", retVal := some (.var "r"),
     extraLocals := ["wk", "ws", "dir", "w", "r", "fol", "lnk", "nd"] }
 def walkFn : Fn :=
   { name := "vfs_walk",

@@ -12,6 +12,21 @@ struct root {
     struct vnode v;
     uint64_t flags, mode;
 };
+struct child {
+    struct vnode v;
+    uint64_t owner;
+};
+
+static uint64_t getattr(struct vnode *v, struct kstat *st)
+{
+    if (S_ISCHR(v->mode)) {
+        uint64_t owner = ((struct child *)v)->owner;
+        st->uid = (uint32_t)owner;
+        st->gid = owner >> 32;
+    }
+    return 0;
+}
+
 static const struct vnode_ops ops;
 
 static void release(struct vnode *v)
@@ -28,7 +43,7 @@ static uint64_t lookup(struct vnode *dir, const char *s, uint64_t len, struct vn
         return 0;
     }
     bool clone = len == 4 && !memcmp(s, "ptmx", 4);
-    uint64_t i = 0, g = 0;
+    uint64_t i = 0, g = 0, owner = 0;
     if (!clone) {
         if (!len || len > 2 || (len > 1 && *s == '0'))
             return ERR(ENOENT);
@@ -37,13 +52,21 @@ static uint64_t lookup(struct vnode *dir, const char *s, uint64_t len, struct vn
                 return ERR(ENOENT);
             i = i * 10 + s[j] - '0';
         }
-        if (i >= PTY_MAX || !(g = pty_generation(i)))
+        if (i >= PTY_MAX)
             return ERR(ENOENT);
+        do {
+            g = pty_generation(i);
+            if (!g)
+                return ERR(ENOENT);
+            owner = pty_owner(i);
+        } while (g != pty_generation(i));
     }
-    struct vnode *v = kmalloc(sizeof *v);
-    if (!v)
+    struct child *node = kmalloc(sizeof *node);
+    if (!node)
         return ERR(ENOMEM);
     vnode_get(dir);
+    node->owner = owner;
+    struct vnode *v = &node->v;
     *v = (struct vnode){ .ops = &ops, .mnt = dir->mnt, .refs = 1, .nlink = 1,
         .ino = clone ? 2 : i + 3, .priv = (void *)g,
         .mode = S_IFCHR | (clone ? 0 : ((struct root *)dir)->mode),
@@ -94,7 +117,7 @@ static uint64_t unlink(struct vnode *v, const char *s, uint64_t n)
 
 static const struct vnode_ops ops = {
     .lookup = lookup, .readdir = readdir, .release = release,
-    .create = create, .unlink = unlink,
+    .create = create, .unlink = unlink, .getattr = getattr,
 };
 
 static uint64_t mount_pts(struct mount *m, const void *src, uint64_t len, struct vnode **out)

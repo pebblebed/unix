@@ -41,8 +41,8 @@
  * mount_free). A positioned file's position is under its pos_lock (class
  * file), held by the caller around one whole read, write, readdir or
  * lseek (files/calls.c), so two threads sharing a file see each
- * other's operations whole, as on Linux. vfs_pivot alone
- * takes a lock of a layer above files (concurrency/LOCKORDER). */
+ * other's operations whole, as on Linux. Take process credential
+ * snapshots outside file locks (concurrency/LOCKORDER). */
 #include <stddef.h>
 #include "files/vfs.h"
 #include "files/blkdev.h"
@@ -457,6 +457,7 @@ struct mount *mount_alloc(const struct fs_type *fs, uint64_t *err)
         struct mount *m = &mount_pool[i];
         uint64_t free = 0;
         if (__atomic_compare_exchange_n(&m->state, &free, 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            m->root_name[0] = 0;
             m->fs = fs;
             m->priv = NULL;
             m->expire = 0;
@@ -534,6 +535,53 @@ uint64_t vfs_umount(struct vnode *root)
     return 0;
 }
 
+/* A FUSE daemon can ask procfs for the groups of its caller.
+ * Looking up the covered name on that same daemon would deadlock.
+ * Remember only a verified direct child of the filesystem root.
+ * The mount pins the covered node, and its name cannot be moved
+ * while covered. A pivot invalidates both changed bindings. */
+void mount_remember(struct vnode *at, const char *path)
+{
+    if (!at->ops->page_handle || path[0] != '/')
+        return;
+    const char *name = path + 1;
+    size_t len = strlen(name);
+    if (!len || len > NAME_MAX || name[0] == '.')
+        return;
+    for (size_t i = 0; i < len; i++)
+        if (name[i] == '/')
+            return;
+    struct vnode *root = at->mnt->root, *child;
+    if (root->ops->lookup(root, name, len, &child))
+        return;
+    if (child == at) {
+        adaptive_acquire(&mount_lock);
+        struct mount *m = mount_covering(at);
+        if (m)
+            memcpy(m->root_name, name, len + 1);
+        adaptive_release(&mount_lock);
+    }
+    vnode_put(child);
+}
+
+struct vnode *mount_child(struct vnode *dir, const char *name, uint64_t len)
+{
+    if (dir != dir->mnt->root || !len || len > NAME_MAX)
+        return NULL;
+    struct vnode *child = NULL;
+    adaptive_acquire(&mount_lock);
+    for (struct mount *m = mounts; m; m = m->next) {
+        struct vnode *at = m->covered;
+        if (at && at->mnt == dir->mnt && m->root_name[0] &&
+            !memcmp(m->root_name, name, len) && !m->root_name[len]) {
+            child = vnode_get(at);
+            break;
+        }
+    }
+    adaptive_release(&mount_lock);
+    return child;
+}
+
 struct vnode *vfs_root(void)
 {
     adaptive_acquire(&mount_lock);
@@ -595,6 +643,7 @@ uint64_t vfs_pivot(struct vnode *old, struct vnode *next, struct vnode *put)
     else if (__atomic_exchange_n(&put->mounted, 1, __ATOMIC_ACQ_REL))
         r = ERR(EBUSY);
     else {
+        a->root_name[0] = b->root_name[0] = 0;
         __atomic_store_n(&b->covered, parent, __ATOMIC_RELEASE);
         __atomic_store_n(&at->mounted, 0, __ATOMIC_RELEASE);
         __atomic_store_n(&a->covered, vnode_get(put), __ATOMIC_RELEASE);
@@ -724,6 +773,59 @@ static void resolves_unmasked(const char *what)
 {
     if (!intr_enabled())
         panic("vfs: %s with interrupts masked", what);
+}
+
+bool cred_in_group(const struct credentials *c, uint32_t gid)
+{
+    if (gid == c->egid)
+        return true;
+    for (unsigned i = 0; i < c->ngroups; i++)
+        if (gid == c->groups[i])
+            return true;
+    return false;
+}
+
+uint64_t vfs_dac(const struct credentials *c, const struct kstat *st, unsigned want)
+{
+    if (!c->euid)
+        return (want & X_OK) && S_ISREG(st->mode) && !(st->mode & 0111) ? ERR(EACCES) : 0;
+    unsigned shift = c->euid == st->uid ? 6 : cred_in_group(c, st->gid) ? 3 : 0;
+    return ((st->mode >> shift) & want) == want ? 0 : ERR(EACCES);
+}
+
+/* Do not add remote GETATTR requests to privileged path walks.
+ * Only access(2) and its relatives select the real IDs. */
+uint64_t vfs_may(struct vnode *v, unsigned want, bool real)
+{
+    if (!want)
+        return 0;
+    if (!real && !(uint32_t)cred_effective() && (!(want & X_OK) || !S_ISREG(v->mode)))
+        return 0;
+    struct credentials c = cred_current();
+    if (real) {
+        c.euid = c.ruid;
+        c.egid = c.rgid;
+    }
+    if (!c.euid)
+        return (want & X_OK) && S_ISREG(v->mode) && !(v->mode & 0111) ? ERR(EACCES) : 0;
+    struct kstat st;
+    uint64_t r = vfs_getattr(v, &st);
+    return r ? r : vfs_dac(&c, &st, want);
+}
+
+/* Same consuming contract as vfs_walk_step, including on denial.
+ * Check the starting directory even for "." and "..". */
+uint64_t vfs_search_step(struct vnode *dir, const char *name, uint64_t len,
+                         struct vnode *root, struct vnode **out)
+{
+    if (S_ISDIR(dir->mode)) {
+        uint64_t r = vfs_may(dir, X_OK, me()->access_real);
+        if (r) {
+            vnode_put(dir);
+            return r;
+        }
+    }
+    return vfs_walk_step(dir, name, len, root, out);
 }
 
 static uint64_t lookup_path(struct vnode *start, const char *path, bool follow, struct vnode **out, bool umount)

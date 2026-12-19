@@ -176,6 +176,7 @@ def main():
     u_env["THREAD_SLAB_BYTES"] = u_thread_bytes
     u_turnstile_bytes = find_define_int(u_file, "TURNSTILE_SLAB_BYTES", u_env)
     u_env["TURNSTILE_SLAB_BYTES"] = u_turnstile_bytes
+    check("sender slab bytes", find_define_int(u_file, "SENDER_SLAB_BYTES", u_env), 512)
     u_busy_threads = find_define_int(u_file, "BUSY_THREADS", u_env)
     u_env["BUSY_THREADS"] = u_busy_threads
     u_busy_bytes = find_define_int(u_file, "BUSY_SLAB_BYTES", u_env)
@@ -205,6 +206,7 @@ def main():
         "SLAB_SLACK",
         "THREADS_PER_FRAME",
         "TURNSTILES_PER_FRAME",
+        "SENDERS_PER_FRAME",
     ):
         expr = find_py_const(s_file, cname)
         s_env[cname] = eval_int_expr(expr, s_env, s_file, cname)
@@ -216,6 +218,7 @@ def main():
     check("tmpstress_rate.sh SLAB_CLASSES", s_env["SLAB_CLASSES"], k_slab_classes)
     check("tmpstress_rate.sh BUSY_SLAB_FRAMES", s_env["BUSY_SLAB_FRAMES"], exp_busy_frames)
     check("tmpstress_rate.sh SLAB_SLACK", s_env["SLAB_SLACK"], k_slab_classes + exp_busy_frames)
+    check("tmpstress_rate.sh SENDERS_PER_FRAME", s_env["SENDERS_PER_FRAME"], k_pg // 512)
     check("tmpstress_rate.sh THREADS_PER_FRAME", s_env["THREADS_PER_FRAME"], k_pg // k_thread_class)
     check("tmpstress_rate.sh TURNSTILES_PER_FRAME", s_env["TURNSTILES_PER_FRAME"], k_pg // k_turnstile_class)
 

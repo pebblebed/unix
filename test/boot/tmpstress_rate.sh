@@ -77,6 +77,7 @@ BUSY_SLAB_FRAMES = 1
 SLAB_SLACK = SLAB_CLASSES + BUSY_SLAB_FRAMES
 THREADS_PER_FRAME = 4
 TURNSTILES_PER_FRAME = 32
+SENDERS_PER_FRAME = 8
 
 KFAULT_RE = re.compile(r"panic:|unhandled|halt")
 CENSUS_RE = re.compile(
@@ -110,6 +111,7 @@ def compute_delta(a, b):
     unit_slab = (k + THREADS_PER_FRAME - 1) // THREADS_PER_FRAME + (
         (k + TURNSTILES_PER_FRAME - 1) // TURNSTILES_PER_FRAME if k > 0 else 0
     )
+    unit_slab += (k + SENDERS_PER_FRAME - 1) // SENDERS_PER_FRAME
     if k == 0:
         unit_slab = 0
     bad_tag = -1

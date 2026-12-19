@@ -228,6 +228,11 @@ int main(void)
     puts("t: hangup");
     blocked();
     census();
+    CHECK(!setgid(123) && !setuid(456));
+    m = pair(&s, flags);
+    CHECK(!stat(path, &st) && st.st_uid == 456 && st.st_gid == 123);
+    close(s);
+    close(m);
     puts("t: done");
     fflush(stdout);
     pause();

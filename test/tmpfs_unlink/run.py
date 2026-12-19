@@ -3,7 +3,8 @@
 
 An earlier lookup can return an old node while remove takes a replacement
 with the same name. Copy the checked-in emitted remove and trusted glue
-unchanged; the stub lookup supplies that old reference. Only the node
+unchanged. The stub supplies the old reference until mutation is locked.
+A sticky directory must reject the old owner and allow the new one. Only the node
 actually removed may get a new ctime, before its name's reference is put.
 Since w2f the removed node has a hard link's charge (xnames), which the
 unlink gives back to the mount's nr_inodes count (`charged`) by the
@@ -45,16 +46,17 @@ prefix = r'''
 #include <stdio.h>
 #include <stdlib.h>
 #define ERR(e) (-(uint64_t)(e))
-#define S_ISDIR(m) ((m) == 0040000)
+#define S_ISDIR(m) (((m) & 0170000) == 0040000)
 #define TMPFS_LIVE 1
 #define TMPFS_DEAD 2
 struct adaptive { int held; };
 struct vnode { uint64_t refs, nlink, mode; };
 struct tmpfs_ent { struct tmpfs_ent *next; struct vnode *node; };
-struct tmpfs { struct adaptive lock; uint64_t charged; };
+struct tmpfs { struct adaptive lock, mutation; uint64_t charged; };
 struct tmpfs_node {
     struct vnode v;
     struct vnode own;
+    uint32_t uid;
     struct tmpfs *tf;
     struct adaptive lock;
     struct { struct tmpfs_ent *head; } dir;
@@ -65,14 +67,24 @@ struct tmpfs_node {
 };
 static struct tmpfs_node old, removed;
 static int locked;
+static struct adaptive *mutation;
+static uint32_t caller;
+static uint64_t cred_effective(void) { return caller; }
 static uint64_t ctime_at_put, charged_at_put;
 static struct tmpfs_node *node_of(struct vnode *v) { return (void *)v; }
 static struct vnode *own_of(struct tmpfs_node *n) { return &n->own; }
 static struct tmpfs_node *tmpfs_nd(struct vnode *x)
 { return (struct tmpfs_node *)((char *)x - __builtin_offsetof(struct tmpfs_node, own)); }
 static struct tmpfs_node *node_own(struct vnode *x) { return tmpfs_nd(x); }
-static void adaptive_acquire(struct adaptive *l) { assert(!locked && !l->held); locked = l->held = 1; }
-static void adaptive_release(struct adaptive *l) { assert(locked && l->held); locked = l->held = 0; }
+static void adaptive_acquire(struct adaptive *l) {
+    assert(!locked && !l->held);
+    if (l != mutation) locked = 1;
+    l->held = 1;
+}
+static void adaptive_release(struct adaptive *l) {
+    assert(l->held && (l == mutation ? !locked : locked));
+    locked = l->held = 0;
+}
 static void now(uint64_t t[2]) { t[0] = 100; t[1] = 0; }
 static void tset(uint64_t a[2], const uint64_t b[2]) { a[0] = b[0]; a[1] = b[1]; }
 static void vnode_put(struct vnode *v) {
@@ -88,7 +100,12 @@ static void kfree(void *p) { assert(!locked); free(p); }
 static uint64_t tmpfs_name_eq(const struct tmpfs_ent *e, const char *name, uint64_t len)
 { (void)e; (void)name; (void)len; return 1; }
 static struct vnode *tmpfs_dir_lookup(struct tmpfs *tf, struct vnode *d, const char *name, uint64_t len)
-{ (void)tf; (void)d; (void)name; (void)len; ++old.own.refs; return &old.own; }
+{
+    (void)d; (void)name; (void)len;
+    struct vnode *v = tf->mutation.held ? &removed.own : &old.own;
+    ++v->refs;
+    return v;
+}
 void tmpfs_unlinked(struct vnode *v);
 '''
 main = r'''
@@ -106,10 +123,18 @@ int main(void)
     struct tmpfs_ent *e = calloc(1, sizeof *e);
     e->node = &removed.own;
     parent.dir.head = e;
+    mutation = &tf.mutation;
+    parent.v.mode |= 01000;
+    caller = old.uid = 42;
+    removed.uid = 43;
+    assert(tmpfs_unlink(&parent.v, "same-name", 9) == ERR(EPERM));
+    assert(!mutation->held && parent.dir.head == e && removed.own.refs == 2);
+    assert(tf.charged == 5 && removed.ctime[0] == 10);
+    caller = removed.uid;
     uint64_t r = tmpfs_unlink(&parent.v, "same-name", 9);
     if (r || old.ctime[0] != 10 || removed.ctime[0] != 100 ||
         ctime_at_put != 100 || old.own.refs != 1 || removed.own.refs != 1 || removed.own.nlink ||
-        removed.v.refs != 0 || parent.v.refs != 1 || parent.dir.head || locked ||
+        removed.v.refs != 0 || parent.v.refs != 1 || parent.dir.head || locked || mutation->held ||
         removed.xnames != 0 || tf.charged != 4 || charged_at_put != 4) {
         fprintf(stderr, "tmpfs unlink race: old ctime %llu, removed ctime %llu, result %llu, charged %llu\n",
                 (unsigned long long)old.ctime[0], (unsigned long long)removed.ctime[0], (unsigned long long)r,
@@ -122,7 +147,7 @@ int main(void)
 '''
 copied = body(emitted, "tmpfs_dir_remove")
 assert copied, "no emitted remove definition"
-for name in ("names_uncharge", "xname_giveback", "tmpfs_unlinked", "tmpfs_remove", "tmpfs_unlink"):
+for name in ("names_uncharge", "xname_giveback", "tmpfs_unlinked", "sticky_check", "tmpfs_remove", "tmpfs_unlink"):
     copied += body(glue, name)
 with tempfile.TemporaryDirectory(prefix="punix-unlink-") as tmp:
     src, exe = Path(tmp) / "judge.c", Path(tmp) / "judge"

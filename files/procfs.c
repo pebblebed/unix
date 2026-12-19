@@ -21,11 +21,11 @@
 #include "vm/space.h"
 #include "lib/string.h"
 
-enum kind { ROOT, SELF, CPUINFO, MEMINFO, MOUNTS, PID, EXE, MAPS, STATUS, STAT, CMDLINE, FD, LINK };
+enum kind { ROOT, SELF, CPUINFO, MEMINFO, MOUNTS, PID, EXE, MAPS, STATUS, STAT, CMDLINE, TASK, FD, TID, TSTATUS, LINK };
 static const char *const names[] = {
     [SELF] = "self", [CPUINFO] = "cpuinfo", [MEMINFO] = "meminfo",
     [MOUNTS] = "mounts", [EXE] = "exe", [MAPS] = "maps", [STATUS] = "status",
-    [STAT] = "stat", [CMDLINE] = "cmdline", [FD] = "fd",
+    [STAT] = "stat", [CMDLINE] = "cmdline", [TASK] = "task", [FD] = "fd", [TSTATUS] = "status",
 };
 
 struct node {
@@ -49,7 +49,7 @@ static uint64_t ino(enum kind k, uint64_t pid, uint64_t fd)
 static uint32_t mode(enum kind k)
 {
     switch (k) {
-    case ROOT: case PID: case FD: return S_IFDIR | 0555;
+    case ROOT: case PID: case FD: case TASK: case TID: return S_IFDIR | 0555;
     case SELF: case EXE: return S_IFLNK | 0777;
     case LINK: return S_IFLNK | 0700;
     default: return S_IFREG | 0444;
@@ -296,7 +296,9 @@ static enum kind last_named(struct node *d)
 {
     if (d->kind == ROOT)
         return mount_list(d->v.mnt) ? MOUNTS : MEMINFO;
-    return FD;
+    if (d->kind == TID)
+        return TSTATUS;
+    return d->kind == PID ? FD : d->kind;
 }
 
 static uint64_t lookup(struct vnode *dir, const char *s, uint64_t len, struct vnode **out)
@@ -314,6 +316,8 @@ static uint64_t lookup(struct vnode *dir, const char *s, uint64_t len, struct vn
     if (number(s, len, &x)) {
         if (d->kind == ROOT && x)
             return make_node(dir->mnt, dir, PID, x, 0, out);
+        if (d->kind == TASK && x == d->pid)
+            return make_node(dir->mnt, dir, TID, x, 0, out);
         if (d->kind == FD && x < FD_MAX)
             return make_node(dir->mnt, dir, LINK, d->pid, x, out);
     }
@@ -538,6 +542,7 @@ static uint64_t process_info(struct snapshot *s, uint64_t pid, enum kind kind)
         return ERR(ENOENT);
     }
     uint64_t parent = p->parent ? p->parent->pid : 0;
+    struct credentials c = p->cred;
     uint64_t threads = p->nthreads;
     const char *state = process_state(p);
     uint64_t pgid = p->pgid, sid = p->sid;
@@ -602,7 +607,17 @@ static uint64_t process_info(struct snapshot *s, uint64_t pid, enum kind kind)
     decimal(s, pid);
     emit(s, "\nPPid:\t");
     decimal(s, parent);
-    emit(s, "\nUid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\nThreads:\t");
+    uint32_t ids[] = { c.ruid, c.euid, c.suid, c.euid, c.rgid, c.egid, c.sgid, c.egid };
+    for (unsigned i = 0; i < 8; i++) {
+        emit(s, i == 0 ? "\nUid:\t" : i == 4 ? "\nGid:\t" : "\t");
+        decimal(s, ids[i]);
+    }
+    emit(s, "\nGroups:\t");
+    for (unsigned i = 0; i < c.ngroups; i++) {
+        decimal(s, c.groups[i]);
+        emit(s, " ");
+    }
+    emit(s, "\nThreads:\t");
     decimal(s, threads);
     emit(s, "\n");
     return 0;
@@ -707,6 +722,8 @@ static uint64_t directory(struct snapshot *s, struct node *d)
     }
     struct fdtable *t = d->kind == FD && p->files ? fdtable_get(p->files) : NULL;
     adaptive_release(&proc_lock);
+    if (d->kind == TASK)
+        append(s, &d->pid, sizeof d->pid);
     if (t) {
         adaptive_acquire(&t->lock);
         for (uint64_t i = 0; i < t->size; i++)
@@ -737,7 +754,7 @@ static uint64_t open_file(struct file *f)
         append(s, table->data, table->v.size);
         break;
     }
-    case STAT: case CMDLINE: case STATUS: r = process_info(s, n->pid, n->kind); break;
+    case TSTATUS: case STAT: case CMDLINE: case STATUS: r = process_info(s, n->pid, n->kind); break;
     case MAPS: r = maps(s, n->pid); break;
     default: r = directory(s, n); break;
     }
@@ -779,6 +796,8 @@ static bool entry(struct node *d, struct snapshot *s, uint64_t pos, struct kdire
             if (d->kind == ROOT) {
                 k = PID;
                 pid = x;
+            } else if (d->kind == TASK) {
+                k = TID;
             } else {
                 k = LINK;
                 fd = x;

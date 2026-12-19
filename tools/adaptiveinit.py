@@ -93,11 +93,13 @@ SHARED_CLASSES = {
         "Fork reservations release it before visiting the next object. Sweeps drop it before mm.",
     ),
     "ADAPTIVE_FILE": (
-        {"struct file::pos_lock", "struct pipe::call", "fifo_lock"},
+        {"struct file::pos_lock", "struct pipe::call", "fifo_lock", "struct tmpfs::mutation"},
         "concurrency/LOCKORDER (files 2): a pipe's file carries FILE_STREAM, so pos_lock "
         "(files/calls.c:101) skips it; local sockets' tx_get/tx_shut (files/unix_glue.c:293,305) "
         "acquire s->self->pos_lock only around pointer load/clear and file_get, never calling pipe::call. "
-        "fifo_lock protects attachment in open and release, outside all file I/O.",
+        "fifo_lock protects attachment in open and release, outside all file I/O. "
+        "tmpfs::mutation covers namespace operations and metadata changes only, "
+        "outside file position, pipe and FIFO sections.",
     ),
     "ADAPTIVE_DEMO": (
         {"demo_lock", "inv_lock"},

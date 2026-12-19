@@ -146,6 +146,7 @@ void fuse_slot_fill(struct fuse_conn *c, uint64_t i, uint64_t uq, struct fuse_re
     s->unique = uq;
     s->nodeid = q->nodeid;
     s->opcode = q->opcode;
+    s->effective = cred_effective();
     s->pid = p != NULL ? (uint32_t)p->pid : 0;
     s->arglen = q->arglen;
     if (q->noreply) {                   /* the sender will not wait: its bytes are kept here */
@@ -170,7 +171,7 @@ void fuse_slot_out(struct fuse_conn *c, uint64_t i)
     struct fuse_stage *st = stage();
     struct fuse_in_header h = {
         .len = (uint32_t)(sizeof h + s->arglen), .opcode = s->opcode, .unique = s->unique,
-        .nodeid = s->nodeid, .uid = 0, .gid = 0, .pid = s->pid,
+        .nodeid = s->nodeid, .uid = (uint32_t)s->effective, .gid = s->effective >> 32, .pid = s->pid,
     };
     st->head = h.len;
     /* READ owns the slot and the sender cannot return before SENT,
@@ -229,7 +230,7 @@ uint64_t fuse_slot_result(struct fuse_conn *c, uint64_t i, struct fuse_req *q)
 {
     struct fuse_slot *s = fuse_slot_at(c, i);
     q->rlen = s->rlen;
-    return s->err != 0 ? ERR(s->err) : 0;
+    return s->err != 0 ? ERR((uint64_t)s->err) : 0;
 }
 
 /* --- The connection --------------------------------------------------- */

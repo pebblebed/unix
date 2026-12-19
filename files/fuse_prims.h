@@ -108,8 +108,9 @@ struct fuse_slot {
     uint64_t arglen;
     void *reply;
     uint64_t cap;
-    uint64_t rlen;
-    uint64_t err;                       /* the answer's errno, 0 for none */
+    uint64_t effective;
+    uint32_t rlen;                      /* bounded by the wire length */
+    uint32_t err;                       /* the answer's errno, 0 for none */
     union {
         uint8_t keep[FUSE_NOREPLY_MAX];
         struct {

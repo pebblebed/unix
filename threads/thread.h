@@ -181,7 +181,7 @@ struct thread {
     uint64_t saved_sigmask;              /* rt_sigsuspend's mask to restore when its wait ends:
                                             valid while restore_sigmask is set */
     uint64_t restore_sigmask;
-    uint32_t sigfrom[64];                /* the pid that sent each signal of sigpending (tkill,
+    struct thread_sender { uint32_t pid, uid; } *sigfrom; /* pid and uid that sent each signal of sigpending (tkill,
                                             tgkill: si_code SI_TKILL), slot sig - 1 (NSIG), written
                                             when the bit is set from clear, under proc_lock */
     uint64_t sleep_deadline;             /* a nanosleep, clock_nanosleep or poll a signal interrupted
@@ -222,6 +222,7 @@ struct thread {
     uint64_t io_progress;             /* earlier vectors of this syscall */
     char comm[16];                   /* user task name, private to this thread */
     uint64_t fuse_exit_until;         /* bounded final writeback after leaving the group */
+    bool access_real;                 /* scoped to access path resolution */
     bool no_new_privs;               /* sticky across exec */
 };
 

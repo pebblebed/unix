@@ -121,7 +121,7 @@ static void make_fatal(struct proc *p, uint64_t sig)
 /* Write the frame for sig with disposition a and enter the handler:
  * true, or false when the frame could not be placed. Thread context. */
 static bool enter_handler(struct thread *t, struct trap_frame *f, uint64_t sig, const struct sigact *a,
-                          int32_t code, uint32_t pid, uint64_t addr, uint64_t error, uint64_t trapno)
+                          int32_t code, uint32_t pid, uint32_t uid, uint64_t addr, uint64_t error, uint64_t trapno)
 {
     bool active = t->alt_size != 0 && f->rsp > t->alt_sp && f->rsp <= t->alt_sp + t->alt_size;
     uint64_t oldmask = t->restore_sigmask ? t->saved_sigmask : t->sigmask;   /* rt_sigsuspend's is restored
@@ -129,7 +129,7 @@ static bool enter_handler(struct thread *t, struct trap_frame *f, uint64_t sig, 
     t->restore_sigmask = 0;
     struct signal_delivery d = {
         .sig = sig, .handler = a->handler, .restorer = a->restorer, .oldmask = oldmask,
-        .code = code, .addr = addr, .pid = pid, .uid = 0, .error = error, .trapno = trapno,
+        .code = code, .addr = addr, .pid = pid, .uid = uid, .error = error, .trapno = trapno,
         .on_alt = (a->flags & SA_ONSTACK) != 0 && t->alt_size != 0 && !active,
         .alt_sp = t->alt_sp, .alt_size = t->alt_size, .alt_active = active,
     };
@@ -202,7 +202,7 @@ static void take_one(struct thread *t, struct proc *p, struct trap_frame *f)
         return;
     }
     syscall_interrupted(t, f, (tk.a.flags & SA_RESTART) != 0);
-    if (!enter_handler(t, f, sig, &tk.a, tk.from.code, tk.from.pid, 0, 0, 0))
+    if (!enter_handler(t, f, sig, &tk.a, tk.from.code, tk.from.pid, tk.from.uid, 0, 0, 0))
         make_fatal(p, SIGSEGV);
 }
 
@@ -247,7 +247,7 @@ bool proc_fault_signal(uint64_t sig, uint64_t addr, uint64_t error, uint64_t tra
         return false;                                /* the caller ends the group with it */
     int32_t code = sig == SIGSEGV ? (denied ? SEGV_ACCERR : SEGV_MAPERR) :
                    sig == SIGBUS && trapno == 14 ? BUS_ADRERR : 0;
-    return enter_handler(t, f, sig, &a, code, 0, addr, error, trapno);
+    return enter_handler(t, f, sig, &a, code, 0, 0, addr, error, trapno);
 }
 
 /* --- sigaltstack and rt_sigreturn (syscall/dispatch_prims.h) -------- */

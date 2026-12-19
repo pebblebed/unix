@@ -99,6 +99,8 @@ static inline uint64_t vnode_lookup(struct vnode *dir, const char *name, uint64_
     *out = NULL;
     if (dir->ops->lookup == NULL)
         return ERR(ENOTDIR);
+    if (dir->ops->page_handle && (*out = mount_child(dir, name, len)))
+        return 0;
     uint64_t r = dir->ops->lookup(dir, name, len, out);
     if (r != 0) {
         *out = NULL;

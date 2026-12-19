@@ -5256,6 +5256,30 @@ establishes is taken as an axiom by everything that runs after it.
     path byte. sys_statx uses sys_stat and repacks its successful
     result into 256 initialized scratch bytes. Mount IDs assume
     fewer than 2^32 - 3 mounts per boot.
+    Trust proc/sys.c to narrow IDs and counts to 32 bits and
+    validate all targets before storing under proc_lock. It sorts
+    at most 64 supplementary gids and checks privilege again at
+    commit. The group snapshot count occupies scratch bytes
+    256 through 259 after the list. The triple uses three words
+    indexed by constants 0 through 2. Only the dispatcher moves
+    these to or from userspace. proc/proc.c copies the credentials
+    and their atomic effective pair on fork and checks signal
+    targets under the lock. proc/exec.c copies four aux values.
+    proc/sigtake_prims.h and proc/signal.c carry the first real
+    sender uid with its pid through delivery. The thread unit
+    owns 64 sender pairs (512 bytes, threads/thread_alloc_unit.c)
+    for its lifetime. Pending bits gate reads after reset.
+    Trust files/vfs.c and vnode_prims.h to check search before
+    stepping, consume the directory on error and retain a covered
+    child under mount_lock only on a verified name match (up to
+    NAME_MAX bytes). files/calls.c and mountcall.c check access,
+    owner and root at use. files/tmpfs.c serializes sticky entry
+    checks with mutations and sets creator IDs before publication.
+    files/procfs.c prints a locked snapshot of at most 64 groups.
+    files/unix_glue.c and fuse_glue.c capture the effective pair
+    atomically. FUSE lengths and positive errors fit in 32 bits,
+    widened before negation. These policies and snapshot contents
+    are trusted. The copy ranges and walk references remain proved.
     In proc/sys.c, prctl_name_in clears 16 scratch bytes and passes
     the checked address unchanged to copy_in_str with bound 15.
     Trust it to accept truncation and reject faults. The name
@@ -5604,6 +5628,10 @@ the 16384-byte output ring. Only the ring changes during echo.
 The callback bounds each append and tests the space for both bytes
 of a translated newline. Waits, wakes and signals run unlocked.
 The generated discipline and tty I/O proofs are unchanged.
+
+The master publishes its packed effective IDs before the generation.
+Slave lookup reads the IDs between two matching nonzero generation
+reads so slot reuse cannot mix owners.
 
 files/devpts.c allocates a root or one child per lookup. Names are
 at most two decimal digits for indices below 64, or ptmx. Each

@@ -92,8 +92,61 @@ stat reports parent, group, session, tty,
 live thread count, mapped bytes and resident pages excluding the
 shared zero frame. Untracked counters and times read as zero.
 status includes the name, ids, state and thread count.
-The kernel has only root credentials. During exec's mm exchange a
+Uid and Gid give real, effective, saved and effective again.
+Groups lists supplementary groups. The leader's status is also
+available as /proc/PID/task/PID/status. During exec's mm exchange a
 lookup of exe or open of maps may return ENOENT.
+
+Credentials and access control
+------------------------------
+
+PID 1 starts with all IDs zero and no supplementary groups.
+Threads share process credentials. Fork and new process clones
+copy them. Exec preserves all six IDs and groups, even saved IDs
+that differ from effective IDs (Linux resets saved IDs on exec).
+Set-ID executables and capabilities are unsupported. AT_UID,
+AT_EUID, AT_GID and AT_EGID report the IDs at exec.
+
+IDs narrow to 32 bits. Effective uid zero grants privilege for
+both user and group changes. A single-ID setter rejects -1 with
+EINVAL and sets all three IDs if privileged. Otherwise it sets
+only the effective ID, to the real or saved ID. In multi-ID calls,
+-1 leaves that argument unchanged. Without privilege, setres*
+allows each target from the old triple. The two-ID calls allow a
+real ID from the old real and effective pair and an effective ID
+from the old triple. Supplying the real ID or an effective ID
+different from the old real ID saves the new effective ID.
+Denied changes return EPERM without partial updates.
+
+getres* writes three 32-bit words in order. getgroups takes a
+signed count, zero for a count query. Negative or short nonzero
+counts give EINVAL. setgroups checks privilege first, then the
+64-entry kernel limit (Linux allows 65536). An invalid count or
+a group of -1 gives EINVAL. Zero clears the list. Groups sort in
+ascending order with duplicates preserved. Bad copy addresses
+give EFAULT. See user/t_cred.c for the Linux 6.12.115 comparison.
+
+Path walks require directory search permission, as do chdir and
+fchdir. Open checks the requested read and write bits, except
+O_PATH. Truncation by path needs write permission. Exec requires
+a regular file and execute permission. Select owner, group
+(including supplementary groups), then other, without combining
+classes. Root bypasses these checks except that file execution
+needs at least one execute bit. Access uses real IDs throughout
+unless AT_EACCESS selects effective IDs.
+
+Directory changes need write and search on each changed parent.
+In sticky directories only root, the directory owner or the entry
+owner can remove or replace an entry. New tmpfs nodes take the
+effective IDs, with group inherited under a setgid directory.
+Only owner or root can chmod or set explicit times. Setting both
+times to now also accepts write permission. A non-root owner can
+keep the uid and select a group they belong to. Mount, umount2,
+chroot and pivot_root require effective uid zero.
+
+Signal probes and sends require root or a sender real or effective
+uid matching the target real or saved uid. SIGCONT also allows
+a shared session. FUSE request headers carry effective IDs.
 
 Process controls (prctl, measured on Linux 6.12.115)
 ----------------------------------------------------
@@ -361,7 +414,7 @@ bodies):
                        missing fd and ENOTDIR for another file
     chroot       161   replace the caller's filesystem root, preserve
                        cwd and open fds. Outside the new root getcwd
-                       answers ENOENT. All callers have uid 0.
+                       answers ENOENT. Requires root.
     pivot_root   155   move a mounted root under the new root at a
                        directory below it. Also supports moving the
                        initial image. Stacking on the mount root
@@ -383,9 +436,9 @@ bodies):
                        access mode (neither), O_PATH, O_CLOEXEC,
                        O_DIRECTORY, O_NONBLOCK and O_APPEND kept.
                        O_NOATIME (01000000) is visible in F_GETFL
-                       unless O_PATH discarded it. Every caller
-                       has uid 0, so the O_NOATIME EPERM case
-                       is absent for open, openat and F_SETFL.
+                       unless O_PATH discarded it. Adding it at
+                       open or F_SETFL requires owner or root
+                       (EPERM otherwise).
                        On a tmpfs (/tmp) as Linux: O_CREAT makes a
                        missing regular file (the mode's permission
                        bits masked by umask), with O_EXCL
@@ -466,16 +519,14 @@ bodies):
                        file, as Linux: EBADF for a bad dirfd, the
                        target of an O_PATH|O_NOFOLLOW descriptor of a
                        link, else ENOENT
-    faccessat    269   F_OK, R_OK (every file), W_OK (EROFS but on a
-                       device, writable tmpfs or regular file on
-                       writable FUSE), X_OK (a directory, as
-                       root on Linux, or some execute bit).
+    faccessat    269   F_OK for existence. R_OK, W_OK and X_OK
+                       check permissions. W_OK can give EROFS.
                        Syscall 269 takes no flags.
     faccessat2   439   As faccessat with three optional flags.
                        AT_SYMLINK_NOFOLLOW tests the last link
                        itself, even if dangling. A trailing slash
                        still requires a directory. AT_EACCESS
-                       uses effective IDs (also root). With
+                       uses effective IDs. With
                        AT_EMPTY_PATH, "" names dirfd's file
                        (including O_PATH) or the cwd for AT_FDCWD.
                        Both ends of a pipe, sockets, epoll and
@@ -1074,7 +1125,7 @@ bodies):
                        is sent and cancels pending stop signals, and
                        a stop signal cancels a pending SIGCONT; 0 is a
                        probe; the handler's si_code is SI_USER, si_pid
-                       the sender's pid, si_uid 0
+                       the sender's pid, si_uid its real uid
     uname         63   Punix, punix, 6.12.0-punix, x86_64 (the
                        differential programs print only whether
                        sysname is Linux or Punix)
@@ -1087,10 +1138,20 @@ bodies):
                        total and free RAM in bytes, live threads,
                        mem_unit 1. Other fields zero. A bad
                        destination gives EFAULT.
-    getuid       102   0: there is one user
-    getgid       104   0
-    geteuid      107   0
-    getegid      108   0
+    getuid       102   real uid
+    getgid       104   real gid
+    setuid       105   set user ID (see Credentials above)
+    setgid       106   set group ID
+    geteuid      107   effective uid
+    getegid      108   effective gid
+    setreuid     113   set real and effective uid
+    setregid     114   set real and effective gid
+    getgroups    115   read supplementary groups
+    setgroups    116   replace supplementary groups
+    setresuid    117   set real, effective and saved uid
+    getresuid    118   read real, effective and saved uid
+    setresgid    119   set real, effective and saved gid
+    getresgid    120   read real, effective and saved gid
     getppid      110   0 for init and for an orphan
     pause         34   until a handled signal: EINTR; a signal that
                        is dropped or stops the process leaves it
@@ -1374,7 +1435,7 @@ bodies):
                        over a /dev/fuse descriptor (files/
                        mountcall.c, files/fuse_mount.c; PLAN.md,
                        u1d), "proc" (see /proc above) and "tmpfs",
-                       every caller being root. As the
+                       requiring root. As the
                        reference kernel orders it, measured
                        (user/t_fusemount.c): the type, the source
                        and the data copied (EFAULT; each may be
@@ -1900,7 +1961,7 @@ bodies):
     getsockopt   55    SOL_SOCKET (another level EOPNOTSUPP): SO_TYPE,
     setsockopt   54    SO_ERROR (read and cleared), SO_DOMAIN,
                        SO_PROTOCOL, SO_ACCEPTCONN (0), SO_PEERCRED
-                       (the maker's pid, uid 0, gid 0), SO_PASSCRED,
+                       (maker's pid, euid and egid), SO_PASSCRED,
                        SO_SNDBUF and SO_RCVBUF (212992, Linux's
                        default, whatever was set: the bounds are
                        the pipes'); another option ENOPROTOOPT. The
@@ -2048,8 +2109,8 @@ bodies):
                        for a socket with no name (a pair's, a
                        client's); getsockopt's SO_ACCEPTCONN says
                        whether the socket listens and SO_PEERCRED
-                       the pid of the connect's caller, or of the
-                       listener's as of its listen (uid and gid 0)
+                       the pid, euid and egid of the connecting
+                       caller or listener at listen time
     statfs       137   the path walked as stat's (EFAULT, ENOENT,
                        ENOTDIR, ...), its last link followed; then
                        the filesystem's struct statfs (120 bytes;
@@ -2112,8 +2173,7 @@ bodies):
                        EINVAL, after the path is copied in (Linux:
                        before); a non-directory loses S_ISUID, and
                        S_ISGID where the group may execute, whatever
-                       the ids, as measured; every caller is root,
-                       so no id is refused
+                       the ids. See Credentials for restrictions.
     utimensat    280   the two timespecs, NULL or 32 bytes copied
                        first (EFAULT); both UTIME_OMIT 0 with
                        nothing done; NULL times or UTIME_NOW the
@@ -2368,8 +2428,9 @@ a parent that handles it. A signal sent to one thread (tkill,
 tgkill) is taken by that thread, before any of the group's. A
 handler with SA_SIGINFO sees the sender: si_code SI_USER for kill
 and for SIGPIPE (sent by the writer to itself), SI_TKILL for tkill
-and tgkill, with si_pid the sender's pid and si_uid 0; SI_KERNEL and
-pid 0 for the terminal's signals, its hangup and SIGCHLD. One
+and tgkill, with si_pid the sender's pid and si_uid its real uid.
+Terminal signals and hangup have SI_KERNEL and pid 0. SIGCHLD
+carries the child's pid and real uid with SI_KERNEL. One
 sender is kept per pending signal number, the first's, so a signal
 sent again while pending is merged with its first instance, as Linux
 does for the standard signals. A thread that does not block the

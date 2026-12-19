@@ -75,13 +75,13 @@ uint64_t sys_faccessat(uint64_t dirfd, uint64_t mode, uint64_t atflags)
             if (f == NULL) {
                 r = ERR(EBADF);
             } else {
-                r = file_access(f, mode);
+                r = file_access(f, mode, atflags);
                 file_put(f);
             }
         } else {
-            v = vn_resolve(dirfd, atflags, &r);
+            v = access_resolve(dirfd, atflags, &r);
             if (v != NULL) {
-                r = vn_access(v, mode);
+                r = vn_access(v, mode, atflags);
                 vnode_put(v);
             }
         }

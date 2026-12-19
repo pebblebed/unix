@@ -1711,8 +1711,151 @@ uint64_t sys_sched_yield(void)
     return 0;
 }
 
-uint64_t sys_getuid(void) { return 0; }
-uint64_t sys_getgid(void) { return 0; }
+/* The process lock serializes each transition with fork and other
+ * setters. Publish the effective pair together for callers holding
+ * file locks, which cannot take proc_lock. */
+uint64_t cred_effective(void)
+{
+    struct proc *p = me()->proc;
+    return p ? __atomic_load_n(&p->effective, __ATOMIC_ACQUIRE) : 0;
+}
+
+struct credentials cred_current(void)
+{
+    struct proc *p = me()->proc;
+    if (!p)
+        return (struct credentials){0};
+    adaptive_acquire(&proc_lock);
+    struct credentials c = p->cred;
+    adaptive_release(&proc_lock);
+    return c;
+}
+
+uint64_t sys_getuid(void) { return cred_current().ruid; }
+uint64_t sys_getgid(void) { return cred_current().rgid; }
+uint64_t sys_geteuid(void) { return (uint32_t)cred_effective(); }
+uint64_t sys_getegid(void) { return cred_effective() >> 32; }
+
+static bool allowed_id(uint32_t x, uint32_t r, uint32_t e, uint32_t s)
+{
+    return x == UINT32_MAX || x == r || x == e || x == s;
+}
+
+static uint64_t change_ids(uint64_t nr, bool root, uint32_t *r, uint32_t *e, uint32_t *s,
+                           uint32_t a, uint32_t b, uint32_t d)
+{
+    if (nr == SYS_setuid || nr == SYS_setgid) {
+        if (a == UINT32_MAX)
+            return ERR(EINVAL);
+        if (!root && a != *r && a != *s)
+            return ERR(EPERM);
+        if (root)
+            *r = *s = a;
+        *e = a;
+        return 0;
+    }
+    if (!root && !allowed_id(b, *r, *e, *s))
+        return ERR(EPERM);
+    if (nr == SYS_setreuid || nr == SYS_setregid) {
+        if (!root && a != UINT32_MAX && a != *r && a != *e)
+            return ERR(EPERM);
+        d = a != UINT32_MAX || (b != UINT32_MAX && b != *r)
+            ? (b == UINT32_MAX ? *e : b) : UINT32_MAX;
+    } else if (!root && (!allowed_id(a, *r, *e, *s) || !allowed_id(d, *r, *e, *s)))
+        return ERR(EPERM);
+    if (a != UINT32_MAX)
+        *r = a;
+    if (b != UINT32_MAX)
+        *e = b;
+    if (d != UINT32_MAX)
+        *s = d;
+    return 0;
+}
+
+uint64_t sys_setids(uint64_t nr, uint32_t a, uint32_t b, uint32_t d)
+{
+    struct proc *p = me()->proc;
+    if (!p)
+        return ERR(EPERM);
+    adaptive_acquire(&proc_lock);
+    struct credentials *c = &p->cred;
+    bool root = !c->euid;
+    uint64_t r = nr == SYS_setuid || nr == SYS_setreuid || nr == SYS_setresuid
+        ? change_ids(nr, root, &c->ruid, &c->euid, &c->suid, a, b, d)
+        : change_ids(nr, root, &c->rgid, &c->egid, &c->sgid, a, b, d);
+    __atomic_store_n(&p->effective, c->euid | ((uint64_t)c->egid << 32), __ATOMIC_RELEASE);
+    adaptive_release(&proc_lock);
+    return r;
+}
+
+uint64_t sys_res_snapshot(uint64_t nr)
+{
+    struct credentials c = cred_current();
+    bool u = nr == SYS_getresuid;
+    uint32_t ids[] = { u ? c.ruid : c.rgid, u ? c.euid : c.egid, u ? c.suid : c.sgid };
+    memcpy(scratch(), ids, sizeof ids);
+    return 0;
+}
+
+uint64_t sys_resid(unsigned i)
+{
+    uint32_t id;
+    memcpy(&id, scratch() + i * sizeof id, sizeof id);
+    return id;
+}
+
+/* The snapshot count follows the largest group list. No lock spans
+ * a copy to or from userspace. Recheck privilege before committing. */
+#define GROUP_BYTES (NGROUPS_MAX_KERNEL * sizeof(uint32_t))
+_Static_assert(GROUP_BYTES == 256 && GROUP_BYTES + 4 <= SCRATCH_LEN, "groupList bounds");
+
+uint64_t sys_groups_prepare(uint64_t nr, uint32_t size)
+{
+    if (nr == SYS_setgroups) {
+        if (sys_geteuid() || !me()->proc)
+            return ERR(EPERM);
+        return size > NGROUPS_MAX_KERNEL ? ERR(EINVAL) : size * sizeof(uint32_t);
+    }
+    struct credentials c = cred_current();
+    if ((int32_t)size < 0 || (size && size < c.ngroups))
+        return ERR(EINVAL);
+    memcpy(scratch() + GROUP_BYTES, &c.ngroups, sizeof c.ngroups);
+    uint64_t n = size ? c.ngroups * sizeof(uint32_t) : 0;
+    memcpy(scratch(), c.groups, n);
+    return n;
+}
+
+uint64_t sys_groups_finish(uint64_t nr, uint64_t n)
+{
+    if (nr == SYS_getgroups) {
+        uint32_t count;
+        memcpy(&count, scratch() + GROUP_BYTES, sizeof count);
+        return count;
+    }
+    uint32_t groups[NGROUPS_MAX_KERNEL];
+    memcpy(groups, scratch(), n);
+    unsigned count = n / sizeof *groups;
+    for (unsigned i = 0; i < count; i++) {
+        uint32_t gid = groups[i];
+        if (gid == UINT32_MAX)
+            return ERR(EINVAL);
+        unsigned j = i;
+        while (j && groups[j - 1] > gid) {
+            groups[j] = groups[j - 1];
+            j--;
+        }
+        groups[j] = gid;
+    }
+    struct credentials *c = &me()->proc->cred;
+    adaptive_acquire(&proc_lock);
+    bool root = !c->euid;
+    if (root) {
+        memcpy(c->groups, groups, n);
+        c->ngroups = count;
+    }
+    adaptive_release(&proc_lock);
+    return root ? 0 : ERR(EPERM);
+}
 
 uint64_t sys_getppid(void)
 {

@@ -20,13 +20,13 @@
  * (SI_USER for kill and for a signal a call sends its own caller,
  * SI_TKILL for tkill and tgkill, SI_KERNEL for the terminal's and
  * the kernel's own) and si_pid, the sending group's pid (0 for
- * SI_KERNEL). si_uid is 0: there are no credentials yet. SI_USER is
+ * SI_KERNEL). si_uid is the real user ID. SI_USER is
  * syscall/syscall.h's. */
 #define SI_TKILL  (-6)
 #define SI_KERNEL 0x80
 struct sigsender {
     int32_t code;
-    uint32_t pid;
+    uint32_t pid, uid;
 };
 
 #include "proc/mm.h"
@@ -55,7 +55,19 @@ extern struct adaptive proc_lock;
 #define PROC_LIVE   1
 #define PROC_ZOMBIE 2
 
+#define NGROUPS_MAX_KERNEL 64
+struct credentials {
+    uint32_t ruid, euid, suid;
+    uint32_t rgid, egid, sgid;
+    uint32_t ngroups, groups[NGROUPS_MAX_KERNEL];
+};
+
+struct credentials cred_current(void);
+uint64_t cred_effective(void); /* low half uid, high half gid */
+
 struct proc {
+    struct credentials cred;
+    uint64_t effective;
     uint64_t pid;                   /* the group's identity, from one counter; init is 1 */
     uint64_t state;                 /* PROC_LIVE until the last thread exits, then PROC_ZOMBIE until waited for */
     uint64_t exit_status;           /* wait4's status word, once a zombie */
@@ -128,8 +140,8 @@ struct proc {
      * thread out; set at creation and never changed. */
     struct fdtable *files;
     struct fscontext *fs;
-    /* Who sent each signal of sigpending (siginfo's si_code and
-     * si_pid), slot sig - 1, under proc_lock: written when the bit is
+    /* Who sent each signal of sigpending (code, pid and uid),
+     * slot sig - 1, under proc_lock: written when the bit is
      * set from clear, so a standard signal sent again while pending
      * keeps its first sender, as on Linux; read when it is taken. */
     struct sigsender sigfrom[64];                /* NSIG, syscall/syscall.h */

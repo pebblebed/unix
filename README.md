@@ -1531,6 +1531,7 @@ Map of the source tree:
                          t_copyrange.c (file ranges and clone3),
                          t_prctl.c (task names and process flags),
                          t_pty.c (Unix98 pairs and devpts),
+                         t_cred.c (credentials and file access),
                          t_tty.c, t_job.c, t_poll.c, t_fault.c,
                          t_cow.c, t_exec.c, t_sigret.c, t_itimer.c
                          and t_region.c (hosted C against musl;
