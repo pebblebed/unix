@@ -14,6 +14,7 @@ file bin/t_statx 755 user/bin/t_statx.elf
 file bin/t_copyrange 755 user/bin/t_copyrange.elf
 file bin/t_flock 755 user/bin/t_flock.elf
 file bin/t_tty 755 user/bin/t_tty.elf
+file bin/t_pty 755 user/bin/t_pty.elf
 file bin/t_job 755 user/bin/t_job.elf
 file bin/t_poll 755 user/bin/t_poll.elf
 file bin/t_fault 755 user/bin/t_fault.elf
@@ -155,6 +156,8 @@ link bin/telnet bin/busybox
 dir  dev 755
 chr  dev/console 600 5 1
 chr  dev/tty 666 5 0
+dir  dev/pts 755
+chr  dev/ptmx 666 5 2
 chr  dev/null 666 1 3
 chr  dev/zero 666 1 5
 chr  dev/random 666 1 8

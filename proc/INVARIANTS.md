@@ -165,6 +165,16 @@ credentials do not exist yet: their flag is accepted and ignored.
 A signal is a number with its default action, which is fatal for
 every signal but SIGCHLD, SIGURG, SIGWINCH and SIGCONT (ignored) and
 the four stop signals (the group stops).
+Unix98 controlling terminals. Under proc_lock a session leader
+may acquire a slave on open without O_NOCTTY or via TIOCSCTTY.
+Fork inherits the pointer under the same lock. Storage is static.
+On master release proc_tty_hangup_locked marks the terminal dead,
+signals the foreground group and clears every process reference.
+TIOCSCTTY rejects a dead terminal. Reuse waits for the master,
+all slave files and close wakes to finish. Session exit and
+TIOCNOTTY use the existing session teardown without killing the
+pair. Setsid drops the caller's pointer.
+
 Job control (item 15): the pgid, sid and controlling terminal of a
 group and the terminal's foreground-group and session words, all
 under proc_lock; setpgid, getpgid, setsid, getsid; kill and wait4 by

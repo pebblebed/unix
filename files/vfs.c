@@ -60,6 +60,7 @@
 #include "proc/proc_table_prims.h"
 #include "files/fd.h"
 #include "files/procfs.h"
+#include "files/devpts.h"
 #include "files/fuse_mount.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "arch/x86_64/hal/user.h"
@@ -1199,6 +1200,7 @@ void vfs_init(void)
     fusefs_register();                               /* "fuse": files/fuse_mount.c */
     tmpfs_register();                                /* "tmpfs": files/tmpfs.c */
     procfs_register();
+    devpts_register();
     memdev_init();
     consdev_init();
     netdev_init();

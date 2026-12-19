@@ -225,6 +225,7 @@ void proc_send_pgrp(uint64_t pgid, uint64_t sig);
  * session ends (its leader exits, or TIOCNOTTY by the leader): the
  * foreground group gets SIGHUP and SIGCONT, and every group of the
  * session loses its controlling terminal. */
+void proc_tty_hangup_locked(struct tty *tty);
 uint64_t proc_tty_check(struct tty *tty, uint64_t sig);
 uint64_t proc_tty_ioctl(struct tty *tty, uint64_t req, uint64_t arg, void *buf);
 

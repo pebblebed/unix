@@ -673,7 +673,7 @@ struct vnode *mount_covered_get(struct mount *m);
 
 /* --- Character devices ---------------------------------------------- */
 
-#define CDEV_MAJOR_MAX 16
+#define CDEV_MAJOR_MAX 256
 void cdev_register(uint64_t major, const struct file_ops *ops);
 
 /* --- Path resolution ------------------------------------------------ */

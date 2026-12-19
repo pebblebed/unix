@@ -731,3 +731,12 @@ no locks held. FRAME_MAX also covers one constant-time FIFO push or
 pop. Push may nest under page_lock. Pop releases frame_lock before
 acquiring page_lock. Skip builders and release page_lock before the
 reverse walk. Wake only after releasing page_lock.
+
+Unix98 PTYs (devices/tty/pty.c)
+The existing tty lock also guards the master output ring. Echo
+appends under that lock without taking any other lock. Transfers
+release it before sleepq, poll notification or group signalling.
+proc_lock guards allocation, lock bits, file counts and controlling
+terminal attachment. A closing endpoint pins the slot over a wake.
+Directory operations sample the atomic publication word so a file
+position lock never nests proc_lock.

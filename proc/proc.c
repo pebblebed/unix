@@ -1427,6 +1427,12 @@ static void hangup_locked(struct tty *tty)
     tty->pgrp = 0;
 }
 
+void proc_tty_hangup_locked(struct tty *tty)
+{
+    __atomic_store_n(&tty->hungup, true, __ATOMIC_RELEASE);
+    hangup_locked(tty);
+}
+
 /* Under proc_lock: is tty the caller's controlling terminal? */
 static bool is_ctty(struct proc *p, struct tty *tty)
 {
@@ -1515,6 +1521,10 @@ uint64_t proc_tty_ioctl(struct tty *tty, uint64_t req, uint64_t arg, void *buf)
         break;
     }
     case TIOCSCTTY:
+        if (tty->hungup) {
+            r = ERR(EIO);
+            break;
+        }
         if (p->sid == p->pid && tty->session == p->sid)
             break;                                   /* already ours */
         if (p->sid != p->pid || p->ctty != NULL) {

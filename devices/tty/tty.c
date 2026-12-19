@@ -79,7 +79,12 @@ static struct wchan chan(struct tty *t) { return (struct wchan){ (uint64_t)t, 1 
  * that asks sees what it would see there. */
 void tty_init(void)
 {
-    struct tty *t = &console_tty;
+    tty_init_one(&console_tty);
+    console_tty.dev = makedev(5, 1);
+}
+
+void tty_init_one(struct tty *t)
+{
     memset(t, 0, sizeof *t);
     t->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_TTY);
     t->putc = NULL;                                  /* the multiplexer: console_write */
@@ -98,7 +103,9 @@ void tty_init(void)
 void tty_out(struct tty *t, const void *buf, uint64_t n)
 {
     const char *s = buf;
-    if (t->putc != NULL)
+    if (t->write_out)
+        t->write_out(t, buf, n);
+    else if (t->putc != NULL)
         for (uint64_t i = 0; i < n; i++)
             t->putc(s[i]);
     else
@@ -190,6 +197,8 @@ uint64_t tty_vtime_left(struct tty *t, uint64_t vmin, uint64_t vtime, uint64_t s
  * tty_read's primitive (devices/tty/tty_io_prims.h). */
 uint64_t tty_wait_readers(struct tty *t, uint64_t seq, uint64_t ticks)
 {
+    if (__atomic_load_n(&t->hungup, __ATOMIC_ACQUIRE))
+        return SLEEPQ_INTR;
     return sleepq_wait(chan(t), &t->seq, seq, ticks, 0);
 }
 
@@ -202,6 +211,7 @@ uint64_t tty_ioctl_len(uint64_t req)
     switch (req) {
     case TCGETS: case TCSETS: case TCSETSW: case TCSETSF: return sizeof(struct ktermios);
     case TIOCGWINSZ: case TIOCSWINSZ: return sizeof(struct kwinsize);
+    case TIOCGPTN: case TIOCSPTLCK: case TIOCGPTLCK: return 4;
     case TIOCGPGRP: case TIOCSPGRP: case TIOCGSID: case FIONREAD: return 4;
     default: return 0;
     }
@@ -237,6 +247,6 @@ void tty_set_winsize(struct tty *t, const void *buf)
 
 void tty_fionread(struct tty *t, void *buf)
 {
-    uint32_t n = (uint32_t)t->len;
+    uint32_t n = (uint32_t)(t->len - (t->write_out && (t->tio.c_lflag & ICANON) ? t->edit : 0));
     memcpy(buf, &n, sizeof n);
 }

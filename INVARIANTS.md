@@ -352,6 +352,12 @@ still owed. The following sites all use this interruptible rule.
   sequence for a named destination. connect_name at a full backlog
   and unix_accept at an empty one compare the name's sequence.
   The glue joining these tests to sleepq_wait is trusted.
+* devices/tty/pty.c waits for master input and space in either
+  direction through tty_wait_readers with no timeout. These waits
+  are interruptible. The sequence is sampled under the tty lock
+  before testing readiness. A transfer, flush or hangup wakes
+  after dropping the lock. Hangup also ends a slave read that
+  would otherwise sleep again. This glue is trusted.
 * devices/tty/tty.c, tty_wait_readers, serves tty_io.c's tty_read,
   including VMIN and VTIME (tty_rw.lean, read_answered). Both
   directions of files/netdev.c use virtio_net_wait in

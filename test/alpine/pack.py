@@ -93,6 +93,7 @@ done
 busybox pivot_root . old
 cd /
 busybox mount -t proc proc /proc
+busybox mount -t devpts -o mode=620 devpts /dev/pts
 busybox mount -t tmpfs tmpfs /dev/shm
 busybox chmod 1777 /tmp /dev/shm
 /bin/busybox --install -s /bin
@@ -140,10 +141,10 @@ def main(source, output, shell=False, net=False):
         if name != loader:
             check_program(name, data)
         print(name, hashlib.sha256(data).hexdigest())
-    dirs = "bin dev etc etc/apk etc/apk/keys lib mnt proc sbin tmp usr usr/bin usr/lib"
+    dirs = "bin dev dev/pts etc etc/apk etc/apk/keys lib mnt proc sbin tmp usr usr/bin usr/lib"
     for name in dirs.split():
         files[name] = (0o40755, b"")
-    for name, major, minor in (("console", 5, 1), ("tty", 5, 0),
+    for name, major, minor in (("console", 5, 1), ("tty", 5, 0), ("ptmx", 5, 2),
                                ("null", 1, 3), ("zero", 1, 5),
                                ("random", 1, 8), ("urandom", 1, 9)):
         files["dev/" + name] = (0o20666, b"", (major, minor))

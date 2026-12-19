@@ -6,6 +6,10 @@ cat /etc/debian_version
 if [ "$1" = 1 ]; then
     /lib64/ld-linux-x86-64.so.2 --list /bin/echo | grep libc.so.6
     cd /tmp
+    exec 9<> /dev/ptmx
+    [[ -c /dev/pts/0 ]]
+    exec 9>&-
+    [[ ! -e /dev/pts/0 ]]
     printf 'beta\nalpha\n' | sort | cat > words
     [[ $(cat words) == $'alpha\nbeta' ]]
     rc=0

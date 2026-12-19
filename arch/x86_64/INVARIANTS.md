@@ -5569,3 +5569,25 @@ establishes is taken as an axiom by everything that runs after it.
     independent, naming no kernel symbol, assembled into .rodata and
     copied into a user page by boot/start.c's ring3_selftest; it uses
     SYSCALL with Linux's convention and nothing else of the kernel.
+
+Unix98 terminal trust boundary
+------------------------------
+
+devices/tty/pty.c and tty.c trust the static 64-slot table, the
+four-byte ioctl copies, the hangup test in the wait primitive and
+the output callback. The tty lock covers each discipline call and
+the 16384-byte output ring. Only the ring changes during echo.
+The callback bounds each append and tests the space for both bytes
+of a translated newline. Waits, wakes and signals run unlocked.
+The generated discipline and tty I/O proofs are unchanged.
+
+files/devpts.c allocates a root or one child per lookup. Names are
+at most two decimal digits for indices below 64, or ptmx. Each
+child pins the root. files/vfs.c registers the filesystem and
+bounds the device table. files/consdev.c selects master, console
+or controlling slave. files/procfs.c renders the slave number and
+device from the held vnode and the protected controlling tty.
+proc/proc.c clears all controlling references under proc_lock
+before reuse. Generation counters assume fewer than 2^64 opens
+per slot. The publication word permits directory enumeration
+without acquiring proc_lock under a file lock.
