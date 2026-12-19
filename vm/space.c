@@ -367,8 +367,8 @@ static uint64_t fault_once(struct space *S, uintptr_t va, uint64_t kind)
         adaptive_release(&S->lock);
         return SPACE_FAULT_NOMEM;                    /* nothing taken, the entry as it was */
     }
-    /* A shared alias can change tmpfs bytes during the copy. */
-    if (f->owner == FRAME_OWNER_TMPFS) {
+    /* A shared alias can change file bytes during the copy. */
+    if (f->owner == FRAME_OWNER_TMPFS || f->owner == FRAME_OWNER_FUSE) {
         for (unsigned i = 0; i < FRAME_SIZE; i++)
             ((uint8_t *)frame_virt(n))[i] = __atomic_load_n((uint8_t *)frame_virt(f) + i, __ATOMIC_RELAXED);
     } else
@@ -746,9 +746,9 @@ static void fork_page(uintptr_t va, pte_t seen, void *arg)
     }
     struct frame *f = space_frame(x);
     uint64_t prot = space_prot(x);
-    /* Only MAP_SHARED can install W on a tmpfs frame. All private
+    /* Only MAP_SHARED installs W on a tmpfs or FUSE frame. All private
      * writable copies have their own USER frame. */
-    if (prot != space_file_prot(prot, f->owner == FRAME_OWNER_TMPFS, 1)) {
+    if (prot != space_file_prot(prot, f->owner == FRAME_OWNER_TMPFS || f->owner == FRAME_OWNER_FUSE, 1)) {
         prot = SPACE_PROT_COW;
         pte_write(e, space_word(f, prot));
         tlb_unmap_fence();

@@ -221,6 +221,7 @@ struct thread {
     bool fuse_stage;                  /* current stage_serial names a FUSE request */
     uint64_t io_progress;             /* earlier vectors of this syscall */
     char comm[16];                   /* user task name, private to this thread */
+    uint64_t fuse_exit_until;         /* bounded final writeback after leaving the group */
     bool no_new_privs;               /* sticky across exec */
 };
 

@@ -108,6 +108,11 @@ void fuse_read_done(void)
 
 /* --- What the emitted code calls (fuse_prims.h) ---------------------- */
 
+bool fuse_exit_write(void)
+{
+    return thread_self()->fuse_exit_until != 0;
+}
+
 uint64_t fuse_fatal(void)
 {
     struct thread *t = thread_self();
@@ -118,7 +123,9 @@ uint64_t fuse_fatal(void)
         return 0;
     /* The last SYS_exit need not have set group_exit. Off the group
      * (proc_thread_exit cleared space), it can no longer be kicked,
-     * and its final puts must not wait for a daemon. */
+     * so only bounded final writeback can wait for a daemon. */
+    if (t->fuse_exit_until)
+        return clock_ns(CLOCK_MONOTONIC) >= t->fuse_exit_until;
     if (t->space == NULL)
         return 1;
     return __atomic_load_n(&p->pending, __ATOMIC_ACQUIRE) != 0 ||

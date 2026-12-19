@@ -624,14 +624,13 @@ bodies):
                        gives EBADF. All file maps require read access.
                        Shared write requires O_RDWR. Missing rights give
                        EACCES even on a read-only mount, where a writer
-                       open fails with EROFS. Files without a pager and
-                       writable shared FUSE maps give ENODEV.
-                       Direct FUSE handles also reject read-only
-                       shared maps. W+X gives EPERM. PROT_NONE
+                       open fails with EROFS. Files without a pager
+                       and direct FUSE handles on shared mappings
+                       give ENODEV. W+X gives EPERM. PROT_NONE
                        reserves addresses.
 
-                       MAP_SHARED maps tmpfs directly. Initramfs
-                       and buffered FUSE support read-only sharing.
+                       MAP_SHARED maps tmpfs and buffered FUSE
+                       directly. Initramfs sharing is read-only.
                        Independent opens, fork and aliases see
                        the same bytes. Close and unlink
                        preserve mappings. A writer open retained by a
@@ -833,6 +832,18 @@ bodies):
                        mid-move OOM. MREMAP_FIXED destinations must
                        lie within the mmap arena [brk_start +
                        USER_BRK_MAX, USER_MMAP_TOP].
+    msync         26   Page-aligned address, length rounded up.
+                       Unknown flags, misalignment or combining
+                       MS_ASYNC and MS_SYNC give EINVAL. A hole
+                       gives ENOMEM. MS_SYNC writes dirty shared
+                       FUSE pages in range then sends data-only
+                       FSYNC. MS_ASYNC and MS_INVALIDATE alone
+                       require no transfer. Unmapping, exit and
+                       last writable release also request a drain.
+                       Writeback stops at EOF. Errors can reach
+                       sync callers. An aborted request returns
+                       ENOTCONN here, ECONNABORTED on Linux 6.12
+                       when the daemon had read the request.
     madvise       28   MADV_NORMAL and MADV_FREE do nothing.
                        MADV_DONTNEED drops file translations. The
                        next access fetches current backing data.
@@ -1423,23 +1434,24 @@ bodies):
                        OPENDIR, a getdents64 READDIR (including
                        "." and ".." only if the daemon supplies
                        them). Buffered reads, mmap and exec share
-                       clean pages. A miss asks for 4096 bytes.
+                       cached pages. A miss asks for 4096 bytes.
                        FOPEN_KEEP_CACHE (2) preserves pages on
                        reopen. Without it even a direct open
-                       invalidates them. FOPEN_DIRECT_IO (1)
+                       invalidates clean pages. FOPEN_DIRECT_IO (1)
                        bypasses the cache for read and write.
                        Direct reads use 256-byte chunks within
                        max_read (4096 to 32768, default 32768).
                        A direct private mmap invalidates the
                        cache and faults through the open handle.
                        Writes are synchronous. Acknowledged bytes
-                       invalidate overlapping pages. Each write,
+                       invalidate clean pages or update dirty
+                       pages in place. Each write,
                        pwrite64 or writev element sends up to
                        32768 bytes per WRITE, further limited by
                        INIT's max_write (zero means 4096). A short
                        reply stops the call. O_APPEND uses GETATTR
                        per batch, including for pwrite64.
-                       Concurrent appends can race across opens.
+                       Appends serialize per node and batch.
                        Last put sends FLUSH before RELEASE for a
                        regular file (FLUSH errors ignored, ENOSYS
                        suppresses later FLUSH on that mount). An
@@ -2166,7 +2178,8 @@ bodies):
                        A fault gives EFAULT even if data moved before
                        offset writeback. There is no atomic snapshot
                        across chunks. FUSE uses READ and WRITE.
-    fsync         74   FUSE sends FSYNC or FSYNCDIR with the open
+    fsync         74   FUSE writes dirty shared pages first.
+                       It sends FSYNC or FSYNCDIR with the open
                        handle, returning the daemon's error except
                        ENOSYS, which succeeds and suppresses that
                        opcode on the mount. Other regular files

@@ -1393,8 +1393,9 @@ only, names the holder in memory, `cow_owner_c_tso`).
 
 Shared file translations (PEB-1207). The cache and each PTE hold
 separate references. Only MAP_SHARED can install write permission on a
-tmpfs frame. Private file writes detach through COW. A private copy
-carries the USER tag. A shared writable tmpfs translation keeps write
+tmpfs or FUSE frame. Private file writes detach through COW. The copy
+uses atomic byte loads from either mutable cache and carries the
+USER tag. A shared writable file translation keeps write
 permission at fork. VM.FilePage.permission checks the decision used at
 install, upgrade and fork.
 

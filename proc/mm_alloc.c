@@ -242,6 +242,8 @@ void vma_drain(struct vma *v)
 {
     while (v) {
         struct vma *next = v->next;
+        if (v->handle && v->vn->ops->page_unmap)
+            v->vn->ops->page_unmap(v->handle);
         vma_drop(v);
         kfree(v);
         v = next;

@@ -827,13 +827,15 @@ static bool edit(struct mm *m, uint64_t a, uint64_t b, const struct vma *in,
             if (v->prot == prot)
                 continue;
             bool shared = v->vn && (v->flags & MAP_SHARED);
-            if (shared && (prot & PROT_WRITE)) {
+            if (shared && (prot & PROT_WRITE) && v->vn->ops->page_dirty) {
                 struct page_cache *c = v->vn->cache;
                 adaptive_acquire(c->lock);
                 v->vn->ops->page_dirty(v->vn);
                 adaptive_release(c->lock);
             }
             uint64_t sp = space_prot_of(prot);
+            if (shared && (prot & PROT_WRITE) && v->vn->ops->page_expose)
+                sp = SPACE_PROT_R; /* first write takes the object lock */
             for (uint64_t p = v->va; p < v->end; ) {
                 uint64_t q = space_next_mapped(s, p, v->end);
                 if (!v->vn && !(v->flags & VMA_IMAGE) && prot && p < q &&
@@ -963,6 +965,25 @@ static uint64_t fault_attempt(struct mm *m, uintptr_t page, uint64_t kind)
             return r;
         }
         uint64_t r = space_fault(s, page, kind);
+        if (r == SPACE_FAULT_NO && (kind & SPACE_FAULT_WRITE) && v->vn &&
+            (v->flags & MAP_SHARED) && v->vn->ops->page_expose) {
+            struct page_cache *c = v->vn->cache;
+            adaptive_acquire(c->lock);
+            if (c->invalidating) {
+                uint64_t seq = c->seq;
+                struct vnode *held = vnode_get(v->vn);
+                adaptive_release(c->lock);
+                mm_unlock(m);
+                cache_wait(c, seq);
+                vnode_put(held);
+                continue;
+            }
+            v->vn->ops->page_expose(v->handle, v->file_off + page - v->va);
+            adaptive_release(c->lock);
+            space_protect_user(s, page, SPACE_PROT_W, true);
+            mm_unlock(m);
+            return SPACE_FAULT_OK;
+        }
         if (r != SPACE_FAULT_ABSENT || !v->vn) {
             if (r == SPACE_FAULT_ABSENT)
                 r = map_zero_pages(s, page, 1, space_prot_of(v->prot)) ?
@@ -1044,10 +1065,16 @@ static uint64_t fault_attempt(struct mm *m, uintptr_t page, uint64_t kind)
         case 0:
             break;  /* stale, including stale errors */
         case 1:
-            if (shared && (snap.prot & PROT_WRITE))
-                vn->ops->page_dirty(vn);
+            if (shared && (snap.prot & PROT_WRITE)) {
+                if (!vn->ops->page_expose)
+                    vn->ops->page_dirty(vn);
+                else if (!(kind & SPACE_FAULT_WRITE))
+                    snap.prot &= ~PROT_WRITE;
+            }
             r = space_try_map(s, page, f, space_file_prot(space_prot_of(snap.prot), shared,
                               pager_cacheable(cached, clipped)));
+            if (r == SPACE_FAULT_OK && shared && (snap.prot & PROT_WRITE) && vn->ops->page_expose)
+                vn->ops->page_expose(snap.handle, off);
             break;
         case 2:
             r = err == ERR(ENOMEM) ? SPACE_FAULT_NOMEM :
@@ -1068,6 +1095,8 @@ static uint64_t fault_attempt(struct mm *m, uintptr_t page, uint64_t kind)
               (kind & SPACE_FAULT_WRITE)))
             return r;
         r = space_fault(s, page, kind);
+        if (r == SPACE_FAULT_NO && (kind & SPACE_FAULT_WRITE))
+            continue;
         if (r != SPACE_FAULT_ABSENT)
             return r == SPACE_FAULT_NO ? SPACE_FAULT_DENIED : r;
     }
@@ -1093,7 +1122,8 @@ bool proc_fault_in(uintptr_t va, uint64_t n, uint64_t kind)
         if (dying())
             return false;
         uint64_t r = space_fault_in(t->space, p, PAGE_SIZE, kind, NULL);
-        if ((r == SPACE_FAULT_ABSENT || r == SPACE_FAULT_NOMEM) && t->proc)
+        if ((r == SPACE_FAULT_ABSENT || r == SPACE_FAULT_NOMEM ||
+             (r == SPACE_FAULT_NO && (kind & SPACE_FAULT_WRITE))) && t->proc)
             r = proc_fault(t->proc->mm, p, kind);
         if (r != SPACE_FAULT_OK)
             return false;
@@ -1168,7 +1198,8 @@ uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, ui
     struct vma v = {
         .va = addr, .end = addr + size, .prot = prot ? prot | PROT_READ : 0,
         .flags = (flags & (MAP_PRIVATE | MAP_SHARED | MAP_ANONYMOUS | MAP_NORESERVE)) |
-                 (f && (flags & MAP_SHARED) && (!file_writable(f) || !f->v->ops->page_dirty) ? 0 : VMA_MAYWRITE),
+                 (f && (flags & MAP_SHARED) && (!file_writable(f) ||
+                  (!f->v->ops->page_dirty && !f->v->ops->page_expose)) ? 0 : VMA_MAYWRITE),
         .vn = f ? f->v : NULL, .handle = f && (file_writable(f) || f->v->ops->page_handle) ? f : NULL,
         .file_off = f ? off : 0, .file_end = f ? UINT64_MAX : 0
     };
@@ -1232,8 +1263,57 @@ uint64_t sys_mprotect(uint64_t addr, uint64_t len, uint64_t prot)
     return ok ? 0 : ERR(ENOMEM);
 }
 
-uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice)
+/* Pin one description at a time. The next lookup starts at the
+ * saved end even if the daemon changed the calling address space. */
+static uint64_t sys_msync(uint64_t addr, uint64_t len, uint32_t flags)
 {
+    enum { ASYNC = 1, INVALIDATE = 2, SYNC = 4 };
+    if ((addr & (PAGE_SIZE - 1)) || (flags & ~(ASYNC | INVALIDATE | SYNC)) ||
+        ((flags & ASYNC) && (flags & SYNC)))
+        return ERR(EINVAL);
+    if (!len)
+        return 0;
+    if (addr >= USER_TOP || len > USER_TOP - addr)
+        return ERR(ENOMEM);
+    uint64_t end = addr + page_up(len), result = 0;
+    while (addr < end) {
+        struct mm *m = mm_lock();
+        if (!m)
+            return ERR(EPERM);
+        struct vma *v = m->head;
+        while (v && v->end <= addr)
+            v = v->next;
+        struct file *f = NULL;
+        uint64_t lo = 0, hi = 0;
+        for (; addr < end && v && v->va < end; v = v->next) {
+            if (addr < v->va) {
+                result = ERR(ENOMEM);
+                addr = v->va;
+            }
+            uint64_t start = addr;
+            addr = v->end < end ? v->end : end;
+            if ((flags & SYNC) && (v->flags & MAP_SHARED) && v->vn && v->vn->ops->page_sync) {
+                f = file_get(v->handle);
+                lo = v->file_off + start - v->va;
+                hi = lo + (addr - start);
+                break;
+            }
+        }
+        mm_unlock(m);
+        if (!f)
+            return addr < end ? ERR(ENOMEM) : result;
+        uint64_t r = f->v->ops->page_sync(f, lo, hi);
+        file_put(f);
+        if (r)
+            return r;
+    }
+    return result;
+}
+
+uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice, bool sync)
+{
+    if (sync)
+        return sys_msync(addr, len, advice);
     if ((addr & (PAGE_SIZE - 1)) || addr >= USER_TOP || len > USER_TOP - addr)
         return ERR(EINVAL);
     if (advice != MADV_NORMAL && advice != MADV_DONTNEED && advice != MADV_FREE)

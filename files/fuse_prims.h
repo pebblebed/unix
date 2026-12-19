@@ -31,7 +31,9 @@
  * emitted loop, which asks fuse_fatal() and waits again. A thread
  * with a caught signal pending therefore looks at its request once
  * every FUSE_SIG_TICKS until it returns to user mode, and a dying
- * thread leaves within FUSE_SIG_TICKS of its kick. The emitted code
+ * thread leaves within FUSE_SIG_TICKS of its kick. Final mapped
+ * writeback after leaving the group has only the timed wait and
+ * checks its deadline in fuse_fatal. The emitted code
  * asks of both waits only what `waitBody` says. */
 #pragma once
 #include <stdbool.h>
@@ -171,9 +173,12 @@ static inline uint64_t fuse_wait_readers(struct fuse_conn *c, uint64_t sq)
     return sleepq_wait(fuse_chan_readers(c), &c->rseq, sq, 0, 0);
 }
 
+bool fuse_exit_write(void);
+
 static inline void fuse_wait_slot(struct fuse_conn *c, uint64_t i, uint64_t sq)
 {
-    if (sleepq_wait(fuse_chan_slot(c, i), &c->seq[i], sq, 0, 0) == SLEEPQ_INTR)
+    if (fuse_exit_write() ||
+        sleepq_wait(fuse_chan_slot(c, i), &c->seq[i], sq, 0, 0) == SLEEPQ_INTR)
         (void)sleepq_wait(fuse_chan_slot(c, i), &c->seq[i], sq, FUSE_SIG_TICKS, SLEEPQ_UNINTERRUPTIBLE);
 }
 
@@ -181,7 +186,8 @@ static inline void fuse_wait_slot(struct fuse_conn *c, uint64_t i, uint64_t sq)
  * is exiting, or is being replaced by an exec (proc/signal.c's
  * `leaving`); any of these has kicked the thread out of its wait
  * (proc/proc.c, kick_threads). Also true during the last thread's
- * drops after it left the group. Never for a kernel thread, but the one
+ * drops after it left the group except during bounded writeback.
+ * Never for a kernel thread, but the one
  * the boot's selftest names. */
 uint64_t fuse_fatal(void);
 /* A tick's sleep: every slot of the connection is taken. */

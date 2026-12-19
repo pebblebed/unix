@@ -61,6 +61,9 @@ _Static_assert(sizeof(struct fuse_link_in) == 8, "struct fuse_link_in");
 struct fuse_node {
     struct vnode v;
     uint64_t resident, version;
+    struct file *writer;
+    uint64_t writing, dirty, error;
+    bool drain;
     struct adaptive page_lock;
     struct page_cache cache;
     struct fuse_page *pages[32];

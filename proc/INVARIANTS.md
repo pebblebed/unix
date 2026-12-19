@@ -281,7 +281,18 @@ edit sequence, record, extent, epoch and empty PTE. Indexed slots never
 change identity within an epoch. A stale result, including an error,
 loses its pins and retries. FUSE page_fetch uses the pinned file,
 dropping the object lock for daemon IPC and rechecking the epoch
-before slot publication. Shared FUSE mappings lack VMA_MAYWRITE.
+before slot publication. A buffered shared FUSE mapping gains
+VMA_MAYWRITE only on a writable description. A read fault or
+mprotect upgrade leaves the PTE read-only. A write fault or
+copyout checks VMA permissions under mm and marks the canonical
+page dirty under the object lock. A reverse walk must take mm
+before revoking the PTE, so the mark precedes its sweep.
+
+msync pins one description and its file interval under mm, then
+drops mm for sync and restarts at the saved interval end. The
+retired VMA list drains outside mm before releasing its handles.
+This includes the last space put at exit. Final FUSE writeback
+uses timed waits because this thread can no longer be kicked.
 
 Fork reserves every object before copying. A conflict drops the prefix
 and parent lock before waiting. Success exposes child links only after

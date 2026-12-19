@@ -69,6 +69,7 @@
 #define SYS_writev          20
 #define SYS_sched_yield     24
 #define SYS_mremap          25
+#define SYS_msync           26
 #define SYS_madvise         28
 #define SYS_getitimer       36
 #define SYS_setitimer       38

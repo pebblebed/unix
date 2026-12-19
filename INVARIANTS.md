@@ -387,7 +387,8 @@ still owed. The following sites all use this interruptible rule.
   abort_covers. The bound on the copy and its scheduling is owed.
 * files/fuse_mount.c, fusefs_ready, waits for INIT. In
   files/fuse_vnops.c, pos_begin drops pos_lock while another
-  operation owns the open file's busy mark. Both use timed
+  operation owns the open file's busy mark. io_begin drops
+  page_lock while another writer owns the node. All use timed
   uninterruptible waits and test fuse_fatal at intervals of
   FF_SIG_TICKS plus the time to run and reacquire any lock.
   Killing a contender requires no answer to the holder's request.
@@ -396,6 +397,10 @@ still owed. The following sites all use this interruptible rule.
   raw exit can reach mm_put or fdtable_put without a fatal signal
   or exit_group. The zombie can no longer be kicked. Without this
   test a silent FLUSH could prevent proc_released_set forever.
+  Final mapped writeback can wait for up to 100 ms per node
+  drain. The thread records a monotonic deadline. fuse_wait_slot
+  uses only FUSE_SIG_TICKS waits until fuse_fatal sees expiry.
+  FLUSH and RELEASE run with the ordinary exit rule restored.
   See proc/INVARIANTS.md, "A thread off its group names no space".
 
 ### Waits that depend on another kernel path

@@ -154,7 +154,8 @@ void user_fault(struct trap_frame *f)
         uint64_t kind = ((f->error & PF_ERR_WRITE) ? SPACE_FAULT_WRITE : 0) |
                         ((f->error & PF_ERR_FETCH) ? SPACE_FAULT_EXEC : 0);
         answer = space_fault(t->space, page, kind);
-        if ((answer == SPACE_FAULT_ABSENT || answer == SPACE_FAULT_NOMEM) && t->proc)
+        if ((answer == SPACE_FAULT_ABSENT || answer == SPACE_FAULT_NOMEM ||
+             (answer == SPACE_FAULT_NO && (kind & SPACE_FAULT_WRITE))) && t->proc)
             answer = proc_fault(t->proc->mm, page, kind);
         else if (answer == SPACE_FAULT_NO)
             answer = SPACE_FAULT_DENIED;

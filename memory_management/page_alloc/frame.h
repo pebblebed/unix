@@ -49,6 +49,8 @@ struct frame {
 #define FRAME_OWNER_TMPFS 14   /* a page of a tmpfs file's bytes (files/tmpfs_pages.c) */
 #define FRAME_OWNER_TMPFS_INDEX 15   /* a frame of a tmpfs file's index of its pages (files/tmpfs_pages.c) */
 
+#define FRAME_OWNER_FUSE 16    /* canonical FUSE file bytes */
+
 struct adaptive;
 extern struct adaptive frame_lock;   /* guards the list and the counters */
 extern struct frame *frame_table;    /* entry pfn for every pfn below frame_count */

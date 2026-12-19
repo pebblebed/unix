@@ -21,7 +21,7 @@ rt_sigaction, rt_sigprocmask, prlimit64, clock_gettime, nanosleep,
 time, gettimeofday,
 getitimer, setitimer, uname, sysinfo,
 getrandom, prctl, arch_prctl, set_tid_address, set_robust_list, brk,
-mmap, munmap, madvise, ioctl, sched_yield, sigaltstack,
+mmap, munmap, msync, madvise, ioctl, sched_yield, sigaltstack,
 rt_sigreturn, mprotect, futex, tkill, tgkill, clock_nanosleep, and
 file calls (item 13): read, readv, open, openat, creat, close, lseek,
 fstat, stat, lstat, statx, newfstatat, getdents64, dup, dup2, dup3, fcntl, flock,
@@ -1827,7 +1827,7 @@ def cases : List (Cond × Stmt) :=
    (on sysBrk, plain "ret = sys_brk(a0)"),
    (on sysMmap, plain "ret = sys_mmap(a0, a1, a2, a3, a4, a5)"),
    (on sysMunmap, plain "ret = sys_munmap(a0, a1)"),
-   (on sysMadvise, plain "ret = sys_madvise(a0, a1, a2)"),
+   (.or (on sysMadvise) (on (.sym "SYS_msync" 26)), plain "ret = sys_madvise(a0, a1, a2, nr == SYS_msync)"),
    (on sysIoctl, ioctl),
    (on sysSchedYield, plain "ret = sys_sched_yield()"),
    (on sysGetuid, plain "ret = sys_getuid()"),
@@ -2381,7 +2381,7 @@ theorem prog_eq : prog =
       .br (.eq (.var "nr") (.sym "SYS_munmap" 11)) 400,   -- 397
       .choose "ret" (.lit 18446744073709551616),   -- 398
       .jmp 2688,   -- 399
-      .br (.eq (.var "nr") (.sym "SYS_madvise" 28)) 403,   -- 400
+      .br (.or (.eq (.var "nr") (.sym "SYS_madvise" 28)) (.eq (.var "nr") (.sym "SYS_msync" 26))) 403,   -- 400
       .choose "ret" (.lit 18446744073709551616),   -- 401
       .jmp 2688,   -- 402
       .br (.eq (.var "nr") (.sym "SYS_ioctl" 16)) 424,   -- 403
