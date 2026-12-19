@@ -1,6 +1,6 @@
 # Ubuntu Base 24.04.5 LTS on persistent ext4
 
-PEB-1273 tested amd64 Noble Numbat on Punix 00c1a056. The Ubuntu
+We retested amd64 Noble Numbat on Punix bbbe3694. The Ubuntu
 programs run unmodified. Alpine ash remains PID 1. This exercises
 a base filesystem, not systemd or a complete distribution boot.
 
@@ -60,11 +60,11 @@ Boot two checked installed status and payload, compared the marker
 byte for byte and changed first to second. debugfs checked the
 marker after each boot and the final payload. Both ordinary and
 poison runs passed all five e2fsck -fn passes after each shutdown.
-The Debian regression also passed both boots.
-Host wall times were 7.87 and 4.00 s (poison 11.43 and 4.58 s).
-Both shell modes accepted commands, exited and passed e2fsck.
-Bash reported an inappropriate terminal process group ioctl and
-disabled job control on the serial console.
+Host wall times for boots one and two were 7.25 and 2.09 s
+(9.86 and 6.12 s with poison). Including image preparation and
+checks, the runs took 10.212 and 16.881 s respectively. These
+runs overlapped the live test. Ash reported no tty and disabled
+job control.
 
 ## Live APT
 
@@ -74,21 +74,64 @@ clean shutdown even when a package command failed. The default
 sources use HTTP, with archive signatures required. DHCP gave netd
 10.0.2.15 and DNS 10.0.2.3. The guest resolver used 127.0.0.1.
 
-* Stock update took 4 s and exited 100. APT failed to read groups,
-  set group 65534, switch to gid 65534 and uid 42 or restore root
-  and the group list. The HTTP method reported an invalid 400 URI
-  failure for setgroups and died with code 112.
-* With APT::Sandbox::User=root, update returned 0 in 11 s despite
-  temporary DNS failures for archive.ubuntu.com and
-  security.ubuntu.com. All four InRelease downloads failed (noble,
-  updates, backports and security). APT warned it ignored missing
-  indexes or used old ones. No usable package lists resulted.
-* The root install of jq and python3 with --no-install-recommends
-  exited 100 in 2 s. Neither package could be located. Both command
-  probes returned 127. The guest finished in 18.95 s and left
-  35183 blocks used. Host e2fsck passed.
+On bbbe3694 we used a fresh persistent disk without UBUNTU_HOSTS
+or UBUNTU_APT_CONFIG. All three getent calls returned 0 in 0 guest
+seconds each. The hosts queries returned IPv6 addresses for both
+mirrors and ahosts returned IPv4 addresses for archive.ubuntu.com.
+This confirms the PEB-1275 DNS fix with glibc 2.39 and netd.
 
-### Separating DNS from archive access
+Stock update exited 100 in 3 guest seconds. Each of getgroups
+65536, setgroups 65534, setegid 65534, seteuid 42, seteuid 0,
+setegid 0 and setgroups 0 failed with Function not implemented
+(errno 38). APT reported the following and http exited 112.
+
+    E: Method gave invalid 400 URI Failure message: Failed to
+    setgroups - setgroups (38: Function not implemented)
+    E: Method http has died unexpectedly!
+    E: Sub-process http returned an error code (112)
+
+With APT::Sandbox::User=root both runs fetched and authenticated
+InRelease and downloaded indexes for noble, noble-updates,
+noble-backports and noble-security over HTTP. Both updates exited
+0. The first took 183 guest seconds (36.4 MB in 114 s), the second
+207 s (36.4 MB in 126 s).
+
+The first install downloaded 7684 kB in 25 s. After python3-minimal
+configured, tzdata tried Dialog (no dialog program), Readline
+(no Term/ReadLine.pm), then Teletype. It waited at Geographic area
+on the unattended console until the 600 s timeout. The launcher
+took 603.064 host seconds and skipped e2fsck. We discarded that
+disk for testing and started fresh with DEBIAN_FRONTEND set to
+noninteractive for the install in probe.sh.
+
+Both runs reached the Perl hook in dpkg-preconfigure. Its first
+line here is #!/usr/bin/perl. It warned that apt-utils was absent
+and deferred preconfiguration as intended. The hook uses || true,
+so APT does not expose its exit status.
+
+The noninteractive root install with --no-install-recommends
+exited 0 in 199 guest seconds (7684 kB in 20 s, 17 new packages,
+29.1 MB projected, 29 packages left unupgraded). The post-install
+script for python3-minimal calls py3compile (#! /usr/bin/python3).
+It completed without script errors. Together with the Perl hook
+this confirms the PEB-1274 interpreter fix.
+
+* dpkg-query reported install ok installed for jq, python3-minimal
+  and python3 (0 s). jq --version printed jq-1.7, jq -n '1+2'
+  printed 3 and piping {"a":1} to jq .a printed 1 (0 s each).
+  Python imported ssl, urllib.request, pty and os and printed
+  PY OK (1 s). All probes exited 0.
+* The launcher took 413.978 host seconds including 413.21 s in
+  the VM monitor. The disk used 128028 of 262144 blocks.
+* Rebooting the same UBUNTU_DISK with --shell and no network
+  reproduced the installed states, jq version, JSON result and
+  Python imports in 2 guest seconds. Bash reported an inappropriate
+  terminal process group ioctl and disabled job control. Wall time
+  was 3.803 s including 3.66 s in the monitor. Usage rose to
+  128029 blocks. Host e2fsck -fn passed all five checks after
+  each clean shutdown.
+
+### Earlier diagnostics on 00c1a056
 
 To supply fresh addresses from a Linux host, run
 
@@ -115,8 +158,8 @@ The install downloaded 7684 kB in 16 s and projected 29.1 MB of
 additional space. It exited 100 after 168 s. The guest finished in
 385.14 host seconds with 125853 blocks used and a clean e2fsck.
 
-The next blocker is script interpreter selection. Shell diagnostics
-show Perl and Python source being parsed as shell commands.
+The next blocker was script interpreter selection. Diagnostics
+showed Perl and Python source being parsed as shell commands.
 
 * dpkg-preconfigure could not find use, BEGIN or qq{ and hit an
   unexpected parenthesis on line 11. Ubuntu's 70debconf hook has
@@ -125,7 +168,6 @@ show Perl and Python source being parsed as shell commands.
   python3-minimal 3.12.3-0ubuntu2.1, py3compile reported import
   and from missing on lines 25 through 32 and a syntax error on
   line 33. The post-install script returned 2 and dpkg returned 1.
-  Check exec handling of shebangs before retrying a full install.
 * Despite incomplete configuration, python3 imported ssl,
   urllib.request, pty and os and printed PY OK in 2 s. APT selected
   python3 3.12.3-0ubuntu2.1 and jq 1.7.1-3ubuntu0.24.04.3.
@@ -134,25 +176,29 @@ show Perl and Python source being parsed as shell commands.
 
 ## Missing calls and remaining work
 
-The table covers the x86-64 ENOSYS messages in the serial logs.
+On bbbe3694 both live boots logged x86-64 ENOSYS for 334, 115,
+116, 119, 117 and 436 in order. The completed install also logged
+196. The offline shell reboot logged 334, 122 and 123. Smoke
+logged 334, 122, 123, 289 and 437 on the first boot.
 Both smoke variants gave the same set. Boot two omitted openat2.
 
     nr   name         observation
-    40   sendfile     hosts copy in network shell succeeded
+    40   sendfile     earlier network shell copied hosts
     115  getgroups    stock APT failed reading groups
     116  setgroups    fatal to stock HTTP method
     117  setresuid    APT seteuid failed
     119  setresgid    APT setegid failed
     122  setfsuid     dpkg -l and interactive bash continued
     123  setfsgid     dpkg -l and interactive bash continued
+    196  flistxattr   readline-common setup continued
     289  signalfd4    dpkg -l continued
     334  rseq         glibc startup continued throughout
+    436  close_range  seen during python3-minimal setup
     437  openat2      dpkg-deb still built the package
 
 PR #89 (PEB-1270) implements 115, 116, 117 and 119 on its branch.
 This survey did not test that branch or establish sandbox success
-after the change. Its ABI list does not cover 122 or 123. DNS
-still needs investigation independent of the credential failures.
+after the change. Its ABI list does not cover 122 or 123.
 PEB-1272 tracks sync and syncfs. Neither appeared in these logs.
 No seccomp ENOSYS appeared. HTTPS was not exercised in the guest.
 Programs beyond the probes may have additional requirements.
