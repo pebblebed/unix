@@ -8,13 +8,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "frame_words.h"
 #include "warm_image.h"
 
 /* Linux's include/uapi/linux/fuse.h, the part used. */
@@ -243,27 +243,26 @@ static void exercise(int ro)
     stop();
 }
 
-#define MEM_GETFRAMES 0x89f8            /* files/mem.h: this kernel's count of free frames */
 static int frames_fd = -1;
 
-static long free_frames(void)
+static int preserved(void)
 {
-    unsigned long a[19], b[19];
-    struct timespec ts = { 0, 20000000L };
-    a[0] = 0;
-    if (ioctl(frames_fd, MEM_GETFRAMES, a))
-        return -1;
-    for (int i = 0; i < 100; i++) {
-        nanosleep(&ts, 0);
-        b[0] = 0;
-        if (ioctl(frames_fd, MEM_GETFRAMES, b))
-            return -1;
-        if (b[0] == a[0])
-            break;
-        a[0] = b[0];
+    unsigned long before[FRAME_WORDS], after[FRAME_WORDS];
+    for (int i = 0; i < FRAME_TRIES; i++) {
+        if (frame_words_quiet(frames_fd, before))
+            return 0;
+        for (int k = 0; k < 64; k++)
+            if (truncate(FILEPATH, 1) != -1 || errno != EIO)
+                printf("t: unexpected retry result\n");
+        if (frame_words_quiet(frames_fd, after))
+            return 0;
+        if (units_born(before, after)) continue;
+        printf("d: loose frames %ld then %ld\n", frames_loose(before), frames_loose(after));
+        return frames_loose(after) >= frames_loose(before);
     }
-    return (long)b[0];
+    return 0;
 }
+
 int main(void)
 {
     int ko = open("/lib/fuse.ko", O_RDONLY | O_CLOEXEC);
@@ -287,18 +286,13 @@ int main(void)
              * daemon live before measuring. Its 300 ms cycle can
              * grow the thread and stack caches (see t_storm). */
             nanosleep(&(struct timespec){ 0, 700000000L }, NULL);
-            long before = free_frames();
-            for (int k = 0; k < 64; k++)
-                if (truncate(FILEPATH, 1) != -1 || errno != EIO)
-                    printf("t: unexpected retry result\n");
-            long after = free_frames();
-            printf("d: free frames %ld then %ld\n", before, after);
-            if (before <= 0 || after < before)
+            if (!preserved())
                 printf("t: frames lost\n");
         }
         stop();
     }
     printf("t: done\n");
+    fflush(stdout);
     for (;;)
         pause();
 }
