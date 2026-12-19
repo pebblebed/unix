@@ -1101,7 +1101,13 @@ static uint64_t resolve_name(struct unix_sock *s, const uint8_t *addr, uint64_t 
     uint64_t x = addr_parse(s, addr, len, a);
     if (x || !a->name[0])
         return x;
-    return vfs_lookup(NULL, (const char *)a->name, true, &a->node);
+    x = vfs_lookup(NULL, (const char *)a->name, true, &a->node);
+    if (x)
+        return x;
+    x = vfs_may(a->node, W_OK, false);
+    if (x)
+        vnode_put(a->node);
+    return x;
 }
 
 /* The exclusive insert hands its public vnode reference to the

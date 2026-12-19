@@ -163,7 +163,9 @@ init's made by the kernel with the console on 0, 1 and 2. The
 credentials belong to the process. proc_lock protects the six IDs
 and the sorted list of up to 64 supplementary gids. A release store
 publishes the effective pair in one word for readers under file
-locks. Fork copies both under proc_lock. Exec retains both.
+locks. Fork copies both under proc_lock. At commit, exec copies
+the effective uid and gid to the saved uid and gid under proc_lock.
+The effective pair and supplementary groups stay unchanged.
 User copies use a thread scratch snapshot outside proc_lock.
 A signal is a number with its default action, which is fatal for
 every signal but SIGCHLD, SIGURG, SIGWINCH and SIGCONT (ignored) and

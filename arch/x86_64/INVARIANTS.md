@@ -5265,6 +5265,9 @@ establishes is taken as an axiom by everything that runs after it.
     these to or from userspace. proc/proc.c copies the credentials
     and their atomic effective pair on fork and checks signal
     targets under the lock. proc/exec.c copies four aux values.
+    At exec commit it copies both effective IDs into their saved
+    slots under proc_lock. files/unix_glue.c checks write access
+    on the referenced path vnode and drops it on denial.
     proc/sigtake_prims.h and proc/signal.c carry the first real
     sender uid with its pid through delivery. The thread unit
     owns 64 sender pairs (512 bytes, threads/thread_alloc_unit.c)

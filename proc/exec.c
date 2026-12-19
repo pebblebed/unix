@@ -598,6 +598,8 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     for (size_t i = 0; i < sizeof t->comm - 1 && base[i]; i++)
         t->comm[i] = base[i];
     memcpy(p->comm, t->comm, sizeof p->comm);
+    p->cred.suid = p->cred.euid;
+    p->cred.sgid = p->cred.egid;
     p->did_exec = 1;                                 /* setpgid on this group is its own affair now */
     t->utid = p->pid;                                /* the image's one thread is the group's first, whichever
                                                         thread exec'd (the lookups by id hold proc_lock) */

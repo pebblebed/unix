@@ -102,8 +102,8 @@ Credentials and access control
 
 PID 1 starts with all IDs zero and no supplementary groups.
 Threads share process credentials. Fork and new process clones
-copy them. Exec preserves all six IDs and groups, even saved IDs
-that differ from effective IDs (Linux resets saved IDs on exec).
+copy them. On success execve copies the effective uid and gid to
+the saved uid and gid, preserving real and effective IDs and groups.
 Set-ID executables and capabilities are unsupported. AT_UID,
 AT_EUID, AT_GID and AT_EGID report the IDs at exec.
 
@@ -1398,7 +1398,10 @@ bodies):
                        Otherwise AF_UNIX needs 3 through 110 bytes
                        of the right family, else EINVAL. Paths
                        follow links. Missing names give ENOENT,
-                       a live path of another type EPROTOTYPE,
+                       and connect and datagram send by path
+                       require write access (EACCES) before
+                       checking type or liveness. A live path
+                       of another type gives EPROTOTYPE,
                        stale nodes ECONNREFUSED. Abstract names
                        are separate by type. A datagram connect
                        remembers the peer without a handshake.

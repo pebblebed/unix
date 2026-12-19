@@ -122,6 +122,61 @@ static void observe(void)
     CHECK(0);
 }
 
+static void saved_ids(void)
+{
+    CHECK(!S(setresgid,31,32,33) && !S(setresuid,41,42,43));
+    ERR(execl("missing","missing",NULL), ENOENT);
+    ids();
+    fflush(stdout);
+    execl("/bin/t_cred","t_cred","postexec",NULL);
+    CHECK(0);
+}
+
+static void socket_access(void)
+{
+    struct sockaddr_un a = {.sun_family = AF_UNIX, .sun_path = "stream"};
+    struct sockaddr *addr = (void *)&a;
+    int listener = socket(AF_UNIX, SOCK_STREAM, 0);
+    CHECK(!bind(listener,addr,sizeof a) && !listen(listener,4));
+    CHECK(!chown(a.sun_path,41,0) && !chmod(a.sun_path,0600));
+    int client = socket(AF_UNIX, SOCK_STREAM, 0);
+    CHECK(!S(setresuid,-1,42,-1));
+    ERR(connect(client,addr,sizeof a), EACCES);
+    CHECK(!S(setresuid,-1,0,-1));
+    CHECK(!connect(client,addr,sizeof a));
+    close(client);
+    CHECK(!S(setresuid,-1,41,-1));
+    client = socket(AF_UNIX, SOCK_STREAM, 0);
+    CHECK(!connect(client,addr,sizeof a));
+    close(client);
+    CHECK(!chmod(a.sun_path,0666));
+    CHECK(!S(setresuid,-1,0,-1) && !S(setresuid,-1,42,-1));
+    client = socket(AF_UNIX, SOCK_STREAM, 0);
+    CHECK(!connect(client,addr,sizeof a));
+    close(client);
+    CHECK(!S(setresuid,-1,0,-1));
+    CHECK(!chmod(a.sun_path,0555));
+    close(listener);
+    client = socket(AF_UNIX, SOCK_STREAM, 0);
+    CHECK(!S(setresuid,-1,42,-1));
+    ERR(connect(client,addr,sizeof a), EACCES);
+    CHECK(!S(setresuid,-1,0,-1));
+    ERR(connect(client,addr,sizeof a), ECONNREFUSED);
+    close(client);
+
+    strcpy(a.sun_path,"dgram");
+    int server = socket(AF_UNIX, SOCK_DGRAM, 0);
+    client = socket(AF_UNIX, SOCK_DGRAM, 0);
+    CHECK(!bind(server,addr,sizeof a) && !chmod(a.sun_path,0600));
+    CHECK(!S(setresuid,-1,42,-1));
+    ERR(connect(client,addr,sizeof a), EACCES);
+    ERR(sendto(client,"x",1,0,addr,sizeof a), EACCES);
+    CHECK(!S(setresuid,-1,0,-1) && !chmod(a.sun_path,0622));
+    CHECK(!S(setresuid,-1,42,-1));
+    CHECK(sendto(client,"x",1,0,addr,sizeof a)==1);
+    CHECK(!connect(client,addr,sizeof a));
+}
+
 static void dac(void)
 {
     CHECK(!S(setgid,32) && !S(setresuid,41,42,43));
@@ -189,7 +244,13 @@ static void run(void (*fn)(void))
 
 int main(int argc, char **argv)
 {
-    (void)argv;
+    if (argc > 1 && !strcmp(argv[1],"postexec")) {
+        ids();
+        ERR(S(setuid,43), EPERM);
+        ERR(S(setresuid,-1,43,-1), EPERM);
+        ERR(S(setgid,33), EPERM);
+        return 0;
+    }
     if (argc > 1) {
         ids();
         CHECK(getauxval(AT_UID)==41 && getauxval(AT_EUID)==42);
@@ -227,6 +288,8 @@ int main(int argc, char **argv)
     CHECK(!S(setuid,1UL<<32) && !S(setgid,1UL<<32));
     run(transitions);
     run(observe);
+    run(saved_ids);
+    run(socket_access);
     CHECK(!mkdir("private",0700) && !mkdir("locked",0755));
     CHECK(!mkdir("sg",0777) && !chown("sg",0,99) && !chmod("sg",02777));
     CHECK(creat("real",0400)>=0 && !chown("real",41,0));
