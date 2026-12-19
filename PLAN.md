@@ -107,8 +107,12 @@ t_fusesetattr now compares the frame census: its raw free count
 failed 3 of 10 on main when the slab took a frame, the sum
 unchanged. Unix98 PTY pairs and a mountable devpts landed at
 `06dde0a2` (`[PEB-1271]`), over the existing line discipline.
-Gate at `06dde0a2`: 309 boot checks, 74 of 74 differential
-programs.
+Writable shared mappings on FUSE files landed at `103a2f0f`
+(`[PEB-1257]`): write faults go through the pager, `msync`,
+`munmap`, exit and `umount2` write dirty pages back, and a
+`fusewb` thread finishes what exit leaves; `sync` and `syncfs`
+are still missing (`[PEB-1272]`). Gate at `103a2f0f`: 309 boot
+checks, 74 of 74 differential programs.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
@@ -1421,7 +1425,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `06dde0a2`; no
+under QEMU TCG, 4 CPUs, its gate clean at `103a2f0f`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
