@@ -749,11 +749,15 @@ int main(void)
      * to three events on each, the next round only once all of this
      * one's are taken. What both kernels promise, as counts and never
      * as an order: every event is reported to at least one waiter
-     * (all that was written is taken, each registration reported at
-     * least once a round), and no waiter stays blocked while an
-     * unreported event is pending (no round waits a second, where a
-     * waiter's own timeout is five). Which waiter takes what, and how
-     * many reports an event makes, are each kernel's own. */
+     * (all that was written is taken, each registration reported),
+     * and no waiter stays blocked while an unreported event is
+     * pending (no round waits a second, where a waiter's own timeout
+     * is five). Which waiter takes what, and how many reports an
+     * event makes, are each kernel's own: a waiter still acting on
+     * an earlier report can take a later round's event before any
+     * scan reports it, so a round can pass with no report of its
+     * own. The reference kernel reports the pipe exactly once a
+     * round as a rule and once fell one short (PEB-1274's gate). */
     int er_p[2];
     pipe2(er_p, O_NONBLOCK);
     er_ep = epoll_create1(0);
@@ -786,8 +790,8 @@ int main(void)
     }
     long took0 = __atomic_load_n(&er_took[0], __ATOMIC_SEQ_CST);
     long took1 = __atomic_load_n(&er_took[1], __ATOMIC_SEQ_CST);
-    int each = __atomic_load_n(&er_reports[0], __ATOMIC_SEQ_CST) >= rounds &&
-               __atomic_load_n(&er_reports[1], __ATOMIC_SEQ_CST) >= rounds;
+    int each = __atomic_load_n(&er_reports[0], __ATOMIC_SEQ_CST) > 0 &&
+               __atomic_load_n(&er_reports[1], __ATOMIC_SEQ_CST) > 0;
     __atomic_store_n(&er_stop, 1, __ATOMIC_SEQ_CST);
     for (int i = 0; i < 1000 && __atomic_load_n(&er_left, __ATOMIC_SEQ_CST) < 2; i++) {
         put(er_efd, 1);
@@ -798,7 +802,7 @@ int main(void)
     printf("t: ep ET two waiters, %d rounds of 1 to 3 events: eventfd %ld written %ld taken, pipe %ld written "
            "%ld taken\n", rounds, wrote[0], took0, wrote[1], took1);
     printf("t: ep ET two waiters: rounds not all taken within a second %d, each registration reported "
-           "once a round at least %d\n", late, each);
+           "%d\n", late, each);
     printf("t: ep ET two waiters: returned once told to stop %d\n", __atomic_load_n(&er_left, __ATOMIC_SEQ_CST));
     close(er_p[0]);
     close(er_p[1]);
