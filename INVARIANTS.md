@@ -392,12 +392,20 @@ still owed. The following sites all use this interruptible rule.
   uninterruptible waits and test fuse_fatal at intervals of
   FF_SIG_TICKS plus the time to run and reacquire any lock.
   Killing a contender requires no answer to the holder's request.
+* files/fuse_vnops.c, fusewb, sleeps on wb_ready until enqueue
+  changes wb_seq. It takes the ordinary writing turn and waits
+  for daemon replies or connection abort without a user deadline.
+  fusefs_sync waits on wb_done while its mount has work, checking
+  fuse_fatal every FF_SIG_TICKS. Completion wakes all after the
+  vnode put. Forced unmount aborts before entering this wait.
+  A stalled daemon can delay other mounts on the single worker.
+
 * files/fuse_glue.c's fuse_fatal also recognizes a user thread
   with its group still attached but its space cleared. The last
   raw exit can reach mm_put or fdtable_put without a fatal signal
   or exit_group. The zombie can no longer be kicked. Without this
   test a silent FLUSH could prevent proc_released_set forever.
-  Final mapped writeback can wait for up to 100 ms per node
+  Final mapped writeback allows FUSE_EXIT_WRITEBACK_TICKS per
   drain. The thread records a monotonic deadline. fuse_wait_slot
   uses only FUSE_SIG_TICKS waits until fuse_fatal sees expiry.
   FLUSH and RELEASE run with the ordinary exit rule restored.

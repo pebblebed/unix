@@ -2650,7 +2650,7 @@ establishes is taken as an axiom by everything that runs after it.
     cleared by proc_thread_exit), or for the thread named by the
     boot selftest. During final mapped writeback, fuse_glue.c
     instead checks the thread's monotonic deadline. fuse_prims.h
-    uses only the timed wait in this interval, at most 100 ms per
+    uses timed waits for FUSE_EXIT_WRITEBACK_TICKS per
     drain plus a tick and local copy and scheduling time.
     The model takes any answer. fuse_pause() sleeps
     a tick.
@@ -2920,6 +2920,11 @@ establishes is taken as an axiom by everything that runs after it.
     The sweep and shootdown must finish before clearing dirty.
     A concurrent fault can set it again during IPC. Both reclaim
     checks require a clean slot outside writeback.
+    fuse_mount.c starts one fusewb at registration. Trust the
+    worker to take one vnode pin per queued node, keep the mount
+    busy through vnode_put and publish completion last. Enqueue
+    and dequeue are constant time. mountcall.c runs sync outside
+    mount locks with the root held, after any forced abort.
     FUSE FIFO operations under frame_lock take constant time.
     A scanner visits at most 32 heads, pins a frame and rechecks
     identity and counts under page_lock. Last release transfers

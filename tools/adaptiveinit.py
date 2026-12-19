@@ -82,6 +82,11 @@ HEADER = "concurrency/adaptive.h"
 # other shared class, any change to the sharer set, or a stale entry
 # here fails the check.
 SHARED_CLASSES = {
+    "ADAPTIVE_FUSE": (
+        {"wb_lock", "struct fuse_nodes::lock"},
+        "concurrency/LOCKORDER (files 6): FIFO operations take no table lock. "
+        "Only the writing owner enqueues, outside table and page locks.",
+    ),
     "ADAPTIVE_TMPNODE": (
         {"struct inode::page_lock", "struct tmpfs_node::lock", "struct fuse_node::page_lock"},
         "concurrency/LOCKORDER (files 7): each cache operation takes one object lock. "

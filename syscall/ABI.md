@@ -637,6 +637,12 @@ bodies):
                        mapping still excludes exec and read-only
                        remount.
 
+                       Interrupted FUSE exit writeback continues
+                       in the kernel. Normal unmount waits for
+                       queued writes and handle release. Forced
+                       unmount aborts the connection first and
+                       can lose outstanding writes.
+
                        MAP_PRIVATE supports all three. Cached pages
                        detach on private write. A tmpfs or FUSE
                        shrink revokes even private copies of whole

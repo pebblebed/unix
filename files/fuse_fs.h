@@ -63,7 +63,8 @@ struct fuse_node {
     uint64_t resident, version;
     struct file *writer;
     uint64_t writing, dirty, error;
-    bool drain;
+    bool drain, wb_queued;
+    struct fuse_node *wb_next;
     struct adaptive page_lock;
     struct page_cache cache;
     struct fuse_page *pages[32];
@@ -107,6 +108,7 @@ static inline struct fuse_node_slot *fnode_slot(struct fuse_nodes *t, uint64_t i
 #define FF_INIT_REFUSED 3               /* an answer that is no fuse_init_out of major 7, minor 23 or more */
 
 struct fusefs {
+    uint64_t wb_count; /* queued or active, through vnode_put */
     uint64_t changes; /* atomic clock for attribute replies */
     struct fuse_node root;              /* node 1 */
     struct fuse_conn *conn;             /* one reference, the instance's */
@@ -121,6 +123,9 @@ struct fusefs {
     uint64_t destroy;                   /* 1 once busy has said 0: the unmount is an unmount, so
                                            DESTROY is sent (vfs_mount's refusal sends none) */
 };
+
+void fusewb(void *arg);
+void fusefs_sync(struct mount *m);
 
 extern const struct vnode_ops fusefs_vops;
 

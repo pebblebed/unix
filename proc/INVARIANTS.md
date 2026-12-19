@@ -293,6 +293,8 @@ drops mm for sync and restarts at the saved interval end. The
 retired VMA list drains outside mm before releasing its handles.
 This includes the last space put at exit. Final FUSE writeback
 uses timed waits because this thread can no longer be kicked.
+After FUSE_EXIT_WRITEBACK_TICKS on the boot CPU the node can
+pass to fusewb without retaining the exiting process or its mm.
 
 Fork reserves every object before copying. A conflict drops the prefix
 and parent lock before waiting. Success exposes child links only after

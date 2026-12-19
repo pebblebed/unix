@@ -12,9 +12,10 @@ the first filesystem (initramfs.c, over the archive the boot loader
 places in memory), the tmpfs (tmpfs_dir.lean and tmpfs_pages.lean
 emitted as tmpfs_dir.c and tmpfs_pages.c, with tmpfs.c the glue: the
 first filesystem that can be written) and the first devices
-(mem.lean emitted as mem.c with memdev.c for /dev/null and
-/dev/zero; consdev.c for the console until it is a terminal). The calls' primitives the proved dispatcher
-invokes are calls.c. PLAN.md, item 13 and decision 16.
+(memdev.c over mem.c and the random generator for major 1,
+consdev.c for the console until it is a terminal). The primitives
+the proved dispatcher invokes are in calls.c.
+PLAN.md, item 13 and decision 16.
 
 The layer is three tables of operations, each an interface with a
 contract written here, and a core that calls through them. A
@@ -3008,7 +3009,18 @@ shootdown before clearing dirty and setting sending. Reopen the
 gate before IPC. Another store now needs a fresh writable PTE
 and sets dirty again. The reply clears sending only. A short or
 failed transfer sets dirty and reports an error. A later writable
-sync can retry even after a failed last unmap dropped the pin.
+sync can retry while mappings remain. A hard drain error with
+no live or pending mapping clears unwriteable slots and drops
+the pin. EINTR, including FUSE_EXIT_WRITEBACK_TICKS expiry,
+leaves dirty slots and their writer pinned for fusewb.
+
+Only the writing owner enqueues. The worker takes writing before
+clearing wb_queued, so a later handoff takes a fresh reference.
+A concurrent unmap sets drain for that owner. Redirty during a
+successful worker pass queues another pass at the tail.
+Each mount counts queued and active work through file and vnode
+release. ff_busy also checks the count after checking references,
+covering the gap between vnode_put and the final decrement.
 
 WRITE_CACHE uses the absolute page offset and at most the bytes
 before EOF, split at max_write. The connection pins the payload

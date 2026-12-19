@@ -584,10 +584,11 @@ struct mount_options {
 struct fs_ops {
     /* Optional syscall hooks borrow the held target or its mount.
      * Only types with user_mount participate in fs_find_user.
-     * expire can veto removal. force_unmount runs before busy. */
+     * expire can veto removal. sync follows any force_unmount before busy. */
     uint64_t (*user_mount)(struct vnode *at, const struct mount_options *opts);
     uint64_t (*remount)(struct mount *m, const struct mount_options *opts);
     uint64_t (*expire)(struct mount *m);
+    void (*sync)(struct mount *m);
     void (*force_unmount)(struct mount *m);
     uint64_t (*mount)(struct mount *m, const void *source, uint64_t source_len, struct vnode **root);
     uint64_t (*busy)(struct mount *m);

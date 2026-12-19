@@ -53,6 +53,7 @@
 #include "syscall/dispatch_prims.h"
 #include "syscall/syscall.h"
 #include "threads/thread.h"
+#include "scheduler/ccb.h"
 #include "threads/thread_prims.h"
 #include "time/callout.h"
 #include "lib/string.h"
@@ -125,7 +126,7 @@ uint64_t fuse_fatal(void)
      * (proc_thread_exit cleared space), it can no longer be kicked,
      * so only bounded final writeback can wait for a daemon. */
     if (t->fuse_exit_until)
-        return clock_ns(CLOCK_MONOTONIC) >= t->fuse_exit_until;
+        return __atomic_load_n(&ccb[0].ticks, __ATOMIC_RELAXED) >= t->fuse_exit_until;
     if (t->space == NULL)
         return 1;
     return __atomic_load_n(&p->pending, __ATOMIC_ACQUIRE) != 0 ||
