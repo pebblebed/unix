@@ -38,7 +38,7 @@ $(MUSL)/lib/libc.a:
 	$(ROOT)/tools/musl-build.sh $(dir $(patsubst %/,%,$(MUSL)))musl $(MUSL)
 
 t_storm.o t_tmpstress.o t_fusesetattr.o: warm_image.h
-t_pty.o t_blkdev.o t_mapshared.o t_dynexec.o t_stackgrow.o t_procfs.o t_chroot.o t_flock.o t_netsock.o t_udp.o t_itimer.o: frame_words.h
+t_pty.o t_blkdev.o t_mapshared.o t_dynexec.o t_stackgrow.o t_procfs.o t_chroot.o t_flock.o t_netsock.o t_udp.o t_itimer.o t_fusesetattr.o t_fusewrite.o: frame_words.h
 t_sigkill.o: frame_words.h ../files/netsock.h
 
 t_musl.o t_thread.o t_file.o t_statx.o t_copyrange.o t_flock.o t_tty.o t_pty.o t_job.o t_poll.o t_fault.o t_cow.o t_exec.o t_sigret.o t_itimer.o t_region.o t_link.o t_mmap.o t_mmapfile.o t_mapshared.o t_mappressure.o t_mremap.o t_bss.o t_bssexec.o t_cap.o t_eventfd.o t_epoll.o t_random.o t_grow.o t_blkdev.o t_blkdev_diff.o t_net.o t_bigro.o t_bigroexec.o t_bigmem.o t_frames.o t_wait.o t_fusedev.o t_fusemount.o t_fusehello.o t_fusebad.o t_fusewrite.o t_fusesetattr.o t_fusedir.o t_fusehold.o t_oom.o t_range.o t_unix.o t_unixname.o t_storm.o t_hold.o t_anon.o t_anonmem.o t_dontneed.o t_touch.o t_fixed.o t_sigkill.o t_initsig.o t_netsock.o t_prctl.o t_procfs.o t_tmpfs.o t_tmpstress.o t_rdfault.o t_trim.o t_tmpmount.o t_chroot.o t_exitwait.o t_orphanwait.o t_clonetid.o t_tmplink.o t_tmprename.o t_getcwd.o t_vmshare.o t_execrace.o t_execimg.o t_demandexec.o t_stackgrow.o t_dynexec.o t_udp.o t_resolv.o t_requeue.o t_spread_c.o t_slice_c.o: %.o: %.c $(MUSL)/lib/libc.a

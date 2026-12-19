@@ -5,7 +5,7 @@
  * (files/fuse.h) and its reply, read by files/fuse_reply.c. Trusted C
  * (arch/x86_64/INVARIANTS.md has its line).
  *
- * Regular files cache clean pages. Lookup and stat always ask
+ * Regular files share cached pages. Lookup and stat always ask
  * the daemon, ignoring its timeouts. What is
  * kept of a node is what cannot change while its vnode lives: its
  * node id, its file type (an answer that gives a node another type
@@ -44,9 +44,13 @@
 #include "memory_management/slab_alloc/slab.h"
 #include "scheduler/sleepq.h"
 #include "proc/proc.h"
+#include "threads/thread.h"
+#include "scheduler/ccb.h"
+#include "threads/thread_prims.h"
 
 extern uint64_t fuse_fatal(void);       /* files/fuse_glue.c: the calling thread is dying */
 #define FF_SIG_TICKS 10
+#define FUSE_EXIT_WRITEBACK_TICKS 10
 
 _Static_assert(FUSE_DIR_BUF <= KMALLOC_MAX && FUSE_DIR_BUF <= FUSE_IO_MAX, "a READDIR's reply fits its buffer");
 _Static_assert(SYS_WRITE_MAX <= FUSE_IO_MAX, "a chunk's READ is within the connection's largest reply");
@@ -125,12 +129,13 @@ void fusefs_drain(struct fusefs *fs)
 
 /* --- Vnodes ---------------------------------------------------------- */
 
-/* Clean, immutable after publication. A read pin can outlive removal.
+/* A read pin can outlive removal. Dirty state is under page_lock.
  * Each bucket owns one reference per slot. */
 struct fuse_page {
     uint64_t off;
     struct frame *frame;
-    struct fuse_page *next;
+    struct fuse_page *next, *batch;
+    bool dirty, sending;
 };
 
 static struct fuse_page **slot(struct fuse_node *n, uint64_t off)
@@ -205,24 +210,218 @@ static void sweep(struct page_cache *c, uint64_t end, bool shrink, struct frame 
     adaptive_acquire(c->lock);
 }
 
+/* Serialize the daemon's size changes and writes. This mark never
+ * blocks a fault, a read, a reverse walk or the daemon's reply. */
+static struct wchan io_chan(struct fuse_node *n)
+{
+    return (struct wchan){ .a = (uint64_t)n, .b = 0xf5b6 };
+}
+
+static uint64_t io_begin(struct fuse_node *n)
+{
+    for (;;) {
+        adaptive_acquire(&n->page_lock);
+        if (!n->writing) {
+            __atomic_store_n(&n->writing, 1, __ATOMIC_RELEASE);
+            adaptive_release(&n->page_lock);
+            return 0;
+        }
+        adaptive_release(&n->page_lock);
+        if (fuse_fatal())
+            return ERR(EINTR);
+        sleepq_wait(io_chan(n), &n->writing, 1, FF_SIG_TICKS, SLEEPQ_UNINTERRUPTIBLE);
+    }
+}
+
+static uint64_t writeback(struct fuse_node *, struct file *, uint64_t, uint64_t);
+
+/* The FIFO owns a vnode reference through the worker's file_put.
+ * Use global wake addresses so the last decrement can be the last
+ * access to the mount. The lookup reference pins a waiting mount. */
+static struct adaptive wb_lock = ADAPTIVE_INIT(ADAPTIVE_FUSE);
+static struct fuse_node *wb_head, **wb_tail = &wb_head;
+static uint64_t wb_seq;
+static const struct wchan wb_ready = { .a = (uint64_t)&wb_head };
+static const struct wchan wb_done = { .a = (uint64_t)&wb_seq };
+
+/* Called with writing reserved and page_lock dropped. */
+static void wb_enqueue(struct fuse_node *n)
+{
+    adaptive_acquire(&wb_lock);
+    if (!n->wb_queued) {
+        n->wb_queued = true;
+        vnode_get(&n->v);
+        __atomic_add_fetch(&n->fs->wb_count, 1, __ATOMIC_RELEASE);
+        n->wb_next = NULL;
+        *wb_tail = n;
+        wb_tail = &n->wb_next;
+        __atomic_add_fetch(&wb_seq, 1, __ATOMIC_RELEASE);
+    }
+    adaptive_release(&wb_lock);
+    sleepq_wake(wb_ready, 1);
+}
+
+void fusefs_sync(struct mount *m)
+{
+    struct fusefs *fs = m->priv;
+    uint64_t count;
+    while ((count = __atomic_load_n(&fs->wb_count, __ATOMIC_ACQUIRE)) && !fuse_fatal())
+        sleepq_wait(wb_done, &fs->wb_count, count, FF_SIG_TICKS, SLEEPQ_UNINTERRUPTIBLE);
+}
+
+/* Complete any unmap handed to this writer before giving up its
+ * turn. A reverse walk can itself take the last mm reference. */
+static void io_end(struct fuse_node *n, bool background)
+{
+    struct thread *t = thread_self();
+    bool exiting = t->proc && !t->space && !t->fuse_exit_until;
+    struct file *put = NULL;
+    adaptive_acquire(&n->page_lock);
+    bool failed = false;
+    while (n->drain && n->writer) {
+        n->drain = false;
+        adaptive_release(&n->page_lock);
+        if (exiting && !t->fuse_exit_until)
+            t->fuse_exit_until = __atomic_load_n(&ccb[0].ticks, __ATOMIC_RELAXED) +
+                                 FUSE_EXIT_WRITEBACK_TICKS;
+        uint64_t r = writeback(n, NULL, 0, UINT64_MAX);
+        adaptive_acquire(&n->page_lock);
+        failed = r && r != ERR(EINTR);
+        /* A racing store gets another pass at the FIFO tail. */
+        if (n->dirty && (r == ERR(EINTR) || (!r && background))) {
+            adaptive_release(&n->page_lock);
+            wb_enqueue(n);
+            adaptive_acquire(&n->page_lock);
+            break;
+        }
+        if (failed)
+            n->error = r;
+    }
+    if (exiting)
+        t->fuse_exit_until = 0;
+    if (failed && !n->cache.live && !n->cache.pending) {
+        for (unsigned i = 0; i < 32; i++)
+            for (struct fuse_page *p = n->pages[i]; p; p = p->next)
+                p->dirty = false;
+        n->dirty = 0;
+    }
+    if (!n->dirty) {
+        put = n->writer;
+        n->writer = NULL;
+    }
+    __atomic_store_n(&n->writing, 0, __ATOMIC_RELEASE);
+    adaptive_release(&n->page_lock);
+    sleepq_wake(io_chan(n), UINT64_MAX);
+    if (put)
+        file_put(put);
+}
+
+void fusewb(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        adaptive_acquire(&wb_lock);
+        struct fuse_node *n = wb_head;
+        if (!n) {
+            uint64_t seq = __atomic_load_n(&wb_seq, __ATOMIC_ACQUIRE);
+            adaptive_release(&wb_lock);
+            sleepq_wait(wb_ready, &wb_seq, seq, 0, SLEEPQ_UNINTERRUPTIBLE);
+            continue;
+        }
+        wb_head = n->wb_next;
+        if (!wb_head)
+            wb_tail = &wb_head;
+        adaptive_release(&wb_lock);
+
+        struct fusefs *fs = n->fs;
+        if (io_begin(n))
+            panic("fusewb interrupted");
+        /* Only the writing owner can enqueue. From here a fresh
+         * interruption takes its own reference and count. */
+        adaptive_acquire(&wb_lock);
+        n->wb_queued = false;
+        adaptive_release(&wb_lock);
+        adaptive_acquire(&n->page_lock);
+        n->drain = true;
+        adaptive_release(&n->page_lock);
+        io_end(n, true);
+        vnode_put(&n->v);
+        __atomic_sub_fetch(&fs->wb_count, 1, __ATOMIC_RELEASE);
+        sleepq_wake(wb_done, UINT64_MAX);
+    }
+}
+
+static void drain(struct fuse_node *n)
+{
+    adaptive_acquire(&n->page_lock);
+    if (!n->writer) {
+        adaptive_release(&n->page_lock);
+        return;
+    }
+    n->drain = true;
+    if (n->cache.intent || n->writing) {
+        adaptive_release(&n->page_lock);
+        return;
+    }
+    __atomic_store_n(&n->writing, 1, __ATOMIC_RELEASE);
+    adaptive_release(&n->page_lock);
+    io_end(n, false);
+}
+
+static void ff_unmap(struct file *f)
+{
+    struct fuse_node *n = fuse_node_of(f->v);
+    adaptive_acquire(&n->page_lock);
+    bool last = !n->cache.live && !n->cache.pending;
+    adaptive_release(&n->page_lock);
+    if (last || (f->flags & FILE_WRITE))
+        drain(n);
+}
+
+static void ff_expose(struct file *f, uint64_t off)
+{
+    struct fuse_node *n = fuse_node_of(f->v);
+    struct fuse_page *p = *slot(n, off);
+    if (!p->dirty)
+        n->dirty++;
+    p->dirty = true;
+    if (!n->writer)
+        n->writer = file_get(f);
+}
+
+static void begin_change(struct page_cache *c)
+{
+    c->intent = true;
+    while (c->builders) {
+        uint64_t seq = c->seq;
+        adaptive_release(c->lock);
+        cache_wait(c, seq);
+        adaptive_acquire(c->lock);
+    }
+}
+
 static void finish_change(struct fuse_node *n)
 {
     struct page_cache *c = &n->cache;
     adaptive_acquire(&frame_lock);
     queue_node(n);
     adaptive_release(&frame_lock);
+    bool pending = n->drain && !n->writing;
     c->intent = c->invalidating = false;
     cache_changed(c);
     adaptive_release(c->lock);
     cache_wake(c);
+    if (pending)
+        drain(n);
 }
 
 enum change { REOPEN, WRITE_RANGE, RESIZE, REFRESH, TRIM };
 
 /* Drop matching canonical aliases only. Shrink also revokes private
- * pages past EOF. Discard the boundary frame so the next fill pads
- * from the new EOF. Advance the epoch even without a resident hit. */
-static void invalidate(struct fuse_node *n, enum change why, uint64_t start, uint64_t end)
+ * pages past EOF. Keep dirty prefixes and zero the new tail.
+ * Advance the epoch even without a resident hit. */
+static void invalidate(struct fuse_node *n, enum change why, uint64_t start, uint64_t end,
+                       const struct record_msg *msg, uint64_t base)
 {
     struct page_cache *c = n->v.cache;
     if (!c)
@@ -239,17 +438,11 @@ static void invalidate(struct fuse_node *n, enum change why, uint64_t start, uin
         cache_enter(c, NULL);
     }
     uint64_t old = n->v.size;
-    if (why == REFRESH && (old == end || start < n->version)) {
+    if (why == REFRESH && (old == end || start < n->version || n->writing)) {
         adaptive_release(c->lock);
         return;
     }
-    c->intent = true;
-    while (c->builders) {
-        uint64_t seq = c->seq;
-        adaptive_release(c->lock);
-        cache_wait(c, seq);
-        adaptive_acquire(c->lock);
-    }
+    begin_change(c);
     bool resize = why == RESIZE || why == REFRESH;
     bool shrink = resize && end < old;
     if (resize || (why == WRITE_RANGE && end > old))
@@ -263,7 +456,26 @@ static void invalidate(struct fuse_node *n, enum change why, uint64_t start, uin
         struct fuse_page **link = &n->pages[i];
         while (*link) {
             struct fuse_page *p = *link;
-            if (why == WRITE_RANGE && (p->off >= end || p->off + FRAME_SIZE <= start)) {
+            bool overlap = p->off < end && start < p->off + FRAME_SIZE;
+            bool boundary = end > old && p->off <= old && old - p->off < FRAME_SIZE;
+            if (why == WRITE_RANGE && !overlap && !boundary) {
+                link = &p->next;
+                continue;
+            }
+            if ((p->dirty || p->sending) && (!shrink || p->off < end)) {
+                if (why == WRITE_RANGE || resize) {
+                    sweep(c, p->off, false, p->frame);
+                    uint8_t *bytes = frame_virt(p->frame);
+                    uint64_t from = why == WRITE_RANGE && end <= old ? UINT64_MAX :
+                                    old < end ? old : end;
+                    if (from >= p->off && from - p->off < FRAME_SIZE)
+                        memset(bytes + from - p->off, 0, FRAME_SIZE - (from - p->off));
+                    if (why == WRITE_RANGE && overlap) {
+                        uint64_t a = start > p->off ? start : p->off;
+                        uint64_t b = end < p->off + FRAME_SIZE ? end : p->off + FRAME_SIZE;
+                        record_msg_copy(bytes + (a - p->off), msg, a - base, b - a);
+                    }
+                }
                 link = &p->next;
                 continue;
             }
@@ -271,6 +483,8 @@ static void invalidate(struct fuse_node *n, enum change why, uint64_t start, uin
                 sweep(c, p->off, false, p->frame);
             *link = p->next;
             n->resident--;
+            if (p->dirty)
+                n->dirty--;
             discard(p);
         }
     }
@@ -296,18 +510,21 @@ enum reclaim_result fuse_reclaim_one(struct fuse_node *source)
     struct page_cache *c = &n->cache;
     adaptive_acquire(c->lock);
     bool drop = false;
-    if (reclaim_isolate(n->resident != 0, c->intent || c->invalidating ||
+    struct fuse_page **link = NULL;
+    for (unsigned i = 0; i < 32 && !link; i++) {
+        struct fuse_page **candidate = &n->pages[n->cursor++ % 32];
+        if (*candidate && !(*candidate)->dirty && !(*candidate)->sending)
+            link = candidate;
+    }
+    if (reclaim_isolate(link != NULL, c->intent || c->invalidating ||
                         c->pending || c->epoch == UINT64_MAX, c->builders)) {
-        struct fuse_page **link;
-        do {
-            link = &n->pages[n->cursor++ % 32];
-        } while (!*link);
         struct fuse_page *p = *link;
         struct frame *f = p->frame;
         frame_share(f);
         c->intent = true;
         sweep(c, p->off, false, f);
-        bool valid = reclaim_recheck(*link == p && p->frame == f, f->owner == FRAME_OWNER_USER);
+        bool valid = reclaim_recheck(*link == p && p->frame == f, !p->dirty && !p->sending &&
+                                     f->owner == FRAME_OWNER_FUSE);
         uint64_t d = __atomic_load_n(&f->dropped, __ATOMIC_ACQUIRE);
         uint64_t s = __atomic_load_n(&f->shared, __ATOMIC_ACQUIRE);
         drop = reclaim_drop(valid, s, d);
@@ -465,7 +682,7 @@ static uint64_t node_for(struct fuse_node *dir, const struct fuse_rattr *a, uint
             vnode_put(v);
             return ERR(EIO);
         }
-        invalidate(fuse_node_of(v), REFRESH, version, a->size);
+        invalidate(fuse_node_of(v), REFRESH, version, a->size, NULL, 0);
     }
     *out = v;
     return 0;
@@ -736,7 +953,7 @@ static uint64_t node_getattr(struct fuse_node *n, struct fuse_rattr *a)
     uint64_t version = __atomic_load_n(&n->fs->changes, __ATOMIC_ACQUIRE);
     uint64_t r = attr_request(n, FUSE_GETATTR, &in, sizeof in, a);
     if (!r)
-        invalidate(n, REFRESH, version, a->size);
+        invalidate(n, REFRESH, version, a->size, NULL, 0);
     return r;
 }
 
@@ -802,9 +1019,17 @@ static uint64_t ff_setattr_fh(struct vnode *v, uint64_t valid, const struct katt
             in.mtimensec = ns % 1000000000ull;
         }
     }
+    bool resize = (valid & KATTR_SIZE) && v->cache;
+    if (resize) {
+        uint64_t err = io_begin(n);
+        if (err)
+            return err;
+    }
     uint64_t r = attr_request(n, FUSE_SETATTR, &in, sizeof in, &a);
     if (!r && (valid & KATTR_SIZE))
-        invalidate(n, RESIZE, 0, a.size);
+        invalidate(n, RESIZE, 0, a.size, NULL, 0);
+    if (resize)
+        io_end(n, false);
     return r;
 }
 
@@ -925,7 +1150,7 @@ static uint64_t ff_open(struct file *f)
     h->fh = o.fh;
     h->open_flags = o.open_flags;
     if (!dir && !(o.open_flags & FOPEN_KEEP_CACHE))
-        invalidate(n, REOPEN, 0, 0);
+        invalidate(n, REOPEN, 0, 0, NULL, 0);
     f->priv = h;
     return 0;
 }
@@ -945,14 +1170,34 @@ static uint64_t optional_call(struct fuse_node *n, uint32_t op, uint64_t *disabl
     return 0;
 }
 
-static uint64_t ff_fsync(struct file *f, bool datasync)
+static uint64_t sync_range(struct file *f, bool datasync, uint64_t lo, uint64_t hi)
 {
     struct ffile *h = f->priv;
     struct fuse_node *n = fuse_node_of(f->v);
     struct { uint64_t fh; uint32_t fsync_flags, padding; } in = { h->fh, datasync, 0 };
     if (S_ISDIR(f->v->mode))
         return optional_call(n, FUSE_FSYNCDIR, &n->fs->no_fsyncdir, &in, sizeof in);
-    return optional_call(n, FUSE_FSYNC, &n->fs->no_fsync, &in, sizeof in);
+    uint64_t r = io_begin(n);
+    if (r)
+        return r;
+    r = writeback(n, f, lo, hi);
+    if (!r)
+        r = n->error;
+    n->error = 0;
+    if (!r)
+        r = optional_call(n, FUSE_FSYNC, &n->fs->no_fsync, &in, sizeof in);
+    io_end(n, false);
+    return r;
+}
+
+static uint64_t ff_fsync(struct file *f, bool datasync)
+{
+    return sync_range(f, datasync, 0, UINT64_MAX);
+}
+
+static uint64_t ff_sync(struct file *f, uint64_t lo, uint64_t hi)
+{
+    return sync_range(f, true, lo, hi);
 }
 
 /* The last reference to the open file: RELEASE, waited for unless
@@ -968,8 +1213,10 @@ static void ff_close(struct file *f)
         return;
     struct fuse_node *n = fuse_node_of(f->v);
     if (S_ISREG(f->v->mode)) {
+        if (f->flags & FILE_WRITE)
+            drain(n);
         if (h->pressure)
-            invalidate(n, TRIM, 0, 0);
+            invalidate(n, TRIM, 0, 0, NULL, 0);
         struct { uint64_t fh; uint32_t unused, padding; uint64_t lock_owner; } flush = { h->fh, 0, 0, 0 };
         /* Even an interrupted FLUSH must leave the handle to RELEASE. */
         (void)optional_call(n, FUSE_FLUSH, &n->fs->no_flush, &flush, sizeof flush);
@@ -1015,7 +1262,7 @@ static uint64_t fetch_page(struct file *f, uint64_t off, struct frame **out, boo
         struct frame *frame = NULL;
         uint64_t reserve = pressure ? READ_RESERVE : USER_FRAME_RESERVE;
         if (fresh && __atomic_load_n(&frame_nfree, __ATOMIC_RELAXED) > reserve)
-            frame = frame_alloc(FRAME_OWNER_USER);
+            frame = frame_alloc(FRAME_OWNER_FUSE);
         struct page_info info = {0};
         if (!frame && pressure)
             *pressure = true;
@@ -1162,11 +1409,13 @@ _Static_assert(sizeof(struct fuse_write_in) + SYS_WRITE_MAX <= FUSE_ARG_MAX, "WR
 
 /* rw.c stops at a short transfer. Split at the negotiated and transport
  * limits here, stopping at the first short daemon answer (including 0). */
-static uint64_t write_chunk(struct file *f, const struct record_msg *m, uint64_t *offset)
+static uint64_t write_chunk(struct file *f, const struct record_msg *m, uint64_t *offset, bool cached)
 {
     struct ffile *h = f->priv;
     struct fuse_node *nd = fuse_node_of(f->v);
     uint32_t flags = OPEN_FLAGS(f);
+    if (cached)
+        flags &= ~O_APPEND; /* FUSE_WRITE_CACHE carries an absolute offset */
     if (flags & O_APPEND) {
         struct fuse_rattr a;
         uint64_t r = node_getattr(nd, &a);
@@ -1186,7 +1435,7 @@ static uint64_t write_chunk(struct file *f, const struct record_msg *m, uint64_t
         struct {
             struct fuse_write_in in;
             uint8_t bytes[SYS_WRITE_MAX];
-        } arg = { .in = { .fh = h->fh, .offset = *offset + done, .size = (uint32_t)k, .flags = flags } };
+        } arg = { .in = { .fh = h->fh, .offset = *offset + done, .size = (uint32_t)k, .write_flags = cached, .flags = flags } };
         uint8_t reply[FUSE_WRITE_OUT_SIZE];
         uint64_t written;
         struct fuse_req q = { .opcode = FUSE_WRITE, .nodeid = nd->nodeid, .arg = &arg,
@@ -1204,13 +1453,72 @@ static uint64_t write_chunk(struct file *f, const struct record_msg *m, uint64_t
             r = ERR(EIO);
             break;
         }
-        if (written)
-            invalidate(nd, WRITE_RANGE, *offset + done, *offset + done + written);
+        if (written && !cached)
+            invalidate(nd, WRITE_RANGE, *offset + done, *offset + done + written, m, *offset);
         done += written;
         if (written < k)
             break;
     }
+    /* Cached retries resend the whole slot at its absolute offset. */
+    if (cached && r)
+        return r;
     return done != 0 ? done : r;
+}
+
+/* One pass over the slots dirty at entry. Revoking a frame forces
+ * subsequent stores back through ff_expose. The frame stays resident
+ * during IPC. A racing exposure survives even a successful reply. */
+static uint64_t writeback(struct fuse_node *n, struct file *retry, uint64_t lo, uint64_t hi)
+{
+    struct page_cache *c = &n->cache;
+    uint64_t error = 0;
+    cache_enter(c, NULL);
+    struct file *f = n->writer;
+    /* A writable sync can also supply its own handle. */
+    if (!f && retry && (retry->flags & FILE_WRITE))
+        f = retry;
+    if (!n->dirty || !f) {
+        uint64_t r = n->dirty ? (n->error ? n->error : ERR(EIO)) : 0;
+        adaptive_release(c->lock);
+        return r;
+    }
+    struct fuse_page *batch = NULL;
+    for (unsigned i = 0; i < 32; i++)
+        for (struct fuse_page *p = n->pages[i]; p; p = p->next)
+            if (p->dirty && p->off >= lo && p->off < hi) {
+                p->batch = batch;
+                batch = p;
+            }
+    while (batch) {
+        struct fuse_page *p = batch;
+        batch = p->batch;
+        begin_change(c);
+        sweep(c, p->off, false, p->frame);
+        uint64_t off = p->off, len = n->v.size - off;
+        if (len > FRAME_SIZE)
+            len = FRAME_SIZE;
+        struct record_msg msg = { .n = len, .part = { frame_virt(p->frame) } };
+        n->dirty--;
+        p->dirty = false;
+        p->sending = true;
+        finish_change(n);
+        uint64_t r = fuse_fatal() ? ERR(EINTR) : write_chunk(f, &msg, &off, true);
+        cache_enter(c, NULL);
+        p->sending = false;
+        if (r != len) {
+            if (!p->dirty)
+                n->dirty++;
+            p->dirty = true;
+            if (r == ERR(EINTR)) {
+                error = r;
+                break;
+            }
+            if (!error)
+                error = IS_ERR(r) ? r : ERR(EIO);
+        }
+    }
+    adaptive_release(c->lock);
+    return error;
 }
 
 static uint64_t ff_write_msg(struct file *f, const struct record_msg *m)
@@ -1221,7 +1529,12 @@ static uint64_t ff_write_msg(struct file *f, const struct record_msg *m)
     if (r != 0)
         return r;
     uint64_t offset = *pos;
-    r = write_chunk(f, m, &offset);
+    struct fuse_node *n = fuse_node_of(f->v);
+    r = io_begin(n);
+    if (!r) {
+        r = write_chunk(f, m, &offset, false);
+        io_end(n, false);
+    }
     if (pos == &f->pos)
         pos_end(f, h);
     if (!IS_ERR(r) && r != 0)
@@ -1373,14 +1686,16 @@ static uint64_t ff_page_read(struct vnode *v, struct file *f, uint64_t off,
 static uint64_t ff_map(struct file *f, bool shared, bool write)
 {
     struct ffile *h = f->priv;
-    if (shared && (write || (h->open_flags & FOPEN_DIRECT_IO)))
+    (void)write;
+    if (shared && (h->open_flags & FOPEN_DIRECT_IO))
         return ERR(ENODEV);
     if (h->open_flags & FOPEN_DIRECT_IO)
-        invalidate(fuse_node_of(f->v), REOPEN, 0, 0);
+        invalidate(fuse_node_of(f->v), REOPEN, 0, 0, NULL, 0);
     return 0;
 }
 
 const struct vnode_ops fusefs_vops = {
+    .page_expose = ff_expose, .page_unmap = ff_unmap, .page_sync = ff_sync,
     .page_fetch = fetch, .page_map = ff_map,
     .page_read = ff_page_read, .page_handle = true,
     .mksock = ff_mksock, .mkfifo = ff_mkfifo,

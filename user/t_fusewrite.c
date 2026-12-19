@@ -1,6 +1,7 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Regular files served by a child on a fresh mount each
- * round. CACHE, PRESSURE and STREAM use buffered handles. ONCE
+ * round. MAPPED checks shared data, shrink and sync ordering.
+ * RACING checks a second store during writeback. ONCE
  * counts the RELEASEs of a closer killed inside one and of an exit.
  * The daemon reports protocol checks and ENOSYS suppression at exit. */
 #include <errno.h>
@@ -41,7 +42,7 @@ struct init_out {
 enum { LOOKUP = 1, FORGET = 2, GETATTR = 3, SETATTR = 4, OPEN = 14, READ = 15, WRITE = 16, RELEASE = 18,
        FSYNC = 20, FLUSH = 25, INIT = 26, OPENDIR = 27, RELEASEDIR = 29, FSYNCDIR = 30, DESTROY = 38 };
 enum { NORMAL, RDONLY, SHORT, LONG, MORE, PART, ZERO, SCALE, LARGE, CLAMP, PARTIAL, UNEVEN, WIDE, CACHE, PRESSURE, STREAM,
-       ONCE };
+       ONCE, MAPPED, FAILWRITE, ABORTWRITE, RACING, SLOW, SILENT };
 enum { STREAM_SIZE = 140 << 20 };
 enum { SPAN = 512 * 4096, LIVE = 128, TOTAL = 1040, PAYLOAD = 32768, BIG = 65536, PREFIX = 8192 + 37 };
 #define PATH "/mnt/a/f"
@@ -102,6 +103,8 @@ static void pattern(unsigned char *p, size_t off, size_t n)
 static void serve(void)
 {
     int opens = 0, reads = 0;
+    if (bad >= MAPPED) size = 8201;
+    if (bad >= SLOW) size = PAYLOAD;
     if (bad == CACHE) size = 4096;
     if (bad == PRESSURE) size = SPAN;
     if (bad == STREAM) size = STREAM_SIZE;
@@ -138,6 +141,9 @@ static void serve(void)
             if (bad == PARTIAL && (writes != 2 || progress != PAYLOAD + 19)) wrong = 1;
             if (bad == PRESSURE && ours && reads <= SPAN / 4096) wrong = 1;
             if (bad == CACHE && (!writes || opens != 4)) wrong = 1;
+            if (bad == RACING && (writes < 2 || *data != 'B')) wrong = 1;
+            if (bad == MAPPED && (syncs != 4 || size != 0)) wrong = 1;
+            if (bad == SLOW && memcmp(data, src64, PAYLOAD)) wrong = 1;
             if (bad == ONCE && releases != 2) wrong = 1;
             _exit(wrong ? 3 : 0);
         }
@@ -171,6 +177,7 @@ static void serve(void)
         case OPEN:
         case OPENDIR: {
             struct open_out o = { .fh = HANDLE + h->nodeid, .open_flags = h->opcode == OPEN };
+            if (bad >= MAPPED) o.open_flags = ++opens == 3;
             if (bad == PRESSURE || bad == STREAM) o.open_flags = 0;
             if (bad == CACHE) {
                 data[0] = 'A' + opens++;
@@ -226,6 +233,31 @@ static void serve(void)
             /* Two direct reads, buffered refetch and direct mmap.
              * Neither process needs a new READ for the next map. */
             if (bad == CACHE && ++writes == 1 && reads != 6) wrong = 1;
+            if (bad >= MAPPED) {
+                if (w->offset >= size || k > size - w->offset || len != sizeof *w + k ||
+                    w->fh != HANDLE + 2) {
+                    wrong = 1;
+                    put(u, -EIO, NULL, 0);
+                    break;
+                }
+                if (bad == SLOW) usleep(50000);
+                if (bad == SILENT) for (;;) pause();
+                if (bad == ABORTWRITE) _exit(0);
+                if (bad == FAILWRITE) {
+                    put(u, -ENOSPC, NULL, 0);
+                    break;
+                }
+                memcpy(data + w->offset, w + 1, k);
+                if (bad == RACING && !writes++) {
+                    char x = 0;
+                    if (*data != 'A' || write(held[1], &x, 1) != 1 ||
+                        (ours && read(go[0], &x, 1) != 1))
+                        wrong = 1;
+                }
+                uint32_t out[2] = { k, 0 };
+                put(u, 0, out, sizeof out);
+                break;
+            }
             if (bad >= LARGE && bad != CACHE) {
                 unsigned want = step == 4 ? PREFIX : BIG;
                 writes++;
@@ -277,6 +309,15 @@ static void serve(void)
             struct { uint64_t fh; uint32_t flags, pad; } *s = arg;
             int dir = h->opcode == FSYNCDIR;
             int i = dir ? dirs++ : syncs++;
+            if (bad >= MAPPED) {
+                if (bad == MAPPED && (s->flags != (i == 0 || i == 2) ||
+                    (!i && (data[0] != 'a' || data[4200] != 'b' || data[8200] != 'c')) ||
+                    (i == 1 && data[1] != 'd') || (i == 2 && data[2] != 'e') ||
+                    (i == 3 && memcmp(data, "jkefghi", 7))))
+                    wrong = 1;
+                put(u, 0, NULL, 0);
+                break;
+            }
             if (len != sizeof *s || s->fh != HANDLE + (dir ? 1 : 2) || s->flags != (unsigned)(i % 2))
                 wrong = 1;
             int error = dir ? (i ? ENOSYS : EIO) : i < 2 ? 0 : i < 4 ? EIO : ENOSYS;
@@ -443,18 +484,18 @@ static int pressure(void)
 
 /* Both guests have 128 MiB. Keep the stream open across exec so
  * the loader competes with the same cache for frames. */
-static int stream_round(void)
+static int stream_round(size_t span)
 {
     if (start(STREAM)) return 0;
     int fd = open(PATH, O_RDONLY | O_CLOEXEC);
     int ok = fd >= 0;
     for (int pass = 0; ok && pass < 2; pass++) {
         ok = lseek(fd, 0, SEEK_SET) == 0;
-        for (size_t off = 0; ok && off < STREAM_SIZE; off += BIG) {
+        for (size_t off = 0; ok && off < span; off += BIG) {
             pattern(src64, off, BIG);
             ok = read(fd, in, BIG) == BIG && !memcmp(in, src64, BIG);
         }
-        if (ok) ok = read(fd, in, 1) == 0;
+        if (ok && span == STREAM_SIZE) ok = read(fd, in, 1) == 0;
     }
     if (ok) {
         pid_t pid = fork();
@@ -478,14 +519,16 @@ static int stream(void)
     if (n <= 0 || n == sizeof data) return 0;
     hello_size = n;
     memset(in, 0, BIG);     /* Fault in the destination before the census. */
-    if (!ours) return stream_round();
+    if (!ours) return stream_round(STREAM_SIZE);
+    /* Exercise the same lazy user pages before counting frames. */
+    if (!stream_round(BIG)) return 0;
 
     int census = open("/dev/null", O_RDONLY);
     unsigned long before[FRAME_WORDS], after[FRAME_WORDS];
     int ok = 0;
     for (int i = 0; i < FRAME_TRIES; i++) {
         usleep(500000);
-        if (frame_words_quiet(census, before) || !stream_round()) break;
+        if (frame_words_quiet(census, before) || !stream_round(STREAM_SIZE)) break;
         usleep(500000);
         if (frame_words_quiet(census, after)) break;
         if (units_born(before, after)) continue;
@@ -667,6 +710,178 @@ static int scale(int report)
     return looked == TOTAL && checked == LIVE && closed == LIVE && large && !status;
 }
 
+static int mapped(int report)
+{
+    if (start(MAPPED)) return 0;
+    int rw = PROT_READ | PROT_WRITE;
+    int fd = open(PATH, O_RDWR), ro = open(PATH, O_RDONLY), direct = open(PATH, O_RDWR);
+    long denied = result((long)mmap(NULL, 4096, rw, MAP_SHARED, ro, 0));
+    long dio = result((long)mmap(NULL, 4096, rw, MAP_SHARED, direct, 0));
+    if (report) printf("t: shared ro %ld direct %ld\n", denied, dio);
+    close(direct);
+    char *p = mmap(NULL, 12288, rw, MAP_SHARED, fd, 0);
+    char *q = mmap(NULL, 12288, PROT_READ, MAP_SHARED, ro, 0);
+    int ok = denied == -EACCES && dio == -ENODEV && p != MAP_FAILED && q != MAP_FAILED;
+    if (ok) {
+        char b[8];
+        ok &= mprotect(q, 4096, rw) == -1 && errno == EACCES;
+        ok &= !mprotect(p, 12288, PROT_READ) && !p[0] && !q[0] && !mprotect(p, 12288, rw);
+        p[0] = 'a';
+        int status;
+        pid_t pid = fork();
+        if (!pid) {
+            p[1] = 'b';
+            _exit(0);
+        }
+        ok &= waitpid(pid, &status, 0) == pid && !status && q[1] == 'b';
+        p[4200] = 'b';
+        p[8200] = 'c';
+        p[8300] = 'z';
+        ok &= q[0] == 'a' && q[4200] == 'b' && read(fd, b, 1) == 1 && *b == 'a' &&
+              pread(ro, b, 1, 8200) == 1 && *b == 'c';
+        long async = result(msync(p, 12288, MS_ASYNC));
+        long inv = result(msync(p, 12288, MS_INVALIDATE));
+        long sync = result(msync(p, 12288, MS_SYNC));
+        if (report) printf("t: async %ld invalidate %ld sync %ld\n", async, inv, sync);
+        ok &= !async && !inv && !sync;
+        ok &= msync(p + 1, 4096, MS_SYNC) == -1 && errno == EINVAL;
+        ok &= msync(p, 4096, MS_SYNC | MS_ASYNC) == -1 && errno == EINVAL;
+        p[1] = 'd';
+        ok &= !fsync(fd);
+        p[2] = 'e';
+        ok &= !fdatasync(fd);
+        p[3] = 'f';
+        ok &= pwrite(fd, "g", 1, 4) == 1 && !memcmp(q, "adefg", 5);
+        p[5] = 'h';
+        p[100] = p[4096] = 'x';
+        ok &= !ftruncate(fd, 7) && !q[100] && q[5] == 'h';
+        pid = fork();
+        if (!pid) _exit(*(volatile char *)(p + 4096));
+        ok &= waitpid(pid, &status, 0) == pid && WIFSIGNALED(status) && WTERMSIG(status) == SIGBUS;
+        munmap(q, 12288);
+        close(ro);
+        close(fd);
+        p[6] = 'i';
+        ok &= !munmap(p, 12288);
+        fd = open(PATH, O_RDWR);
+        ok &= read(fd, b, 8) == 7 && !memcmp(b, "adefghi", 7);
+        for (int i = 0; i < 2; i++) {
+            pid = fork();
+            if (!pid) {
+                char *a = mmap(NULL, 4096, rw, MAP_SHARED, fd, 0);
+                a[i] = 'j' + i;
+                if (i) kill(getpid(), SIGKILL);
+                _exit(0);
+            }
+            ok &= waitpid(pid, &status, 0) == pid &&
+                  (i ? WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL : !status);
+        }
+        ok &= !fsync(fd) && pread(fd, b, 7, 0) == 7 && !memcmp(b, "jkefghi", 7);
+        p = mmap(NULL, 4096, rw, MAP_SHARED, fd, 0);
+        if (p == MAP_FAILED) ok = 0;
+        else {
+            *p = 'x';
+            int trunc = open(PATH, O_RDWR | O_TRUNC);
+            ok &= trunc >= 0 && !munmap(p, 4096) && !pread(fd, b, 1, 0);
+            close(trunc);
+        }
+    } else close(ro);
+    close(fd);
+    int daemon = stop();
+    if (report) printf("t: mapped %d daemon %d\n", ok, daemon);
+    return ok && !daemon;
+}
+
+/* The daemon already copied the first WRITE. Redirty the same
+ * frame in a child. On Punix hold the reply until the store.
+ * Linux can block the store waiting for that reply. */
+static int redirty(void)
+{
+    if (pipe(held) || pipe(go) || start(RACING)) return 0;
+    int fd = open(PATH, O_RDWR), status;
+    char *p = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (p == MAP_FAILED) return 0;
+    *p = 'A';
+    pid_t pid = fork();
+    if (!pid) {
+        char x;
+        if (read(held[0], &x, 1) != 1) _exit(1);
+        *p = 'B';
+        _exit(write(go[1], &x, 1) != 1);
+    }
+    int ok = pid > 0 && !msync(p, 4096, MS_SYNC);
+    if (!ok && pid > 0) kill(pid, SIGKILL);
+    ok &= waitpid(pid, &status, 0) == pid && !status && *p == 'B' && !fsync(fd);
+    munmap(p, 4096);
+    close(fd);
+    int daemon = stop();
+    close(held[0]); close(held[1]); close(go[0]); close(go[1]);
+    return ok && !daemon;
+}
+
+static int write_error(int mode, int report)
+{
+    if (start(mode)) return 0;
+    int fd = open(PATH, O_RDWR);
+    char *p = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    long r = 0;
+    if (p != MAP_FAILED) {
+        *p = 'x';
+        r = result(msync(p, 4096, MS_SYNC));
+        munmap(p, 4096);
+    }
+    close(fd);
+    int daemon = stop();
+    long expected = mode == FAILWRITE ? -ENOSPC : ours ? -ENOTCONN : -ECONNABORTED;
+    if (report) printf("t: writeback %s error matched %d daemon %d\n",
+                       mode == FAILWRITE ? "ENOSPC" : "abort", r == expected, daemon);
+    return !daemon && r == expected;
+}
+
+/* Close before dirtying so exit has only the mapping to retire.
+ * On Punix eight slow page writes outlast the collection window.
+ * The daemon checks its private copy at disconnect. */
+static int dirty_exit(int mode, int killed)
+{
+    int ready[2], status = 0;
+    if (start(mode) || pipe(ready)) return 0;
+    pid_t pid = fork();
+    if (!pid) {
+        close(ready[0]);
+        int fd = open(PATH, O_RDWR);
+        void *p = mmap(NULL, PAYLOAD, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (p == MAP_FAILED || close(fd)) _exit(1);
+        memcpy(p, src64, PAYLOAD);
+        if (write(ready[1], "x", 1) != 1) _exit(2);
+        if (killed) for (;;) pause();
+        _exit(0);
+    }
+    close(ready[1]);
+    char c;
+    int ok = pid > 0 && read(ready[0], &c, 1) == 1;
+    close(ready[0]);
+    if (ok && killed) ok = kill(pid, SIGKILL) == 0;
+    int collected = 0;
+    for (int i = 0; ok && i < 25; i++) {
+        if (waitpid(pid, &status, WNOHANG) == pid) {
+            collected = 1;
+            break;
+        }
+        usleep(10000);
+    }
+    if (mode == SILENT) {
+        kill(child, SIGKILL);
+        waitpid(child, NULL, 0);
+    }
+    if (!collected && pid > 0) {
+        if (ours) ok = 0;
+        if (waitpid(pid, &status, 0) != pid) ok = 0;
+    }
+    int clean = mode == SILENT ? !umount2("/mnt/a", 0) : !stop();
+    return ok && clean && (killed ? WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL :
+                                   WIFEXITED(status) && !WEXITSTATUS(status));
+}
+
 int main(void)
 {
     int ko = open("/lib/fuse.ko", O_RDONLY | O_CLOEXEC);
@@ -675,6 +890,13 @@ int main(void)
     setvbuf(stdout, NULL, _IOLBF, 0);
     for (size_t i = 0; i < BIG; i++)
         src64[i] = (unsigned char)(i * 13 + i / 251);
+    printf("t: slow shared exit %d\n", dirty_exit(SLOW, 0));
+    printf("t: slow shared kill %d\n", dirty_exit(SLOW, 1));
+    printf("t: silent shared kill %d\n", dirty_exit(SILENT, 1));
+    mapped(1);
+    printf("t: redirty during writeback %d\n", redirty());
+    write_error(FAILWRITE, 1);
+    write_error(ABORTWRITE, 1);
     cache_round(1);
     printf("t: one RELEASE for a killed closer and for an exit %d\n", once());
     printf("t: 64K two writes, readv room, offsets and faults %d\n", large(LARGE));
@@ -715,7 +937,8 @@ int main(void)
         for (int i = 0; i < FRAME_TRIES; i++) {
             usleep(500000);
             if (frame_words_quiet(fd, before)) break;
-            if (!cache_round(0) || !scale(!i) || !large(LARGE) || !large(PARTIAL)) break;
+            if (!dirty_exit(SILENT, 1) || !mapped(0) || !write_error(FAILWRITE, 0) || !write_error(ABORTWRITE, 0) ||
+                !cache_round(0) || !scale(!i) || !large(LARGE) || !large(PARTIAL)) break;
             usleep(500000);
             if (frame_words_quiet(fd, after)) break;
             if (units_born(before, after)) continue;

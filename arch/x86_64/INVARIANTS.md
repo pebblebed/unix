@@ -2648,7 +2648,11 @@ establishes is taken as an axiom by everything that runs after it.
     group's threads out of their waits (proc/proc.c, kick_threads),
     or during the last thread's drops (proc still set, space
     cleared by proc_thread_exit), or for the thread named by the
-    boot selftest. The model takes any answer. fuse_pause() sleeps
+    boot selftest. During final mapped writeback, fuse_glue.c
+    instead checks the thread's monotonic deadline. fuse_prims.h
+    uses timed waits for FUSE_EXIT_WRITEBACK_TICKS per
+    drain plus a tick and local copy and scheduling time.
+    The model takes any answer. fuse_pause() sleeps
     a tick.
     fuse_slot_fill, fuse_slot_out, fuse_slot_in and fuse_slot_result
     access slot i only in a phase giving the caller ownership
@@ -2894,13 +2898,33 @@ establishes is taken as an axiom by everything that runs after it.
     regular node. Trusted to drop locks for IPC, pass the actual
     saved and current epochs to cache_publish, pad the final frame
     and discard stale or duplicate fills. proc/sys.c retains the
-    file and forbids writable shared aliases. Each invalidation
+    file. Each invalidation
     scans 32 buckets plus at most one slot per resident frame,
     with at most one matching reverse walk per slot and a separate
     walk for shrink. frame_table.c alternates queue preference
     for faults and exec allocations. A buffered read supplies
     its own node, pinned by the file. Only a node still linked
     under frame_lock can be taken for this scan.
+    For PEB-1257, hal/user.c and proc/sys.c retry denied writes
+    through the pager. VMA access bounds the retry. vm/space.c
+    trusts FRAME_OWNER_FUSE to identify a canonical frame, keeps
+    shared write access at fork and copies private bytes with
+    atomic loads. proc/mm_alloc.c drains retired mappings unlocked.
+    The msync primitive walks at most USER_VMA_MAX records per
+    lookup and advances at least one page per sync. The file
+    and object pins must outlive the call.
+    Under page_lock the FUSE code tracks one dirty bit per slot
+    and one writable file pin per dirty node. A batch has at most
+    one entry per resident frame. Each entry requires one reverse
+    walk and at most FRAME_SIZE requests for a positive max_write.
+    The sweep and shootdown must finish before clearing dirty.
+    A concurrent fault can set it again during IPC. Both reclaim
+    checks require a clean slot outside writeback.
+    fuse_mount.c starts one fusewb at registration. Trust the
+    worker to take one vnode pin per queued node, keep the mount
+    busy through vnode_put and publish completion last. Enqueue
+    and dequeue are constant time. mountcall.c runs sync outside
+    mount locks with the root held, after any forced abort.
     FUSE FIFO operations under frame_lock take constant time.
     A scanner visits at most 32 heads, pins a frame and rechecks
     identity and counts under page_lock. Last release transfers

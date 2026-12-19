@@ -2984,13 +2984,52 @@ concurrent stores can give mixed snapshots.
 Initramfs hard links share one permanent cache. A clean fill copies
 immutable archive bytes under its object lock and pads the last page.
 FUSE regular files have one cache per node ID. A buffered read,
-private or read-only shared fault and executable fault use the same
-clean slots. The retained file supplies the handle on a miss. The
+private or shared fault and executable fault use the same canonical
+slots. The retained file supplies the handle on a miss. The
 caller snapshots the epoch under page_lock, drops the lock and
 fills a fresh frame. The emitted cache_publish decision requires
 the saved epoch and an open gate. A second lookup takes a share of
 the winner if two fills raced. A losing frame is dropped. Each slot
-owns one share until removal. Bytes past the cached EOF are zero.
+owns one share until removal. A fill zeros bytes past EOF.
+
+FUSE shared writeback (PEB-1257). Under page_lock, ff_expose sets
+the slot dirty, counts it once and pins a writable file for the
+node. Every writable shared PTE implies a dirty slot. A store
+through a PTE inherited at fork needs no further accounting.
+The pin survives descriptor close and supplies the daemon handle
+until the last dirty slot clears or the final unmap fails.
+
+The writing mark serializes WRITE, explicit resize and sync per
+node. It leaves reads and faults free to run. Under page_lock
+writeback links all dirty slots in range into a private batch.
+Reopen and trim skip dirty and sending slots. Size refresh skips
+a busy writer. Each slot stays resident through its reply. For
+each one, close the gate, revoke matching aliases and wait for
+shootdown before clearing dirty and setting sending. Reopen the
+gate before IPC. Another store now needs a fresh writable PTE
+and sets dirty again. The reply clears sending only. A short or
+failed transfer sets dirty and reports an error. A later writable
+sync can retry while mappings remain. A hard drain error with
+no live or pending mapping clears unwriteable slots and drops
+the pin. EINTR, including FUSE_EXIT_WRITEBACK_TICKS expiry,
+leaves dirty slots and their writer pinned for fusewb.
+
+Only the writing owner enqueues. The worker takes writing before
+clearing wb_queued, so a later handoff takes a fresh reference.
+A concurrent unmap sets drain for that owner. Redirty during a
+successful worker pass queues another pass at the tail.
+Each mount counts queued and active work through file and vnode
+release. ff_busy also checks the count after checking references,
+covering the gap between vnode_put and the final decrement.
+
+WRITE_CACHE uses the absolute page offset and at most the bytes
+before EOF, split at max_write. The connection pins the payload
+as for gathered writes. Concurrent stores can give a mixed copy
+but remain dirty for another pass. Sync sends FSYNC only after
+successful writeback. A retiring mapping hands a drain to an
+active writer or reverse walk to avoid waiting on itself. The
+last file put runs outside page_lock. The mount's existing busy
+check excludes DESTROY while a mapping or writer holds the node.
 
 A buffered read, including an exec header or interpreter name,
 holds no fork reservation. The busy mark replaces the position
@@ -3013,8 +3052,12 @@ waiting for the gate. The node table can outlive the last close.
 
 The object gate excludes new fork builders before a change. It
 never covers a fill request. Each acknowledged WRITE invalidates
-overlapping slots, including on direct handles. Default OPEN and
-size changes invalidate all slots. A mount clock sampled before
+overlapping clean slots, including on direct handles. For a dirty
+slot, revoke aliases and merge only the acknowledged bytes.
+Default OPEN and size changes discard clean slots. Shrink drops
+whole dirty slots beyond EOF and clears the partial page tail.
+Growth clears old tail bytes before exposing them to the file.
+A mount clock sampled before
 LOOKUP or GETATTR excludes size replies older than a local change.
 A sweep matches canonical frames by identity, keeping detached
 private copies. Shrink also removes whole pages past EOF, including
@@ -3041,7 +3084,9 @@ other references using the share ledger. Reverse visits and waits are
 separate from the bound on candidates.
 
 FUSE queues nodes with resident pages. A ticket selects at most
-one frame from a node's 32 buckets. The scanner owns the dequeued
+one clean, idle head from a node's 32 buckets. Both isolate and
+recheck exclude dirty and sending slots under page_lock.
+The scanner owns the dequeued
 node storage until requeue or disposal. It takes no reference that
 could keep the mount busy. Last vnode release unlinks the node or
 marks it retired under frame_lock. A scanner seeing retirement

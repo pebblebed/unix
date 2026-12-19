@@ -216,9 +216,10 @@ _Bool space_map_zero(struct space *S, uintptr_t va, uint64_t n, uint64_t prot);
  * allows the access (a stale pair, which a fault drops; another
  * thread's fault resolved first: vm/INVARIANTS.md, "Copy-on-write").
  * SPACE_FAULT_ABSENT for a missing entry, SPACE_FAULT_NO on denial: the
- * fault is the program's. SPACE_FAULT_NOMEM if the write is allowed
- * (an untouched writable page, or a copy-on-write page whose frame
- * is shared) and no frame could be had for it: nothing was taken
+ * pager can still authorize a shared file write. SPACE_FAULT_NOMEM
+ * if the write is allowed (an untouched writable page, or a
+ * copy-on-write page whose frame is shared) and no frame could
+ * be had for it: nothing was taken
  * and the entry is as it was;
  * the caller ends the process (arch/x86_64/hal/user.c: SIGKILL) or
  * fails its copy (space_fault_in). Takes S's

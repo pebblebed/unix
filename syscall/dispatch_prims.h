@@ -441,7 +441,7 @@ uint64_t sys_clock_nanosleep(uint32_t clock, uint64_t flags);
  * the scratch area holds a timespec. */
 uint64_t sys_futex(uint64_t w, uint64_t op, uint64_t val, bool timeout, uint64_t a3, uint64_t uaddr2,
                    uint64_t val3, bool bad_word);
-uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice);
+uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice, bool sync);
 /* ioctl: the request's structure size for the dispatcher's copies
  * (0: none), then the call over the scratch area. */
 uint64_t sys_ioctl_len(uint32_t req);

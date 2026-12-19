@@ -204,6 +204,8 @@ static uint64_t ff_busy(struct mount *m)
 {
     struct fusefs *f = m->priv;
     uint64_t held = fusefs_held(f, 3);
+    if (__atomic_load_n(&f->wb_count, __ATOMIC_ACQUIRE))
+        return 1;
     if (held == 0)
         f->destroy = 1;
     return held;
@@ -279,11 +281,14 @@ static uint64_t fusefs_expire(struct mount *m)
 
 static const struct fs_ops fusefs_ops = {
     .user_mount = ff_user_mount, .expire = fusefs_expire, .force_unmount = fusefs_force,
+    .sync = fusefs_sync,
     .mount = ff_mount, .busy = ff_busy, .unmount = ff_unmount, .statfs = fusefs_statfs,
 };
 static struct fs_type fusefs_type = { .name = "fuse", .ops = &fusefs_ops, .subtype = true };
 
 void fusefs_register(void)
 {
+    if (thread_create_try("fusewb", fusewb, NULL, 1) == THREAD_NONE)
+        panic("fusewb");
     fs_register(&fusefs_type);
 }

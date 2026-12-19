@@ -1027,7 +1027,7 @@ theorem calls_eq : callTexts dispatch =
     "left = copy_out_scratch(q, UTS_LEN)", "left = copy_out_random(p + i, k)",
     "ret = sys_arch_prctl_get_fs()", "left = copy_out_scratch(q, 8)", "ret = sys_arch_prctl(a0, a1)",
     "ret = sys_set_tid_address(p)", "ret = sys_set_robust_list(a0, a1)", "ret = sys_brk(a0)",
-    "ret = sys_mmap(a0, a1, a2, a3, a4, a5)", "ret = sys_munmap(a0, a1)", "ret = sys_madvise(a0, a1, a2)",
+    "ret = sys_mmap(a0, a1, a2, a3, a4, a5)", "ret = sys_munmap(a0, a1)", "ret = sys_madvise(a0, a1, a2, nr == SYS_msync)",
     "n = sys_ioctl_len(a1)", "ret = sys_ioctl(a0, a1, a2)", "left = copy_in_scratch(p, n)",
     "ret = sys_ioctl(a0, a1, a2)", "left = copy_out_scratch(p, n)", "ret = sys_sched_yield()",
     "ret = sys_getuid()", "ret = sys_getuid()", "ret = sys_getgid()", "ret = sys_getgid()",

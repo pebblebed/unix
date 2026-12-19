@@ -137,6 +137,8 @@ uint64_t sys_umount2(uint64_t flags)
         }
         if ((flags & MNT_FORCE) && ops->force_unmount)
             ops->force_unmount(m);
+        if (ops->sync)
+            ops->sync(m);
     }
     /* MNT_DETACH: an unmount now when nothing holds the mount, EBUSY
      * when something does (no lazy unmount: PLAN.md, u1h). */

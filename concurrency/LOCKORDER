@@ -718,6 +718,17 @@ tmpnode on tmpfs and page_lock of the same class on initramfs
 and FUSE. A FUSE bucket or invalidation scan visits at most one
 slot per resident frame plus 32 bucket heads. Drop page_lock,
 pos_lock and the node table lock before any daemon request.
+The global fusewb FIFO uses wb_lock (adaptive fuse class) as
+a leaf. It protects links, wb_queued and sequence publication.
+Take it without page_lock or table locks. Drop it before waking,
+waiting, taking writing or releasing references. Only the atomic
+vnode pin and constant time queue accounting run inside.
+
+FUSE writing and dirty state use page_lock. The writing mark
+serializes writes, size changes and sync without holding a lock
+across IPC. Contenders drop page_lock and test fuse_fatal between
+FF_SIG_TICKS waits. A drain during a walk or write passes to its
+owner. Release the dirty file pin outside all these locks.
 Publication takes mm, one object and space in order. A walker pins under
 the object lock and drops it before taking mm. No files lock crosses the
 sweep, a fault preparation or a wait. A positioned caller drops node

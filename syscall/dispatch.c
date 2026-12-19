@@ -466,8 +466,8 @@ uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, ui
                                                                                                         if (nr == SYS_munmap) {
                                                                                                             ret = sys_munmap(a0, a1);
                                                                                                         } else {
-                                                                                                            if (nr == SYS_madvise) {
-                                                                                                                ret = sys_madvise(a0, a1, a2);
+                                                                                                            if (nr == SYS_madvise || nr == SYS_msync) {
+                                                                                                                ret = sys_madvise(a0, a1, a2, nr == SYS_msync);
                                                                                                             } else {
                                                                                                                 if (nr == SYS_ioctl) {
                                                                                                                     n = sys_ioctl_len(a1);
