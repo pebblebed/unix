@@ -1,14 +1,11 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
-/* The memory devices, major 1: /dev/null (minor 3) and /dev/zero
- * (minor 5), the first file_ops (files/INVARIANTS.md, "Devices").
- * The operations over the kernel buffer are emitted from
- * files/mem.lean (mem.c, with zero_in_bounds); this file is the
- * glue: the table per minor, the open that picks it, and lseek,
- * which on these devices succeeds and says 0 as Linux's does.
- * Trusted C. */
+/* Major 1: null, zero, random and urandom. mem.lean supplies the
+ * null and zero reads and the common write. The random devices use
+ * the kernel generator after boot seeding. Trusted C. */
 #include <stddef.h>
 #include "files/vfs.h"
 #include "files/mem.h"
+#include "random/random.h"
 #include "syscall/syscall.h"
 #include "memory_management/page_alloc/frame.h"
 #include "vm/kstack.h"
@@ -29,6 +26,30 @@ static uint64_t zero_read(struct file *f, void *buf, uint64_t n)
 {
     (void)f;
     return mem_zero_read(buf, n);
+}
+
+/* read_chunk bounds n. FILE_STREAM skips the position lock. */
+_Static_assert(SYS_WRITE_MAX <= RANDOM_REQUEST_MAX, "random read chunk");
+
+static uint64_t random_read(struct file *f, void *buf, uint64_t n)
+{
+    (void)f;
+    random_bytes(buf, n);
+    return n;
+}
+
+static uint64_t random_ioctl(struct file *f, uint64_t req, uint64_t arg, void *buf)
+{
+    (void)f; (void)req; (void)arg; (void)buf;
+    return ERR(EINVAL);
+}
+
+/* Linux after seeding: random reports only input. urandom has no
+ * poll method, so poll returns IN | OUT and epoll_ctl fails EPERM. */
+static uint64_t random_poll(struct file *f)
+{
+    (void)f;
+    return POLLIN;
 }
 
 static uint64_t mem_dev_write(struct file *f, const void *buf, uint64_t n)
@@ -88,12 +109,24 @@ static const struct file_ops null_ops = { .read = null_read, .write = mem_dev_wr
                                           .ioctl = null_ioctl };
 static const struct file_ops zero_ops = { .read = zero_read, .write = mem_dev_write, .lseek = mem_lseek };
 
+/* Accept writes without feeding user bytes into the generator. */
+static const struct file_ops random_ops = {
+    .read = random_read, .write = mem_dev_write, .lseek = mem_lseek,
+    .ioctl = random_ioctl, .poll = random_poll,
+};
+static const struct file_ops urandom_ops = {
+    .read = random_read, .write = mem_dev_write, .lseek = mem_lseek,
+    .ioctl = random_ioctl,
+};
+
 /* The major's open: the minor picks the table. */
 static uint64_t mem_open(struct file *f)
 {
     switch (vnode_minor(f->v)) {
     case MEM_MINOR_NULL: f->ops = &null_ops; return 0;
     case MEM_MINOR_ZERO: f->ops = &zero_ops; return 0;
+    case MEM_MINOR_RANDOM: f->ops = &random_ops; return 0;
+    case MEM_MINOR_URANDOM: f->ops = &urandom_ops; return 0;
     default: return ERR(ENXIO);
     }
 }

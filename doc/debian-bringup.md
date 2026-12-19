@@ -71,7 +71,9 @@ background and waits for /mnt/etc/debian_version.
     busybox pivot_root /mnt /mnt/old
 
 The pivot changes all processes' roots. Device links lead back to
-/old/dev. PID 1 mounts proc and waits for Debian bash. It invokes
+/old/dev, including /dev/random and /dev/urandom. Both now draw
+from the same generator as getrandom.
+PID 1 mounts proc and waits for Debian bash. It invokes
 BusyBox through /old/lib/ld-musl-x86_64.so.1 to unmount proc and
 pivot back with `pivot_root /old /old/mnt`. It then unmounts /mnt
 and waits for fuse2fs. Only then can the guest print DEBIAN OK.
@@ -169,9 +171,9 @@ and installed package payload after the second shutdown.
   the freed slot's neighbour as a header. The harness stops on
   command failure and treats unexpected user faults as failures.
 * Only rseq (334) still reported ENOSYS in the smoke test.
-  The tested commands continued. /dev/urandom was absent. Bash
-  reported ENOTTY when setting its terminal process group and ran
-  without job control.
+  The tested commands continued. That build lacked /dev/urandom.
+  Bash reported ENOTTY when setting its terminal process group
+  and ran without job control.
 * Waiting for netd after SIGTERM stalled a trial shutdown. As in
   the Alpine harness, netd now lives until VM termination. Its
   working directory and log stay on the bootstrap filesystem.

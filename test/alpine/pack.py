@@ -144,7 +144,8 @@ def main(source, output, shell=False, net=False):
     for name in dirs.split():
         files[name] = (0o40755, b"")
     for name, major, minor in (("console", 5, 1), ("tty", 5, 0),
-                               ("null", 1, 3), ("zero", 1, 5)):
+                               ("null", 1, 3), ("zero", 1, 5),
+                               ("random", 1, 8), ("urandom", 1, 9)):
         files["dev/" + name] = (0o20666, b"", (major, minor))
     for name in ("sh", "ash"):
         files["bin/" + name] = (0o120777, b"busybox")

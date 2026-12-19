@@ -23,7 +23,7 @@ files["smoke.sh"] = (0o100644, (here / "smoke.sh").read_bytes())
 files["fuse2fs"] = (0o100755, Path(os.environ["FUSE2FS_BIN"]).read_bytes())
 files["dev/vda"] = (0o60600, b"", (254, 0))
 devices = dict(console=(5, 1), tty=(5, 0), null=(1, 3), zero=(1, 5),
-               fuse=(10, 229))
+               random=(1, 8), urandom=(1, 9), fuse=(10, 229))
 if mode == "net":
     files["netd"] = (0o100755, Path(os.environ["ALPINE_NETD"]).read_bytes())
     devices.update(netsock=(10, 230), net0=(10, 0))

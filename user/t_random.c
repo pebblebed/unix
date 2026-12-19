@@ -1,5 +1,6 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
-/* A differential test (test/diff/run.sh, syscall/ABI.md): getrandom.
+/* A differential test (test/diff/run.sh, syscall/ABI.md): getrandom
+ * and the random devices.
  * Hosted C against musl 1.2.5, run as init on the reference kernel and
  * on this one; raw system calls, every argument a long. Lengths 0, 1,
  * 32, 256 and 257 and what each returns; two 32-byte draws that
@@ -13,7 +14,14 @@
  * computes its facts before printing them. It ends by sleeping, so
  * neither kernel has an init exit to react to. */
 #include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <stdio.h>
+#include <sys/epoll.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
+#include <sys/uio.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
@@ -36,6 +44,64 @@ static void line(const char *what, long v)
 {
     printf("t: %s %ld\n", what, v);
     fflush(stdout);
+}
+
+static int node(const struct stat *st, int minor_no)
+{
+    return S_ISCHR(st->st_mode) && st->st_rdev == makedev(1, minor_no) &&
+           st->st_size == 0 && (st->st_mode & 0777) == 0666;
+}
+
+static void device(const char *path, int minor_no)
+{
+    struct stat st;
+    line(path, stat(path, &st) == 0 && node(&st, minor_no));
+    int fd = open(path, O_RDONLY);
+    line("open read", fd >= 0);
+    close(fd);
+    fd = open(path, O_WRONLY);
+    line("open write", fd >= 0);
+    close(fd);
+    fd = open(path, O_NONBLOCK);
+    line("open nonblock", fd >= 0);
+    line("nonblock read", read(fd, buf, 32));
+    close(fd);
+    fd = open(path, O_RDWR);
+    line("open rdwr", fd >= 0);
+    line("fstat", fstat(fd, &st) == 0 && node(&st, minor_no));
+    unsigned char a[257] = {0}, b[257] = {0}, zero[257] = {0};
+    struct iovec vec[] = {{b, 32}, {b + 32, sizeof b - 32}};
+    line("read zero", read(fd, a, 0));
+    line("read", read(fd, a, sizeof a));
+    line("read again", read(fd, b, sizeof b));
+    line("fresh", memcmp(a, zero, sizeof a) && memcmp(b, zero, sizeof b) &&
+                  memcmp(a, b, sizeof a));
+    line("pread", pread(fd, a, sizeof a, 42));
+    line("readv", readv(fd, vec, 2));
+    line("write", write(fd, a, sizeof a));
+    line("pwrite", pwrite(fd, a, sizeof a, 42));
+    line("writev", writev(fd, vec, 2));
+    line("seek set", lseek(fd, 42, SEEK_SET));
+    line("seek cur", lseek(fd, 42, SEEK_CUR));
+    line("seek end", lseek(fd, 42, SEEK_END));
+    struct pollfd p = {fd, POLLIN | POLLOUT, 0};
+    line("poll", poll(&p, 1, 0));
+    line("revents", p.revents);
+    int ep = epoll_create1(0);
+    struct epoll_event ev = {.events = EPOLLIN | EPOLLOUT};
+    int r = epoll_ctl(ep, EPOLL_CTL_ADD, fd, &ev);
+    line("epoll add", r < 0 ? -errno : r);
+    if (r == 0) {
+        line("epoll wait", epoll_wait(ep, &ev, 1, 0));
+        line("events", ev.events);
+    }
+    close(ep);
+    int count;
+    r = ioctl(fd, FIONREAD, &count);
+    line("FIONREAD", r < 0 ? -errno : r);
+    r = ioctl(fd, 0x1234, &count);
+    line("unknown ioctl", r < 0 ? -errno : r);
+    close(fd);
 }
 
 int main(void)
@@ -86,6 +152,8 @@ int main(void)
     line("4096 not constant", !constant);
     line("4096 bits 40..60 per cent", ones * 100 >= 40 * bits && ones * 100 <= 60 * bits);
 
+    device("/dev/random", 8);
+    device("/dev/urandom", 9);
     puts("t: done");
     fflush(stdout);
     for (;;)
