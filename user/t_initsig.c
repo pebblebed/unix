@@ -179,10 +179,24 @@ static void from_child(void)
 
 /* A thread of init other than its first: its sends to the group, to
  * itself and to the first thread; and a signal the first thread
- * blocks, which the second takes. */
+ * blocks, which the second takes.
+ *
+ * It sends nothing until the first thread is out of pthread_create.
+ * musl blocks every signal in the creating thread around clone, and
+ * the new thread has its own mask back first. A SIGINT sent to the
+ * group in that window finds the first thread blocking it, so the
+ * reference kernel keeps it; the sender wants it, the action is the
+ * default and there is no core to dump, so the group is marked
+ * exiting on the spot and the reference kernel panics for want of an
+ * init. One run in 24 here did, and three of three with the window
+ * held open. SIGQUIT below is kept the same way and is safe: a
+ * signal that dumps core waits to be taken, and is dropped then. */
+static int go[2];
+
 static void *second(void *arg)
 {
-    char *line = arg;
+    char *line = arg, c;
+    read(go[0], &c, 1);
     mask(SIG_UNBLOCK, SIGQUIT);                      /* the first thread's mask was inherited */
     int r1 = kill(1, SIGINT);
     int r2 = raise(SIGTERM);
@@ -198,8 +212,12 @@ static void from_thread(void)
     static char line[96];
     mask(SIG_BLOCK, SIGQUIT);
     pthread_t th;
+    pipe(go);
     pthread_create(&th, NULL, second, line);
+    write(go[1], "g", 1);
     pthread_join(th, NULL);
+    close(go[0]);
+    close(go[1]);
     say(line);
     on(SIGQUIT, handler);                            /* left pending, it would be taken here */
     got = 0;
