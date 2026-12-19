@@ -12,9 +12,10 @@ the first filesystem (initramfs.c, over the archive the boot loader
 places in memory), the tmpfs (tmpfs_dir.lean and tmpfs_pages.lean
 emitted as tmpfs_dir.c and tmpfs_pages.c, with tmpfs.c the glue: the
 first filesystem that can be written) and the first devices
-(mem.lean emitted as mem.c with memdev.c for /dev/null and
-/dev/zero; consdev.c for the console until it is a terminal). The calls' primitives the proved dispatcher
-invokes are calls.c. PLAN.md, item 13 and decision 16.
+(memdev.c over mem.c and the random generator for major 1,
+consdev.c for the console until it is a terminal). The primitives
+the proved dispatcher invokes are in calls.c.
+PLAN.md, item 13 and decision 16.
 
 The layer is three tables of operations, each an interface with a
 contract written here, and a core that calls through them. A
@@ -3421,6 +3422,13 @@ Implementations:
     MEM_GETSCHED's counts, each read with no lock and no word written
     (arch/x86_64/INVARIANTS.md, "files/memdev.c"), and ENOTTY to any
     other request; /dev/zero has none.
+  /dev/random and /dev/urandom (major 1, minors 8 and 9) share
+    that open, write and seek. Each read fills the kernel chunk
+    with random_bytes before any user copy. FILE_STREAM skips the
+    position lock. No lock is held on entry to the generator.
+    Both reject device ioctls with EINVAL. Only /dev/random has a
+    poll method, always POLLIN after boot seeding. /dev/urandom
+    gets the default POLLIN | POLLOUT and epoll_ctl gives EPERM.
   console (consdev.c, major 5, minors 0 and 1; its open likewise
     reads the minor through the file's vnode word and the caller's
     controlling terminal, and touches no count): the console's

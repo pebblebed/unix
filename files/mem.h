@@ -15,6 +15,8 @@ uint64_t mem_write(const uint8_t *buf, uint64_t n);
 #define MEM_MAJOR      1
 #define MEM_MINOR_NULL 3
 #define MEM_MINOR_ZERO 5
+#define MEM_MINOR_RANDOM 8
+#define MEM_MINOR_URANDOM 9
 
 /* This kernel's own request on /dev/null, in the private range its
  * other devices' requests use (files/netdev.h; Linux gives /dev/null

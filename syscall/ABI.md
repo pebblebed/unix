@@ -558,9 +558,10 @@ bodies):
                        Linux's order: EFAULT (the event, for ADD and
                        MOD; a NULL event too), EBADF (either
                        descriptor), EPERM (a file with no poll
-                       operation: a regular file, a directory, the
-                       memory devices), EINVAL (epfd not an epoll, or
-                       fd its own file), EEXIST, ENOENT. Differences.
+                       operation, as for regular files, directories,
+                       /dev/null, /dev/zero and /dev/urandom), EINVAL
+                       (epfd not an epoll or fd its own file),
+                       EEXIST, ENOENT. Differences.
                        A registration is of the descriptor, not of
                        the open file: it leaves when the descriptor
                        is closed, even with a duplicate still open
@@ -748,7 +749,9 @@ bodies):
                        listeners and epoll EINVAL, directories,
                        eventfd and /dev/null ENOTTY, all before
                        a bad output pointer gives EFAULT.
-                       Unsupported requests give ENOTTY.
+                       Unsupported requests give ENOTTY except
+                       on /dev/random and /dev/urandom, which give
+                       EINVAL for them and for FIONREAD.
                        /dev/vda takes output-only queries listed
                        below. Other device structures are copied in
                        and back out whole. On /dev/net0 two
@@ -2130,8 +2133,8 @@ bodies):
                        taken: files/calls.c); a negative off EINVAL,
                        no descriptor EBADF, a pipe or a socket
                        ESPIPE, not open for reading EBADF, a
-                       directory EISDIR; /dev/null and /dev/zero
-                       their own read. /dev/vda reads at off. Other
+                       directory EISDIR. Major 1 devices use their
+                       own read. /dev/vda reads at off. Other
                        character devices give ESPIPE. FUSE
                        regular files send READ at off.
     pwrite64      18   as pread64, writing; an O_APPEND file at its
@@ -2199,8 +2202,20 @@ looks; no differential test reaches that: it wants a second thread
 changing the settings under a blocked read and a byte typed after,
 and the harness types its one line when the program starts, so the
 case is covered by proof alone, devices/tty/ldisc_latch.lean); the device nodes carry
-Linux's numbers (/dev/null 1:3, /dev/zero 1:5, /dev/console 5:1,
-/dev/tty 5:0, /dev/fuse 10:229). /dev/fuse is the kernel's end of a
+Linux's numbers (/dev/null 1:3, /dev/zero 1:5, /dev/random 1:8,
+/dev/urandom 1:9, /dev/console 5:1, /dev/tty 5:0, /dev/fuse 10:229).
+
+Both random devices are character nodes of mode 0666 and size zero.
+Reads use getrandom's seeded generator, including its fallback on
+CPUs without hardware randomness. Neither device waits, with or
+without O_NONBLOCK. Writes return the count and discard the input.
+They do not mix it into the generator. Positioned I/O ignores the
+offset after validation. All three seeks return zero. With IN and
+OUT requested, Linux 6.12.115 after seeding and Punix report only
+IN for /dev/random in poll and epoll. For /dev/urandom poll reports
+both and epoll_ctl ADD gives EPERM. No RND* ioctls are implemented.
+
+/dev/fuse is the kernel's end of a
 FUSE daemon (files/fuse_glue.c; PLAN.md, u1c, u1d: mount takes it,
 above; on this kernel as on Linux every read and write of an
 unmounted descriptor is EPERM and its poll POLLERR; once mounted the

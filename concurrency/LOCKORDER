@@ -210,7 +210,8 @@ Classes, one per line:
                                             block: 1069 until r1);
                                             a leaf: nothing taken
                                             under it; taken by
-                                            getrandom's chunk with no
+                                            getrandom and random
+                                            device reads with no
                                             lock held, and at boot;
                                             never by a stub
   devices    3     core  PCI_CFG_MAX  pcicfg  PCI configuration

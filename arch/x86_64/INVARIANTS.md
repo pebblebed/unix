@@ -3318,6 +3318,13 @@ establishes is taken as an axiom by everything that runs after it.
     the low word of size minus position under the position lock,
     with the data lock on tmpfs. A FUSE GETATTR runs before either
     lock. No lock spans the user copy.
+  files/memdev.c's random_read passes the kernel buffer and n to
+    random_bytes and returns n. read_chunk checks n <= SYS_WRITE_MAX,
+    bounded by RANDOM_REQUEST_MAX at compile time. No lock spans
+    the call. The generator's leaf sections still take at most 16
+    steps each (random/INVARIANTS.md). No new interrupt masking
+    affects INTR_OFF_MAX. random_poll and random_ioctl return
+    constants. Writes reuse mem_write without changing RNG state.
   files/memdev.c's null_ioctl, MEM_GETFRAMES (files/mem.h; PLAN.md,
     m2): /dev/null's own request, ENOTTY for any other. It writes
     MEM_FRAMES_WORDS words to the scratch area the dispatcher sized
