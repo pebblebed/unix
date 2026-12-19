@@ -62,7 +62,7 @@ EGEN := $(ROOT)/.lake/build/bin/exitmark_gen
 NGEN := $(ROOT)/.lake/build/bin/mm_gen
 RGEN := $(ROOT)/.lake/build/bin/proc_mremap_gen
 
-all: proc_table.o proc_tree.o exec_load.o exec_stack.o sigmask.o sigtake.o sigfatal.o exitmark.o mm.o mremap.o
+all: check-sigkill proc_table.o proc_tree.o exec_load.o exec_stack.o sigmask.o sigtake.o sigfatal.o exitmark.o mm.o mremap.o
 
 $(GEN): proc_table.lean proc_table_inv.lean proc_table_step.lean proc_table_tso.lean proc_table_run.lean \
         proc_table_gen.lean proc_tree.lean proc_tree_run.lean proc_tree_inv.lean proc_tree_ops.lean proc_tree_frame.lean proc_tree_at.lean proc_tree_step.lean proc_tree_sec.lean proc_tree_exit.lean proc_tree_thm.lean proc_tree_tso.lean pager_model.lean rmap_model.lean mm_calls.lean mm_calls_c.lean mm_calls_two.lean mm_calls_lend.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Run.lean \
@@ -109,11 +109,11 @@ sigtake.c: $(TGEN)
 sigtake.o: sigtake.c sigtake_prims.h proc.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(FGEN): sigkill_thm.lean sigfatal.lean sigfatal_gen.lean $(ROOT)/model/Lang.lean \
+$(FGEN): sigfatal.lean sigfatal_gen.lean $(ROOT)/model/Lang.lean \
          $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Tactics.lean \
          $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
-	cd $(ROOT) && $(LAKE) build sigfatal_gen proc.sigkill_thm
+	cd $(ROOT) && $(LAKE) build sigfatal_gen
 
 sigfatal.c: $(FGEN)
 	$(FGEN) > $@.tmp && mv $@.tmp $@
@@ -181,7 +181,11 @@ proc_tree.c: $(PGEN)
 proc_tree.o: proc_tree.c proc_tree.h proc_tree_prims.h proc_table.h proc.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(GEN) $(PGEN) $(XGEN) $(SGEN) $(MGEN) $(TGEN) $(FGEN) $(NGEN) $(RGEN)
+check-sigkill:
+	cd $(ROOT) && python3 -I tools/sigkillconst.py
+	cd $(ROOT) && $(LAKE) build proc.sigkill_thm
+
+check: check-sigkill $(GEN) $(PGEN) $(XGEN) $(SGEN) $(MGEN) $(TGEN) $(FGEN) $(NGEN) $(RGEN)
 	$(GEN) | diff -u proc_table.c -
 	@echo "proc_table.c matches proc_table.lean"
 	$(PGEN) | diff -u proc_tree.c -
@@ -206,4 +210,4 @@ check: $(GEN) $(PGEN) $(XGEN) $(SGEN) $(MGEN) $(TGEN) $(FGEN) $(NGEN) $(RGEN)
 clean:
 	rm -f proc_table.o proc_table.c.tmp proc_tree.o proc_tree.c.tmp exec_load.o exec_load.c.tmp exec_stack.o exec_stack.c.tmp sigmask.o sigmask.c.tmp sigtake.o sigtake.c.tmp sigfatal.o sigfatal.c.tmp exitmark.o exitmark.c.tmp mm.o mm.c.tmp mremap.o mremap.c.tmp
 
-.PHONY: all check clean
+.PHONY: check-sigkill all check clean

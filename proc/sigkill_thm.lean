@@ -28,6 +28,12 @@ inductive WaitKind where
 inductive Rule where
   | kick | channel | poll (grace interval : Nat) | owner | disk
 
+def REQUEST_TICKS : Nat := 10000
+def FUSE_PAUSE_TICKS : Nat := 1
+def FUSE_SIG_TICKS : Nat := 1
+def FF_SIG_TICKS : Nat := 10
+def FUSE_EXIT_WRITEBACK_TICKS : Nat := 10
+
 def rule : WaitKind → Rule
   | .pause | .sigsuspend | .nanosleep | .clockNanosleep | .futex | .futexBitset
   | .wait4 | .poll | .ppoll | .select | .pselect6 | .epollWait | .epollPwait
@@ -37,9 +43,10 @@ def rule : WaitKind → Rule
   | .connectName | .unixAccept | .ptyInput | .ptySpace | .ttyRead
   | .netRx | .netTx | .fuseTake | .sockWait | .skWait | .skReserve => .kick
   | .vfork | .stopped => .channel
-  | .fusePause | .fuseWaitSlot => .poll 0 1
-  | .fusefsReady | .posBegin | .ioBegin | .fusefsSync => .poll 0 10
-  | .exitWriteback => .poll 10 1
+  | .fusePause => .poll 0 FUSE_PAUSE_TICKS
+  | .fuseWaitSlot => .poll 0 FUSE_SIG_TICKS
+  | .fusefsReady | .posBegin | .ioBegin | .fusefsSync => .poll 0 FF_SIG_TICKS
+  | .exitWriteback => .poll FUSE_EXIT_WRITEBACK_TICKS FUSE_SIG_TICKS
   | .request => .disk
   | .execSoleThread | .cacheWait | .cacheEnter | .reserveBuilders
   | .beginChange | .cacheSweep | .faultAttempt | .diskLock
@@ -138,7 +145,7 @@ structure Job where
 def localCost (s : Nat) : Rule → Nat
   | .kick | .channel => s + s
   | .poll g i => g + i + s
-  | .disk => 10000 + s
+  | .disk => REQUEST_TICKS + s
   | .owner => s
 
 -- Reverse a bounded increasing LOCKORDER index. Non-lock edges
@@ -158,24 +165,24 @@ structure Request (out : Event) (s : Nat) where
   start : pending 0
   -- Collapse repeated wakes within one tick. Charge final dispatch
   -- latency to s, and use time relative to the outstanding request.
-  next : ∀ t, pending t → t < 10000 →
-    By out (t + 1 + s) ∨ ∃ u, t < u ∧ u ≤ 10000 ∧ pending u
-  timeout : pending 10000 → By out (10000 + s)
+  next : ∀ t, pending t → t < REQUEST_TICKS →
+    By out (t.succ + s) ∨ ∃ u, t < u ∧ u ≤ REQUEST_TICKS ∧ pending u
+  timeout : pending REQUEST_TICKS → By out (REQUEST_TICKS + s)
 
-theorem request_bounded {out s} (r : Request out s) : By out (10000 + s) := by
-  suffices ∀ n t, t + n = 10000 → r.pending t → By out (10000 + s) from
-    this 10000 0 rfl r.start
+theorem request_bounded {out s} (r : Request out s) : By out (REQUEST_TICKS + s) := by
+  suffices ∀ n t, t + n = REQUEST_TICKS → r.pending t → By out (REQUEST_TICKS + s) from
+    this REQUEST_TICKS 0 rfl r.start
   intro n
   induction n using Nat.strongRecOn with
   | ind n ih =>
     intro t eq hp
-    by_cases h : t = 10000
+    by_cases h : t = REQUEST_TICKS
     · subst t
       exact r.timeout hp
     rcases r.next t hp (by omega) with done | ⟨u, lt, le, hu⟩
     · obtain ⟨v, hv, outV⟩ := done
       exact ⟨v, by omega, outV⟩
-    · exact ih (10000 - u) (by omega) u (by omega) hu
+    · exact ih (REQUEST_TICKS - u) (by omega) u (by omega) hu
 
 structure Progress (active : Job → Prop) (s : Nat) where
   kick : ∀ j, active j → rule j.kind = .kick → Race j.done s
@@ -187,7 +194,7 @@ structure Progress (active : Job → Prop) (s : Nat) where
   finish : ∀ j, active j → rule j.kind = .owner →
     ∀ b, (∀ k, needs j k → By k.done b) → By j.done (b + s)
 
-def bound (s rank : Nat) := 10000 + s + s + rank * s
+def bound (s rank : Nat) := REQUEST_TICKS + s + s + rank * s
 
 theorem all_waits_bounded {active s} (p : Progress active s) :
     ∀ w : WaitKind, ∀ j, active j → j.kind = w → By j.done (bound s j.rank) := by
@@ -215,8 +222,8 @@ theorem all_waits_bounded {active s} (p : Progress active s) :
     | poll g i =>
       apply leaf <;> rw [e]
       · exact polling (p.poll j g i hj e)
-      · have small : g + i ≤ 11 := by
-          cases h : j.kind <;> simp [h, rule] at e <;> omega
+      · have small : g + i ≤ REQUEST_TICKS := by
+          cases h : j.kind <;> simp [h, rule] at e <;> obtain ⟨rfl, rfl⟩ := e <;> decide
         unfold bound; simp only [localCost]; omega
     | owner =>
       cases hr : j.rank with
@@ -295,5 +302,129 @@ theorem exit_and_collection {n} (st : Nat → Sys n) (i b c : Nat)
   · exact ⟨c, by omega, Exitmark.collect_follows_release (reachable c) i col⟩
   · obtain ⟨t, ht, rel⟩ := finish
     exact ⟨t, by omega, rel, (Exitmark.mark_inv (reachable t)).rel i rel⟩
+
+-- CPU zero chooses the setter, group 1 and signal 1. After the
+-- store at pc 20, keep the projection fixed.
+private def run (prog : List Instr) (input : Nat → Nat) : Nat → Sys 1
+  | 0 => init 1
+  | n+1 => step prog (run prog input n) 0 (input n)
+
+private theorem run_reachable (prog input n) :
+    Reach prog (init 1) (run prog input n) := by
+  induction n with
+  | zero => exact .refl
+  | succ _ ih => exact .next 0 _ ih
+
+private def witnessPost : Post where
+  n := 1
+  group := 1
+  state := fun _ => run Sigfatal.prog (fun _ => 1) 17
+  live := by decide +kernel
+  reachable := fun _ => run_reachable _ _ 17
+  advance := fun _ => .inl rfl
+
+private def raceAtOne {out : Event} (h : out 1) : Race out 1 where
+  publish := 0
+  check := 0
+  store := 1
+  kick := 1
+  publishFirst := Nat.le_refl _
+  storeFirst := Nat.le_refl _
+  post := witnessPost
+  mask := 0
+  clean := .clear
+  retry := fun t => t = 1
+  reject := fun _ _ _ => ⟨1, Nat.le_refl _, rfl⟩
+  enrolled := True
+  visible := fun _ => .inl trivial
+  wake := fun _ => ⟨1, Nat.le_refl _, rfl⟩
+  unwind := fun t _ _ => ⟨1, by omega, h⟩
+
+def leafJob (w : WaitKind) : Job := ⟨w, 0, fun t => t = 1⟩
+def diskOwner : Job := ⟨.diskLock, 1, fun t => t = 2⟩
+
+def witnessActive (j : Job) :=
+  j = leafJob .pause ∨ j = leafJob .vfork ∨ j = leafJob .fuseWaitSlot ∨
+  j = leafJob .request ∨ j = diskOwner
+
+private theorem leaf_done {j} (a : witnessActive j) (h : rule j.kind ≠ .owner) :
+    j.done 1 := by
+  rcases a with rfl | rfl | rfl | rfl | rfl
+  all_goals first | rfl | exact absurd rfl h
+
+def witness_progress : Progress witnessActive 1 where
+  kick := fun _ a e => raceAtOne (leaf_done a (by rw [e]; simp))
+  channel := fun _ a e => raceAtOne (leaf_done a (by rw [e]; simp))
+  poll j g i a e := {
+    sample := fun t => t = g
+    next := .inr ⟨g, Nat.le_refl _, Nat.le_add_right _ _, rfl⟩
+    fatal := fun t => g ≤ t
+    expiry := fun _ h => h
+    reclaim := fun t _ _ => ⟨1, by omega, leaf_done a (by rw [e]; simp)⟩
+  }
+  disk j a e := {
+    pending := fun t => t = 0
+    start := rfl
+    next := fun t _ _ => .inl ⟨1, by omega, leaf_done a (by rw [e]; simp)⟩
+    timeout := fun _ => ⟨1, by omega, leaf_done a (by rw [e]; simp)⟩
+  }
+  needs := fun j k => j = diskOwner ∧ k = leafJob .request
+  lower := by
+    rintro _ _ _ ⟨rfl, rfl⟩
+    exact ⟨by simp [witnessActive], .other (by decide)⟩
+  finish := by
+    intro j a e b ready
+    have eq : j = diskOwner := by
+      rcases a with rfl | rfl | rfl | rfl | rfl <;> first | rfl | contradiction
+    subst j
+    obtain ⟨t, ht, he⟩ := ready (leafJob .request) ⟨rfl, rfl⟩
+    change t = 1 at he
+    exact ⟨2, by omega, rfl⟩
+
+theorem witness_waits :
+    By (leafJob .pause).done (bound 1 0) ∧
+    By (leafJob .vfork).done (bound 1 0) ∧
+    By (leafJob .fuseWaitSlot).done (bound 1 0) ∧
+    By (leafJob .request).done (bound 1 0) ∧
+    By diskOwner.done (bound 1 1) := by
+  have done := all_waits_bounded witness_progress
+  exact ⟨done _ (leafJob .pause) (by simp [witnessActive]) rfl,
+    done _ (leafJob .vfork) (by simp [witnessActive]) rfl,
+    done _ (leafJob .fuseWaitSlot) (by simp [witnessActive]) rfl,
+    done _ (leafJob .request) (by simp [witnessActive]) rfl,
+    done _ diskOwner (by simp [witnessActive]) rfl⟩
+
+-- Two members each wait for the owner. Publication takes one tick,
+-- then cleanup takes another.
+theorem witness_group_exit :
+    By (fun t => t = 3) (budget 1 1 1 + 1) ∧
+    By (fun t => t = 4) (budget 1 1 1 + 1 + budget 1 1 1) := by
+  refine group_exit (m := 2) (n := 1) (k := 1) (r := 1) witness_progress
+    (fun _ x t => t = 2*x) (fun x t => t = 3+x) (fun _ => rfl) ?_ ?_ ?_
+  · intro _ x _ t ht
+    refine .inr ⟨diskOwner, by simp [witnessActive], Nat.le_refl _, ?_⟩
+    intro d hd
+    change d = 2 at hd
+    exact ⟨_, by show 2*(x+1) ≤ t+1+d+1; omega, rfl⟩
+  · intro b left
+    obtain ⟨t, ht, he⟩ := left 0
+    exact ⟨3, by omega, rfl⟩
+  · intro x _ t ht
+    exact .inl ⟨3+(x+1), by omega, rfl⟩
+
+-- Exit group zero, then choose collection on the second iteration.
+private def exitTrace (t : Nat) : Sys 1 :=
+  run Exitmark.prog (fun n => if n = 12 then 1 else 0)
+    (if t < 3 then 0 else if t = 3 then 5 else if t = 4 then 9 else 23)
+
+theorem witness_collection :
+    By (fun t => (exitTrace t).g "rel" 0 ≠ 0 ∧
+      (exitTrace t).g "mmput" 0 = 1 ∧ (exitTrace t).g "fdput" 0 = 1 ∧
+      (exitTrace t).g "fsput" 0 = 1)
+      (min (budget 1 1 1 + 1 + budget 1 1 1) 5) := by
+  apply exit_and_collection exitTrace 0 _ 5 (fun _ => run_reachable _ _ _)
+  · obtain ⟨t, ht, rfl⟩ := witness_group_exit.2
+    exact ⟨4, ht, by decide +kernel⟩
+  · decide +kernel
 
 end Proc.Sigkill

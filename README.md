@@ -2779,6 +2779,8 @@ Map of the source tree:
                          switch), and contractpin.py, the lock's
                          contract against its recorded statements
                          (PLAN.md, x-seal-lock; both run by make);
+                         sigkillconst.py checks the SIGKILL proof's
+                         tick constants against the C waits;
                          adaptiveinit.py, every lock is born by
                          ADAPTIVE_INIT, and lendersites.py, nothing
                          goes round the lender's bracket

@@ -302,16 +302,25 @@ switch completion, lock reacquisition and bounded interference.
 Timer deadlines must advance without ambiguous wrap. A bound on
 one scheduler pass alone does not imply service for any thread.
 
-For an active job of rank r the uniform bound is 10000 + 2s + rs.
+For an active job of rank r the uniform bound is
+REQUEST_TICKS + 2s + rs.
 A job starts at the post or at later invocation. Proc.Sigkill.phases
 charges each wait plus at most s on either side for local work.
-With rank at most R, put B = 10000 + 4s + Rs. Assume all members
-at risk are included, no unaccounted births, at most n phases per
-member to leave, last departure publishing PROC_ZOMBIE within s,
-and k cleanup phases ending at proc_released_set. Then group_exit
+With rank at most R, put B = REQUEST_TICKS + 4s + Rs.
+Assume all members at risk are included, no unaccounted births,
+at most n phases per member to leave, last departure publishing
+PROC_ZOMBIE within s, and k cleanup phases ending at
+proc_released_set. Then group_exit
 gives nB + s to zombie and another kB to become collectible.
 These phase counts must cover retries, resource walks, concurrent
 drops and each repeated drain. Their uniform bounds remain open.
+
+Proc.Sigkill.witness_progress supplies five active jobs, one per
+rule. The disk lock owner depends on a lower-ranked request.
+witness_waits applies all_waits_bounded to each job. In
+witness_group_exit two members wait for the owner, then publish
+at tick three and complete cleanup at tick four. witness_collection
+projects release at tick four and collection at tick five.
 
 The inventory follows schedule(SCHED_BLOCK), including the
 calls in headers, and the callers of each wait primitive. Sites in
@@ -428,10 +437,11 @@ Proc.Sigkill.polling supplies the poll case of all_waits_bounded.
 Assume early completion or a sample by one interval after death
 becomes visible, and expiry visible through fuse_fatal. Charge
 dispatch delay, scanning, bounded slot copy, withdrawal and return
-to s (sample time denotes timer eligibility). The interval is one
-tick for table space and FUSE_SIG_TICKS (1) for replies, or
-FF_SIG_TICKS (10) for ready, position, I/O and sync. Exit drain
-adds FUSE_EXIT_WRITEBACK_TICKS (10) before the reply interval.
+to s (sample time denotes timer eligibility). Table space costs
+FUSE_PAUSE_TICKS + s, replies FUSE_SIG_TICKS + s and readiness,
+position, I/O and sync FF_SIG_TICKS + s. Exit drain costs
+FUSE_EXIT_WRITEBACK_TICKS + FUSE_SIG_TICKS + s. The build checks
+these intervals and REQUEST_TICKS against C with sigkillconst.py.
 The owner case covers enqueue to fusewb with bounded queue lock
 service. Neither proof needs a daemon reply. The worker's own
 idle wait and daemon service have no termination claim. No user
@@ -444,7 +454,7 @@ exit may depend on the worker finishing unbounded I/O.
 * files/fuse.c's fuse_send serves every synchronous FUSE operation
   (including page fills, FLUSH, RELEASE and DESTROY) and netsock
   request. Even a no-reply message can wait for a slot. A full
-  table costs one fuse_pause tick per scan before testing
+  table costs FUSE_PAUSE_TICKS per scan before testing
   fuse_fatal. For a reply, fuse_wait_slot tries an interruptible
   wait first. On interruption it waits at most FUSE_SIG_TICKS
   before the loop tests again. A dying sender can reclaim PEND or
