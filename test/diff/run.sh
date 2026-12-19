@@ -21,6 +21,10 @@
 # (tools/fetch-linux.sh).
 set -u
 . "$(dirname "$0")/../../tools/accel.sh"
+poison=
+if [ "${PUNIX_POISON:-0}" = 1 ]; then
+    poison=" poison=1"
+fi
 kernel=$1; shift
 kernel=$(cd "$(dirname "$kernel")" && pwd)/$(basename "$kernel")
 initrd=${INITRD:-$(dirname "$kernel")/initramfs.cpio}
@@ -252,7 +256,7 @@ for p in $progs; do
     if [ "$p" = t_sigkill ]; then
         nic="-netdev user,id=n0,ipv6=off -device virtio-net-pci,addr=4,netdev=n0"
     fi
-    lines_of own "$out/ours.txt" "$out/ours.log" "$input" -kernel "$kernel" -initrd "$img" -append "init=/bin/$p" $nic
+    lines_of own "$out/ours.txt" "$out/ours.log" "$input" -kernel "$kernel" -initrd "$img" -append "init=/bin/$p$poison" $nic
     # The check of this kernel's log comes first and does not stop the
     # comparison: a panic after the last line is a failure all the same.
     limit=$settle

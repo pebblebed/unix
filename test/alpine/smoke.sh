@@ -23,8 +23,9 @@ busybox readlink /proc/self/exe | busybox grep -x /bin/busybox
 busybox ls -1 /proc | busybox grep -x self
 busybox ps > processes
 busybox grep '^PID .*COMMAND' processes
+# /etc/profile execs /bin/ash. The task name follows the exec path.
 busybox awk '
-    $1 == 1 && /busybox/ { init = 1; print }
+    $1 == 1 && $NF == "ash" { init = 1; print }
     $1 ~ /^[0-9]+$/ && $1 > 1 && /busybox/ { child = 1; print }
     END { exit !(init && child) }
 ' processes
