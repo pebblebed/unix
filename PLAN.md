@@ -121,7 +121,13 @@ error queue behind it (`[PEB-1275]`, `b8f224f5`). `execve` runs
 `b8eb308e`); the NULL case is decided in a trusted helper
 (`[PEB-1276]`). Gate at `b8eb308e`: 309 boot checks, 74 of 74
 differential programs; t_epoll's two-waiter check, which asked
-of Linux a report every round, now asks for a report.
+of Linux a report every round, now asks for a report. Live APT
+on Ubuntu installs jq and python3 with the sandbox off
+(`ea479d84`, doc/ubuntu-bringup.md); stock APT waits on the
+credential calls of `[PEB-1270]`, gated clean on `ea479d84`
+and held for the owner's word. t_initsig's second thread now
+waits for pthread_create to return: a SIGINT sent sooner made
+the reference kernel lose its init, one run in 24.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
