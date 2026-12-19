@@ -21,11 +21,12 @@
 #include "vm/space.h"
 #include "lib/string.h"
 
-enum kind { ROOT, SELF, CPUINFO, MEMINFO, MOUNTS, PID, EXE, MAPS, STATUS, STAT, CMDLINE, TASK, FD, TID, TSTATUS, LINK };
+enum kind { ROOT, SELF, CPUINFO, MEMINFO, MOUNTS, PID, EXE, MAPS, STATUS, STAT, CMDLINE, COMM, TASK, FD, TID, TSTATUS, LINK };
 static const char *const names[] = {
     [SELF] = "self", [CPUINFO] = "cpuinfo", [MEMINFO] = "meminfo",
     [MOUNTS] = "mounts", [EXE] = "exe", [MAPS] = "maps", [STATUS] = "status",
-    [STAT] = "stat", [CMDLINE] = "cmdline", [TASK] = "task", [FD] = "fd", [TSTATUS] = "status",
+    [STAT] = "stat", [CMDLINE] = "cmdline", [COMM] = "comm", [TASK] = "task",
+    [FD] = "fd", [TSTATUS] = "status",
 };
 
 struct node {
@@ -38,12 +39,12 @@ struct node {
 
 static const struct vnode_ops ops;
 
-/* Four low bits for the entry kind and ten for a descriptor.
+/* Five low bits for the entry kind and ten for a descriptor.
  * Stable numbers let a reverse walk identify a fresh lookup. */
-_Static_assert(LINK < 16 && FD_MAX <= 1024, "proc inode fields");
+_Static_assert(LINK < 32 && FD_MAX <= 1024, "proc inode fields");
 static uint64_t ino(enum kind k, uint64_t pid, uint64_t fd)
 {
-    return 1 + (pid << 14) + (fd << 4) + k;
+    return 1 + (pid << 15) + (fd << 5) + k;
 }
 
 static uint32_t mode(enum kind k)
@@ -559,6 +560,11 @@ static uint64_t process_info(struct snapshot *s, uint64_t pid, enum kind kind)
         mm_put(m);
     }
     size_t len = strlen(name);
+    if (kind == COMM) {
+        append(s, name, len);
+        append(s, "\n", 1);
+        return 0;
+    }
     if (kind == CMDLINE) {
         /* No saved argv. Return one NUL-terminated comm. */
         if (*state != 'Z') {
@@ -754,7 +760,7 @@ static uint64_t open_file(struct file *f)
         append(s, table->data, table->v.size);
         break;
     }
-    case TSTATUS: case STAT: case CMDLINE: case STATUS: r = process_info(s, n->pid, n->kind); break;
+    case TSTATUS: case STAT: case COMM: case CMDLINE: case STATUS: r = process_info(s, n->pid, n->kind); break;
     case MAPS: r = maps(s, n->pid); break;
     default: r = directory(s, n); break;
     }

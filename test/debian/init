@@ -31,6 +31,7 @@ case "$1" in
     net|shell)
         if [ "$1" = net ]; then
             echo nameserver 127.0.0.1 > /etc/resolv.conf
+            echo options single-request >> /etc/resolv.conf
             # Keep netd and its log on the bootstrap mount until QEMU exits.
             cd /old/tmp
             /old/netd -dev /dev/net0 -nebula none </dev/null >/old/tmp/netd.log 2>&1 &

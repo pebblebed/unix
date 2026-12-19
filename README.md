@@ -1457,6 +1457,7 @@ Map of the source tree:
                          exec_stack.c; exec_stack_sim.py fuzzes it
       exec_stack.c       generated; exec_stack_prims.h (the copies
                          into the stack's frames: trusted)
+      sigkill_thm.lean   conditional fatal wait and group exit bounds
       sigmask.lean       every write of a thread's signal mask: no
                          value written has SIGKILL's bit or SIGSTOP's,
                          whatever is asked; sigmask_gen.lean prints
@@ -2782,6 +2783,8 @@ Map of the source tree:
                          switch), and contractpin.py, the lock's
                          contract against its recorded statements
                          (PLAN.md, x-seal-lock; both run by make);
+                         sigkillconst.py checks the SIGKILL proof's
+                         tick constants against the C waits;
                          adaptiveinit.py, every lock is born by
                          ADAPTIVE_INIT, and lendersites.py, nothing
                          goes round the lender's bracket

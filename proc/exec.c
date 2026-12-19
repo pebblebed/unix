@@ -146,6 +146,17 @@ static uint64_t pack_str(uint64_t slot, uint64_t w)
     return r ? r : append_str(b, slot, str);
 }
 
+/* The dispatcher reads words only from argv and envp during
+ * execve. Their checked index arithmetic cannot wrap to zero. */
+uint64_t ucopy_word_in(uint64_t *w, const void *src, uint64_t len)
+{
+    if (!src && user_frame(thread_self())->rax == SYS_execve) {
+        *w = 0;
+        return 0;
+    }
+    return uaccess_copy_in(w, src, len);
+}
+
 uint64_t exec_arg(uint64_t i, uint64_t w)
 {
     return pack_str(i, w);
@@ -226,6 +237,140 @@ static bool image_read(struct load *L, uint64_t off, void *buf, uint64_t n)
 uint64_t exec_image_size(struct load *L)
 {
     return L->handle ? L->handle_size : L->image->size;
+}
+
+#define EXEC_SHEBANG_MAX 5
+#define SHEBANG_SIZE 256
+
+static bool blank(char c)
+{
+    return c == ' ' || c == '\t';
+}
+
+/* The caller zero pads short reads. Without a newline, Linux
+ * requires a complete path but may cut the argument at byte 255. */
+static uint64_t parse_script(char *line, char **path, char **arg)
+{
+    char *last = line + SHEBANG_SIZE - 1;
+    char *end = line + 2;
+    while (end < last && *end && *end != '\n')
+        end++;
+    if (*end != '\n') {
+        char *p = line + 2;
+        while (p < last && blank(*p))
+            p++;
+        while (p < last && *p && !blank(*p))
+            p++;
+        if (p == last && *p && !blank(*p))
+            return ERR(ENOEXEC);
+        end = last;
+    }
+    while (end > line + 2 && blank(end[-1]))
+        end--;
+    *end = 0;
+    char *p = line + 2;
+    while (blank(*p))
+        p++;
+    if (p == end)
+        return ERR(ENOEXEC);
+    if (!*p)
+        return ERR(EACCES);
+    *path = p;
+    while (*p && !blank(*p))
+        p++;
+    if (*p)
+        *p++ = 0;
+    while (blank(*p))
+        p++;
+    *arg = *p ? p : NULL;
+    return 0;
+}
+
+/* argv[0] was staged first. Slide the rest down once, including
+ * envp, so the discarded string does not count against ARG_MAX. */
+static void discard_first(struct exec_buf *b, uint64_t argc, uint64_t envc)
+{
+    uint64_t skip = arg_slot(b, 0)->str.len;
+    uint64_t old = b->args.used;
+    b->args.used -= skip;
+    for (uint64_t i = 0; i < b->args.used; i++) {
+        char *dst = frame_virt(b->args.pages[i / PAGE_SIZE]);
+        char *src = frame_virt(b->args.pages[(i + skip) / PAGE_SIZE]);
+        dst[i % PAGE_SIZE] = src[(i + skip) % PAGE_SIZE];
+    }
+    for (uint64_t i = (b->args.used + PAGE_SIZE - 1) / PAGE_SIZE; i * PAGE_SIZE < old; i++)
+        frame_free(b->args.pages[i]);
+    for (uint64_t i = 1; i < argc; i++)
+        arg_slot(b, i)->str.off -= skip;
+    for (uint64_t i = 0; i < envc; i++)
+        arg_slot(b, EXEC_ARGV_MAX + i)->str.off -= skip;
+}
+
+/* At later hops the previous interpreter already occupies slot
+ * zero and becomes the script operand. Only move slot records. */
+static uint64_t prepend_script(uint64_t *argc, uint64_t envc, bool first,
+                               const char *path, const char *arg)
+{
+    struct exec_buf *b = buf();
+    uint64_t extra = arg ? 2 : 1;
+    if (*argc + extra >= EXEC_ARGV_MAX)
+        return ERR(E2BIG);
+    if (first) {
+        if (*argc)
+            discard_first(b, *argc, envc);
+        else
+            *argc = 1;
+        uint64_t r = append_str(b, 0, b->path);
+        if (r)
+            return r;
+    }
+    for (uint64_t i = *argc; i; i--)
+        *arg_slot(b, i - 1 + extra) = *arg_slot(b, i - 1);
+    *argc += extra;
+    uint64_t r = append_str(b, 0, path);
+    return r || !arg ? r : append_str(b, 1, arg);
+}
+
+/* Transfer only the final image and its private open to the loader.
+ * The scratch page keeps the next pathname live across lookup. */
+static uint64_t resolve_scripts(struct load *L, char *line, uint64_t *argc, uint64_t envc)
+{
+    char *path = buf()->path;
+    for (unsigned depth = 0; ; depth++) {
+        uint64_t r = image_open(path, &L->image);
+        if (r)
+            return r;
+        if (depth > EXEC_SHEBANG_MAX) {
+            vnode_image_put(L->image);
+            return ERR(ELOOP);
+        }
+        r = image_handle(L);
+        if (!r) {
+            uint64_t n = exec_image_size(L);
+            if (n > SHEBANG_SIZE)
+                n = SHEBANG_SIZE;
+            memset(line, 0, SHEBANG_SIZE);
+            if (n < 2)
+                return 0;
+            if (!image_read(L, 0, line, n))
+                r = ERR(EIO);
+            else if (line[0] != '#' || line[1] != '!')
+                return 0;
+        }
+        if (L->handle) {
+            file_put(L->handle);
+            L->handle = NULL;
+        }
+        vnode_image_put(L->image);
+        if (r)
+            return r;
+        char *arg;
+        r = parse_script(line, &path, &arg);
+        if (!r)
+            r = prepend_script(argc, envc, depth == 0, path, arg);
+        if (r)
+            return r;
+    }
 }
 
 uint64_t exec_read_ehdr(struct load *L, struct elf64_ehdr *eh)
@@ -320,7 +465,7 @@ void exec_load_set(struct load *L, uint64_t entry, uint64_t phdr, uint64_t end, 
 static uint64_t load_one(struct load *L, char *scratch)
 {
     struct elf64_ehdr eh = {0};
-    uint64_t r = image_handle(L);
+    uint64_t r = L->interpreter ? image_handle(L) : 0;
     if (r)
         return r;
     r = exec_elf_load(L, &eh, (void *)scratch);
@@ -527,26 +672,29 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
         exec_end();
         proc_thread_exit(0);
     }
-    struct vnode *img = NULL;
-    uint64_t r = image_open(b->path, &img);
-    if (IS_ERR(r))
+    struct load L = { .base = EXEC_PIE_BASE };
+    exec_make_room();
+    struct frame *pf = frame_alloc(FRAME_OWNER_EXEC);
+    if (pf == FRAME_NONE)
+        return ERR(ENOMEM);
+    uint64_t r = resolve_scripts(&L, frame_virt(pf), &argc, envc);
+    if (r) {
+        frame_free(pf);
         return r;
+    }
     exec_make_room();
     struct space *space = space_create();
-    struct mm *m = space ? mm_new(space, img) : NULL;
+    struct mm *m = space ? mm_new(space, L.image) : NULL;
     if (!m) {
         if (space)
             space_put(space);
-        vnode_image_put(img);
+        if (L.handle)
+            file_put(L.handle);
+        vnode_image_put(L.image);
+        frame_free(pf);
         return ERR(ENOMEM);
     }
-    struct load L = { .mm = m, .image = img, .base = EXEC_PIE_BASE };
-    exec_make_room();
-    struct frame *pf = frame_alloc(FRAME_OWNER_EXEC);
-    if (pf == FRAME_NONE) {
-        mm_put(m);
-        return ERR(ENOMEM);
-    }
+    L.mm = m;
     r = elf_load(&L, frame_virt(pf));
     frame_free(pf);
     if (L.fatal) {

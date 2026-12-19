@@ -1733,7 +1733,7 @@ All reverse walks and final puts run outside these locks. A tmpfs
 file has no parent pointer, so a search under the name lock finds
 one current name below the mount's path.
 
-stat, status and cmdline snapshot group fields under proc_lock.
+stat, status, comm and cmdline snapshot group fields under proc_lock.
 Thread state is sampled atomically while membership is stable.
 The mm pin lets stat count mapped bytes and resident pages under
 the mm lock. maps resolves each copied VMA's own vnode after

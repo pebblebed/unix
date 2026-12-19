@@ -444,6 +444,29 @@ static void fuse(const char *name, unsigned op)
  * Withhold the target reply, or the next readiness change. */
 enum { WAIT_READY = 100, WAIT_TIMED, FULL, SLOTS = 64 }; /* FUSE_REQ_MAX */
 
+/* On Punix init signals only after taking the first RECV. */
+static void readers(int s, int ready)
+{
+    int syncfd[2];
+    CHECK(!pipe(syncfd));
+    pid_t first = start("net recv");
+    if (!first) {
+        CHECK(write(syncfd[1], "!", 1) == 1);
+        recv(s, buf, 1, 0);
+        fail(__LINE__);
+    }
+    receive(syncfd[0], buf, 1);
+    if (ours)
+        receive(ready, buf, 1);
+    else
+        usleep(10000);
+    BLOCK("sk_reserve", recv(s, buf, 1, 0));
+    test = "net recv";
+    collect(first);
+    close(syncfd[0]);
+    close(syncfd[1]);
+}
+
 static void network(const char *name, unsigned target)
 {
     test = name;
@@ -483,6 +506,10 @@ static void network(const char *name, unsigned target)
             if (target == WAIT_TIMED) {
                 struct timeval tv = {60, 0};
                 CHECK(!setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv));
+            }
+            if (target == NETSOCK_RECV) {
+                readers(s, pc[0]);
+                _exit(0);
             }
             if (target == NETSOCK_SEND)
                 send(s, buf, 1, 0);
@@ -526,8 +553,14 @@ static void network(const char *name, unsigned target)
             break;
     }
 held:
-    usleep(10000);
-    collect(p);
+    if (target == NETSOCK_RECV) {
+        int st;
+        CHECK(write(pc[1], "!", 1) == 1);
+        CHECK(waitpid(p, &st, 0) == p && WIFEXITED(st) && !WEXITSTATUS(st));
+    } else {
+        usleep(10000);
+        collect(p);
+    }
     close(pc[0]);
     close(pc[1]);
     close(dev);
@@ -558,7 +591,12 @@ static void devices(void)
         close(s[0]);
         close(s[1]);
         local_listener("net accept", "net connect");
-        pair(SOCK_STREAM, "net recv", "net send");
+        CHECK(!socketpair(AF_UNIX, SOCK_STREAM, 0, s));
+        readers(s[0], -1);
+        fill(s[0]);
+        BLOCK("net send", send(s[0], buf, 1, 0));
+        close(s[0]);
+        close(s[1]);
         CHECK(!socketpair(AF_UNIX, SOCK_STREAM, 0, s));
         BLOCK("net readiness", recv(s[0], buf, 1, 0));
         struct timeval tv = {60, 0};

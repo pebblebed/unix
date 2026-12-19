@@ -63,7 +63,7 @@ Directories have mode 0555. The root lists cpuinfo, meminfo, self
 and numeric process directories through reaping. If the covered
 initramfs directory supplies a regular mounts file, proc also
 exports that static table for df. self links to the
-caller's decimal pid. Each process offers cmdline, exe, fd,
+caller's decimal pid. Each process offers cmdline, comm, exe, fd,
 maps, stat and status.
 The fd directory lists descriptor numbers. self and exe have mode
 0777 and descriptor links 0700. Links use ordinary path resolution.
@@ -84,7 +84,8 @@ Anonymous regions have no path, with labels for heap and stack.
 stat has 52 fields. Its parenthesized comm and the Name field in
 status show the group leader's task name. status escapes newlines
 and backslashes. A worker can change its own name without changing
-the leader's. cmdline returns this comm with a trailing NUL because
+the leader's. comm returns the name followed by a newline.
+cmdline returns this comm with a trailing NUL because
 argv is not retained. A zombie has an empty cmdline.
 status and stat report running if any thread is runnable or running,
 sleeping otherwise, with stopped and zombie states taking precedence.
@@ -1006,6 +1007,19 @@ bodies):
                        EXEC_ARG_MAX (128 KiB), counting NULs.
                        Exceeding these limits returns E2BIG.
                        Paths retain EXEC_STR_MAX (256 bytes).
+                       Null argv or envp means an empty vector.
+                       Up to five #! scripts may precede the
+                       ELF image. Further recursion gives ELOOP.
+                       Spaces and tabs separate the interpreter
+                       from one optional argument. Internal
+                       whitespace and CR survive. The first 256
+                       bytes must delimit the path (ENOEXEC
+                       otherwise). An argument can be truncated
+                       at offset 255. Each hop replaces argv[0]
+                       with the interpreter, optional argument
+                       and script path, even for empty argv.
+                       AT_EXECFN and comm use the original path
+                       and its basename respectively.
                        ET_EXEC or ET_DYN, static or with one
                        PT_INTERP. The interpreter needs the same
                        permissions and writer exclusion at open.
@@ -1972,6 +1986,9 @@ bodies):
                        length written back. setsockopt takes
                        SO_PASSCRED, SO_SNDBUF and SO_RCVBUF (a value
                        shorter than an int EINVAL). An AF_INET
+                       UDP socket stores IPPROTO_IP IP_RECVERR as a
+                       boolean for glibc resolver compatibility. No
+                       extended error queue is available. An AF_INET
                        socket accepts SOL_SOCKET options SO_TYPE,
                        SO_ERROR (read once, including after poll
                        for a nonblocking connect),

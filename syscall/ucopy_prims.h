@@ -37,6 +37,9 @@ static inline uint8_t *ucopy_scratch(void) { return ucopy_buf()->scratch; }
 static inline uint8_t *ucopy_chunk(void) { return ucopy_buf()->chunk; }
 static inline char *ucopy_path(void) { return ucopy_buf()->path; }
 
+/* Only execve treats a null vector as an empty one. */
+uint64_t ucopy_word_in(uint64_t *w, const void *src, uint64_t len);
+
 void random_fill_chunk(uint64_t n);
 
 /* The emitted bodies (ucopy.c). Each is called with a range inside

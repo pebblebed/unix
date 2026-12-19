@@ -283,12 +283,44 @@ without tools other than an editor.
 Named waits and SIGKILL (PEB-1230)
 ---------------------------------
 
-The proposed bound runs from a fatal post to the group's last exit.
-It excludes init's protected disposition. A parent can collect only
-after the last drops (proc/exitmark.lean, collect_follows_release).
-That theorem orders the events. Bounding the time between them is
-open. In particular, a bound on a scheduler pass does not say when
-a given runnable thread runs.
+proc/sigkill_thm.lean's Proc.Sigkill.group_exit bounds a live
+non-init group's last exit and release after a fatal post. This
+is conditional on the progress contracts below. It does not
+bound when a parent runs. Proc.Exitmark.collect_follows_release
+in proc/exitmark.lean proves that collection implies release and
+all three puts. Proc.Sigkill.exit_and_collection combines this
+with the release deadline for a reachable exitmark projection.
+The puts are visible by the earlier of collection and deadline.
+
+Proc.Sigkill.all_waits_bounded covers every WaitKind below. The
+rule function assigns each site to its proof without a default
+case. Membership of C sites in this inventory, the translation
+to events and the progress contracts are trusted. No check
+discovers new C waits. In elapsed ticks let s cover each local
+service, including scheduling, interrupt and timer latency,
+switch completion, lock reacquisition and bounded interference.
+Timer deadlines must advance without ambiguous wrap. A bound on
+one scheduler pass alone does not imply service for any thread.
+
+For an active job of rank r the uniform bound is
+REQUEST_TICKS + 2s + rs.
+A job starts at the post or at later invocation. Proc.Sigkill.phases
+charges each wait plus at most s on either side for local work.
+With rank at most R, put B = REQUEST_TICKS + 4s + Rs.
+Assume all members at risk are included, no unaccounted births,
+at most n phases per member to leave, last departure publishing
+PROC_ZOMBIE within s, and k cleanup phases ending at
+proc_released_set. Then group_exit
+gives nB + s to zombie and another kB to become collectible.
+These phase counts must cover retries, resource walks, concurrent
+drops and each repeated drain. Their uniform bounds remain open.
+
+Proc.Sigkill.witness_progress supplies five active jobs, one per
+rule. The disk lock owner depends on a lower-ranked request.
+witness_waits applies all_waits_bounded to each job. In
+witness_group_exit two members wait for the owner, then publish
+at tick three and complete cleanup at tick four. witness_collection
+projects release at tick four and collection at tick five.
 
 The inventory follows schedule(SCHED_BLOCK), including the
 calls in headers, and the callers of each wait primitive. Sites in
@@ -296,6 +328,22 @@ one item share its rule. Theorems named here cover the indicated
 parts of that rule. The rest is by inspection unless stated.
 
 ### Interruptible waits
+
+Every site in this subsection uses Proc.Sigkill.interruptible
+via the kick case of all_waits_bounded. Race assumes a common
+order of the two pairs of operations. Post projects the same live
+group onto reachable sigfatal steps with stuttering after the
+store. Proc.Sigkill.persistent iterates fatal_stays on this trace.
+Mask projects an initial zero or an inherited or current mask
+store. Proc.Sigkill.unmasked applies put_clean. Assume the tests
+observe those values and a positive check reaches retry within s.
+After publication the kick must see enrollment or the waiter must
+already be headed for retry. Delivery to an enrolled waiter
+(including requeue) or an ordinary wake must reach retry within
+s too. Fatal retry must unwind within s. The proof splits on
+store versus check and gives 2s without another park. These
+are interface assumptions over C and the switch, beyond the
+component theorems below.
 
 For a live target, post_signal or kill_thread in proc/proc.c records
 the fatal signal under proc_lock, kicks every member and wakes the
@@ -372,9 +420,32 @@ still owed. The following sites all use this interruptible rule.
   sk_reserve in the same file waits for another TCP reader of the
   socket to finish. It compares the reservation word, which the
   release stores to zero before it wakes the waiters (trusted).
+  user/t_sigkill.c holds the first RECV unanswered while it kills
+  and collects the second reader (WaitKind.skReserve). Enrollment
+  itself is inferred from timing, as for other sleepq calls.
   A daemon request to obtain a timeout uses the sender rule below.
 
 ### Waits that test death separately
+
+The channel case of all_waits_bounded uses interruptible for
+vfork and stopped tasks. Here the group test replaces the signal
+test, is always enabled, and a changed sequence counts as a wake.
+The same visibility, service and unwind assumptions apply.
+
+For the sender, INIT, busy marks, sync and final writeback below,
+Proc.Sigkill.polling supplies the poll case of all_waits_bounded.
+Assume early completion or a sample by one interval after death
+becomes visible, and expiry visible through fuse_fatal. Charge
+dispatch delay, scanning, bounded slot copy, withdrawal and return
+to s (sample time denotes timer eligibility). Table space costs
+FUSE_PAUSE_TICKS + s, replies FUSE_SIG_TICKS + s and readiness,
+position, I/O and sync FF_SIG_TICKS + s. Exit drain costs
+FUSE_EXIT_WRITEBACK_TICKS + FUSE_SIG_TICKS + s. The build checks
+these intervals and REQUEST_TICKS against C with sigkillconst.py.
+The owner case covers enqueue to fusewb with bounded queue lock
+service. Neither proof needs a daemon reply. The worker's own
+idle wait and daemon service have no termination claim. No user
+exit may depend on the worker finishing unbounded I/O.
 
 * proc/proc.c's do_clone with CLONE_VFORK and proc_park_stopped
   pass SLEEPQ_UNINTERRUPTIBLE to chan_block. Both test group_leaving
@@ -383,7 +454,7 @@ still owed. The following sites all use this interruptible rule.
 * files/fuse.c's fuse_send serves every synchronous FUSE operation
   (including page fills, FLUSH, RELEASE and DESTROY) and netsock
   request. Even a no-reply message can wait for a slot. A full
-  table costs one fuse_pause tick per scan before testing
+  table costs FUSE_PAUSE_TICKS per scan before testing
   fuse_fatal. For a reply, fuse_wait_slot tries an interruptible
   wait first. On interruption it waits at most FUSE_SIG_TICKS
   before the loop tests again. A dying sender can reclaim PEND or
@@ -419,8 +490,20 @@ still owed. The following sites all use this interruptible rule.
 
 ### Waits that depend on another kernel path
 
-These waits do not leave on SIGKILL. Each needs a bound on the
-dependency, including interference from new arrivals.
+Proc.Sigkill.all_waits_bounded uses request_bounded for disk.
+Assume each pending interval advances at least one tick toward
+the original deadline or completes with at most s dispatch lag.
+At timeout return within s. Induction gives REQUEST_TICKS + s.
+Every other site below uses its owner case. Progress.lower must
+extend reverse LOCKORDER depth to a decreasing natural rank on
+all actual dependencies. Proc.Sigkill.decreases reverses bounded
+ascending indices. Other edges must decrease too. Sibling jobs
+share a time origin. Sequential work must have separate phases
+or decrease rank on the remaining chain. Progress.finish assumes
+at most s to finish once all dependencies finish, including at
+rank zero. This requires bounded contenders and owner work, no
+lock held across unbounded user or daemon service, and the site
+conditions below. The concrete ranking and bounds are open.
 
 * proc/proc.c, proc_exec_sole_thread, waits on wake_seq for the
   other members to leave. It has marked exec_pending and kicked

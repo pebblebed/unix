@@ -704,6 +704,7 @@ roots = [
   "proc.sigtake_step",
   "proc.sigtake_gen",
   "proc.sigfatal",
+  "proc.sigkill_thm",
   "proc.sigfatal_gen",
   "proc.exitmark",
   "proc.exitmark_gen",

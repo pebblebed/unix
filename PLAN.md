@@ -115,7 +115,13 @@ are still missing (`[PEB-1272]`). Gate at `103a2f0f`: 309 boot
 checks, 74 of 74 differential programs. An Ubuntu 24.04 base
 harness (test/ubuntu, `[PEB-1273]`, `faf07a51`, no kernel
 change) boots twice on ext4; doc/ubuntu-bringup.md has what
-live APT still lacks.
+live APT still lacks. UDP sockets take IP_RECVERR, with no
+error queue behind it (`[PEB-1275]`, `b8f224f5`). `execve` runs
+`#!` scripts and takes a NULL argv or envp (`[PEB-1274]`,
+`b8eb308e`); the NULL case is decided in a trusted helper
+(`[PEB-1276]`). Gate at `b8eb308e`: 309 boot checks, 74 of 74
+differential programs; t_epoll's two-waiter check, which asked
+of Linux a report every round, now asks for a report.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
@@ -1428,7 +1434,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `103a2f0f`; no
+under QEMU TCG, 4 CPUs, its gate clean at `b8eb308e`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
@@ -1616,7 +1622,8 @@ through each filesystem's own hooks (PEB-1245); and memory totals
 without the hole below 4 GiB (PEB-1248). t_sigkill kills a process
 at each kind of wait, the list of waits is in INVARIANTS.md, and a
 last exit no longer waits for a silent FUSE daemon (PEB-1230, the
-test; the theorem is open). At `73cd93a8` a tmpfs honours
+test; the theorem, proc/sigkill_thm.lean, at `b8eb308e`). At
+`73cd93a8` a tmpfs honours
 O_NOATIME and counts a zero-byte read as an access (PEB-1247,
 t_tmpmount). Every process is still uid 0.
 
