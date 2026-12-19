@@ -1,0 +1,20 @@
+# Copyright 2026 Pebblebed Management Company, LLC.
+# Continue after failures so one run captures all diagnostics.
+probe() {
+    echo "+ $*"
+    local start=$SECONDS
+    "$@"
+    echo "status=$? elapsed=$((SECONDS-start))s"
+}
+dpkg-query -W libc6 bash apt dpkg gpgv
+if [[ -f /old/hosts ]]; then
+    cat /etc/hosts
+fi
+if [[ -f /old/apt.conf ]]; then
+    export APT_CONFIG=/old/apt.conf
+fi
+probe apt-get update
+probe apt-get -o APT::Sandbox::User=root update
+probe apt-get -o APT::Sandbox::User=root install -y --no-install-recommends jq python3
+probe python3 -c 'import ssl, urllib.request, pty, os; print("PY OK")'
+probe jq -n '1+2'
