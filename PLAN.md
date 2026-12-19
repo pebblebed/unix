@@ -86,16 +86,22 @@ probe fuse2fs died in musl's allocator in 2 of 5 runs, none of 5
 on main. clone3, fadvise64, sync_file_range and copy_file_range
 landed at `7fd1f9eb` (`[PEB-1266]`, second part), and prctl at
 `deaff8d4` (third part): task names, bounding set probes,
-no_new_privs and dumpability. Only rseq remains. Gate at
-`deaff8d4`: 299 boot checks, 73 of 73 differential programs.
-`[PEB-1265]` is explained and mended on the page cache's branch:
+no_new_privs and dumpability. Only rseq remains.
+`[PEB-1265]` is explained and mended with the page cache:
 a dying closer whose RELEASE the daemon had already read sent a
 second one, and fuse2fs freed the file handle twice. The fault
 was musl's, in free, reading a freed slot's neighbour as its
 header. Release now sends the second only when no read took the
 first (files/fuse_vnops.c, ff_close; fuse_req.taken), and
 t_fusewrite counts the RELEASEs of a closer killed inside one
-and of a process that exits with the file open.
+and of a process that exits with the file open. The page cache
+and the mend landed at `3e1119ea` with `poison=1` (`[PEB-1268]`),
+which fills freed frames and slab payloads with 0x6b, checks them
+on allocation and hands them out as 0x5a; off by default. With
+it on, Debian on main failed 5 of 5, once with the fault of
+`[PEB-1265]`; with the mend it passed 4 of 4, and the 128 MB
+probe 5 of 5. Gate at `3e1119ea`: 309 boot checks, 73 of 73
+differential programs.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
@@ -1408,7 +1414,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `deaff8d4`; no
+under QEMU TCG, 4 CPUs, its gate clean at `3e1119ea`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
