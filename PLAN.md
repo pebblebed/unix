@@ -105,8 +105,10 @@ probe 5 of 5. /dev/random and /dev/urandom landed at `b7a5d705`
 and the harnesses' PUNIX_POISON switch (`[PEB-1267]`).
 t_fusesetattr now compares the frame census: its raw free count
 failed 3 of 10 on main when the slab took a frame, the sum
-unchanged. Gate at `b7a5d705`: 309 boot checks, 73 of 73
-differential programs.
+unchanged. Unix98 PTY pairs and a mountable devpts landed at
+`06dde0a2` (`[PEB-1271]`), over the existing line discipline.
+Gate at `06dde0a2`: 309 boot checks, 74 of 74 differential
+programs.
 
 **Main is gated; the stall of `[PEB-1168]` is explained,
 mended and closed** (priority lending on since `f9e9edf`,
@@ -1419,7 +1421,7 @@ differential programs (t_udp 82 lines), netd's Go test 32 of 32.
 
 
 Status: core-hardening phase (2026-12-02). The kernel runs on x86_64
-under QEMU TCG, 4 CPUs, its gate clean at `b7a5d705`; no
+under QEMU TCG, 4 CPUs, its gate clean at `06dde0a2`; no
 bare-metal runs yet; `arch/aarch64/` and `arch/riscv/` are spec-only.
 Under KVM
 on an AMD host (`PUNIX_ACCEL=kvm`, TCG the default) the gate is
