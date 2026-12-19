@@ -1005,6 +1005,20 @@ thread making threads; against a failing execve; two failing; two
 of an image that cannot be placed. The kernel before the mark hung
 in the first race in 15 boots of 15.
 
+Before allocating the mm, resolve_scripts follows up to five
+script interpreters. Each lookup takes the ordinary image hold.
+The private open and hold survive the prefix read. For a script,
+both drop before the next lookup. The ELF image passes its hold
+to mm_new and its open to load_one. Failure before transfer drops
+both. PT_INTERP remains a separate ELF-only lookup.
+
+The first rewrite discards argv[0] and slides the remaining
+staged bytes toward offset zero, adjusting both vectors. Each
+later rewrite keeps the preceding interpreter as the new script
+operand. Slot moves run backwards before the new prefix is
+appended. The original path stays in the thread's buffer for
+AT_EXECFN and the task name.
+
 An image is hostile. exec_load.lean models each field as any value
 its type holds. no_wrap checks every arithmetic instruction of
 exec_load.c. ehdr_within, phdrs_within and field_index bound the

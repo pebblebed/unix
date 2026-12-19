@@ -2872,9 +2872,10 @@ establishes is taken as an axiom by everything that runs after it.
     tmpfs's name lock alone; no node holds a process, a table or an
     mm past the call that made it. For stat and status it samples
     thread states atomically under proc_lock. A pinned mm supplies
-    the name for cmdline, stat and status and the VMA walk for stat
-    and maps. Each copied VMA pins its own backing for the reverse
-    walk. sys_sysinfo (PEB-1222) fills 112 scratch bytes from boot
+    the VMA walk for stat and maps. A proc_lock snapshot of the
+    leader's name supplies comm, cmdline, stat and status.
+    Each copied VMA pins its own backing for the reverse walk.
+    sys_sysinfo (PEB-1222) fills 112 scratch bytes from boot
     time, frame counts in bytes and the live thread count under
     proc_lock. The emitted dispatcher checks and copies the result.
   files/flock.c and files/flock.h, advisory locks (PEB-1212;
@@ -4841,6 +4842,19 @@ establishes is taken as an axiom by everything that runs after it.
     frames, the new space, ELF scratch and each initial stack page.
     It runs at most one reclaim batch per check, with no locks
     or fork reservations held. Allocation can still fail.
+  proc/exec.c, script resolution and null vectors.
+    ucopy_word_in supplies a zero word for address zero only in
+    SYS_execve, identified by the saved syscall number. Only the
+    first argv or envp word can have that address. Other words
+    pass to uaccess_copy_in with the checked range unchanged.
+    resolve_scripts reads at most 256 bytes into the ELF scratch
+    page. parse_script terminates both strings within that prefix.
+    At most five rewrites reach the loader. discard_first copies
+    forward from higher offsets within the old used count, then
+    frees pages beyond the new count. All remaining offsets were
+    at least the discarded length. prepend_script reserves room
+    for the null slot before shifting within the argv frame.
+    append_str bounds every new string against the shared pack.
   proc/exec.c, the loader's primitives (proc/exec_load_prims.h).
     exec_image_size reads the vnode length or, for FUSE, the size
     from image_handle's GETATTR. That call also supplies current

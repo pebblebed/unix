@@ -120,7 +120,7 @@ uint64_t copy_in_word(uint64_t p, uint64_t *w)
     uint64_t ret;
     u = p;
     len = 8;
-    left = uaccess_copy_in(w, (const void *)u, len);
+    left = ucopy_word_in(w, (const void *)u, len);
     ret = 0;
     if (left != 0) {
         ret = ERR(EFAULT);

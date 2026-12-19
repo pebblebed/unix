@@ -113,8 +113,8 @@ def flag (x : String) : Stmt := .choose x (.lit 2)
 
 /-- The one shape of a copy in: `u` and `len` assigned, then the call
 with them. `kbuf` is the text of the kernel buffer. -/
-def copyIn (kbuf : String) (u len : Expr) (file : Bool := false) : Stmt :=
-  let fn := if file then "uaccess_file_in" else "uaccess_copy_in"
+def copyIn (kbuf : String) (u len : Expr)
+    (fn : String := "uaccess_copy_in") : Stmt :=
   .seq (.assign "u" u)
   (.seq (.assign "len" len)
         (.call s!"left = {fn}({kbuf}, (const void *)u, len)" (flag "left")))
@@ -138,7 +138,7 @@ def copyInScratch : Stmt :=
 def copyOutScratch : Stmt :=
   bounded scratchLen "panic_scratch_out" (copyOut "ucopy_scratch()" (.var "p") (.var "n"))
 def copyInChunk : Stmt :=
-  bounded chunkMax "panic_chunk_in" (copyIn "ucopy_chunk()" (.var "p") (.var "n") true)
+  bounded chunkMax "panic_chunk_in" (copyIn "ucopy_chunk()" (.var "p") (.var "n") "uaccess_file_in")
 def copyOutChunk : Stmt :=
   bounded chunkMax "panic_chunk_out" (copyOut "ucopy_chunk()" (.var "p") (.var "n") true)
 
@@ -148,9 +148,10 @@ def copyOutRandom : Stmt :=
   bounded chunkMax "panic_random"
     (.seq (.call randomFillCall .skip) (copyOut "ucopy_chunk()" (.var "p") (.var "n")))
 
-/-- Eight bytes at `p` into `*w`: 0, or EFAULT. -/
+/-- Eight bytes at `p` into `*w`, or a zero terminator for a null
+exec vector: 0, or EFAULT. -/
 def copyInWord : Stmt :=
-  .seq (copyIn "w" (.var "p") (.lit 8))
+  .seq (copyIn "w" (.var "p") (.lit 8) "ucopy_word_in")
   (.seq (.assign "ret" (.lit 0))
         (.ite (.ne (.var "left") (.lit 0)) (.assign "ret" efault) .skip))
 
@@ -205,7 +206,7 @@ the bytes of the frame `fr` the write took for itself
 direct map, held by the calling thread alone until it gives it back). -/
 def stageMax : Expr := .sym "PIPE_BUF" 4096
 def copyInStage : Stmt :=
-  bounded stageMax "panic_stage_in" (copyIn "frame_virt(fr)" (.var "p") (.var "n") true)
+  bounded stageMax "panic_stage_in" (copyIn "frame_virt(fr)" (.var "p") (.var "n") "uaccess_file_in")
 
 /-- Any 64-bit value. -/
 def anyWord (x : String) : Stmt := .choose x (.lit (2 ^ 64))
@@ -631,7 +632,7 @@ theorem calls_eq :
        ["left = uaccess_file_in(ucopy_chunk(), (const void *)u, len)"],
        ["left = uaccess_file_out((void *)u, ucopy_chunk(), len)"],
        ["random_fill_chunk(n)", "left = uaccess_copy_out((void *)u, ucopy_chunk(), len)"],
-       ["left = uaccess_copy_in(w, (const void *)u, len)"],
+       ["left = ucopy_word_in(w, (const void *)u, len)"],
        ["word = (uint32_t)st", "left = uaccess_copy_out((void *)u, &word, len)"],
        ["left = uaccess_copy_in(&dst[i], (const void *)u, len)", "c = (uint8_t)dst[i]"],
        ["left = uaccess_copy_in(&ucopy_path()[i], (const void *)u, len)",

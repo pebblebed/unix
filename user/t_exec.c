@@ -16,6 +16,8 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/auxv.h>
+#include <sys/mount.h>
+#include <sys/prctl.h>
 #include <sys/utsname.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,7 +27,94 @@
 
 #include "frame_words.h"
 
+#define SELF "/bin/t_exec"
 #define MAXIMG 64
+
+static int script_child(int argc, char **argv)
+{
+    char name[16] = "", comm[17] = "";
+    prctl(PR_GET_NAME, name);
+    int fd = open("/proc/self/comm", O_RDONLY);
+    if (fd >= 0) {
+        read(fd, comm, 16);
+        close(fd);
+        comm[strcspn(comm, "\n")] = 0;
+    }
+    printf("t: script %s %s %s", (char *)getauxval(AT_EXECFN), name, comm);
+    for (int i = 0; i < argc; i++)
+        printf(" [%s]", argv[i]);
+    puts("");
+    fflush(stdout);
+    return 0;
+}
+
+#define SCRIPT "/tmp/script"
+static void script(const char *path, const char *line, size_t n)
+{
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0755);
+
+    ssize_t wrote = write(fd, line, n);
+    if (close(fd) || wrote != (ssize_t)n)
+        puts("t: script write failed");
+}
+
+static void run_script(char **args)
+{
+    fflush(stdout);
+    pid_t pid = fork();
+    if (!pid) {
+        execve(SCRIPT, args, NULL);
+        _exit(errno);
+    }
+    int st;
+    if (pid < 0 || waitpid(pid, &st, 0) != pid || !WIFEXITED(st))
+        puts("t: script child failed");
+    else if (WEXITSTATUS(st))
+        printf("t: script errno %d\n", WEXITSTATUS(st));
+}
+
+static char *tail[] = {"discard", "tail", NULL};
+
+static void try_line(const char *line)
+{
+    script(SCRIPT, line, strlen(line));
+    run_script(tail);
+}
+
+static void scripts(void)
+{
+    mount("proc", "/proc", "proc", MS_RDONLY, NULL);
+    script("/tmp/plain", "junk", 4);
+    const char *lines[] = {
+        "#!" SELF "\n", "#! \t " SELF "\n", "#!" SELF " -w\n",
+        "#!" SELF "   arg1   arg2  \t\n", "#!" SELF "\r\n",
+        "#!" SELF, "#!" SELF " -w  ", "#!\n", "#!   \n",
+        "#!/missing\n", "#!/bin\n", "#!/tmp/plain\n", "#!" SCRIPT "\n"
+    };
+    for (unsigned i = 0; i < sizeof lines / sizeof *lines; i++)
+        try_line(lines[i]);
+    script(SCRIPT, lines[0], strlen(lines[0]));
+    run_script(NULL);
+    run_script(tail + 2);
+    static const char nul[] = "#!" SELF " aa\0bb\n";
+    script(SCRIPT, nul, sizeof nul - 1);
+    run_script(tail);
+    char line[300];
+    snprintf(line, sizeof line, "#!%0280d\n", 1);
+    try_line(line);
+    snprintf(line, sizeof line, "#!" SELF " %0280d\n", 1);
+    try_line(line);
+    for (int i = 1; i <= 6; i++) {
+        char path[32];
+        snprintf(path, sizeof path, "/tmp/s%d", i);
+        if (i > 1)
+            snprintf(line, sizeof line, "#!/tmp/s%d a%d\n", i - 1, i);
+        else
+            strcpy(line, "#!" SELF " a1\n");
+        script(path, line, strlen(line));
+        try_line(line);
+    }
+}
 
 static int by_name(const void *a, const void *b)
 {
@@ -35,7 +124,6 @@ static int by_name(const void *a, const void *b)
 /* Each vector fills exactly 64 KiB. A maximum-size string straddles
  * the first page boundary. Different contents catch reordered slots. */
 #define NSTR 128
-#define SELF "/bin/t_exec"
 static char data[2][65536], over[4097];
 static char *av[513], *ev[513];
 
@@ -95,18 +183,26 @@ static int rejected(int ours)
     /* Linux accepts larger vectors. Check Punix's three limits
      * before lookup so a missed check cannot replace init. */
     if (ours) {
+        /* The script replaces 64 bytes with more than 64. */
+        ok &= fails("/tmp/big", E2BIG);
+        ok &= fails("/tmp/plain", ENOEXEC);
+        ok &= fails("/tmp/missing", ENOENT);
         ev[NSTR] = "";
         ok &= fails("/missing-exec", E2BIG);
         ev[NSTR] = NULL;
         /* Leave room in the pack to isolate the other limits. */
         char *first = ev[0];
         ev[0] = NULL;
+        ok &= fails(SCRIPT, ELOOP);
         saved = av[64];
         av[64] = over;
         ok &= fails("/missing-exec", E2BIG);
         av[64] = saved;
         av[NSTR] = "";
         ok &= fails("/missing-exec", E2BIG);
+        av[511] = NULL;
+        ok &= fails("/tmp/big", E2BIG);
+        av[511] = "";
         av[NSTR] = NULL;
         ev[0] = first;
     }
@@ -155,10 +251,16 @@ out:
 
 int main(int argc, char **argv)
 {
+    if (argc > 1 && !strcmp(argv[0], SELF))
+        return script_child(argc, argv);
     fill(av, 0);
     fill(ev, 1);
     if (argc > 1)
         return check_child(argc, argv);
+    scripts();
+    static const char big[] = "#!/missing " "123456789012345678901234567890123456789012345678901234567890\n";
+    script("/tmp/big", big, sizeof big - 1);
+    script("/tmp/missing", "#!/missing", 10);
     printf("t: large exec and frame recovery %d\n", argmax());
     static char names[MAXIMG][32];
     const char *order[MAXIMG];
@@ -208,6 +310,5 @@ int main(int argc, char **argv)
     }
     printf("t: done\n");
     fflush(stdout);
-    for (;;)
-        sleep(1000);
+    pause();
 }
