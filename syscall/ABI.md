@@ -1908,6 +1908,9 @@ bodies):
                        length written back. setsockopt takes
                        SO_PASSCRED, SO_SNDBUF and SO_RCVBUF (a value
                        shorter than an int EINVAL). An AF_INET
+                       UDP socket stores IPPROTO_IP IP_RECVERR as a
+                       boolean for glibc resolver compatibility. No
+                       extended error queue is available. An AF_INET
                        socket accepts SOL_SOCKET options SO_TYPE,
                        SO_ERROR (read once, including after poll
                        for a nonblocking connect),

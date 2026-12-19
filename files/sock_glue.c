@@ -297,6 +297,8 @@ uint64_t netsock_open(struct file *f)
 #define SK_LISTEN   8                   /* a stream LISTEN succeeded */
 
 /* Linux option numbers carried unchanged on the wire. */
+#define IPPROTO_IP    0
+#define IP_RECVERR    11
 #define IPPROTO_TCP   6
 #define TCP_NODELAY   1
 #define TCP_KEEPIDLE  4
@@ -319,6 +321,7 @@ struct sock {
     uint64_t id;
     uint64_t state;                     /* SK_*, only ever set, by a locked or */
     uint64_t type;                      /* SOCK_STREAM or SOCK_DGRAM, for good */
+    uint32_t recverr;                   /* UDP option only, no error queue */
     uint64_t receiving;                 /* one TCP reader owns the stage */
     uint64_t unread;                    /* retained bytes, also sampled by poll */
     uint64_t read_gen;                  /* local readiness changes */
@@ -1059,6 +1062,12 @@ static uint32_t sk_opt_size(struct sock *sk, uint64_t level, uint64_t opt)
 static uint64_t sk_getsockopt_op(struct file *f, uint64_t level, uint64_t opt, uint8_t *val, uint64_t *len)
 {
     struct sock *sk = f->priv;
+    if (sk->type == SOCK_DGRAM_ && level == IPPROTO_IP && opt == IP_RECVERR) {
+        uint32_t v = __atomic_load_n(&sk->recverr, __ATOMIC_RELAXED);
+        memcpy(val, &v, sizeof v);
+        *len = sizeof v;
+        return 0;
+    }
     if (level == SOL_SOCKET && (opt == SO_TYPE || opt == SO_ERROR)) {
         int32_t v = (int32_t)sk->type;
         uint64_t r = opt == SO_ERROR ? sk_so_error(sk, &v) : 0;
@@ -1091,6 +1100,15 @@ static uint64_t sk_getsockopt_op(struct file *f, uint64_t level, uint64_t opt, u
 static uint64_t sk_setsockopt_op(struct file *f, uint64_t level, uint64_t opt, const uint8_t *val, uint64_t len)
 {
     struct sock *sk = f->priv;
+    /* glibc requires this before connecting a DNS socket. */
+    if (sk->type == SOCK_DGRAM_ && level == IPPROTO_IP && opt == IP_RECVERR) {
+        uint32_t v;
+        if (len < sizeof v)
+            return ERR(EINVAL);
+        memcpy(&v, val, sizeof v);
+        __atomic_store_n(&sk->recverr, v != 0, __ATOMIC_RELAXED);
+        return 0;
+    }
     struct netsock_setsockopt_in a = { .level = level, .name = opt };
     if (level == SOL_SOCKET && opt == SO_BINDTODEVICE && ns_v11(sk->n)) {
         a.len = len < NETSOCK_OPT_MAX ? len : NETSOCK_OPT_MAX;

@@ -31,6 +31,7 @@ case "$1" in
     probe|net|shell)
         if [ "$1" != shell ]; then
             echo nameserver 127.0.0.1 > /etc/resolv.conf
+            echo options single-request >> /etc/resolv.conf
             if [ -f /old/hosts ]; then
                 bb cat /old/hosts >> /etc/hosts
             fi
